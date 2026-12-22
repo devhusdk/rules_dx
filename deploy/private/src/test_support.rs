@@ -217,24 +217,50 @@ pub(crate) fn assert_needs_approval(
     runfiles: &Path,
     launch: impl FnOnce(&Env) -> i32,
 ) {
-    const CHILD: &str = "DX_DEPLOY_NEEDS_APPROVAL_CHILD";
-    let OwnerGate {
-        action,
-        approved,
-        credentials,
-        tool,
-    } = *gate;
+    let refusal = Refusal::NoApproval {
+        action: gate.action,
+        approved: gate.approved,
+        tool: gate.tool,
+    };
+    assert_live_refusal(test, gate, "0", &refusal, runfiles, launch);
+}
+
+pub(crate) fn assert_refuses_placeholder(
+    test: &str,
+    gate: &OwnerGate,
+    version: &str,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    let refusal = Refusal::Placeholder {
+        tool: gate.tool,
+        version: version.to_owned(),
+    };
+    assert_live_refusal(test, gate, "1", &refusal, runfiles, launch);
+}
+
+fn assert_live_refusal(
+    test: &str,
+    gate: &OwnerGate,
+    approval: &str,
+    refusal: &Refusal,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    const CHILD: &str = "DX_DEPLOY_LIVE_REFUSAL_CHILD";
     if env::var_os(CHILD).is_some() {
         let runfiles_dir = dx_testing::path_text(runfiles);
-        let unapproved: Env = credentials
+        let vars: Env = gate
+            .credentials
             .iter()
             .map(|key| (*key, "fake"))
             .chain([
+                (gate.approved, approval),
                 ("DX_DEPLOY_LIVE", "1"),
                 ("RUNFILES_DIR", runfiles_dir.as_str()),
             ])
             .collect();
-        assert_eq!(launch(&unapproved), 1i32);
+        assert_eq!(launch(&vars), 1i32);
         return;
     }
     let run = process::Command::new(env::current_exe().expect("test binary"))
@@ -247,11 +273,6 @@ pub(crate) fn assert_needs_approval(
         .expect("spawn child");
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(run.status.success(), "{stderr}");
-    let refusal = Refusal::NoApproval {
-        action,
-        approved,
-        tool,
-    };
     assert!(
         stderr.lines().any(|line| line == refusal.to_string()),
         "{stderr}"

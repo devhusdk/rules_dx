@@ -1,4 +1,4 @@
-use super::{Newest, render, version_of};
+use super::{Newest, version_of};
 use crate::discover::Fetch;
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
@@ -39,7 +39,7 @@ pub(super) fn rewrite(
     suite: &str,
     snapshot: &str,
     fetch: &dyn Fetch,
-) -> Result<Option<String>, DxError> {
+) -> Result<Option<Value>, DxError> {
     if version_of(pins)? == snapshot {
         return Ok(None);
     }
@@ -53,7 +53,7 @@ pub(super) fn rewrite(
     if let Some(version) = moved.get_mut("version") {
         *version = Value::String(snapshot.to_owned());
     }
-    render(&moved).map(Some)
+    Ok(Some(moved))
 }
 
 fn newest_snapshot(suite: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
@@ -154,6 +154,7 @@ mod tests {
     use super::*;
     use crate::discover::Findings;
     use crate::pins;
+    use crate::pins::Rewritten;
 
     const PINS: &str = r#"{
   "packages": {
@@ -234,7 +235,7 @@ Description: foo
         pins::outdated("core/jammy/pins.json", text, "", "", fetch)
     }
 
-    fn rewrite(text: &str, snapshot: &str) -> Result<Option<String>, DxError> {
+    fn rewrite(text: &str, snapshot: &str) -> Result<Option<Rewritten>, DxError> {
         pins::rewrite("core/jammy/pins.json", text, None, snapshot, &archive)
     }
 
@@ -272,8 +273,12 @@ Description: foo
 
     #[test]
     fn a_rewrite_moves_the_files_and_the_snapshot_together() {
-        let out = rewrite(PINS, "20260406T090507Z").unwrap();
-        assert_eq!(out, Some(moved()));
+        let out = rewrite(PINS, "20260406T090507Z").unwrap().unwrap();
+        assert_eq!(out.text, moved());
+        assert_eq!(
+            out.sources.to_string(),
+            "publisher checksum: linux_arm64, linux_x86_64"
+        );
         assert_eq!(rewrite(&moved(), "20260406T090507Z").unwrap(), None);
     }
 

@@ -165,12 +165,25 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
         ),
         (
             Language::Js,
-            vec!["a.test.js", "a.test.ts", "__tests__/a.js", "tests/a.js"],
-            vec!["a.js", "test.js"],
+            vec![
+                "a.test.js",
+                "a.test.mjs",
+                "a.test.jsx",
+                "__tests__/a.js",
+                "tests/a.js",
+            ],
+            vec!["a.js", "test.js", "a.test/b.js", "a.latest.js"],
         ),
         (
             Language::Ts,
-            vec!["a.test.ts", "a.test.js", "__tests__/a.ts", "tests/a.ts"],
+            vec![
+                "a.test.ts",
+                "a.test.mts",
+                "a.test.cts",
+                "a.test.tsx",
+                "__tests__/a.ts",
+                "tests/a.ts",
+            ],
             vec!["a.ts", "test.ts", "contests/a.ts"],
         ),
         (
@@ -419,6 +432,126 @@ fn find_usages_reads_only_source_suffixes() {
     );
     let read = find_usages(Language::Rust, dir.path(), &dep).expect("usages");
     assert!(read["codegen"].src);
+}
+
+#[test]
+fn source_files_without_a_quality_extension_are_read() {
+    for (eco, file, text, dep) in [
+        (
+            Language::Ansible,
+            "plugins/modules/x.py",
+            "from ansible_collections.community.general.plugins.module_utils.mh import X\n",
+            "community.general",
+        ),
+        (
+            Language::Ansible,
+            "plugins/modules/x.ps1",
+            "#AnsibleRequires -PowerShell ansible_collections.ansible.windows.plugins.module_utils.Y\n",
+            "ansible.windows",
+        ),
+        (
+            Language::Ansible,
+            "plugins/module_utils/x.cs",
+            "using ansible_collections.ansible.windows.plugins.module_utils.Z;\n",
+            "ansible.windows",
+        ),
+        (
+            Language::Cc,
+            "a.go",
+            "package a\n\n// #include <zlib.h>\nimport \"C\"\n",
+            "zlib",
+        ),
+        (Language::Dlang, "a.di", "import silly;\n", "silly"),
+        (Language::Fortran, "a.F90", "use stdlib\n", "stdlib"),
+        (Language::Fsharp, "a.fsi", "open Argu\n", "Argu"),
+        (Language::Haskell, "A.lhs", "import Data.Text\n", "text"),
+        (Language::Perl, "app.psgi", "use Plack;\n", "Plack"),
+        (Language::Ocaml, "dune", "(libraries fmt)\n", "fmt"),
+        (
+            Language::Dart,
+            "analysis_options.yaml",
+            "include: package:lints/core.yaml\n",
+            "lints",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join(file), text);
+        let found = find_usages(eco, dir.path(), &[dep.to_owned()]).expect("usages");
+        assert!(found[dep].src, "{file}");
+    }
+}
+
+#[test]
+fn a_package_used_only_in_a_module_or_component_file_is_used() {
+    let script = "<script lang=\"ts\">\n  import pad from \"left-pad\";\n</script>\n";
+    let deps = ["left-pad".to_owned(), "right-pad".to_owned()];
+    for (file, text) in [
+        ("a.mts", "import pad from \"left-pad\";\n"),
+        ("a.cts", "import pad = require(\"left-pad\");\n"),
+        ("A.vue", script),
+        ("A.svelte", script),
+        (
+            "A.astro",
+            "---\nimport pad from \"left-pad\";\n---\n<p>hi</p>\n",
+        ),
+        (
+            "A.mdx",
+            "import pad from \"left-pad\";\n\n# Hi\n\n{pad(\"a\", 2)}\n",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join(file), text);
+        let found = find_usages(Language::Js, dir.path(), &deps).expect("usages");
+        assert!(found["left-pad"].src, "{file}");
+        assert!(!found["right-pad"].src, "{file}");
+    }
+}
+
+#[test]
+fn an_import_in_fenced_mdx_code_is_neither_used_nor_missing() {
+    const IMPORT: &str = "import pad from \"left-pad\";";
+    let names = ["left-pad".to_owned()];
+    for (before, after, line) in [
+        ("", "", Some(1)),
+        ("```js\n", "\n```\n", None),
+        ("~~~js\n", "\n~~~\n", None),
+        ("```js\n", "", None),
+        ("```js\r\n", "\r\n```\r\n", None),
+        ("```js\nx\n```\n\n", "\n", Some(5)),
+        ("```js\r\nx\r\n```\r\n\r\n", "\r\n", Some(5)),
+        ("```js\nx\n   ```\n", "\n", Some(4)),
+        ("```js\nx\n    ```\n", "\n", None),
+        ("```js\nx\n`````\n", "\n", Some(4)),
+        ("````js\nx\n```\n", "\n", None),
+        ("```js\nx\n``` y\n", "\n", None),
+        ("```js\nx\n~~~\n", "\n", None),
+        ("```x``` is code\n\n", "\n", Some(3)),
+        ("- item\n\n  ```js\n  ", "\n  ```\n", None),
+        ("1. ```js\n   ", "\n   ```\n", None),
+        ("-\t```js\n\t", "\n\t```\n", None),
+        ("- ```js\n  x\n\n", "\n", Some(4)),
+        ("> ```js\n> ", "\n> ```\n", None),
+        ("> ```js\n> x\n\n", "\n", Some(4)),
+        (
+            "<Tabs>\n    ```js\n    x\n    ```\n</Tabs>\n\n",
+            "\n",
+            Some(7),
+        ),
+        ("<Tabs>\n```js\n", "\n```\n</Tabs>\n", None),
+    ] {
+        let text = format!("{before}{IMPORT}{after}");
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join("A.mdx"), &text);
+        let used = find_usages(Language::Js, dir.path(), &names).expect("usages");
+        assert_eq!(used["left-pad"].src, line.is_some(), "{text:?}");
+        let imports =
+            usage::find_first_imports(Language::Js, dir.path(), "", &names).expect("imports");
+        assert_eq!(
+            imports.get("left-pad").cloned(),
+            line.map(|number| ("A.mdx".to_owned(), number)),
+            "{text:?}"
+        );
+    }
 }
 
 #[test]

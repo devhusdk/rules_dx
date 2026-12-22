@@ -284,7 +284,12 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
             panic!("a build without its scan: {steps:?}");
         };
         assert!(!build.if_ok && scan.if_ok, "{steps:?}");
-        assert_eq!(build.results.crash(1i32, &[b""], &[]), None);
+        let checked = [files[index].0.to_owned()];
+        let located = format!("/s/{}(1,18) : Error BCP009: Expected a value", checked[0]);
+        assert_eq!(
+            build.results.crash(1i32, &[located.as_bytes()], &checked),
+            None
+        );
         assert!(scan.results.crash(1i32, &[b""], &[]).is_some(), "{steps:?}");
         let kept = StdoutTo {
             arm_template: true,

@@ -3,7 +3,9 @@ use crate::npm::manifest_name;
 use crate::npm::npm_deploy_main;
 use crate::npm::pack::{NpmPack, npm_create_pack, npm_tar_members};
 use crate::stage::tempfile_stage_dir;
-use crate::test_support::{assert_needs_approval, fake_env, scratch_dir};
+use crate::test_support::{
+    assert_needs_approval, assert_refuses_placeholder, fake_env, scratch_dir,
+};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -17,11 +19,12 @@ fn npm_deploy_rejects_former_dry_run_request() {
     );
 }
 
-fn stage_npm_demo(root: &Path, provenance: &str) -> PathBuf {
+fn stage_npm_demo(root: &Path, version: &str, provenance: &str) -> PathBuf {
     let runfiles = root.join("runfiles");
     fs::create_dir_all(&runfiles).expect("runfiles");
     let src = runfiles.join(manifest_name());
-    fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n").expect("write src");
+    let manifest = format!("{{\"name\": \"npm-demo\", \"version\": \"{version}\"}}\n");
+    fs::write(&src, manifest).expect("write src");
     let bracketed = runfiles.join("[id].js");
     fs::write(&bracketed, b"module.exports = 1;\n").expect("write bracketed");
     drop(
@@ -43,7 +46,7 @@ fn stage_npm_demo(root: &Path, provenance: &str) -> PathBuf {
 #[test]
 fn npm_deploy_main_stages_the_pack_and_live_run_needs_approval() {
     let scratch = scratch_dir();
-    let runfiles = stage_npm_demo(scratch.path(), "required");
+    let runfiles = stage_npm_demo(scratch.path(), "1.0.0", "required");
     let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
     let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
     let env = fake_env(&[
@@ -73,6 +76,23 @@ fn npm_deploy_main_stages_the_pack_and_live_run_needs_approval() {
         |unapproved| npm_deploy_main(unapproved, &argv, "npm_demo.feed.json", "npm_demo.tgz"),
     );
     fs::remove_dir_all(&outdir).expect("cleanup");
+}
+
+#[test]
+fn a_live_run_of_a_placeholder_version_is_refused() {
+    let scratch = scratch_dir();
+    let runfiles = stage_npm_demo(scratch.path(), "0.0.0", "none");
+    let argv = [
+        "prog".to_owned(),
+        dx_testing::path_text(&scratch.path().join("out")),
+    ];
+    assert_refuses_placeholder(
+        "npm::tests::deploy::a_live_run_of_a_placeholder_version_is_refused",
+        &NPM_GATE,
+        "0.0.0",
+        &runfiles,
+        |env| npm_deploy_main(env, &argv, "npm_demo.feed.json", "npm_demo.tgz"),
+    );
 }
 
 #[cfg(unix)]
@@ -119,7 +139,7 @@ mod live {
             ("no pinned npm", APPROVED, "none", false),
         ] {
             let scratch = scratch_dir();
-            let runfiles = stage_npm_demo(scratch.path(), provenance);
+            let runfiles = stage_npm_demo(scratch.path(), "1.0.0", provenance);
             let code = publish(&runfiles, &scratch.path().join("out"), vars, pinned);
             assert_eq!(code, 1i32, "{case}");
             assert_eq!(
@@ -133,7 +153,7 @@ mod live {
     #[test]
     fn a_tarball_that_differs_from_its_feed_is_not_published() {
         let scratch = scratch_dir();
-        let runfiles = stage_npm_demo(scratch.path(), "none");
+        let runfiles = stage_npm_demo(scratch.path(), "1.0.0", "none");
         let tarball = runfiles.join("npm_demo.tgz");
         let mut bytes = fs::read(&tarball).expect("tarball");
         bytes.push(0);
@@ -146,7 +166,7 @@ mod live {
     #[test]
     fn an_approved_live_publish_hands_npm_the_pinned_tarball_once() {
         let scratch = scratch_dir();
-        let runfiles = stage_npm_demo(scratch.path(), "none");
+        let runfiles = stage_npm_demo(scratch.path(), "1.0.0", "none");
         let out = scratch.path().join("out");
         assert_eq!(publish(&runfiles, &out, APPROVED, true), 0i32);
         let node = runfiles.join("node");

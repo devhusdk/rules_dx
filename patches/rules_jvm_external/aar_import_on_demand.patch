@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_jvm_external)
+Why: A Maven repository loads `aar_import` from `@rules_android` only when it has an AAR, so a build that uses only jars does not fetch `rules_android`
 
 diff --git a/private/rules/coursier.bzl b/private/rules/coursier.bzl
 --- a/private/rules/coursier.bzl

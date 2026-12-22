@@ -95,19 +95,26 @@ def _shard(plan, actions):
     tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
     return (execs, tools)
 
-def _check_plan_inputs(env, plan, action, runtime):
-    """Checks the plan leaves the source binaries and runtime files it only names to the exec action and lists every generated input of it, so path mapping treats both alike."""
-    planned = {f: None for f in plan.inputs.to_list()}
-    known = {f: None for f in planned.keys() + plan.outputs.to_list()}
-    staged = action.inputs.to_list()
-    asserts.equals(env, [], [f.path for f in staged if not f.is_source and f not in known and f.owner != _EXEC_BINARY], "%s stages generated files its plan does not list" % action.mnemonic)
+def _runfiles_trees(action):
+    """Returns the runfiles trees an action stages, which only the tools it declares bring."""
+    return [f for f in action.inputs.to_list() if f.path.endswith(".runfiles")]
+
+def _check_plan_inputs(env, plan, parse, action, runtime):
+    """Checks the plan and parse leave the source binaries and runtime files they never open to the exec action and list every generated input of it but its tools' runfiles trees, so path mapping treats both alike."""
+    trees = _runfiles_trees(action)
+    staged = [f for f in action.inputs.to_list() if f not in trees]
+    plan_outputs = plan.outputs.to_list()
     binaries = [config_free(tool["binary"]) for request in action_requests(plan) for tool in request.doc["tools"].values() if tool.get("binary")]
     paths = {config_free(f.path): None for f in staged}
     asserts.equals(env, [], [path for path in binaries if path not in paths], "%s does not stage the tools it launches" % action.mnemonic)
-    asserts.equals(env, [], [f.path for f in planned if f.is_source and (f.path in binaries or [marker for marker in runtime if marker in f.basename])], "the plan of %s stages tool files it never opens" % action.mnemonic)
+    for step in [plan, parse]:
+        inputs = {f: None for f in step.inputs.to_list()}
+        asserts.equals(env, [], [f.path for f in staged if not f.is_source and f not in inputs and f not in plan_outputs and f.owner != _EXEC_BINARY], "%s stages generated files its %s does not list" % (action.mnemonic, step.mnemonic))
+        asserts.equals(env, [], [f.path for f in inputs if f.is_source and (f.path in binaries or [marker for marker in runtime if marker in f.basename])], "the %s of %s stages tool files it never opens" % (step.mnemonic, action.mnemonic))
+        asserts.equals(env, [], [f.path for f in trees if f in inputs], "%s declares the tools of %s, so its worker serves no other tool" % (step.mnemonic, action.mnemonic))
 
 def _exec_key_impl(ctx):
-    """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates, and its plan on no tool file it only names."""
+    """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates, its plan on no tool file it only names, and its plan and parse on none of the tools it launches."""
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     actions = target.actions
@@ -145,12 +152,12 @@ def _exec_key_impl(ctx):
                 for reader in readers:
                     names_read = _basenames(reader.inputs)
                     asserts.true(env, capture.replace("-capture.json", "-parse-plan.json") in names_read, "the parse of %s reads no parse plan" % capture)
+                    _check_plan_inputs(env, plan, reader, action, getattr(ctx.attr, "runtime", []))
                     asserts.equals(env, [], [n for n in names_read if n.endswith("-plan.json") and not n.endswith("-parse-plan.json")], "the parse of %s reads an exec plan" % capture)
             for marker in getattr(ctx.attr, "runtime", []):
                 asserts.true(env, len([n for n in names if marker in n]) > 0, "%s does not stage the tool runtime file %s" % (action.mnemonic, marker))
             for marker in getattr(ctx.attr, "unused", []):
                 asserts.equals(env, [], [n for n in names if marker in n], "%s stages toolchain files its tool never loads" % action.mnemonic)
-            _check_plan_inputs(env, plan, action, getattr(ctx.attr, "runtime", []))
     return analysistest.end(env)
 
 quality_exec_key_test = analysistest.make(

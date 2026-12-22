@@ -24,6 +24,7 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use dx_path::host::Os;
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -37,6 +38,9 @@ pub const WORKTREE_HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
 
 pub const WORKTREE_SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 
+// Why: Windows opens a process ID that nobody has with this error. Every other error says nothing about the process.
+const ERROR_INVALID_PARAMETER: i32 = 87;
+
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);
@@ -46,6 +50,15 @@ static INTERRUPT: AtomicI32 = AtomicI32::new(0);
 pub enum EnvChange {
     Remove,
     Set(OsString),
+}
+
+#[inline]
+#[must_use]
+pub fn alive_on_windows(opened: io::Result<io::Result<bool>>) -> bool {
+    match opened {
+        Ok(running) => running.unwrap_or(true),
+        Err(error) => error.raw_os_error() != Some(ERROR_INVALID_PARAMETER),
+    }
 }
 
 #[inline]

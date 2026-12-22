@@ -139,13 +139,13 @@ pub enum TagError {
         tag: String,
         sha: String,
         commit: String,
-        remote: &'static str,
+        remote: String,
     },
     #[error(
         "{source} (git ls-remote --tags {remote}); push it beforehand with owner approval (this program never creates or pushes tags)"
     )]
     RemoteTag {
-        remote: &'static str,
+        remote: String,
         source: CandidateError,
     },
     #[error(
@@ -153,7 +153,7 @@ pub enum TagError {
     )]
     RemoteUnreadable {
         tag: String,
-        remote: &'static str,
+        remote: String,
         source: GitError,
     },
 }
@@ -669,23 +669,26 @@ fn bcr_source_error(
 #[inline]
 pub fn release_remote_error(
     candidate: &candidate::Candidate,
+    remote: &str,
     ls_remote: Result<String, GitError>,
 ) -> Result<String, TagError> {
     let tag = candidate.tag();
-    let remote = candidate.remote();
     let output = ls_remote.map_err(|source| TagError::RemoteUnreadable {
         tag: tag.clone(),
-        remote,
+        remote: remote.to_owned(),
         source,
     })?;
-    let sha = candidate::remote_tag_commit(&output, &tag)
-        .map_err(|source| TagError::RemoteTag { remote, source })?;
+    let sha =
+        candidate::remote_tag_commit(&output, &tag).map_err(|source| TagError::RemoteTag {
+            remote: remote.to_owned(),
+            source,
+        })?;
     if sha != candidate.commit() {
         return Err(TagError::RemoteMismatch {
             tag,
             sha,
             commit: candidate.commit().to_owned(),
-            remote,
+            remote: remote.to_owned(),
         });
     }
     Ok(sha)
@@ -695,10 +698,11 @@ pub fn release_remote_error(
 #[inline]
 pub fn release_remote_record(
     candidate: &candidate::Candidate,
+    remote: &str,
     ls_remote: Result<String, GitError>,
 ) -> OpRecord {
     let tag = candidate.tag();
-    match release_remote_error(candidate, ls_remote) {
+    match release_remote_error(candidate, remote, ls_remote) {
         Ok(sha) => OpRecord::new(
             "tag-remote",
             &tag,

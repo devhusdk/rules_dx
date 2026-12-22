@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/apple_support)
+Why: The module map that `layering_check` reads, a list of every header in the selected Xcode, and the compiler and archiver wrappers `wrapped_clang`, `wrapped_clang_pp` and `apple-support-ar-wrapper` come from rules whose actions have `supports-path-mapping` and only the Xcode version in their environment, so under `--experimental_output_paths=strip` a build makes each of them once instead of once per configuration and Apple platform. The module map script writes the 8 MB list with one `sed` instead of a shell loop that reads it line by line
 
 --- a/crosstool/BUILD
 +++ b/crosstool/BUILD

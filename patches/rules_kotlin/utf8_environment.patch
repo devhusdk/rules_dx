@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_kotlin)
+Why: The Kotlin builder actions run with `LC_CTYPE=C.UTF-8`, and with `en_US.UTF-8` only on a macOS exec platform. Without an installed `en_US.UTF-8` a Linux JVM falls back to ASCII file names, so the host's locale data decided whether a source with a non-ASCII name compiled (held for bazel-contrib/rules_kotlin)
 --- a/kotlin/internal/jvm/compile.bzl
 +++ b/kotlin/internal/jvm/compile.bzl
 @@ -821,9 +821,7 @@

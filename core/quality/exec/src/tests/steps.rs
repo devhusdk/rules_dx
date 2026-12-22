@@ -1,4 +1,4 @@
-use super::{command, fix, plan, run_plan, running, stage, step, temp};
+use super::{command, fix, plan, results, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::schema::{Capture, FILES, Rendered, Results, SCRATCH, StdoutTo, Step};
 use crate::{execute, run, run_cli};
@@ -133,7 +133,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let needing = |mode: &str| Step {
         files: None,
         command: command(mode),
-        results: Results::default(),
+        results: results(),
         if_ok: true,
         rendered: None,
         stdout_to: None,
@@ -236,7 +236,7 @@ fn staged_stdout(
                 mode.to_owned(),
                 format!("{SCRATCH}{sep}a.toml"),
             ]),
-            results: Results::default(),
+            results: results(),
             if_ok: false,
             rendered: None,
             stdout_to: Some(StdoutTo {
@@ -311,7 +311,7 @@ fn rendered_step(manifests: &str) -> Capture {
                 "stat".to_owned(),
                 format!("{SCRATCH}{sep}manifests.yaml"),
             ]),
-            results: Results::default(),
+            results: results(),
             if_ok: false,
             rendered: None,
             stdout_to: Some(listing.clone().into()),
@@ -319,7 +319,7 @@ fn rendered_step(manifests: &str) -> Capture {
         Step {
             files: None,
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-            results: Results::default(),
+            results: results(),
             if_ok: true,
             rendered: Some(Rendered {
                 chart_root: "chart".to_owned(),
@@ -408,8 +408,8 @@ fn one_failing_batch_fails_the_whole_rendered_step() {
         let planned = plan(&root, &sources, vec![only]);
         execute(&planned, &root, &root, dx_test_wait::time_left(), None)
     };
-    let codes: Vec<Option<i32>> = outcome(&[])
-        .expect("any code is a result")
+    let codes: Vec<Option<i32>> = outcome(&[0, 2])
+        .expect("2 is a result code")
         .runs
         .iter()
         .map(|run| run.code)
@@ -427,7 +427,7 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     only.checks = vec![Step {
         files: None,
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-        results: Results::default(),
+        results: results(),
         if_ok: false,
         rendered: Some(Rendered {
             chart_root: String::new(),

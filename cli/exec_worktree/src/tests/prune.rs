@@ -4,7 +4,9 @@ use dx_worktree::host::Download;
 use dx_worktree::ops::{self, PrunePlan};
 
 use super::support::{built, parsed};
-use crate::prune::{prune_events, prune_exit, prune_lines, prune_output, skipped_lines};
+use crate::prune::{
+    kept_base_line, prune_events, prune_exit, prune_lines, prune_output, skipped_lines,
+};
 
 type PruneRow<'a> = (
     &'a str,
@@ -134,6 +136,28 @@ fn skipped_bases_print_slot_and_reason() {
         skipped_lines(&[], &skipped, &[]),
         ["skipped output base of free slot 2 (server): /bazel/bbb",]
     );
+}
+
+#[test]
+fn a_kept_base_of_a_free_slot_names_the_slot() {
+    let base = ops::PruneKeptBase::new(
+        PathBuf::from("/mnt/big/out"),
+        ops::BaseOwner::Slot(2),
+        "custom path",
+        PathBuf::from("/cache/slots/2"),
+    );
+    assert_eq!(
+        kept_base_line(&base),
+        "kept output base of free slot 2 (custom path): /mnt/big/out"
+    );
+    let mut kept = pruned();
+    kept.plan.kept_bases = vec![base];
+    let events = prune_events(&kept);
+    let event = events
+        .iter()
+        .find(|event| event["path"] == "/mnt/big/out")
+        .expect("an event for the kept base");
+    assert_eq!(event["slot"], 2);
 }
 
 #[test]

@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the Python toolchain types it registers toolchains for and registers them through //toolchains/python)
+Why: rules_python registers `@pythons_hub//:all`, `@rules_python_tools//toolchains:all` and `@uv//:all` only as dev dependencies, and its runtime, exec tools and C toolchain types are aliases to types in `@rules_dx//python/private/toolchain`. `@rules_dx//toolchains/python` registers their toolchains, so a build without Python targets fetches none of these hubs for toolchain resolution. A root module that wants the interpreters, the zipapp tools or the `uv` of rules_python registers those hubs itself. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

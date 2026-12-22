@@ -1,4 +1,5 @@
 Upstream: held (grpc/grpc-java)
+Why: grpc-java registers the toolchains of `@androidsdk` only when grpc-java is the root module, so toolchain resolution in a build that uses gRPC for Java does not fetch the Android SDK repository
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -67,7 +67,7 @@

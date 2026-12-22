@@ -1,5 +1,7 @@
+use super::scan::unseen_servers;
 use super::system::slot_rc_in;
-use super::{Host as _, SYSTEM};
+use super::{Host as _, SYSTEM, UnseenServers};
+use dx_path::host::Os;
 use std::process;
 use std::process::Command;
 
@@ -41,4 +43,16 @@ fn slot_settings_are_the_same_before_and_after_dx_wrote_them() {
     let own = settings();
     let idle = |lines: &[String]| lines.iter().any(|line| line.contains("--max_idle_secs"));
     assert!(idle(&first) && !idle(&own), "{first:?} {own:?}");
+}
+
+#[test]
+fn only_on_a_linux_host_does_every_server_show_in_the_process_list() {
+    for (os, on_host) in [
+        (Os::Linux, UnseenServers::None),
+        (Os::Macos, UnseenServers::InLinuxContainers),
+        (Os::Windows, UnseenServers::Any),
+    ] {
+        assert_eq!(unseen_servers(os, true), on_host);
+        assert_eq!(unseen_servers(os, false), UnseenServers::Any, "{os:?}");
+    }
 }

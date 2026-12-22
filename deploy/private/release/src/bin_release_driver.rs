@@ -83,6 +83,10 @@ fn release_repo(env: &Env) -> &str {
         .unwrap_or(DEFAULT_REPO)
 }
 
+fn release_remote(repo: &str) -> String {
+    format!("https://github.com/{repo}.git")
+}
+
 fn resolve_assets(argv: &[String]) -> &[String] {
     argv.get(3..).unwrap_or(&[])
 }
@@ -188,15 +192,18 @@ fn live_with(
     commit: Option<&str>,
     approve: &str,
     git_state: impl FnOnce() -> Result<GitState, CandidateError>,
-    ls_remote: impl FnOnce(&Candidate) -> Result<String, GitError>,
-    backend: &dyn ReleaseBackend,
+    ls_remote: impl FnOnce(&str, &Candidate) -> Result<String, GitError>,
+    backend: &GhBackend,
     assets: &[String],
 ) -> Result<(String, i32), ReleaseError> {
     let mut records = dx_release_tools::release_live_records(tag, commit, approve, git_state)?;
     if ledger_exit(&records) == 0i32 {
         let candidate = dx_release_tools::release_candidate(tag, commit)?;
-        let output = ls_remote(&candidate);
-        records.push(dx_release_tools::release_remote_record(&candidate, output));
+        let remote = release_remote(&backend.repo);
+        let output = ls_remote(&remote, &candidate);
+        records.push(dx_release_tools::release_remote_record(
+            &candidate, &remote, output,
+        ));
     }
     if ledger_exit(&records) == 0i32 && !assets.is_empty() {
         records.extend(asset_records(backend, tag, assets, approve == "1"));
@@ -234,7 +241,7 @@ fn publish(argv: &[String], env: &Env, tag: &str, approve: &str) -> i32 {
         commit,
         approve,
         || candidate::read_git_state(dir, tag),
-        |candidate| candidate::ls_remote_output(dir, candidate.remote(), candidate),
+        |remote, candidate| candidate::ls_remote_output(dir, remote, candidate),
         &backend,
         resolve_assets(argv),
     );
@@ -255,7 +262,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_release_tools::TagError;
+    use dx_release_tools::{RELEASE_REMOTE, TagError};
 
     const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
 
@@ -278,6 +285,7 @@ mod tests {
             let env: Env = vars.iter().copied().collect();
             assert_eq!(release_repo(&env), want, "{vars:?}");
         }
+        assert_eq!(release_remote(DEFAULT_REPO), RELEASE_REMOTE);
     }
 
     #[test]
@@ -359,7 +367,7 @@ mod tests {
             commit,
             approve,
             git,
-            |_| Ok(format!("{SHA}\trefs/tags/v1.2.3\n")),
+            |_, _| Ok(format!("{SHA}\trefs/tags/v1.2.3\n")),
             &unused_backend(),
             &[],
         )
@@ -439,6 +447,11 @@ mod tests {
 
     #[test]
     fn live_dispatch_remote_mismatch_and_error_fail() {
+        let backend = GhBackend {
+            repo: "me/fork".to_owned(),
+            ..unused_backend()
+        };
+        let remote = "https://github.com/me/fork.git";
         for output in [
             Ok(format!("{OTHER}\trefs/tags/v1.2.3\n")),
             Ok(String::new()),
@@ -452,13 +465,17 @@ mod tests {
                 Some(SHA),
                 "1",
                 || git_ok(false, SHA, Some(SHA)),
-                |_| output,
-                &unused_backend(),
+                |asked, _| {
+                    assert_eq!(asked, remote);
+                    output
+                },
+                &backend,
                 &[],
             )
             .expect("ledger");
             assert_eq!(code, 1i32);
             assert_eq!(states(&text)[1], ("tag-remote".into(), "failed".into()));
+            assert!(text.contains(remote), "{text}");
         }
     }
 
@@ -479,7 +496,7 @@ mod tests {
             Some(SHA),
             "1",
             || git_ok(true, SHA, Some(SHA)),
-            |_| Ok(String::new()),
+            |_, _| Ok(String::new()),
             &backend,
             &[asset.to_string_lossy().into_owned()],
         )

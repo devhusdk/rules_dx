@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild/rules_rust#4605, bazelbuild/rules_rust#4606
+Why: A `bin` or `proc-macro` crate with `debug_info` `0` and `strip_level` `none` gets `-Cstrip=debuginfo`, unless a rustc flag or `--fission` sets a debuginfo level, as Cargo does, so under `--host_compilation_mode=fastbuild` build scripts and proc macros no longer carry the standard library's debuginfo. The target and exec builds of a crate get the same flag, so under path mapping their Rustc actions still share a cache entry
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
 @@ -1491,7 +1491,15 @@

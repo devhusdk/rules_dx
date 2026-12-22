@@ -2,6 +2,7 @@ use crate::real::REAL_TOOLS;
 use crate::real::tool_env::check_results;
 use alloc::collections::BTreeSet;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::bicep::parse_bicep_lint;
 use quality_adapter::parsers::buf::{parse_buf_breaking, parse_buf_lint};
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
@@ -9,6 +10,7 @@ use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
+use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::detekt::parse_detekt;
@@ -19,6 +21,7 @@ use quality_adapter::parsers::fantomas::parse_fantomas;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
 use quality_adapter::parsers::hadolint::parse_hadolint;
+use quality_adapter::parsers::helm::{Chart, parse_helm_lint};
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
@@ -27,6 +30,7 @@ use quality_adapter::parsers::ktfmt::parse_ktfmt;
 use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
+use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
@@ -43,9 +47,13 @@ use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::terraform_validate::{
+    parse_terraform_init, parse_terraform_validate,
+};
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::parsers::zizmor::parse_zizmor;
+use quality_exec_schema::schema::Results;
 use quality_exec_schema::spawn::Output;
 use quality_finding::ColumnEncoding;
 use quality_finding::common::{FileFinding, ParseError};
@@ -71,7 +79,10 @@ use quality_parsers_scripting::phpcs::parse_phpcs;
 use quality_parsers_scripting::phpstan::parse_phpstan;
 use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::rubocop::parse_rubocop;
+use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
+use quality_parsers_scripting::stylua::parse_stylua;
+use quality_parsers_scripting::ty::parse_ty;
 use std::path::Path;
 
 type Found = Result<Vec<FileFinding>, ParseError>;
@@ -83,6 +94,11 @@ enum Parse {
     Stderr(OneStream),
     Stdout(OneStream),
     With(fn(&Run) -> Found),
+}
+
+pub(super) fn results_of(command: &str) -> Results {
+    let (tool, subcommand) = command.split_once(' ').unwrap_or((command, ""));
+    check_results(tool, subcommand)
 }
 
 struct Run {
@@ -104,6 +120,32 @@ impl Run {
             Parse::With(parse) => parse(self),
         }
     }
+}
+
+fn cue_fmt(run: &Run) -> Found {
+    parse_cue(
+        run.stdout.as_bytes(),
+        run.stderr.as_bytes(),
+        Some(run.code),
+        run.files,
+        Path::new("/s"),
+    )
+}
+
+fn cue_vet(run: &Run) -> Found {
+    let files = VetFiles {
+        known: &["/s/a.cue", "/s/lib/v.cue"],
+        module: "/s/a.cue",
+        owned: run.files,
+        package: "/s/a.cue",
+    };
+    parse_cue_vet(
+        run.stdout.as_bytes(),
+        run.stderr.as_bytes(),
+        Some(run.code),
+        &files,
+        Path::new("/s"),
+    )
 }
 
 const RUNS: &[Run] = &[
@@ -145,6 +187,14 @@ const RUNS: &[Run] = &[
         code: 1,
         files: &["/s/dirty.js"],
         stdout: r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}},"advices":[]}],"command":"lint"}"#,
+        stderr: "",
+    },
+    Run {
+        tool: "bicep lint",
+        parse: Parse::Stdout(parse_bicep_lint),
+        code: 1,
+        files: &["/s/br.bicep"],
+        stdout: r#"{"$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": {"name": "bicep"}}, "results": [{"ruleId": "BCP033", "level": "error", "message": {"text": "Expected a value of type \"string\" but the provided value is of type \"1\". [https://aka.ms/bicep/core-diagnostics#BCP033]"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///s/br.bicep"}, "region": {"startLine": 1, "charOffset": 19}}}]}], "columnKind": "utf16CodeUnits"}]}"#,
         stderr: "",
     },
     Run {
@@ -278,6 +328,70 @@ const RUNS: &[Run] = &[
         files: &["csharpier/Sample.cs"],
         stdout: "",
         stderr: "Error ./csharpier/Sample.cs - Was not formatted.\n",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/d.cue"],
+        stdout: "diff d.cue.orig d.cue\n--- d.cue.orig\n+++ d.cue\n@@ -1,2 +1,3 @@\n package p\n-a:   1\n+\n+a: 1\n",
+        stderr: "",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/b.cue"],
+        stdout: "",
+        stderr: "expected '}', found 'EOF':\n    ./b.cue:2:6\n",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/lib/a.cue"],
+        stdout: "",
+        stderr: "no language version declared in module.cue\n",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/lib/a.cue"],
+        stdout: "",
+        stderr: "invalid module file /s/cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "a: conflicting values 2 and 1:\n    ./lib/v.cue:2:4\n    ./lib/v.cue:2:8\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "#T.l: structural cycle\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "bar: 2 errors in empty disjunction\n",
+    },
+    Run {
+        tool: "cue vet",
+        parse: Parse::With(cue_vet),
+        code: 1,
+        files: &["/s/a.cue"],
+        stdout: "",
+        stderr: "no language version declared in module.cue; run 'cue mod fix'\n",
     },
     Run {
         tool: "dart",
@@ -488,6 +602,66 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "helm lint",
+        parse: Parse::With(|run| {
+            let chart = Chart {
+                dir: "/s/c",
+                files: run.files,
+                values: &[],
+            };
+            parse_helm_lint(
+                run.stdout.as_bytes(),
+                run.stderr.as_bytes(),
+                Some(run.code),
+                &chart,
+            )
+        }),
+        code: 1,
+        files: &["/s/c/Chart.yaml", "/s/c/templates/cm.yaml"],
+        stdout: "==> Linting /s/c\n[ERROR] templates/: parse error at (c/templates/cm.yaml:1): function \"nofunc\" not defined\n\n",
+        stderr: "Error: 1 chart(s) linted, 1 chart(s) failed\n",
+    },
+    Run {
+        tool: "helm lint",
+        parse: Parse::With(|run| {
+            let chart = Chart {
+                dir: "/s/demo",
+                files: run.files,
+                values: &[],
+            };
+            parse_helm_lint(
+                run.stdout.as_bytes(),
+                run.stderr.as_bytes(),
+                Some(run.code),
+                &chart,
+            )
+        }),
+        code: 1,
+        files: &["/s/demo/Chart.yaml", "/s/demo/templates/cm.yaml"],
+        stdout: "==> Linting /s/demo\n[ERROR] templates/: parse error at (demo/charts/dep/templates/only_in_dep.yaml:1): function \"nofunc\" not defined\n\n",
+        stderr: "Error: 1 chart(s) linted, 1 chart(s) failed\n",
+    },
+    Run {
+        tool: "helm lint",
+        parse: Parse::With(|run| {
+            let chart = Chart {
+                dir: "/s/c",
+                files: run.files,
+                values: &[("v/bad.yaml", "/s/v/bad.yaml")],
+            };
+            parse_helm_lint(
+                run.stdout.as_bytes(),
+                run.stderr.as_bytes(),
+                Some(run.code),
+                &chart,
+            )
+        }),
+        code: 1,
+        files: &["/s/c/Chart.yaml", "/s/c/templates/x.yaml"],
+        stdout: "",
+        stderr: "Error: failed to parse /s/v/bad.yaml: cannot unmarshal yaml document: error converting YAML to JSON: yaml: line 1: did not find expected node content\n",
+    },
+    Run {
         tool: "hlint",
         parse: Parse::Both(parse_hlint),
         code: 1,
@@ -601,6 +775,22 @@ const RUNS: &[Run] = &[
         files: &["/s/lib/d.ex"],
         stdout: "",
         stderr: "mix format failed for file: lib/d.ex\n",
+    },
+    Run {
+        tool: "nixfmt",
+        parse: Parse::Both(parse_nixfmt),
+        code: 1,
+        files: &["/s/d.nix"],
+        stdout: "",
+        stderr: "/s/d.nix: not formatted\n",
+    },
+    Run {
+        tool: "nixfmt",
+        parse: Parse::Both(parse_nixfmt),
+        code: 1,
+        files: &["/s/b.nix"],
+        stdout: "",
+        stderr: "/s/b.nix:2:1:\n  |\n2 | <empty line>\n  | ^\nunexpected end of input\nexpecting expression\n\n",
     },
     Run {
         tool: "opa",
@@ -946,6 +1136,14 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "shfmt",
+        parse: Parse::Both(parse_shfmt),
+        code: 1,
+        files: &["/s/d.sh"],
+        stdout: "diff /s/d.sh.orig /s/d.sh\n--- /s/d.sh.orig\n+++ /s/d.sh\n@@ -1,1 +1,1 @@\n-echo   a\n+echo a\n",
+        stderr: "",
+    },
+    Run {
         tool: "sorbet",
         parse: Parse::Stdout(parse_sorbet),
         code: 100,
@@ -978,6 +1176,14 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "stylua",
+        parse: Parse::Both(parse_stylua),
+        code: 1,
+        files: &["/s/d.lua"],
+        stdout: r#"{"file":"/s/d.lua","mismatches":[{"expected":"local x = 1\n","expected_end_line":0,"expected_start_line":0,"original":"local  x=1\n","original_end_line":0,"original_start_line":0}]}"#,
+        stderr: "",
+    },
+    Run {
         tool: "swiftlint",
         parse: Parse::Both(parse_swiftlint),
         code: 2,
@@ -1002,7 +1208,7 @@ const RUNS: &[Run] = &[
         stderr: " INFO taplo:lint_files:collect_files: found files\nerror: invalid TOML\n  ┌─ /s/dirty.toml:2:5\n  │  \n2 │   b = \n  │ ╭────^\n3 │ │ \n  │ ╰^ expected value\n\nERROR taplo:lint_files: invalid file error=syntax errors found path=\"/s/dirty.toml\"\nERROR operation failed error=some files were not valid\n",
     },
     Run {
-        tool: "terraform",
+        tool: "terraform fmt",
         parse: Parse::With(|run| {
             parse_terraform(
                 run.stdout.as_bytes(),
@@ -1021,7 +1227,7 @@ const RUNS: &[Run] = &[
         stderr: "Error: Invalid expression\n\n  on sub/main.tf line 2, in resource \"a\" \"my line 5\":\n   2:   a = \n\n",
     },
     Run {
-        tool: "terraform",
+        tool: "terraform fmt",
         parse: Parse::With(|run| {
             parse_terraform(
                 run.stdout.as_bytes(),
@@ -1040,6 +1246,39 @@ const RUNS: &[Run] = &[
         stderr: "",
     },
     Run {
+        tool: "terraform init",
+        parse: Parse::With(|run| {
+            parse_terraform_init(
+                run.stdout.as_bytes(),
+                run.stderr.as_bytes(),
+                Some(run.code),
+                Path::new("/s/i"),
+                run.files,
+            )
+        }),
+        code: 1,
+        files: &["/s/i/main.tf"],
+        stdout: r#"{"@level":"info","@message":"Terraform 1.17.1","@module":"terraform.ui","@timestamp":"2026-12-22T18:00:52.412202+01:00","terraform":"1.17.1","type":"version","ui":"1.3"}
+{"@level":"error","@message":"Error: Invalid expression","@module":"terraform.ui","@timestamp":"2026-12-22T18:00:52.416176+01:00","diagnostic":{"severity":"error","summary":"Invalid expression","detail":"Expected the start of an expression, but found an invalid expression token.","range":{"filename":"main.tf","start":{"line":2,"column":10,"byte":24},"end":{"line":3,"column":1,"byte":25}},"snippet":{"context":"variable \"a\"","code":"  type = \n}","start_line":2,"highlight_start_offset":9,"highlight_end_offset":10,"values":[]}},"type":"diagnostic"}
+"#,
+        stderr: "",
+    },
+    Run {
+        tool: "terraform validate",
+        parse: Parse::With(|run| {
+            parse_terraform_validate(
+                run.stdout.as_bytes(),
+                Some(run.code),
+                Path::new("/s/v"),
+                run.files,
+            )
+        }),
+        code: 1,
+        files: &["/s/v/main.tf"],
+        stdout: r#"{"format_version": "1.0", "valid": false, "error_count": 1, "warning_count": 0, "diagnostics": [{"severity": "error", "summary": "Reference to undeclared input variable", "detail": "An input variable with the name \"nope\" has not been declared. This variable can be declared with a variable \"nope\" {} block.", "range": {"filename": "main.tf", "start": {"line": 2, "column": 11, "byte": 23}, "end": {"line": 2, "column": 19, "byte": 31}}, "snippet": {"context": "output \"a\"", "code": "  value = var.nope", "start_line": 2, "highlight_start_offset": 10, "highlight_end_offset": 18, "values": []}}]}"#,
+        stderr: "",
+    },
+    Run {
         tool: "tflint",
         parse: Parse::Stdout(parse_tflint),
         code: 1,
@@ -1053,6 +1292,14 @@ const RUNS: &[Run] = &[
         code: 2,
         files: &["infra/a/main.tf", "infra/a/vars.tf"],
         stdout: r#"{"issues":[{"rule":{"name":"terraform_typed_variables","severity":"info","link":"x"},"message":"`z` variable has no type","range":{"filename":"infra/a/vars.tf","start":{"line":3,"column":1},"end":{"line":3,"column":13}},"callers":[],"fixable":false,"fixed":false}],"errors":[]}"#,
+        stderr: "",
+    },
+    Run {
+        tool: "ty",
+        parse: Parse::Stdout(parse_ty),
+        code: 1,
+        files: &["find.py"],
+        stdout: "find.py:1:10: error[invalid-assignment] Object of type `Literal[\"a\"]` is not assignable to `int`\nFound 1 diagnostic\n",
         stderr: "",
     },
     Run {
@@ -1116,7 +1363,7 @@ fn a_run_whose_output_becomes_findings_is_not_a_crash() {
                 stdout: run.stdout.into(),
             };
             let files: Vec<String> = run.files.iter().map(|&file| file.to_owned()).collect();
-            let accepted = check_results(run.tool).exit_code("check", &out, &files);
+            let accepted = results_of(run.tool).exit_code("check", &out, &files);
             let found = run.findings().map(|findings| findings.len());
             (accepted != Ok(run.code) || !matches!(found, Ok(1..))).then(|| {
                 format!(
@@ -1131,29 +1378,19 @@ fn a_run_whose_output_becomes_findings_is_not_a_crash() {
 
 #[test]
 fn every_tool_with_its_own_result_rule_has_a_run() {
-    let covered: BTreeSet<&str> = RUNS.iter().map(|run| run.tool).collect();
-    let default = check_results("");
+    let covered: BTreeSet<&str> = RUNS
+        .iter()
+        .filter_map(|run| run.tool.split(' ').next())
+        .collect();
+    let default = results_of("");
     let missing: Vec<&str> = REAL_TOOLS
         .iter()
         .copied()
         .filter(|tool| {
-            let results = check_results(tool);
+            let results = results_of(tool);
             results != default && results.codes != [0i32]
         })
         .filter(|tool| !covered.contains(tool))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
-}
-
-#[test]
-fn a_swiftlint_version_mismatch_is_a_crash_with_the_exit_code_of_a_result() {
-    let out = Output {
-        exit: Ok(2),
-        stderr: b"warning: Currently running SwiftLint 0.65.1 but configuration specified version 0.1.0.\n".to_vec(),
-        stdout: Vec::new(),
-    };
-    assert_eq!(
-        check_results("swiftlint").exit_code("check", &out, &["/s/a.swift".to_owned()]),
-        Err("check exited 2 without a report".to_owned())
-    );
 }

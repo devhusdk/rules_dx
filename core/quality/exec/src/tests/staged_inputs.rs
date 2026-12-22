@@ -31,10 +31,7 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
     let root = temp("outputs");
     let sep = MAIN_SEPARATOR;
     let report = format!("{SCRATCH}{sep}out{sep}report.txt");
-    let capture = copying(
-        &root,
-        vec![report.clone(), format!("{SCRATCH}{sep}out{sep}never.txt")],
-    );
+    let capture = copying(&root, vec![report.clone()]);
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
@@ -44,6 +41,44 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
         run.files,
         BTreeMap::from([(report, format!("raw {SCRATCH} json {json}").into_bytes())])
     );
+}
+
+#[test]
+fn a_command_that_did_not_write_its_report_fails_with_what_it_printed() {
+    let sep = MAIN_SEPARATOR;
+    let report = format!("{SCRATCH}{sep}report.txt");
+    let reporting = |argv: &[&str]| {
+        let mut check = running(argv.iter().map(|&arg| arg.to_owned()).collect());
+        check.outputs = vec![report.clone()];
+        step(check)
+    };
+    let tool = fake_tool();
+    let input = format!("{SCRATCH}{sep}a.toml");
+    let writing = reporting(&[&tool, "copy", &input, &report]);
+    for (name, checks, printed) in [
+        (
+            "the only step",
+            vec![reporting(&[&tool, "echo", "no space left"])],
+            "no space left",
+        ),
+        (
+            "a step after one that wrote the same report",
+            vec![writing, reporting(&[&tool, "echo", "stack traceback:"])],
+            "stack traceback:",
+        ),
+    ] {
+        let root = temp("missing_report");
+        let mut only = stage(&["a.toml"], None);
+        only.checks = checks;
+        let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+        let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .expect_err("no report");
+        assert_eq!(
+            err.0,
+            format!("fake: check did not write {report}: {printed}"),
+            "{name}"
+        );
+    }
 }
 
 #[test]

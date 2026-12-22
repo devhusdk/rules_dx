@@ -995,6 +995,16 @@ func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	if len(l.Errors()) != 0 {
 		t.Errorf("hand-set tsconfig still failed: %q", l.Errors())
 	}
+	deleted, err := rule.LoadData("BUILD.bazel", "a", []byte(`typescript_config(name = "tsconfig", src = "tsconfig.json", visibility = ["//visibility:public"])
+
+typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = ":tsconfig")
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l = newLang()
+	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: deleted})
+	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
 }
 
 func TestGenerateSkipsQtTranslations(t *testing.T) {

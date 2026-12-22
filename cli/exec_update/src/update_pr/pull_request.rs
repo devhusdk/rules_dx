@@ -15,7 +15,9 @@ use crate::github::Forge;
 use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::builtin_registry;
+use alloc::collections::BTreeMap;
 use dx_error::DxError;
+use dx_error::ErrorKind;
 use dx_process::root_lock::ROOT_LOCK;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
@@ -27,15 +29,51 @@ use dx_update::pr::Scope;
 use dx_update::pr::body;
 use dx_update::pr::change;
 use dx_update::pr::changed_sources;
+use dx_update::pr::digest_sources;
 use dx_update::pr::leave_out;
 use dx_update::pr::left_out;
 use dx_update::pr::lock_numstat;
-use dx_update::pr::uncompared;
+use dx_update::pr::longest_waiting_first;
 use std::path::Path;
 
 pub(super) type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
 
 pub(super) type Failed = Vec<(Candidate, DxError)>;
+
+#[derive(Default)]
+pub(super) enum BaseCheck {
+    #[default]
+    NotRun,
+    Fails,
+    Passes,
+}
+
+impl BaseCheck {
+    fn require(&mut self, step: &mut Step<'_>) -> Result<(), DxError> {
+        match *self {
+            Self::Passes => return Ok(()),
+            Self::Fails => return Err(DxError::failure(BASE_FAILS)),
+            Self::NotRun => {}
+        }
+        let checked = step(&["check".to_owned()]);
+        match checked {
+            Ok(()) => *self = Self::Passes,
+            Err(ref error) if error.kind() == ErrorKind::Failure => *self = Self::Fails,
+            Err(_) => {}
+        }
+        checked.map_err(|error| {
+            let reason = format!("{BASE_FAILS}: {}", error.message());
+            DxError::new(error.kind(), reason)
+        })
+    }
+}
+
+enum Unfinished {
+    Check(DxError),
+    Refresh(DxError),
+}
+
+const BASE_FAILS: &str = "the check fails without the updates";
 
 const NO_UPDATES_LEFT: &str = "dx update: no updates left for this group.";
 
@@ -94,14 +132,24 @@ pub(super) fn publish(
     let (stale, kept): (Vec<_>, Vec<_>) = open.into_iter().partition(|pr| {
         scope.covers(&pr.head) && !plans_next.iter().any(|group| group.branch == pr.head)
     });
+    let closed = close_stale(tools, rules, stale);
+    let last_update = last_updates(&git)?;
     let mut open_count = kept.len();
     let mut outcomes = Vec::new();
-    for group in &plans_next {
+    let mut base_check = BaseCheck::default();
+    for group in &longest_waiting_first(plans_next, &last_update, rules.day) {
         let existing = kept.iter().find(|pr| pr.head == group.branch);
         if existing.is_none() && open_count >= rules.max_prs {
             outcomes.push(Outcome {
                 branch: group.branch.clone(),
                 result: Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
+            });
+            continue;
+        }
+        if matches!(base_check, BaseCheck::Fails) && !mends_the_base(group, rules) {
+            outcomes.push(Outcome {
+                branch: group.branch.clone(),
+                result: Err(DxError::failure(BASE_FAILS)),
             });
             continue;
         }
@@ -113,7 +161,14 @@ pub(super) fn publish(
             locks,
         };
         let mut failed = Failed::new();
-        let result = publish_one(root, tools, group, &ctx, step, &mut failed);
+        let result = publish_one(
+            root,
+            tools,
+            group,
+            &ctx,
+            step,
+            (&mut base_check, &mut failed),
+        );
         if existing.is_none()
             && result
                 .as_ref()
@@ -138,20 +193,66 @@ pub(super) fn publish(
         }));
     }
     let _unused1 = git(&["checkout", &base])?;
-    for OpenPr { number, head, .. } in stale {
-        let result = match rules.export {
-            Some(ref dir) => export::close(dir, &head, NO_UPDATES_LEFT),
-            None => tools
-                .forge
-                .close(number, &head, NO_UPDATES_LEFT)
-                .map(|()| format!("closed #{number}")),
-        };
-        outcomes.push(Outcome {
-            branch: head,
-            result,
-        });
-    }
+    outcomes.extend(closed);
     Ok(outcomes)
+}
+
+fn close_stale(tools: &Tools, rules: &Rules<'_>, stale: Vec<OpenPr>) -> Vec<Outcome> {
+    stale
+        .into_iter()
+        .map(|OpenPr { number, head, .. }| {
+            let result = match rules.export {
+                Some(ref dir) => export::close(dir, &head, NO_UPDATES_LEFT),
+                None => tools
+                    .forge
+                    .close(number, &head, NO_UPDATES_LEFT)
+                    .map(|()| format!("closed #{number}")),
+            };
+            Outcome {
+                branch: head,
+                result,
+            }
+        })
+        .collect()
+}
+
+fn mends_the_base(group: &GroupPlan, rules: &Rules<'_>) -> bool {
+    group.items.iter().any(|item| {
+        rules.patches.urgent(&item.candidate) || (rules.fixes_advisory)(&item.candidate)
+    })
+}
+
+fn last_updates(git: &Git<'_>) -> Result<impl Fn(&GroupPlan) -> Option<i64> + use<>, DxError> {
+    let branches = git(&[
+        "for-each-ref",
+        "--format=%(committerdate:unix) %(refname:lstrip=3)",
+        "refs/remotes/origin/dx-update/",
+    ])?;
+    let merged = git(&[
+        "log",
+        "--format=%ct %s",
+        "--fixed-strings",
+        "--grep=Update ",
+        "HEAD",
+    ])?;
+    let mut newest: BTreeMap<String, i64> = BTreeMap::new();
+    for line in branches.lines().chain(merged.lines()) {
+        let Some((time, name)) = line.split_once(' ') else {
+            continue;
+        };
+        let Ok(time) = time.parse() else {
+            continue;
+        };
+        let name = name.split_once(" (#").map_or(name, |(title, _)| title);
+        let known = newest.entry(name.to_owned()).or_insert(time);
+        *known = time.max(*known);
+    }
+    Ok(move |group: &GroupPlan| {
+        [&group.branch, &group.title]
+            .into_iter()
+            .filter_map(|name| newest.get(name).copied())
+            .max()
+    })
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<OpenPr>, DxError> {
@@ -208,11 +309,10 @@ pub(super) fn apply_updates(
     group: &GroupPlan,
     patches: &PatchDrops,
     step: &mut Step<'_>,
-    failed: &mut Failed,
+    (base_check, failed): (&mut BaseCheck, &mut Failed),
 ) -> Result<GroupPlan, DxError> {
     let mut kept: Vec<Item> = Vec::new();
     let mut parts = vec![group.items.clone()];
-    let mut base_passes = false;
     while let Some(part) = parts.pop() {
         let _staged = git(&["add", "-A"])?;
         let before = git(&["write-tree"])?;
@@ -220,22 +320,22 @@ pub(super) fn apply_updates(
         if applied.is_empty() {
             continue;
         }
-        let Err(error) = finish(root, &applied, patches, step) else {
+        let Err(unfinished) = finish(root, &applied, patches, step) else {
             kept.extend(applied);
             continue;
         };
         let _changed = git(&["add", "-A"])?;
         let _restored = git(&["read-tree", "--reset", "-u", before.trim()])?;
+        let (what, error) = match unfinished {
+            Unfinished::Check(error) => {
+                base_check.require(step)?;
+                ("failed the check", error)
+            }
+            Unfinished::Refresh(error) => ("was not applied", error),
+        };
         if let [ref item] = *applied.as_slice() {
-            failed.push(failure(item, "failed the check", &error));
+            failed.push(failure(item, what, &error));
             continue;
-        }
-        if !base_passes {
-            step(&["check".to_owned()]).map_err(|base| {
-                let reason = format!("the check fails without the updates: {}", base.message());
-                DxError::new(base.kind(), reason)
-            })?;
-            base_passes = true;
         }
         let (first, second) = applied.split_at(applied.len() / 2);
         parts.extend([second.to_vec(), first.to_vec()]);
@@ -253,6 +353,16 @@ pub(super) fn apply_updates(
 }
 
 fn finish(
+    root: &Path,
+    items: &[Item],
+    patches: &PatchDrops,
+    step: &mut Step<'_>,
+) -> Result<(), Unfinished> {
+    refresh(root, items, patches, step).map_err(Unfinished::Refresh)?;
+    step(&["check".to_owned()]).map_err(Unfinished::Check)
+}
+
+fn refresh(
     root: &Path,
     items: &[Item],
     patches: &PatchDrops,
@@ -279,7 +389,7 @@ fn finish(
     if items.iter().any(|item| patches.patched(&item.candidate)) {
         step(&["run".to_owned(), patch_fix::GENERATED_TARGET.to_owned()])?;
     }
-    step(&["check".to_owned()])
+    Ok(())
 }
 
 fn commit_all(git: &Git<'_>, group: &GroupPlan) -> Result<(), DxError> {
@@ -330,7 +440,7 @@ fn publish_one(
     planned: &GroupPlan,
     target: &Target<'_>,
     step: &mut Step<'_>,
-    failed: &mut Failed,
+    (base_check, failed): (&mut BaseCheck, &mut Failed),
 ) -> Result<String, DxError> {
     let Target {
         base,
@@ -342,7 +452,14 @@ fn publish_one(
     let git = |args: &[&str]| program(&tools.git, root, args);
     let branch = planned.branch.as_str();
     let _unused3 = git(&["checkout", "-B", branch, sha])?;
-    let group = apply_updates(root, &git, planned, &rules.patches, step, failed)?;
+    let group = apply_updates(
+        root,
+        &git,
+        planned,
+        &rules.patches,
+        step,
+        (base_check, &mut *failed),
+    )?;
     if git(&["status", "--porcelain"])?.trim().is_empty() {
         return Ok("nothing to change".to_owned());
     }
@@ -353,7 +470,7 @@ fn publish_one(
     let mut text = body(&group, &lock_numstat(&numstat, locks));
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
     text.push_str(&changed_sources(&group, root, &before)?);
-    text.push_str(&uncompared(&group, root, rules.fetch)?);
+    text.push_str(&digest_sources(&group, root, rules.fetch)?);
     text.push_str(&left_out(skipped));
     if let Some(ref dir) = rules.export {
         let record = serde_json::json!({

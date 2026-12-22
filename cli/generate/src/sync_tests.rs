@@ -153,6 +153,25 @@ fn a_failed_sync_still_reports_what_it_removed() {
 }
 
 #[test]
+fn a_failed_batch_reports_only_the_files_it_wrote() {
+    let dir = workspace();
+    let snapshot = Snapshot::take(dir.path()).expect("snapshot");
+    let files = ["first", "parent", "parent/child"]
+        .map(|path| (path.to_owned(), b"new\n".to_vec()))
+        .into();
+    let mut report = SyncReport::default();
+    let error = write_files(dir.path(), &snapshot, &files, &mut report)
+        .expect_err("parent becomes a directory");
+    let parent = dir.path().join("parent");
+    assert!(
+        matches!(&error, SyncError::Io { path, .. } if *path == parent),
+        "{error:?}"
+    );
+    assert_eq!(report.written, ["first"]);
+    assert_eq!(read_file(dir.path(), "first"), "new\n");
+}
+
+#[test]
 fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
     let dir = synced();
     let root = dir.path();

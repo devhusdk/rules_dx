@@ -47,6 +47,7 @@ fn plan_and_capture_round_trip() {
         rendered: None,
         results: Results {
             codes: vec![0, 1],
+            phrases: Vec::new(),
             report: Report::Json,
         },
         stdout_to: Some(StdoutTo {
@@ -69,6 +70,7 @@ fn plan_and_capture_round_trip() {
         planned_fix.quiet_stderr = true;
         planned_fix.results = Results {
             codes: vec![0, 2],
+            phrases: vec!["1 problem".to_owned()],
             report: Report::Files,
         };
         planned_fix.crash = vec!["# errors occurred:".to_owned()];

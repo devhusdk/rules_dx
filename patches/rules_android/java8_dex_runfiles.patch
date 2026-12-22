@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_android#600
+Why: `build_java8_legacy_dex.sh` sets `JAVA_RUNFILES` to its own runfiles tree, as `d8_desugar.sh` does, so the `d8`, `r8` and `tracereferences` launchers it resolves through the runfiles manifest find their jars when the genrule runs unsandboxed.
 --- a/tools/android/build_java8_legacy_dex.sh
 +++ b/tools/android/build_java8_legacy_dex.sh
 @@ -26,6 +26,8 @@

@@ -9,6 +9,7 @@ use std::process::{self, Command, ExitStatus};
 fn this_process_is_alive_and_a_reaped_child_is_not() {
     let _fork = dx_testing::forking();
     assert!(pid_alive(process::id()));
+    assert!(!hidden(process::id()), "it can read itself");
     let mut child = Command::new(dx_testing::process_probe())
         .spawn()
         .expect("spawn");
@@ -20,6 +21,13 @@ fn this_process_is_alive_and_a_reaped_child_is_not() {
 #[test]
 fn a_pid_that_does_not_exist_is_not_alive() {
     assert!(!pid_alive(u32::MAX - 7));
+    assert!(!hidden(u32::MAX - 7));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_process_of_another_user_is_hidden() {
+    assert_eq!(hidden(1), dx_os_sys::process::effective_user_id() != 0);
 }
 
 #[cfg(windows)]
@@ -82,12 +90,23 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
     .unwrap()
     .expect("read cmd output");
     assert!(ready.starts_with("ready"), "{ready:?}");
-    let found = command_lines().into_iter().find(|info| info.pid == pid);
+    let found = command_lines()
+        .expect("process list")
+        .into_iter()
+        .find(|info| info.pid == pid);
     child.kill().expect("kill");
     let _: ExitStatus = child.wait().expect("wait");
     let info = found.expect("child listed");
     assert!(info.command_line.contains("dx-procs-marker"));
     assert!(info.rss_bytes > 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_failed_process_list_is_not_an_empty_one() {
+    let denied = std::io::ErrorKind::PermissionDenied;
+    let error = command_lines_of(Err(denied.into())).expect_err("no process list");
+    assert_eq!(error.kind(), denied);
 }
 
 #[test]

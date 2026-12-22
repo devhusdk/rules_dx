@@ -2,7 +2,7 @@
 
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
@@ -145,7 +145,7 @@ def _go_analysis_impl(target, ctx):
         arguments = ["-out", reports["gotype"].path, config_file.path],
         inputs = package_inputs,
         outputs = [reports["gotype"]],
-        resource_set = dx_heavy_resources,
+        resource_set = dx_medium_resources,
         toolchain = None,
     )
     if lint_tools:
@@ -162,7 +162,7 @@ def _go_analysis_impl(target, ctx):
             arguments = lint_args + [config_file.path],
             inputs = depset(transitive = [package_inputs] + [configs[tool].closure for tool in lint_tools if tool in configs]),
             outputs = [reports[tool] for tool in lint_tools],
-            resource_set = dx_heavy_resources,
+            resource_set = dx_medium_resources,
             toolchain = None,
         )
     return [GoAnalysisInfo(reports = reports), OutputGroupInfo(**{"dx_" + tool: depset([report]) for tool, report in reports.items()})]

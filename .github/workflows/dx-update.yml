@@ -19,7 +19,7 @@ jobs:
   build:
     name: build (make and check each update)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 270
     permissions:
       contents: read
       pull-requests: read
@@ -37,6 +37,7 @@ jobs:
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
       - name: Make a patch for each update
+        timeout-minutes: 240
         env:
           GH_TOKEN: ${{ github.token }}
         run: dx update --pr --allow-major --automerge=all --export="${RUNNER_TEMP}/updates"

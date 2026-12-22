@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/apple_support)
+Why: The C, C++, Objective-C, assembly, header and module map compile actions of the Xcode toolchain run path mapped, so a compile whose inputs match runs once for every configuration. Links, linkstamps and archives stay unmapped. Not posted upstream yet
 
 --- a/toolchain/tools/BUILD
 +++ b/toolchain/tools/BUILD

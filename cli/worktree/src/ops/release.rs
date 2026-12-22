@@ -297,7 +297,7 @@ pub(super) fn bases_of<'life_a>(
 ) -> Vec<&'life_a OutputBase> {
     bases
         .iter()
-        .filter(|base| same_path(&base.workspace, path))
+        .filter(|base| same_path(&base.workspace, path) && base.kept_because().is_none())
         .collect()
 }
 

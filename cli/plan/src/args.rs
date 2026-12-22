@@ -1,6 +1,7 @@
 pub mod build_mode;
 pub mod command;
 pub mod completion;
+pub mod error_codes;
 pub mod grammar;
 pub mod help;
 pub mod invocation;
@@ -15,6 +16,7 @@ pub use command::{Command, WorkflowVerb};
 pub use completion::{
     COMPLETE_VAR, COMPLETION_SHELLS, registers_callback, render_completion, try_complete,
 };
+pub use error_codes::error_code_reference;
 pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
     AGENT_QUIET_FLAGS, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest, Invocation,

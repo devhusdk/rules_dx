@@ -1,9 +1,12 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//haskell/tests:toolchain_tests.bzl", "ghc_profiling_inputs_tests", "haskell_repl_tools_test")
+load("//haskell/tests:toolchain_tests.bzl", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test")
 
 cc_library(
     name = "probe_c",
@@ -48,6 +51,27 @@ haskell_library(
     srcs = ["src/CharBits.hsc"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+hsc2hs_inputs_test(
+    name = "hsc2hs_inputs_test",
+    library = ":char_bits_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+platform_transition_filegroup(
+    name = "char_bits_arm64",
+    testonly = True,
+    srcs = [":char_bits"],
+    target_compatible_with = cross_tests_compatible_with(),
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+build_test(
+    name = "char_bits_arm64_build_test",
+    size = "small",
+    target_compatible_with = cross_tests_compatible_with(),
+    targets = [":char_bits_arm64"],
 )
 
 haskell_binary(

@@ -54,7 +54,7 @@ You don't need the right to create symlinks. The consumer preset sets
 `build:windows --enable_runfiles`, which gives each program a runfiles tree, a directory with the
 files it needs at run time. Without symlinks, Bazel copies those files into the tree.
 
-Keep that flag if you don't use the preset. Without it, Python programs, such as the one that
+Set that flag if you don't use the preset. Without it, Python programs, such as the one that
 runs Cabal, stop with `Cannot find .runfiles directory`.
 
 Symlinks save the disk space and time of the copies. To use them, turn on Developer Mode in

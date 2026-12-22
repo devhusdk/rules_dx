@@ -231,6 +231,7 @@ def _checks():
     cross_settings = _setting_values(ghc_settings(_SETTINGS, "aarch64-linux-gnu"))
     hub = build_targets(hub_files()["lib/BUILD.bazel"])
     macos_stub = build_targets(stub_build(CELLS["macos_arm64"], CELLS["macos_arm64"], False, GHC_VERSION))
+    cross_stub = build_targets(stub_build(CELLS["linux_x86_64"], CELLS["linux_arm64"], False, GHC_VERSION))
     windows_stub = build_targets(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION))
     windows_settings_text = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
     windows_settings = _setting_values(windows_settings_text)
@@ -256,6 +257,7 @@ def _checks():
         expect_equal("a macos host aliases linux arm64 to its cross cell", build_targets(hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"])["gmp"].kwargs["actual"].args[0][":linux_arm64_platform"], "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp"),
         expect_equal("a stub on another host declares a real toolchain", macos_stub["toolchain-impl"].kind, "haskell_toolchain"),
         expect_equal("a stub imports every library the hub aliases", macos_stub["toolchain-impl"].kwargs["libraries"], [":" + name for name in toolchain_libraries(CELLS["macos_arm64"])]),
+        expect_equal("only a toolchain for another platform cross-compiles", [stub["toolchain-impl"].kwargs["cross_compile"] for stub in [macos_stub, cross_stub]], [False, True]),
         expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
         expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION)) if "incompatible" in value], []),
         expect_equal(
@@ -460,9 +462,9 @@ def _check_ghc_inputs(env, files):
     asserts.equals(env, len(profiling) if env.ctx.attr.profiling else 0, len([f for f in profiling if _staged(f, inputs)]), "GHC's profiling files among the inputs")
     asserts.equals(env, [], [f.path for f in ghc_files if not _is_profiling_file(f) and f.extension != "p_dyn_hi" and not _staged(f, inputs)][:10], "GHC's other files missing from the inputs")
 
-def _cabal_ghc_inputs_test_impl(ctx):
+def _action_ghc_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    action = single_action(env, "HaskellCabalLibrary")
+    action = single_action(env, ctx.attr.mnemonic)
     if action:
         _check_ghc_inputs(env, action.inputs.to_list())
     return analysistest.end(env)
@@ -480,28 +482,37 @@ _GHC_INPUTS_ATTRS = {
 
 _DBG = {"//command_line_option:compilation_mode": "dbg"}
 
-_cabal_ghc_inputs_test = analysistest.make(_cabal_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
+_ACTION_GHC_INPUTS_ATTRS = _GHC_INPUTS_ATTRS | {
+    "mnemonic": attr.string(mandatory = True, doc = "Mnemonic of the action whose inputs are checked."),
+}
 
-_cabal_ghc_inputs_dbg_test = analysistest.make(_cabal_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
+_action_ghc_inputs_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS)
+
+_action_ghc_inputs_dbg_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS, config_settings = _DBG)
 
 _runghc_ghc_inputs_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
 
 _runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
 
+_GHC_INPUTS_KWARGS = {
+    "directories": select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    "ghc_files": "//haskell:ghc_files",
+    "size": "small",
+}
+
+def hsc2hs_inputs_test(name, library, **kwargs):
+    """Asserts the hsc2hs action takes all of GHC."""
+    _action_ghc_inputs_test(name = name, mnemonic = "HaskellHsc2hs", profiling = False, target_under_test = library, **(_GHC_INPUTS_KWARGS | kwargs))
+
 def ghc_libdir_inputs_tests(name, library, **kwargs):
     """Asserts a Cabal action and its runghc take all of GHC as whole directories, on Windows as single files, and its profiling files only in dbg."""
-    kwargs = dict(
-        kwargs,
-        size = "small",
-        directories = select({
-            "@platforms//os:windows": False,
-            "//conditions:default": True,
-        }),
-        ghc_files = "//haskell:ghc_files",
-    )
+    kwargs = _GHC_INPUTS_KWARGS | kwargs
     runghc = "@rules_haskell//haskell:runghc"
-    _cabal_ghc_inputs_test(name = name + "_action", profiling = False, target_under_test = library, **kwargs)
-    _cabal_ghc_inputs_dbg_test(name = name + "_action_dbg", profiling = True, target_under_test = library, **kwargs)
+    _action_ghc_inputs_test(name = name + "_action", mnemonic = "HaskellCabalLibrary", profiling = False, target_under_test = library, **kwargs)
+    _action_ghc_inputs_dbg_test(name = name + "_action_dbg", mnemonic = "HaskellCabalLibrary", profiling = True, target_under_test = library, **kwargs)
     _runghc_ghc_inputs_test(name = name + "_runghc", profiling = False, target_under_test = runghc, **kwargs)
     _runghc_ghc_inputs_dbg_test(name = name + "_runghc_dbg", profiling = True, target_under_test = runghc, **kwargs)
 

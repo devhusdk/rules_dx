@@ -1,13 +1,9 @@
-load("@rules_dx//android:defs.bzl", "android_java_library")
+load("@rules_dx//java:defs.bzl", "java_library")
 
-android_java_library(
+java_library(
     name = "ui",
     srcs = ["Screen.java"],
-    custom_package = "com.example.ui",
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    platforms = ["android"],
     visibility = ["//visibility:public"],
     deps = ["//util"],
 )

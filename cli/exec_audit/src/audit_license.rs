@@ -1,4 +1,5 @@
 use alloc::collections::BTreeSet;
+use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
 
 use crate::audit_accept::LicenseCandidate;
@@ -29,7 +30,6 @@ use dx_audit::locks::BazelInput;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln::LockedPackage;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
 use dx_path::host::Os;
 use dx_plan::plan;
@@ -275,7 +275,7 @@ struct Evaluation {
 const fn incomplete_result(detail: String) -> LicenseResult {
     LicenseResult {
         candidates: Vec::new(),
-        code: CODE_AUDIT_FAILED,
+        code: ErrorCode::AuditFailed,
         detail,
         diagnostics: Vec::new(),
         licensed: Vec::new(),
@@ -526,7 +526,7 @@ pub(super) fn run_license(
     });
     LicenseResult {
         candidates,
-        code: CODE_AUDIT_FAILED,
+        code: ErrorCode::AuditFailed,
         detail,
         diagnostics,
         licensed: collected.licensed_all,

@@ -32,9 +32,9 @@ use dx_audit::vuln::Unassessed;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_audit::vuln::VulnFinding;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
 use dx_exec_core::audit_policy;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
@@ -44,7 +44,7 @@ use std::path::Path;
 
 pub(crate) struct SecurityResult {
     pub(crate) candidates: Vec<VulnCandidate>,
-    pub(crate) code: &'static str,
+    pub(crate) code: ErrorCode,
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) status: FamilyStatus,
@@ -98,7 +98,7 @@ struct SecurityAcc {
     candidates: Vec<VulnCandidate>,
     diagnostics: Vec<DiagnosticEvent>,
     incomplete: Option<String>,
-    incomplete_code: &'static str,
+    incomplete_code: ErrorCode,
     unassessed: Vec<Unassessed>,
     vuln_findings: Vec<VulnFinding>,
 }
@@ -170,7 +170,7 @@ fn collect_target(
     accepted_uncovered: &[&str],
     today: &str,
     offline: bool,
-) -> Result<Option<Assessable>, (&'static str, DxError)> {
+) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
     let label = target.name().to_owned();
     let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
@@ -183,7 +183,7 @@ fn collect_target(
     };
     let texts = locks.map_err(|error| {
         (
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
@@ -195,13 +195,13 @@ fn collect_target(
         return Ok(None);
     }
     let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
-        .map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
+        .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
             return Ok(None);
         }
         return Err((
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
@@ -505,7 +505,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         unassessed: Vec::new(),
         candidates: Vec::new(),
         incomplete,
-        incomplete_code: CODE_AUDIT_FAILED,
+        incomplete_code: ErrorCode::AuditFailed,
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);

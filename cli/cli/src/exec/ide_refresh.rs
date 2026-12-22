@@ -7,8 +7,8 @@ use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{emit_built, flush_out};
-use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_plan::plan;
 
 struct BazelBuild<'input> {
@@ -121,7 +121,7 @@ pub(crate) fn refresh(
 }
 
 fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
-    notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message))
+    notice_event(&NoticeEvent::warning(NoticeCode::IdeRefreshFailed, message))
 }
 
 pub(crate) fn refresh_and_warn(
@@ -145,7 +145,7 @@ pub(crate) fn refresh_and_warn(
     } else {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
+            format_args!("dx: {}: {message}\n", NoticeCode::IdeRefreshFailed.name()),
         );
     }
 }

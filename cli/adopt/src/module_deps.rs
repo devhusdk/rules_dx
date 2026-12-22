@@ -4,6 +4,8 @@ use std::path::Path;
 
 use dx_module_bazel::include_rel;
 
+use crate::AdoptError;
+
 #[inline]
 #[must_use]
 pub fn module_deps(root: &Path) -> BTreeSet<String> {
@@ -16,6 +18,12 @@ pub fn module_deps(root: &Path) -> BTreeSet<String> {
 #[must_use]
 pub fn is_rules_dx_root(root: &Path) -> bool {
     load_calls(root, "module").contains("rules_dx")
+}
+
+pub(crate) fn rules_dx_repo(root: &Path) -> Result<String, AdoptError> {
+    dx_module_bazel::rules_dx_repo(root).map_err(|error| AdoptError::LoadModuleFile {
+        detail: error.to_string(),
+    })
 }
 
 fn load_calls(root: &Path, call_name: &str) -> BTreeSet<String> {

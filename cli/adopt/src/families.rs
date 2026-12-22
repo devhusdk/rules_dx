@@ -458,15 +458,15 @@ pub fn consumer_file_extensions(tree: &SourceTree) -> Option<BTreeSet<String>> {
     (!module_deps::is_rules_dx_root(tree.root())).then(|| file_extensions(tree))
 }
 
-pub(crate) fn has_deployment(tree: &SourceTree) -> bool {
+pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
-    let repo = dx_module_bazel::rules_dx_repo(root);
-    tree.listing().files.iter().any(|path| {
+    let repo = module_deps::rules_dx_repo(root)?;
+    Ok(tree.listing().files.iter().any(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
             && fs::read_to_string(root.join(path))
                 .is_ok_and(|text| declares_deployment(&text, &repo))
-    })
+    }))
 }
 
 fn declares_deployment(text: &str, repo: &str) -> bool {
@@ -997,6 +997,25 @@ mod tests {
         assert!(extensions.contains("Dockerfile"));
         assert!(extensions.contains(".dockerfile"));
         assert!(!extensions.contains(".prod"));
+    }
+
+    #[test]
+    fn upper_case_extensions_and_nested_bazel_named_directories_count() {
+        let dir = workspace(&["App.TS", "tools/bazel-lint/a.go"], true);
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
+        assert!(extensions.contains(".ts"), "{extensions:?}");
+        assert!(extensions.contains(".go"), "{extensions:?}");
+    }
+
+    #[test]
+    fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
+        let dir = workspace(&["node_modules/x/index.ts"], true);
+        fs::write(
+            dir.path().join(".bazelignore"),
+            b"# caf\xe9\nnode_modules\n",
+        )
+        .unwrap();
+        assert!(!file_extensions(&SourceTree::changing(dir.path())).contains(".ts"));
     }
 
     #[test]

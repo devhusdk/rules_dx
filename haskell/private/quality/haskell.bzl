@@ -11,34 +11,25 @@ HIE_REL = "weeder.hie"
 
 TOOLS = {
     "ghc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "haskell",
-        "split_typecheck": True,
     },
     "hlint": {
         "config": real_config_flag("//config:config_hlint"),
-        "engine": "split",
         "fallback": "an hlint executable",
         "kind": "file",
         "resources": "medium",
-        "shard": "haskell",
     },
     "weeder": {
-        "engine": "split",
         "fallback": "a weeder executable",
         "kind": "file",
         "reads_staged_names": True,
         "resources": "medium",
-        "shard": "haskell",
     },
     "ormolu": {
-        "engine": "split",
         "fallback": "an ormolu executable",
         "kind": "file",
         "resources": "medium",
-        "shard": "haskell",
     },
 }
 
@@ -46,19 +37,16 @@ SHARD_SPECS = {
     "real_haskell_format": {
         "capability": "format",
         "doc": "Additive Haskell format family aspect (ormolu).",
-        "shard": "haskell",
     },
     "real_haskell_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Haskell typecheck family aspect (ghc -fno-code replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "haskell",
     },
     "real_haskell_lint": {
         "capability": "lint",
         "doc": "Additive Haskell lint family aspect (hlint, weeder).",
         "requires": [compile_check_aspect],
-        "shard": "haskell",
     },
 }
 
@@ -77,6 +65,7 @@ def _weeder_hook(target, ctx, resolved, _capability, _what, _shared):
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "haskell",
     hook_order = ["ghc", "weeder"],
     context_hooks = {"ghc": compile_check_hook("ghc"), "weeder": _weeder_hook},
 )

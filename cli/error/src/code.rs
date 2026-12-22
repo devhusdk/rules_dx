@@ -1,3 +1,5 @@
+use crate::docs_url;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cause {
     Analysis,
@@ -56,7 +58,7 @@ macro_rules! error_codes {
     ($($code:ident = $name:literal {
         cause: $cause:ident,
         summary: $summary:literal,
-        explanation: $explanation:literal,
+        explanation: $explanation:expr,
         next: $next:literal,
     })+) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -297,7 +299,11 @@ error_codes! {
     FetchFailed = "fetch_failed" {
         cause: Bazel,
         summary: "Bazel could not download a file the build needs.",
-        explanation: "The first build downloads toolchains and dependencies. No network, a proxy, an unknown company certificate or a dead URL stops it. `docs/proxy-and-ca.md` shows how to set up a proxy and a certificate.",
+        explanation: concat!(
+            "The first build downloads toolchains and dependencies. No network, a proxy, an unknown company certificate or a dead URL stops it. ",
+            docs_url!("proxy-and-ca"),
+            " shows how to set up a proxy and a certificate."
+        ),
         next: "check the network and proxy settings (HTTPS_PROXY) and run the command again.",
     }
     FrozenLocked = "frozen_locked" {
@@ -648,6 +654,12 @@ error_codes! {
         explanation: "A package has no BUILD file, or a source uses something its target does not declare. That is common after you add a file or an import.",
         next: "run `dx generate --apply` and run the command again.",
     }
+    StarlarkFail = "starlark_fail" {
+        cause: Analysis,
+        summary: "A rule, macro or module extension stopped with its own message.",
+        explanation: "Bazel rules check what you give them and call `fail()` when they cannot go on. Bazel then prints the calls that led there and a line that starts with `Error:`. That line comes from the rule. It says what is wrong and often how to fix it.",
+        next: "fix what the `Error:` line above says and run the command again.",
+    }
     StatusCheckFailed = "status_check_failed" {
         cause: Operational,
         summary: "At least one `dx status` check failed.",
@@ -699,8 +711,8 @@ error_codes! {
     UnreadableWorkspace = "unreadable_workspace" {
         cause: Input,
         summary: "dx cannot read the `MODULE.bazel` of this workspace.",
-        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found is a directory, or a symlink that leads nowhere. The message has its path. dx does not go on to a workspace in a directory above it.",
-        next: "fix the symlink, or put a regular `MODULE.bazel` file in its place, and run the command again.",
+        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found, or a file it includes, is a directory, a symlink that leads nowhere, or a file you may not read. The message has its path. dx does not go on to a workspace in a directory above it.",
+        next: "fix the symlink or the file permissions, or put a regular file in its place, and run the command again.",
     }
     UnresolvedWorkspace = "unresolved_workspace" {
         cause: Input,
@@ -842,6 +854,17 @@ mod tests {
             assert_eq!(ErrorCode::parse(code.name()), Some(code));
         }
         assert_eq!(ErrorCode::parse("no_such_code"), None);
+    }
+
+    #[test]
+    fn an_explanation_names_no_page_that_only_rules_dx_has() {
+        for &code in ErrorCode::ALL {
+            let local = code
+                .explanation()
+                .split(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '`'))
+                .find(|word| word.starts_with("docs/"));
+            assert_eq!(local, None, "{}", code.name());
+        }
     }
 
     #[test]

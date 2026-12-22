@@ -5,10 +5,7 @@ load("//rust:defs.bzl", "rust_test")
 visibility(["//cc/...", "//cuda/...", "//java/...", "//javascript/...", "//kotlin/..."])
 
 def dx_format_test(name, tool, srcs, args, config = None, data = [], env = {}, **kwargs):
-    """Runs a formatter tool over srcs as a test.
-
-    `{srcs}` in args stands for all of srcs in one run of the tool, `{src}` for one file per run.
-    """
+    """Runs a formatter as a test; in args, {srcs} is all of srcs in one run and {src} is one file per run."""
     env = dict(env)
     env["DX_FORMAT_TOOL"] = "$(rootpath %s)" % tool
     env["DX_FORMAT_ARGS"] = " ".join(args)

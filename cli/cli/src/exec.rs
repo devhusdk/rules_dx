@@ -2,25 +2,17 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
-mod generate;
 pub(crate) mod ide_refresh;
-mod lock_tools;
 mod managed;
 mod managed_codegen;
 mod managed_env;
 mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
-mod profile_report;
-pub mod remote_cache;
-mod run;
 mod sync_prune;
-mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;
-mod workflow;
 #[cfg(test)]
 mod worktree_tests;
 use crate::adopt;
@@ -32,6 +24,7 @@ use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use dx_worktree::pool::Who;
@@ -56,7 +49,7 @@ pub(crate) fn execute_until(
     withdraw: &dyn Fn() -> bool,
 ) -> i32 {
     if invocation.command == Command::Run && !invocation.here {
-        return run::execute_run_until(invocation, env, withdraw);
+        return dx_exec_workflow::execute_run_until(invocation, env, withdraw);
     }
     execute(invocation, env)
 }
@@ -321,7 +314,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let generate_code = generate::execute_generate(
+    let generate_code = dx_exec_generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -343,7 +336,9 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, &mut || dx_adopt::detected_families(&tree)) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
+        dx_adopt::detected_families(&tree)
+    }) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(
@@ -401,8 +396,8 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Coverage
         | Command::Run
         | Command::Deploy
-        | Command::Fetch => workflow::execute_workflow(invocation, env),
-        Command::Generate => generate::execute_generate(invocation, env),
+        | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
+        Command::Generate => dx_exec_generate::execute_generate(invocation, env),
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,

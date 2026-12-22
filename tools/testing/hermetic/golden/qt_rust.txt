@@ -4,7 +4,6 @@ language rust
 platform selected
 pattern //...
 file .bazelrc
-file BUILD.bazel
 file qt/tests/fixtures/qt_rust/app/BUILD.bazel
 file qt/tests/fixtures/qt_rust/app/NOTICE
 file qt/tests/fixtures/qt_rust/app/ledger_test.cc

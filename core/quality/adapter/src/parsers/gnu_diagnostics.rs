@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, finding, require_findings};
+use super::common::{FileFinding, ParseError, as_text, finding, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -71,8 +71,9 @@ pub(super) fn read(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let tool = dialect.tool;
+    let text = as_text(tool, output)?;
     let mut findings = Vec::new();
-    for raw in as_text(tool, output)?.lines() {
+    for raw in text.lines() {
         let Some(head) = header(raw.trim()) else {
             continue;
         };
@@ -102,7 +103,7 @@ pub(super) fn read(
             inner.get(..start).zip(inner.get(start + 2..))
         });
         let (message, rule_id) = match bracketed {
-            Some((text, rule)) if dialect.bracket_rule => (text.trim_end(), rule.to_owned()),
+            Some((before, rule)) if dialect.bracket_rule => (before.trim_end(), rule.to_owned()),
             _ => (head.message, String::new()),
         };
         findings.push(finding(
@@ -118,17 +119,7 @@ pub(super) fn read(
             dialect.encoding,
         ));
     }
-    require_findings(tool, &findings, code)?;
-    if code != Some(0i32)
-        && !findings
-            .iter()
-            .any(|entry| entry.finding.severity == ToolSeverity::Error)
-    {
-        return Err(ParseError::shape(
-            tool,
-            "nonzero exit without a parsed error diagnostic".to_owned(),
-        ));
-    }
+    require_error(tool, &findings, code, text)?;
     Ok(findings)
 }
 
@@ -239,7 +230,9 @@ mod tests {
         assert!(actual.is_empty(), "{actual:?}");
         assert!(run("", 1).err().is_some());
         assert!(read(&DIALECT, b"", None, &[FILE]).err().is_some());
-        assert!(run("src/a.c:1:1: warning: odd\n", 1).err().is_some());
+        let unlocated = "src/a.c:1:1: warning: odd\nerror: no such module\n";
+        let message = run(unlocated, 1).expect_err("a failed run").to_string();
+        assert!(message.contains("error: no such module"), "{message}");
         assert!(run("src/a.c:1:1: error: \n", 1).err().is_some());
         assert!(read(&DIALECT, &[0xff], Some(1i32), &[FILE]).err().is_some());
     }

@@ -10,25 +10,18 @@ TOOLS = {
     "detekt": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "kotlin",
+        "resources": "jvm_lint",
     },
     "kotlinc": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "kotlin",
-        "split_typecheck": True,
     },
     "ktfmt": {
         "capabilities": ["format"],
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "kotlin",
+        "resources": "jvm_lint",
     },
 }
 
@@ -36,18 +29,15 @@ SHARD_SPECS = {
     "real_kotlin_format": {
         "capability": "format",
         "doc": "Additive Kotlin format family aspect (ktfmt).",
-        "shard": "kotlin",
     },
     "real_kotlin_lint": {
         "capability": "lint",
         "doc": "Additive Kotlin lint family aspect (detekt).",
-        "shard": "kotlin",
     },
     "real_kotlin_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Kotlin typecheck family aspect (delegated kotlinc over rules_kotlin targets).",
         "requires": [kotlinc_check_aspect],
-        "shard": "kotlin",
     },
 }
 
@@ -60,6 +50,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "kotlin",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

@@ -109,6 +109,10 @@ assertion, these fail the test:
 
 The `failOn` settings of a `config` file do not change this.
 
+A test that expects a deprecation with `expectUserDeprecationMessage()` also
+needs PHPUnit's `#[IgnoreDeprecations]` attribute. The test still fails when the
+deprecation is missing.
+
 ## Generate
 
 `dx generate` writes `php_library` and `php_test` rules.

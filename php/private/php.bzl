@@ -24,7 +24,7 @@ _PHPUNIT_FLAGS = [
     "--fail-on-warning",
     "--disallow-test-output",
     "--do-not-cache-test-index",
-    "--do-not-cache-result",
+    "--do-not-record-test-run-history",
 ]
 
 def autoloader_suffix(label):

@@ -10,6 +10,7 @@ load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
     "//qt/private/toolchain:archives.bzl",
+    "VCRUNTIME_FILES",
     "canonical_id_for",
     "cell_build",
     "cell_from_json",
@@ -20,6 +21,7 @@ load(
     "runtime_url_for",
     "target_module",
     "url_for",
+    "vcruntime_dlls",
 )
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
@@ -437,6 +439,34 @@ def _module_checks():
         ]),
     ]
 
+def _vcruntime_names(cell, shipped, versions = "VC_REDIST_VERSION = \"14.44.35112\"\n"):
+    """Returns the DLL names vcruntime_dlls finds, and its error, in an MSVC repository that ships the shipped DLL paths."""
+
+    def redist(relative):
+        names = [path.removeprefix(relative + "/crt/") for path in shipped if path.startswith(relative + "/")]
+        return struct(exists = len(names) > 0, readdir = lambda: [struct(readdir = lambda: [struct(basename = name) for name in names])])
+
+    dlls, error = vcruntime_dlls(
+        struct(
+            attr = struct(cell = cell),
+            path = lambda _label: struct(dirname = struct(get_child = lambda child: redist(child.removeprefix("sysroot/Contents/VC/Redist/MSVC/")))),
+            read = lambda _label: versions,
+        ),
+        Label("//qt/tests:BUILD.bazel"),
+    )
+    return [dll.basename for dll in dlls], error
+
+def _vcruntime_checks():
+    x64 = ["14.44.35112/x64/crt/" + name for name in VCRUNTIME_FILES]
+    arm64 = ["14.44.35112/arm64/crt/" + name.upper() for name in VCRUNTIME_FILES]
+    return [
+        expect_equal("the redist version comes from the selected MSVC", _vcruntime_names("windows_x86_64", x64 + arm64), (VCRUNTIME_FILES, "")),
+        expect_equal("an arm64 cell takes the arm64 DLLs", _vcruntime_names("windows_arm64", x64 + arm64), ([name.upper() for name in VCRUNTIME_FILES], "")),
+        expect_contains("an MSVC without the architecture fails", _vcruntime_names("windows_arm64", x64)[1], "lacks " + ", ".join(VCRUNTIME_FILES)),
+        expect_contains("a redist directory without one DLL fails", _vcruntime_names("windows_x86_64", x64[1:])[1], "lacks " + VCRUNTIME_FILES[0]),
+        expect_contains("an MSVC without a redist version fails", _vcruntime_names("windows_x86_64", x64, "")[1], "names 0 VC_REDIST_VERSION values"),
+    ]
+
 _CUSTOM = [str(Label(constraint)) for constraint in ["@platforms//os:linux", "@platforms//cpu:x86_64", "//qt/private/toolchain:custom"]]
 
 def _spec(cell = "linux_x86_64"):
@@ -568,4 +598,4 @@ def _consumer_checks():
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
     ]
 
-qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _module_checks, _hardening_checks, _consumer_checks)
+qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _module_checks, _vcruntime_checks, _hardening_checks, _consumer_checks)

@@ -663,6 +663,7 @@ single_version_override(
         "//patches/rules_kotlin:registered_toolchains_lazy.patch",
         "//patches/rules_kotlin:options_capabilities_target.patch",
         "//patches/rules_kotlin:windows_shell_runfiles.patch",
+        "//patches/rules_kotlin:utf8_environment.patch",
     ],
     version = "2.5.0",
 )

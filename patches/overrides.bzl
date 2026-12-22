@@ -294,7 +294,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_kotlin/registered_toolchains_lazy.patch",
       "rules_kotlin/options_capabilities_target.patch",
-      "rules_kotlin/windows_shell_runfiles.patch"
+      "rules_kotlin/windows_shell_runfiles.patch",
+      "rules_kotlin/utf8_environment.patch"
     ],
     "version": "2.5.0"
   },

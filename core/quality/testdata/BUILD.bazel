@@ -1701,7 +1701,6 @@ quality_exec_key_python_lint_test(
 quality_exec_key_rust_format_test(
     name = "quality_exec_key_rust_format_test",
     size = "small",
-    # rustfmt loads the toolchain's rustc_driver library at run time.
     runtime = ["rustc_driver"],
     target_under_test = ":fixture_upstream_rust",
 )

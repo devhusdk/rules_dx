@@ -137,7 +137,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
     use ClasspathRole::{Compile, Extra, Owned, Runtime};
     let jars = [
         jar(Owned, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
-        // The target's own jar on its runtime classpath, and its own header jar.
         jar(Runtime, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
         jar(
             Compile,
@@ -146,7 +145,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "bin/app/libapp-hjar.jar",
         ),
         jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
-        // Header jars of a runtime library, named by key under another owner.
         jar(
             Compile,
             "//other:hjar",
@@ -165,7 +163,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "dep/header_libdep.jar",
             "bin/dep/header_libdep.jar",
         ),
-        // An interface jar in another directory, named by its owner.
         jar(
             Runtime,
             "//imp:guava",
@@ -178,7 +175,6 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
             "imp/_ijar/guava-ijar.jar",
             "bin/imp/_ijar/guava-ijar.jar",
         ),
-        // A compile-only library has no full jar to prefer.
         jar(
             Compile,
             "//api:api",

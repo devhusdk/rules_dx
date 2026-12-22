@@ -74,10 +74,7 @@ fn override_without_marker_fails() {
     );
     assert_eq!(
         err.to_string(),
-        format!(
-            "--workspace {} has no MODULE.bazel (workspace_not_found)",
-            other.display()
-        )
+        format!("--workspace {} has no MODULE.bazel", other.display())
     );
 }
 
@@ -94,10 +91,7 @@ fn missing_module_lists_searched_and_suggests_override() {
             searched: vec![sub, repo]
         }
     );
-    assert_eq!(
-        err.to_string(),
-        "no MODULE.bazel in 2 directories; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)"
-    );
+    assert_eq!(err.to_string(), "no MODULE.bazel in 2 directories");
 }
 
 #[test]
@@ -1007,16 +1001,6 @@ fn empty_home_falls_back_to_userprofile() {
 }
 
 #[test]
-fn output_base_of_value_ignores_unset_and_empty() {
-    assert_eq!(output_base_of_value(None), None);
-    assert_eq!(
-        output_base_of_value(Some(OsString::from(format!("{ROOT}/x/ob/execroot/_main")))),
-        Some(PathBuf::from(format!("{ROOT}/x/ob")))
-    );
-    assert_eq!(output_base_of_value(Some(OsString::new())), None);
-}
-
-#[test]
 fn override_display_joins_relative_and_keeps_absolute() {
     let base = Path::new("/base");
     assert_eq!(
@@ -1088,7 +1072,7 @@ fn real_fs_dangling_marker_reports_unreadable() {
     assert_eq!(
         err.to_string(),
         format!(
-            "--workspace {}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)",
+            "--workspace {}: MODULE.bazel is unreadable: {reason}",
             root.display()
         )
     );
@@ -1104,7 +1088,7 @@ fn real_fs_dangling_marker_reports_unreadable() {
     assert_eq!(
         ancestor_err.to_string(),
         format!(
-            "{}/MODULE.bazel is unreadable ({marker_reason}); check the symlink target or permissions (workspace_unreadable)",
+            "{}/MODULE.bazel is unreadable: {marker_reason}",
             root.display()
         )
     );
@@ -1458,7 +1442,7 @@ fn real_marker_hint_reports_only_a_broken_marker() {
     link(&target, &root.join("MODULE.bazel")).expect("link");
     assert_eq!(
         broken_marker_hint(root).as_deref(),
-        Some("symlink target is not a regular file")
+        Some("it is not a regular file")
     );
 }
 

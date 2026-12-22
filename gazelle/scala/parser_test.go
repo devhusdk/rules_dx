@@ -3,6 +3,8 @@ package scala
 import (
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -94,12 +96,12 @@ func TestParseImportsCommaImporters(t *testing.T) {
 }
 
 func TestParsePackage(t *testing.T) {
-	got, err := ParsePackage([]byte("package com.example.demo\n\nclass Demo\n"))
+	got, err := fixture.ParsedPackage(Parse([]byte("package com.example.demo\n\nclass Demo\n")))
 	if err != nil || got != "com.example.demo" {
-		t.Errorf("ParsePackage = %q, %v; want com.example.demo", got, err)
+		t.Errorf("package = %q, %v; want com.example.demo", got, err)
 	}
-	if got, err := ParsePackage([]byte("class Demo\n")); err != nil || got != "" {
-		t.Errorf("ParsePackage default = %q, %v; want empty", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("class Demo\n"))); err != nil || got != "" {
+		t.Errorf("package default = %q, %v; want empty", got, err)
 	}
 }
 
@@ -164,32 +166,32 @@ func TestScala3LibraryImportsAreStdLib(t *testing.T) {
 
 func TestParsePackageChained(t *testing.T) {
 	for _, src := range []string{"package com.example\npackage demo\n", "package com.example;\npackage demo;\n"} {
-		if got, err := ParsePackage([]byte(src)); err != nil || got != "com.example.demo" {
-			t.Errorf("ParsePackage(%q) = %q, %v; want com.example.demo", src, got, err)
+		if got, err := fixture.ParsedPackage(Parse([]byte(src))); err != nil || got != "com.example.demo" {
+			t.Errorf("package(%q) = %q, %v; want com.example.demo", src, got, err)
 		}
 	}
 }
 
 func TestParsePackageBlock(t *testing.T) {
-	if got, err := ParsePackage([]byte("package demo {\n  class X\n}\n")); err != nil || got != "demo" {
+	if got, err := fixture.ParsedPackage(Parse([]byte("package demo {\n  class X\n}\n"))); err != nil || got != "demo" {
 		t.Errorf("block = %q, %v; want demo", got, err)
 	}
-	if got, err := ParsePackage([]byte("package a {\n  package b {\n  }\n}\n")); err != nil || got != "a.b" {
+	if got, err := fixture.ParsedPackage(Parse([]byte("package a {\n  package b {\n  }\n}\n"))); err != nil || got != "a.b" {
 		t.Errorf("nested = %q, %v; want a.b", got, err)
 	}
 }
 
 func TestParsePackageSeparateFails(t *testing.T) {
 	for _, src := range []string{"package a {}\npackage b {}\n", "package a\nclass X\npackage b\n", "package a { class X }\npackage b\n"} {
-		if _, err := ParsePackage([]byte(src)); err == nil || err.Error() != "scala: separate package clauses a, b" {
-			t.Errorf("ParsePackage(%q) error = %v", src, err)
+		if _, err := fixture.ParsedPackage(Parse([]byte(src))); err == nil || err.Error() != "scala: separate package clauses a, b" {
+			t.Errorf("package(%q) error = %v", src, err)
 		}
 	}
 }
 
 func TestParsePackageObjectIgnored(t *testing.T) {
-	if got, err := ParsePackage([]byte("package demo\npackage object util {\n}\n")); err != nil || got != "demo" {
-		t.Errorf("ParsePackage = %q, %v; want demo", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("package demo\npackage object util {\n}\n"))); err != nil || got != "demo" {
+		t.Errorf("package = %q, %v; want demo", got, err)
 	}
 }
 
@@ -203,8 +205,8 @@ func TestNestedBlockCommentInert(t *testing.T) {
 }
 
 func TestParsePackageSameLine(t *testing.T) {
-	if got, err := ParsePackage([]byte("package a; package b\nclass X\n")); err != nil || got != "a.b" {
-		t.Errorf("ParsePackage = %q, %v; want a.b", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("package a; package b\nclass X\n"))); err != nil || got != "a.b" {
+		t.Errorf("package = %q, %v; want a.b", got, err)
 	}
 }
 

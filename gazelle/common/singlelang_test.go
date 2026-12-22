@@ -797,25 +797,6 @@ func TestJVMCandidates(t *testing.T) {
 	}
 }
 
-func TestJVMQualifiedIDs(t *testing.T) {
-	root := t.TempDir()
-	dotFile(t, root, "a/Foo.dot", "pkg com.a\n")
-	dotFile(t, root, "a/Bare.dot", "\n")
-	parse := func(content []byte) (string, error) {
-		return strings.TrimSpace(strings.TrimPrefix(string(content), "pkg ")), nil
-	}
-	identity := func(name string) string { return strings.TrimSuffix(name, ".dot") }
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Foo.dot"), parse, identity); !slices.Equal(got, []string{"com.a", "com.a.Foo"}) {
-		t.Errorf("packaged ids = %v", got)
-	}
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Bare.dot"), parse, identity); got != nil {
-		t.Errorf("unpackaged ids = %v", got)
-	}
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Missing.dot"), parse, identity); got != nil {
-		t.Errorf("missing ids = %v", got)
-	}
-}
-
 func TestResolveSkipsTheFromLabel(t *testing.T) {
 	l := newDotLang()
 	index := resolverIndex(l, struct{ pkg, name string }{"app", "app"})
@@ -1838,10 +1819,19 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 	cfg, root := externalConfig(t)
 	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
 	dotFile(t, root, "suite/BUILD.bazel", "suite(\n    name = \"conformance\",\n    quality = {\"lint_source\": \"lib/dirty.rb\"},\n)\n")
-	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
-		t.Errorf("AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", owner, ok)
+	for _, cached := range []bool{false, true} {
+		if cached {
+			CacheDirs(cfg)
+		}
+		if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
+			t.Errorf("cached=%v: AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", cached, owner, ok)
+		}
+		if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
+			t.Errorf("cached=%v: AncestorOwner(suite/other) = %q, want none", cached, owner)
+		}
 	}
-	if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
-		t.Errorf("AncestorOwner(suite/other) = %q, want none", owner)
+	dotFile(t, root, "suite/BUILD.bazel", "")
+	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
+		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
 	}
 }

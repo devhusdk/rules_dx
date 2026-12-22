@@ -23,70 +23,32 @@ def _shard_impl(ctx):
         DocsShardInfo(language = language, package = package, shard = action.shard),
     ]
 
-_docs_csharp_shard = rule(
-    doc = "Converts one C# library's public API into a DocIr shard.",
-    implementation = _shard_impl,
-    attrs = {
-        "library": attr.label(
-            mandatory = True,
-            aspects = [dotnet_docs_collect_aspect],
-            doc = "The documented csharp_library.",
-        ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the assembly name."),
-        "_driver": attr.label(
-            cfg = dotnet_tool_pin,
-            default = Label("//tools/docs/dotnet/csharp:csharp_api_upstream"),
-            executable = True,
-        ),
-        "_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:dotnet_extract"),
-            executable = True,
-        ),
-        "_language": attr.string(default = "csharp"),
-    },
-    provides = [DocsShardInfo],
-)
-
-_docs_fsharp_shard = rule(
-    doc = "Converts one F# library's public API into a DocIr shard.",
-    implementation = _shard_impl,
-    attrs = {
-        "library": attr.label(
-            mandatory = True,
-            aspects = [dotnet_docs_collect_aspect],
-            doc = "The documented fsharp_library.",
-        ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the assembly name."),
-        "_driver": attr.label(
-            cfg = dotnet_tool_pin,
-            default = Label("//tools/docs/dotnet/fsharp:fsharp_api_upstream"),
-            executable = True,
-        ),
-        "_extract": attr.label(
-            cfg = "exec",
-            default = Label("@dx_prebuilt//dx:dotnet_extract"),
-            executable = True,
-        ),
-        "_language": attr.string(default = "fsharp"),
-    },
-    provides = [DocsShardInfo],
-)
-
-def csharp_doc_shard(name, library, package = "", **kwargs):
-    """Declares the DocIr shard of one C# library."""
-    _docs_csharp_shard(
-        name = name,
-        library = library,
-        package = package,
-        **kwargs
+def _dotnet_shard_rule(language, what, driver):
+    return rule(
+        doc = "Converts one " + what + " library's public API into a DocIr shard.",
+        implementation = _shard_impl,
+        attrs = {
+            "library": attr.label(
+                mandatory = True,
+                aspects = [dotnet_docs_collect_aspect],
+                doc = "The documented " + language + "_library.",
+            ),
+            "package": attr.string(doc = "Package segment of the symbol ids; defaults to the assembly name."),
+            "_driver": attr.label(
+                cfg = dotnet_tool_pin,
+                default = Label(driver),
+                executable = True,
+            ),
+            "_extract": attr.label(
+                cfg = "exec",
+                default = Label("@dx_prebuilt//dx:dotnet_extract"),
+                executable = True,
+            ),
+            "_language": attr.string(default = language),
+        },
+        provides = [DocsShardInfo],
     )
 
-def fsharp_doc_shard(name, library, package = "", **kwargs):
-    """Declares the DocIr shard of one F# library."""
-    _docs_fsharp_shard(
-        name = name,
-        library = library,
-        package = package,
-        **kwargs
-    )
+csharp_doc_shard = _dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
+
+fsharp_doc_shard = _dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")

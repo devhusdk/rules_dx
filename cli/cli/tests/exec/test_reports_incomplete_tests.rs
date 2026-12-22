@@ -1,6 +1,5 @@
 use super::test_reports_shared_tests::{
-    MINIMAL_LCOV, MINIMAL_TEST_XML, coverage_run, gap, missing_targets, missing_uri, owning_a,
-    verdict,
+    MINIMAL_LCOV, MINIMAL_TEST_XML, coverage_run, gap, missing_uri, owning_a, verdict,
 };
 use super::test_support::{
     Harness, coverage_minimums, finished_event, json_events, test_result_identity_line,
@@ -8,6 +7,182 @@ use super::test_support::{
 };
 use dx_exec_core::guidance::EVIDENCE_GAP_NEXT;
 use std::fs;
+
+struct Evidence {
+    broken: &'static [(&'static str, Option<&'static str>)],
+    file: &'static str,
+    name: &'static str,
+    passing: usize,
+}
+
+impl Evidence {
+    fn gaps(&self) -> Vec<(String, u64, String)> {
+        self.broken
+            .iter()
+            .map(|&(label, content)| {
+                let kind = if content.is_some() {
+                    "invalid"
+                } else {
+                    "missing"
+                };
+                gap(label, 1, kind)
+            })
+            .collect()
+    }
+
+    fn harness(&self) -> Harness {
+        let harness = Harness::new(self.name);
+        let passing = (0..self.passing).map(|index| {
+            let uri = write_bep_artifact(
+                &harness,
+                &format!("ok-{index}.dat"),
+                MINIMAL_LCOV.as_bytes(),
+            );
+            (format!("//a:ok{index}"), uri)
+        });
+        let broken = self
+            .broken
+            .iter()
+            .enumerate()
+            .map(|(index, &(label, content))| {
+                let file = format!("broken-{index}.dat");
+                let uri = content.map_or_else(
+                    || missing_uri(&file),
+                    |text| write_bep_artifact(&harness, &file, text.as_bytes()),
+                );
+                (label.to_owned(), uri)
+            });
+        let lines = passing
+            .chain(broken)
+            .map(|(label, uri)| test_result_line(&label, &[(self.file.to_owned(), uri)]))
+            .collect::<Vec<_>>();
+        Harness {
+            raw_bep: Some(lines),
+            ..harness
+        }
+    }
+}
+
+#[test]
+fn coverage_fails_on_every_missing_or_invalid_artifact() {
+    let cases: [(i32, &[&str], Evidence); 6] = [
+        (
+            0,
+            &["incomplete_results"],
+            Evidence {
+                broken: &[("//a:t", None)],
+                file: "coverage.dat",
+                name: "cov-unreadable",
+                passing: 0,
+            },
+        ),
+        (
+            0,
+            &["incomplete_results"],
+            Evidence {
+                broken: &[("//a:missing", None)],
+                file: "coverage.dat",
+                name: "cov-partial-missing",
+                passing: 4,
+            },
+        ),
+        (
+            0,
+            &["incomplete_results"],
+            Evidence {
+                broken: &[("//a:missing0", None), ("//a:missing1", None)],
+                file: "coverage.dat",
+                name: "cov-partial-two",
+                passing: 6,
+            },
+        ),
+        (
+            0,
+            &["incomplete_results"],
+            Evidence {
+                broken: &[("//a:bad", Some("not lcov")), ("//a:missing", None)],
+                file: "test.lcov",
+                name: "cov-mixed-two",
+                passing: 6,
+            },
+        ),
+        (
+            0,
+            &["incomplete_results"],
+            Evidence {
+                broken: &[
+                    ("//a:missing0", None),
+                    ("//a:missing1", None),
+                    ("//a:missing2", None),
+                    ("//a:missing3", None),
+                    ("//a:missing4", None),
+                ],
+                file: "coverage.dat",
+                name: "cov-partial-majority",
+                passing: 2,
+            },
+        ),
+        (
+            1,
+            &["incomplete_results", "bazel_failed"],
+            Evidence {
+                broken: &[("//a:missing", None)],
+                file: "coverage.dat",
+                name: "cov-partial-bazelfail",
+                passing: 1,
+            },
+        ),
+    ];
+    for (bazel_code, errors, evidence) in cases {
+        let harness = Harness {
+            bazel_code,
+            ..evidence.harness()
+        };
+        let run = coverage_run(&harness, &[]);
+        assert_eq!(run.code, 1i32, "{}: {}", evidence.name, run.out);
+        assert_eq!(run.errors, errors, "{}: {}", evidence.name, run.out);
+        assert_eq!(run.gaps, evidence.gaps(), "{}", evidence.name);
+    }
+}
+
+#[test]
+fn coverage_gives_no_verdict_on_incomplete_evidence() {
+    for evidence in [
+        Evidence {
+            broken: &[("//a:missing", None)],
+            file: "coverage.dat",
+            name: "cov-missing-threshold",
+            passing: 4,
+        },
+        Evidence {
+            broken: &[("//a:bad", Some("not lcov"))],
+            file: "coverage.dat",
+            name: "cov-invalid-threshold",
+            passing: 1,
+        },
+    ] {
+        let harness = evidence.harness();
+        coverage_minimums(&harness, "min = 100");
+        let run = coverage_run(&harness, &[]);
+        assert_eq!(run.code, 1i32, "{}: {}", evidence.name, run.out);
+        assert_eq!(
+            run.errors,
+            ["incomplete_results"],
+            "{}: {}",
+            evidence.name,
+            run.out
+        );
+        assert_eq!(run.gaps, evidence.gaps(), "{}", evidence.name);
+        assert_eq!(run.verdicts, [], "{}", evidence.name);
+        assert_eq!(
+            finished_event(&json_events(&run.out))["results_complete"],
+            false,
+            "{}: {}",
+            evidence.name,
+            run.out
+        );
+    }
+}
 
 #[test]
 fn coverage_ignores_non_lcov_and_reports_missing() {
@@ -50,108 +225,6 @@ fn coverage_report_without_lcov_names_the_gap_not_the_destination() {
         err.lines().any(|line| line == EVIDENCE_GAP_NEXT),
         "the next step names the evidence gap, not the destination: {err}"
     );
-}
-
-#[test]
-fn coverage_unreadable_is_incomplete() {
-    let harness = Harness {
-        raw_bep: Some(vec![test_result_line(
-            "//a:t",
-            &[(String::from("coverage.dat"), missing_uri("c.dat"))],
-        )]),
-        ..Harness::new("cov-unreadable")
-    };
-    let run = coverage_run(&harness, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.gaps, [gap("//a:t", 1, "missing")]);
-}
-
-#[test]
-fn coverage_single_missing_dat_fails_when_bazel_passed() {
-    let harness = Harness::new("cov-partial-missing");
-    let raw = (0i32..4i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("coverage.dat"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok7-{index}.dat"),
-                        MINIMAL_LCOV.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    lines.push(test_result_line(
-        "//a:missing",
-        &[(String::from("coverage.dat"), missing_uri("missing.dat"))],
-    ));
-    let harness_81 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let run = coverage_run(&harness_81, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.gaps, [gap("//a:missing", 1, "missing")]);
-}
-
-#[test]
-fn coverage_missing_artifact_blocks_min_coverage() {
-    let harness = Harness::new("cov-missing-threshold");
-    let raw = (0i32..4i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("coverage.dat"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok8-{index}.dat"),
-                        MINIMAL_LCOV.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    lines.push(test_result_line(
-        "//a:missing",
-        &[(String::from("coverage.dat"), missing_uri("missing.dat"))],
-    ));
-    let harness_80 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    coverage_minimums(&harness_80, "min = 100");
-    let run = coverage_run(&harness_80, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.verdicts, [], "no verdict on incomplete evidence");
-}
-
-#[test]
-fn coverage_invalid_artifact_blocks_min_coverage() {
-    let harness = Harness::new("cov-invalid-threshold");
-    let ok_uri = write_bep_artifact(&harness, "ok.dat", MINIMAL_LCOV.as_bytes());
-    let bad_uri = write_bep_artifact(&harness, "bad.dat", b"not lcov");
-    let harness_79 = Harness {
-        raw_bep: Some(vec![
-            test_result_line("//a:ok", &[(String::from("coverage.dat"), ok_uri)]),
-            test_result_line("//a:bad", &[(String::from("coverage.dat"), bad_uri)]),
-        ]),
-        ..harness
-    };
-    coverage_minimums(&harness_79, "min = 100");
-    let run = coverage_run(&harness_79, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.gaps, [gap("//a:bad", 1, "invalid")]);
-    assert_eq!(run.verdicts, [], "no verdict on incomplete evidence");
 }
 
 #[test]
@@ -250,155 +323,6 @@ fn coverage_partial_report_is_written_and_marked_incomplete() {
 }
 
 #[test]
-fn coverage_incomplete_json_agrees_with_exit_status() {
-    let harness = Harness::new("cov-incomplete-json");
-    let ok_uri = write_bep_artifact(&harness, "ok.dat", MINIMAL_LCOV.as_bytes());
-    let harness_72 = Harness {
-        raw_bep: Some(vec![
-            test_result_line("//a:ok", &[(String::from("coverage.dat"), ok_uri)]),
-            test_result_line(
-                "//a:missing",
-                &[(String::from("coverage.dat"), missing_uri("missing.dat"))],
-            ),
-        ]),
-        ..harness
-    };
-    coverage_minimums(&harness_72, "min = 100");
-    let run = coverage_run(&harness_72, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    let events = json_events(&run.out);
-    assert_eq!(
-        finished_event(&events)["results_complete"],
-        false,
-        "{}",
-        run.out
-    );
-}
-
-#[test]
-fn coverage_two_missing_dats_fail_when_bazel_passed() {
-    let harness = Harness::new("cov-partial-two");
-    let raw = (0i32..6i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("coverage.dat"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok3-{index}.dat"),
-                        MINIMAL_LCOV.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    for index in 0i32..2i32 {
-        lines.push(test_result_line(
-            &format!("//a:missing{index}"),
-            &[(
-                String::from("coverage.dat"),
-                missing_uri(&format!("missing3-{index}.dat")),
-            )],
-        ));
-    }
-    let harness_71 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let run = coverage_run(&harness_71, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.gaps, missing_targets(2));
-}
-
-#[test]
-fn coverage_one_invalid_and_one_missing_dat_fail_when_bazel_passed() {
-    let harness = Harness::new("cov-mixed-two");
-    let raw = (0i32..6i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("test.lcov"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok4-{index}.dat"),
-                        MINIMAL_LCOV.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    lines.push(test_result_line(
-        "//a:bad",
-        &[(
-            String::from("test.lcov"),
-            write_bep_artifact(&harness, "bad3.dat", b"not lcov"),
-        )],
-    ));
-    lines.push(test_result_line(
-        "//a:missing",
-        &[(String::from("coverage.dat"), missing_uri("missing5.dat"))],
-    ));
-    let harness_70 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let run = coverage_run(&harness_70, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(
-        run.gaps,
-        [
-            gap("//a:bad", 1, "invalid"),
-            gap("//a:missing", 1, "missing")
-        ]
-    );
-}
-
-#[test]
-fn coverage_large_missing_fraction_fails_when_bazel_passed() {
-    let harness = Harness::new("cov-partial-majority");
-    let raw = (0i32..2i32)
-        .map(|index| {
-            test_result_line(
-                &format!("//a:ok{index}"),
-                &[(
-                    String::from("coverage.dat"),
-                    write_bep_artifact(
-                        &harness,
-                        &format!("ok6-{index}.dat"),
-                        MINIMAL_LCOV.as_bytes(),
-                    ),
-                )],
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut lines = raw;
-    for index in 0i32..5i32 {
-        lines.push(test_result_line(
-            &format!("//a:missing{index}"),
-            &[(
-                String::from("coverage.dat"),
-                missing_uri(&format!("covmajority{index}.dat")),
-            )],
-        ));
-    }
-    let harness_69 = Harness {
-        raw_bep: Some(lines),
-        ..harness
-    };
-    let run = coverage_run(&harness_69, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(run.errors, ["incomplete_results"], "{}", run.out);
-    assert_eq!(run.gaps, missing_targets(5));
-}
-
-#[test]
 fn coverage_empty_dat_does_not_count_as_missing() {
     let harness = Harness::new("cov-empty-ok");
     let empty = write_bep_artifact(&harness, "empty2.dat", b"");
@@ -414,32 +338,6 @@ fn coverage_empty_dat_does_not_count_as_missing() {
     assert_eq!(run.code, 0i32, "{}", run.out);
     assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);
     assert_eq!(run.gaps, [], "an empty coverage.dat is evidence");
-}
-
-#[test]
-fn coverage_single_missing_dat_fails_when_bazel_failed() {
-    let harness = Harness::new("cov-partial-bazelfail");
-    let uri = write_bep_artifact(&harness, "ok2.dat", MINIMAL_LCOV.as_bytes());
-    let harness_67 = Harness {
-        bazel_code: 1,
-        raw_bep: Some(vec![
-            test_result_line("//a:ok", &[(String::from("coverage.dat"), uri)]),
-            test_result_line(
-                "//a:missing",
-                &[(String::from("coverage.dat"), missing_uri("missing2.dat"))],
-            ),
-        ]),
-        ..harness
-    };
-    let run = coverage_run(&harness_67, &[]);
-    assert_eq!(run.code, 1i32, "{}", run.out);
-    assert_eq!(
-        run.errors,
-        ["incomplete_results", "bazel_failed"],
-        "{}",
-        run.out
-    );
-    assert_eq!(run.gaps, [gap("//a:missing", 1, "missing")]);
 }
 
 #[test]

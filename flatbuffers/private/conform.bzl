@@ -26,7 +26,7 @@ def _conform_impl(ctx):
         dx_quality_sources([], [], str(ctx.label)),
     ]
 
-_flatbuffers_conform = rule(
+flatbuffers_conform = rule(
     implementation = _conform_impl,
     doc = "Runs flatc --conform of a library root against a baseline root.",
     attrs = {
@@ -38,11 +38,9 @@ _flatbuffers_conform = rule(
     },
 )
 
-flatbuffers_conform = _flatbuffers_conform
-
 def flatbuffers_conform_test(name, library, baseline, root = None, baseline_root = None, **kwargs):
     """Fails the build when library breaks compatibility with baseline."""
-    _flatbuffers_conform(
+    flatbuffers_conform(
         name = name + "_conform",
         library = library,
         baseline = baseline,

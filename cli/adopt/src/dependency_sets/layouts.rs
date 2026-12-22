@@ -19,7 +19,7 @@ pub(super) fn check_cabal_layout(
     }) else {
         return Ok(());
     };
-    let stale = |detail: String| DependencySetsError::StaleCabalLock {
+    let stale = |detail: String| DependencySetsError::StaleLock {
         detail,
         lock: sidecar.clone(),
         name: set.name.clone(),
@@ -131,7 +131,7 @@ pub(super) fn check_cpan_layout(
     let Some(lock) = cpan_json_lock(set) else {
         return Ok(());
     };
-    let stale = |detail: String| DependencySetsError::StaleCpanLock {
+    let stale = |detail: String| DependencySetsError::StaleLock {
         detail,
         lock: lock.clone(),
         name: set.name.clone(),
@@ -187,7 +187,7 @@ pub(super) fn check_julia_layout(
     check_pinned_lock(set, lock_of("julia")?)?;
     let manifest = in_dir(&set.dir, julia_manifest()?);
     let bazel = in_dir(&set.dir, lock_of("julia")?);
-    let stale = |lock: &str, detail: String| DependencySetsError::StaleJuliaLock {
+    let stale = |lock: &str, detail: String| DependencySetsError::StaleLock {
         detail,
         lock: lock.to_owned(),
         name: set.name.clone(),

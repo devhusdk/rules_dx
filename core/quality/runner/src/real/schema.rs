@@ -1,5 +1,5 @@
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
-use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
+use quality_adapter::parsers::buf::{parse_buf_breaking, parse_buf_format, parse_buf_lint};
 use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef};
@@ -7,10 +7,10 @@ use super::{
     ChildOutput, FileFinding, Path, PathBuf, RealBackend, RunnerError, commands, execution,
     parse_child_in, parsed,
 };
+use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::EXECROOT;
 use std::fs;
 use std::path;
-use std::path::Component;
 use std::path::MAIN_SEPARATOR;
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -320,7 +320,7 @@ fn buf_lint(
         )?;
         found.extend(parsed(
             call.tool_id,
-            parse_buf_lint(&breaking_out.stdout, breaking_out.code, &names, &context),
+            parse_buf_breaking(&breaking_out.stdout, breaking_out.code, &names, &context),
         )?);
     }
     let mut owned = Vec::with_capacity(found.len());
@@ -334,22 +334,6 @@ fn buf_lint(
         owned.push(item);
     }
     Ok(owned)
-}
-
-fn lexical_normal(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let _unused = out.pop();
-            }
-            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
-                out.push(other.as_os_str());
-            }
-        }
-    }
-    out
 }
 
 fn declared_input_escape(

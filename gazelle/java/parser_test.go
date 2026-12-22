@@ -3,6 +3,8 @@ package java
 import (
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -38,15 +40,15 @@ func TestParseImportsDedupedSorted(t *testing.T) {
 }
 
 func TestParsePackage(t *testing.T) {
-	got, err := ParsePackage([]byte("package com.example.demo;\n\npublic class Demo {}\n"))
+	got, err := fixture.ParsedPackage(Parse([]byte("package com.example.demo;\n\npublic class Demo {}\n")))
 	if err != nil || got != "com.example.demo" {
-		t.Errorf("ParsePackage = %q, %v; want com.example.demo", got, err)
+		t.Errorf("package = %q, %v; want com.example.demo", got, err)
 	}
-	if got, err := ParsePackage([]byte("public class Demo {}\n")); err != nil || got != "" {
-		t.Errorf("ParsePackage default = %q, %v; want empty", got, err)
+	if got, err := fixture.ParsedPackage(Parse([]byte("public class Demo {}\n"))); err != nil || got != "" {
+		t.Errorf("package default = %q, %v; want empty", got, err)
 	}
-	if _, err := ParsePackage([]byte("package a;\npackage b;\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on duplicate package clauses")
+	if _, err := fixture.ParsedPackage(Parse([]byte("package a;\npackage b;\n"))); err == nil {
+		t.Fatal("Parse succeeded on duplicate package clauses")
 	}
 }
 

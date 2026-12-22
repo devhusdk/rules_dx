@@ -8,6 +8,7 @@ package(default_visibility = VIS_CLI_TOOLS + [
     "//core/modules:__pkg__",
     "//core/modules/tests:__pkg__",
     "//deploy/private/release:__pkg__",
+    "//patches:__pkg__",
     "//tools/testing/floor:__pkg__",
 ])
 

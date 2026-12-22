@@ -9,11 +9,9 @@ visibility("public")
 TOOLS = {
     "buf": {
         "config": real_config_flag("//config:config_buf"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "protobuf",
-        "split_typecheck": True,
     },
 }
 

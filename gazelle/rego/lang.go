@@ -13,7 +13,7 @@ const UnresolvedHint = "add a rego_library that declares that package or an exac
 
 var regoKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
-	TestKind:    common.TestKindInfo(),
+	TestKind:    common.LibraryKindInfo(),
 }
 
 func NewLanguage() language.Language {

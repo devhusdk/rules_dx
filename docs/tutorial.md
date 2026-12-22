@@ -1,25 +1,25 @@
 # Tutorial
 
 This tutorial takes you from an empty directory to a passing `dx test` on
-Linux. You need `git` and the GitHub CLI `gh`. Every other tool comes
-through Bazel.
+Linux x86_64. You need `git` and `curl`. Every other tool comes through
+Bazel.
 
 ## Install
 
-Bazelisk downloads the Bazel version a project asks for. `dx` fetches a
-pinned Bazelisk when `bazel` is not on your `PATH`, so installing it is
-optional. Install `dx` from the latest release.
+Install Bazelisk as `bazel`. It downloads the Bazel version a project asks
+for. Install the `dx` shim from the latest release as `dx`. It downloads the
+`dx` version a project asks for.
 
 ```sh
-curl -fsSL -o bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
-chmod +x bazel
-gh release download --repo devhusdk/rules_dx --pattern 'dx-linux-x86_64.tar.gz' --dir dx-release
 mkdir -p ~/.local/bin
-tar -xzf dx-release/dx-linux-x86_64.tar.gz -C ~/.local/bin dx
+curl -fsSL -o ~/.local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+curl -fsSL -o ~/.local/bin/dx https://github.com/devhusdk/rules_dx/releases/latest/download/dx-shim-linux-x86_64
+chmod +x ~/.local/bin/bazel ~/.local/bin/dx
 ```
 
-Put `bazel` and `~/.local/bin` on your `PATH` and open a new shell. Check
-that `dx --help` prints the commands.
+Put `~/.local/bin` on your `PATH` and open a new shell. Check that
+`dx --help` prints the commands. The first `dx` command downloads `dx` itself,
+so it takes longer than the next ones.
 
 ## Start a workspace
 
@@ -32,6 +32,11 @@ cd my-app
 Bazel workspace: a directory with a `MODULE.bazel` file. That file declares
 a module, the unit Bazel builds and other modules depend on. Init also
 writes `.bazelversion`, `.gitignore`, and CI and editor files.
+
+Init then starts Bazel, which downloads itself and its dependencies. The first
+time, this can take several minutes. Init also prints `next:` lines about local
+tools and GitHub settings. Leave them for now: [Set up CI](#set-up-ci) covers
+GitHub.
 
 ## Add a hello package
 
@@ -47,7 +52,7 @@ Create `hello/hello.py`.
 """Greeting helper."""
 
 
-def greet(name):
+def greet(name: str) -> str:
     """Return a greeting for name."""
     return f"Hello, {name}!"
 ```
@@ -65,8 +70,11 @@ from hello import greet
 
 
 class GreetTest(unittest.TestCase):
-    def test_greet(self):
-        self.assertEqual(greet("world"), "Hello, world!")
+    """Greeting cases."""
+
+    def test_greet(self) -> None:
+        """Greet the world."""
+        assert greet("world") == "Hello, world!"
 
 
 if __name__ == "__main__":
@@ -120,7 +128,7 @@ Create `greeter/greeter.py`.
 from hello import greet
 
 
-def greet_all(names):
+def greet_all(names: list[str]) -> list[str]:
     """Return one greeting per name."""
     return [greet(name) for name in names]
 ```
@@ -136,8 +144,11 @@ from greeter import greet_all
 
 
 class GreeterTest(unittest.TestCase):
-    def test_greet_all(self):
-        self.assertEqual(greet_all(["a"]), ["Hello, a!"])
+    """Cases for greet_all."""
+
+    def test_greet_all(self) -> None:
+        """Greet one name."""
+        assert greet_all(["a"]) == ["Hello, a!"]
 
 
 if __name__ == "__main__":
@@ -152,8 +163,27 @@ dx test //...
 ## Set up CI
 
 `dx init` wrote a GitHub Actions workflow that runs the same checks on every
-pull request. [GitHub CI](github-ci.md) shows the repository settings it
-needs.
+pull request and on every push to `main`. Create an empty repository on GitHub.
+Then commit your files and push them, with the URL of your repository in place
+of the one below.
+
+```sh
+git init -b main
+git add .
+git commit -m "Start my-app"
+git remote add origin https://github.com/YOUR-NAME/my-app.git
+git push -u origin main
+```
+
+If you set `init.defaultBranch` in git, `dx init` wrote that branch name into
+`.github/workflows/ci.yml`. Use it in place of `main`.
+
+Commit everything that `git add .` picks up. CI needs the files `dx` wrote,
+such as `.dx/bazelrc` and `MODULE.bazel.lock`.
+
+The push starts the `ci` workflow. Open the Actions tab of your repository to
+watch it. The `dx-ci (aggregate)` job has the overall result.
+[GitHub CI](github-ci.md) shows the repository settings to make next.
 
 ## Next steps
 

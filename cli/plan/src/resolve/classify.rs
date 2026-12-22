@@ -139,10 +139,14 @@ fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(),
         return Ok(());
     };
     let rel = prefix.trim_start_matches('/');
-    if rel.is_empty() || rel.contains(':') || rel.contains("...") {
+    if rel.contains(':') || rel.contains("...") {
         return Ok(());
     }
-    if has_build_file_under(&workspace.join(rel)) {
+    check_dir_has_packages(raw, rel, workspace)
+}
+
+fn check_dir_has_packages(raw: &str, rel: &str, workspace: &Path) -> Result<(), ResolveError> {
+    if rel.is_empty() || has_build_file_under(&workspace.join(rel)) {
         Ok(())
     } else {
         Err(ResolveError::NoTargets {
@@ -287,6 +291,7 @@ fn classify(
             }
         })?;
         if metadata.is_dir() {
+            check_dir_has_packages(raw, &rel, workspace)?;
             classified.patterns.push(dir_pattern(&rel));
             classified.paths.push(raw.clone());
         } else if metadata.is_file() {
@@ -372,14 +377,22 @@ mod tests {
     }
 
     #[test]
-    fn recursive_label_without_build_files_is_no_targets() {
+    fn a_tree_without_build_files_is_no_targets() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-notargets-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "empty/sub/file.txt", "x").unwrap();
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
-        let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        for scope in ["//empty/...", "empty", "empty/sub"] {
+            let err = resolve(&strings(&[scope]), &workspace, &query, &[]).unwrap_err();
+            assert_eq!(
+                err,
+                ResolveError::NoTargets {
+                    scope: scope.to_owned(),
+                    suggestions: vec![],
+                }
+            );
+        }
         let missing_err =
             resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
         assert!(
@@ -784,6 +797,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "src/nested/deep.py", "x = 1\n").unwrap();
+        write(&workspace, "src/nested/BUILD.bazel", "").unwrap();
         write(&workspace, "src/top.py", "x = 1\n").unwrap();
         let query = NeverQuery;
         let got = resolve(&strings(&["src"]), &workspace, &query, &[]).expect("resolve");
@@ -848,43 +862,49 @@ mod tests {
     }
 
     #[test]
-    fn non_file_entries_fail() {
+    fn entries_that_are_neither_file_nor_dir_fail() {
+        use crate::resolve::{resolve_for_test, resolve_run};
+        use dx_os_sys_core::fs::link_dir;
         #[cfg(unix)]
-        {
-            use std::os::unix::net::UnixListener;
-            let short = tempfile::Builder::new()
-                .prefix("dx-sock-")
-                .tempdir_in("/tmp")
-                .expect("short scratch");
-            let workspace = short.path().to_path_buf();
-            let path = workspace.join("sock");
-            let _listener = UnixListener::bind(&path).expect("bind socket");
-            let query = NeverQuery;
-            assert_eq!(
-                resolve(&strings(&["sock"]), &workspace, &query, &[]).expect_err("socket"),
-                ResolveError::NotFileOrDir {
-                    scope: "sock".to_owned(),
-                }
-            );
-        }
-        #[cfg(not(unix))]
-        {
-            let scratch = dx_test_scratch::tempdir("dx-resolve-test-special-");
-            let workspace = scratch.path().to_path_buf();
-            write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-            write(&workspace, "pkg/regular.py", "x = 1\n").unwrap();
-            let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:lib",
-                &["//pkg:regular.py"],
-                &[],
-            )]))]);
-            let resolved = resolve(&strings(&["pkg/regular.py"]), &workspace, &query, &[])
-                .expect("regular file resolves");
-            assert!(
-                resolved.targets.contains(&"//pkg:lib".to_owned()),
-                "regular file owner: {:?}",
-                resolved.targets
-            );
+        use dx_os_sys_core::fs::link_file;
+
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-special-");
+        let workspace = scratch.path();
+        write(workspace, "dir/target.txt", "x\n").unwrap();
+        link_dir(&workspace.join("dir"), &workspace.join("dir_link")).expect("dir link");
+        #[cfg(unix)]
+        link_file(
+            &workspace.join("dir/target.txt"),
+            &workspace.join("file_link"),
+        )
+        .expect("file link");
+        for (root, scope) in [
+            (workspace, "dir_link"),
+            #[cfg(unix)]
+            (workspace, "file_link"),
+            #[cfg(unix)]
+            (Path::new("/dev"), "null"),
+        ] {
+            let scopes = strings(&[scope]);
+            let expected = ResolveError::NotFileOrDir {
+                scope: scope.to_owned(),
+            };
+            for (command, result) in [
+                (
+                    "resolve",
+                    resolve(&scopes, root, &NeverQuery, &[]).map(drop),
+                ),
+                (
+                    "test",
+                    resolve_for_test(&scopes, root, &NeverQuery, &[]).map(drop),
+                ),
+                (
+                    "run",
+                    resolve_run(&scopes, root, &NeverQuery, &[]).map(drop),
+                ),
+            ] {
+                assert_eq!(result.expect_err(scope), expected, "{command}");
+            }
         }
     }
 
@@ -928,6 +948,7 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/na\u{ef}ve file.py", "x = 1\n").unwrap();
         write(&workspace, "src/\u{fc}n\u{ef}code dir/nested.py", "x = 1\n").unwrap();
+        write(&workspace, "src/\u{fc}n\u{ef}code dir/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
             &["//pkg:na\u{ef}ve file.py"],
@@ -1044,39 +1065,5 @@ mod tests {
             }
         );
         assert!(err.to_string().contains("not a package"), "{err}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn symlinks_are_neither_file_nor_dir() {
-        use crate::resolve::{SelectionContext, resolve_for_test_with_selection, resolve_run};
-
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-symlink-kind-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "target.txt", "x\n").unwrap();
-        dx_os_sys_core::fs::link_file(&workspace.join("target.txt"), &workspace.join("link"))
-            .expect("link");
-        {
-            let query = NeverQuery;
-            assert!(matches!(
-                resolve(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _scope }
-            ));
-            assert!(matches!(
-                resolve_for_test_with_selection(
-                    &strings(&["link"]),
-                    &workspace,
-                    &query,
-                    &[],
-                    &SelectionContext::unconfigured(&[])
-                )
-                .expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _scope }
-            ));
-            assert!(matches!(
-                resolve_run(&strings(&["link"]), &workspace, &query, &[]).expect_err("link"),
-                ResolveError::NotFileOrDir { scope: _scope }
-            ));
-        }
     }
 }

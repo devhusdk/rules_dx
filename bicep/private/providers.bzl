@@ -13,9 +13,5 @@ BicepInfo = provider(
 
 BicepRegistryInfo = provider(
     doc = "A restored Bicep registry module.",
-    fields = {
-        "cache_root": "string: repository-relative root of the module cache.",
-        "files": "depset[File]: cached module files.",
-        "ref": "string: br: module reference.",
-    },
+    fields = {"files": "depset[File]: cached module files."},
 )

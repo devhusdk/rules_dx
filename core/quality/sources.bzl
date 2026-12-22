@@ -7,6 +7,8 @@ load(":tool_defs.bzl", "is_canonical_token")
 
 visibility("public")
 
+CAPABILITIES = ["lint", "typecheck", "format", "audit"]
+
 QualitySourcesInfo = provider(
     doc = "Directly owned repository sources keyed by semantic file class.",
     fields = {
@@ -49,19 +51,19 @@ UPSTREAM_CC_CLASS_EXTENSIONS = {
     "objcpp": ["mm"],
 }
 
+_UPSTREAM_CLASS_BY_EXTENSION = {
+    extension: class_id
+    for class_id, extensions in (
+        UPSTREAM_CC_CLASS_EXTENSIONS |
+        UPSTREAM_JVM_CLASS_EXTENSIONS |
+        {PROTOBUF: UPSTREAM_PROTOBUF_EXTENSIONS, RUST: UPSTREAM_RUST_EXTENSIONS}
+    ).items()
+    for extension in extensions
+}
+
 def upstream_source_class(extension):
     """Returns the semantic file class for one upstream native extension, or ""."""
-    if extension in UPSTREAM_RUST_EXTENSIONS:
-        return RUST
-    if extension in UPSTREAM_PROTOBUF_EXTENSIONS:
-        return PROTOBUF
-    for class_id in sorted(UPSTREAM_JVM_CLASS_EXTENSIONS.keys()):
-        if extension in UPSTREAM_JVM_CLASS_EXTENSIONS[class_id]:
-            return class_id
-    for class_id in sorted(UPSTREAM_CC_CLASS_EXTENSIONS.keys()):
-        if extension in UPSTREAM_CC_CLASS_EXTENSIONS[class_id]:
-            return class_id
-    return ""
+    return _UPSTREAM_CLASS_BY_EXTENSION.get(extension, "")
 
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
@@ -73,7 +75,7 @@ def holds_workspace_source(rule_files):
         if name.startswith("_"):
             continue
         for f in getattr(rule_files, name):
-            if is_workspace_file(f) and upstream_source_class(f.extension) != "":
+            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f):
                 return True
     return False
 
@@ -171,29 +173,6 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
         },
     )
 
-PATH_SOURCE_CLASSES = {
-    "github_workflow": {
-        "dirs": [".github/workflows"],
-        "extensions": [".yml", ".yaml"],
-    },
-}
-
-def path_source_class(path):
-    """Returns the path-matched class for a workspace-relative path, or ""."""
-    for class_id in sorted(PATH_SOURCE_CLASSES.keys()):
-        row = PATH_SOURCE_CLASSES[class_id]
-        for d in row["dirs"]:
-            if not path.startswith(d + "/"):
-                continue
-            for ext in row["extensions"]:
-                if path.endswith(ext) and len(path) > len(d) + 1 + len(ext):
-                    return class_id
-    return ""
-
-def is_known_semantic_class(class_id):
-    """Reports whether a class ID is in the registry."""
-    return class_id in KNOWN_SEMANTIC_FILE_CLASSES
-
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""
     ids = KNOWN_SEMANTIC_FILE_CLASSES if classes == None else classes
@@ -209,12 +188,7 @@ def sources_schema_error(classes = None):
     return ""
 
 def check_direct_sources(direct_sources, what):
-    """Validates provider-construction shape and known IDs.
-
-    Runs for every target that builds QualitySourcesInfo, so it does not
-    flatten the depsets: the quality aspect checks that each member is a File
-    where it flattens them anyway (aspect_direct_maps_or_error).
-    """
+    """Validates the shape and class IDs of direct_sources; aspect_direct_maps_or_error checks the members, where the depsets are flattened anyway."""
     if type(direct_sources) != "dict":
         fail("QualitySourcesInfo (" + what + "): direct_sources must be a " +
              "dict of class ID to depset, got " + type(direct_sources))

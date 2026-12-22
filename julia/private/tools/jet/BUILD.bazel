@@ -49,11 +49,7 @@ rust_test(
     srcs = ["jet_cli_test.rs"],
     crate_name = "jet_cli_test",
     crate_root = "jet_cli_test.rs",
-    data = [
-        "testdata/buggy.jl",
-        "testdata/clean.jl",
-        ":jet",
-    ],
+    data = [":jet"],
     env = {"JULIA_JET": "$(rootpath :jet)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     deps = [

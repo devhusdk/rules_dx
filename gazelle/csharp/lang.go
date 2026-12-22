@@ -30,7 +30,6 @@ func NewLanguage() language.Language {
 		OwnsByName:     true,
 		PackageIDs:     true,
 		Parse:          Parse,
-		ParsePackage:   ParsePackage,
 		IsStdLib:       IsStdLib,
 		External:       "nuget",
 		Candidates:     namespaceCandidates,

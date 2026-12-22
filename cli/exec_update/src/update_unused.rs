@@ -1,5 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::RefCell;
+use core::cell::{OnceCell, RefCell};
+use core::iter;
 use core::mem;
 use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
@@ -10,7 +11,7 @@ use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
-use dx_plan::resolve::{QueryRunner, run_label_query_file};
+use dx_plan::resolve::{QueryRunner, direct_inputs, run_label_query_file};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -49,6 +50,7 @@ impl Via {
 }
 
 struct Graph<'q> {
+    inputs: OnceCell<Option<BTreeMap<String, Vec<String>>>>,
     query: &'q dyn QueryRunner,
     seen: RefCell<BTreeMap<String, Option<Vec<String>>>>,
     startup: &'q [String],
@@ -58,11 +60,35 @@ struct Graph<'q> {
 impl<'q> Graph<'q> {
     fn new(workspace: &'q Path, query: &'q dyn QueryRunner, startup: &'q [String]) -> Self {
         Self {
+            inputs: OnceCell::new(),
             query,
             seen: RefCell::default(),
             startup,
             workspace,
         }
+    }
+
+    fn inputs(&self) -> Option<&BTreeMap<String, Vec<String>>> {
+        self.inputs
+            .get_or_init(|| direct_inputs(self.workspace, self.query, self.startup).ok())
+            .as_ref()
+    }
+
+    fn direct_deps(&self) -> Option<BTreeSet<&str>> {
+        Some(
+            self.inputs()?
+                .iter()
+                .flat_map(|(rule, inputs)| iter::once(rule).chain(inputs))
+                .map(String::as_str)
+                .collect(),
+        )
+    }
+
+    fn first_user(&self, label: &str) -> Option<&str> {
+        self.inputs()?
+            .iter()
+            .find(|(rule, inputs)| *rule != label && inputs.iter().any(|input| input == label))
+            .map(|(rule, _)| rule.as_str())
     }
 
     fn labels(&self, expression: &str) -> Option<Vec<String>> {
@@ -221,8 +247,9 @@ fn used_labels(
         | Ecosystem::Ansible
         | Ecosystem::Bicep => return None,
     };
-    let expression = format!("deps(//..., 1) intersect ({scope})");
-    let labels = graph.labels(&expression)?;
+    let deps = graph.direct_deps()?;
+    let mut labels = graph.labels(&scope)?;
+    labels.retain(|label| deps.contains(label.as_str()));
     if target.set.ecosystem == Ecosystem::Cargo {
         let mut used = BTreeMap::new();
         for label in &labels {
@@ -350,7 +377,7 @@ fn named_in_deps(
     manifest: &Path,
     graph: &Graph<'_>,
 ) -> Vec<String> {
-    let Some(labels) = graph.labels("deps(//..., 1)") else {
+    let Some(labels) = graph.direct_deps() else {
         return Vec::new();
     };
     let labels_next: Vec<String> = labels
@@ -581,14 +608,11 @@ fn missing_hubs(
         if !wanted {
             continue;
         }
-        let expression = format!("rdeps(//..., {label}, 1) - {label}");
-        let consumer = graph
-            .labels(&expression)
-            .and_then(|labels| labels.into_iter().next());
+        let consumer = graph.first_user(label).unwrap_or(label);
         out.push(Missing {
             set: target.set.name.clone(),
             name: name.to_owned(),
-            via: Via::Label(consumer.unwrap_or_else(|| label.clone())),
+            via: Via::Label(consumer.to_owned()),
         });
     }
 }
@@ -680,26 +704,41 @@ mod tests {
 
     struct Labels<'input>(&'input str);
 
-    struct HubAndUser<'input>(&'input str, &'input str);
+    struct HubAndRules<'input> {
+        hub: &'input str,
+        rules: &'input [(&'input str, &'input [&'input str])],
+    }
 
-    impl QueryRunner for HubAndUser<'_> {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            let rdeps = argv.iter().any(|arg| {
-                arg.strip_prefix("--query_file=")
-                    .and_then(|file| fs::read_to_string(file).ok())
-                    .is_some_and(|text| text.starts_with("rdeps("))
-            });
-            Labels(if rdeps { self.1 } else { self.0 }).run_query(argv, cwd)
+    impl QueryRunner for HubAndRules<'_> {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let stdout = if argv.iter().any(|arg| arg == "--output=streamed_jsonproto") {
+                self.rules
+                    .iter()
+                    .map(|(name, inputs)| {
+                        let rule = serde_json::json!({"name": name, "ruleInput": inputs});
+                        serde_json::json!({"type": "RULE", "rule": rule}).to_string()
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                self.hub.to_owned()
+            };
+            Ok(QueryResult {
+                code: Some(0),
+                stdout: stdout.into_bytes(),
+                stderr: Vec::new(),
+            })
         }
     }
 
     impl QueryRunner for Labels<'_> {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Ok(QueryResult {
-                code: Some(0),
-                stdout: self.0.as_bytes().to_vec(),
-                stderr: Vec::new(),
-            })
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            let inputs: Vec<&str> = self.0.lines().collect();
+            HubAndRules {
+                hub: self.0,
+                rules: &[("//app:bin", &inputs)],
+            }
+            .run_query(argv, cwd)
         }
     }
 
@@ -707,15 +746,15 @@ mod tests {
 
     impl QueryRunner for Recorded<'_> {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            for arg in argv {
-                if let Some(file) = arg.strip_prefix("--query_file=") {
-                    let text = fs::read_to_string(file)?;
-                    self.0
-                        .lock()
-                        .map_err(|poisoned| io::Error::other(poisoned.to_string()))?
-                        .push(text);
-                }
-            }
+            let last = argv.last().cloned().unwrap_or_default();
+            let text = match last.strip_prefix("--query_file=") {
+                Some(file) => fs::read_to_string(file)?,
+                None => last,
+            };
+            self.0
+                .lock()
+                .map_err(|poisoned| io::Error::other(poisoned.to_string()))?
+                .push(text);
             Labels(self.1).run_query(argv, cwd)
         }
     }
@@ -858,7 +897,7 @@ mod tests {
         let root = dir.path();
         let mut resolved = cargo_set(
             root,
-            "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\n",
+            "[workspace]\nmembers = [\"a\", \"b\", \"c\"]\n\n[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\n",
         );
         for member in ["a", "b", "c"] {
             let manifest = format!("rs/{member}/{}", manifest_of(Ecosystem::Cargo));
@@ -873,10 +912,7 @@ mod tests {
         let unused = find(root, &resolved, &query, &[]).expect("hubs");
         assert!(unused.is_empty(), "{unused:?}");
         let asked = query.0.lock().unwrap().clone();
-        let mut distinct = asked.clone();
-        distinct.sort();
-        distinct.dedup();
-        assert_eq!(asked, distinct);
+        assert_eq!(asked, ["//...", "@crates//..."]);
     }
 
     #[test]
@@ -885,7 +921,7 @@ mod tests {
         let root = dir.path();
         let mut resolved = cargo_set(
             root,
-            "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
+            "[workspace]\nmembers = [\"a\"]\n\n[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
         );
         let member = format!("rs/a/{}", manifest_of(Ecosystem::Cargo));
         write_file(
@@ -895,15 +931,8 @@ mod tests {
         );
         resolved[0].set.manifests.push(member);
         let labels = at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n");
-        let query = Recorded(Mutex::default(), &labels);
-        let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
+        let found = find_missing(root, &resolved, &Labels(&labels), &[]).expect("hubs");
         assert_eq!(found, Vec::<Missing>::new());
-        let asked = query.0.lock().unwrap().clone();
-        let rdeps: Vec<&String> = asked
-            .iter()
-            .filter(|text| text.starts_with("rdeps("))
-            .collect();
-        assert_eq!(rdeps, Vec::<&String>::new());
     }
 
     #[test]
@@ -1139,7 +1168,15 @@ mod tests {
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
         );
         let labels = at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n");
-        let query = HubAndUser(&labels, "//app:bin\n");
+        let regex = at_hub("cargo", "@{hub}//regex:regex");
+        let query = HubAndRules {
+            hub: &labels,
+            rules: &[
+                ("//web:bin", &[&regex]),
+                ("//app:bin", &["//app:main.rs", &regex]),
+                ("//app:aaa", &["//app:bin"]),
+            ],
+        };
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
         let mut out = Vec::new();
         emit_missing_text(&mut out, &found).unwrap();
@@ -1154,6 +1191,24 @@ mod tests {
             "{:?}",
             find_missing(root, &resolved, &NoQuery, &[]).expect("hubs")
         );
+    }
+
+    #[test]
+    fn a_hub_crate_no_rule_depends_on_is_unused() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let resolved = cargo_set(
+            root,
+            "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
+        );
+        let serde = at_hub("cargo", "@{hub}//serde:serde");
+        let query = HubAndRules {
+            hub: &at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n"),
+            rules: &[("//app:bin", &["@other//regex:regex", &serde])],
+        };
+        let found = find(root, &resolved, &query, &[]).expect("hubs");
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
+        assert_eq!(names, ["regex"]);
     }
 
     #[test]

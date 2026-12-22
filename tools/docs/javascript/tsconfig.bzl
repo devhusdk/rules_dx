@@ -1,7 +1,9 @@
 """Finds the package tsconfig.json of a JavaScript library behind a rules_dx wrapper."""
 
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
+
+visibility(["//tools/docs/components"])
 
 JsDocsTsconfigInfo = provider(
     doc = "The tsconfig.json files of the package that the direct deps of a JavaScript library provide.",
@@ -26,6 +28,7 @@ js_docs_tsconfig_aspect = aspect(
     implementation = _js_docs_tsconfig_impl,
     attr_aspects = ["upstream"],
     doc = "Reads the package tsconfig.json from the direct deps of a JavaScript library behind a rules_dx wrapper.",
+    propagation_predicate = language_helper_admits("javascript"),
 )
 
 def js_docs_tsconfigs(target):

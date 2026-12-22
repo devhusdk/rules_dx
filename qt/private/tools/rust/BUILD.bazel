@@ -1,8 +1,8 @@
 load("@dx_crates//qt_rust_bridge:data.bzl", "all_crate_deps")
-load("//qt/private:corpus.bzl", "qt_corpus")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -17,18 +17,10 @@ rust_library(
     deps = all_crate_deps(normal = True),
 )
 
-rust_binary(
+subcommand_binary(
     name = "qt_rust_bridge_subcommand",
-    srcs = ["src/bin_qt_rust_bridge_subcommand.rs"],
-    crate_name = "qt_rust_bridge_subcommand",
-    crate_root = "src/bin_qt_rust_bridge_subcommand.rs",
-    visibility = ["//visibility:public"],
-    deps = [":qt_rust_bridge"],
-)
-
-subcommand_test(
-    name = "qt_rust_bridge_subcommand_test",
-    binary = ":qt_rust_bridge_subcommand",
+    entry = "qt_rust_bridge::run_process",
+    lib = ":qt_rust_bridge",
     stderr = "usage: dx qt_rust_bridge",
     subcommand = "qt_rust_bridge",
 )
@@ -48,7 +40,7 @@ alias(
     actual = "@dx_crates//cxx_qt_runtime_files",
 )
 
-qt_corpus(
+real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
@@ -64,7 +56,7 @@ rust_test(
     ),
 )
 
-qt_corpus(
+real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

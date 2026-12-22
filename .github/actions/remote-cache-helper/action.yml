@@ -1,5 +1,10 @@
 name: remote-cache-helper
 description: Write a credential helper for the remote cache so the key never reaches a command line or rc file.
+inputs:
+  nested-root:
+    description: The shared root of nested Bazel tests. The helper writes remote.bazelrc there, which gives nested builds the remote cache; the rc names the helper and never holds the key.
+    required: false
+    default: ""
 runs:
   using: node24
   main: helper.cjs

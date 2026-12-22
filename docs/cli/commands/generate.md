@@ -65,7 +65,7 @@ dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until something it depends on changes: a workspace file, a file in a linked directory outside the workspace, a local override directory, a downloader config, any `bazelrc` or `.bazeliskrc` file Bazel reads, the `bazel` or `dx` binary, any environment variable, or the file `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` names. One of those three set to a relative path makes every check run. Links back into the workspace, its `.git` or its `.dx/local` are not read, and a link into the workspace's own Bazel output base makes every check run. A worktree of the same repository whose files have the same content reuses that result, also when a variable's value starts with its own path.
+A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
 
 ## Scopes
 
@@ -87,6 +87,7 @@ With `--output json`:
 
 - `command_started` has `mode` `check`, or `default` with `--apply`.
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
+- Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `BUILD` `file` and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
@@ -104,17 +105,52 @@ Reports: none.
 
 ## Add a dependency
 
-Add the package to the manifest (`Cargo.toml`, `pyproject.toml` or `package.json`), then run:
+Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `package.json`, then run:
 
 ```sh
 dx generate --apply
 ```
 
-dx also keeps each `<ecosystem>.lock.json`, `pubspec.lock` and dx-written `maven_install.json` lock in step with its manifest. For each dependency set in `MODULE.bazel` with such a lock in a package the scope reaches, `dx generate --apply` runs the set's pinned lock step, and Gazelle adds a `dx_lock_check` target named `<set>_lock_check` to the nearest package at or above the lock and removes one whose set is gone. The `pubspec.lock` and `maven_install.json` steps record the manifest's sha256 in the lock: a `# dx inputs sha256: <hex>` line and a top-level `"__DX_INPUTS_SHA256"` key. A lock without that marker, such as one `dart pub get` or a rules_jvm_external repin wrote, is stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped. Building the `<set>_lock_check` target, as `dx build`, `dx check` and `bazel build` do for a scope that reaches it, compares the lock with its manifest offline as a Bazel validation action and fails on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`. With `--apply`, dx writes the stale lock. A lock that matches its inputs needs no download. When the scope reaches the workspace root or a Cargo manifest or lock, dx also runs `bazel mod tidy --lockfile_mode=error`, which evaluates only the module extensions that your `MODULE.bazel` uses: without `--apply` a stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, exits `1` and is left as it was. At the workspace root, dx fails a `MODULE.bazel` that tidy would rewrite and restores it. With `--apply`, dx keeps the tidied file at the root, then runs `bazel mod deps --lockfile_mode=update`, which evaluates every module extension, and keeps the refreshed lock. Both `bazel mod` runs get the `--config`, repository, remote cache, remote downloader and credential options you pass after `--`. A lock step that cannot run on your platform is skipped with a `not written` note; run it on a platform it supports.
+That also updates the locks:
 
-[`dx update`](audit-update.md) also adds a missing dependency. With `--apply`, dx writes a missing `Cargo.lock`, `uv.lock` or `pnpm-lock.yaml` with its pinned tool. Without `--apply`, it prints `dx: would create <lock>; run dx generate --apply` and exits `1`.
+- Each `<ecosystem>.lock.json`, `pubspec.lock` and `maven_install.json` that dx writes is brought in step with its manifest. A lock that already matches needs no download.
+- Gazelle adds a `<set>_lock_check` target for each of those locks. Building it compares the lock with its manifest, offline. So `dx check`, `dx build` and `bazel build` of a scope that reaches it fail on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`.
+- A `pubspec.lock` or `maven_install.json` that another tool wrote, such as `dart pub get`, counts as stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped.
+- A lock step that cannot run on your platform is skipped with a `not written` note. Run it on a platform it supports.
 
-When the root `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml`, `pubspec.lock`, `composer.lock.json`, `luarocks.lock.json`, `dub.lock.json`, `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `*.opam.locked`, `cpan.lock.json`, or `ruby.lock.json` has its manifest beside it and `MODULE.bazel` has no stanza for it, `dx generate --apply` adds one: a `crates`, `pypi`, `npm`, `pub_deps`, `composer`, `rocks`, `dub`, `zig`, `swiftpkg`, `hex`, `hackage`, `opam`, `cpan`, or `gems` hub plus its `bazel_dep`. A stanza you wrote is left alone. Without `--apply`, dx says what it would add and exits `1`. Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`. `dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
+When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
+
+- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
+- At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
+- `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
+- The `bazel mod` runs get the `--config`, repository, remote cache, remote downloader and credential options you pass after `--`.
+
+For a manifest at the workspace root, `dx generate --apply` can also write the first lock and add the hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target for every locked package. What it does depends on the manifest:
+
+| Manifest at the root | Lock | Hub |
+| --- | --- | --- |
+| `Cargo.toml` | `Cargo.lock` | `@crates` |
+| `pyproject.toml` | `uv.lock` | `@pypi` |
+| `package.json` | `pnpm-lock.yaml` | `@npm` |
+| `libs.versions.toml` | `maven_install.json` | `@maven` |
+| `composer.json` | `composer.lock.json` | `@composer` |
+| `dub.json` | `dub.lock.json` | `@dub` |
+| `*.rockspec` | `luarocks.lock.json` | `@rocks` |
+| `pubspec.yaml` | `pubspec.lock` | `@pub_deps` |
+| `go.mod` | `go.sum`, which `go mod tidy` writes | one repository per module |
+
+- `package.json` gets a lock only when it declares a dependency and `packageManager` is `pnpm@<version>`, or when `pnpm-workspace.yaml` exists. A `package-lock.json` or `yarn.lock` beside it stops that.
+- A `pyproject.toml` that uses Poetry or PDM gets no lock.
+- For any other manifest, such as `Gemfile` or `build.zig.zon`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
+- A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
+- In another directory, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
+- A stanza you wrote is left alone.
+- Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
+- Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`.
+
+[`dx update`](audit-update.md) also adds a missing dependency.
+
+`dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
 
@@ -141,7 +177,7 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
 
 - `.dx/BUILD.bazel` with the workspace policy.
-- The tool bases under `.dx/config/`.
+- The tool bases under `.dx/local/config/`.
 - The `.dx/bazelrc` preset.
 - The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
@@ -149,7 +185,7 @@ Only the language families whose files are in the tree are wired. dx deletes eve
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.
-- When nothing dx reads has changed, it skips the work. `dx generate` and `dx check` always look at the tree again, so the next `dx generate` wires a language you add later.
+- It looks at the tree each time, so the next command wires a language you add later. A file that already has the right content is not written again.
 - When the sync fails, the command prints `dx: warning: .dx not refreshed: <error>` and runs anyway.
 
 ## Directives
@@ -171,7 +207,29 @@ When `.dx/BUILD.bazel` from `dx generate` already has a `dx_tool_config(tool = "
 
 `dx_ignore_import` takes every language `dx generate` writes rules for, including schema languages such as `protobuf` and `avro`. An unknown language fails, and the error lists the accepted ones.
 
-`dx_external` ecosystems: `go` (`go.mod`, no repo), `maven` (`maven_install.json`, repo `maven`), `python` (`uv.lock`, repo `pypi`), `pub` (`pubspec.lock`, repo `pub_deps`), `dub` (`dub.json` with `dub.selections.json`, repo `dub`), `npm` (root `package.json`). Repeat the line to use several files. `off` drops an inherited file. Without the directive, a `go.mod`, `maven_install.json`, `uv.lock`, `pubspec.lock`, or root `package.json` applies to its directory and below. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
+Most repositories need no `dx_external`. Each file below applies to its own directory and the ones under it:
+
+| Ecosystem | File | Default `<repo>` |
+| --- | --- | --- |
+| `composer` | `composer.lock.json` | `composer` |
+| `cpan` | `cpan.lock.json` | `cpan` |
+| `dub` | `dub.lock.json` | `dub` |
+| `go` | `go.mod` | none; the directive takes no `<repo>` |
+| `hex` | `hex.lock.json` | `hex` |
+| `julia` | `Manifest.bazel.json` | `julia` |
+| `luarocks` | `luarocks.lock.json` | `rocks` |
+| `maven` | `maven_install.json` | `maven` |
+| `npm` | `package.json` at the root, beside a `pnpm-lock.yaml` or in a pnpm workspace member | none; the directive takes no `<repo>` |
+| `nuget` | `nuget.lock.json` | `nuget` |
+| `pub` | `pubspec.lock` | `pub_deps` |
+| `python` | `uv.lock` | `pypi` |
+| `ruby` | `ruby.lock.json` | `gems` |
+| `swiftpm` | `swiftpm.lock.json` | `swiftpkg` |
+| `zig` | `zig.lock.json` | `zig` |
+
+A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
+
+Use `dx_external` when the file is in another directory or your hub has another name. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json maven
@@ -205,9 +263,12 @@ An import resolves in this order:
 | `java`, `kotlin`, `scala` | `maven_install.json`, as `@maven//:<group>_<artifact>`. A package in several artifacts needs a `resolve` mapping. |
 | `rust` | `Cargo.toml`. A target that uses every crate in its scope, or a crate from a `[target.*]` table, gets `all_crate_deps`; otherwise it lists the crates it uses as `@<hub>//<package>`. An undeclared `runfiles` resolves to `@rules_rust//rust/runfiles`. When the root `MODULE.bazel` imports `rules_rust_prost` with `use_repo`, an undeclared `prost`, `prost_types` or `tonic` resolves to `@rules_dx//rust:<crate>`. |
 | `python` | `uv.lock`, as `@pypi//<name>`. Lowercase the name and replace `-`, `_`, `.` with `_`. A different import name needs a `resolve` mapping. |
-| `javascript`, `typescript` | Root `package.json`, as `//:node_modules/<package>`. |
-| `julia` | `[deps]` of `Project.toml`. Anything else needs a `resolve` line. |
-| `csharp`, `fsharp`, `lua`, `ruby`, `perl`, `php`, others | One `resolve` line per import. |
+| `javascript`, `typescript` | `package.json`, as `//<its directory>:node_modules/<package>`. |
+| `julia` | `Manifest.bazel.json`, as `@<repo>//:<package>`, for the `[deps]` of `Project.toml`. |
+| `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
+| `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
+| `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
+| `haskell`, `powershell` | One `resolve` line per import. |
 
 ## Generated targets by language
 
@@ -224,4 +285,4 @@ Gazelle sets these attributes only when the rule lacks them. Set one yourself to
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
-- `android_rust_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.
+- `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

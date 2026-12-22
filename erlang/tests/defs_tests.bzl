@@ -6,12 +6,13 @@ load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core:rlocation.bzl", "runfiles_path")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
-load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
+load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
+
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -43,9 +44,9 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("lcov finds example apps", lcov_apps_dirs(["erlang/tests/fixtures/erlang_app/store/src/kv_store.erl", "erlang/tests/fixtures/erlang_app/proto/src/p.erl"]), "erlang/tests/fixtures/erlang_app"),
             expect_equal("lcov joins sorted roots", lcov_apps_dirs(["erlang/tests/fixtures/erlang_app/store/src/kv_store.erl", "erlang/tests/runtime/src/dx_runtime_probe.erl"]), "erlang/tests:erlang/tests/fixtures/erlang_app"),
             expect_equal("lcov skips non app sources", lcov_apps_dirs(["a/src/x.erl", "a/b/src/x.hrl", "lib/a.erl", "x/y/lib/z.erl"]), ""),
-            expect_equal("apps forward target_compatible_with", erlang_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
-            expect_equal("test apps forward target_compatible_with", erlang_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
-            expect_equal("apps omit unset target_compatible_with", erlang_app_forward_kwargs(False, [], None, {}), {}),
+            expect_equal("apps forward target_compatible_with", beam_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
+            expect_equal("test apps forward target_compatible_with", beam_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
+            expect_equal("apps omit unset target_compatible_with", beam_app_forward_kwargs(False, [], None, {}), {}),
             expect_equal(
                 "suites compile from test",
                 ct_suite_source("kv_store_SUITE"),
@@ -53,6 +54,8 @@ def erlang_wrapper_contract_tests(name, size):
             ),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
             expect_equal("the nif rule finds the library the macro links", nif_library_name("kv_checksum_nif"), "_libkv_checksum_nif.so"),
+            expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
+            expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
             expect_equal("release priv keeps subdirectories", release_priv_path("apps/web", "apps/web/priv/static/app.js"), "static/app.js"),
             expect_equal("release priv keeps top-level files", release_priv_path("apps/web", "apps/web/priv/schema.sql"), "schema.sql"),
             expect_equal("root package priv keeps subdirectories", release_priv_path("", "priv/static/app.js"), "static/app.js"),
@@ -78,16 +81,6 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.erl"], "hdrs": ["lib/a.hrl"]}, _glob), ["lib/a.erl", "lib/a.hrl"]),
             expect_equal("prebuilt beams own no sources", app_sources({"beam_files": [":beams"]}, _glob), []),
             expect_equal("extra sources leave the globs", app_sources({"extra_srcs": ["src/gen.erl", ":gen"]}, _glob), [",".join(ERLANG_SOURCE_GLOBS) + "!src/gen.erl"]),
-            expect_equal(
-                "main repo files live under the workspace",
-                runfiles_path("_main", "erlang/tests/fixtures/erlang_app/cli/kvctl.escript"),
-                "_main/erlang/tests/fixtures/erlang_app/cli/kvctl.escript",
-            ),
-            expect_equal(
-                "external files live under their repo",
-                runfiles_path("_main", "../+erlang+dx_erlang_toolchains__linux_x86_64/DX_OTP_VERSION"),
-                "+erlang+dx_erlang_toolchains__linux_x86_64/DX_OTP_VERSION",
-            ),
         ],
     )
 
@@ -124,10 +117,7 @@ def _check_macos_nif_coverage(env, target):
 
 _macos_nif_coverage_test = platform_target_test(
     _check_macos_nif_coverage,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
 )
 
 def erlang_macos_nif_coverage_test(name, target):

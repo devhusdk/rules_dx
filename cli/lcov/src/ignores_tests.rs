@@ -1,831 +1,410 @@
 use super::*;
 use crate::LcovError;
 
-fn marker(kind: &str) -> String {
-    ["LCOV", "_EXCL", kind].concat()
+const HONORED: &[(&str, &str, &[u32])] = &[
+    (
+        "t.rs",
+        "pub fn f() -> u32 {\n    // @_LINE - reason: fixture, issue: 1055.\n    1\n}",
+        &[2],
+    ),
+    (
+        "t.rs",
+        "    // reason: explains the next line, issue: 1055.\n    // @_LINE\n    1",
+        &[2],
+    ),
+    (
+        "t.rs",
+        "    // reason: thin shim.\n    // @_LINE - issue: 1055.\n    1",
+        &[2],
+    ),
+    (
+        "t.rs",
+        "// @_LINE - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md",
+        &[1],
+    ),
+    (
+        "t.rs",
+        "fn name(&self) -> &'static str { // @_LINE - reason: can't happen, issue: 1055.\nlet c = '\\u{2f}'; let d = '\\'';",
+        &[1],
+    ),
+    (
+        "t.rs",
+        "let s = \"a\\\"b\";\n// @_LINE - reason: after strings, issue: 1055.\ncode();",
+        &[2],
+    ),
+    (
+        "t.rs",
+        "let s = \"code with // @_LINE inside\"; // @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.py",
+        "def f():\n    pass  # @_LINE - reason: fixture defensive line, issue: 1055.\n    return 1",
+        &[2],
+    ),
+    (
+        "t.py",
+        "let c = '#'; # @_LINE - reason: after char, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.hs",
+        "f = 1\ng = 2 -- @_LINE - reason: fixture, issue: 1055.\nh = \"--\"",
+        &[2],
+    ),
+    (
+        "t.erl",
+        "f() ->\n    ok. % @_LINE - reason: fixture, issue: 1055.\n    done.",
+        &[2],
+    ),
+    (
+        "t.erl",
+        "f() ->\n    ok. %% @_LINE - reason: fixture, issue: 1055.\n    done.",
+        &[2],
+    ),
+    (
+        "t.hrl",
+        "f() ->\n    ok. % @_LINE - reason: fixture, issue: 1055.\n    done.",
+        &[2],
+    ),
+    (
+        "t.erl",
+        "X = \"a % b\"; % @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.erl",
+        "X = 'a%b'; % @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.erl",
+        "X = $%; % @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.erl",
+        "X = $\\%; % @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.erl",
+        "X = $\"; % @_LINE - reason: real, issue: 1055.",
+        &[1],
+    ),
+    (
+        "t.rb",
+        "x = 1  # @_LINE - reason: fixture, issue: 1055.\ny = 2",
+        &[1],
+    ),
+    (
+        "t.pm",
+        "my $x = 1;  # @_LINE - reason: fixture, issue: 7324.\nmy $y = 2;",
+        &[1],
+    ),
+    (
+        "t.ps1",
+        "$x = 1  # @_LINE - reason: fixture, issue: 7328.\n$y = 2",
+        &[1],
+    ),
+    (
+        "t.psm1",
+        "$x = 1  # @_LINE - reason: fixture, issue: 7328.\n$y = 2",
+        &[1],
+    ),
+    (
+        "t.kts",
+        "val x = 1 // @_LINE - reason: fixture, issue: 1055.\nval y = 2",
+        &[1],
+    ),
+];
+
+const INERT: &[(&str, &str)] = &[
+    ("t.rs", "let s = \"code with // @_LINE inside\";\nreal();"),
+    (
+        "t.rs",
+        "let s = r#\"code with // @_LINE inside\"#;\nreal();",
+    ),
+    (
+        "t.rs",
+        "let s = \"a\\\"b\";\nlet q = '\\'';\nlet c = '/';\ncode();",
+    ),
+    (
+        "t.rs",
+        "fn f() {\n    /* @_LINE - reason: block. */\n    1\n}",
+    ),
+    ("t.py", "s = \"code with # @_LINE inside\";\nreal();"),
+    ("t.py", "// @_LINE - reason: wrong style."),
+    ("t.erl", "X = \"% @_LINE inside\"."),
+    ("t.erl", "// @_LINE - reason: wrong style."),
+    ("t.bzl", "# @_LINE - reason: hash, issue: 1055."),
+    ("t.pyi", "# @_LINE - reason: hash, issue: 1055."),
+    ("t.md", "<!-- @_LINE - reason: html, issue: 1055. -->"),
+];
+
+fn source(text: &str) -> String {
+    let marker = ["LCOV", "_EXCL"].concat();
+    format!("{}\n", text.replace('@', &marker))
 }
 
-fn file_lines(lines: &[String]) -> String {
-    let mut out = lines.join("\n");
-    out.push('\n');
-    out
-}
-
-#[test]
-fn single_line_ignore_needs_same_line_reason() {
-    let source = file_lines(&[
-        "pub fn f() -> u32 {".to_owned(),
-        format!("    // {} - reason: fixture, issue: 1055.", marker("_LINE")),
-        "    1".to_owned(),
-        "}".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert_eq!(ignores.singles.len(), 1);
-    assert!(ignores.singles.contains_key(&2));
-    assert!(is_ignored(&ignores, 2));
-    assert!(!is_ignored(&ignores, 1));
-    assert!(!is_ignored(&ignores, 3));
-}
-
-#[test]
-fn single_line_ignore_accepts_previous_line_reason() {
-    let source = file_lines(&[
-        "    // reason: fixture explains the next line, issue: 1055.".to_owned(),
-        format!("    // {}", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&2));
-}
-
-#[test]
-fn single_line_ignore_accepts_marker_at_end_of_line() {
-    let source = file_lines(&[
-        "    // reason: fixture, issue: 1055.".to_owned(),
-        format!("    // {}", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    assert!(
-        find_ignores("t.rs", &source)
-            .unwrap()
-            .singles
-            .contains_key(&2)
-    );
-}
-
-#[test]
-fn missing_reason_fails_on_first_line() {
-    let source = file_lines(&[format!("// {}", marker("_LINE")), "fn f() {}".to_owned()]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::MissingReason {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn missing_reason_fails_with_unrelated_previous_line() {
-    let source = file_lines(&[
-        "fn f() {".to_owned(),
-        "    // nothing here.".to_owned(),
-        format!("    // {} - oops, no reason key.", marker("_LINE")),
-        "}".to_owned(),
-    ]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::MissingReason {
-            path: "t.rs".to_owned(),
-            lineno: 3,
-            directive: "LINE directive".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn empty_reason_fails() {
-    let source = file_lines(&[
-        "    // reason:   ".to_owned(),
-        format!("    // {}", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::MissingReason {
-            path: "t.rs".to_owned(),
-            lineno: 2,
-            directive: "LINE directive".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn distant_reason_fails() {
-    let source = file_lines(&[
-        "    // reason: too far above.".to_owned(),
-        "    // filler.".to_owned(),
-        format!("    // {}", marker("_LINE")),
-    ]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::MissingReason {
-            path: "t.rs".to_owned(),
-            lineno: 3,
-            directive: "LINE directive".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn range_excludes_interior_and_boundaries() {
-    let source = file_lines(&[
-        "fn f() {".to_owned(),
-        format!(
-            "    // {} - reason: range opens, issue: 1055.",
-            marker("_START")
-        ),
-        "    1".to_owned(),
-        format!(
-            "    // {} - reason: range closes, issue: 1055.",
-            marker("_STOP")
-        ),
-        "}".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert_eq!(ignores.ranges.len(), 1);
-    assert!(is_ignored(&ignores, 2));
-    assert!(is_ignored(&ignores, 3));
-    assert!(is_ignored(&ignores, 4));
-    assert!(!is_ignored(&ignores, 1));
-    assert!(!is_ignored(&ignores, 5));
-}
-
-#[test]
-fn stop_without_reason_fails() {
-    let source = file_lines(&[
-        format!("// {} - reason: opens, issue: 1055.", marker("_START")),
-        "code();".to_owned(),
-        format!("// {}", marker("_STOP")),
-    ]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::MissingReason {
-            path: "t.rs".to_owned(),
-            lineno: 3,
-            directive: "STOP directive".to_owned(),
-        })
-    );
+fn ignored_lines(path: &str, text: &str) -> Vec<u32> {
+    let ignores =
+        find_ignores(path, &source(text)).unwrap_or_else(|error| panic!("{path}: {text}: {error}"));
+    assert!(ignores.ranges.is_empty(), "{path}: {text}");
+    ignores.singles.into_keys().collect()
 }
 
 #[test]
-fn stop_without_start_fails() {
-    let source = file_lines(&[format!(
-        "// {} - reason: stray stop, issue: 1055.",
-        marker("_STOP")
-    )]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::StopWithoutStart {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-        }
-    );
-}
-
-#[test]
-fn nested_start_fails() {
-    let source = file_lines(&[
-        format!("// {} - reason: outer, issue: 1055.", marker("_START")),
-        format!("// {} - reason: inner, issue: 1055.", marker("_START")),
-        format!("// {} - reason: close, issue: 1055.", marker("_STOP")),
-        format!("// {} - reason: close, issue: 1055.", marker("_STOP")),
-    ]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::NestedStart {
-            path: "t.rs".to_owned(),
-            lineno: 2,
-        }
-    );
-}
-
-#[test]
-fn unclosed_start_fails() {
-    let source = file_lines(&[
-        "fn f() {".to_owned(),
-        format!(
-            "    // {} - reason: never closed, issue: 1055.",
-            marker("_START")
-        ),
-        "}".to_owned(),
-    ]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::UnclosedStart {
-            path: "t.rs".to_owned(),
-            start: 2,
-        }
-    );
-}
-
-#[test]
-fn unrecognized_suffix_fails() {
-    let source = file_lines(&[format!("// {} - reason: typo.", marker("_RANGE"))]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::UnrecognizedDirective {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-        }
-    );
-}
-
-#[test]
-fn bare_prefix_fails() {
-    let source = file_lines(&[format!("// {} - reason: bare.", marker(""))]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::UnrecognizedDirective {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-        })
-    );
-}
-
-#[test]
-fn word_boundary_suffix_fails() {
-    let source = file_lines(&[format!("// {}X - reason: glued.", marker("_LINE"))]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::UnrecognizedDirective {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-        })
-    );
-}
-
-#[test]
-fn markers_inside_string_literals_are_ignored() {
-    let tricky = format!("let s = \"code with // {} inside\";", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_owned()]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn lexer_survives_escapes_and_char_literals() {
-    let source = file_lines(&[
-        "let s = \"a\\\"b\";".to_owned(),
-        "let q = '\\'';".to_owned(),
-        "let c = '/';".to_owned(),
-        "code();".to_owned(),
-    ]);
-    assert!(find_ignores("t.rs", &source).unwrap().singles.is_empty());
-}
-
-#[test]
-fn marker_after_a_rust_lifetime_is_recognized() {
-    let source = file_lines(&[
-        format!(
-            "fn name(&self) -> &'static str {{ // {} - reason: can't happen, issue: 1055.",
-            marker("_LINE")
-        ),
-        "let c = '\\u{2f}'; let d = '\\'';".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert_eq!(ignores.singles.keys().copied().collect::<Vec<_>>(), [1]);
-}
-
-#[test]
-fn marker_after_string_state_is_recognized() {
-    let source = file_lines(&[
-        "let s = \"a\\\"b\";".to_owned(),
-        format!(
-            "// {} - reason: after strings, issue: 1055.",
-            marker("_LINE")
-        ),
-        "code();".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&2));
-}
-
-#[test]
-fn hash_comment_markers_are_honored_for_python() {
-    let source = file_lines(&[
-        "def f():".to_owned(),
-        format!(
-            "    pass  # {} - reason: fixture defensive line, issue: 1055.",
-            marker("_LINE")
-        ),
-        "    return 1".to_owned(),
-    ]);
-    let ignores = find_ignores("t.py", &source).unwrap();
-    assert!(ignores.singles.contains_key(&2));
-    assert!(!is_ignored(&ignores, 3));
-}
-
-#[test]
-fn hash_markers_inside_python_strings_are_ignored() {
-    let tricky = format!("s = \"code with # {} inside\";", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_owned()]);
-    let ignores = find_ignores("t.py", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn slash_markers_are_not_honored_for_python() {
-    let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
-    let ignores = find_ignores("t.py", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn hash_marker_without_reason_fails_for_python() {
-    let source = file_lines(&[format!("# {}", marker("_LINE")), "x = 1".to_owned()]);
-    let err = find_ignores("t.py", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::MissingReason {
-            path: "t.py".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn hash_malformed_directive_fails_for_python() {
-    let source = file_lines(&[format!("# {} - reason: typo.", marker("_RANGE"))]);
-    let err = find_ignores("t.py", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::UnrecognizedDirective {
-            path: "t.py".to_owned(),
-            lineno: 1,
-        }
-    );
-}
-
-#[test]
-fn hash_range_excludes_boundaries_for_python() {
-    let source = file_lines(&[
-        "def f():".to_owned(),
-        format!(
-            "    # {} - reason: range opens, issue: 1055.",
-            marker("_START")
-        ),
-        "    pass".to_owned(),
-        format!(
-            "    # {} - reason: range closes, issue: 1055.",
-            marker("_STOP")
-        ),
-    ]);
-    let ignores = find_ignores("t.py", &source).unwrap();
-    assert_eq!(ignores.ranges.len(), 1);
-    assert!(is_ignored(&ignores, 2));
-    assert!(is_ignored(&ignores, 3));
-    assert!(is_ignored(&ignores, 4));
-    assert!(!is_ignored(&ignores, 1));
-}
-
-#[test]
-fn dash_comment_markers_are_honored_for_haskell() {
-    let source = file_lines(&[
-        "f = 1".to_owned(),
-        format!(
-            "g = 2 -- {} - reason: fixture, issue: 1055.",
-            marker("_LINE")
-        ),
-        "h = \"--\"".to_owned(),
-    ]);
-    let ignores = find_ignores("t.hs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&2));
-    assert!(!is_ignored(&ignores, 3));
-}
-
-#[test]
-fn paren_comment_markers_are_honored_for_ocaml() {
-    let source = file_lines(&[
-        "let f = 1".to_owned(),
-        format!(
-            "let g = 2 (* {} - issue: 1055 - reason: fixture. *)",
-            marker("_LINE")
-        ),
-        "let h = \"(*\"".to_owned(),
-    ]);
-    let ignores = find_ignores("t.ml", &source).unwrap();
-    assert_eq!(ignores.singles[&2], "fixture.".to_owned());
-    assert!(!is_ignored(&ignores, 3));
-}
-
-#[test]
-fn percent_comment_markers_are_honored_for_erlang() {
-    for (path, prefix) in [("t.erl", "%"), ("t.erl", "%%"), ("t.hrl", "%")] {
-        let source = file_lines(&[
-            "f() ->".to_owned(),
-            format!(
-                "    ok. {prefix} {} - reason: fixture, issue: 1055.",
-                marker("_LINE")
-            ),
-            "    done.".to_owned(),
-        ]);
-        let ignores = find_ignores(path, &source).unwrap();
-        assert!(ignores.singles.contains_key(&2), "{path} {prefix}");
-        assert!(!is_ignored(&ignores, 3));
+fn a_line_marker_in_a_comment_ignores_its_own_line() {
+    for &(path, text, lines) in HONORED {
+        assert_eq!(ignored_lines(path, text), lines, "{path}: {text}");
     }
-}
-
-#[test]
-fn percent_markers_inside_erlang_strings_atoms_and_char_literals_are_ignored() {
-    let tail = format!("% {} - reason: real, issue: 1055.", marker("_LINE"));
-    for head in [
-        "X = \"a % b\"; ",
-        "X = 'a%b'; ",
-        "X = $%; ",
-        "X = $\\%; ",
-        "X = $\"; ",
+    for path in [
+        "t.java", "t.kt", "t.scala", "t.cs", "t.fs", "t.fsi", "t.mjs", "t.cjs", "t.mts", "t.cts",
     ] {
-        let source = file_lines(&[format!("{head}{tail}")]);
-        let ignores = find_ignores("t.erl", &source).unwrap();
-        assert!(ignores.singles.contains_key(&1), "{head}");
-    }
-    let hidden = format!("X = \"% {} inside\".", marker("_LINE"));
-    let source = file_lines(&[hidden]);
-    assert!(find_ignores("t.erl", &source).unwrap().singles.is_empty());
-}
-
-#[test]
-fn percent_marker_without_reason_fails_for_erlang() {
-    let source = file_lines(&[format!("% {}", marker("_LINE")), "x.".to_owned()]);
-    let err = find_ignores("t.erl", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::MissingReason {
-            path: "t.erl".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn slash_markers_are_not_honored_for_erlang() {
-    let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
-    let ignores = find_ignores("t.erl", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn hash_comment_markers_are_honored_for_ruby() {
-    let source = file_lines(&[
-        format!(
-            "x = 1  # {} - reason: fixture, issue: 1055.",
-            marker("_LINE")
-        ),
-        "y = 2".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rb", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-    assert!(!is_ignored(&ignores, 2));
-}
-
-#[test]
-fn hash_comment_markers_are_honored_for_perl() {
-    let source = file_lines(&[
-        format!(
-            "my $x = 1;  # {} - reason: fixture, issue: 7324.",
-            marker("_LINE")
-        ),
-        "my $y = 2;".to_owned(),
-    ]);
-    let ignores = find_ignores("t.pm", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-    assert!(!is_ignored(&ignores, 2));
-}
-
-#[test]
-fn hash_comment_markers_are_honored_for_powershell() {
-    for path in ["t.ps1", "t.psm1"] {
-        let source = file_lines(&[
-            format!(
-                "$x = 1  # {} - reason: fixture, issue: 7328.",
-                marker("_LINE")
-            ),
-            "$y = 2".to_owned(),
-        ]);
-        let ignores = find_ignores(path, &source).unwrap();
-        assert!(ignores.singles.contains_key(&1), "{path}");
-        assert!(!is_ignored(&ignores, 2), "{path}");
+        let text = "// @_LINE - reason: fixture, issue: 1055.";
+        assert_eq!(ignored_lines(path, text), [1], "{path}");
     }
 }
 
 #[test]
-fn slash_comment_markers_are_honored_for_kts() {
-    let source = file_lines(&[
-        format!(
-            "val x = 1 // {} - reason: fixture, issue: 1055.",
-            marker("_LINE")
-        ),
-        "val y = 2".to_owned(),
-    ]);
-    let ignores = find_ignores("t.kts", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-    assert!(!is_ignored(&ignores, 2));
-}
-
-#[test]
-fn comments_outside_covered_languages_are_never_scanned() {
-    let hash = format!("# {} - reason: hash, issue: 1055.", marker("_LINE"));
-    let html = format!("<!-- {} - reason: html, issue: 1055. -->", marker("_LINE"));
-    for (path, line) in [("t.bzl", hash.clone()), ("t.pyi", hash), ("t.md", html)] {
-        let source = file_lines(&[line]);
-        let ignores = find_ignores(path, &source).unwrap();
-        assert!(ignores.singles.is_empty(), "{path}");
-        assert!(ignores.ranges.is_empty(), "{path}");
+fn a_marker_outside_a_line_comment_of_the_language_is_inert() {
+    for &(path, text) in INERT {
+        assert!(ignored_lines(path, text).is_empty(), "{path}: {text}");
     }
 }
 
 #[test]
-fn regex_comment_scan_skips_string_then_finds_real_marker() {
-    let line = format!(
-        "let s = \"code with // {} inside\"; // {} - reason: real, issue: 1055.",
-        marker("_LINE"),
-        marker("_LINE")
-    );
-    let source = file_lines(&[line]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-}
-
-#[test]
-fn regex_hash_scan_skips_char_literal_hash() {
-    let line = format!(
-        "let c = '#'; # {} - reason: after char, issue: 1055.",
-        marker("_LINE")
-    );
-    let source = file_lines(&[line]);
-    let ignores = find_ignores("t.py", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-}
-
-#[test]
-fn word_boundary_rejects_glued_suffixes() {
-    for suffix in ["_LINES", "_LINE2", "_LINE_", "_STARTX", "_STOPPED"] {
-        let source = file_lines(&[format!("// {} - reason: glued.", marker(suffix))]);
-        let err = find_ignores("t.rs", &source).unwrap_err();
+fn the_reason_text_is_kept_without_the_issue() {
+    for (path, text, line, reason) in [
+        (
+            "t.ml",
+            "let f = 1\nlet g = 2 (* @_LINE - issue: 1055 - reason: fixture. *)\nlet h = \"(*\"",
+            2,
+            "fixture.",
+        ),
+        (
+            "t.rs",
+            "// @_LINE - issue: 1055 - reason: first policy: second.",
+            1,
+            "first policy: second.",
+        ),
+    ] {
+        let ignores = find_ignores(path, &source(text)).unwrap();
         assert_eq!(
-            err,
-            LcovError::UnrecognizedDirective {
-                path: "t.rs".to_owned(),
-                lineno: 1,
-            },
-            "{suffix}"
+            ignores,
+            Ignores {
+                ranges: Vec::new(),
+                singles: BTreeMap::from([(line, reason.to_owned())]),
+            }
         );
     }
 }
 
 #[test]
-fn word_boundary_accepts_punctuation_suffix() {
-    for suffix in ["_LINE", "_START", "_STOP"] {
-        let open = marker(suffix);
-        let source = if suffix == "_STOP" {
-            file_lines(&[
-                format!("// {} - reason: opens, issue: 1055.", marker("_START")),
-                "code();".to_owned(),
-                format!("// {open} - reason: closes, issue: 1055."),
-            ])
-        } else if suffix == "_START" {
-            file_lines(&[
-                format!("// {open} - reason: opens, issue: 1055."),
-                "code();".to_owned(),
-                format!("// {} - reason: closes, issue: 1055.", marker("_STOP")),
-            ])
-        } else {
-            file_lines(&[format!("// {open} - reason: ok, issue: 1055.")])
-        };
-        drop(find_ignores("t.rs", &source).unwrap_or_else(|err| panic!("{suffix}: {err}")));
-    }
-}
-
-#[test]
-fn block_comment_markers_are_inert_wontfix() {
-    let source = file_lines(&[
-        "fn f() {".to_owned(),
-        format!("    /* {} - reason: block. */", marker("_LINE")),
-        "    1".to_owned(),
-        "}".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn raw_string_markers_are_inert_wontfix() {
-    let tricky = format!("let s = r#\"code with // {} inside\"#;", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_owned()]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
-}
-
-#[test]
-fn bare_policy_without_reason_is_rejected() {
-    let source = file_lines(&[format!(
-        "// {} - policy: docs/cli/commands/build-test-coverage.md",
-        marker("_LINE")
-    )]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::BarePolicyWithoutReason {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn bare_policy_on_previous_line_is_rejected() {
-    let source = file_lines(&[
-        "    // policy: docs/cli/commands/build-test-coverage.md".to_owned(),
-        format!("    // {}", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::BarePolicyWithoutReason {
-            path: "t.rs".to_owned(),
-            lineno: 2,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn reason_without_issue_is_rejected() {
-    let source = file_lines(&[format!(
-        "// {} - reason: specific but untracked.",
-        marker("_LINE")
-    )]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::MissingIssue {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn issue_without_digit_is_rejected() {
-    let source = file_lines(&[format!(
-        "// {} - reason: fixture, issue: no-digit.",
-        marker("_LINE")
-    )]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::MissingIssue {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn reason_plus_issue_plus_policy_is_accepted() {
-    let source = file_lines(&[format!(
-        "// {} - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md",
-        marker("_LINE")
-    )]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-}
-
-#[test]
-fn split_reason_and_issue_across_lines_is_accepted() {
-    let source = file_lines(&[
-        "    // reason: thin shim.".to_owned(),
-        format!("    // {} - issue: 1055.", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&2));
-}
-
-#[test]
-fn long_reason_fails_for_single_line() {
-    let long = "x".repeat(MAX_REASON_LEN + 1);
-    let source = file_lines(&[format!(
-        "// {} - reason: {long}, issue: 1055",
-        marker("_LINE")
-    )]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::ReasonTooLong {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "LINE directive".to_owned(),
-            len: MAX_REASON_LEN + 1 + ", issue: 1055".len(),
-            max: MAX_REASON_LEN,
-        }
-    );
-}
-
-#[test]
-fn long_reason_fails_for_range_start() {
-    let long = "y".repeat(MAX_REASON_LEN + 40);
-    let source = file_lines(&[
-        format!("// {} - reason: {long}, issue: 1055", marker("_START")),
-        "code();".to_owned(),
-        format!("// {} - reason: closes, issue: 1055.", marker("_STOP")),
-    ]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err,
-        LcovError::ReasonTooLong {
-            path: "t.rs".to_owned(),
-            lineno: 1,
-            directive: "START directive".to_owned(),
-            len: MAX_REASON_LEN + 40 + ", issue: 1055".len(),
-            max: MAX_REASON_LEN,
-        }
-    );
-}
-
-#[test]
-fn max_length_reason_passes_at_boundary() {
-    let suffix = ", issue: 1055";
-    let exact = "z".repeat(MAX_REASON_LEN - suffix.len());
-    let source = file_lines(&[format!("// {} - reason: {exact}{suffix}", marker("_LINE"))]);
-    assert!(
-        find_ignores("t.rs", &source)
-            .unwrap()
-            .singles
-            .contains_key(&1)
-    );
-}
-
-#[test]
-fn multibyte_reason_at_the_character_limit_passes() {
-    let suffix = ", issue: 1055";
-    let exact = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len());
-    let source = file_lines(&[format!("// {} - reason: {exact}{suffix}", marker("_LINE"))]);
-    drop(find_ignores("t.rs", &source).expect("expected success"));
-}
-
-#[test]
-fn multibyte_reason_reports_its_length_in_characters() {
-    let suffix = ", issue: 1055";
-    let long = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len() + 1);
-    let source = file_lines(&[format!("// {} - reason: {long}{suffix}", marker("_LINE"))]);
-    let err = find_ignores("t.rs", &source).unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        format!(
-            "coverage ignore reason too long at t.rs:1: LINE directive reason is {} chars, max {MAX_REASON_LEN}",
-            MAX_REASON_LEN + 1
-        )
-    );
-}
-
-#[test]
-fn empty_policy_reason_fails() {
-    let source = file_lines(&[
-        "    // policy:   ".to_owned(),
-        format!("    // {}", marker("_LINE")),
-        "    1".to_owned(),
-    ]);
-    assert_eq!(
-        find_ignores("t.rs", &source),
-        Err(LcovError::BarePolicyWithoutReason {
-            path: "t.rs".to_owned(),
-            lineno: 2,
-            directive: "LINE directive".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn slash_markers_are_honored_for_wrapped_langs() {
-    for path in [
-        "t.java", "t.kt", "t.scala", "t.cs", "t.fs", "t.fsi", "t.mjs", "t.cjs", "t.mts", "t.cts",
+fn a_range_ignores_its_interior_and_boundaries() {
+    for (path, text) in [
+        (
+            "t.rs",
+            "fn f() {\n    // @_START - reason: range opens, issue: 1055.\n    1\n    // @_STOP - reason: range closes, issue: 1055.\n}",
+        ),
+        (
+            "t.py",
+            "def f():\n    # @_START - reason: range opens, issue: 1055.\n    pass\n    # @_STOP - reason: range closes, issue: 1055.\nx = 1",
+        ),
     ] {
-        let source = file_lines(&[format!(
-            "// {} - reason: fixture, issue: 1055.",
-            marker("_LINE")
-        )]);
-        let ignores = find_ignores(path, &source).unwrap();
-        assert!(ignores.singles.contains_key(&1), "{path}");
+        let ignores = find_ignores(path, &source(text)).unwrap();
+        assert_eq!(ignores.ranges.len(), 1, "{path}");
+        assert_eq!(
+            [1, 2, 3, 4, 5].map(|line| is_ignored(&ignores, line)),
+            [false, true, true, true, false],
+            "{path}"
+        );
     }
 }
 
 #[test]
-fn reason_wins_when_line_carries_both_keys() {
-    let source = file_lines(&[format!(
-        "// {} - issue: 1055 - reason: first policy: second.",
-        marker("_LINE")
-    )]);
-    let ignores = find_ignores("t.rs", &source).unwrap();
-    assert!(ignores.singles.contains_key(&1));
-    assert_eq!(ignores.singles[&1], "first policy: second.".to_owned());
+fn a_directive_without_a_reason_fails_on_its_line() {
+    for (path, text, lineno, directive) in [
+        ("t.rs", "// @_LINE\nfn f() {}", 1, "LINE directive"),
+        ("t.py", "# @_LINE\nx = 1", 1, "LINE directive"),
+        ("t.erl", "% @_LINE\nx.", 1, "LINE directive"),
+        (
+            "t.rs",
+            "fn f() {\n    // nothing here.\n    // @_LINE - oops, no reason key.\n}",
+            3,
+            "LINE directive",
+        ),
+        (
+            "t.rs",
+            "    // reason:   \n    // @_LINE\n    1",
+            2,
+            "LINE directive",
+        ),
+        (
+            "t.rs",
+            "    // reason: too far above.\n    // filler.\n    // @_LINE",
+            3,
+            "LINE directive",
+        ),
+        (
+            "t.rs",
+            "// @_START - reason: opens, issue: 1055.\ncode();\n// @_STOP",
+            3,
+            "STOP directive",
+        ),
+    ] {
+        assert_eq!(
+            find_ignores(path, &source(text)),
+            Err(LcovError::MissingReason {
+                path: path.to_owned(),
+                lineno,
+                directive: directive.to_owned(),
+            }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_policy_without_a_reason_is_rejected() {
+    for (text, lineno) in [
+        (
+            "// @_LINE - policy: docs/cli/commands/build-test-coverage.md",
+            1,
+        ),
+        (
+            "    // policy: docs/cli/commands/build-test-coverage.md\n    // @_LINE\n    1",
+            2,
+        ),
+        ("    // policy:   \n    // @_LINE\n    1", 2),
+    ] {
+        assert_eq!(
+            find_ignores("t.rs", &source(text)),
+            Err(LcovError::BarePolicyWithoutReason {
+                path: "t.rs".to_owned(),
+                lineno,
+                directive: "LINE directive".to_owned(),
+            }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_reason_without_an_issue_number_is_rejected() {
+    for text in [
+        "// @_LINE - reason: specific but untracked.",
+        "// @_LINE - reason: fixture, issue: no-digit.",
+    ] {
+        assert_eq!(
+            find_ignores("t.rs", &source(text)),
+            Err(LcovError::MissingIssue {
+                path: "t.rs".to_owned(),
+                lineno: 1,
+                directive: "LINE directive".to_owned(),
+            }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_directive_is_rejected() {
+    for (path, text) in [
+        ("t.py", "# @_RANGE - reason: typo."),
+        ("t.rs", "// @_RANGE - reason: typo."),
+        ("t.rs", "// @ - reason: bare."),
+        ("t.rs", "// @_LINEX - reason: glued."),
+        ("t.rs", "// @_LINES - reason: glued."),
+        ("t.rs", "// @_LINE2 - reason: glued."),
+        ("t.rs", "// @_LINE_ - reason: glued."),
+        ("t.rs", "// @_STARTX - reason: glued."),
+        ("t.rs", "// @_STOPPED - reason: glued."),
+    ] {
+        assert_eq!(
+            find_ignores(path, &source(text)),
+            Err(LcovError::UnrecognizedDirective {
+                path: path.to_owned(),
+                lineno: 1,
+            }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn unbalanced_ranges_are_rejected() {
+    let path = || "t.rs".to_owned();
+    for (text, error) in [
+        (
+            "// @_STOP - reason: stray stop, issue: 1055.",
+            LcovError::StopWithoutStart {
+                path: path(),
+                lineno: 1,
+            },
+        ),
+        (
+            "// @_START - reason: outer, issue: 1055.\n// @_START - reason: inner, issue: 1055.\n// @_STOP - reason: close, issue: 1055.\n// @_STOP - reason: close, issue: 1055.",
+            LcovError::NestedStart {
+                path: path(),
+                lineno: 2,
+            },
+        ),
+        (
+            "fn f() {\n    // @_START - reason: never closed, issue: 1055.\n}",
+            LcovError::UnclosedStart {
+                path: path(),
+                start: 2,
+            },
+        ),
+    ] {
+        assert_eq!(find_ignores("t.rs", &source(text)), Err(error), "{text}");
+    }
+}
+
+#[test]
+fn a_reason_up_to_the_character_limit_passes() {
+    let suffix = ", issue: 1055";
+    for letter in ["z", "\u{e9}"] {
+        let reason = letter.repeat(MAX_REASON_LEN - suffix.len());
+        let text = format!("// @_LINE - reason: {reason}{suffix}");
+        assert_eq!(ignored_lines("t.rs", &text), [1], "{letter}");
+    }
+}
+
+#[test]
+fn a_longer_reason_reports_its_length_in_characters() {
+    let suffix = ", issue: 1055";
+    for (letter, len, directive, rest) in [
+        ("x", MAX_REASON_LEN + 1, "LINE", ""),
+        ("\u{e9}", MAX_REASON_LEN + 1, "LINE", ""),
+        (
+            "y",
+            MAX_REASON_LEN + 40,
+            "START",
+            "\ncode();\n// @_STOP - reason: closes, issue: 1055.",
+        ),
+    ] {
+        let reason = letter.repeat(len - suffix.len());
+        let text = format!("// @_{directive} - reason: {reason}{suffix}{rest}");
+        let error = find_ignores("t.rs", &source(&text)).unwrap_err();
+        assert_eq!(
+            error,
+            LcovError::ReasonTooLong {
+                path: "t.rs".to_owned(),
+                lineno: 1,
+                directive: format!("{directive} directive"),
+                len,
+                max: MAX_REASON_LEN,
+            },
+            "{letter}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "coverage ignore reason too long at t.rs:1: {directive} directive reason is {len} chars, max {MAX_REASON_LEN}"
+            )
+        );
+    }
 }

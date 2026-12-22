@@ -2,20 +2,14 @@ use crate::config::{Config, WINDOWS_SYMLINKS_ENV, WindowsSymlinks};
 use crate::layout::{REPO_CONTENTS, install_base};
 use crate::shared::Shares;
 use std::path::Path;
-use std::process::Command;
-use std::process::Stdio;
 
 pub const MAX_IDLE_SECS: u32 = 60;
 
 pub const CPUS: u32 = 2;
 
-const REMOTE_FLAGS: &[&str] = &[
-    "--remote_cache=",
-    "--credential_helper=",
-    "--remote_downloader",
-];
-
 const REMOTE_REPO_CONTENTS_CACHE: &str = "--experimental_remote_repo_contents_cache";
+
+const REMOTE_READ_ONLY: &str = "common --noremote_upload_local_results\ncommon --remote_local_fallback\ncommon --incompatible_remote_local_fallback_for_remote_cache\n";
 
 const PRINT_CLASS_HISTOGRAM: &str = "--host_jvm_args=-XX:+PrintClassHistogram";
 
@@ -39,7 +33,7 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
         format!("--host_jvm_args=-Xmx{}", config.heap),
         PRINT_CLASS_HISTOGRAM.to_owned(),
     ]);
-    if !config.remote.is_empty() {
+    if config.remote.is_some() {
         argv.push(REMOTE_REPO_CONTENTS_CACHE.to_owned());
     }
     argv.extend(
@@ -47,7 +41,14 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
             .windows_symlinks
             .map(|mode| mode.startup_option().to_owned()),
     );
-    argv.push(format!("--bazelrc={}", rc.display()));
+    argv.extend(
+        config
+            .remote
+            .as_deref()
+            .into_iter()
+            .chain([rc])
+            .map(|file| format!("--bazelrc={}", file.display())),
+    );
     argv
 }
 
@@ -81,19 +82,16 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
                     size(budget.downloads)
                 ),
             ]);
+            text.push_str("common --repo_contents_cache_gc_idle_delay=1s\n");
             text.push_str("common --experimental_repository_cache_gc_idle_delay=1s\n");
         }
         None => text.push_str("common --disk_cache=\n"),
     }
-    if config.remote.is_empty() {
-        text.push_str("common --remote_cache=\n");
-    }
-    for flag in &config.remote {
-        text.extend([format!("common {flag}\n")]);
-    }
-    if !config.remote.is_empty() {
-        text.push_str("common --noremote_upload_local_results\n");
-    }
+    text.push_str(if config.remote.is_some() {
+        REMOTE_READ_ONLY
+    } else {
+        "common --remote_cache=\n"
+    });
     text.extend([format!(
         "common --repository_cache={}\n",
         slashed(repository_cache)
@@ -109,51 +107,9 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     text
 }
 
-#[must_use]
-pub(crate) fn remote_flags(args: &str) -> Vec<String> {
-    let mut flags: Vec<String> = args
-        .split_whitespace()
-        .filter(|flag| REMOTE_FLAGS.iter().any(|name| flag.starts_with(name)))
-        .map(str::to_owned)
-        .collect();
-    let has_cache = flags.iter().any(|flag| flag.starts_with("--remote_cache="));
-    let helper_host = flags
-        .iter()
-        .find_map(|flag| flag.strip_prefix("--credential_helper="))
-        .and_then(|value| value.split_once('=').map(|(host, _)| host.to_owned()));
-    if let Some(host) =
-        helper_host.filter(|host| !has_cache && !host.is_empty() && !host.contains('*'))
-    {
-        flags.insert(0, format!("--remote_cache=grpcs://{host}"));
-    }
-    flags
-}
-
-pub(crate) fn remote_report(flags: &[String]) -> String {
-    let mut report = String::from("nested bazel remote cache:");
-    for name in REMOTE_FLAGS {
-        let state = if flags.iter().any(|flag| flag.starts_with(name)) {
-            "<set>"
-        } else {
-            "<unset>"
-        };
-        report.extend([format!(" {name}{state}")]);
-    }
-    let program = flags
-        .iter()
-        .find_map(|flag| flag.strip_prefix("--credential_helper="))
-        .and_then(|value| value.split_once('=').map(|(_, path)| path));
-    if let Some(path) = program {
-        let mut probe = Command::new(path);
-        let _get = probe.arg("get").stdin(Stdio::null());
-        let verdict = match dx_testing::CommandExt::run_output(&mut probe) {
-            Ok(out) if out.status.success() => "exits 0".to_owned(),
-            Ok(out) => format!("fails with {}", out.status),
-            Err(_) => "cannot run".to_owned(),
-        };
-        report.extend([format!("; credential helper {verdict}")]);
-    }
-    report
+pub(crate) fn remote_report(remote: Option<&Path>) -> String {
+    let state = remote.map_or_else(|| "none".to_owned(), slashed);
+    format!("nested bazel remote cache rc: {state}")
 }
 
 fn size(bytes: u64) -> String {

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestScan(t *testing.T) {
-	pkg, got, err := Scan([]byte(`package demo
+func TestParseExposed(t *testing.T) {
+	parsed := Parse([]byte(`package demo
 
 import com.a.Alias as Renamed
 import com.a.Plain
@@ -38,11 +38,8 @@ class Dto(@JsonProperty("id") val id: String, @field:JsonProperty("n") val n: Pl
 
 class Svc { fun find(@Named("q") q: String): Plain = TODO() }
 `))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pkg != "demo" {
-		t.Errorf("Scan package = %q, want demo", pkg)
+	if parsed.PackageErr != nil || parsed.Package != "demo" {
+		t.Errorf("package = %q, %v; want demo", parsed.Package, parsed.PackageErr)
 	}
 	want := map[string]map[string][]string{
 		"demo.Box": {
@@ -63,13 +60,13 @@ class Svc { fun find(@Named("q") q: String): Plain = TODO() }
 			"open": {"com.a.Plain"},
 		},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Scan = %v, want %v", got, want)
+	if got := parsed.API.Exposed; !reflect.DeepEqual(got, want) {
+		t.Errorf("Exposed = %v, want %v", got, want)
 	}
 }
 
-func TestUses(t *testing.T) {
-	got := Uses([]byte(`package demo
+func TestParseUses(t *testing.T) {
+	got := Parse([]byte(`package demo
 
 import a.Api
 import a.Box
@@ -90,7 +87,7 @@ class Use(private val held: Box) {
         list.first()
     }
 }
-`))
+`)).API.Uses
 	want := map[string]map[string]bool{
 		"a.Api":  {"groups": true},
 		"a.Box":  {constructor: true, "size": true, "peek": true, "first": true},

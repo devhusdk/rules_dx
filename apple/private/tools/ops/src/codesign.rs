@@ -1,13 +1,15 @@
+use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
 use crate::signing::{
-    Flags, Keychain, absolute, caller, codesign, debuggable, descendants, describe, detail,
-    entries, hardened, is_link, keys, macho, output_path, private_files, read_identity, text,
-    value,
+    Flags, Keychain, archs, codesign, debuggable, descendants, describe, detail, entries, hardened,
+    is_link, keys, macho, output_path, read_identity, text, value,
 };
-use crate::util::{Env, Failure, Outcome, has_extension, missing, reject, scratch, usage};
+use crate::util::{Env, has_extension, scratch};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-sign";
@@ -228,7 +230,7 @@ fn identity_sha1(
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
-    private_files();
+    owner_only_files();
     let [bundle_id, archive_arg, declared_arg, flag_args @ ..] = args else {
         return Err(usage("run the signing launcher with bazel run"));
     };
@@ -286,11 +288,11 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     if flags.get("out").is_empty() {
         return Err(usage(format!("--out names the .app to write; {HELP}")));
     }
-    let caller = caller(env);
-    let requested_out = absolute(flags.get("out"), &caller);
+    let caller = dx_host_env::caller_dir(env);
+    let requested_out = caller.join(flags.get("out"));
     if !identity.is_empty() {
         if user_keychain.contains('/') {
-            let path = absolute(&user_keychain, &caller);
+            let path = caller.join(&user_keychain);
             if !path.is_file() {
                 return Err(usage(format!(
                     "--keychain {} is not a file",
@@ -302,8 +304,8 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             user_keychain = text(&caller.join(&user_keychain));
         }
     }
-    let cert_file = absolute(cert, &caller);
-    let password_path = absolute(password_file, &caller);
+    let cert_file = caller.join(cert);
+    let password_path = caller.join(password_file);
     if identity.is_empty() {
         if !cert_file.is_file() {
             return Err(usage(format!(
@@ -481,17 +483,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     )
     .ok_or_else(|| reject(format!("{name} names no CFBundleExecutable")))?;
     let binary = text(&app.join("Contents/MacOS").join(&executable));
-    let lipo = tools.xcrun(&["lipo", "-archs", &binary]);
-    if lipo.code.is_none() {
-        return Err(missing(format!(
-            "cannot start xcrun: {}",
-            lipo.stderr.trim()
-        )));
-    }
-    if !lipo.success() {
-        return Err(reject(format!("{executable} is not a Mach-O file")));
-    }
-    let archs = lipo.stdout.trim_end_matches('\n').to_owned();
+    let archs = archs(tools, &binary, &executable)?;
 
     if out.is_dir() {
         dx_atomic_fs::discard_dir(&out);

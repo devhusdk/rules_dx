@@ -131,18 +131,7 @@ mod tests {
     #[test]
     fn exact_target_accepts_none_or_one_label() {
         assert_eq!(resolve_exact_target(&[]), Ok(None));
-        assert_eq!(
-            resolve_exact_target(&labels(&["//a:b"])),
-            Ok(Some(label("//a:b")))
-        );
-        assert_eq!(
-            resolve_exact_target(&labels(&["@repo//a:b"])),
-            Ok(Some(label("@repo//a:b")))
-        );
-        assert_eq!(
-            resolve_exact_target(&labels(&["@@repo//a:b"])),
-            Ok(Some(label("@@repo//a:b")))
-        );
+        assert_label(&["//a:b", "@repo//a:b", "@@repo//a:b"]);
     }
 
     #[test]
@@ -172,19 +161,12 @@ mod tests {
 
     #[test]
     fn exact_target_rejects_empty_label_body() {
-        for value in ["//", "@", "@@"] {
-            assert_eq!(
-                resolve_exact_target(&labels(&[value])),
-                Err(ExactScopeError::NotTargetLabel {
-                    value: label(value)
-                })
-            );
-        }
+        assert_not_label(&["//", "@", "@@"]);
     }
 
     #[test]
     fn exact_target_rejects_whitespace_and_control_characters() {
-        for value in [
+        assert_not_label(&[
             "//a b",
             "//a:b\n",
             "//a:b\r",
@@ -194,14 +176,7 @@ mod tests {
             "//a:b\u{0}",
             "//a:b\u{7f}",
             "//a:b\u{a0}",
-        ] {
-            assert_eq!(
-                resolve_exact_target(&labels(&[value])),
-                Err(ExactScopeError::NotTargetLabel {
-                    value: label(value)
-                })
-            );
-        }
+        ]);
     }
 
     #[test]
@@ -214,44 +189,24 @@ mod tests {
                 })
             );
         }
-        assert_eq!(
-            resolve_exact_target(&labels(&["//a:allowed"])),
-            Ok(Some(label("//a:allowed")))
-        );
+        assert_label(&["//a:allowed"]);
     }
 
     #[test]
     fn exact_target_rejects_invisible_format_characters() {
-        for value in [
+        assert_not_label(&[
             "//a:b\u{200b}",
             "//a\u{202e}:b",
             "\u{feff}//a:b",
             "//a:\u{ad}b",
             "//a:b\u{2060}",
-        ] {
-            assert_eq!(
-                resolve_exact_target(&labels(&[value])),
-                Err(ExactScopeError::NotTargetLabel {
-                    value: label(value)
-                })
-            );
-        }
+        ]);
     }
 
     #[test]
     fn exact_target_rejects_extra_prefix_characters() {
-        for value in ["///a:b", "@@@repo//a:b"] {
-            assert_eq!(
-                resolve_exact_target(&labels(&[value])),
-                Err(ExactScopeError::NotTargetLabel {
-                    value: label(value)
-                })
-            );
-        }
-        assert_eq!(
-            resolve_exact_target(&labels(&["@//a:b"])),
-            Ok(Some(label("@//a:b")))
-        );
+        assert_not_label(&["///a:b", "@@@repo//a:b"]);
+        assert_label(&["@//a:b"]);
     }
 
     fn assert_not_label(values: &[&str]) {

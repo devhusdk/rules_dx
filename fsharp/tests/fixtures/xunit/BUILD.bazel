@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//csharp/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
+load("//dotnet/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
 load("//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
 
 package(
@@ -41,7 +41,7 @@ fsharp_test(
 
 dx_dotnet_coverage_tests(
     name = "fsharp_coverage_test",
-    library = "xunit_upstream",
+    library = "xunit",
     source = "fsharp/tests/fixtures/xunit/Greeter.fs",
     target = ":greeter_test",
 )

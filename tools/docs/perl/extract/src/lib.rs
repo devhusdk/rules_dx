@@ -5,12 +5,11 @@ use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, number, string};
-use documentation_ir::proto::{
-    DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
-};
+use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{
     PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
 };
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::Value;
 
 const FORMAT: u64 = 1;
@@ -103,7 +102,7 @@ impl From<JsonError> for PerlExtractError {
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(PerlExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -156,7 +155,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
                 });
             }
         }
-        let doc = normalize(&string(object, "docstring", &at)?);
+        let doc = normalize_text(&string(object, "docstring", &at)?);
         let mut extensions = vec![extension(KEY_CONFIG, &config)];
         if doc.is_empty() {
             extensions.push(extension(KEY_INCOMPLETE, "doc"));
@@ -188,14 +187,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(PerlExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(PerlExtractError::InvalidIr)
 }
 
 #[inline]
@@ -217,22 +209,11 @@ pub const fn usage() -> &'static str {
     "usage: perl_extract --json FILE --package NAME --out FILE"
 }
 
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn qualified(path: &str) -> String {
     path.split("::")
         .map(documentation_ir::escape_segment)
         .collect::<Vec<_>>()
         .join(".")
-}
-
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
 }
 
 #[cfg(test)]

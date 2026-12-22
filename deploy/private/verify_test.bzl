@@ -17,7 +17,7 @@ def _deploy_verify_test_impl(ctx):
         RunEnvironmentInfo(environment = env),
     ]
 
-deploy_verify_test = rule(
+_deploy_verify_test = rule(
     implementation = _deploy_verify_test_impl,
     doc = "Runs the deploy verify harness in one DX_VERIFY_MODE with its own data and env.",
     test = True,
@@ -34,21 +34,15 @@ deploy_verify_test = rule(
     },
 )
 
-def deploy_demo_verify_test(name, demo, want, harness = ":helm_demo_verify"):
-    """Runs the shared demo verify mode on a deploy target and its config, expecting want as a whole line of its output."""
-    deploy_verify_test(
+def deploy_verify_test(name, mode, files, env = {}, data = [], tags = [], target_compatible_with = None):
+    """Runs one verify mode; files maps each environment variable to the target whose runfiles path it gets."""
+    _deploy_verify_test(
         name = name,
         size = "small",
-        data = [":" + demo, ":" + demo + "_config"],
-        env = {
-            "DX_DEMO_CONFIG": "$(rootpath :" + demo + "_config)",
-            "DX_DEMO_PROG": "$(rootpath :" + demo + ")",
-            "DX_DEMO_WANT": want,
-        },
-        harness = harness,
-        mode = "demo",
-        tags = [
-            "block-network",
-            "no-coverage",
-        ],
+        data = depset(files.values() + data).to_list(),
+        env = {key: "$(rootpaths " + target + ")" for key, target in files.items()} | env,
+        harness = ":helm_demo_verify",
+        mode = mode,
+        tags = tags + ["no-coverage"],
+        target_compatible_with = target_compatible_with,
     )

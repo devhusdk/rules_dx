@@ -6,6 +6,7 @@ use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+mod direct_inputs;
 mod load;
 mod ownership;
 mod reach;
@@ -18,6 +19,7 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
+pub use direct_inputs::direct_inputs;
 pub(crate) use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
 

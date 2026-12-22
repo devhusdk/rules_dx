@@ -5,7 +5,8 @@ import (
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -42,12 +43,7 @@ func ParseFile(content []byte) (File, error) {
 		}
 		set[raw] = struct{}{}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return File{Package: f.Name.Name, Imports: out}, nil
+	return File{Package: f.Name.Name, Imports: slices.Sorted(maps.Keys(set))}, nil
 }
 
 func HasBenchmarks(content []byte) bool {

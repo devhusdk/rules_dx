@@ -16,9 +16,8 @@ final class JavacArguments {
 
   private JavacArguments() {}
 
-  /** The javac options for {@code request}, with class output under {@code classes}. */
-  /* default */ static List<String> build(
-      final Request request, final List<String> javacopts, final Path classes) throws IOException {
+  static List<String> build(final Request request, final List<String> javacopts, final Path classes)
+      throws IOException {
     final List<String> consumerFlags =
         javacopts.stream().filter(option -> option.startsWith(PLUGIN_FLAG)).toList();
     final List<String> args = new ArrayList<>(javacopts);

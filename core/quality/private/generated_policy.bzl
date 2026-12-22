@@ -37,7 +37,7 @@ def dx_generated_policy(name, families = None, defaults = True, disabled = [], c
             quality_family(
                 name = family_name,
                 family_id = family_id,
-                **families[family_id]
+                **families[family_id],
             )
             family_labels.append(":" + family_name)
 

@@ -125,6 +125,7 @@ _UPSTREAM_BZL = [
     "@bazel_skylib//rules:run_binary",
     "@dx_apple_xcode//:version.bzl",
     "@dx_lang_settings//:defs.bzl",
+    "@dx_langs//:langs.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",
@@ -229,6 +230,15 @@ bzl_srcs(
     for name, src in _STARLARK_DOCS.items()
 ]
 
+starlark_doc_extract(
+    name = "upstream_rules",
+    src = "upstream_rules.bzl",
+    deps = [
+        ":repo_bzl",
+        "@bazel_tools//tools:bzl_srcs",
+    ] + _UPSTREAM_BZL,
+)
+
 public_bzl(
     name = "public_bzl",
     srcs = ["//:module_srcs"],
@@ -238,7 +248,10 @@ write_file(
     name = "public_labels",
     out = "public_labels.txt",
     content = _STARLARK_SRCS + [""],
-    visibility = ["//docs:__pkg__"],
+    visibility = [
+        "//docs:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 filegroup(
@@ -313,6 +326,7 @@ real_source_target(
         "BUILD.bazel",
         "bzl_srcs.bzl",
         "public_bzl.bzl",
+        "upstream_rules.bzl",
     ],
     tags = ["corpus"],
 )

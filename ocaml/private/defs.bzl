@@ -324,14 +324,14 @@ def ocaml_fuzz_test(name, *, main = None, deps = None, visibility = None, tags =
         deps = deps,
         tags = tags,
         visibility = ["//visibility:private"],
-        **build
+        **build,
     )
     ocaml_test(
         name = name,
         main = ":" + name + "_bin",
         tags = merge_tags(tags, "dx-fuzz"),
         visibility = visibility,
-        **with_default_size(run)
+        **with_default_size(run),
     )
     dx_fuzz_runner(name, ":" + name, engine = "crowbar", visibility = visibility)
 
@@ -358,10 +358,10 @@ def ocaml_bench(name, *, main = None, deps = None, visibility = None, tags = Non
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = tags,
         visibility = ["//visibility:private"],
-        **build
+        **build,
     )
     _test_shape(name, _ocaml_forward_bench_test, visibility, dict(
         main = ":" + name + "_bin",
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(run)
+        **with_default_size(run),
     ))

@@ -24,6 +24,14 @@ pub(super) fn qmllint_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
+pub(super) fn fantomas_clean(argv: &[OsString]) -> (String, String) {
+    let file = argv.last().map(|arg| text_of(arg)).unwrap_or_default();
+    (
+        serde_json::json!({ "files": [{ "path": file, "status": "unchanged" }] }).to_string(),
+        String::new(),
+    )
+}
+
 pub(super) fn no_findings(_argv: &[OsString]) -> (String, String) {
     ("[]".to_owned(), String::new())
 }

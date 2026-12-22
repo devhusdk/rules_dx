@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#971
+Why: The MSVC ABI accepts the `fuzzer` feature and stages `clang_rt.fuzzer*`; compiler-rt builds libFuzzer against libc++ headers without mingw headers; `asan` stays unsupported (upstream: hermeticbuild/hermetic-llvm#971; drop when an llvm release has it).
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 index bca3b38..f817e13 100644
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel

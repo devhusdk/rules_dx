@@ -48,7 +48,7 @@ for (const row of run.stdout.split(/\r?\n/)) {
 }
 
 if (!completed) {
-  fail("svelte_tsc", `svelte-check did not complete (exit ${run.status}): ${run.stderr.trim().slice(0, 500)}`);
+  fail("svelte_tsc", `svelte-check did not complete (${run.signal ?? `exit ${run.status}`}): ${run.stderr.trim().slice(0, 500)}`);
 }
 if (lines.length === 0 && run.status !== 0) {
   fail("svelte_tsc", `svelte-check exited ${run.status} without diagnostics`);

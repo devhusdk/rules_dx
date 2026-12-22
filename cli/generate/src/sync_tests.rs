@@ -129,6 +129,49 @@ fn local_survives_and_a_stale_pins_file_and_strays_go() {
 }
 
 #[test]
+fn a_failed_sync_still_reports_what_it_removed() {
+    let dir = synced();
+    let root = dir.path();
+    write(root, ".dx/stray", "x").unwrap();
+    let bases = root.join(bases_dir());
+    fs::remove_dir_all(&bases).expect("bases");
+    write(root, &bases_dir(), "in the way").unwrap();
+    let mut report = SyncReport::default();
+    let error = sync_files(
+        root,
+        SHIPPED_CONFIGS,
+        &mut || Ok(BTreeSet::new()),
+        &mut report,
+    )
+    .expect_err("a file in the way of the bases");
+    assert!(
+        matches!(&error, SyncError::Io { path, .. } if *path == bases),
+        "{error:?}"
+    );
+    assert_eq!(report.deleted, [".dx/stray"]);
+    assert!(!root.join(".dx/stray").exists());
+}
+
+#[test]
+fn a_failed_batch_reports_only_the_files_it_wrote() {
+    let dir = workspace();
+    let snapshot = Snapshot::take(dir.path()).expect("snapshot");
+    let files = ["first", "parent", "parent/child"]
+        .map(|path| (path.to_owned(), b"new\n".to_vec()))
+        .into();
+    let mut report = SyncReport::default();
+    let error = write_files(dir.path(), &snapshot, &files, &mut report)
+        .expect_err("parent becomes a directory");
+    let parent = dir.path().join("parent");
+    assert!(
+        matches!(&error, SyncError::Io { path, .. } if *path == parent),
+        "{error:?}"
+    );
+    assert_eq!(report.written, ["first"]);
+    assert_eq!(read_file(dir.path(), "first"), "new\n");
+}
+
+#[test]
 fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
     let dir = synced();
     let root = dir.path();

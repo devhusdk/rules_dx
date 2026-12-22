@@ -268,6 +268,49 @@ func TestBindingDepsMatchWrittenLabels(t *testing.T) {
 	}
 }
 
+func TestBindingDepNeedsOneBinding(t *testing.T) {
+	binding := func(name string) string {
+		return goKind + "(name = \"" + name + "\", importpath = \"example.com/user\", proto = \":user_proto\")\n"
+	}
+	for _, tc := range []struct{ name, bindings, want string }{
+		{"none", "", "the proto_library has no Go binding; add option go_package to it"},
+		{"one", binding("user_go"), ""},
+		{"two", binding("user_go") + binding("other_go"), "//api:other_go, //api:user_go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewLanguage()
+			resolver := l.(resolve.Resolver)
+			c := fixture.ResolverConfig(t, nil)
+			c.RepoRoot = t.TempDir()
+			fixture.Write(t, c.RepoRoot, "api/user.proto", "")
+			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("proto_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return resolver })
+			for _, r := range file.Rules {
+				index.AddRule(c, r, file)
+			}
+			index.Finish()
+			r := rule.NewRule(goKind, "app_go")
+			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("", "app", "app_go"))
+			if tc.want == "" {
+				fixture.WantRefusals(t, l, nil)
+				if got := r.AttrStrings("deps"); !slices.Equal(got, []string{"//api:user_go"}) {
+					t.Errorf("deps = %v, want //api:user_go", got)
+				}
+				return
+			}
+			got := fixture.Refusal(t, l)
+			fixture.WantRefusal(t, got, "api/user.proto")
+			fixture.WantRefusal(t, got, tc.want)
+			if r.Attr("deps") != nil {
+				t.Errorf("deps = %v, want none", r.AttrStrings("deps"))
+			}
+		})
+	}
+}
+
 func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
 	for _, written := range []string{
 		`"api_proto",`,

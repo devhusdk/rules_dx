@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the crane and regctl toolchain types and registers their toolchains through //deploy/private/oci_toolchains)
+Why: rules_oci does not register its crane and regctl toolchains, and their toolchain types are aliases to `@rules_dx//deploy/private/oci_toolchains`, which registers a toolchain for each host platform, so a build without an image does not fetch rules_oci for toolchain resolution. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 24eb4a0..d6cd35c 100644

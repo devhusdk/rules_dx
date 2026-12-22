@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A link with `-nodefaultlibs`, such as every `rustc` link, prints no `argument unused during compilation` warning for the toolchain's `-rtlib=compiler-rt` and `--unwindlib=none` (upstream: held (hermeticbuild/hermetic-llvm))
 diff --git a/toolchain/args/BUILD.bazel b/toolchain/args/BUILD.bazel
 --- a/toolchain/args/BUILD.bazel
 +++ b/toolchain/args/BUILD.bazel

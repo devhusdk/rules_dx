@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the default SDK toolchains through //dart/private/toolchain)
+Why: rules_dart registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all` only as dev dependencies and its toolchain types are aliases to `@rules_dx//dart/private/toolchain`, which registers the toolchains of the default SDK, gated on `@rules_dart//dart:sdk`, an alias of the flag in `@rules_dx//dart/private/toolchain`; a build without Dart targets does not fetch the rules_dart archive. A build that names another SDK with the flag fails and names `register_toolchains` unless the root module registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all`; so does a root module that chooses another SDK with `dart.use_sdk`, because the hub then makes the `default.`-prefixed targets the wrappers name fail instead of serving the release. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 --- a/dart/BUILD.bazel

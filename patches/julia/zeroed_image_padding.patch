@@ -1,4 +1,5 @@
 Upstream: held (JuliaLang/julia)
+Why: Zeroes the padding of the structs that an image stores inline, in an array or in another struct. Compiled code copies those bytes from its stack, so they can hold addresses.
 --- a/src/staticdata.c
 +++ b/src/staticdata.c
 @@ -1086,6 +1086,47 @@

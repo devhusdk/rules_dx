@@ -94,5 +94,8 @@ fn a_tool_missing_from_the_config_fails() {
 
 #[test]
 fn a_bare_program_name_fails() {
-    assert_eq!(run_tool(OsStr::new("ghc"), Vec::new()), 1i32);
+    assert_eq!(
+        resolve(OsStr::new("ghc"), Vec::new()),
+        Err("ghc must be started by its path, not from PATH".to_owned())
+    );
 }

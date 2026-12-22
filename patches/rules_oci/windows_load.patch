@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_oci#827
+Why: On a Windows exec platform `oci_load` starts through the launcher that finds its script in the runfiles. The script resolves each file of the image through the runfiles library, so a manifest is enough, hands `tar` the mtree in a file, since a native Windows `tar` reads nothing from an MSYS pipe, and lets the container tool read its standard input instead of `/dev/stdin`, which a native Windows program cannot open. The tarball action drops the CR from each digest it reads from `jq`, because a native Windows `jq` ends each line with CRLF and the CR would stay in every digest but the last. `//patches/rules_oci/tests/load:load_test` loads an image into a stand-in for the container tool (upstream issue: bazel-contrib/rules_oci#827; drop when a rules_oci release has it).
 --- a/oci/private/BUILD.bazel
 +++ b/oci/private/BUILD.bazel
 @@ -26,6 +26,7 @@

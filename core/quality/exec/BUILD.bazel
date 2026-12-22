@@ -122,6 +122,7 @@ rust_test(
         "src/tests/mod.rs",
         "src/tests/notebook.rs",
         "src/tests/plan_capture.rs",
+        "src/tests/results.rs",
         "src/tests/runfiles.rs",
         "src/tests/scratch_tree.rs",
         "src/tests/semanticdb.rs",

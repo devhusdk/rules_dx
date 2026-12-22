@@ -623,11 +623,11 @@ def _musl_config(rctx, cell, library_dir):
     return config
 
 def _extract_filtered(rctx, host, pin, output, filters):
+    bsdtar = rctx.path(BSDTAR[host.host])
+    rctx.watch(bsdtar)
     archive = ARCHIVE_DIR + "/ghc"
     fetch_pin(rctx, pin, download_as = archive)
     rctx.file(output + "/.dx_extract", "", executable = False)
-    bsdtar = rctx.path(BSDTAR[host.host])
-    rctx.watch(bsdtar)
     arguments = [bsdtar, "-xf", archive, "-C", output, "--strip-components", str(len(pin.strip_prefix.split("/")))]
     for flag, path in filters:
         arguments += [flag, pin.strip_prefix + "/" + path]

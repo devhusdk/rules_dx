@@ -52,7 +52,7 @@ def app_objc_library(name, **kwargs):
         copts = _OBJC_WARNINGS,
         tags = ["manual"],
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
 
 def platform_names(platforms):

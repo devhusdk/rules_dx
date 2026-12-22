@@ -72,7 +72,7 @@ def rubygems_deploy(name, gem, package = "", version = "", ruby = None, ruby_fil
         ruby = ruby,
         ruby_files = ruby_files,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [gem], build_mode, sbom, size_budget, attrs)

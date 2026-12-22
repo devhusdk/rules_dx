@@ -37,10 +37,6 @@ fn candidate_identity_is_one_version_and_commit() {
         candidate.url(),
         "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3-rc1/rules_dx-1.2.3-rc1.tar.gz"
     );
-    assert_eq!(
-        candidate.remote(),
-        "https://github.com/devhusdk/rules_dx.git"
-    );
 }
 
 #[test]

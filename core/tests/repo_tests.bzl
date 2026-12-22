@@ -102,16 +102,18 @@ def _fetch_pinned_checks():
         expect_equal("fetch_pinned returns the download result", retry.success, True),
     ]
 
-def _download_fake(calls):
+def _download_fake():
+    calls = []
+
     def download(url, output, sha256, canonical_id, block):
         calls.append(["download", url, output, sha256, canonical_id, block])
         return struct(wait = lambda: calls.append(["wait", output]))
 
-    return download
+    return calls, download
 
 def _fetch_files_checks():
-    calls = []
-    fetch_files(struct(name = "fake", download = _download_fake(calls)), [
+    calls, download = _download_fake()
+    fetch_files(struct(name = "fake", download = download), [
         struct(canonical_id = "dx-a", path = "a", sha256 = "abc", urls = ["https://a.test/a", "https://b.test/a"]),
         struct(canonical_id = "dx-b", path = "b", sha256 = "def", urls = ["https://a.test/b"]),
     ])
@@ -175,7 +177,7 @@ def _cell_fetch_checks():
     ]
 
 def _deb_fake():
-    calls = []
+    calls, download = _download_fake()
     present = {}
 
     def extract(archive, output):
@@ -205,7 +207,7 @@ def _deb_fake():
     def delete(target):
         calls.append(["delete", target])
 
-    return struct(name = "fake", calls = calls, download = _download_fake(calls), extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
+    return struct(name = "fake", calls = calls, download = download, extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
 
 def _deb_closure_checks():
     rctx = _deb_fake()

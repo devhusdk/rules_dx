@@ -54,7 +54,13 @@ dep_rows.each do |package, exec|
 end
 files.each_key { |path| fail_with("source file #{path} does not exist") unless File.file?(path) }
 
-Dir.mkdir(scratch) unless File.directory?(scratch)
+require "fileutils"
+FileUtils.rm_r(scratch) if File.exist?(scratch)
+FileUtils.mkdir_p(scratch)
+at_exit do
+  Dir.chdir(root)
+  FileUtils.rm_r(scratch)
+end
 ENV["HOME"] = scratch
 ENV["USERPROFILE"] = scratch
 ENV.delete("YARD_CONFIG")

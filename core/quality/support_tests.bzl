@@ -292,6 +292,7 @@ def _record_checks(wired, artifact_platforms):
 
 def support_unit_tests(name):
     wired = real_wired_capabilities()
+    terraform = {r["capability"]: r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform"}
     starlark_test(
         name = name,
         mode = "unit",
@@ -390,8 +391,8 @@ def support_unit_tests(name):
             ),
             expect_equal(
                 "terraform typecheck record covers the format platforms",
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "typecheck"],
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "format"],
+                terraform["typecheck"],
+                terraform["format"],
             ),
             expect_equal(
                 "support fills in artifact and execution defaults",

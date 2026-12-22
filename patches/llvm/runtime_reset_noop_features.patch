@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1071
+Why: The runtimes reset the `coverage`, `gcc_coverage_map_format`, `llvm_coverage_map_format` and `static_link_cpp_runtimes` features, which no runtime reads, so coverage builds and Qt, Rust and Swift consumers share the runtime build of other consumers (upstream: hermeticbuild/hermetic-llvm#1071; drop when a hermetic-llvm release has it)
 hermeticbuild/hermetic-llvm#1071 is stacked on hermeticbuild/hermetic-llvm#1069; this patch targets the rules_dx form of runtime_reset_test.bzl.
 
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl

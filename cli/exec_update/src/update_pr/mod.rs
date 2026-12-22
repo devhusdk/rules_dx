@@ -1,4 +1,6 @@
+mod child_exits;
 mod command;
+mod export;
 mod pull_request;
 mod report;
 #[cfg(test)]
@@ -8,16 +10,22 @@ pub(super) use command::program;
 
 use crate::github::Forge;
 use crate::github::GitHub;
+use crate::github::OpenPr;
 use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::Builtins;
 use crate::update_outdated::Collected;
 use crate::update_outdated::collect;
+use crate::update_outdated::emit_unknown;
 use crate::update_outdated::registry_fetch;
 use crate::update_outdated::registry_for;
 use crate::update_outdated::split_builtin;
 use alloc::collections::BTreeMap;
+use child_exits::ChildExits;
+use chrono::Datelike as _;
 use command::tail;
+use core::cell::RefCell;
+use core::mem;
 use core::time::Duration;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -26,8 +34,8 @@ use dx_audit::advisory;
 use dx_audit::advisory_live;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, EXIT_INFRA, ErrorKind};
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::Dispatch;
 use dx_exec_core::common::Env;
@@ -42,7 +50,6 @@ use dx_process_core::capture;
 use dx_update::discover::Candidate;
 use dx_update::discover::Fetch;
 use dx_update::discover::Findings;
-use dx_update::discover::LookupError;
 use dx_update::discover::Registry;
 use dx_update::patch_fix;
 use dx_update::policy::Level;
@@ -88,8 +95,12 @@ impl Tools {
     }
 }
 
-struct Rules {
+struct Rules<'run> {
     automerge: Option<Level>,
+    day: usize,
+    export: Option<PathBuf>,
+    fetch: &'run dyn Fetch,
+    fixes_advisory: &'run dyn Fn(&Candidate) -> bool,
     max_prs: usize,
     patches: PatchDrops,
 }
@@ -103,7 +114,7 @@ struct Outcome {
 
 struct Advisories<'input> {
     ecosystems: &'input BTreeMap<String, Ecosystem>,
-    errors: Vec<LookupError>,
+    found: Findings,
     loaded: BTreeMap<&'static str, Vec<Advisory>>,
     today: String,
     workspace: &'input Path,
@@ -129,11 +140,8 @@ impl Advisories<'_> {
                 base.as_deref(),
             )
             .unwrap_or_else(|error| {
-                self.errors.push(LookupError {
-                    set: candidate.set.clone(),
-                    package: candidate.package.clone(),
-                    reason: error.to_string(),
-                });
+                self.found
+                    .fail(&candidate.set, &candidate.package, &DxError::from(&error));
                 Vec::new()
             })
         });
@@ -148,9 +156,9 @@ impl Advisories<'_> {
 
 struct Target<'input> {
     base: &'input str,
-    existing: Option<u64>,
+    existing: Option<&'input OpenPr>,
     locks: &'input [String],
-    rules: &'input Rules,
+    rules: &'input Rules<'input>,
     sha: &'input str,
 }
 
@@ -187,6 +195,22 @@ fn run(
         proc_root,
         edit_commit_json,
     } = env;
+    let export = match invocation
+        .export
+        .as_deref()
+        .map(|dir| export::directory(workspace, dir))
+        .transpose()
+    {
+        Ok(export) => export,
+        Err(problem) => {
+            return report_failure(
+                invocation.output,
+                out,
+                err,
+                &Failure::invalid_arguments(&problem),
+            );
+        }
+    };
     let (mut builtins, selectors) = split_builtin(&invocation.targets);
     if invocation.targets.is_empty() {
         builtins.leave_modules();
@@ -232,23 +256,25 @@ fn run(
         &bcr,
     );
     if let Err(error) = checked {
-        found.errors.push(LookupError {
-            set: patch_fix::UPSTREAM_TARGET.to_owned(),
-            package: String::new(),
-            reason: error.to_string(),
-        });
+        found.fail(patch_fix::UPSTREAM_TARGET, "", &error);
     }
-    let mut advisories = Advisories {
+    let today = audit_policy::today_utc(audit_today);
+    let day = day_number(&today);
+    let advisories = RefCell::new(Advisories {
         workspace,
-        today: audit_policy::today_utc(audit_today),
+        today,
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
-        errors: Vec::new(),
-    };
-    let (kept, skipped) = filter(&found.candidates, &policy, &mut |candidate| {
-        patches.urgent(candidate) || advisories.fixed(candidate)
+        found: Findings::default(),
     });
-    found.errors.append(&mut advisories.errors);
+    let fixes_advisory = |candidate: &Candidate| advisories.borrow_mut().fixed(candidate);
+    let (kept, skipped) = filter(&found.candidates, &policy, &mut |candidate| {
+        patches.urgent(candidate) || fixes_advisory(candidate)
+    });
+    found.merge(mem::take(&mut advisories.borrow_mut().found));
+    if let Err(exit) = emit_unknown(out, &found.unknown, json) {
+        return exit;
+    }
     for skip in &skipped {
         if let Err(exit) = emit_skip(out, json, &skip.candidate, &skip.reason) {
             return exit;
@@ -256,6 +282,10 @@ fn run(
     }
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
+        day,
+        export,
+        fetch,
+        fixes_advisory: &fixes_advisory,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
     };
@@ -271,11 +301,12 @@ fn run(
         let inner = args::parse(words).map_err(|error| DxError::failure(format!("{error:?}")))?;
         let mut step_out = Vec::new();
         let mut step_err = Vec::new();
+        let children = ChildExits::new(runner);
         let code = dispatch(
             &inner,
             Env {
                 workspace,
-                runner,
+                runner: &children,
                 query_runner,
                 temp_dir,
                 tree,
@@ -293,7 +324,17 @@ fn run(
         if code == 0i32 {
             return Ok(());
         }
-        Err(step_failure(words, code, &step_err, &step_out))
+        let kind = if code == EXIT_INFRA && !children.returned_infra_code() {
+            ErrorKind::Infra
+        } else {
+            ErrorKind::Failure
+        };
+        let mut text = String::from_utf8_lossy(&step_err).into_owned();
+        text.push_str(&String::from_utf8_lossy(&step_out));
+        Err(DxError::new(
+            kind,
+            format!("dx {} exited {code}: {}", words.join(" "), tail(&text)),
+        ))
     };
     let outcomes = match publish(workspace, tools, &plans, &scope, &rules, &locks, &mut step) {
         Ok(outcomes) => outcomes,
@@ -307,17 +348,15 @@ fn run(
             );
         }
     };
-    report_outcomes(out, err, &outcomes, &found.errors, json)
+    found.merge(mem::take(&mut advisories.borrow_mut().found));
+    report_outcomes(out, err, &outcomes, &found, json)
 }
 
-fn step_failure(words: &[String], code: i32, step_err: &[u8], step_out: &[u8]) -> DxError {
-    let mut text = String::from_utf8_lossy(step_err).into_owned();
-    text.push_str(&String::from_utf8_lossy(step_out));
-    DxError::failure(format!(
-        "dx {} exited {code}: {}",
-        words.join(" "),
-        tail(&text)
-    ))
+fn day_number(today: &str) -> usize {
+    chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d")
+        .ok()
+        .and_then(|date| usize::try_from(date.num_days_from_ce()).ok())
+        .unwrap_or_default()
 }
 
 fn scope_of(full_sets: Vec<String>, found: &Findings) -> Scope {
@@ -372,9 +411,7 @@ fn load_resolved(
         Ok(Some(registry)) => dependency_sets::resolve(&registry, selectors)
             .map_err(|error| Failure::dependency_sets(&error)),
         Ok(None) if selectors.is_empty() => Ok(Vec::new()),
-        Ok(None) => Err(Failure::invalid_arguments(&super::update::no_sets_message(
-            workspace,
-        ))),
+        Ok(None) => Err(super::update::no_sets(workspace)),
         Err(error) => Err(Failure::dependency_sets(&error)),
     }
 }

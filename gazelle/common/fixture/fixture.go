@@ -167,7 +167,7 @@ type Step struct {
 	Want         map[string]string
 }
 
-func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) {
+func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
 	t.Helper()
 	const rel = "pkg/demo"
 	root := t.TempDir()
@@ -175,6 +175,7 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 	format := func(expr bzl.Expr) string {
 		return strings.NewReplacer(",\n]", "]", ",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(expr))
 	}
+	var merged *rule.File
 	for i, step := range steps {
 		WriteAll(t, dir, step.Write)
 		for _, name := range step.Remove {
@@ -201,7 +202,7 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
-		merged := Merge(t, newLanguage, args, build)
+		merged = Merge(t, newLanguage, args, build)
 		build = string(merged.Format())
 		got := map[string]string{}
 		for _, r := range merged.Rules {
@@ -216,6 +217,7 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 			}
 		}
 	}
+	return merged
 }
 
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {

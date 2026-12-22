@@ -8,6 +8,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
+load("//rust/private/quality:target_lint.bzl", "compile_data")
 
 visibility(["//rust/..."])
 
@@ -234,7 +235,7 @@ def rust_native_coverage_tests(name, target, objects_list, **kwargs):
         size = "small",
         target_under_test = target,
         objects_list = objects_list,
-        **kwargs
+        **kwargs,
     )
 
 def _default_crate_name_impl(ctx):
@@ -435,4 +436,25 @@ def rust_private_out_dir_tests(name, crates):
         size = "small",
         crates = crates,
         target_under_test = crates[0],
+    )
+
+def rust_compile_data_tests(name):
+    """Asserts the cross-host lint build keeps the data whose location rustc_env expands, however either side spells the label."""
+    here = "//" + native.package_name()
+    starlark_test(
+        name = name,
+        size = "small",
+        mode = "unit",
+        checks = [
+            expect_equal(case, compile_data(data, rustc_env), kept)
+            for case, data, rustc_env, kept in [
+                ("a file named with a colon", ["data.txt"], {"A": "$(rlocationpath :data.txt)"}, ["data.txt"]),
+                ("a target named with its package", [":x"], {"A": "$(execpath %s:x)" % here}, [":x"]),
+                ("a target named with its package's short form", ["//a:a"], {"A": "$(rootpaths //a)"}, ["//a:a"]),
+                ("two locations in one value", [":x", ":y"], {"A": "$(rootpath :x) $(execpaths y)"}, [":x", ":y"]),
+                ("a select, which cannot be read", [":x"], select({"//conditions:default": {}}), [":x"]),
+                ("a label no value names", [":x", ":y"], {"A": "$(rlocationpath :y)", "B": ":x $(X)"}, [":y"]),
+                ("no rustc_env", [":x"], None, []),
+            ]
+        ],
     )

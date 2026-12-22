@@ -5,6 +5,7 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
+use core::slice;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -15,6 +16,8 @@ use std::fs;
 use std::io::Cursor;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
+
+const ROOT: &str = "the root";
 
 const MANIFEST_FIELDS: [&str; 8] = [
     "name",
@@ -43,6 +46,7 @@ const RELEVANT: [&str; 10] = [
 type Bound = [u64; 4];
 type Comparator = (Op, Version);
 type Release = (Version, Map<String, Value>);
+type Wanted = BTreeMap<String, Vec<Link>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Op {
@@ -59,6 +63,20 @@ struct Chosen {
     version: Version,
 }
 
+struct Link {
+    constraint: Constraint,
+    from: String,
+    requirement: String,
+}
+
+#[derive(Clone)]
+struct Offer {
+    by: Option<String>,
+    constraint: String,
+    name: String,
+    replaces: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Constraint(Vec<Vec<Comparator>>);
 
@@ -68,18 +86,33 @@ pub struct Php<'download> {
     state: String,
 }
 
+#[derive(Default)]
+struct Search {
+    refused: BTreeMap<String, Vec<(Version, String)>>,
+    releases: BTreeMap<String, Result<Vec<Release>, Error>>,
+}
+
+struct Settled {
+    chosen: BTreeMap<String, Chosen>,
+    failure: Option<Error>,
+    offers: Vec<Offer>,
+    wanted: Wanted,
+}
+
 impl Constraint {
     #[inline]
     #[must_use]
     pub fn allows(&self, version: &Version) -> bool {
+        self.0
+            .iter()
+            .any(|all| all.iter().all(|comparator| satisfies(version, comparator)))
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
         self.0.iter().any(|all| {
-            all.iter().all(|pair| match pair.0 {
-                Op::Ge => version >= &pair.1,
-                Op::Gt => version > &pair.1,
-                Op::Le => version <= &pair.1,
-                Op::Lt => version < &pair.1,
-                Op::Eq => version == &pair.1,
-                Op::Ne => version != &pair.1,
+            other.0.iter().any(|others| {
+                all.iter()
+                    .all(|left| others.iter().all(|right| compatible(left, right)))
             })
         })
     }
@@ -148,104 +181,7 @@ impl<'download> Php<'download> {
         }
     }
 
-    fn select(
-        &self,
-        roots: &BTreeMap<String, String>,
-        old: Option<&Lock>,
-    ) -> Result<BTreeMap<String, Chosen>, Error> {
-        let kept: BTreeMap<&str, Version> = old
-            .map(|lock| {
-                lock.packages
-                    .iter()
-                    .filter_map(|package| {
-                        Some((package.name.as_str(), parse_version(&package.version)?))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut cache = BTreeMap::new();
-        let mut chosen: BTreeMap<String, Chosen> = BTreeMap::new();
-        for _ in 0i32..64i32 {
-            let mut wanted: BTreeMap<String, Vec<(String, Constraint)>> = BTreeMap::new();
-            let mut queue: Vec<(String, String, String)> = roots
-                .iter()
-                .map(|(name, constraint)| ("the root".to_owned(), name.clone(), constraint.clone()))
-                .collect();
-            let mut visited = BTreeSet::new();
-            while let Some((from, name, requirement)) = queue.pop() {
-                if is_platform(&name) {
-                    continue;
-                }
-                let constraint = Constraint::parse(&requirement)
-                    .map_err(|error| Error::new(format!("{from} requires {name}: {error}")))?;
-                wanted
-                    .entry(name.clone())
-                    .or_default()
-                    .push((from, constraint));
-                if visited.insert(name.clone())
-                    && let Some(package) = chosen.get(&name)
-                {
-                    for (dep, dep_requirement) in string_map(&package.entry, "require") {
-                        queue.push((name.clone(), dep, dep_requirement));
-                    }
-                }
-            }
-            let mut next: BTreeMap<String, Chosen> = BTreeMap::new();
-            for (name, constraints) in &wanted {
-                self.versions(name, &mut cache)?;
-                let allowed =
-                    |version: &Version| constraints.iter().all(|pair| pair.1.allows(version));
-                let releases = cache
-                    .get(name)
-                    .ok_or_else(|| Error::new(format!("{name}: has no fetched releases")))?;
-                let release = releases
-                    .iter()
-                    .find(|release| {
-                        kept.get(name.as_str()) == Some(&release.0) && allowed(&release.0)
-                    })
-                    .or_else(|| releases.iter().find(|release| allowed(&release.0)))
-                    .ok_or_else(|| {
-                        Error::new(format!(
-                            "{name}: no stable release satisfies {}",
-                            constraints
-                                .iter()
-                                .map(|pair| pair.0.as_str())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        ))
-                    })?;
-                drop(next.insert(
-                    name.clone(),
-                    Chosen {
-                        entry: release.1.clone(),
-                        version: release.0.clone(),
-                    },
-                ));
-            }
-            let settled = next.len() == chosen.len()
-                && next.iter().all(|(name, package)| {
-                    chosen
-                        .get(name)
-                        .is_some_and(|previous| previous.version == package.version)
-                });
-            chosen = next;
-            if settled {
-                return Ok(chosen);
-            }
-        }
-        Err(Error::new(
-            "the requirements do not settle on one version each",
-        ))
-    }
-
-    fn versions(
-        &self,
-        name: &str,
-        cache: &mut BTreeMap<String, Vec<Release>>,
-    ) -> Result<(), Error> {
-        if cache.contains_key(name) {
-            return Ok(());
-        }
+    fn releases(&self, name: &str) -> Result<Vec<Release>, Error> {
         let bytes = self
             .download
             .bytes(&format!("{METADATA}/{name}.json"))
@@ -258,8 +194,95 @@ impl<'download> Php<'download> {
             })
             .collect();
         found.sort_by(|left, right| right.0.cmp(&left.0));
-        drop(cache.insert(name.to_owned(), found));
-        Ok(())
+        Ok(found)
+    }
+
+    fn select(
+        &self,
+        roots: &BTreeMap<String, String>,
+        root_offers: &[Offer],
+        old: Option<&Lock>,
+    ) -> Result<BTreeMap<String, Chosen>, Error> {
+        let kept: BTreeMap<&str, Version> = old
+            .map(|lock| {
+                lock.packages
+                    .iter()
+                    .filter_map(|package| {
+                        Some((package.name.as_str(), parse_version(&package.version)?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut search = Search::default();
+        let mut start = BTreeMap::new();
+        loop {
+            let settled = self.settle(roots, root_offers, &kept, &mut search, start)?;
+            let conflicts = search.conflicts(&settled);
+            if conflicts.is_empty() {
+                if let Some(error) = settled.failure {
+                    return Err(error);
+                }
+                refuse_replaced(&settled.offers)?;
+                return Ok(settled.chosen);
+            }
+            for (name, reason) in conflicts {
+                let Some(package) = settled.chosen.get(&name) else {
+                    return Err(Error::new(reason));
+                };
+                search
+                    .refused
+                    .entry(name)
+                    .or_default()
+                    .push((package.version.clone(), reason));
+            }
+            start = settled.chosen;
+        }
+    }
+
+    fn settle(
+        &self,
+        roots: &BTreeMap<String, String>,
+        root_offers: &[Offer],
+        kept: &BTreeMap<&str, Version>,
+        search: &mut Search,
+        start: BTreeMap<String, Chosen>,
+    ) -> Result<Settled, Error> {
+        let mut chosen = start;
+        for _ in 0i32..64i32 {
+            let offers = all_offers(root_offers, &chosen);
+            let wanted = wanted(roots, &offers, &chosen)?;
+            let mut next: BTreeMap<String, Chosen> = BTreeMap::new();
+            let mut failure = None;
+            for (name, links) in &wanted {
+                if !search.releases.contains_key(name) {
+                    drop(search.releases.insert(name.clone(), self.releases(name)));
+                }
+                match search.pick(name, links, kept.get(name.as_str())) {
+                    Ok(package) => drop(next.insert(name.clone(), package)),
+                    Err(error) => {
+                        let _first = failure.get_or_insert(error);
+                    }
+                }
+            }
+            let settled = next.len() == chosen.len()
+                && next.iter().all(|(name, package)| {
+                    chosen
+                        .get(name)
+                        .is_some_and(|previous| previous.version == package.version)
+                });
+            chosen = next;
+            if settled {
+                return Ok(Settled {
+                    chosen,
+                    failure,
+                    offers,
+                    wanted,
+                });
+            }
+        }
+        Err(Error::new(
+            "the requirements do not settle on one version each",
+        ))
     }
 }
 
@@ -270,12 +293,14 @@ impl Resolver for Php<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let document: Value = serde_json::from_str(&text)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let production = read_requires(&document, "require");
+        let root = document.as_object().cloned().unwrap_or_default();
+        let production = links(&root, "require");
         let mut roots = production.clone();
-        for (name, constraint) in read_requires(&document, "require-dev") {
+        for (name, constraint) in links(&root, "require-dev") {
             let _slot = roots.entry(name).or_insert(constraint);
         }
-        let chosen = self.select(&roots, old)?;
+        let root_offers = offers(None, &root);
+        let chosen = self.select(&roots, &root_offers, old)?;
         for (name, package) in &chosen {
             if package.entry.get("type").and_then(Value::as_str) == Some("composer-plugin") {
                 return Err(Error::new(format!("{name} is a composer-plugin package")));
@@ -290,8 +315,8 @@ impl Resolver for Php<'_> {
                 "minimum-stability {stability:?} is not supported; only stable releases lock"
             )));
         }
-        let provided = provided_names(&chosen);
-        let production_set = production_closure(&production, &chosen, &provided);
+        let offered = all_offers(&root_offers, &chosen);
+        let production_set = production_closure(&production, &chosen, &offered)?;
         let mut packages = Vec::new();
         let mut locked: Vec<Value> = Vec::new();
         let mut locked_dev: Vec<Value> = Vec::new();
@@ -320,7 +345,7 @@ impl Resolver for Php<'_> {
             };
             packages.push(Package {
                 archives: vec![archive],
-                deps: edges(&chosen, &provided, name),
+                deps: edges(&chosen, &offered, &production_set, name)?,
                 dev,
                 extra,
                 name: name.clone(),
@@ -341,6 +366,118 @@ impl Resolver for Php<'_> {
             packages,
         })
     }
+}
+
+impl Search {
+    fn conflicts(&self, settled: &Settled) -> Vec<(String, String)> {
+        let replacer = |name: &str| {
+            settled
+                .offers
+                .iter()
+                .find(|offer| offer.replaces && offer.name == name)
+        };
+        let label = |name: &str| {
+            settled.chosen.get(name).map_or_else(
+                || name.to_owned(),
+                |package| {
+                    let version = package.entry.get("version").and_then(Value::as_str);
+                    format!("{name} {}", version.unwrap_or_default())
+                },
+            )
+        };
+        let mut out: BTreeMap<String, String> = BTreeMap::new();
+        for (name, links) in &settled.wanted {
+            for link in links {
+                if replacer(&link.from).is_some() {
+                    continue;
+                }
+                let (loser, reason) = if let Some(offer) = replacer(name) {
+                    let by = offer.by.as_deref().unwrap_or(ROOT);
+                    let reason = format!(
+                        "{} replaces {name} {}, but {} requires {name} {}",
+                        label(by),
+                        offer.constraint,
+                        label(&link.from),
+                        link.requirement
+                    );
+                    let other = settled.wanted.get(by).is_some_and(|by_links| {
+                        self.usable(by, by_links)
+                            .any(|release| replaces(by, release, name, &link.constraint))
+                    });
+                    (if other { by } else { link.from.as_str() }, reason)
+                } else if self.usable(name, slice::from_ref(link)).next().is_none()
+                    && let Some(reason) = self.refusal(name, slice::from_ref(link))
+                {
+                    (link.from.as_str(), reason.to_owned())
+                } else {
+                    continue;
+                };
+                let _first = out.entry(loser.to_owned()).or_insert(reason);
+            }
+        }
+        out.into_iter().collect()
+    }
+
+    fn pick(&self, name: &str, links: &[Link], kept: Option<&Version>) -> Result<Chosen, Error> {
+        if let Some(Err(error)) = self.releases.get(name) {
+            return Err(error.clone());
+        }
+        self.usable(name, links)
+            .find(|release| kept == Some(&release.0))
+            .or_else(|| self.usable(name, links).next())
+            .map(|release| Chosen {
+                entry: release.1.clone(),
+                version: release.0.clone(),
+            })
+            .ok_or_else(|| {
+                Error::new(self.refusal(name, links).map_or_else(
+                    || {
+                        let from: Vec<&str> = links.iter().map(|link| link.from.as_str()).collect();
+                        format!("{name}: no stable release satisfies {}", from.join(", "))
+                    },
+                    str::to_owned,
+                ))
+            })
+    }
+
+    fn refusal(&self, name: &str, links: &[Link]) -> Option<&str> {
+        self.refused
+            .get(name)?
+            .iter()
+            .find(|entry| allowed(links, &entry.0))
+            .map(|entry| entry.1.as_str())
+    }
+
+    fn usable<'search>(
+        &'search self,
+        name: &str,
+        links: &'search [Link],
+    ) -> impl Iterator<Item = &'search Release> {
+        let refused = self.refused.get(name).map_or(&[][..], Vec::as_slice);
+        self.releases
+            .get(name)
+            .and_then(|found| found.as_ref().ok())
+            .into_iter()
+            .flatten()
+            .filter(move |release| {
+                allowed(links, &release.0) && refused.iter().all(|entry| entry.0 != release.0)
+            })
+    }
+}
+
+fn all_offers(root: &[Offer], chosen: &BTreeMap<String, Chosen>) -> Vec<Offer> {
+    root.iter()
+        .cloned()
+        .chain(
+            chosen
+                .iter()
+                .flat_map(|(name, package)| offers(Some(name), &package.entry)),
+        )
+        .collect()
+}
+
+fn allowed(links: &[Link], version: &Version) -> bool {
+    links.iter().all(|link| link.constraint.allows(version))
 }
 
 fn atom(text: &str) -> Result<Vec<Comparator>, String> {
@@ -415,6 +552,21 @@ fn comparator(op: Op, bound: Bound) -> Result<Comparator, String> {
         .map_err(|error| error.to_string())
 }
 
+fn compatible(left: &Comparator, right: &Comparator) -> bool {
+    match (left.0, right.0) {
+        (Op::Eq, _) => satisfies(&left.1, right),
+        (_, Op::Eq) => satisfies(&right.1, left),
+        (Op::Ge, Op::Le) => left.1 <= right.1,
+        (Op::Le, Op::Ge) => left.1 >= right.1,
+        (Op::Ge | Op::Gt, Op::Le | Op::Lt) => left.1 < right.1,
+        (Op::Le | Op::Lt, Op::Ge | Op::Gt) => left.1 > right.1,
+        (Op::Ne, _)
+        | (_, Op::Ne)
+        | (Op::Ge | Op::Gt, Op::Ge | Op::Gt)
+        | (Op::Le | Op::Lt, Op::Le | Op::Lt) => true,
+    }
+}
+
 fn conjunction(text: &str) -> Result<Vec<Comparator>, String> {
     let mut words: Vec<String> = Vec::new();
     let mut pending = String::new();
@@ -472,24 +624,27 @@ pub fn content_hash(json: &Value) -> String {
 
 fn edges(
     chosen: &BTreeMap<String, Chosen>,
-    provided: &BTreeMap<String, String>,
+    offers: &[Offer],
+    production: &BTreeSet<String>,
     name: &str,
-) -> Vec<String> {
-    chosen
+) -> Result<Vec<String>, Error> {
+    let mut out = BTreeSet::new();
+    let requires = chosen
         .get(name)
-        .map_or_else(BTreeMap::new, |package| {
-            string_map(&package.entry, "require")
-        })
-        .into_keys()
-        .filter(|dep| !is_platform(dep))
-        .filter_map(|dep| {
-            chosen
-                .contains_key(&dep)
-                .then_some(dep.clone())
-                .or_else(|| provided.get(&dep).cloned())
-        })
-        .filter(|dep| dep != name)
-        .collect()
+        .map(|package| links(&package.entry, "require"))
+        .unwrap_or_default();
+    for (dep, requirement) in requires {
+        if is_platform(&dep) {
+            continue;
+        }
+        let constraint = required(name, &dep, &requirement)?;
+        let package = match met_by(offers, chosen, production, &dep, &constraint)? {
+            Some(offer) => offer.by.clone(),
+            None => Some(dep),
+        };
+        out.extend(package.filter(|found| found != name));
+    }
+    Ok(out.into_iter().collect())
 }
 
 #[inline]
@@ -537,15 +692,37 @@ pub fn is_platform(name: &str) -> bool {
     matches!(
         name,
         "php" | "php-64bit" | "php-ipv6" | "php-zts" | "php-debug" | "hhvm"
-    ) || ["ext-", "lib-", "composer-"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    ) || !name.contains('/')
+        && ["ext-", "lib-", "composer-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
 }
 
 fn last_part(count: usize) -> Result<usize, String> {
     count
         .checked_sub(1)
         .ok_or_else(|| "a wildcard version needs a leading part".to_owned())
+}
+
+fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
+    let version = entry
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("1.0.0");
+    entry
+        .get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| {
+            let constraint = value.as_str()?;
+            let own = constraint == "self.version";
+            Some((
+                name.clone(),
+                if own { version } else { constraint }.to_owned(),
+            ))
+        })
+        .collect()
 }
 
 fn lock_state(document: &Value, stability: &str, locked: &[Value], locked_dev: &[Value]) -> Value {
@@ -584,6 +761,46 @@ pub fn manifest(entry: &Map<String, Value>) -> Value {
     Value::Object(out)
 }
 
+fn met_by<'offers>(
+    offers: &'offers [Offer],
+    chosen: &BTreeMap<String, Chosen>,
+    preferred: &BTreeSet<String>,
+    name: &str,
+    constraint: &Constraint,
+) -> Result<Option<&'offers Offer>, Error> {
+    let find = |replaces: bool| -> Result<Option<&'offers Offer>, Error> {
+        let mut found = None;
+        for offer in offers {
+            if offer.name != name || offer.replaces != replaces {
+                continue;
+            }
+            let offered = Constraint::parse(&offer.constraint).map_err(|error| {
+                let by = offer.by.as_deref().unwrap_or(ROOT);
+                let verb = if replaces { "replaces" } else { "provides" };
+                Error::new(format!("{by} {verb} {name}: {error}"))
+            })?;
+            if !constraint.overlaps(&offered) {
+                continue;
+            }
+            if offer.by.as_ref().is_none_or(|by| preferred.contains(by)) {
+                return Ok(Some(offer));
+            }
+            found = found.or(Some(offer));
+        }
+        Ok(found)
+    };
+    if let Some(offer) = find(true)? {
+        return Ok(Some(offer));
+    }
+    if chosen
+        .get(name)
+        .is_some_and(|package| constraint.allows(&package.version))
+    {
+        return Ok(None);
+    }
+    find(false)
+}
+
 #[inline]
 #[must_use]
 pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
@@ -601,6 +818,24 @@ pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+fn offers(by: Option<&str>, entry: &Map<String, Value>) -> Vec<Offer> {
+    [("replace", true), ("provide", false)]
+        .into_iter()
+        .flat_map(|(key, replaces)| {
+            links(entry, key)
+                .into_iter()
+                .map(move |(name, constraint)| (name, constraint, replaces))
+        })
+        .filter(|link| by != Some(link.0.as_str()))
+        .map(|(name, constraint, replaces)| Offer {
+            by: by.map(str::to_owned),
+            constraint,
+            name,
+            replaces,
+        })
+        .collect()
 }
 
 fn partial(text: &str) -> Result<(Bound, usize), String> {
@@ -649,32 +884,41 @@ fn platform_requirements(document: &Value, key: &str) -> Value {
 fn production_closure(
     production: &BTreeMap<String, String>,
     chosen: &BTreeMap<String, Chosen>,
-    provided: &BTreeMap<String, String>,
-) -> BTreeSet<String> {
-    let mut production_set = BTreeSet::new();
-    let mut queue: Vec<String> = production
-        .keys()
-        .filter(|name| chosen.contains_key(*name))
-        .cloned()
+    offers: &[Offer],
+) -> Result<BTreeSet<String>, Error> {
+    let mut reached = BTreeSet::new();
+    let mut queue: Vec<(String, String, String)> = production
+        .iter()
+        .map(|(name, constraint)| (ROOT.to_owned(), name.clone(), constraint.clone()))
         .collect();
-    while let Some(name) = queue.pop() {
-        if production_set.insert(name.clone()) {
-            queue.extend(edges(chosen, provided, &name));
+    let mut provided = Vec::new();
+    loop {
+        let (link, wait) = if let Some(link) = queue.pop() {
+            (link, true)
+        } else if let Some(link) = provided.pop() {
+            (link, false)
+        } else {
+            return Ok(reached);
+        };
+        if is_platform(&link.1) {
+            continue;
         }
-    }
-    production_set
-}
-
-fn provided_names(chosen: &BTreeMap<String, Chosen>) -> BTreeMap<String, String> {
-    let mut provided: BTreeMap<String, String> = BTreeMap::new();
-    for (name, package) in chosen {
-        for key in ["replace", "provide"] {
-            for virtual_name in string_map(&package.entry, key).into_keys() {
-                let _slot = provided.entry(virtual_name).or_insert_with(|| name.clone());
+        let constraint = required(&link.0, &link.1, &link.2)?;
+        let offer = met_by(offers, chosen, &reached, &link.1, &constraint)?;
+        if wait && offer.is_some_and(|found| !found.replaces) {
+            provided.push(link);
+            continue;
+        }
+        let package = offer.map_or(Some(link.1), |found| found.by.clone());
+        if let Some(name) = package
+            && reached.insert(name.clone())
+            && let Some(found) = chosen.get(&name)
+        {
+            for (dep, requirement) in links(&found.entry, "require") {
+                queue.push((name.clone(), dep, requirement));
             }
         }
     }
-    provided
 }
 
 fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
@@ -688,6 +932,33 @@ fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+fn refuse_replaced(offers: &[Offer]) -> Result<(), Error> {
+    let mut replaced: BTreeMap<&str, &str> = BTreeMap::new();
+    for offer in offers.iter().filter(|offer| offer.replaces) {
+        let name = offer.name.as_str();
+        let by = offer.by.as_deref().unwrap_or(ROOT);
+        if let Some(first) = replaced.insert(name, by) {
+            return Err(Error::new(format!(
+                "{first} and {by} both replace {name}, so both cannot be locked"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn replaces(by: &str, release: &Release, name: &str, constraint: &Constraint) -> bool {
+    offers(Some(by), &release.1).iter().any(|offer| {
+        offer.replaces
+            && offer.name == name
+            && Constraint::parse(&offer.constraint).is_ok_and(|found| constraint.overlaps(&found))
+    })
+}
+
+fn required(from: &str, name: &str, requirement: &str) -> Result<Constraint, Error> {
+    Constraint::parse(requirement)
+        .map_err(|error| Error::new(format!("{from} requires {name}: {error}")))
+}
+
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -698,23 +969,22 @@ pub fn run_process(args: &[String]) -> i32 {
     dx_lock::run_process(&spec, &Php::new(&spec, &HttpFetch::new()), args)
 }
 
+fn satisfies(version: &Version, comparator: &Comparator) -> bool {
+    match comparator.0 {
+        Op::Ge => version >= &comparator.1,
+        Op::Gt => version > &comparator.1,
+        Op::Le => version <= &comparator.1,
+        Op::Lt => version < &comparator.1,
+        Op::Eq => version == &comparator.1,
+        Op::Ne => version != &comparator.1,
+    }
+}
+
 fn state_entry(entry: &Map<String, Value>) -> Value {
     let mut out = entry.clone();
     drop(out.remove("uid"));
     drop(out.remove("version_normalized"));
     Value::Object(out)
-}
-
-fn string_map(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
-    entry
-        .get(key)
-        .and_then(Value::as_object)
-        .map(|map| {
-            map.iter()
-                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn to_php_json(value: &Value) -> String {
@@ -748,4 +1018,39 @@ fn unchanged<'lock>(
             && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
             && package.extra.contains_key("composer_manifest")
     })
+}
+
+fn wanted(
+    roots: &BTreeMap<String, String>,
+    offers: &[Offer],
+    chosen: &BTreeMap<String, Chosen>,
+) -> Result<Wanted, Error> {
+    let mut wanted = Wanted::new();
+    let mut queue: Vec<(String, String, String)> = roots
+        .iter()
+        .map(|(name, requirement)| (ROOT.to_owned(), name.clone(), requirement.clone()))
+        .collect();
+    let mut visited = BTreeSet::new();
+    while let Some((from, name, requirement)) = queue.pop() {
+        if is_platform(&name) {
+            continue;
+        }
+        let constraint = required(&from, &name, &requirement)?;
+        if met_by(offers, chosen, &BTreeSet::new(), &name, &constraint)?.is_some() {
+            continue;
+        }
+        wanted.entry(name.clone()).or_default().push(Link {
+            constraint,
+            from,
+            requirement,
+        });
+        if visited.insert(name.clone())
+            && let Some(package) = chosen.get(&name)
+        {
+            for (dep, dep_requirement) in links(&package.entry, "require") {
+                queue.push((name.clone(), dep, dep_requirement));
+            }
+        }
+    }
+    Ok(wanted)
 }

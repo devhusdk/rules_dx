@@ -96,7 +96,7 @@ Several targets that fix the same file apply identical fixes once. Fixes that di
 
 With `--platforms`, a finding's JSON `origins` list the Bazel configuration of each host that reported it.
 
-`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `2` with `build_output_git_failed`.
+`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `3` with `build_output_git_failed`.
 
 ### Severities and rule IDs
 
@@ -122,8 +122,8 @@ dx has no suppression of its own. Use the tool's native inline form:
 | --- | --- |
 | `0` | Success. |
 | `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
-| `2` | Usage or scope error, such as a file that no target uses or a directory without a `BUILD` file, or `git` failed in the build output check. |
-| `3` | `lint --breaking-against` could not find the merge base with `REF`, get `buf`, or write its temporary files. |
+| `2` | Usage or scope error, such as a file that no target uses, a directory without a `BUILD` file, or a `--breaking-against` `REF` that names no commit or shares no history with `HEAD`. |
+| `3` | `git` failed in the build output check or for `lint --breaking-against`, `lint --breaking-against` could not get `buf`, or dx could not read a path in the scope or write its temporary files. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 
@@ -329,7 +329,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `hlint` takes its config from `core/quality/configs/hlint/`. The default hlint hints stay on. The config adds single hints by name, such as `Avoid partial function`, `Use null` and `Use pure`, never a whole hint group. It leaves out the hints of the `extra` group, which suggest functions from the `extra` package. It bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 
-`zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
+`zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue`. A test reads the pinned lint list.
 
 `dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except deprecated ones, incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 

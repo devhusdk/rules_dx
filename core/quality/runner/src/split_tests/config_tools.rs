@@ -174,6 +174,14 @@ fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
     let (plan_path, planned) = planned_from(&root, &request);
     let checks = &planned.stages[0].checks;
     assert_eq!(checks.len(), 2, "one preflight, then one scan");
+    let problems = checks
+        .iter()
+        .map(|step| step.results.crash(1i32, &[b""], &[]));
+    assert_eq!(
+        problems.map(|crash| crash.is_none()).collect::<Vec<_>>(),
+        [true, false],
+        "the preflight exits 1 for a problem, trivy only when it could not run"
+    );
     assert_eq!(
         checks[1].command.argv.last(),
         Some(&scratch_path(SCRATCH, "app"))
@@ -276,6 +284,13 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
             panic!("a build without its scan: {steps:?}");
         };
         assert!(!build.if_ok && scan.if_ok, "{steps:?}");
+        let checked = [files[index].0.to_owned()];
+        let located = format!("/s/{}(1,18) : Error BCP009: Expected a value", checked[0]);
+        assert_eq!(
+            build.results.crash(1i32, &[located.as_bytes()], &checked),
+            None
+        );
+        assert!(scan.results.crash(1i32, &[b""], &[]).is_some(), "{steps:?}");
         let kept = StdoutTo {
             arm_template: true,
             path: format!("{SCRATCH}/{template}"),

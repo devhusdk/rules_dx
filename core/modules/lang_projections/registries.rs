@@ -1,50 +1,9 @@
-use crate::manifests::{Manifests, core_families, json_decode_rows, pretty, str_at};
+use crate::manifests::{pretty, str_at};
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
-
-const STARLARK_KEYS: [&str; 8] = [
-    "limits",
-    "platforms",
-    "quality",
-    "setup",
-    "title",
-    "toolchains",
-    "unmanaged_lockfiles",
-    "unsupported",
-];
-
-fn by_manifest_name(manifests: &BTreeMap<String, Value>) -> Result<Map<String, Value>, String> {
-    let mut found = Map::new();
-    for manifest in manifests.values() {
-        let mut entry = manifest.clone();
-        let object = entry.as_object_mut().ok_or("lang.json is not an object")?;
-        let name = object
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or("lang.json has no name")?
-            .to_owned();
-        object.retain(|key, _| STARLARK_KEYS.contains(&key.as_str()));
-        if found.insert(name.clone(), entry).is_some() {
-            return Err(format!("lang.json name {name} is used twice"));
-        }
-    }
-    Ok(found)
-}
-
-pub(super) fn langs_bzl(manifests: &Manifests, core: &Value) -> Result<String, String> {
-    let langs_line = json_decode_rows("LANGS", &by_manifest_name(&manifests.languages)?)?;
-    let core_line = json_decode_rows("CORE_FAMILIES", &core_families(core)?)?;
-    let others_line = json_decode_rows(
-        "NON_LANGUAGES",
-        &by_manifest_name(&manifests.non_languages)?,
-    )?;
-    Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//config/tests\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
-    ))
-}
 
 pub(super) fn lock_registry_entries(
     manifests: &BTreeMap<String, Value>,
@@ -186,7 +145,7 @@ pub(super) fn families_languages_json(
             }
         }
         if row.len() > 1 {
-            for key in ["platforms", "manifests", "lockfiles", "pins"] {
+            for key in ["ecosystems", "platforms", "manifests", "lockfiles", "pins"] {
                 if !manifest[key].is_null() {
                     let _previous_3 = row.insert(key.to_owned(), manifest[key].clone());
                 }

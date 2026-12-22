@@ -6,7 +6,6 @@ use super::workflow::{
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::Ownership;
 use crate::SourceTree;
 use crate::families;
@@ -65,12 +64,6 @@ pub(crate) fn devcontainer_json() -> String {
 #[inline]
 pub(crate) fn bazelignore_content() -> String {
     format!("{}\n", BAZELIGNORE_LINES.join("\n"))
-}
-
-#[must_use]
-#[inline]
-pub fn render_consumer_module_setup() -> String {
-    format!("bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n")
 }
 
 #[inline]

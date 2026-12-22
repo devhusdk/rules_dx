@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rs)
+Why: A crate's target names each directory of the crate as one label instead of every file in it, except the directories above a crate root, the build script or a nested Bazel package, whose entries stay separate because an action cannot take a directory and a file in it. Bazel configures one target per named file, and the crates of `dx_crates` hold about 24,000 files. A crate with extra compile data keeps the file list, because rules_rust links its sources into the output tree. Needs `build_script_directory_data.patch`
 diff --git a/rs/private/rust_crate.bzl b/rs/private/rust_crate.bzl
 --- a/rs/private/rust_crate.bzl
 +++ b/rs/private/rust_crate.bzl

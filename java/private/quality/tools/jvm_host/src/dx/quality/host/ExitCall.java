@@ -12,8 +12,8 @@ public final class ExitCall extends Exception {
     this.status = status;
   }
 
-  /** Stands in for {@link System#exit} in every class a {@link ToolLoader} loads. */
-  public static void exit(final int status) throws ExitCall {
+  /** Stands in for {@link System#exit} in every class of a jar {@link ToolJars} wrote. */
+  public static void throwExit(final int status) throws ExitCall {
     throw new ExitCall(status);
   }
 

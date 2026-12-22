@@ -3,6 +3,7 @@ package common
 import (
 	"iter"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,7 +13,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src"}
 
 func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
@@ -99,9 +100,76 @@ func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string
 	return files
 }
 
+func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, isEntry func(name string) bool) bool {
+	if r == nil {
+		return false
+	}
+	main := r.Attr("main")
+	if _, literal := main.(*build.StringExpr); main != nil && !literal {
+		return true
+	}
+	srcs := ExprSources(args.File, main)
+	if len(srcs) == 0 {
+		srcs = ExprSources(args.File, r.Attr("srcs"))
+	}
+	if len(srcs) != 1 {
+		return false
+	}
+	name, _ := LocalSource(args.Rel, srcs[0])
+	own := strings.Contains(name, "/") || !isEntry(name)
+	entries := NewEntries(args, kinds)
+	if entries.Gone(srcs[0]) {
+		target, generated := strings.CutSuffix(r.Name(), BinaryName(""))
+		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target))
+	}
+	return own || entries.classify(srcs[0]) != FileEntry
+}
+
+var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
+
+func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
+	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
+	}) {
+		return true
+	}
+	if r.Attr("srcs") != nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{"data", "deps"}, func(attr string) bool {
+		list, literal := r.Attr(attr).(*build.ListExpr)
+		return r.Attr(attr) != nil && !literal || literal && slices.ContainsFunc(list.List, func(item build.Expr) bool {
+			value, literal := item.(*build.StringExpr)
+			if !literal || rule.ShouldKeep(item) {
+				return true
+			}
+			name, local := e.localName(value.Value)
+			return !local || name != target && !e.withoutSources(name)
+		})
+	})
+}
+
+func (e *Entries) withoutSources(name string) bool {
+	r := e.rules[name]
+	if r == nil {
+		return e.Gone(name)
+	}
+	_, managed := e.kinds[r.Kind()]
+	return managed && OwnsByName(e.args, "")(r)
+}
+
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
 	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }
+}
+
+func consumesUndeclared(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+			return entries.classify(src) == MissingEntry && !entries.Gone(src)
+		})
+	}
 }
 
 func regenerated(file *rule.File, gen []*rule.Rule) iter.Seq2[*rule.Rule, *rule.Rule] {

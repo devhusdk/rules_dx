@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: `cargo_build_script` puts `${pwd}` before the relative paths in its C, C++ and linker flags in one pass over the flags instead of ten, one per kind of flag. The flags stay the same
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl

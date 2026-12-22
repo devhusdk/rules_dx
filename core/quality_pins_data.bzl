@@ -593,7 +593,7 @@ def quality_data():
           }
         ],
         "release_page": "https://github.com/bazel-contrib/buildtools/releases/tag/v{version}",
-        "version": "10.2.0"
+        "version": "10.3.0"
       },
       "cargo_deny": {
         "cells": {
@@ -3938,7 +3938,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "ast-grep",
@@ -3990,7 +3990,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ast-grep",
@@ -4039,7 +4039,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "ast-grep",
@@ -4084,7 +4084,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ast-grep",
@@ -4129,7 +4129,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "ast-grep.exe",
@@ -4174,7 +4174,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ast-grep.exe",
@@ -4207,7 +4207,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "bicep-linux-arm64",
@@ -4247,7 +4247,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "bicep-linux-x64",
@@ -4287,7 +4287,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "bicep-osx-arm64",
@@ -4318,7 +4318,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "bicep-osx-x64",
@@ -4349,7 +4349,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "bicep-win-arm64.exe",
@@ -4380,7 +4380,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "bicep-win-x64.exe",
@@ -4433,7 +4433,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "package/biome",
@@ -4494,7 +4494,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "package/biome",
@@ -4555,7 +4555,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "package/biome",
@@ -4610,7 +4610,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "package/biome",
@@ -4665,7 +4665,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "package/biome.exe",
@@ -4720,7 +4720,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "npm registry integrity (sha512)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "package/biome.exe",
@@ -4945,27 +4945,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-linux-arm64",
-        "executable_sha256": "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff",
+        "executable_sha256": "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff",
-        "size": 9657532,
+        "sha256": "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25",
+        "size": 9845469,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-arm64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-arm64"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -4976,27 +4976,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-linux-amd64",
-        "executable_sha256": "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28",
+        "executable_sha256": "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28",
-        "size": 10125846,
+        "sha256": "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a",
+        "size": 10327287,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-amd64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-amd64"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -5007,27 +5007,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-darwin-arm64",
-        "executable_sha256": "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971",
+        "executable_sha256": "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971",
-        "size": 9747106,
+        "sha256": "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac",
+        "size": 9941250,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-arm64"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -5038,27 +5038,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-darwin-amd64",
-        "executable_sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
+        "executable_sha256": "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
-        "size": 10212352,
+        "sha256": "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c",
+        "size": 10413200,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-amd64"
       },
       "windows_arm64": {
         "abi_floor": {
@@ -5069,27 +5069,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-windows-arm64.exe",
-        "executable_sha256": "bf213d214296346f859a6f1135168161cf86d7c1ca49df41426790a139b574e8",
+        "executable_sha256": "bfe33b852eec55b5e2903effb036d78cd10c3e5dd070376ad9434719eef1f6de",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "bf213d214296346f859a6f1135168161cf86d7c1ca49df41426790a139b574e8",
-        "size": 9591296,
+        "sha256": "bfe33b852eec55b5e2903effb036d78cd10c3e5dd070376ad9434719eef1f6de",
+        "size": 9769472,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-windows-arm64.exe"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-windows-arm64.exe"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -5100,27 +5100,27 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-windows-amd64.exe",
-        "executable_sha256": "ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d",
+        "executable_sha256": "65e88c94e1c332d7db7853f8c6e017af70970d732eaa0df5062af4e2992fbab3",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d",
-        "size": 10277888,
+        "sha256": "65e88c94e1c332d7db7853f8c6e017af70970d732eaa0df5062af4e2992fbab3",
+        "size": 10475008,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-windows-amd64.exe"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-windows-amd64.exe"
       }
     },
     "cargo_deny": {
@@ -6132,7 +6132,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "cue",
@@ -6201,7 +6201,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "cue",
@@ -6270,7 +6270,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "cue",
@@ -6339,7 +6339,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "cue",
@@ -6408,7 +6408,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "cue.exe",
@@ -6477,7 +6477,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "cue.exe",
@@ -6998,7 +6998,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "gersemi-linux-arm",
@@ -7035,7 +7035,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "gersemi-linux",
@@ -7071,7 +7071,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "gersemi-macos-arm",
@@ -7102,7 +7102,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "gersemi-macos",
@@ -7133,7 +7133,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "gersemi-windows-arm.exe",
@@ -7164,7 +7164,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "gersemi-windows.exe",
@@ -8092,7 +8092,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "hlint-3.10/hlint",
@@ -8217,7 +8217,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "hlint-3.10/hlint.exe",
@@ -9082,7 +9082,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "keep-sorted_linux_arm64",
@@ -9113,7 +9113,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "keep-sorted_linux_amd64",
@@ -9144,7 +9144,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "keep-sorted_darwin_arm64",
@@ -9175,7 +9175,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "keep-sorted_darwin_amd64",
@@ -9206,7 +9206,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "keep-sorted_windows_amd64.exe",
@@ -9511,7 +9511,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "latexindent-linux-arm64",
@@ -9545,7 +9545,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "latexindent-linux",
@@ -9578,7 +9578,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "latexindent-macos",
@@ -9609,7 +9609,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "latexindent.exe",
@@ -10182,7 +10182,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "lychee-x86_64-pc-windows-msvc/lychee.exe",
@@ -10227,7 +10227,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "mdbook",
@@ -10266,7 +10266,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "mdbook",
@@ -10309,7 +10309,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "mdbook",
@@ -10348,7 +10348,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "mdbook",
@@ -10387,7 +10387,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "mdbook.exe",
@@ -10420,7 +10420,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "nixfmt",
@@ -10618,7 +10618,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ormolu",
@@ -10693,7 +10693,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "ormolu",
@@ -10801,7 +10801,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ormolu",
@@ -10885,7 +10885,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "ormolu.exe",
@@ -10930,7 +10930,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "pkl-linux-aarch64",
@@ -10968,7 +10968,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "pkl-alpine-linux-amd64",
@@ -10999,7 +10999,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "pkl-macos-aarch64",
@@ -11030,7 +11030,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "pkl-windows-amd64.exe",
@@ -11765,7 +11765,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "scalafmt",
@@ -11807,7 +11807,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "scalafmt",
@@ -11849,7 +11849,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "scalafmt",
@@ -11888,7 +11888,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "scalafmt",
@@ -11927,7 +11927,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "scalafmt.exe",
@@ -11980,7 +11980,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "shellcheck-v0.11.0/shellcheck",
@@ -12031,7 +12031,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shellcheck-v0.11.0/shellcheck",
@@ -12082,7 +12082,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "shellcheck-v0.11.0/shellcheck",
@@ -12133,7 +12133,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shellcheck-v0.11.0/shellcheck",
@@ -12184,7 +12184,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shellcheck.exe",
@@ -12217,7 +12217,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "shfmt_v3.14.1_linux_arm64",
@@ -12248,7 +12248,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shfmt_v3.14.1_linux_amd64",
@@ -12279,7 +12279,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "shfmt_v3.14.1_darwin_arm64",
@@ -12310,7 +12310,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shfmt_v3.14.1_darwin_amd64",
@@ -12341,7 +12341,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "shfmt_v3.14.1_windows_amd64.exe",
@@ -12382,7 +12382,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "stylua",
@@ -12421,7 +12421,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "stylua",
@@ -12460,7 +12460,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "stylua",
@@ -12499,7 +12499,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "stylua",
@@ -12538,7 +12538,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "stylua.exe",
@@ -12597,7 +12597,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint-static",
@@ -12654,7 +12654,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint-static",
@@ -12699,7 +12699,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint",
@@ -12744,7 +12744,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint",
@@ -12783,7 +12783,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "swiftlint.exe",
@@ -12822,7 +12822,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "swiftlint.exe",
@@ -12858,7 +12858,7 @@ def quality_data():
           "member_sha256": "82df9d765856d0d94d2147cc0912016e4a2bfb96cbe947347b7cc04c7f4431ba",
           "member_size": 10170648
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "taplo-aarch64",
@@ -12892,7 +12892,7 @@ def quality_data():
           "member_sha256": "dad2faf6377d2daa4f4fabf459fe7ccfb98a5448f0d4bca8270ca9acb0409bfe",
           "member_size": 12647136
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "taplo-x86_64",
@@ -12926,7 +12926,7 @@ def quality_data():
           "member_sha256": "13cd257c1cadb003b40daf82b3fb1451e012e2463b760bdd33df07a07970c604",
           "member_size": 10522288
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "taplo",
@@ -12960,7 +12960,7 @@ def quality_data():
           "member_sha256": "9fd7a2872ea154df61a2c7e9ca69fc19ac08e29f2e2dc2f866e299bdc789c1a1",
           "member_size": 11367780
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "taplo",
@@ -12999,7 +12999,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "taplo.exe",
@@ -13038,7 +13038,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": null,
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "taplo.exe",
@@ -13808,7 +13808,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "tombi-cli-1.11.3-aarch64-unknown-linux-musl/tombi",
@@ -13847,7 +13847,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "tombi-cli-1.11.3-x86_64-unknown-linux-musl/tombi",
@@ -13886,7 +13886,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "tombi-cli-1.11.3-aarch64-apple-darwin/tombi",
@@ -13925,7 +13925,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "tombi-cli-1.11.3-x86_64-apple-darwin/tombi",
@@ -13970,7 +13970,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "tombi.exe",
@@ -14015,7 +14015,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "tombi.exe",
@@ -15108,7 +15108,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typos",
@@ -15223,7 +15223,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typos",
@@ -15338,7 +15338,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typos",
@@ -15453,7 +15453,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typos",
@@ -15562,7 +15562,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typos.exe",
@@ -15671,7 +15671,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typos.exe",
@@ -15708,7 +15708,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typstyle-aarch64-unknown-linux-gnu",
@@ -15742,7 +15742,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typstyle-x86_64-unknown-linux-gnu",
@@ -15777,7 +15777,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typstyle-aarch64-apple-darwin",
@@ -15808,7 +15808,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typstyle-x86_64-apple-darwin",
@@ -15839,7 +15839,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "typstyle-aarch64-pc-windows-msvc.exe",
@@ -15870,7 +15870,7 @@ def quality_data():
         "archive": {
           "format": "none"
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "typstyle-x86_64-pc-windows-msvc.exe",
@@ -16600,7 +16600,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-aarch64-linux/wasmtime",
@@ -16670,7 +16670,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-x86_64-linux/wasmtime",
@@ -16740,7 +16740,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-aarch64-macos/wasmtime",
@@ -16803,7 +16803,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-x86_64-macos/wasmtime",
@@ -16866,7 +16866,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-aarch64-windows/wasmtime.exe",
@@ -16929,7 +16929,7 @@ def quality_data():
             }
           ]
         },
-        "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+        "checksum_source": "GitHub release asset digest (sha256)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "wasmtime-v50.0.5-x86_64-windows/wasmtime.exe",

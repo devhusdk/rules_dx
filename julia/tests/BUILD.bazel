@@ -13,7 +13,7 @@ load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_wrapper_contract_tests")
-load(":precompile_tests.bzl", "julia_depots")
+load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
 package(default_visibility = ["//visibility:private"])
@@ -272,6 +272,12 @@ julia_sysimage(
     cpu_target = "generic",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
     deps = ["//julia/tests/fixtures/hello:Greet"],
+)
+
+julia_precompile_cpu_target_test(
+    name = "manifest_cpu_target_test",
+    cpu_target = "generic",
+    target = "@dx_julia_tools//:JuliaSyntax",
 )
 
 rebuilt_identical_test(

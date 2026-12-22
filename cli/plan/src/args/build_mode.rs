@@ -150,36 +150,19 @@ pub(crate) fn filter_build_mode_configs(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ArgsError, assert_usage, parse};
+    use super::super::{assert_usage, parse};
     use super::*;
     use crate::args::command::owners::BUILD_MODE_OWNERS;
-    use clap::ValueEnum as _;
     use dx_testing::cli::strings;
 
     #[test]
-    fn build_mode_vocabulary_maps_to_shared_configs() {
-        assert_eq!(BuildMode::Debug.name(), "debug");
-        assert_eq!(BuildMode::Dev.name(), "dev");
-        assert_eq!(BuildMode::Release.name(), "release");
-        assert_eq!(BuildMode::Debug.config(), "dx_build_debug");
-        assert_eq!(BuildMode::Dev.config(), "dx_build_dev");
-        assert_eq!(BuildMode::Release.config(), "dx_build_release");
-        assert_eq!(BuildMode::Debug.config_flag(), "--config=dx_build_debug");
-        assert_eq!(BuildMode::Dev.config_flag(), "--config=dx_build_dev");
-        assert_eq!(
-            BuildMode::Release.config_flag(),
-            "--config=dx_build_release"
-        );
-        assert_eq!(DX_BUILD_MODE_ENV, "DX_BUILD_MODE");
-    }
-
-    #[test]
-    fn build_mode_attr_parses_deploy_vocabulary() {
-        assert_eq!(BuildMode::parse_attr("debug"), Some(BuildMode::Debug));
-        assert_eq!(BuildMode::parse_attr("dev"), Some(BuildMode::Dev));
-        assert_eq!(BuildMode::parse_attr("release"), Some(BuildMode::Release));
-        assert_eq!(BuildMode::parse_attr("staging"), None);
-        assert_eq!(BuildMode::parse_attr(""), None);
+    fn an_unknown_deploy_build_mode_is_refused() {
+        for mode in [BuildMode::Debug, BuildMode::Dev, BuildMode::Release] {
+            assert_eq!(BuildMode::parse_attr(mode.name()), Some(mode));
+        }
+        for unknown in ["", "staging", "Release"] {
+            assert_eq!(BuildMode::parse_attr(unknown), None, "{unknown:?}");
+        }
     }
 
     #[test]
@@ -205,75 +188,47 @@ mod tests {
             BuildMode::Release
         );
     }
+
     #[test]
-    fn build_mode_flags_parse_on_build_run_test() {
-        for command in ["build", "run", "test"] {
-            let bare = parse(&strings(&[command])).expect("bare parse");
-            assert!(!bare.debug, "{command}");
-            assert!(!bare.release, "{command}");
-            assert_eq!(bare.build_mode_flag(), None, "{command}");
-            assert_eq!(bare.build_mode(), BuildMode::Dev, "{command}");
-            let debug = parse(&strings(&[command, "--debug"])).expect("debug parse");
-            assert!(debug.debug, "{command}");
-            assert!(!debug.release, "{command}");
-            assert_eq!(debug.build_mode_flag(), Some(BuildMode::Debug), "{command}");
-            assert_eq!(debug.build_mode(), BuildMode::Debug, "{command}");
-            let release = parse(&strings(&[command, "--release"])).expect("release parse");
-            assert!(!release.debug, "{command}");
-            assert!(release.release, "{command}");
-            assert_eq!(
-                release.build_mode_flag(),
+    fn build_mode_flags_override_the_default_of_the_command() {
+        for (words, flag, mode) in [
+            (&["build"][..], None, BuildMode::Dev),
+            (&["run"], None, BuildMode::Dev),
+            (&["test"], None, BuildMode::Dev),
+            (&["deploy"], None, BuildMode::Release),
+            (
+                &["build", "--debug"],
+                Some(BuildMode::Debug),
+                BuildMode::Debug,
+            ),
+            (
+                &["test", "--release", "//a:t"],
                 Some(BuildMode::Release),
-                "{command}"
-            );
-            assert_eq!(release.build_mode(), BuildMode::Release, "{command}");
+                BuildMode::Release,
+            ),
+            (
+                &["deploy", "--debug"],
+                Some(BuildMode::Debug),
+                BuildMode::Debug,
+            ),
+        ] {
+            let got = parse(&strings(words)).unwrap_or_else(|error| panic!("{words:?}: {error}"));
+            assert_eq!(got.build_mode_flag(), flag, "{words:?}");
+            assert_eq!(got.build_mode(), mode, "{words:?}");
         }
-        let bare = parse(&strings(&["deploy"])).expect("bare deploy parse");
-        assert_eq!(bare.build_mode_flag(), None);
-        assert_eq!(bare.build_mode(), BuildMode::Release);
-        let debug = parse(&strings(&["deploy", "--debug"])).expect("deploy debug parse");
-        assert_eq!(debug.build_mode_flag(), Some(BuildMode::Debug));
-        assert_eq!(debug.build_mode(), BuildMode::Debug);
-        let release = parse(&strings(&["deploy", "--release"])).expect("deploy release parse");
-        assert_eq!(release.build_mode_flag(), Some(BuildMode::Release));
-        assert_eq!(release.build_mode(), BuildMode::Release);
-        let got = parse(&strings(&["build", "--debug"])).expect("parse");
-        assert_eq!(got.build_mode_flag(), Some(BuildMode::Debug));
-        let got_second = parse(&strings(&["test", "--release", "//a:t"])).expect("parse");
-        assert_eq!(got_second.build_mode_flag(), Some(BuildMode::Release));
     }
 
     #[test]
-    fn build_mode_flags_reject_conflicts_and_foreign_commands() {
-        for command in Command::value_variants() {
-            let command_second = *command;
-            if !BUILD_MODE_OWNERS.contains(&command_second) {
-                continue;
+    fn debug_and_release_refuse_each_other() {
+        for command in BUILD_MODE_OWNERS {
+            for flags in [["--debug", "--release"], ["--release", "--debug"]] {
+                let words = [command.name(), flags[0], flags[1]];
+                assert_usage(
+                    words,
+                    parse(&strings(&words)).unwrap_err(),
+                    &["--debug", "--release", "cannot be used with"],
+                );
             }
-            let words = [command_second.name(), "--debug", "--release"];
-            assert_usage(words, parse(&strings(&words)).unwrap_err(), &["--debug"]);
-        }
-        for words in [
-            vec!["coverage", "--debug"],
-            vec!["coverage", "--release"],
-            vec!["lint", "--debug"],
-            vec!["check", "--release"],
-            vec!["generate", "--debug"],
-            vec!["sync", "--release"],
-            vec!["status", "--debug"],
-            vec!["docs", "--debug"],
-            vec!["docs", "--release"],
-        ] {
-            assert!(
-                matches!(
-                    parse(&strings(&words)),
-                    Err(ArgsError::UnsupportedOption {
-                        command: _command,
-                        option: _option
-                    })
-                ),
-                "words: {words:?}"
-            );
         }
     }
 

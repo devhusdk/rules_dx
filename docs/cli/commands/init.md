@@ -58,13 +58,13 @@ A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENS
 
 A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` as in a fresh directory.
 
-rules_dx needs its own patched Bazel, which `.bazelversion` names. Init writes that file when it is missing. When it names an older `devhusdk/` version, init updates it. When it names another Bazel, init keeps it, and [`dx status`](status.md) prints the version to write. A newer `devhusdk/` version stays too.
+rules_dx needs its own patched Bazel, which `.bazelversion` names. Init writes that file when it is missing. When it names an older `devhusdk/` version, init updates it, and refreshes an existing `MODULE.bazel.lock` with that Bazel through `bazel mod deps --lockfile_mode=update`. If no `bazel` is that version, the refresh fails, or the refreshed lock would differ per host, init restores both files and fails, so you can run it again. When it names another Bazel, init keeps it, and [`dx status`](status.md) prints the version to write. A newer `devhusdk/` version stays too.
 
 You choose no language up front. dx wires each language when its sources appear.
 
 Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `dx init --apply` at any time. It keeps your edits outside the parts dx owns.
 
-When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write fails, or with `--no-generate`.
+When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
 Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json`, and no `security.toml` or `license.toml`. Those files are yours. Without `dx.toml` every family runs its curated tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from `dx.toml`, or from the defaults when there is none, for the languages it finds.
 
@@ -217,7 +217,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/bazelrc` | whole | Generated from `dx.toml`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and `dx.toml` in `--repo_env=DX_FAMILIES`, and what `dx.toml` changes in `--repo_env=DX_POLICY`. From these `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
-| `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated. Any other version is kept. |
+| `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
 | `.bazelignore` | lines | Written when missing. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .cache/dx/bin` and `watch_file .cache/dx/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
@@ -250,30 +250,20 @@ what adding rules_dx would change, read from the declared files. It runs no Baze
 and writes nothing. A toolchain is the set of tools Bazel picks to build one language
 for one platform. Sections:
 
-- `override conflicts`: a `*_override` you own on a rules_dx dependency. Advisory.
-- `toolchain conflicts`: toolchains you register that compete with registrations the snippet
-  would add, measured against the merged file, so a repo that already has the snippet shows
-  none. A Rust toolchain (your `rust.toolchain` tag, or a registered repo from your own
-  `rules_rust` extension) is hard. A `toolchains_llvm` / `cc_configure` registration is
-  advisory: yours wins and nothing needs to change. A `python.toolchain` tag of
-  `rules_python` is advisory too, but rules_dx's Python is used until you
-  [register yours](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain).
-  Bazel prefers root-module registrations in listed order, first wins, and
-  `--extra_toolchains` beats all of them. Registrations of repos dx cannot link to an
-  ecosystem are never flagged.
+- `override conflicts`: a `*_override` you own on a rules_dx dependency.
+- `toolchain conflicts`: a `python.toolchain` tag of `rules_python`. rules_dx's Python is used
+  until you [register yours](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain).
 - `bazelrc conflicts`: a line in the root `.bazelrc`, or a file it imports through
-  `%workspace%/`, that exactly repeats a flag line the dx preset owns. Advisory; dx
+  `%workspace%/`, that exactly repeats a flag line the dx preset owns. dx
   does not import the preset while the root file repeats it, so drop the line.
 
-Each finding names the file and line, including `include()`d `.MODULE.bazel` files. Hard
-findings add an `init plan: N hard conflicts (...)` clause to `init drift` and exit `1`.
-Advisory findings are printed and never change the exit code. When the tree is current, the plan
+Each finding names the file and line, including `include()`d `.MODULE.bazel` files.
+Findings are advice and never change the exit code. When the tree is current, the plan
 is printed only if it has findings or notes, and it ends without a `next:` step.
 
 With `--output=json`, the plan is one `init_plan` event per finding instead of text, with
 `kind` (`override_conflict`, `toolchain_conflict`, `bazelrc_conflict`),
-`subject`, `before`, `after`, `path`, `line` (left out when unknown), `hint`, and `strength`
-(`hard` or `advisory`). Plan notes, such as a `MODULE.bazel` that could not be compared, are `notice` events
+`subject`, `before`, `after`, `path`, `line` (left out when unknown) and `hint`. Plan notes, such as a `MODULE.bazel` that could not be compared, are `notice` events
 with code `init_plan_partial`.
 
 ## Agent commands block

@@ -51,7 +51,7 @@ ext = use_extension("//lib:defs.bzl", "ext")
 
     const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
 bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
-include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
+include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\", dev_dependency = True)\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
@@ -951,7 +951,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, format!("{}\trefs/tags/{TAG}\n", fixture.head));
         assert_eq!(
-            release_remote_error(&fixture.candidate(), Ok(output)).expect("remote tag"),
+            release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+                .expect("remote tag"),
             fixture.head
         );
         let state = read_git_state(Some(&fixture.repo), TAG).expect("state");
@@ -985,7 +986,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "{output}"
         );
         assert_eq!(
-            release_remote_error(&fixture.candidate(), Ok(output)).expect("remote tag"),
+            release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+                .expect("remote tag"),
             fixture.head
         );
         let state = read_git_state(Some(&fixture.repo), TAG).expect("state");
@@ -1007,7 +1009,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let before = fixture.refs();
         let candidate = Candidate::new(VERSION, &newer).expect("candidate");
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
-        let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
+        let error =
+            release_remote_error(&candidate, RELEASE_REMOTE, Ok(output)).expect_err("elsewhere");
         assert!(matches!(error, TagError::RemoteMismatch { .. }));
         assert_eq!(
             error.to_string(),
@@ -1072,7 +1075,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert!(before[1].contains(TAG));
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, "");
-        let error = release_remote_error(&fixture.candidate(), Ok(output)).expect_err("no tag");
+        let error = release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Ok(output))
+            .expect_err("no tag");
         assert!(matches!(
             error,
             TagError::RemoteTag {
@@ -1096,8 +1100,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let missing = fixture.path("nowhere.git");
         let failed = fixture.ls_remote(&missing).expect_err("missing remote");
         let failed_text = failed.to_string();
-        let error =
-            release_remote_error(&fixture.candidate(), Err(failed)).expect_err("failed git");
+        let error = release_remote_error(&fixture.candidate(), RELEASE_REMOTE, Err(failed))
+            .expect_err("failed git");
         assert!(matches!(
             error,
             TagError::RemoteUnreadable {

@@ -428,7 +428,7 @@ def rust_static_archive_link_test(name, target, **kwargs):
         name = name,
         target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target,
-        **kwargs
+        **kwargs,
     )
 
 def rust_link_compiler_tests(name, target):
@@ -512,7 +512,7 @@ def rust_msvc_crt_mixed_actions_test(name, target):
         size = "small",
         target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
-        **_CRT_MISMATCH
+        **_CRT_MISMATCH,
     )
 
 def rust_msvc_crt_tests(name, ok, bad, target_flag):
@@ -538,7 +538,7 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
             size = "small",
             target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
-            **expected
+            **expected,
         )
     native.test_suite(name = name, tests = [ok_name, bad_name, target_flag_name, exec_flag_name, ok_llvm_name, bad_llvm_name])
 
@@ -552,7 +552,7 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
             size = "small",
             target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
-            **_CRT_MISMATCH
+            **_CRT_MISMATCH,
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests)

@@ -6,6 +6,9 @@ mod tests {
 
     const MODULE: &str = r#"module(name = "rules_dx")
 
+dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
+use_repo(dx_langs, "dx_langs")
+
 dx_workspace_repo = use_repo_rule("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
 
 dx_workspace_repo(name = "dx_workspace")
@@ -91,6 +94,7 @@ def dx_generated_policy(name, **_kwargs):
     #[test]
     fn root_configs_follow_the_workspace_and_a_bad_reference_fails_only_its_own_tool() {
         let case = nested::case("workspace_repo");
+        case.write("BUILD.bazel", "");
         case.write("MODULE.bazel", MODULE);
         for source in dx_testing::env_rootpaths("DX_WORKSPACE_REPO_SOURCES") {
             let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());

@@ -116,26 +116,31 @@ fn label_of(rule: &Value) -> String {
         .to_owned()
 }
 
+// Why: a wrapper macro passes its tags on to a private target that it marks manual and names after
+// the public one. generator_name cannot tell them apart: a suite macro gives all its tests one
+// name, and a list comprehension gives each rule its own.
+fn is_private(rule: &Value, tagged: &BTreeSet<String>) -> bool {
+    let label = label_of(rule);
+    strings(rule, "tags").iter().any(|tag| tag == "manual")
+        && tagged
+            .iter()
+            .any(|public| *public != label && label.starts_with(public.as_str()))
+}
+
 fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<String>> {
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for rule in rules {
-        let label = label_of(rule);
-        let short = label.rsplit(':').next().unwrap_or_default();
-        let generator = attribute(rule, "generator_name")
-            .and_then(|attribute| attribute.get("stringValue"))
-            .and_then(Value::as_str)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(short);
-        if generator != short {
-            continue;
-        }
+    let tagged: BTreeSet<String> = rules.iter().map(label_of).collect();
+    let mut rows: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for rule in rules.iter().filter(|rule| !is_private(rule, &tagged)) {
         for tag in strings(rule, "tags") {
             if let Some(row) = tag.strip_prefix(prefix) {
-                let _unused1 = out.entry(row.to_owned()).or_default().insert(label.clone());
+                let _new = rows
+                    .entry(row.to_owned())
+                    .or_default()
+                    .insert(label_of(rule));
             }
         }
     }
-    out
+    rows
 }
 
 fn write_json(

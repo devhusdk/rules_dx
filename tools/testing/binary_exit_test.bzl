@@ -22,5 +22,5 @@ def binary_exit_test(name, binary, args, exit_code, output, **kwargs):
             Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),
         ],
-        **kwargs
+        **kwargs,
     )

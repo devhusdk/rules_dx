@@ -368,20 +368,29 @@ mod tests {
     fn refuses_malformed_lines_and_hashes() {
         let base = manifest();
         let (last_hash, _) = base.lines().last().unwrap().split_once("  ").unwrap();
-        for dx in [
-            format!("{base}garbage\n"),
-            base.replace(last_hash, &"z".repeat(64)),
+        for (dx, reason) in [
+            (format!("{base}garbage\n"), "bad line \"garbage\""),
+            (
+                base.replace(last_hash, &"z".repeat(64)),
+                "hash is not 64 lowercase hex",
+            ),
+            (
+                base.replace(last_hash, &"A".repeat(64)),
+                "hash is not 64 lowercase hex",
+            ),
+            (
+                base.replace(last_hash, "abc"),
+                "hash is not 64 lowercase hex",
+            ),
         ] {
-            assert!(
-                fill_pins::fill_from_manifests(
-                    "v1.2.3",
-                    &manifests(&dx, &gazelle_manifest()),
-                    PINS,
-                    REPO
-                )
-                .is_err(),
-                "{dx}"
-            );
+            let error = fill_pins::fill_from_manifests(
+                "v1.2.3",
+                &manifests(&dx, &gazelle_manifest()),
+                PINS,
+                REPO,
+            )
+            .unwrap_err();
+            assert!(error.contains(reason), "{error}");
         }
     }
 

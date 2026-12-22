@@ -69,5 +69,5 @@ def typescript_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [],
         package = package,
         source_prefix = native.package_name(),
         config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";typedoc-json=" + TYPEDOC_JSON_SCHEMA + ";options=" + " ".join(options),
-        **kwargs
+        **kwargs,
     )

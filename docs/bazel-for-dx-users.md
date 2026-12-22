@@ -127,6 +127,8 @@ bazel query --output=label_kind //hello:all
 ## Next steps
 
 - [Command reference](cli/commands/README.md): every `dx` command and flag.
+- [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html): what each
+  dx error code means and what to do next.
 - [Scope defaults](cli/commands/scope-defaults.md): what `//...` and
   `--here` select.
 - [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).

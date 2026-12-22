@@ -132,6 +132,7 @@ single_version_override(
     version = "1.12.0.bcr.1",
 )
 
+# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #6592
 # floor: equals tested; dev only, avro-cpp builds with fmt 12
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
 
@@ -624,6 +625,7 @@ single_version_override(
     version = "1.86.1.bcr.1",
 )
 
+# Why: Raises grpc's protoc-gen-validate to its newest release
 single_version_override(
     module_name = "protoc-gen-validate",
     version = "1.3.3",
@@ -785,7 +787,7 @@ use_repo(
         "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
         "nuget.fsharplint": "dx_nuget.fsharplint",
         "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
-    }
+    },
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -1011,6 +1013,9 @@ use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
 
 dx_platforms = use_extension("//platforms:extensions.bzl", "dx_platforms")
 use_repo(dx_platforms, "dx_platforms")
+
+dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
+use_repo(dx_langs, "dx_langs")
 
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
@@ -1625,6 +1630,8 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_ghc_directories.patch",
         "//patches/rules_haskell:cabal_sandbox_inputs.patch",
         "//patches/rules_haskell:hsc2hs_cross_compile.patch",
+        "//patches/rules_haskell:cabal_resource_dir.patch",
+        "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1704,6 +1711,7 @@ dx_pins.archive(
         "//patches/rules_julia:package_collector_flags.patch",
         "//patches/rules_julia:fixed_working_directory.patch",
         "//patches/rules_julia:package_extensions.patch",
+        "//patches/rules_julia:package_cpu_target.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2525,6 +2533,7 @@ use_repo(julia_pkg_dev, julia_app_deps = "julia_app_pkgs")
 julia_pkg = use_extension("//julia:extensions.bzl", "julia")
 julia_pkg.from_manifest(
     name = "dx_julia_tools",
+    cpu_target = "generic",
     lockfile = "//julia/private/tools:Manifest.bazel.json",
     platforms = JULIA_PLATFORMS,
 )
@@ -3143,7 +3152,7 @@ use_repo(python, "python_3_12", "python_3_12_aarch64-apple-darwin", "pythons_hub
 inject_repo(
     python,
     python_3_14 = "python_3_12",
-    **{"python_3_11_aarch64-apple-darwin": "python_3_12_aarch64-apple-darwin"}
+    **{"python_3_11_aarch64-apple-darwin": "python_3_12_aarch64-apple-darwin"},
 )
 
 dx_python = use_extension("//python:extensions.bzl", "python")

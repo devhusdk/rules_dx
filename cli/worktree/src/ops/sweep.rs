@@ -1,13 +1,13 @@
 use crate::bazelisk::{self, modified};
 use crate::host::{
-    Host, OutputBase, Snapshot, download_stores, is_gone, scan_downloads, scan_output_bases,
+    Host, OutputBase, Snapshot, download_stores, is_gone, is_install, scan_downloads,
+    scan_output_bases,
 };
 use crate::pool::Pool;
 use core::hash::Hash;
 use dx_atomic_fs::lease::try_lock_file;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::notice::NoticeCode;
-use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Seek as _, Write as _};
@@ -15,10 +15,10 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    bazel_pins, drop_binary, free_slot_bases, install_base_in_use, unpinned_bazel,
+    bazel_pins, drop_binary, free_slot_bases, orphan_kept_because, unpinned_bazel,
     unused_install_bases,
 };
-use super::reclaim::{drop_base, drop_unused_bases, slot_numbers};
+use super::reclaim::{drop_base, drop_install_base, drop_unused_bases, slot_numbers};
 use super::{DAY_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
@@ -72,7 +72,14 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let mut installs = 0usize;
     let mut replaced = 0usize;
     let mut unread = Vec::new();
-    for dir in unused_install_bases(&servers, &roots) {
+    let mut finished = 0usize;
+    for dir in unused_install_bases(host, &servers, &roots) {
+        if !is_install(&dir) {
+            if host.interrupted().is_none() && drop_install_base(host, &dir) {
+                finished = finished.saturating_add(1);
+            }
+            continue;
+        }
         let Some(used) = install_used(&dir, &builds) else {
             continue;
         };
@@ -96,12 +103,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
         } else {
             continue;
         };
-        let drop_unused = |install: &Path| {
-            host.servers_checked()
-                .is_some_and(|running| !install_base_in_use(&running, install))
-                && host.remove_tree(install)
-        };
-        if host.interrupted().is_none() && remove_install_base(&dir, drop_unused) {
+        if host.interrupted().is_none() && drop_install_base(host, &dir) {
             *counter = counter.saturating_add(1);
         }
     }
@@ -132,6 +134,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     for base in &bases {
         if host.interrupted().is_none()
             && is_gone(&base.workspace)
+            && orphan_kept_because(host, base).is_none()
             && host.base_last_used(&base.dir).is_some_and(unused)
             && snapshot.inside(&base.dir) == Some(false)
             && drop_base(host, base, None)
@@ -165,6 +168,11 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     if replaced > 0 {
         parts.push(format!(
             "removed {replaced} Bazel install base(s) replaced by a newer one of the same version"
+        ));
+    }
+    if finished > 0 {
+        parts.push(format!(
+            "removed what was left of {finished} Bazel install base(s)"
         ));
     }
     if downloads > 0 {
@@ -234,19 +242,24 @@ fn newest<K: Eq + Hash>(uses: impl IntoIterator<Item = (K, u64)>) -> HashMap<K, 
     newest
 }
 
-fn last_builds(host: &dyn Host, bases: &[OutputBase]) -> HashMap<PathBuf, u64> {
+// Why: keyed by name, because the link of an output base that a container also uses can hold the container's path.
+pub(super) fn last_builds(host: &dyn Host, bases: &[OutputBase]) -> HashMap<PathBuf, u64> {
     newest(bases.iter().filter_map(|base| {
-        let install = fs::canonicalize(base.dir.join("install")).ok()?;
-        Some((install, host.base_last_used(&base.dir)?))
+        let install = fs::read_link(base.dir.join("install")).ok()?;
+        Some((
+            PathBuf::from(install.file_name()?),
+            host.base_last_used(&base.dir)?,
+        ))
     }))
+}
+
+pub(super) fn last_build(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
+    builds.get(Path::new(install.file_name()?)).copied()
 }
 
 fn install_used(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
     let linked = modified(install)?;
-    let built = fs::canonicalize(install)
-        .ok()
-        .and_then(|dir| builds.get(&dir).copied());
-    Some(built.map_or(linked, |used| used.max(linked)))
+    Some(last_build(install, builds).map_or(linked, |used| used.max(linked)))
 }
 
 fn installs_in(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Installs {
@@ -261,7 +274,7 @@ fn installs_in(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Installs {
                 found.unknown.push((dir.clone(), None));
                 continue;
             };
-            if install.is_file() {
+            if install.is_file() || !is_install(&install) {
                 continue;
             }
             match (root_label(&install), install_used(&install, builds)) {

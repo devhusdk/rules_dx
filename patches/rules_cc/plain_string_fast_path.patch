@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_cc)
+Why: A `copts`, `defines` or `linkopts` value without a space, tab, quote or backslash is used as it is, and a `cc_args` string without a brace is only escaped, instead of being read character by character. The flags stay the same
 diff --git a/cc/common/cc_helper.bzl b/cc/common/cc_helper.bzl
 --- a/cc/common/cc_helper.bzl
 +++ b/cc/common/cc_helper.bzl

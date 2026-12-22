@@ -1104,15 +1104,38 @@ mod tests {
     }
 
     #[test]
-    fn registry_blob_failure_skips_manifest() {
+    fn registry_keeps_credentials_from_a_plain_http_realm_on_another_host() {
         let scratch = scratch_dir();
         let (layout, _, _) = write_layout(scratch.path());
-        for (method, status) in [("POST", 500), ("PUT", 400)] {
+        let fake = FakeRegistry::start(FakeConfig {
+            challenge: FakeChallenge::BearerOtherHost,
+            ..FakeConfig::default()
+        });
+        let error = push(&fake, &layout).expect_err("refused realm");
+        assert!(matches!(error, RegistryError::RefusedRealm), "{error}");
+        let asked: Vec<_> = fake
+            .requests()
+            .into_iter()
+            .map(|request| (request.path, request.authorization))
+            .collect();
+        assert_eq!(asked, [("/v2/".to_owned(), None)]);
+    }
+
+    #[test]
+    fn registry_stops_at_the_first_request_that_fails() {
+        let scratch = scratch_dir();
+        let (layout, _, _) = write_layout(scratch.path());
+        for (method, path, status) in [
+            ("GET", "/v2/", 503),
+            ("POST", "/blobs/uploads/", 500),
+            ("PUT", "/blobs/uploads/", 400),
+            ("PUT", "/manifests/", 500),
+        ] {
             let fake = FakeRegistry::start(FakeConfig {
-                fail: vec![(method.to_owned(), "/blobs/uploads/".to_owned(), status)],
+                fail: vec![(method.to_owned(), path.to_owned(), status)],
                 ..FakeConfig::default()
             });
-            let error = push(&fake, &layout).expect_err("blob failure");
+            let error = push(&fake, &layout).expect_err(path);
             assert!(
                 matches!(&error, RegistryError::Status { status: got, what: _what } if *got == status),
                 "{error}"
@@ -1121,12 +1144,49 @@ mod tests {
                 error.to_string().contains(&format!("HTTP {status}")),
                 "{error}"
             );
-            assert!(
-                fake.requests()
-                    .iter()
-                    .all(|rest| !rest.path.contains("/manifests/"))
-            );
+            let requests = fake.requests();
+            let last = requests.last().expect("a request");
+            assert_eq!(last.method, method, "{path}");
+            assert!(last.path.contains(path), "{path}: {}", last.path);
         }
+    }
+
+    #[test]
+    fn registry_refuses_a_manifest_that_is_no_image_or_names_a_path() {
+        let scratch = scratch_dir();
+        let (layout, _, digests) = write_layout(scratch.path());
+        let image = "application/vnd.oci.image.manifest.v1+json";
+        let fake = FakeRegistry::start(FakeConfig::default());
+        for (media_type, layer, want) in [
+            (
+                "application/vnd.oci.image.index.v1+json",
+                digests[1].as_str(),
+                "image.index",
+            ),
+            (image, "sha256:../../../secret", "../../../secret"),
+            (image, "", "digest"),
+        ] {
+            let manifest = serde_json::json!({
+                "mediaType": media_type,
+                "config": {"digest": digests[0]},
+                "layers": [{"digest": layer}],
+            })
+            .to_string();
+            let hex = dx_digest::sha256_hex(manifest.as_bytes());
+            fs::write(layout.join("blobs/sha256").join(&hex), manifest).expect("manifest");
+            let index = serde_json::json!({"manifests": [{"digest": format!("sha256:{hex}")}]});
+            fs::write(layout.join("index.json"), index.to_string()).expect("index");
+            let error = push(&fake, &layout).expect_err(want);
+            assert!(
+                matches!(
+                    error,
+                    RegistryError::MediaType { .. } | RegistryError::BadDigest { .. }
+                ),
+                "{error}"
+            );
+            assert!(error.to_string().contains(want), "{error}");
+        }
+        assert!(fake.requests().is_empty());
     }
 
     #[test]

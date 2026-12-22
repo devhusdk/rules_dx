@@ -321,7 +321,7 @@ def cc_exec_tool_shared_test(name, tool, compiler, platform, **kwargs):
         cmd = "$(execpath {}) > $@".format(tool),
         tools = [tool],
         tags = ["manual"],
-        **kwargs
+        **kwargs,
     )
     for suffix, selected in [("_other", compiler), ("_baseline", "llvm")]:
         cc_toolchain_files(
@@ -331,7 +331,7 @@ def cc_exec_tool_shared_test(name, tool, compiler, platform, **kwargs):
             platforms = [platform],
             srcs = [name + "_user"],
             tags = ["manual"],
-            **kwargs
+            **kwargs,
         )
     _exec_tool_builds(
         name = name + "_builds",
@@ -340,7 +340,7 @@ def cc_exec_tool_shared_test(name, tool, compiler, platform, **kwargs):
         baseline = name + "_baseline",
         tool = tool,
         tags = ["manual"],
-        **kwargs
+        **kwargs,
     )
     _exec_tool_shared_test(name = name, size = "small", target_under_test = name + "_builds", **kwargs)
 

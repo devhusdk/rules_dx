@@ -4,15 +4,15 @@ load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 
-_SRCS = [
-    "src/parser.c",
-    "src/scanner.c",
-] + glob(["src/tree_sitter/*.h"])
-
 package(
     default_package_metadata = [":package_metadata"],
     default_visibility = ["//visibility:public"],
 )
+
+_SRCS = [
+    "src/parser.c",
+    "src/scanner.c",
+] + glob(["src/tree_sitter/*.h"])
 
 package_metadata(
     name = "package_metadata",

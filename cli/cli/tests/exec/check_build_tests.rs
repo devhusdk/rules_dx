@@ -663,10 +663,26 @@ fn outcomes(events: &[Value]) -> Vec<(&str, &str)> {
         .collect()
 }
 
+fn passed_and_failed(events: &[Value]) -> Vec<(&str, u64, u64)> {
+    by_phase(events, "phase_finished", "tests")
+        .into_iter()
+        .filter_map(|(phase, tests)| {
+            Some((phase, tests["passed"].as_u64()?, tests["failed"].as_u64()?))
+        })
+        .collect()
+}
+
 fn phase_exits(events: &[Value]) -> Vec<(&str, i64)> {
     by_phase(events, "phase_finished", "exit_code")
         .into_iter()
         .map(|(phase, code)| (phase, code.as_i64().unwrap_or(-1)))
+        .collect()
+}
+
+fn build_failure_phases(events: &[Value]) -> Vec<&str> {
+    by_phase(events, "build_failure", "phase")
+        .into_iter()
+        .map(|(phase, _)| phase)
         .collect()
 }
 
@@ -691,11 +707,10 @@ fn a_check_that_drops_the_analysis_runs_the_tests_in_the_quality_build() {
         .filter_map(|event| event["message"].as_str())
         .collect();
     assert_eq!(findings, ["format finding", "lint finding"], "{context}");
-    let mut seen = outcomes(&ran.events);
-    seen.sort_unstable();
+    assert_eq!(outcomes(&ran.events), [(FAILING, "failed")], "{context}");
     assert_eq!(
-        seen,
-        [(FAILING, "failed"), (PASSING, "passed")],
+        passed_and_failed(&ran.events),
+        [("test", 1, 1)],
         "{context}"
     );
     assert_eq!(
@@ -741,7 +756,11 @@ fn a_quality_failure_in_the_joined_build_fails_no_test() {
     let ran = check_ended_by(Some(1), setup, &WHOLE_CHECK, true);
     let context = format!("{}{}", ran.out, ran.err);
     assert_eq!(ran.code, 1i32, "{context}");
-    assert_eq!(outcomes(&ran.events), [(PASSING, "passed")], "{context}");
+    assert_eq!(
+        passed_and_failed(&ran.events),
+        [("test", 1, 0)],
+        "{context}"
+    );
     assert_eq!(
         phase_exits(&ran.events),
         [
@@ -753,11 +772,7 @@ fn a_quality_failure_in_the_joined_build_fails_no_test() {
         ],
         "{context}"
     );
-    let failures: Vec<&str> = by_phase(&ran.events, "build_failure", "phase")
-        .into_iter()
-        .map(|(phase, _)| phase)
-        .collect();
-    assert_eq!(failures, ["lint"], "{context}");
+    assert_eq!(build_failure_phases(&ran.events), ["lint"], "{context}");
 }
 
 #[test]
@@ -768,6 +783,11 @@ fn a_test_that_does_not_build_fails_only_the_test_phase() {
         .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
         .collect();
     events.extend(test_target(FAILING, false));
+    let stderr = stderr_file(&harness, "unbuilt", "error: no such name\n");
+    events.push((
+        None,
+        failed_action(FAILING, "c1", "Rustc", "out/fails", &stderr),
+    ));
     let ran = check_ended_by(
         Some(1),
         tests_beside((harness, events), &[(PASSING, true)]),
@@ -776,10 +796,7 @@ fn a_test_that_does_not_build_fails_only_the_test_phase() {
     );
     let context = format!("{}{}", ran.out, ran.err);
     assert_eq!(ran.code, 1i32, "{context}");
-    assert!(
-        outcomes(&ran.events).contains(&(PASSING, "passed")),
-        "{context}"
-    );
+    assert_eq!(build_failure_phases(&ran.events), ["test"], "{context}");
     assert_eq!(
         phase_exits(&ran.events),
         [
@@ -797,7 +814,7 @@ fn a_test_that_does_not_build_fails_only_the_test_phase() {
 fn a_stopped_joined_build_reports_its_findings_and_finished_tests() {
     let (harness, mut events) = tests_beside(
         without_typecheck(mixed_findings("joined-stopped", true)),
-        &[(PASSING, true)],
+        &[(PASSING, true), (FAILING, false)],
     );
     events.extend(test_target(UNFINISHED, true));
     let ran = check_ended_by(None, (harness, events), &WHOLE_CHECK, true);
@@ -813,7 +830,7 @@ fn a_stopped_joined_build_reports_its_findings_and_finished_tests() {
         ],
         "{context}"
     );
-    assert_eq!(outcomes(&ran.events), [(PASSING, "passed")], "{context}");
+    assert_eq!(outcomes(&ran.events), [(FAILING, "failed")], "{context}");
     assert!(
         ran.err
             .contains(&format!("dx: test: not finished: {UNFINISHED}\n")),

@@ -4,9 +4,13 @@
 #include <QString>
 #include <QVariant>
 
+#include <cstdio>
+#include <exception>
 #include <iostream>
 
-int main(int argc, char **argv) {
+namespace {
+
+int run(int argc, char **argv) {
   const QCoreApplication app(argc, argv);
   QFile banner(QStringLiteral(":/tally/banner.txt"));
   if (!banner.open(QIODevice::ReadOnly)) {
@@ -29,4 +33,16 @@ int main(int argc, char **argv) {
   std::cout << badge->property("text").toString().toLocal8Bit().constData()
             << "\n";
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception &failure) {
+    (void)std::fputs(failure.what(), stderr);
+    (void)std::fputc('\n', stderr);
+    return 1;
+  }
 }

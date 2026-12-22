@@ -9,6 +9,8 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use std::ffi::OsStr;
 use std::fs;
@@ -124,7 +126,7 @@ pub(super) fn renew(
     renewed.last_used = now;
     pool.write(&renewed)?;
     Ok(Some(Warning {
-        code: "holder_renewed",
+        code: NoticeCode::HolderRenewed,
         message: format!(
             "the recorded holder of slot {} was not running; it is now pid {}",
             record.slot, who.pid
@@ -198,7 +200,7 @@ pub(crate) fn refresh(pool: &Pool, host: &dyn Host) -> Result<Vec<Warning>, Work
         stop_check(host)?;
         if git::succeeds(&pool.main, &["remote", "get-url", "origin"]) {
             warnings.push(Warning {
-                code: "fetch_failed",
+                code: NoticeCode::Error(ErrorCode::FetchFailed),
                 message: format!("cannot fetch origin, using local refs: {error}"),
             });
         }
@@ -254,7 +256,7 @@ fn lease_retrying(
             }) => {
                 warnings = kept;
                 warnings.push(Warning {
-                    code: "slot_skipped",
+                    code: NoticeCode::SlotSkipped,
                     message: format!(
                         "skipped free slot {slot}: {}; fix its permissions or run `dx worktree prune --apply`",
                         error.message
@@ -305,7 +307,7 @@ pub(super) fn held_branch(
         }
         if who.bypass {
             warnings.push(Warning {
-                code: "branch_taken_over",
+                code: NoticeCode::BranchTakenOver,
                 message: format!("{message}; took it over in bypass mode"),
             });
             return adopt(pool, host, who, record, now, warnings).map(Some);
@@ -425,7 +427,7 @@ pub(super) fn pool_room(
     );
     if who.bypass {
         return Ok(Some(Warning {
-            code: "pool_full",
+            code: NoticeCode::Error(ErrorCode::PoolFull),
             message: format!("{full}; added a slot anyway in bypass mode"),
         }));
     }
@@ -470,7 +472,7 @@ pub(super) fn disk_pressure(
 ) -> Result<(bool, Option<Warning>), WorktreeError> {
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
-    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock).warning);
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock));
     if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
         let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {
@@ -484,7 +486,7 @@ pub(super) fn disk_pressure(
             }
             None => {
                 warning = Some(Warning {
-                    code: "disk_low",
+                    code: NoticeCode::DiskLow,
                     message: format!("{dropped}{advice}"),
                 });
             }
@@ -498,7 +500,7 @@ pub(super) fn holder_gone(host: &dyn Host, who: &Who) -> Option<Warning> {
         return None;
     }
     Some(Warning {
-        code: "holder_gone",
+        code: NoticeCode::HolderGone,
         message: format!(
             "holder pid {} is not running, so the slot can be reclaimed once its tree is clean and pushed; run add from the long-lived agent shell",
             who.pid

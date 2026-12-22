@@ -64,6 +64,7 @@ type cargoManifest struct {
 	workspaceDeps map[string]cargoDependency
 	build         *cargoBuild
 
+	declaresEdition  bool
 	inheritVersion   bool
 	inheritEdition   bool
 	workspacePath    string
@@ -370,7 +371,7 @@ const rulesDxEdition = "2024"
 
 func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, error) {
 	manifest := &cargoManifest{
-		edition:       "2021",
+		edition:       "2015",
 		normalDeps:    make(map[string]cargoDependency),
 		devDeps:       make(map[string]cargoDependency),
 		buildDeps:     make(map[string]cargoDependency),
@@ -384,6 +385,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	hasWorkspace := doc.Workspace != nil
 	if pkg := doc.Package; pkg != nil {
 		manifest.packageName = pkg.Name
+		manifest.declaresEdition = pkg.Edition != nil
 		if pkg.Workspace != "" {
 			manifest.workspacePath = path.Clean(pkg.Workspace)
 		}

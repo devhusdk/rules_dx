@@ -4,9 +4,6 @@ bazel_dep(name = "rules_shell", version = "0.10.0")
 ocaml = use_extension("@my_dx//ocaml:extensions.bzl", "ocaml")
 use_repo(ocaml, "dx_ocaml_toolchains")
 
-dx_pins = use_extension("@my_dx//core:extensions.bzl", "dx_pins")
-use_repo(dx_pins, "rules_ocaml")
-
 opam = use_extension("@my_dx//ocaml:extensions.bzl", "opam")
 opam.lock(
     name = "ocaml_app",

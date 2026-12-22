@@ -8,6 +8,7 @@ use dx_output::{
 
 use crate::quality_reconcile::Conflict;
 use crate::quality_reports::Snapshots;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, change_event_for, check_stdout_write, emit_built,
     emit_event, text_finding,
@@ -251,7 +252,7 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
         let notice = NoticeEvent {
             related_command: Some(request.command.name().to_owned()),
             ..NoticeEvent::info(
-                "findings_truncated",
+                NoticeCode::FindingsTruncated,
                 format!(
                     "{findings_omitted} finding(s) left out ({}); the command_finished counts are exact. Raise --max-findings or write a SARIF report with --report sarif=<dest> to see them.",
                     tools.join(", ")

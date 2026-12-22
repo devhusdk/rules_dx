@@ -300,3 +300,18 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 		t.Errorf("test = %s(%s) main=%q, want zig_test(greet_test) main=greet_test.zig", test.Kind(), test.Name(), test.AttrString("main"))
 	}
 }
+
+func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ManifestFile, func(t *testing.T) language.GenerateArgs {
+		return fixture.Args(t, "", map[string]string{
+			ManifestFile: ".{ .name = .demo }\n",
+			"root.zig":   "pub fn f() void {}\n",
+		}, []string{ManifestFile, "root.zig"})
+	})
+}
+
+func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
+	lang := NewLanguage()
+	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
+	fixture.WantRefusals(t, lang, nil)
+}

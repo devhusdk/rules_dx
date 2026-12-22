@@ -14,7 +14,7 @@ LIBRARY_ATTRS = ["copts", "defines", "deps", "hdrs", "includes", "srcs"]
 
 SHARED_ATTRS = ["tags", "target_compatible_with", "testonly"]
 
-STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-Werror"]
+STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-pedantic", "-Werror"]
 
 def fortran_strict_copts(kwargs):
     """Returns kwargs without warnings_as_errors and with the strict copts ahead of the user's copts, so a user flag overrides one."""

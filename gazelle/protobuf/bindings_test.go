@@ -1,10 +1,15 @@
 package protobuf
 
 import (
+	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -69,10 +74,9 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files := fileCache{}
 	lang := NewLanguage().(*protoLang)
 	c := &config.Config{RepoRoot: root}
-	result := generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, files, lang)
+	result := generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang.files, lang)
 	var got []string
 	f := rule.EmptyFile("api/BUILD.bazel", "api")
 	for _, r := range result.Gen {
@@ -86,7 +90,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var imports []string
-	for _, spec := range bindingImports(c, files, result.Gen[2], f) {
+	for _, spec := range lang.bindingImports(c, result.Gen[2], f) {
 		imports = append(imports, spec.Imp)
 	}
 	if want := []string{"java:api", "java:com.x"}; !slices.Equal(imports, want) {
@@ -127,7 +131,7 @@ func TestBindingImports(t *testing.T) {
 	}
 	for kind, want := range cases {
 		var got []string
-		for _, spec := range bindingImports(c, fileCache{}, binding(kind, "deps"), f) {
+		for _, spec := range NewLanguage().(*protoLang).bindingImports(c, binding(kind, "deps"), f) {
 			got = append(got, spec.Imp)
 		}
 		if !slices.Equal(got, want) {
@@ -145,11 +149,63 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	cs := rule.NewRule(csKind, "api_proto_cs")
 	cs.SetAttr("proto", ":api_proto")
 	var got []string
-	for _, spec := range csImports(c, fileCache{}, cs, f) {
+	for _, spec := range NewLanguage().(*protoLang).csImports(c, cs, f) {
 		got = append(got, spec.Imp)
 	}
 	want := []string{"cs_proto:@repo//api:api_proto"}
 	if !slices.Equal(got, want) {
 		t.Errorf("imports = %v, want %v", got, want)
+	}
+}
+
+func TestReportsUnreadableFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"unreadable source", map[string]string{"api/user.proto/child": ""}, []string{"read user.proto: "}},
+	} {
+		for _, kind := range []string{csKind, javaKind} {
+			t.Run(kind+" "+tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				fixture.WriteAll(t, root, tc.files)
+				f := rule.EmptyFile("api/BUILD.bazel", "api")
+				lib := rule.NewRule(LibraryKind, "api_proto")
+				lib.SetAttr("srcs", []string{"user.proto"})
+				lib.Insert(f)
+				binding := rule.NewRule(kind, "api_binding")
+				binding.SetAttr("proto", ":api_proto")
+				binding.SetAttr("deps", []string{":api_proto"})
+				common.Errors.Reset()
+				lang := NewLanguage()
+				lang.Imports(&config.Config{RepoRoot: root}, binding, f)
+				lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+				fixture.WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+			})
+		}
+	}
+}
+
+func TestBrokenModuleMattersOnlyWithProtos(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"no protos", map[string]string{"pkg/demo/a.txt": ""}, nil},
+		{"protos", map[string]string{"pkg/demo/a.proto": "package a;\n"}, []string{"(MODULE.bazel)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var regular []string
+			for name := range tc.files {
+				regular = append(regular, path.Base(name))
+			}
+			tc.files["MODULE.bazel"] = "bazel_dep(\n"
+			common.Errors.Reset()
+			fixture.Generate(t, NewLanguage(), tc.files, regular)
+			fixture.WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
 	}
 }

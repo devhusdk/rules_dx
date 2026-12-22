@@ -16,15 +16,20 @@ mod tests {
         call.arg("dev_dependency").and_then(Value::as_ident) == Some("True")
     }
 
+    fn bound_names<'module>(
+        module: &'module ModuleFile,
+        function: &str,
+        dev: bool,
+    ) -> BTreeSet<&'module str> {
+        module
+            .calls_named(function)
+            .filter(|call| is_dev(call) == dev)
+            .filter_map(|call| call.binding.as_deref())
+            .collect()
+    }
+
     fn declared_repos(module: &ModuleFile, dev: bool) -> BTreeSet<&str> {
-        let bound = |function: &str| -> BTreeSet<&str> {
-            module
-                .calls_named(function)
-                .filter(|call| is_dev(call) == dev)
-                .filter_map(|call| call.binding.as_deref())
-                .collect()
-        };
-        let extensions = bound("use_extension");
+        let extensions = bound_names(module, "use_extension", dev);
         let rules: BTreeSet<&str> = module
             .calls_named("use_repo_rule")
             .filter_map(|call| call.binding.as_deref())

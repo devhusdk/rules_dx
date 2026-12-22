@@ -1671,6 +1671,7 @@ dx_pins.archive(
         "//patches/rules_julia:package_image_threads.patch",
         "//patches/rules_julia:package_collector_flags.patch",
         "//patches/rules_julia:fixed_working_directory.patch",
+        "//patches/rules_julia:package_extensions.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2476,6 +2477,11 @@ julia_pkg.from_manifest(
     lockfile = "//julia/private/tools:Manifest.bazel.json",
     platforms = JULIA_PLATFORMS,
 )
+julia_pkg.from_manifest(
+    name = "dx_julia_package_test",
+    lockfile = "//julia/private/package_test:Manifest.bazel.json",
+    platforms = JULIA_PLATFORMS,
+)
 julia_pkg.pkg_annotation(
     dep = "Preferences",
     patch_args = ["-p1"],
@@ -2524,7 +2530,7 @@ julia_pkg.pkg_annotation(
     patch_args = ["-p1"],
     patches = ["//julia/private/tools/patches:JSON.patch"],
 )
-use_repo(julia_pkg, "dx_julia_tools")
+use_repo(julia_pkg, "dx_julia_package_test", "dx_julia_tools")
 
 single_version_override(
     module_name = "rules_perl",

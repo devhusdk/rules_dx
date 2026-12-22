@@ -45,19 +45,21 @@ The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) 
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 
+A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
+
 ## Generate
 
 `dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`
 at or above it.
 
 - A `Project.toml` with a `name` and a `src/<name>.jl` gets a
-  `julia_library` named `<name>` from `src/**/*.jl`. `Project.toml` becomes
-  `data`, and `[deps]` become dependencies.
+  `julia_library` named `<name>` from `src/**/*.jl` and the package extensions
+  in `ext/**/*.jl`. `Project.toml` becomes `data`, and `[deps]` become
+  dependencies.
 - When `test/runtests.jl` exists, it also gets a `julia_test` named
   `<name>_test`.
 - It leaves a `Project.toml` without a `name` alone.
-- It never generates a `julia_binary`, and it ignores `ext/` and
-  `[weakdeps]`.
+- It never generates a `julia_binary`, and it ignores `[weakdeps]`.
 - A package that the `Manifest.bazel.json` lists resolves to
   `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
   `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
@@ -97,6 +99,40 @@ typecheck = ["+jet"]
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
+
+### Package checks
+
+`julia_package_test` loads a library and runs the
+[Aqua](https://juliatesting.github.io/Aqua.jl/) and
+[ExplicitImports](https://juliatesting.github.io/ExplicitImports.jl/) checks
+on it:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test")
+
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["Project.toml"],
+)
+
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
+)
+```
+
+The library needs its `Project.toml` in `data`. Set `module` when the library
+is not named after its module. The test fails on:
+
+- ambiguous methods and type parameters that no argument binds
+- an exported name that is not defined
+- a method added to a function and types the package does not own
+- a dependency that is never loaded, or that has no `[compat]` entry
+- a task or timer that still runs after the package has loaded
+- a `using Foo` whose names are used without `using Foo: name`
+- an explicit import that is never used
+- a name taken from a module that does not own it
 
 ## API docs
 

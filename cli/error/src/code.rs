@@ -48,6 +48,7 @@ struct Entry {
     explanation: &'static str,
     name: &'static str,
     next: &'static str,
+    step: &'static str,
     summary: &'static str,
 }
 
@@ -73,6 +74,7 @@ macro_rules! error_codes {
                         explanation: $explanation,
                         name: $name,
                         next: concat!("next: ", $next),
+                        step: $next,
                         summary: $summary,
                     },)+
                 }
@@ -587,6 +589,12 @@ impl ErrorCode {
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|code| code.name() == name)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn step(self) -> &'static str {
+        self.entry().step
     }
 
     #[inline]

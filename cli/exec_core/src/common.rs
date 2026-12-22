@@ -2,6 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
+use crate::failure::{code_step, plain_step};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -999,6 +1000,7 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
+    let next = code_step(code);
     dx_output::failure_event(
         code,
         message,
@@ -1007,7 +1009,7 @@ pub fn bazel_exit_event(
             cause: Cause::of(code).name(),
             status: Some(status),
             excerpt: None,
-            next: None,
+            next: next.as_deref(),
         },
     )
 }
@@ -1048,7 +1050,7 @@ pub fn report_failed(
         cause: Cause::Report.name(),
         status: None,
         excerpt: None,
-        next: None,
+        next: Some(plain_step(next)),
     };
     emit_built(
         out,

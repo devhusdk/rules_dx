@@ -220,6 +220,21 @@ impl Failure {
     }
 }
 
+fn code_hint(code: &str) -> Option<String> {
+    bazel_hint::recorded()
+        .filter(|hint| hint.code == code)
+        .map(|hint| hint.next)
+        .or_else(|| guidance::next_action(code).map(str::to_owned))
+}
+
+pub(crate) fn code_step(code: &str) -> Option<String> {
+    code_hint(code).map(|hint| plain_step(&hint).to_owned())
+}
+
+pub(crate) fn plain_step(hint: &str) -> &str {
+    hint.strip_prefix("next: ").unwrap_or(hint)
+}
+
 fn next_hint(failure: &Failure) -> Option<String> {
     if failure.code == CODE_INVALID_ARGUMENTS {
         return None;
@@ -228,20 +243,14 @@ fn next_hint(failure: &Failure) -> Option<String> {
         .next
         .as_ref()
         .map(|next| format!("next: {next}"))
-        .or_else(|| {
-            bazel_hint::recorded()
-                .filter(|hint| hint.code == failure.code)
-                .map(|hint| hint.next)
-        })
-        .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
+        .or_else(|| code_hint(&failure.code))
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
     if failure.shows_usage() {
         return None;
     }
-    let hint = next_hint(failure)?;
-    Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
+    next_hint(failure).map(|hint| plain_step(&hint).to_owned())
 }
 
 #[inline]

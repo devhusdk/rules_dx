@@ -87,7 +87,7 @@ impl EditorTools {
                 .unwrap_or_default()
         };
         let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree))
+            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree)?)
                 .map_err(|error| AdoptError::DxConfig {
                     detail: error.to_string(),
                 })?

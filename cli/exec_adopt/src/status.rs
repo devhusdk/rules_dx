@@ -264,7 +264,16 @@ fn bindings(workspace: &Path) -> Bindings {
             };
         }
     };
-    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace));
+    let families = match dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace)) {
+        Ok(families) => families,
+        Err(error) => {
+            return Bindings {
+                configs: Vec::new(),
+                tools: Vec::new(),
+                problems: vec![problem_check("workspace", error.to_string())],
+            };
+        }
+    };
     let mut problems = Vec::new();
     let selection = dx_config::effective(config.as_ref());
     let tools = match &selection {

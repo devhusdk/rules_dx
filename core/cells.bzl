@@ -1,6 +1,6 @@
 """Per-cell platform settings and compatibility selects, shared by toolchains."""
 
-visibility(["//android/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//haskell/...", "//msix/...", "//ocaml/...", "//php/...", "//qt/..."])
+visibility("//...")
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 

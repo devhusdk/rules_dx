@@ -1,6 +1,6 @@
 """Ubuntu 22.04 runtime packages shared by toolchains that unpack the glibc, zlib and OpenSSL closure."""
 
-visibility(["//core/...", "//d/...", "//erlang/...", "//java/...", "//typescript/..."])
+visibility("//...")
 
 JAMMY_POOL_MIRRORS = {
     "amd64": "https://archive.ubuntu.com/ubuntu/pool",

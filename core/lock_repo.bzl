@@ -2,7 +2,7 @@
 
 load(":fetch.bzl", "fetch_pinned")
 
-visibility(["//core/...", "//ocaml/..."])
+visibility("//...")
 
 def _lock_repo_impl(rctx):
     lock = json.decode(rctx.attr.lock)

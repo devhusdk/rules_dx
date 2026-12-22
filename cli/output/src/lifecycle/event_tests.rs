@@ -129,6 +129,7 @@ fn error_event_never_carries_values() {
     .expect("error");
     assert_eq!(event["flag"], Value::String("--keep_going".to_owned()));
     assert_eq!(event.get("path"), None);
+    assert_eq!(event.get("next"), None, "an unknown code has no step");
 }
 
 #[test]
@@ -149,6 +150,7 @@ fn generation_error_event_carries_kind_import_and_fix() {
     .expect("error");
     assert_eq!(event["language"], "py");
     assert_eq!(event["kind"], "unresolved_import");
+    assert!(event["next"].is_string(), "{event}");
     assert_eq!(event["import"], "x");
     assert_eq!(event["fix"]["file"], "app/BUILD.bazel");
     assert_eq!(event["fix"]["directive"], "# gazelle:dx_ignore_import py x");
@@ -176,6 +178,8 @@ fn error_event_carries_optional_fields() {
     .expect("error");
     assert_eq!(event["path"], Value::String("src/app.py".to_owned()));
     assert_eq!(event["phase"], Value::String("execute".to_owned()));
+    assert_eq!(event["cause"], "bazel");
+    assert!(event["next"].is_string(), "{event}");
     assert_eq!(event.get("flag"), None);
     let _error7 = error_event("", "m", None, None, None).expect_err("expected an error");
     let _error8 = error_event("c", "", None, None, None).expect_err("expected an error");

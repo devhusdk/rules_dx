@@ -114,42 +114,97 @@ fn file_owners_keep_manual_rules_whose_own_label_attribute_names_the_file() {
     );
 }
 
-fn forward(name: &str, upstream: &str, tags: &[&str]) -> String {
+fn forward(name: &str, upstream: &str, tags: &[&str], sets_min_os: bool) -> String {
+    let mut attributes = vec![
+        serde_json::json!({"name": "upstream", "stringValue": upstream}),
+        serde_json::json!({"name": "tags", "stringListValue": tags}),
+    ];
+    if sets_min_os {
+        attributes.push(serde_json::json!({
+            "name": "sets_min_os",
+            "type": "BOOLEAN",
+            "intValue": 1,
+            "stringValue": "true",
+            "booleanValue": true,
+        }));
+    }
     serde_json::json!({"type": "RULE", "rule": {
         "name": name,
         "ruleClass": "_swift_library_forward",
         "ruleInput": ["//a:a.swift", upstream],
-        "attribute": [
-            {"name": "upstream", "stringValue": upstream},
-            {"name": "tags", "stringListValue": tags},
-        ],
+        "attribute": attributes,
     }})
     .to_string()
 }
 
+fn library(name: &str, tags: &[&str]) -> Vec<String> {
+    let upstream = format!("{name}_upstream");
+    vec![
+        rule(&upstream, &["//a:a.swift"], &["manual"]),
+        forward(name, &upstream, tags, false),
+    ]
+}
+
+fn library_with_min_os(name: &str, tags: &[&str]) -> Vec<String> {
+    let mut rules = library(name, &["manual"]);
+    rules.push(forward(
+        &format!("{name}_min_os"),
+        &format!("{name}_upstream"),
+        tags,
+        true,
+    ));
+    rules
+}
+
 #[test]
-fn manual_owners_whose_upstream_a_regular_or_min_os_owner_forwards_are_left_out() {
-    let graph = graph(&[
-        rule("//a:lib_upstream", &["//a:a.swift"], &["manual"]),
-        forward("//a:lib", "//a:lib_upstream", &["manual"]),
-        forward("//a:lib_min_os", "//a:lib_upstream", &[]),
-        rule("//a:tagged_upstream", &["//a:a.swift"], &["manual"]),
-        forward("//a:tagged", "//a:tagged_upstream", &["manual"]),
-        forward("//a:tagged_min_os", "//a:tagged_upstream", &["manual"]),
-        rule("//a:hand_upstream", &["//a:a.swift"], &["manual"]),
-        forward("//a:hand", "//a:hand_upstream", &["manual"]),
-        rule("//a:plain_upstream", &["//a:a.swift"], &[]),
-        forward("//a:plain", "//a:plain_upstream", &[]),
-    ]);
-    assert_eq!(
-        graph.without_forwarded(graph.file_owners(&strings(&["//a:a.swift"]))),
-        [
-            "//a:hand",
-            "//a:hand_upstream",
-            "//a:lib_min_os",
-            "//a:plain",
-            "//a:plain_upstream",
-            "//a:tagged_min_os"
-        ]
-    );
+fn a_file_is_owned_by_the_targets_that_build_its_library() {
+    let cases: [(&str, Vec<String>, &[&str]); 8] = [
+        ("a library", library("//a:lib", &[]), &["//a:lib"]),
+        (
+            "a manual library",
+            library("//a:lib", &["manual"]),
+            &["//a:lib", "//a:lib_upstream"],
+        ),
+        (
+            "a library over a target that is not manual",
+            vec![
+                rule("//a:lib_upstream", &["//a:a.swift"], &[]),
+                forward("//a:lib", "//a:lib_upstream", &[], false),
+            ],
+            &["//a:lib", "//a:lib_upstream"],
+        ),
+        (
+            "a library with min_os",
+            library_with_min_os("//a:lib", &[]),
+            &["//a:lib_min_os"],
+        ),
+        (
+            "a manual library with min_os",
+            library_with_min_os("//a:lib", &["manual"]),
+            &["//a:lib_min_os"],
+        ),
+        (
+            "a manual library named net_min_os",
+            library("//a:net_min_os", &["manual"]),
+            &["//a:net_min_os", "//a:net_min_os_upstream"],
+        ),
+        (
+            "a library named net_min_os with min_os",
+            library_with_min_os("//a:net_min_os", &[]),
+            &["//a:net_min_os_min_os"],
+        ),
+        (
+            "a manual library named net_min_os with min_os",
+            library_with_min_os("//a:net_min_os", &["manual"]),
+            &["//a:net_min_os_min_os"],
+        ),
+    ];
+    for (what, rules, want) in cases {
+        let graph = graph(&rules);
+        assert_eq!(
+            graph.without_forwarded(graph.file_owners(&strings(&["//a:a.swift"]))),
+            want,
+            "{what}"
+        );
+    }
 }

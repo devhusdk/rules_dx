@@ -2,8 +2,6 @@ use super::RuleGraph;
 use dx_path::label::{Label, Repo};
 use std::collections::HashSet;
 
-const LIBRARY_MIN_OS_SUFFIX: &str = "_min_os";
-
 impl RuleGraph {
     fn direct_users<'a>(&'a self, rules: &HashSet<&str>) -> HashSet<&'a str> {
         let mut pending: Vec<&str> = rules
@@ -88,7 +86,7 @@ impl RuleGraph {
     pub(crate) fn without_forwarded(&self, mut owners: Vec<String>) -> Vec<String> {
         let upstreams_of = |owner: &String| self.upstreams.get(owner).into_iter().flatten();
         let gives_way =
-            |owner: &String| self.manual.contains(owner) && !owner.ends_with(LIBRARY_MIN_OS_SUFFIX);
+            |owner: &String| self.manual.contains(owner) && !self.sets_min_os.contains(owner);
         let forwarded: HashSet<String> = owners
             .iter()
             .filter(|owner| !gives_way(owner))

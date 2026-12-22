@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
@@ -14,8 +14,10 @@ load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_de
 
 visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
+_macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
+
 def erlang_nif_min_os_test(name, size):
-    """Checks that //... builds the targets of an erlang_nif with min_os only where they are built for that min_os."""
+    """Checks that //... builds the targets of an erlang_nif with min_os only where they are built for that min_os, and that <name>_too_old fails at the erlang_nif."""
     nif = name + "_nif"
     erlang_nif(name = nif, srcs = [], min_os = {"macos": "99.0"}, target_compatible_with = ["@platforms//:incompatible"])
     built = [target for target, rule in native.existing_rules().items() if nif in target and "manual" not in rule["tags"]]
@@ -24,6 +26,15 @@ def erlang_nif_min_os_test(name, size):
         size = size,
         checks = [expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"])],
         mode = "unit",
+    )
+    needs_newer = name + "_needs_newer"
+    erlang_nif(name = needs_newer, srcs = [], min_os = {"macos": "99.0"}, tags = ["manual"])
+    _macos_failure_test(
+        name = name + "_too_old",
+        size = size,
+        expected_failure_substring = "//erlang/tests:" + needs_newer + " needs macos 99.0",
+        target_compatible_with = ERLANG_COMPATIBLE_WITH,
+        target_under_test = ":" + needs_newer,
     )
 
 def _glob(patterns, exclude = [], **_kwargs):

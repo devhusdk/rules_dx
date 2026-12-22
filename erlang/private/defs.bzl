@@ -342,7 +342,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     )
     _cc_binary(
         name = so_name,
-        deps = [":" + c_name] + select({
+        deps = [":" + c_name + "_upstream"] + select({
             Label("//erlang/private:nif_llvm_profiles"): [Label("//erlang/private:nif_profile_name")],
             "//conditions:default": [],
         }),

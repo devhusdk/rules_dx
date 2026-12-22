@@ -58,6 +58,7 @@ pub(crate) fn resolve_on(
         Route::Bazel { own } => return Ok(Launch::Bazel { own }),
         Route::Env(version) => (version, VersionSource::Env),
         Route::Module { version } => (version, VersionSource::ModuleBazel),
+        Route::Shim => (protocol::SHIM_VERSION.to_owned(), VersionSource::Shim),
     };
     let Some(platform) = protocol::platform(os, arch) else {
         return Err(protocol::unsupported_platform(&version, os, arch));

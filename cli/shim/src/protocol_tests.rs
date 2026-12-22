@@ -143,19 +143,22 @@ fn source_overrides_of_rules_dx_build_from_source() {
 }
 
 #[test]
-fn no_module_needs_dx_version() {
-    let dir = dx_test_scratch::tempdir("dx-shim-");
-    if find_module_file(dir.path()).is_some() {
-        return;
+fn no_module_runs_the_shim_version_unless_dx_version_is_set() {
+    let outside = Path::new("/dx-no-module/here");
+    let cache = dx_test_scratch::tempdir("dx-shim-");
+    let cache_dir = ("DX_CACHE_DIR", cache.path().to_str().expect("utf8"));
+    let linux = platform("linux", "x86_64").expect("supported");
+    for (vars, version) in [
+        (&[cache_dir][..], SHIM_VERSION),
+        (&[cache_dir, ("DX_VERSION", "1.2.3")][..], "1.2.3"),
+    ] {
+        let Launch::Release(resolved) =
+            resolve_on(&env(vars), outside, ("linux", "x86_64")).expect("resolves")
+        else {
+            panic!("{version}: not a release");
+        };
+        assert_eq!(resolved.bin(), bin_path(cache.path(), version, linux));
     }
-    let error = resolve_version(&env(&[]), dir.path()).expect_err("no module");
-    assert_eq!(
-        error.to_string(),
-        "dx: no MODULE.bazel in this directory or above; set DX_VERSION=<v> to run dx init"
-    );
-    assert_eq!(error.code, EXIT_USAGE);
-    let route = resolve_version(&env(&[("DX_VERSION", "1.2.3")]), dir.path()).expect("env");
-    assert_eq!(route, Route::Env("1.2.3".into()));
 }
 
 #[test]

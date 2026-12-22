@@ -11,11 +11,8 @@ visibility(["//core/quality/testdata", "//flutter/tests/conformance", "//tools/t
 TOOLS = {
     "dart": {
         "config": real_config_flag("//config:config_dart"),
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
-        "shard": "dart",
-        "split_typecheck": True,
         "target_tool": real_target_tool("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//config:tool_dart_fallback"),
     },
 }
@@ -33,19 +30,16 @@ SHARD_SPECS = {
     "real_dart_format": {
         "capability": "format",
         "doc": "Additive Dart format family aspect (dart format).",
-        "shard": "dart",
     },
     "real_dart_lint": {
         "capability": "lint",
         "doc": "Additive Dart lint family aspect (dart analyze).",
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
-        "shard": "dart",
     },
     "real_dart_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Dart typecheck family aspect (dart analyze).",
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
-        "shard": "dart",
     },
 }
 
@@ -191,6 +185,7 @@ HOOKS = {"dart": _dart_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "dart",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

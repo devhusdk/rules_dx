@@ -1,4 +1,5 @@
 pub mod code;
+pub mod notice;
 pub mod stdio;
 pub mod tool;
 
@@ -6,6 +7,13 @@ use core::error::Error;
 use core::fmt;
 use std::io;
 use std::process::ExitCode;
+
+#[macro_export]
+macro_rules! docs_url {
+    ($page:literal) => {
+        concat!("https://devhusdk.github.io/rules_dx/docs/", $page, ".html")
+    };
+}
 
 pub const EXIT_SUCCESS: i32 = 0;
 pub const EXIT_FAILURE: i32 = 1;

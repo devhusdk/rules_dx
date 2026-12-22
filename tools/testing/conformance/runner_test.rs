@@ -165,8 +165,7 @@ mod tests {
             .env("RUNFILES_MANIFEST_ONLY", "1")
             .env("RUNFILES_MANIFEST_FILE", manifest.as_str())
             .args(args);
-        let only = dx_testing::run_command(&mut command, dx_testing::child_timeout())
-            .expect("subject must execute");
+        let only = dx_testing::run_command(&mut command).expect("subject must execute");
         let passed = only.status.code() == Some(0i32) && stdout_text(&only) == text;
         let tree_only = env::var("DX_CONFORMANCE_TREE_ONLY").ok();
         if let Err(message) = manifest_only_verdict(tree_only.as_deref(), passed) {
@@ -316,11 +315,8 @@ mod tests {
     }
 
     fn run_isolated(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Run {
-        dx_testing::run_command(
-            isolated_command(bin, envs).args(args),
-            dx_testing::child_timeout(),
-        )
-        .unwrap_or_else(|error| panic!("{} must execute: {error}", bin.display()))
+        dx_testing::run_command(isolated_command(bin, envs).args(args))
+            .unwrap_or_else(|error| panic!("{} must execute: {error}", bin.display()))
     }
 
     fn list_subject(key: &str) -> Listing {

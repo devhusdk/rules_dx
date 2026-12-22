@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use dx_error::stdio::write_line;
 
 use crate::fetch::{self, Request};
-use crate::head::SharedBuild;
+use crate::head::{self, SharedBuild};
+use crate::module;
 use crate::own;
 use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
@@ -159,12 +160,22 @@ fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError
         Launch::Bazel { own } => {
             let module_file = protocol::find_module_file(&cwd);
             let root = module_file.as_deref().and_then(Path::parent);
-            if let Some(root) = root
-                && own
-                && args.first().is_some_and(|first| first == "worktree")
-                && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+            if own
+                && let Some(module_file) = &module_file
+                && let Some(root) = root
             {
-                return exec(&build.dx()?, args);
+                if asks_version(&args)
+                    && head::is_slot(root)
+                    && let Some(version) = module::own_version(module_file)?
+                {
+                    emit(&mut io::stdout().lock(), format_args!("dx {version}"))?;
+                    return Ok(0);
+                }
+                if command(&args).is_some_and(|name| name == "worktree")
+                    && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+                {
+                    return exec(&build.dx()?, args);
+                }
             }
             from_source(own, root.unwrap_or(&cwd), args)
         }
@@ -173,6 +184,16 @@ fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError
             exec(&bin, args)
         }
     }
+}
+
+fn asks_version(args: &[OsString]) -> bool {
+    args.first()
+        .is_some_and(|first| first == "--version" || first == "-V")
+}
+
+fn command(args: &[OsString]) -> Option<&OsString> {
+    args.iter()
+        .find(|arg| !arg.as_encoded_bytes().starts_with(b"-"))
 }
 
 fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {
@@ -260,9 +281,10 @@ fn quality_options(workspace: &Path) -> Vec<String> {
         .collect()
 }
 
-fn dx_label(workspace: &Path) -> String {
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
-    DX.replacen("@rules_dx//", &format!("@{repo}//"), 1)
+fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
+    let repo = dx_module_bazel::rules_dx_repo(workspace)
+        .map_err(|error| LaunchError::failure(error.to_string()))?;
+    Ok(DX.replacen("@rules_dx//", &format!("@{repo}//"), 1))
 }
 
 fn source_argv(
@@ -292,7 +314,7 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
         source_argv(
             startup,
             quality_options(workspace),
-            dx_label(workspace),
+            dx_label(workspace)?,
             args,
         ),
     )
@@ -404,7 +426,7 @@ mod tests {
                 format!("bazel_dep(\n    name = \"rules_dx\",\n    {extra}\n    version = \"1.2.3\",\n)\n"),
             )
             .expect("module");
-            let label = dx_label(scratch.path());
+            let label = dx_label(scratch.path()).expect("label");
             assert_eq!(label, DX.replace("rules_dx", repo));
         }
     }

@@ -2,7 +2,7 @@ use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
-use crate::manifests::{Manifests, core_families};
+use crate::manifests::{Manifests, core_families, with_defaults};
 use crate::platforms::{
     PLATFORMS_REFRESH, platform_keys_bzl, platform_table, platforms_bzl, platforms_rs,
 };
@@ -88,13 +88,64 @@ fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
 }
 
 #[test]
+fn a_manifest_without_an_exception_gets_the_defaults() {
+    let bare = serde_json::json!({
+        "name": "qt",
+        "quality": {"family": "qml", "file_extensions": [".qml"], "capabilities": ["lint"]},
+        "docs": {},
+    });
+    assert_eq!(
+        with_defaults(bare).unwrap(),
+        serde_json::json!({
+            "name": "qt",
+            "quality": {
+                "family": "qml",
+                "file_extensions": [".qml"],
+                "classes": ["qml"],
+                "aspects": {"lint": ["real_qml_lint_aspect"]},
+            },
+            "docs": {"file_extensions": [".qml"], "aspects": ["real_qt_docs_aspect"]},
+        })
+    );
+}
+
+#[test]
+fn a_manifest_keeps_its_exceptions() {
+    let full = serde_json::json!({
+        "name": "cc",
+        "quality": {
+            "file_extensions": [".c", ".m"],
+            "classes": [],
+            "capabilities": ["format", "lint"],
+            "aspects": {"lint": ["real_c_lint_aspect"]},
+        },
+        "docs": {"file_extensions": [".c"], "aspects": []},
+    });
+    assert_eq!(
+        with_defaults(full).unwrap(),
+        serde_json::json!({
+            "name": "cc",
+            "quality": {
+                "file_extensions": [".c", ".m"],
+                "classes": [],
+                "aspects": {
+                    "format": ["real_cc_format_aspect"],
+                    "lint": ["real_c_lint_aspect"],
+                },
+            },
+            "docs": {"file_extensions": [".c"], "aspects": []},
+        })
+    );
+}
+
+#[test]
 fn langs_bzl_keeps_the_keys_starlark_reads() {
     let (skeleton, decoded) = json_decodes(&langs_bzl(&sample_manifests(), &no_core()).unwrap());
     assert_eq!(
         skeleton,
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
+             visibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
              LANGS = json.decode(...)\n\n\
              CORE_FAMILIES = json.decode(...)\n\n\
              NON_LANGUAGES = json.decode(...)\n"

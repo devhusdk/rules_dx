@@ -23,19 +23,30 @@ $cases = @(
 )
 $failures = [System.Collections.Generic.List[string]]::new()
 
-foreach ($case in $cases) {
+$runs = foreach ($case in $cases) {
     for ($run = 1; $run -le 15; $run++) {
-        $output = (& $pwsh -NoProfile -NonInteractive -File $script --settings $settings $case.Path | Out-String).Trim()
-        $code = $LASTEXITCODE
-        $report = $output | ConvertFrom-Json
-        if ($code -ne 0) {
-            $failures.Add("$($case.Path) run ${run}: exit ${code}: $output")
-            continue
-        }
-        $rules = @($report.files[0].diagnostics | ForEach-Object { $_.rule } | Sort-Object)
-        if (($rules -join ',') -ne ($case.Rules -join ',')) {
-            $failures.Add("$($case.Path) run ${run}: want the rules $($case.Rules -join ','), got $($rules -join ',')")
-        }
+        @{ Path = $case.Path; Rules = $case.Rules; Run = $run }
+    }
+}
+$results = @($runs | ForEach-Object -ThrottleLimit 4 -Parallel {
+        $output = & $using:pwsh -NoProfile -NonInteractive -File $using:script --settings $using:settings $_.Path
+        @{ Case = $_; Code = $LASTEXITCODE; Output = ($output -join "`n").Trim() }
+    })
+if ($results.Count -ne $runs.Count) {
+    $failures.Add("want $($runs.Count) analyzer runs, got $($results.Count)")
+}
+
+foreach ($result in $results) {
+    $case = $result.Case
+    $name = "$($case.Path) run $($case.Run)"
+    if ($result.Code -ne 0) {
+        $failures.Add("${name}: exit $($result.Code): $($result.Output)")
+        continue
+    }
+    $report = $result.Output | ConvertFrom-Json
+    $rules = @($report.files[0].diagnostics | ForEach-Object { $_.rule } | Sort-Object)
+    if (($rules -join ',') -ne ($case.Rules -join ',')) {
+        $failures.Add("${name}: want the rules $($case.Rules -join ','), got $($rules -join ',')")
     }
 }
 

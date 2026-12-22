@@ -16,10 +16,25 @@ fn read(path: &Path) -> io::Result<String> {
         .replace('\t', " "))
 }
 
+fn read_module(module: &Path) -> Result<String, LaunchError> {
+    read(module)
+        .map_err(|error| LaunchError::failure(format!("cannot read {}: {error}", module.display())))
+}
+
+pub(crate) fn own_version(module: &Path) -> Result<Option<String>, LaunchError> {
+    let Ok(file) = ModuleFile::parse(&read_module(module)?) else {
+        return Ok(None);
+    };
+    Ok(file
+        .calls_named("module")
+        .find(|call| call.str("name") == Some(RULES_DX))
+        .and_then(|call| call.str("version"))
+        .filter(|version| version_is_valid(version))
+        .map(str::to_owned))
+}
+
 pub(crate) fn route(module: &Path) -> Result<Route, LaunchError> {
-    let text = read(module).map_err(|error| {
-        LaunchError::failure(format!("cannot read {}: {error}", module.display()))
-    })?;
+    let text = read_module(module)?;
     let read_include = |label: &str| {
         let rel = include_rel("", label)?;
         read(&module.with_file_name(&rel)).map_err(|error| format!("{rel}: {error}"))

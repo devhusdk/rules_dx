@@ -1,0 +1,39 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":runtime_reset_tests.bzl", "exec_roots", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests")
+
+runtime_reset_tests(name = "runtime_reset")
+
+root_probe(
+    name = "root_probe",
+    tags = ["manual"],
+)
+
+runtime_reset_forward(
+    name = "runtime_reset_probe",
+    probe = ":root_probe",
+    tags = ["manual"],
+)
+
+exec_roots(
+    name = "runtime_reset_exec_roots",
+    exec = ":root_probe",
+    reset = ":runtime_reset_probe",
+    tags = ["manual"],
+)
+
+runtime_reset_root_test(
+    name = "runtime_reset_root",
+    target_under_test = ":runtime_reset_exec_roots",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "runtime_reset_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

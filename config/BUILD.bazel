@@ -8,7 +8,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
-load(":settings_tests.bzl", "config_flag_tests", "exec_roots", "exec_settings_tests", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
 
@@ -905,38 +905,11 @@ config_flag_tests(name = "config_flags")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-runtime_reset_tests(name = "runtime_reset")
-
-root_probe(
-    name = "root_probe",
-    tags = ["manual"],
-)
-
-runtime_reset_forward(
-    name = "runtime_reset_probe",
-    probe = ":root_probe",
-    tags = ["manual"],
-)
-
-exec_roots(
-    name = "runtime_reset_exec_roots",
-    exec = ":root_probe",
-    reset = ":runtime_reset_probe",
-    tags = ["manual"],
-)
-
-runtime_reset_root_test(
-    name = "runtime_reset_root",
-    target_under_test = ":runtime_reset_exec_roots",
-)
-
 test_suite(
     name = "all",
     tests = [
         ":cross_tests_test",
         ":exec_settings",
-        ":runtime_reset",
-        ":runtime_reset_root",
         ":settings",
         ":tool_flag_scope",
         ":workspace_policy",

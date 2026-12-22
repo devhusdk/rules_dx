@@ -820,7 +820,7 @@ fn plan_backend(
     head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.plan_backend()) {
+    match backend_of(workspace, set, set.ecosystem.plan_backend())? {
         "uv" => uv::plan(workspace, set, request, offline, frozen, head, closure),
         "npm" => npm::plan(workspace, set, request, offline, frozen, head, closure),
         "bazel" => bazel::plan(workspace, set, request, offline, frozen, head, closure),
@@ -863,7 +863,7 @@ fn check_backend(
     head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.check_backend()) {
+    match backend_of(workspace, set, set.ecosystem.check_backend())? {
         "uv" => uv::check(workspace, set, request, offline, head, closure),
         "npm" => npm::check(workspace, set, request, offline, head, closure),
         "bazel" => bazel::check(workspace, set, request, offline, head, closure),
@@ -884,14 +884,22 @@ fn check_backend(
     }
 }
 
-fn backend_of(workspace: &Path, set: &ResolvedSet, column: &'static str) -> &'static str {
-    if dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests) {
+fn backend_of(
+    workspace: &Path,
+    set: &ResolvedSet,
+    column: &'static str,
+) -> Result<&'static str, BackendError> {
+    let flutter = dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests)
+        .map_err(|error| BackendError::Hubs {
+            detail: error.to_string(),
+        })?;
+    Ok(if flutter {
         "pub_dev"
     } else if dependency_sets::maven_resolver_set(workspace, set) {
         "resolver"
     } else {
         column
-    }
+    })
 }
 
 fn no_backend(set: &ResolvedSet) -> BackendError {

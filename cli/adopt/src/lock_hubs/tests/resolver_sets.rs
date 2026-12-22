@@ -1,6 +1,7 @@
 use super::{expand, lock_stanza, maven_stanza};
 use crate::lock_hubs::{MODULE_FILE, ResolverSet, resolver_sets};
 use dx_test_scratch::{tempdir, write};
+use std::fs;
 
 #[test]
 fn resolver_sets_need_a_resolver_and_the_manifest() {
@@ -63,6 +64,7 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
             ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
             resolver: hub.resolver.as_deref().expect("resolver"),
+            unread: None,
         }
     };
     assert_eq!(
@@ -78,4 +80,28 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
         resolver_sets(&crate::SourceTree::changing(none.path())).expect("sets"),
         []
     );
+}
+
+#[test]
+fn a_pubspec_it_cannot_read_marks_only_its_own_set() {
+    let dir = tempdir("resolver_sets_unread");
+    let module = ["broken", "dart"].map(|name| lock_stanza("pub", name, name));
+    write(dir.path(), MODULE_FILE, &module.concat()).unwrap();
+    let pubspec = |name: &str| format!("{name}/{}", expand("<pub:manifest>"));
+    write(dir.path(), &pubspec("dart"), "name: dart\n").unwrap();
+    write(dir.path(), &pubspec("broken"), "").unwrap();
+    fs::write(dir.path().join(pubspec("broken")), b"\xff").expect("bytes");
+    let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
+    let blamed: Vec<(&str, bool)> = sets
+        .iter()
+        .map(|set| {
+            let names_file = set
+                .unread
+                .as_ref()
+                .is_some_and(|error| error.to_string().contains(&pubspec(&set.name)));
+            (set.name.as_str(), names_file)
+        })
+        .collect();
+    assert_eq!(blamed, [("broken", true), ("dart", false)], "{sets:?}");
+    assert_eq!(sets[1].unread, None);
 }

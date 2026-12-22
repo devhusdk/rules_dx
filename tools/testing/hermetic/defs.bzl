@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "only_on")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_HEAP_MB", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_memory_tag", "nested_bazel_size", "nested_bazel_timeout")
 
-visibility(["//core/quality/artifacts/acquire_test", "//patches/llvm/tests", "//tools/bazelrc", "//tools/ci", "//tools/testing", "//tools/testing/consumer"])
+visibility(["//core/quality/artifacts/acquire_test", "//core/quality/workspace_repo_test", "//patches/llvm/tests", "//tools/bazelrc", "//tools/ci", "//tools/testing", "//tools/testing/consumer"])
 
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,

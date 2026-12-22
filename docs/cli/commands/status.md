@@ -56,7 +56,7 @@ None. A scope is a usage error.
 | `unsupported.<lang>` | One `ok` record per language that does not run on this host, with the reason. The hint lists the platforms it runs on. A reason of `unknown` means nobody has found out why yet. |
 | `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`. |
 | `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |
-| `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
+| `dx.toml` | `warn` when `dx.toml` does not parse or its tool selection is not valid. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
 `ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
@@ -75,7 +75,7 @@ After the checks, text prints the bound root tool configs:
 config ruff: ruff.toml
 ```
 
-One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; `//.dx:<tool>` binds that file. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
+One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; dx binds that file for the tool. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 

@@ -519,7 +519,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "MODULE.bazel",
-        "//.dx:BUILD.bazel",
         "//android/tests/fixtures/android_library:BUILD.bazel",
         "//android/tests/fixtures/android_library:android_library_tests.bzl",
         "//android/tests/fixtures/consumer_android:BUILD.bazel",
@@ -781,12 +780,7 @@ real_source_target(
     toml_srcs = [".gitleaks.toml"],
 )
 
-# dx:begin exports
 exports_files(
-    [
-        "lychee.toml",
-        "typos.toml",
-    ],
-    visibility = ["//.dx:__pkg__"],
+    [".dx/bazelrc"],
+    visibility = ["//tools/testing:__pkg__"],
 )
-# dx:end exports

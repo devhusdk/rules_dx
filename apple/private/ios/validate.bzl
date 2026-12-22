@@ -1,8 +1,9 @@
 """Validation of the iOS attributes."""
 
-load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
+load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
 load("//core:platform.bzl", "PLATFORM_LABELS")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 
 visibility(["//apple/tests"])
 
@@ -80,9 +81,9 @@ def ios_deployment_errors(environment, deployment):
     if not provisioning_version_is_dotted(deployment):
         return ["apple_ios: deployment_target '" + deployment + "' is not a dotted version"]
     sdk = ios_sdk_for(environment)
-    floor = _deployment_floor(sdk) if sdk != "" else ""
+    floor = MIN_OS_FLOOR["ios"]
     errors = []
-    if floor != "" and provisioning_version_below(deployment, floor):
+    if provisioning_version_below(deployment, floor):
         errors.append("apple_ios: deployment_target '" + deployment + "' is below " + floor)
     ceiling = _ceiling_for(sdk)
     if ceiling != "" and provisioning_version_below(ceiling, deployment):

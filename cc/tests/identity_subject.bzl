@@ -4,6 +4,8 @@ load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolcha
 load("//cc/private/toolchain:select.bzl", "toolchain_transition")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//cc/tests/fixtures/custom_gcc", "//cc/tests/fixtures/external_toolchain"])
+
 def _cc_toolchain_identity_subject_impl(ctx):
     cc_info = cc_toolchain_info(ctx)
     identity = cc_toolchain_identity(ctx)

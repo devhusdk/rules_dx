@@ -666,7 +666,7 @@ rust_binary(
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 

@@ -53,17 +53,17 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "python_fuzz": {
+      "title": "python_fuzz_test",
+      "platforms": [
+        "linux_x86_64"
+      ],
+      "reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
+    }
+  },
   "pins": [
     "pins.json"
-  ],
-  "entry_points": [
-    "python_library",
-    "python_binary",
-    "python_test",
-    "python_fuzz_test",
-    "python_bench",
-    "python_grpc_library",
-    "python_doc_shard"
   ],
   "quality": {
     "bzl": "python/private/quality:python.bzl",
@@ -88,26 +88,13 @@
       ".py",
       ".pyi"
     ],
-    "aspects": {
-      "format": [
-        "real_python_format_aspect"
-      ],
-      "lint": [
-        "real_python_lint_aspect"
-      ],
-      "typecheck": [
-        "real_python_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/python:aspect.bzl",
-    "file_extensions": [
-      ".py",
-      ".pyi"
-    ],
-    "aspects": [
-      "real_python_docs_aspect"
-    ]
+    "bzl": "tools/docs/python:aspect.bzl"
   }
 }

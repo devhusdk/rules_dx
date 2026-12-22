@@ -2,6 +2,8 @@
 
 load("//core:native_test.bzl", "native_test")
 
+visibility(["//..."])
+
 def ide_acquisition_test(name, binary, expected, version_args = None, binary_two = None, expected_two = None, version_args_two = None, size = "small", timeout = "short", **kwargs):
     """Declares a test that runs binary, and binary_two if given, through the shared checker and finds the expected word in each output."""
     if " " in expected:

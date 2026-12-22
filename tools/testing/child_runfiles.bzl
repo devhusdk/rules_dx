@@ -1,5 +1,7 @@
 """Carries one binary with the runfiles manifest and repo mapping it reads as a child."""
 
+visibility(["//deploy/tests/runfiles", "//gazelle/php", "//qt/tests"])
+
 def _child_runfiles_impl(ctx):
     """Returns the binary, its runfiles, its runfiles manifest and its repo mapping."""
     info = ctx.attr.binary[DefaultInfo]

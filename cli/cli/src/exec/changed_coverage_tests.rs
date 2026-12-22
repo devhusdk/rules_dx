@@ -3,6 +3,7 @@ use dx_exec_core::common::{
     CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
     CODE_COVERAGE_BELOW_MINIMUM,
 };
+use dx_exec_core::guidance;
 use dx_exec_test_reports::changed_lines;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -437,6 +438,11 @@ fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
             .iter()
             .map(|(error_code, message)| format!("dx: {message} ({error_code})\n"))
             .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
+            .chain(
+                case.error
+                    .and_then(|(error_code, _)| guidance::next_action(error_code))
+                    .map(|next| format!("{next}\n")),
+            )
             .collect();
         assert_eq!(gate_text, expected, "{}", case.name);
         let (json_code, out, _) = seeded(&case, "json", true).run(&["coverage", "--output=json"]);

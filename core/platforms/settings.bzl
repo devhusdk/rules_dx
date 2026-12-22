@@ -22,7 +22,7 @@ def lang_platform_setting(name):
     )
 
 def lang_unsupported(name):
-    """Declares the constraint_value <lang>_unsupported that no platform sets, marking that language as unsupported."""
+    """Declares the constraint_value <lang>_unsupported or tool_<tool>_unsupported that no platform sets, marking that language or tool as unsupported."""
     native.constraint_setting(name = name + "_setting")
 
     native.constraint_value(

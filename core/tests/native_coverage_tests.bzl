@@ -3,6 +3,8 @@
 load("//core:native_coverage.bzl", "dx_profile_tools_conflict", "dx_toolchain_tool", "dx_toolchain_tools")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "starlark_test")
 
+visibility("private")
+
 def _toolchain(*paths):
     return struct(all_files = depset([fake_file(basename = path.rpartition("/")[2], path = path) for path in paths]))
 

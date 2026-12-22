@@ -4,6 +4,8 @@ load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
 load("//java/tests:jvm_aspects.bzl", "real_jvm_lint_aspect")
 
+visibility(["//core/quality/testdata"])
+
 SPOTBUGS_CONFIG = "workspace"
 
 _jvm_lint_subject = real_subject_rule([real_jvm_lint_aspect])

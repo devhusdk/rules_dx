@@ -11,11 +11,9 @@ visibility(["//core/quality/testdata", "//flutter/tests/conformance", "//tools/t
 TOOLS = {
     "dart": {
         "config": real_config_flag("//config:config_dart"),
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "dart",
-        "split_typecheck": True,
         "target_tool": real_target_tool("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//config:tool_dart_fallback"),
     },
 }

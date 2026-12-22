@@ -29,6 +29,7 @@ mod real_fix;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
+use core::iter;
 use quality_finding::common::{FileFinding, ParseError};
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -734,12 +735,16 @@ pub(crate) fn step_parsers(
                 .map(|_| schema::schema_parser(tool_id, capability))
                 .collect(),
             "buf" => {
-                let parser = match capability {
-                    "format" => "buf_format",
-                    "typecheck" => "buf_build",
-                    _ => "buf_lint",
+                let (first, rest) = match capability {
+                    "format" => ("buf_format", "buf_format"),
+                    "typecheck" => ("buf_build", "buf_build"),
+                    _ => ("buf_lint", "buf_breaking"),
                 };
-                steps.iter().map(|_| parser.to_owned()).collect()
+                iter::once(first)
+                    .chain(iter::repeat(rest))
+                    .zip(steps)
+                    .map(|(parser, _)| parser.to_owned())
+                    .collect()
             }
             "cue" => steps.iter().map(|_| "cue_vet".to_owned()).collect(),
             "opa" => steps.iter().map(|_| "opa_check".to_owned()).collect(),

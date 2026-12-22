@@ -7,14 +7,12 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "checkmake": {
         "config": real_config_flag("//config:config_checkmake"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "make",
     },
     "mbake": {
         "config": real_config_flag("//config:config_mbake"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "make",

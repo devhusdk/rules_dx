@@ -13,7 +13,7 @@ use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
 use dx_error::code::ErrorCode;
 use dx_exec_audit::AuditError;
-use dx_exec_core::notice_codes::audit_clean_code;
+use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
 use dx_plan::resolve::QueryRunner;
@@ -51,7 +51,7 @@ impl Reported {
             diagnostics: Vec::new(),
             errors: Vec::new(),
             exit: 0,
-            notices: vec![audit_clean_code(family).to_owned()],
+            notices: vec![audit_clean_code(family).name().to_owned()],
         }
     }
 

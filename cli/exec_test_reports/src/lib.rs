@@ -18,13 +18,13 @@ use dx_bep::{
     collect_test_events,
 };
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use dx_exec_core::common;
 use dx_exec_core::common::{
-    BAZEL_NO_TESTS, CODE_COVERAGE_EMPTY, CODE_COVERAGE_SOURCES, CODE_TESTS_FILTERED,
-    CODE_WORKSPACE_WITHOUT_TESTS, bazel_exit_event, bazel_failure_code, bep_error_code,
-    collect_output_account, emit_built, emit_event, kept_child, report_dx_error, report_failed,
-    report_write_failed, write_report_document,
+    BAZEL_NO_TESTS, bazel_exit_event, bazel_failure_code, bep_error_code, collect_output_account,
+    emit_built, emit_event, kept_child, report_dx_error, report_failed, report_write_failed,
+    write_report_document,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
@@ -692,7 +692,10 @@ fn no_tests_in_workspace(
         OutputMode::Json => {
             if let Err(exit) = emit_built(
                 out,
-                notice_event(&NoticeEvent::info(CODE_WORKSPACE_WITHOUT_TESTS, message)),
+                notice_event(&NoticeEvent::info(
+                    NoticeCode::WorkspaceWithoutTests,
+                    message,
+                )),
             ) {
                 return exit;
             }

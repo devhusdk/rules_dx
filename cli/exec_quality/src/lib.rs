@@ -29,6 +29,7 @@ use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
@@ -39,9 +40,6 @@ use dx_exec_core::common::{
     warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
-use dx_exec_core::notice_codes::{
-    CODE_CHANGES_PROPOSED, CODE_CONFIG_READERS_UNCHECKED, CODE_TOOL_SKIPPED,
-};
 use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
@@ -376,7 +374,7 @@ pub(crate) fn note_lines(notes: &SkipNotes) -> Vec<String> {
 pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     NoticeEvent {
         related_command: Some(command.to_owned()),
-        ..NoticeEvent::warning(CODE_TOOL_SKIPPED, note)
+        ..NoticeEvent::warning(NoticeCode::ToolSkipped, note)
     }
 }
 
@@ -396,7 +394,7 @@ fn notify_bound_configs(
         let notice = NoticeEvent {
             related_command: Some(request.command.name().to_owned()),
             scope: Some(bound.to_vec()),
-            ..NoticeEvent::info(CODE_CONFIG_READERS_UNCHECKED, message)
+            ..NoticeEvent::info(NoticeCode::ConfigReadersUnchecked, message)
         };
         return emit_built(env.out, notice_event(&notice));
     }
@@ -1235,7 +1233,7 @@ fn emit_results(
             let notice = NoticeEvent {
                 related_command: Some(request.command.name().to_owned()),
                 ..NoticeEvent::info(
-                    CODE_CHANGES_PROPOSED,
+                    NoticeCode::ChangesProposed,
                     apply_hint(request, collected.changes.len()),
                 )
             };

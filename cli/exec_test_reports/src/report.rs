@@ -1,14 +1,15 @@
 use super::{
-    BTreeMap, BufReader, CODE_COVERAGE_SOURCES, CellAccount, Destination, Invocation, JunitCase,
-    NoticeEvent, OutputMode, Path, QueryRunner, Sources, StandardFormat, Streamed, TestCounts,
-    TestEvents, TestOutcome, WorkflowVerb, Write, collect_test_events, emit_built, filtered_notice,
-    is_failed, notice_event, output_locations, render_junit, report_event, report_failed,
-    report_write_failed, test_outcome_event, write_report_document,
+    BTreeMap, BufReader, CellAccount, Destination, Invocation, JunitCase, NoticeEvent, OutputMode,
+    Path, QueryRunner, Sources, StandardFormat, Streamed, TestCounts, TestEvents, TestOutcome,
+    WorkflowVerb, Write, collect_test_events, emit_built, filtered_notice, is_failed, notice_event,
+    output_locations, render_junit, report_event, report_failed, report_write_failed,
+    test_outcome_event, write_report_document,
 };
 use core::fmt::Write as _;
 use core::iter;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::failure::{report_next, report_problems};
 use dx_lcov::Disposition;
@@ -409,11 +410,15 @@ pub(super) fn coverage_sources(
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
     let errors: Vec<&String> = sources.invalid.iter().chain(&account.errors).collect();
-    let coverage = iter::once(NoticeEvent::info(CODE_COVERAGE_SOURCES, account.summary())).chain(
+    let coverage = iter::once(NoticeEvent::info(
+        NoticeCode::CoverageSources,
+        account.summary(),
+    ))
+    .chain(
         sources
             .tracked_unavailable
             .iter()
-            .map(|why| NoticeEvent::warning(CODE_COVERAGE_SOURCES, why.clone())),
+            .map(|why| NoticeEvent::warning(NoticeCode::CoverageSources, why.clone())),
     );
     for notice in coverage {
         match output {
@@ -431,7 +436,7 @@ pub(super) fn coverage_sources(
                 emit_built(out, dx_output::error_event(code, message, None, None, None))?;
             }
             OutputMode::Json => {
-                let notice = NoticeEvent::warning(code.name(), (*message).clone());
+                let notice = NoticeEvent::warning(code, (*message).clone());
                 emit_built(out, notice_event(&notice))?;
             }
             OutputMode::Text { .. } => {

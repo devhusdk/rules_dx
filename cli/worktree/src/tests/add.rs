@@ -3,6 +3,8 @@ use crate::keep::keep;
 use crate::ops::{self, AddRequest};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_path::state;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,10 @@ fn add_warns_when_origin_cannot_be_fetched() {
     ));
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
-    assert_eq!(added.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        added.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
@@ -53,9 +58,12 @@ fn another_session_cannot_renew() {
     host.advance(ops::STOP_GRACE_SECS);
     host.live(20);
     let other = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a"));
-    let renewed = other
-        .iter()
-        .any(|added| added.warnings.iter().any(|w| w.code == "holder_renewed"));
+    let renewed = other.iter().any(|added| {
+        added
+            .warnings
+            .iter()
+            .any(|w| w.code == NoticeCode::HolderRenewed)
+    });
     assert!(!renewed, "{other:?}");
     let record = pool
         .records()
@@ -85,7 +93,10 @@ fn re_adding_a_held_branch_does_not_fetch_origin() {
     assert!(again.warnings.is_empty(), "{:?}", again.warnings);
     let other = ops::add(&pool, &host, &who("s1", 10), &create("feature/b")).expect("add b");
     assert_eq!(other.warnings.len(), 1, "{:?}", other.warnings);
-    assert_eq!(other.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        other.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
 }
 
 #[test]
@@ -1241,7 +1252,7 @@ mod unix {
             second
                 .warnings
                 .iter()
-                .all(|warning| warning.code != "slot_skipped")
+                .all(|warning| warning.code != NoticeCode::SlotSkipped)
         );
     }
 
@@ -1259,7 +1270,7 @@ mod unix {
         let skipped: Vec<&ops::Warning> = second
             .warnings
             .iter()
-            .filter(|warning| warning.code == "slot_skipped")
+            .filter(|warning| warning.code == NoticeCode::SlotSkipped)
             .collect();
         assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
         assert!(

@@ -97,7 +97,6 @@ exports_files(
     ],
     visibility = [
         "//core/modules:__pkg__",
-        "//core/modules/tests:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
         "//tools/ci:__pkg__",

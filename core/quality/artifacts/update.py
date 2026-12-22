@@ -1145,7 +1145,9 @@ def _verify_digest(
 
 
 def _github_digests(repo: str, tag: str) -> dict[str, str | None]:
-    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
         path = pathlib.Path(workdir) / "release.json"
         download(GITHUB_RELEASE_URL % (repo, tag), path)
         assets = json.loads(path.read_text(encoding="utf-8"))["assets"]
@@ -1461,7 +1463,9 @@ def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
 
 
 def _collect_platform(tool: str, spec: Spec) -> Spec:
-    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
         return collect(tool, spec, pathlib.Path(workdir))
 
 
@@ -1498,7 +1502,9 @@ def main(argv: Sequence[str]) -> None:
     if not source.is_dir():
         sys.exit(f"update: source directory {str(source)!r} not found")
     if only_tool in (None, "hadolint", "shellcheck"):
-        with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+        ) as workdir:
             check_hadolint_shellcheck(pathlib.Path(workdir))
     path = source / LOCK_NAME
     locked: Spec = {}

@@ -10,6 +10,7 @@ exports_files([
     "windows_push.patch",
     "windows_wrappers.patch",
     "windows_shell_runfiles.patch",
+    "registered_toolchains_lazy.patch",
 ])
 
 real_source_target(

@@ -317,10 +317,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	read := func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	}
-	existsSet := make(map[string]bool, len(files))
-	for _, name := range files {
-		existsSet[name] = true
-	}
+	existsSet := setOf(files)
 	exists := func(name string) bool { return existsSet[name] }
 	sources := newCrateSources(read)
 
@@ -336,7 +333,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 		trees[root] = tree
-		if err := claimSources(owners, root, root != roots.LibRoot && root != roots.BinRoot, tree); err != nil {
+		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			return language.GenerateResult{}
 		}
@@ -400,6 +397,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
+	result, held := yieldToHandwritten(args.File, result)
 	renamed := adoptExistingNames(args.File, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
@@ -446,11 +444,74 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		result.Imports = append(result.Imports, targetImports{})
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen)); err != nil {
+	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
+	if err == nil {
+		err = checkDerivedNames(args, result.Gen)
+	}
+	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, result)
+	return mergeStale(args, walked, held, result)
+}
+
+func yieldToHandwritten(file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
+	held := make(map[*rule.Rule]bool)
+	if file == nil {
+		return result, held
+	}
+	yielded := make(map[string]bool)
+	roots := make(map[string]string)
+	kept := language.GenerateResult{Empty: result.Empty}
+	for i, r := range result.Gen {
+		of := unitTestOf(r)
+		subjects := []string{r.AttrString("crate_root")}
+		if of == "" {
+			roots[r.Name()] = subjects[0]
+		} else {
+			subjects = append(subjects, of, roots[of])
+		}
+		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(file, r, subjects, held) {
+			if of == "" {
+				yielded[r.Name()] = true
+			}
+			continue
+		}
+		kept.Gen = append(kept.Gen, r)
+		kept.Imports = append(kept.Imports, result.Imports[i])
+	}
+	return kept, held
+}
+
+func yields(file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
+	root, crate := r.AttrString("crate_root"), ":"+unitTestOf(r)
+	var rivals []*rule.Rule
+	named := false
+	for _, existing := range file.Rules {
+		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() && mentions(file, existing, subjects) {
+			return true
+		}
+		if existing.Kind() != r.Kind() || (root == "" || effectiveCrateRoot(existing) != root) && existing.AttrString("crate") != crate {
+			continue
+		}
+		rivals = append(rivals, existing)
+		named = named || existing.Name() == r.Name()
+	}
+	if len(rivals) < 2 {
+		return false
+	}
+	for _, rival := range rivals {
+		held[rival] = true
+	}
+	return !named
+}
+
+func mentions(file *rule.File, r *rule.Rule, subjects []string) bool {
+	return slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return slices.ContainsFunc(common.LocalSources(file, r, attr), func(src string) bool {
+			return src != "" && slices.Contains(subjects, src)
+		})
+	})
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
@@ -491,8 +552,24 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		return nil
 	}
 	taken := make(map[string]bool, len(gen))
+	generated := make(map[*rule.Rule]string, len(gen))
 	for _, r := range gen {
 		taken[r.Name()] = true
+		generated[r] = r.Name()
+	}
+	rename := func(r *rule.Rule, name string) {
+		delete(taken, r.Name())
+		taken[name] = true
+		r.SetName(name)
+	}
+	for _, r := range gen {
+		name := common.BinaryName(r.Name())
+		if r.Kind() == binaryKind && !taken[name] && slices.ContainsFunc(file.Rules, func(existing *rule.Rule) bool {
+			return existing.Name() == r.Name() && isLibraryKind(existing.Kind())
+		}) {
+			rename(r, name)
+			r.SetPrivateAttr(derivedNameAttr, true)
+		}
 	}
 	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
 		var found *rule.Rule
@@ -514,9 +591,7 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		if taken[found.Name()] {
 			return true
 		}
-		delete(taken, r.Name())
-		taken[found.Name()] = true
-		r.SetName(found.Name())
+		rename(r, found.Name())
 		return true
 	}
 	renamed := make(map[string]string)
@@ -526,9 +601,8 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		if root == "" {
 			continue
 		}
-		old := r.Name()
 		adopted[r] = adopt(r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
-		if r.Name() != old {
+		if old := generated[r]; r.Name() != old {
 			renamed[old] = r.Name()
 		}
 	}
@@ -692,11 +766,16 @@ func validCratesHub(repo string) bool {
 	return repo != "" && !strings.ContainsAny(repo, "@/: \t")
 }
 
-func withoutExcluded(files []string, args language.GenerateArgs) []string {
-	subdirs := make(map[string]bool, len(args.Subdirs))
-	for _, name := range args.Subdirs {
-		subdirs[name] = true
+func setOf(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
 	}
+	return set
+}
+
+func withoutExcluded(files []string, args language.GenerateArgs) []string {
+	subdirs := setOf(args.Subdirs)
 	kept := files[:0:0]
 	for _, name := range files {
 		local := strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/")

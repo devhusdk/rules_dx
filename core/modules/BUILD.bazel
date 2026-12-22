@@ -448,6 +448,9 @@ write_source_files(
 )
 
 exports_files([
+    "extensions.bzl",
+    "lang_data.bzl",
+    "langs_repo.bzl",
     "lock.schema.json",
     "platforms.bzl",
     "toolchain_indexes.bzl",

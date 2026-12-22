@@ -46,7 +46,7 @@ Name | Holds
 - A rule with a common role uses its suffix: `library`, `binary`, `test`, `bench` or `fuzz_test`.
 - A provider name ends in `Info`. Lower-cased, it starts with the directory name without underscores.
 - A module extension that creates the language toolchain is named `<lang>`. Any other extension name starts with `<lang>_` or is an ecosystem id from the manifest.
-- The entry points of a language are the rules and macros its `<lang>/*.bzl` files export, without the `extensions.bzl` and `repositories.bzl` files. The language page and the rule names table read them from there.
+- The entry points of a language are the rules and macros its `<lang>/*.bzl` files export, without the `extensions.bzl` and `repositories.bzl` files. The language page and the supported surface page read them from there.
 - The manifest `title` is the display name and differs from `name`.
 
 ## Executable macros
@@ -110,7 +110,7 @@ Name | Holds
 A new language takes these steps only.
 
 1. Run `dx run //tools/new_language -- <lang>` and fill in `<lang>/lang.json`. Delete `pins.json` or `extensions.bzl` if the language needs none.
-2. List `<lang>/defs.bzl` and `<lang>/extensions.bzl` in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
+2. List every public `.bzl` file of the language in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
 3. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when `defs.bzl` exports a rule or macro.
 4. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
 5. Run the generators.

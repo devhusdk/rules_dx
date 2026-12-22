@@ -40,6 +40,7 @@ pub fn outdated(
                 continue;
             };
             let error = |reason: String| LookupError {
+                location: None,
                 package: package.clone(),
                 reason,
                 set: set.to_owned(),

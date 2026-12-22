@@ -1,8 +1,9 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
+use dx_process::root_lock::ROOT_LOCK;
 
-use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_module_bazel::{Call, MODULE_BAZEL, ModuleFile, Value};
 
 use crate::vuln::LockedPackage;
 
@@ -105,18 +106,51 @@ struct Override {
     version: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+struct Placed<'input> {
+    call: &'input Call,
+    file: &'input Location,
+}
+
+impl Placed<'_> {
+    fn locate(self, error: DxError) -> DxError {
+        error.with_location(Some(self.file.clone().with_line(Some(self.call.line))))
+    }
+}
+
+fn in_lock(error: DxError) -> DxError {
+    error.with_location(Some(Location::new(ROOT_LOCK)))
+}
+
 #[inline]
 pub fn parse_bazel_inputs(
     module_text: &str,
     lock_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, DxError>,
 ) -> Result<BazelInventory, DxError> {
-    let modules = dx_module_bazel::load_with_includes(module_text, read_include)
-        .map_err(|error| error.into_error(DxError::failure))?;
-    let calls: Vec<&Call> = modules.iter().flat_map(ModuleFile::calls).collect();
-    let lock: serde_json::Value = serde_json::from_str(lock_text)
-        .map_err(|error| DxError::failure(format!("invalid MODULE.bazel.lock: {error}")))?;
-    let selected = selected_modules(&lock)?;
+    let files = dx_module_bazel::load_with_includes_labeled(module_text, read_include)
+        .map_err(|error| error.into_error(|problem| problem))?;
+    let mut modules: Vec<ModuleFile> = Vec::new();
+    let mut places: Vec<Location> = Vec::new();
+    for (label, module) in files {
+        places.push(match label {
+            Some(label) => {
+                Location::new(dx_module_bazel::label_path(&label).map_err(DxError::failure)?)
+            }
+            None => Location::new(MODULE_BAZEL),
+        });
+        modules.push(module);
+    }
+    let calls: Vec<Placed<'_>> = places
+        .iter()
+        .zip(&modules)
+        .flat_map(|(file, module)| module.calls().iter().map(move |call| Placed { call, file }))
+        .collect();
+    let lock: serde_json::Value = serde_json::from_str(lock_text).map_err(|error| {
+        DxError::failure(format!("invalid MODULE.bazel.lock: {error}"))
+            .with_location(Some(Location::new(ROOT_LOCK).with_line(Some(error.line()))))
+    })?;
+    let selected = selected_modules(&lock).map_err(in_lock)?;
     let overrides = module_overrides(&calls)?;
     let deps = declared_deps(&calls)?;
     let mut out: Vec<BazelInput> = Vec::new();
@@ -124,12 +158,12 @@ pub fn parse_bazel_inputs(
         if let Some(over) = overrides.get(&pick.name)
             && over.source != BazelSource::Registry
         {
-            return Err(DxError::failure(format!(
+            return Err(in_lock(DxError::failure(format!(
                 "MODULE.bazel.lock selects {}@{} from a registry but MODULE.bazel overrides it with {}; refresh the lock with `bazel mod deps`",
                 pick.name,
                 pick.version,
                 over.source.as_str()
-            )));
+            ))));
         }
         out.push(BazelInput {
             digest: Some(format!("source.json sha256:{}", pick.digest)),
@@ -170,35 +204,35 @@ pub fn parse_bazel_inputs(
             .iter()
             .max_by(|left, right| bazel_version_cmp(&left.version, &right.version))
         else {
-            return Err(DxError::failure(format!(
+            return Err(in_lock(DxError::failure(format!(
                 "bazel_dep {name} is not selected in MODULE.bazel.lock; refresh the lock with `bazel mod deps`"
-            )));
+            ))));
         };
         let floor = overrides
             .get(name)
             .and_then(|over| over.version.as_deref())
             .unwrap_or(dep_version);
         if !floor.is_empty() && bazel_version_cmp(&best.version, floor) == Ordering::Less {
-            return Err(DxError::failure(format!(
+            return Err(in_lock(DxError::failure(format!(
                 "bazel_dep {name} declares {floor} but MODULE.bazel.lock selects {}; refresh the lock with `bazel mod deps`",
                 best.version
-            )));
+            ))));
         }
     }
-    for module in &modules {
-        out.extend(download_inputs(module)?);
+    for (file, module) in places.iter().zip(&modules) {
+        out.extend(download_inputs(file, module)?);
     }
-    out.extend(extension_inputs(&lock)?);
+    out.extend(extension_inputs(&lock).map_err(in_lock)?);
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for pair in out.windows(2) {
         if let [first, second] = pair
             && first.name == second.name
             && first.version == second.version
         {
-            return Err(DxError::failure(format!(
+            return Err(in_lock(DxError::failure(format!(
                 "{}@{} is declared twice across MODULE.bazel and MODULE.bazel.lock",
                 first.name, first.version
-            )));
+            ))));
         }
     }
     let unrecorded_extensions = unrecorded_extensions(&modules, &lock);
@@ -345,87 +379,97 @@ fn required<'a>(call: &'a Call, key: &str) -> Result<&'a str, DxError> {
         })
 }
 
-fn module_overrides(calls: &[&Call]) -> Result<BTreeMap<String, Override>, DxError> {
+fn module_overrides(calls: &[Placed<'_>]) -> Result<BTreeMap<String, Override>, DxError> {
     let mut out: BTreeMap<String, Override> = BTreeMap::new();
-    for call in calls.iter().copied() {
-        if !OVERRIDES.contains(&call.name.as_str()) {
+    for placed in calls.iter().copied() {
+        if !OVERRIDES.contains(&placed.call.name.as_str()) {
             continue;
         }
-        let name = required(call, "module_name")?.to_owned();
-        let patched = !call.str_list("patches").is_empty();
-        let over = match call.name.as_str() {
-            "archive_override" => {
-                let origin = first_url(call)?;
-                Override {
-                    digest: Some(digest_of(call)?),
-                    origin,
-                    patched,
-                    source: BazelSource::ArchiveOverride,
-                    version: None,
-                }
-            }
-            "git_override" => {
-                let commit = literal(call, "commit")?.unwrap_or_default();
-                if commit.is_empty() {
-                    return Err(DxError::failure(format!(
-                        "git_override for {name} at MODULE.bazel line {} is not pinned to a commit",
-                        call.line
-                    )));
-                }
-                Override {
-                    digest: Some(format!("commit:{commit}")),
-                    origin: required(call, "remote")?.to_owned(),
-                    patched,
-                    source: BazelSource::GitOverride,
-                    version: Some(commit.to_owned()),
-                }
-            }
-            "local_path_override" => Override {
-                digest: None,
-                origin: required(call, "path")?.to_owned(),
-                patched: false,
-                source: BazelSource::LocalOverride,
-                version: None,
-            },
-            name_kind => Override {
-                digest: None,
-                origin: String::new(),
-                patched,
-                source: BazelSource::Registry,
-                version: if name_kind == "single_version_override" {
-                    literal(call, "version")?
-                        .filter(|text| !text.is_empty())
-                        .map(str::to_owned)
-                } else {
-                    None
-                },
-            },
-        };
+        let (name, over) = module_override(placed.call).map_err(|error| placed.locate(error))?;
         if out.insert(name.clone(), over).is_some() {
-            return Err(DxError::failure(format!(
+            return Err(placed.locate(DxError::failure(format!(
                 "MODULE.bazel overrides module {name} more than once"
-            )));
+            ))));
         }
     }
     Ok(out)
 }
 
-fn declared_deps(calls: &[&Call]) -> Result<BTreeMap<String, String>, DxError> {
+fn module_override(call: &Call) -> Result<(String, Override), DxError> {
+    let name = required(call, "module_name")?.to_owned();
+    let patched = !call.str_list("patches").is_empty();
+    let over = match call.name.as_str() {
+        "archive_override" => {
+            let origin = first_url(call)?;
+            Override {
+                digest: Some(digest_of(call)?),
+                origin,
+                patched,
+                source: BazelSource::ArchiveOverride,
+                version: None,
+            }
+        }
+        "git_override" => {
+            let commit = literal(call, "commit")?.unwrap_or_default();
+            if commit.is_empty() {
+                return Err(DxError::failure(format!(
+                    "git_override for {name} at MODULE.bazel line {} is not pinned to a commit",
+                    call.line
+                )));
+            }
+            Override {
+                digest: Some(format!("commit:{commit}")),
+                origin: required(call, "remote")?.to_owned(),
+                patched,
+                source: BazelSource::GitOverride,
+                version: Some(commit.to_owned()),
+            }
+        }
+        "local_path_override" => Override {
+            digest: None,
+            origin: required(call, "path")?.to_owned(),
+            patched: false,
+            source: BazelSource::LocalOverride,
+            version: None,
+        },
+        name_kind => Override {
+            digest: None,
+            origin: String::new(),
+            patched,
+            source: BazelSource::Registry,
+            version: if name_kind == "single_version_override" {
+                literal(call, "version")?
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned)
+            } else {
+                None
+            },
+        },
+    };
+    Ok((name, over))
+}
+
+fn declared_deps(calls: &[Placed<'_>]) -> Result<BTreeMap<String, String>, DxError> {
     let mut out = BTreeMap::new();
-    for call in calls
+    for placed in calls
         .iter()
         .copied()
-        .filter(|call| call.name == "bazel_dep")
+        .filter(|placed| placed.call.name == "bazel_dep")
     {
-        let name = required(call, "name")?.to_owned();
-        let version = literal(call, "version")?.unwrap_or_default().to_owned();
+        let (name, version) = declared_dep(placed.call).map_err(|error| placed.locate(error))?;
         if out.insert(name.clone(), version).is_some() {
-            return Err(DxError::failure(format!(
+            return Err(placed.locate(DxError::failure(format!(
                 "MODULE.bazel declares bazel_dep {name} twice"
-            )));
+            ))));
         }
     }
     Ok(out)
+}
+
+fn declared_dep(call: &Call) -> Result<(String, String), DxError> {
+    let name = required(call, "name")?.to_owned();
+    let version = literal(call, "version")?.unwrap_or_default().to_owned();
+    Ok((name, version))
 }
 
 fn first_url(call: &Call) -> Result<String, DxError> {
@@ -519,11 +563,11 @@ fn checked_digest(
     Ok(None)
 }
 
-fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
+fn download_inputs(file: &Location, module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
     let mut http: BTreeSet<&str> = BTreeSet::new();
     let mut custom: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for call in module.calls_named("use_repo_rule") {
-        let (Some(Value::Str(file)), Some(Value::Str(rule))) = (
+        let (Some(Value::Str(bzl)), Some(Value::Str(rule))) = (
             call.positional
                 .first()
                 .or_else(|| call.arg("repo_rule_bzl_file")),
@@ -531,15 +575,15 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
                 .get(1)
                 .or_else(|| call.arg("repo_rule_name")),
         ) else {
-            return Err(DxError::failure(format!(
+            return Err(Placed { call, file }.locate(DxError::failure(format!(
                 "use_repo_rule at MODULE.bazel line {} has a computed file or rule name",
                 call.line
-            )));
+            ))));
         };
         let Some(binding) = call.binding.as_deref() else {
             continue;
         };
-        let (file_checked, rule_checked) = (file.value.as_str(), rule.value.as_str());
+        let (file_checked, rule_checked) = (bzl.value.as_str(), rule.value.as_str());
         if file_checked.starts_with("@bazel_tools//")
             && file_checked.ends_with(HTTP_BZL_SUFFIX)
             && HTTP_RULES.contains(&rule_checked)
@@ -551,23 +595,30 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
     }
     let mut out = Vec::new();
     for call in module.calls() {
-        if http.contains(call.name.as_str()) {
-            let name = required(call, "name")?.to_owned();
-            let origin = first_url(call)?;
-            let digest = digest_of(call)?;
-            out.push(BazelInput {
-                digest: Some(digest.clone()),
-                name,
-                origin,
-                patched: !call.str_list("patches").is_empty(),
-                source: BazelSource::HttpArchive,
-                version: digest,
-            });
-        } else if let Some(&(file, rule)) = custom.get(call.name.as_str()) {
-            out.push(repo_rule_input(call, file, rule)?);
-        }
+        let input = if http.contains(call.name.as_str()) {
+            http_archive_input(call)
+        } else if let Some(&(bzl, rule)) = custom.get(call.name.as_str()) {
+            repo_rule_input(call, bzl, rule)
+        } else {
+            continue;
+        };
+        out.push(input.map_err(|error| Placed { call, file }.locate(error))?);
     }
     Ok(out)
+}
+
+fn http_archive_input(call: &Call) -> Result<BazelInput, DxError> {
+    let name = required(call, "name")?.to_owned();
+    let origin = first_url(call)?;
+    let digest = digest_of(call)?;
+    Ok(BazelInput {
+        digest: Some(digest.clone()),
+        name,
+        origin,
+        patched: !call.str_list("patches").is_empty(),
+        source: BazelSource::HttpArchive,
+        version: digest,
+    })
 }
 
 fn repo_rule_input(call: &Call, file: &str, rule: &str) -> Result<BazelInput, DxError> {

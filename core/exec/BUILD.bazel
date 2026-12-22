@@ -10,6 +10,7 @@ load(
     "exec_macos_flag",
     "exec_macos_x86_64_flag",
     "exec_probe",
+    "exec_probe_toolchains",
     "exec_windows_arm64_flag",
     "exec_windows_x86_64_flag",
 )
@@ -17,6 +18,16 @@ load(
 package(default_visibility = ["//visibility:public"])
 
 exec_probe(name = "probe")
+
+exec_probe_toolchains(
+    name = "exec_probes",
+    keys = [
+        "linux_arm64",
+        "linux_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ],
+)
 
 toolchain_type(name = "binary_check_toolchain_type")
 
@@ -58,17 +69,6 @@ exec_windows_x86_64_flag(name = "windows_x86_64_flag")
         "macos",
         "macos_arm64",
         "macos_x86_64",
-        "windows_arm64",
-        "windows_x86_64",
-    ]
-]
-
-[
-    config_setting(
-        name = "no_" + key,
-        flag_values = {":" + key + "_flag": "false"},
-    )
-    for key in [
         "windows_arm64",
         "windows_x86_64",
     ]

@@ -37,6 +37,8 @@ pub use version::compare_module_versions;
 
 pub const FLOOR_MARKER: &str = "# floor: ";
 
+pub const MODULE_BAZEL: &str = "MODULE.bazel";
+
 const MAVEN_MODULE: &str = "rules_jvm_external";
 
 const DX_MAVEN_EXTENSION: &str = "quality_maven";
@@ -77,10 +79,7 @@ pub fn rules_dx_repo(workspace: &Path) -> Result<String, PathIoError> {
             |rel| read_module(&workspace.join(rel)),
         )
     };
-    rules_dx_repo_with(
-        &read_module(&workspace.join("MODULE.bazel"))?,
-        &read_include,
-    )
+    rules_dx_repo_with(&read_module(&workspace.join(MODULE_BAZEL))?, &read_include)
 }
 
 #[must_use]

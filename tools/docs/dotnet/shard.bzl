@@ -76,12 +76,14 @@ dotnet_docs_collect_aspect = aspect(
 
 def _context_json(info, language, refs_file):
     framework_names = sorted([ref.basename for ref in info.framework_refs])
+    framework_refs = [ref.path for ref in info.framework_refs]
     if language == "fsharp":
         return {
             "assembly": info.assembly,
             "defines": sorted(info.defines),
             "dll": info.own_ref.path,
             "framework_ref_names": framework_names,
+            "framework_refs": framework_refs,
             "refs_file": refs_file.path,
             "srcs": sorted([src.path for src in info.srcs]),
             "xml": info.xml_docs.path,
@@ -91,7 +93,7 @@ def _context_json(info, language, refs_file):
         "assembly": info.assembly,
         "defines": sorted(info.defines),
         "framework_ref_names": framework_names,
-        "framework_refs": [ref.path for ref in info.framework_refs],
+        "framework_refs": framework_refs,
         "nullable_annotations": info.nullable in ("annotations", "enable"),
         "own_ref": info.own_ref.path,
         "refs_file": refs_file.path,
@@ -124,8 +126,8 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
     context = ctx.actions.declare_file(stem + ".context.json")
     ctx.actions.write(context, json.encode(_context_json(info, language, refs_file)))
     api_json = ctx.actions.declare_file("{}.{}.json".format(stem, language))
+    inputs = [context, refs_file, info.own_ref] + info.srcs + info.framework_refs
     if language == "csharp":
-        inputs = [context, refs_file] + info.srcs + info.framework_refs + [info.own_ref]
         env = {
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_NOLOGO": "1",
@@ -137,7 +139,7 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
             "langversion=" + (info.langversion or "default"),
         ])
     else:
-        inputs = [context, refs_file] + info.srcs + [info.own_ref, info.xml_docs]
+        inputs.append(info.xml_docs)
         env = {
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_NOLOGO": "1",

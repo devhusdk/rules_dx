@@ -1,7 +1,7 @@
 use super::step;
 use alloc::collections::BTreeMap;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_path_resolve::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
@@ -69,10 +69,7 @@ pub(super) fn run_staged_core(
 ) -> Result<Vec<Differing>, StagedError> {
     let failed = |error: DxError| StagedError {
         code: None,
-        error: DxError::new(
-            error.kind(),
-            format!("failed to {verb} {name}: {}", error.message()),
-        ),
+        error: error.reworded(format!("failed to {verb} {name}: {}", error.message())),
     };
     let scratch = Scratch::create(name).map_err(|error| {
         failed(DxError::from_io(
@@ -124,10 +121,10 @@ fn stage_inputs(
                 Ok(())
             });
         if let Err(error) = copied {
-            return Err(DxError::from_io(
-                format!("cannot stage {rel}: {error}"),
-                &error,
-            ));
+            return Err(
+                DxError::from_io(format!("cannot stage {rel}: {error}"), &error)
+                    .with_location(Some(Location::new(rel.as_str()))),
+            );
         }
     }
     Ok(staged_inputs)
@@ -228,6 +225,11 @@ fn differing_locks(
     differing
 }
 
+fn unwritten(rel: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("cannot write {rel}: {error}"), error)
+        .with_location(Some(Location::new(rel)))
+}
+
 pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Result<(), DxError> {
     let mut targets = Vec::with_capacity(differing.len());
     for (rel, bytes) in differing {
@@ -238,18 +240,12 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
                 match workspace::resolve_target_in_workspace(workspace, parent) {
                     Ok(parent_path) => parent_path.join(name),
                     Err(error_next) => {
-                        return Err(DxError::from_io(
-                            format!("cannot write {rel}: {error_next}"),
-                            &error_next,
-                        ));
+                        return Err(unwritten(&rel, &error_next));
                     }
                 }
             }
             Err(error) => {
-                return Err(DxError::from_io(
-                    format!("cannot write {rel}: {error}"),
-                    &error,
-                ));
+                return Err(unwritten(&rel, &error));
             }
         };
         targets.push((path, bytes, rel));
@@ -263,7 +259,7 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
             .iter()
             .find(|(path, _, _)| *path == failed)
             .map_or_else(|| failed.display().to_string(), |(_, _, rel)| rel.clone());
-        DxError::from_io(format!("cannot write {rel}: {error}"), &error)
+        unwritten(&rel, &error)
     })
 }
 
@@ -430,6 +426,7 @@ mod tests {
             "{}",
             message(&error)
         );
+        assert_eq!(error.error.location(), Some(&Location::new("app/go.mod")));
     }
 
     #[test]
@@ -451,6 +448,7 @@ mod tests {
             error.message().starts_with("cannot write ../go.sum: "),
             "{error}"
         );
+        assert_eq!(error.location(), Some(&Location::new("../go.sum")));
         assert_eq!(files(refused.path()), before);
         assert!(!refused.path().with_file_name("go.sum").exists());
     }

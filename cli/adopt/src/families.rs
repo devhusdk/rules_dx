@@ -331,8 +331,9 @@ fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet
 
 #[inline]
 pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
-    let mut marks = file_extensions(tree)?;
-    marks.extend(license_marks(&module_deps::module_text(tree.root())?));
+    let root = tree.root();
+    let mut marks = file_extensions(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+    marks.extend(license_marks(&module_deps::module_text(root)?));
     Ok(marks)
 }
 
@@ -385,12 +386,11 @@ pub fn owned_quality_marks(
 fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
     let root = tree.root();
     let module = module_deps::module_text(root)?;
-    let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
-    })?;
+    let config = dx_config::load(root)?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
     let (paths, unread) =
-        without_qt_translations(tree, files, &dx_families::is_qt_translation_file)?;
+        without_qt_translations(tree, files, &dx_families::is_qt_translation_file)
+            .map_err(|error| AdoptError::path_io(root, &error))?;
     marks.unread.extend(unread);
     marks
         .found
@@ -504,7 +504,7 @@ pub fn project_quality_marks<'path>(
     let mut marks = extensions_of(paths);
     marks.extend(license_marks(module));
     let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
+        detail: error.into(),
     })?;
     marks.extend(
         selected_tools(&selection)

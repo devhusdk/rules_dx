@@ -50,7 +50,7 @@ pub(super) struct ImagesResult {
     pub candidates: Vec<VulnCandidate>,
     pub diagnostics: Vec<DiagnosticEvent>,
     pub failing: usize,
-    pub incomplete: Option<String>,
+    pub incomplete: Option<DxError>,
     pub rows: Vec<String>,
 }
 
@@ -59,7 +59,7 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
     let configs = match image_configs(inputs) {
         Ok(configs) => configs,
         Err(error) => {
-            result.incomplete = Some(error.message().to_owned());
+            result.incomplete = Some(error);
             return result;
         }
     };
@@ -67,30 +67,30 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         return result;
     }
     if let Err(error) = build_images(inputs, &configs) {
-        result.incomplete = Some(error.message().to_owned());
+        result.incomplete = Some(error);
         return result;
     }
     let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &TRIVY, inputs.offline) {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
-            result.incomplete = Some(format!(
+            result.incomplete = Some(DxError::failure(format!(
                 "image scanner unavailable: {} must be an absolute path to the pinned {}",
                 TRIVY.var, TRIVY.label
-            ));
+            )));
             return result;
         }
         Err(PinnedToolError::Unresolved { detail }) => {
-            result.incomplete = Some(format!(
+            result.incomplete = Some(DxError::failure(format!(
                 "image scanner unavailable: could not resolve {} through Bazel ({detail})",
                 TRIVY.label
-            ));
+            )));
             return result;
         }
     };
     let scanner = match Scanner::prepare(inputs, &trivy) {
         Ok(scanner) => scanner,
         Err(error) => {
-            result.incomplete = Some(format!("failed to scan images: {error}"));
+            result.incomplete = Some(DxError::failure(format!("failed to scan images: {error}")));
             return result;
         }
     };
@@ -100,7 +100,9 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
             Ok(findings) => report_image(inputs, label, findings, &mut result),
             Err(error) => {
                 if result.incomplete.is_none() {
-                    result.incomplete = Some(format!("failed to scan image {label}: {error}"));
+                    result.incomplete = Some(DxError::failure(format!(
+                        "failed to scan image {label}: {error}"
+                    )));
                 }
             }
         }

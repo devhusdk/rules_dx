@@ -124,6 +124,7 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
 
 fn problem(set: &str, package: &str, reason: String) -> LookupError {
     LookupError {
+        location: None,
         package: package.to_owned(),
         reason,
         set: set.to_owned(),
@@ -154,6 +155,7 @@ fn judge(
         Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
             let lookup_error = LookupError {
+                location: None,
                 package: package.to_owned(),
                 reason: error.reason.clone(),
                 set: set.to_owned(),

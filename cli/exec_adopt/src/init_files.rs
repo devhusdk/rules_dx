@@ -74,10 +74,7 @@ pub(super) struct Drift {
 
 fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
     let mapped = from_adopt("", error);
-    DxError::new(
-        mapped.kind(),
-        format!("{what} not refreshed: {}", mapped.message()),
-    )
+    mapped.reworded(format!("{what} not refreshed: {}", mapped.message()))
 }
 
 fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
@@ -212,7 +209,7 @@ fn generated(
         Ok(families)
     })
     .map_err(|error| AdoptError::Generate {
-        detail: error.to_string(),
+        detail: error.in_workspace(root),
     })
 }
 
@@ -233,7 +230,11 @@ pub(super) fn sync_generated(
             .map(|path| format!("removed:{prefix}{path}")),
     );
     notes.extend(report.warnings);
-    synced.map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))
+    synced.map_err(|error| {
+        let problem = error.in_workspace(root);
+        let place = problem.location().map(|place| place.clone().under(prefix));
+        DxError::failure(format!("{prefix}.dx not generated: {problem}")).with_location(place)
+    })
 }
 
 fn check_module_version(root: &Path) -> Result<(), DxError> {

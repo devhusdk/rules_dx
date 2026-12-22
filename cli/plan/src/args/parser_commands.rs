@@ -295,6 +295,13 @@ fn every_command_rejects_empty_and_relative_scopes() {
 
 #[test]
 fn update_with_a_selector_and_a_version_edits_that_package() {
+    let hex = "aB".repeat(32);
+    let [digest, short, long, sha512] = [
+        format!("sha256:{hex}"),
+        format!("sha256:{}", &hex[1..]),
+        format!("sha256:{hex}0"),
+        format!("sha512:{hex}"),
+    ];
     for (words, edits) in [
         (vec!["update", "cargo:anyhow", "1.2.3"], true),
         (
@@ -311,6 +318,12 @@ fn update_with_a_selector_and_a_version_edits_that_package() {
         (vec!["update", "cargo", "npm"], false),
         (vec!["update", "cargo:anyhow", "1.2.3", "npm:react"], false),
         (vec!["update", "cargo:anyhow", "//a:b"], false),
+        (vec!["update", "cargo:anyhow", "npm:react"], false),
+        (vec!["update", "containers:base", &digest], true),
+        (vec!["update", "containers:base", &short], false),
+        (vec!["update", "containers:base", &long], false),
+        (vec!["update", "containers:base", &sha512], false),
+        (vec!["update", &digest], false),
     ] {
         let got = parse(&strings(&words)).expect("parse update");
         assert_eq!(got.command, Command::Update);

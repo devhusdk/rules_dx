@@ -12,7 +12,7 @@ use super::uv::check_uv_settings;
 use crate::lock_hubs::root_match;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
-use dx_error::ErrorKind as Fault;
+use dx_error::{ErrorKind as Fault, line_at};
 use dx_path_resolve::workspace;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -123,6 +123,7 @@ pub(super) fn read_failed(rel: &str) -> impl Fn(io::Error) -> DependencySetsErro
 pub(super) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, DependencySetsError> {
     toml::from_str(text).map_err(|error| DependencySetsError::InvalidToml {
         detail: error.to_string().trim_end().to_owned(),
+        line: error.span().map(|span| line_at(text, span.start)),
         rel: rel.to_owned(),
     })
 }

@@ -21,7 +21,7 @@ pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
     AGENT_QUIET_FLAGS, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest, Invocation,
     OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
-    bare_scope_note, here_scope, stamp_options,
+    bare_scope_note, here_scope, is_version, stamp_options,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,

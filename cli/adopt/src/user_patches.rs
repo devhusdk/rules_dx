@@ -12,6 +12,7 @@ use core::fmt::Write as _;
 use core::mem;
 use core::ops::Range;
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::DxError;
 use dx_merge::block;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
@@ -85,9 +86,13 @@ enum Decision<'src> {
 }
 
 fn refuse(detail: impl Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: MODULE_FILE.to_owned(),
-        detail: detail.to_string(),
     }
 }
 
@@ -407,7 +412,7 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
     dx_module_bazel::load_with_includes(text, &read_include)
-        .map_err(|error| error.into_error(refuse))
+        .map_err(|error| error.into_error(refuse_at))
 }
 
 fn rules_dx_dep(file: &ModuleFile) -> Option<&Call> {

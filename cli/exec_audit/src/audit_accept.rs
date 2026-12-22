@@ -1,6 +1,6 @@
 use dx_audit::vuln;
 use dx_config::conventions;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
 use std::fs;
@@ -161,23 +161,26 @@ fn write_entries(
     header: &str,
     entries: &[Entry],
 ) -> Result<(), DxError> {
+    let place = || Some(Location::new(rel));
     let path = workspace.join(rel);
     let text = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => {
-            return Err(DxError::from_io(
-                format!("could not read {rel}: {error}"),
-                &error,
-            ));
+            return Err(
+                DxError::from_io(format!("could not read {rel}: {error}"), &error)
+                    .with_location(place()),
+            );
         }
     };
     let noted_header = format!("{OWNER_NOTE}\n{header}");
     let updated = accept::append_entries(text.as_deref(), &noted_header, entries)
-        .map_err(|error| DxError::new(error.kind(), format!("{rel}: {}", error.message())))?;
+        .map_err(|error| error.with_context(rel).with_location(place()))?;
     if let Some(text_out) = updated {
-        dx_atomic_fs::write_atomic(&path, text_out.as_bytes())
-            .map_err(|error| DxError::from_io(format!("could not write {rel}: {error}"), &error))?;
+        dx_atomic_fs::write_atomic(&path, text_out.as_bytes()).map_err(|error| {
+            DxError::from_io(format!("could not write {rel}: {error}"), &error)
+                .with_location(place())
+        })?;
     }
     Ok(())
 }

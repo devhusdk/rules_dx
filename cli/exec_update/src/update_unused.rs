@@ -8,8 +8,8 @@ use dx_adopt::dependency_sets::{
 };
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Language;
-use dx_error::DxError;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
@@ -114,7 +114,8 @@ impl<'q> Graph<'q> {
 fn depcheck_language(set: &ResolvedSet) -> Result<Option<Language>, DxError> {
     let prefer = match (
         set.ecosystem,
-        hex_backend(set).map_err(|error| DxError::failure(error.to_string()))?,
+        hex_backend(set)
+            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()))?,
     ) {
         (Ecosystem::Hex, Some(HexBackend::Rebar3)) => Some(Language::Erlang),
         _ => None,
@@ -150,8 +151,10 @@ fn graph_only(ecosystem: Ecosystem) -> bool {
 }
 
 fn module_text(workspace: &Path) -> Result<String, DxError> {
-    dx_module_bazel::read_module(&workspace.join("MODULE.bazel"))
-        .map_err(|error| DxError::infra(error.to_string()))
+    dx_module_bazel::read_module(&workspace.join("MODULE.bazel")).map_err(|error| {
+        DxError::infra(error.to_string())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
 }
 
 fn uv_hub(module_text: &str, manifest: &str) -> Option<String> {
@@ -168,13 +171,18 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxErro
     let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
         return Ok(Vec::new());
     };
-    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock)))
-        .map_err(|error| DxError::from_io(format!("read {lock}: {error}"), &error))?
+    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock))).map_err(|error| {
+        DxError::from_io(format!("read {lock}: {error}"), &error)
+            .with_location(Some(Location::new(lock.as_str())))
+    })?
     else {
         return Ok(Vec::new());
     };
-    let root: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|error| DxError::failure(format!("read {lock}: {error}")))?;
+    let root: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+        DxError::failure(format!("read {lock}: {error}")).with_location(Some(
+            Location::new(lock.as_str()).with_line(Some(error.line())),
+        ))
+    })?;
     let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
         return Ok(Vec::new());
     };
@@ -490,21 +498,24 @@ fn depcheck_failed(
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),
-        (&(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_)), Some(lock)) => {
-            (lock.to_owned(), error.to_string())
-        }
+        (
+            &(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml { .. }),
+            Some(lock),
+        ) => (lock.to_owned(), error.to_string()),
         _ => (manifest.to_owned(), error.to_string()),
     };
+    let line = error.line();
     DxError::new(
         DxError::from(error).kind(),
         format!("read {path}: {detail}"),
     )
+    .with_location(Some(Location::new(path).with_line(line)))
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, DxError> {
     if set.ecosystem == Ecosystem::Hex {
         return dx_adopt::lock_hubs::lock_of("hex")
-            .map_err(|error| DxError::failure(error.to_string()));
+            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()));
     }
     Ok(set.ecosystem.lockfiles().first().map_or("", String::as_str))
 }
@@ -1364,6 +1375,7 @@ mod tests {
         let mut resolved = cargo_set(root, "[package\n");
         resolved[0].set.unread = Some(DependencySetsError::InvalidToml {
             detail: "line 1".to_owned(),
+            line: Some(1),
             rel: "rs/Cargo.toml".to_owned(),
         });
         write_file(root, &format!("rs/{}", Ecosystem::Cargo.lockfile()), "");
@@ -1405,6 +1417,7 @@ mod tests {
         assert_eq!(
             depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), error),
             DxError::infra("read rs/src/lib.rs: unreadable sources: denied")
+                .with_location(Some(Location::new("rs/src/lib.rs")))
         );
     }
 

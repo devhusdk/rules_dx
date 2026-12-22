@@ -31,6 +31,7 @@ _NONE = """filegroup(
 """
 
 CELL_ALIASES = {
+    "runtime_libs": "//:runtime_libs",
     "stdlib": "//:stdlib",
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
     "stdlib_cmis": "//:stdlib_cmis",

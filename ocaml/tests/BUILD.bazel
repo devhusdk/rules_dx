@@ -214,6 +214,7 @@ rust_test(
     data = [
         ":ocamlc",
         ":warning_opts_json",
+        "@dx_ocaml_toolchains//:runtime_libs",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],

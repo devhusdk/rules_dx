@@ -89,11 +89,13 @@ def cgo_toolchain_tests(name, target_under_test):
     """Declares the LLVM and GCC toolchain tests and a suite over them."""
     _llvm_test(
         name = name + "_llvm",
+        size = "small",
         target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target_under_test,
     )
     _gcc_test(
         name = name + "_gcc",
+        size = "small",
         gcc = select({
             "@platforms//cpu:aarch64": "dx_gcc_linux_aarch64",
             "//conditions:default": "dx_gcc_linux_x86_64",

@@ -3,8 +3,8 @@
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_npm.bzl", "npm_access_error", "npm_package_error", "npm_provenance_error", "npm_registry_url_error", "npm_tag_error")
 
 visibility("private")
@@ -85,7 +85,6 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
         fail(api_error + " (in " + native.package_name() + ":" + name + ")")
     (tarball, feed) = npm_filenames(name)
     pack_target = name + "_pack"
-    config_target = name + "_config"
 
     native.genrule(
         name = pack_target,
@@ -97,7 +96,7 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
     )
 
     _npm_config(
-        name = config_target,
+        name = name + "_config",
         feed = ":" + feed,
         tarball = ":" + tarball,
         api_compat = api_compat,
@@ -105,11 +104,4 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
         **attrs
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [":" + tarball]) | attrs)
-    )
+    tool_deployment(name, [":" + tarball], build_mode, sbom, size_budget, attrs)

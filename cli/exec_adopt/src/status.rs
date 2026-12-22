@@ -754,7 +754,7 @@ mod tests {
             (fresh.status.as_str(), fresh.detail.clone()),
             ("ok", format!("{reached}; no run recorded yet"))
         );
-        let tally = dx_exec_core::common::ActionTally::default();
+        let tally = common::ActionTally::default();
         tally.record(&dx_output::lifecycle::ActionCounts {
             executed: 6,
             local: 1,

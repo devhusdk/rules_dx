@@ -317,7 +317,12 @@ pub fn plan_request(
 }
 
 #[inline]
-pub fn plan_args(args: &[String]) -> Result<(), String> {
+#[must_use]
+pub fn plan_cli(args: &[String]) -> i32 {
+    quality_worker::main_with("quality_plan", plan_args, args)
+}
+
+pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flags.required("--parse-plan")?,

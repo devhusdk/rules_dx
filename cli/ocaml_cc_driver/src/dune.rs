@@ -146,22 +146,8 @@ fn io(context: &str, error: &Error) -> String {
 }
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let meta = fs::metadata(from).map_err(|error| io(&from.display().to_string(), &error))?;
-    if meta.is_dir() {
-        fs::create_dir_all(to).map_err(|error| io(&to.display().to_string(), &error))?;
-        make_writable(to);
-        for entry in fs::read_dir(from).map_err(|error| io(&from.display().to_string(), &error))? {
-            let child = entry.map_err(|error| io(&from.display().to_string(), &error))?;
-            copy_tree(&child.path(), &to.join(child.file_name()))?;
-        }
-    } else {
-        if to.exists() {
-            make_writable(to);
-            fs::remove_file(to).map_err(|error| io(&to.display().to_string(), &error))?;
-        }
-        let _unused1 = fs::copy(from, to).map_err(|error| io(&to.display().to_string(), &error))?;
-        make_writable(to);
-    }
+    dx_os_sys_core::tree::copy(from, to).map_err(|error| error.to_string())?;
+    make_writable(to);
     Ok(())
 }
 

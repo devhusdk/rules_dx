@@ -80,6 +80,7 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",

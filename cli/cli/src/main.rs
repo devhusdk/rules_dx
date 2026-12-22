@@ -45,7 +45,6 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_process::Runner as _;
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};

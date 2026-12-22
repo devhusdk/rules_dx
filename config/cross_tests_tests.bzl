@@ -8,8 +8,7 @@ visibility("private")
 
 _MatchedInfo = provider(doc = "The cross_tests_settings variants whose select matched.", fields = ["matched"])
 
-# Each variant is the (host, runner) pair a test passes to cross_tests_compatible_with.
-_VARIANTS = {
+_HOST_AND_RUNNER_BY_VARIANT = {
     "default": (None, "linux_x86_64"),
     "every_host": (None, None),
     "every_host_or_macos": ("macos_arm64", None),
@@ -49,7 +48,7 @@ _windows_x86_64_on_test = _case("windows_x86_64_no_msvc", True)
 def cross_tests_tests(name):
     """Declares one test per host platform and flag value that checks which variants keep a test there."""
     matched = []
-    for variant, (host, runner) in _VARIANTS.items():
+    for variant, (host, runner) in _HOST_AND_RUNNER_BY_VARIANT.items():
         matched = matched + select({setting: [variant] for setting in cross_tests_settings(host, runner)} | {"//conditions:default": []})
     _probe(name = name + "_subject", matched = matched, tags = ["manual"])
     subject = ":" + name + "_subject"

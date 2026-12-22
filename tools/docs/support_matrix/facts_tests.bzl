@@ -2,6 +2,8 @@
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core/modules:langs.bzl", "LANGS")
+load("//core/pins:dx_doxygen.bzl", DOXYGEN = "DATA")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
 load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
@@ -159,6 +161,11 @@ def support_matrix_facts_tests(name):
                 ["`uv`", "none for `a`", "`uv`; none for `a` and `b`: r"],
             ),
             expect_equal("every family resolves", _families_resolve(facts), []),
+            expect_equal(
+                "Doxygen docs are limited to the platforms with a pinned build",
+                LIMITS["cc_doxygen"]["platforms"],
+                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"]]),
+            ),
             expect_equal(
                 "rows are sorted by name",
                 [row["name"] for row in facts["rows"]],

@@ -147,13 +147,13 @@ pub(super) fn release_locked(
             return Ok(gone_slot(pool, slot, slot_path, None));
         }
         return Err(WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!("slot {slot} has no lease record; pass a path from dx worktree list"),
         ));
     };
     if expected.is_some_and(|lease| !same_lease(&record, lease)) {
         return Err(WorktreeError::refused(
-            "lease_changed",
+            ErrorCode::LeaseChanged,
             &format!("slot {slot} was leased again; run dx worktree list to see its holder"),
         ));
     }
@@ -193,7 +193,7 @@ pub(super) fn release_locked(
         });
     } else if !reclaimable {
         return Err(WorktreeError::usage(
-            "slot_leased",
+            ErrorCode::SlotLeased,
             &format!(
                 "slot {slot} is leased to {}; only that holder can release it unless it is reclaimable, or pass --force{}",
                 record
@@ -384,7 +384,7 @@ pub(super) fn release_external(
 ) -> Result<Released, WorktreeError> {
     let checkout = external_checkout(pool, path).ok_or_else(|| {
         WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!(
                 "{} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list",
                 path.display()
@@ -411,7 +411,7 @@ pub(super) fn release_external(
         }
         if reason == IN_USE {
             return Err(WorktreeError::refused(
-                "busy",
+                ErrorCode::Busy,
                 &format!(
                     "worktree {} may be in use by a running process; close what works in it and run release again",
                     checkout.path.display()
@@ -419,7 +419,7 @@ pub(super) fn release_external(
             ));
         }
         return Err(WorktreeError::refused(
-            "busy",
+            ErrorCode::Busy,
             &format!(
                 "worktree {} could not be fully removed and is still on disk; its servers and git registration may already be gone, so close what holds it and run release again",
                 checkout.path.display()

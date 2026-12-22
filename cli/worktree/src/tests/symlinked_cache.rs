@@ -1,6 +1,7 @@
 use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops;
+use dx_error::code::ErrorCode;
 use std::fs;
 
 use super::*;
@@ -118,7 +119,7 @@ fn a_symlinked_cache_gives_the_same_session_its_branch_back() {
     assert!(again.reused);
     assert_eq!(again.path, added.path);
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(refused.message.contains("slot 1"), "{}", refused.message);
     host.advance(ops::STOP_GRACE_SECS);
     host.alive.lock().expect("alive").clear();

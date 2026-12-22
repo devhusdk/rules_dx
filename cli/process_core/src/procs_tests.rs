@@ -7,6 +7,7 @@ use std::process::{self, Command, ExitStatus};
 fn this_process_is_alive_and_a_reaped_child_is_not() {
     let _fork = dx_testing::forking();
     assert!(pid_alive(process::id()));
+    assert!(!hidden(process::id()), "it can read itself");
     let mut child = Command::new(dx_testing::process_probe())
         .spawn()
         .expect("spawn");
@@ -18,6 +19,7 @@ fn this_process_is_alive_and_a_reaped_child_is_not() {
 #[test]
 fn a_pid_that_does_not_exist_is_not_alive() {
     assert!(!pid_alive(u32::MAX - 7));
+    assert!(!hidden(u32::MAX - 7));
 }
 
 #[cfg(windows)]

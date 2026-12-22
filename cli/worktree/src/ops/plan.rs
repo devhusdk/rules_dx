@@ -4,14 +4,15 @@ use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git;
 use crate::host::{
-    Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, download_stores, is_gone, same_path,
-    scan_install_bases, scan_output_bases,
+    Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, download_stores, install_name,
+    is_gone, same_path, scan_install_bases, scan_output_bases,
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
-use dx_os_sys::fs::{is_link, lock_output_base};
+use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::File;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
@@ -21,9 +22,10 @@ use super::reclaim::disk_low;
 use super::release::{bases_of, external_plan_reason, server_in};
 use super::sweep::{last_build, last_builds};
 use super::{
-    Applied, BaseOwner, DAY_SECS, PruneBase, PruneCache, PruneExternal, PruneKept, PruneKeptBase,
-    PrunePlan, PruneRelease, PruneSlot, Pruned, RELEASE_IDLE_SECS, RELEASE_LIVE_IDLE_SECS,
-    SOURCE_CHECKOUT_FILE, SOURCE_DIR, SOURCE_LOCK_FILE, STALE_AFTER_SECS, Trigger,
+    Applied, BaseOwner, DAY_SECS, HIDDEN, PruneBase, PruneCache, PruneExternal, PruneKept,
+    PruneKeptBase, PrunePlan, PruneRelease, PruneSlot, Pruned, RELEASE_IDLE_SECS,
+    RELEASE_LIVE_IDLE_SECS, SOURCE_CHECKOUT_FILE, SOURCE_DIR, SOURCE_LOCK_FILE, STALE_AFTER_SECS,
+    Trigger,
 };
 
 #[inline]
@@ -296,14 +298,21 @@ pub(super) fn plan_orphans(
         if !is_gone(&base.workspace) {
             continue;
         }
-        if base_in_use(servers, base) {
+        let served = base_in_use(servers, base);
+        if !served && !unused_for(host, base, DAY_SECS) {
+            continue;
+        }
+        let reason = served
+            .then_some("server")
+            .or_else(|| orphan_kept_because(host, base));
+        if let Some(reason) = reason {
             kept.push(PruneKeptBase {
                 dir: base.dir.clone(),
                 owner: BaseOwner::Orphan,
-                reason: "server",
+                reason,
                 workspace: base.workspace.clone(),
             });
-        } else if orphaned(host, base, DAY_SECS) {
+        } else {
             orphans.push(PruneBase {
                 bytes: measure(host, &base.dir)?,
                 dir: base.dir.clone(),
@@ -335,7 +344,7 @@ pub(super) fn plan_installs(
                 workspace: dir.clone(),
                 dir,
                 owner: BaseOwner::Install,
-                reason: "hidden processes",
+                reason: HIDDEN,
             }),
         }
     }
@@ -441,16 +450,29 @@ pub(super) fn plan_sources(
         {
             continue;
         }
-        if owned.iter().any(|base| base_in_use(servers, base)) {
-            kept.extend(owned.iter().map(|base| PruneKeptBase {
-                dir: base.dir.clone(),
-                owner: BaseOwner::Source,
-                reason: "server",
-                workspace: checkout.clone(),
-            }));
+        let keep = |base: &OutputBase, reason| PruneKeptBase {
+            dir: base.dir.clone(),
+            owner: BaseOwner::Source,
+            reason,
+            workspace: checkout.clone(),
+        };
+        let used = if owned.iter().any(|base| base_in_use(servers, base)) {
+            Some("server")
+        } else {
+            owned
+                .iter()
+                .any(|base| server_hidden(host, base))
+                .then_some(HIDDEN)
+        };
+        if let Some(reason) = used {
+            kept.extend(owned.iter().map(|base| keep(base, reason)));
             continue;
         }
         for base in owned {
+            if let Some(reason) = base.kept_because() {
+                kept.push(keep(base, reason));
+                continue;
+            }
             rows.push(PruneBase {
                 bytes: measure(host, &base.dir)?,
                 dir: base.dir.clone(),
@@ -511,8 +533,27 @@ pub(super) fn plan_listed(
     bases: &[OutputBase],
     trigger: Trigger,
     slots: &[PruneSlot],
-) -> Result<Vec<PruneBase>, WorktreeError> {
+) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut listed_bases = Vec::new();
+    let mut kept = Vec::new();
+    if trigger == Trigger::OnDemand {
+        for record in pool.records().into_iter().filter(|record| !record.held) {
+            let path = pool.slot_path(record.slot);
+            kept.extend(
+                bases
+                    .iter()
+                    .filter(|base| same_path(&base.workspace, &path))
+                    .filter_map(|base| {
+                        Some(PruneKeptBase {
+                            dir: base.dir.clone(),
+                            owner: BaseOwner::Slot(record.slot),
+                            reason: base.kept_because()?,
+                            workspace: base.workspace.clone(),
+                        })
+                    }),
+            );
+        }
+    }
     for (slot, owned) in free_slot_bases(pool, host, bases, &[], trigger, |record| {
         slots.iter().any(|planned| planned.slot == record.slot)
     }) {
@@ -525,7 +566,7 @@ pub(super) fn plan_listed(
             });
         }
     }
-    Ok(listed_bases)
+    Ok((listed_bases, kept))
 }
 
 pub(super) fn plan_caches(
@@ -593,7 +634,9 @@ pub(super) fn plan_with_age(
         now,
         download_age,
     )?;
-    base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
+    let (listed, kept_listed) = plan_listed(pool, host, &bases, trigger, &slots)?;
+    base_rows.extend(listed);
+    kept_bases.extend(kept_listed);
     let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
     base_rows.extend(configs);
     base_rows.extend(plan_bazel(pool, host)?);
@@ -679,7 +722,7 @@ fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
         server
             .install_base
             .as_deref()
-            .is_none_or(|used| used.file_name() == dir.file_name() || same_path(used, dir))
+            .is_none_or(|used| install_name(used) == install_name(dir) || same_path(used, dir))
     })
 }
 
@@ -692,14 +735,10 @@ pub(super) fn install_occupied(
     if install_base_in_use(servers, dir) {
         return Some(true);
     }
-    if !host.sees_host_processes() {
+    if !host.sees_containers() {
         return None;
     }
-    match processes.inside(dir) {
-        // Why: elsewhere another user's process leaves this open all the time, and a server cannot see the directory under another path.
-        None if !cfg!(target_os = "linux") => Some(false),
-        seen => seen,
-    }
+    processes.inside(dir)
 }
 
 fn idle_install_bases(
@@ -740,10 +779,22 @@ fn unused_secs(host: &dyn Host, base: &OutputBase) -> Option<u64> {
     Some(host.now().saturating_sub(used))
 }
 
+fn unused_for(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
+    unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
+}
+
 pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
     is_gone(&base.workspace)
-        && !is_link(&base.dir)
-        && unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
+        && unused_for(host, base, min_unused)
+        && orphan_kept_because(host, base).is_none()
+}
+
+// Why: a workspace that is gone here can be a path inside a container.
+fn orphan_kept_because(host: &dyn Host, base: &OutputBase) -> Option<&'static str> {
+    base.kept_because().or_else(|| {
+        let contained = !host.sees_containers() && named_server(base).is_some();
+        (contained || server_hidden(host, base)).then_some(HIDDEN)
+    })
 }
 
 pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
@@ -751,7 +802,30 @@ pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
 }
 
 fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
-    !host.sees_host_processes() && !is_gone(&base.dir.join("server").join("server.pid.txt"))
+    named_server(base).is_some_and(|text| {
+        !host.sees_host_processes()
+            || written_in_a_container(host, base)
+            || text
+                .trim()
+                .parse()
+                .ok()
+                .is_none_or(|pid| host.process_hidden(pid))
+    })
+}
+
+// Why: on macOS only a server in a Linux container writes this file. On Windows every server does.
+fn written_in_a_container(host: &dyn Host, base: &OutputBase) -> bool {
+    !cfg!(windows)
+        && !host.sees_containers()
+        && !is_gone(&base.dir.join("server").join("server.starttime"))
+}
+
+// Why: a Bazel server halts once this file no longer holds its process ID, so each running server has one.
+fn named_server(base: &OutputBase) -> Option<String> {
+    match fs::read_to_string(base.dir.join("server").join("server.pid.txt")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        read => Some(read.unwrap_or_default()),
+    }
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {

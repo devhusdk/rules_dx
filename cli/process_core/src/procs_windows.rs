@@ -14,6 +14,13 @@ pub fn pid_alive(pid: u32) -> bool {
 }
 
 #[must_use]
+pub fn hidden(pid: u32) -> bool {
+    let read =
+        win32::open(pid, Access::Query).and_then(|process| nt::command_line(process.as_handle()));
+    read.is_err() && pid_alive(pid)
+}
+
+#[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     let process = win32::open(pid, Access::Query).ok()?;
     win32::creation_time(process.as_handle())

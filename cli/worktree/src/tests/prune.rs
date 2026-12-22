@@ -137,8 +137,8 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
-    let kept = roots.join("aaa");
-    let orphan = roots.join("bbb");
+    let kept = bazel_dir(&roots, "aaa");
+    let orphan = bazel_dir(&roots, "bbb");
     fs::create_dir_all(&kept).expect("kept");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);

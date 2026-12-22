@@ -35,6 +35,7 @@ const LINGER_STEP: Duration = Duration::from_millis(50);
 
 const SLOT_UNCLEAN: &str = "slot_unclean";
 
+const HIDDEN: &str = "hidden processes";
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";

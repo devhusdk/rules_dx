@@ -4,11 +4,16 @@ use super::{INSTALL_BASE_MIN_AGE, OutputBase};
 use core::iter;
 use dx_os_sys::fs::is_link;
 use dx_os_sys::host;
+use dx_path::host::Os;
+use std::ffi::OsStr;
 use std::fs;
 use std::fs::Metadata;
 use std::path::{Component, Path, PathBuf};
+use std::process;
 
 const INSTALL_BASE_FILE: &str = "A-server.jar";
+const INSTALL_DIR: &str = "install";
+const SET_ASIDE: &str = "deleted";
 const OWNER_FILE: &str = "DO_NOT_BUILD_HERE";
 
 fn real_dir(path: &Path) -> bool {
@@ -17,6 +22,39 @@ fn real_dir(path: &Path) -> bool {
 
 pub(crate) fn has_owner(dir: &Path) -> bool {
     dir.join(OWNER_FILE).exists()
+}
+
+impl OutputBase {
+    // Why: Bazel reports only the target of a link and saves the path it was given nowhere, so a link or other files may use a directory that Bazel did not place.
+    pub(crate) fn kept_because(&self) -> Option<&'static str> {
+        if is_link(&self.dir) {
+            return Some("link");
+        }
+        let in_workspace = resolved(&self.dir).starts_with(resolved(&self.workspace));
+        (!in_workspace && !placed_by_bazel(&self.dir)).then_some("custom path")
+    }
+}
+
+fn placed_by_bazel(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| names_a_workspace(name, Os::host()))
+        && dir.with_file_name(INSTALL_DIR).is_dir()
+}
+
+// Why: Bazel names an output base after the MD5 of the workspace path, in 32 hex digits, or in 8 base-32 digits on Windows.
+pub(super) fn names_a_workspace(name: &str, os: Os) -> bool {
+    if os == Os::Windows {
+        name.len() == 8
+            && name
+                .bytes()
+                .all(|byte| matches!(byte, b'a'..=b'z' | b'2'..=b'7'))
+    } else {
+        name.len() == 32
+            && name
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    }
 }
 
 fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
@@ -140,22 +178,40 @@ fn real_dirs_below(tops: &[&Path], dir: &Path) -> bool {
     })
 }
 
+// Why: a partly deleted install under its own name fails every Bazel command. Bazel names the installs it deletes the same way and finishes whatever it finds under such a name.
+pub(crate) fn aside_path(install: &Path, now: u64) -> Option<PathBuf> {
+    let name = install.file_name()?.to_str()?;
+    Some(install.with_file_name(format!("{name}.{now}-{}.{SET_ASIDE}", process::id())))
+}
+
+pub(crate) fn is_aside(install: &Path) -> bool {
+    install.extension().is_some_and(|kind| kind == SET_ASIDE)
+}
+
+pub(crate) fn install_name(install: &Path) -> Option<&str> {
+    install.file_name()?.to_str()?.split('.').next()
+}
+
 pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut installs: Vec<PathBuf> = Vec::new();
     for root in roots {
-        let Ok(entries) = fs::read_dir(root.join("install")) else {
+        let Ok(entries) = fs::read_dir(root.join(INSTALL_DIR)) else {
             continue;
         };
         for entry in entries.flatten() {
             let dir = entry.path();
-            let settled = entry
-                .metadata()
-                .ok()
-                .filter(Metadata::is_dir)
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|time| time.elapsed().ok())
-                .is_some_and(|age| age >= INSTALL_BASE_MIN_AGE);
-            if settled && dir.join(INSTALL_BASE_FILE).is_file() && !installs.contains(&dir) {
+            let Some(meta) = entry.metadata().ok().filter(Metadata::is_dir) else {
+                continue;
+            };
+            let settled = || {
+                dir.join(INSTALL_BASE_FILE).is_file()
+                    && meta
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.elapsed().ok())
+                        .is_some_and(|age| age >= INSTALL_BASE_MIN_AGE)
+            };
+            if (is_aside(&dir) || settled()) && !installs.contains(&dir) {
                 installs.push(dir);
             }
         }

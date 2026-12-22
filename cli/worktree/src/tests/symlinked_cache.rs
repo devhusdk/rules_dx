@@ -46,7 +46,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
-    let kept = roots.join("aaa");
+    let kept = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&kept).expect("kept");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
@@ -89,7 +89,7 @@ fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("aaa");
+    let base = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),

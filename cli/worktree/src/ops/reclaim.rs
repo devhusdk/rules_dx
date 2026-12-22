@@ -3,8 +3,9 @@ use dx_error::notice::NoticeCode;
 
 use crate::configs::stale_configs;
 use crate::host::{
-    DiskSpace, Download, Host, OutputBase, Server, Snapshot, download_stores, find_output_bases,
-    has_owner, linked_output_bases, path_key, scan_downloads, scan_output_bases,
+    DiskSpace, Download, Host, OutputBase, Server, Snapshot, aside_path, download_stores,
+    find_output_bases, has_owner, is_aside, linked_output_bases, path_key, scan_downloads,
+    scan_output_bases,
 };
 
 use crate::pool::{Pool, Record};
@@ -77,11 +78,25 @@ pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash
 }
 
 pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
-    remove_install_base(dir, |install| {
+    let unused = |place: &Path| {
         host.servers_checked().is_some_and(|servers| {
-            install_occupied(host, &servers, &Snapshot::new(host), install) == Some(false)
-        }) && host.remove_tree(install)
-    })
+            install_occupied(host, &servers, &Snapshot::new(host), place) == Some(false)
+        })
+    };
+    if is_aside(dir) {
+        return unused(dir) && host.remove_tree(dir);
+    }
+    let Some(aside) = aside_path(dir, host.now()) else {
+        return false;
+    };
+    remove_install_base(dir, |install| {
+        unused(install)
+            && host.move_tree(install, &aside)
+            && (unused(&aside) || {
+                let _back = host.move_tree(&aside, install);
+                false
+            })
+    }) && host.remove_tree(&aside)
 }
 
 pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> bool {

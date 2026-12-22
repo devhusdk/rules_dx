@@ -158,6 +158,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn process_hidden(&self, pid: u32) -> bool {
+        procs::hidden(pid)
+    }
+
+    #[inline]
     fn process_start(&self, pid: u32) -> Option<String> {
         procs::start_time(pid)
     }
@@ -170,6 +175,12 @@ impl Host for System {
     #[inline]
     fn remove_tree(&self, path: &Path) -> bool {
         dx_process::remove_tree(path)
+    }
+
+    // Why: elsewhere containers run in a virtual machine, and neither their processes nor their file locks reach the host.
+    #[inline]
+    fn sees_containers(&self) -> bool {
+        cfg!(target_os = "linux") && sees_host_processes()
     }
 
     #[inline]

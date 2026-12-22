@@ -153,7 +153,7 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 | Stale config directories, such as `bazel-out/k8-fastbuild-ST-<hash>` | Nothing in them changed for 3 days, no link in the slot points to them, and the slot's Bazel server is not running. |
 | Repository cache downloads | Unused for 30 days, or for `--download-age` days. |
 | Bazel versions that Bazelisk downloaded | No checkout names them, and they are more than 24 hours old. |
-| Bazel installs in `install/` of an output user root | No Bazel server or other process uses them, and for an hour neither did a build in an output base dx knows. |
+| Bazel installs in `install/` of an output user root | No Bazel server or other process uses them, and for an hour neither did a build in an output base dx knows. Linux only. |
 | dx source builds in `<cache>/dx/source` | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others. |
 
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
@@ -163,7 +163,21 @@ each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
 `server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
-use prints `kept install base (hidden processes): <path>`.
+use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
+container runs there in a virtual machine, where dx cannot see its Bazel server. Bazel itself deletes installs
+unused for 30 days.
+
+dx empties an output base only when Bazel chose its directory, or when it is inside its own workspace. It keeps
+the others and prints one of these reasons. For the output base of a free slot, it does so only with `--bases`.
+
+| Reason | The output base |
+| --- | --- |
+| `server` | has a Bazel server. |
+| `link` | is a link to another directory. |
+| `custom path` | is in a directory that `--output_base` names. Bazel does not record whether that was a link. |
+| `hidden processes` | may have a Bazel server that dx cannot see. |
+
+Delete such a directory yourself when nothing uses it.
 
 - A held slot counts as unused only when no `dx` command ran in it, its Bazel server was idle, no
   process works in it or has a file in it open, the tree is clean and every commit is on a remote.
@@ -209,6 +223,11 @@ do not count, and for `add` the shells that started it do not either.
 - From inside a container or sandbox, a workspace that is not mounted there counts as gone. A cleanup
   there empties its output base when no Bazel server runs on it and it was unused for a day.
 - From inside a container or sandbox, dx deletes no Bazel install.
+- On macOS and Windows, dx cannot see a Bazel server in a container. It keeps the output base of a removed
+  checkout when its server still runs or was killed. On macOS it also keeps each output base that a server in a
+  Linux container used last and did not shut down.
+- On Linux, dx cannot see a Bazel server in a virtual machine, such as that of Docker Desktop. Don't share
+  Bazel's output root with one.
 - A WSL 2 distribution counts as a container: Docker containers that run outside it can mount its files.
 
 ## Files copied into a slot
@@ -448,9 +467,13 @@ When less than 1 GiB is still free, `add` exits `1` with `disk_full`. Run
 
 Each output base is emptied under Bazel's own lock on it, also by `release` and `prune`. A Bazel
 command that starts meanwhile waits and then builds from an empty output base. The directory and
-its `lock` file stay. When the output base is a link to another directory, dx deletes neither the link
-nor anything in that directory. On Linux and macOS, an output base or Bazel install that another
-process uses stays as it is. On Linux that includes a container that mounts it at another path.
+its `lock` file stay. dx never empties an output base that is a link or that `--output_base` puts outside
+its workspace: the [reasons](#prune) `link` and `custom path`. On Linux and macOS, an output base that
+another process uses stays as it is. On Linux that includes a container that mounts it at another path, and
+the same holds for a Bazel install.
+
+dx renames a Bazel install to `<name>.<number>.deleted` before it deletes it, so a cleanup that stops halfway
+leaves no broken install. The next cleanup deletes what is left.
 
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
 versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output
@@ -465,8 +488,8 @@ versions and installs unused for 7 days and names that checkout.
 
 When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
 of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and
-inside a container, and on Linux while a command you started with `sudo` runs. On Linux, both
-cleanups and `prune` then also keep every Bazel install.
+inside a container, and on Linux while a command you started with `sudo` runs. Both cleanups and
+`prune` then also keep every Bazel install.
 
 ## Remote cache
 

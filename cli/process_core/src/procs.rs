@@ -106,6 +106,12 @@ pub fn pid_alive(pid: u32) -> bool {
 
 #[inline]
 #[must_use]
+pub fn hidden(pid: u32) -> bool {
+    pid_alive(pid) && parent_and_name(pid).is_none()
+}
+
+#[inline]
+#[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     process::start_time(pid)
 }

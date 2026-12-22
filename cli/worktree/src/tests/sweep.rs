@@ -104,6 +104,24 @@ fn the_sweep_keeps_the_newest_install_base_of_a_version_and_drops_the_others_aft
 }
 
 #[test]
+fn what_is_left_of_a_deleted_install_base_replaces_nothing() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let kept = labelled_base(&roots, "kept", "9.1.0", now - 2 * DAY);
+    let left = labelled_base(&roots, "newer.1-1.deleted", "9.1.0", now - 60);
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        "removed what was left of 1 Bazel install base(s)"
+    );
+    assert!(kept.exists());
+    assert!(!left.exists());
+}
+
+#[test]
 fn a_newer_install_base_in_another_root_replaces_nothing() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

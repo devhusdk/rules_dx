@@ -6,6 +6,7 @@ use crate::pool::{BusyHold, Pool, Who, hold_busy_at};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use core::cell::Cell;
+use core::iter;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
@@ -66,12 +67,14 @@ pub(crate) struct FakeHost {
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
     pub contained: AtomicBool,
+    pub containers_unseen: AtomicBool,
     pub disk_cache: Mutex<Option<PathBuf>>,
     pub disk_calls: Mutex<Vec<PathBuf>>,
     pub disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
     pub doubtful: Arc<AtomicBool>,
     pub edit_on_scan: Mutex<Option<PathBuf>>,
     pub footprint: Mutex<BTreeMap<u32, u64>>,
+    pub hidden: Arc<Mutex<BTreeSet<u32>>>,
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
     pub linger: Mutex<Option<Duration>>,
     pub pauses: AtomicU64,
@@ -81,6 +84,7 @@ pub(crate) struct FakeHost {
     pub slot_rc: Mutex<Vec<String>>,
     pub slot_rc_reads: Mutex<Vec<String>>,
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
+    pub on_move: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -100,7 +104,7 @@ pub(crate) struct FakeHost {
     pub stop_after_shutdowns: Mutex<Option<(usize, i32)>>,
     pub stopped: Mutex<Vec<u32>>,
     pub stubborn: Mutex<BTreeSet<u32>>,
-    pub stuck: Mutex<BTreeSet<PathBuf>>,
+    pub stuck: Arc<Mutex<BTreeSet<PathBuf>>>,
     pub used: Mutex<BTreeMap<u32, Option<u64>>>,
 }
 
@@ -141,6 +145,7 @@ impl FakeHost {
         Self {
             clock: AtomicU64::new(1_000_000),
             contained: AtomicBool::new(false),
+            containers_unseen: AtomicBool::new(false),
             linger: Mutex::new(None),
             pauses: AtomicU64::new(0),
             scan_script: Mutex::new(VecDeque::new()),
@@ -169,13 +174,15 @@ impl FakeHost {
             stubborn: Mutex::new(BTreeSet::new()),
             ps_missing: Arc::new(AtomicBool::new(false)),
             shutdown_fails: AtomicBool::new(false),
-            stuck: Mutex::new(BTreeSet::new()),
+            stuck: Arc::new(Mutex::new(BTreeSet::new())),
             idle: Mutex::new(BTreeMap::new()),
             used: Mutex::new(BTreeMap::new()),
             footprint: Mutex::new(BTreeMap::new()),
+            hidden: Arc::new(Mutex::new(BTreeSet::new())),
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
             occupied: Arc::new(Mutex::new(Vec::new())),
+            on_move: Mutex::new(None),
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
             on_shutdown: Mutex::new(None),
@@ -378,6 +385,10 @@ impl Host for FakeHost {
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> bool {
+        let pending = self.on_move.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         !self.is_stuck(from) && fs::rename(from, to).is_ok()
     }
 
@@ -396,6 +407,10 @@ impl Host for FakeHost {
 
     fn process_alive(&self, pid: u32) -> bool {
         self.alive.lock().expect("alive").contains(&pid)
+    }
+
+    fn process_hidden(&self, pid: u32) -> bool {
+        self.hidden.lock().expect("hidden").contains(&pid)
     }
 
     fn process_start(&self, pid: u32) -> Option<String> {
@@ -466,6 +481,10 @@ impl Host for FakeHost {
                 )
             })
             .collect()
+    }
+
+    fn sees_containers(&self) -> bool {
+        self.sees_host_processes() && !self.containers_unseen.load(Ordering::SeqCst)
     }
 
     fn sees_host_processes(&self) -> bool {
@@ -969,7 +988,12 @@ pub(crate) fn run_dx_in(pool: &Pool, slot: u32) -> SharedLease {
 }
 
 pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf {
-    let base = roots.join(name);
+    let base = bazel_dir(roots, name);
+    output_base_at(&base, workspace);
+    base
+}
+
+pub(crate) fn output_base_at(base: &Path, workspace: &Path) {
     fs::create_dir_all(base.join("external")).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),
@@ -977,7 +1001,31 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
     )
     .expect("marker");
     fs::write(base.join("lock"), "").expect("lock");
-    base
+}
+
+// Why: Bazel names an output base in its output root after a hash; the hex digits of the name keep the order of the names.
+pub(crate) fn bazel_dir(roots: &Path, name: &str) -> PathBuf {
+    fs::create_dir_all(roots.join("install")).expect("installs");
+    let hashed: String = if cfg!(windows) {
+        name.bytes()
+            .map(|byte| match byte {
+                b'a'..=b'z' => char::from(byte),
+                b'0'..=b'9' => char::from(byte - b'0' + b'k'),
+                _ => 'a',
+            })
+            .chain(iter::repeat('a'))
+            .take(8)
+            .collect()
+    } else {
+        assert!(name.len() <= 16, "{name} is too long for a hash");
+        name.bytes()
+            .flat_map(|byte| [byte >> 4, byte & 15])
+            .filter_map(|digit| char::from_digit(digit.into(), 16))
+            .chain(iter::repeat('0'))
+            .take(32)
+            .collect()
+    };
+    roots.join(hashed)
 }
 
 pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: &Path) -> PathBuf {

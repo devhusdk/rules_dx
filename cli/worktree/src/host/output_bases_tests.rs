@@ -1,11 +1,13 @@
 use super::output_bases::{
-    find_output_bases, output_base_idle, output_base_used, scan_install_bases, scan_output_bases,
+    find_output_bases, names_a_workspace, output_base_idle, output_base_used, scan_install_bases,
+    scan_output_bases,
 };
 use super::roots::remember_roots;
 use super::{Host as _, OutputBase, SYSTEM, Server};
 use core::slice;
 use core::time::Duration;
 use dx_os_sys::fs::link_dir;
+use dx_path::host::Os;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -55,6 +57,52 @@ fn the_target_of_a_linked_base_is_listed_only_as_the_link() {
         .map(|base| base.dir)
         .collect();
     assert_eq!(found, [elsewhere.join("other"), root.join("link")]);
+}
+
+#[test]
+fn only_a_base_where_bazel_put_it_or_in_its_workspace_can_go() {
+    let scratch = dx_test_scratch::tempdir("dx-wt-placed-");
+    let name = if cfg!(windows) {
+        "abcdefg2"
+    } else {
+        "0123456789abcdef0123456789abcdef"
+    };
+    let workspace = scratch.path().join("workspace");
+    let root = scratch.path().join("root");
+    let elsewhere = scratch.path().join("elsewhere");
+    fs::create_dir_all(root.join("install")).expect("installs");
+    link_dir(&elsewhere.join(name), &root.join("link")).expect("link");
+    for (dir, reason) in [
+        (root.join(name), None),
+        (workspace.join("ide"), None),
+        (root.join("out"), Some("custom path")),
+        (elsewhere.join(name), Some("custom path")),
+        (root.join("link"), Some("link")),
+    ] {
+        fs::create_dir_all(&dir).expect("base");
+        let base = OutputBase {
+            dir,
+            workspace: workspace.clone(),
+        };
+        assert_eq!(base.kept_because(), reason, "{}", base.dir.display());
+    }
+}
+
+#[test]
+fn bazel_names_its_output_bases_by_platform() {
+    for (name, unix, windows) in [
+        ("0123456789abcdef0123456789abcdef", true, false),
+        ("0123456789ABCDEF0123456789ABCDEF", false, false),
+        ("0123456789abcdef0123456789abcde", false, false),
+        ("abcdefg2", false, true),
+        ("abcdefg1", false, false),
+        ("abcdefgh2", false, false),
+        ("out", false, false),
+    ] {
+        assert_eq!(names_a_workspace(name, Os::Linux), unix, "{name}");
+        assert_eq!(names_a_workspace(name, Os::Macos), unix, "{name}");
+        assert_eq!(names_a_workspace(name, Os::Windows), windows, "{name}");
+    }
 }
 
 #[test]

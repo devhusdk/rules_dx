@@ -185,6 +185,13 @@ pub(crate) fn kept_base_line(base: &ops::PruneKeptBase) -> String {
             base.dir.display()
         );
     }
+    if let ops::BaseOwner::Slot(slot) = base.owner {
+        return format!(
+            "kept output base of free slot {slot} ({}): {}",
+            base.reason,
+            base.dir.display()
+        );
+    }
     let owner = if base.owner == ops::BaseOwner::Source {
         "dx source build of"
     } else {
@@ -254,7 +261,7 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
         events.push(event);
     }
     for base in &plan.kept_bases {
-        let mut event = simple_event("prune_base", None, &base.dir, None, "kept");
+        let mut event = simple_event("prune_base", base.owner.slot(), &base.dir, None, "kept");
         set_field(&mut event, "reason", base.reason);
         events.push(event);
     }

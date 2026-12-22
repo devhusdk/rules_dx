@@ -1,5 +1,7 @@
 use crate::bazelisk;
-use crate::host::{Host, OutputBase, Snapshot, download_stores, scan_downloads, scan_output_bases};
+use crate::host::{
+    Host, OutputBase, Snapshot, download_stores, is_aside, scan_downloads, scan_output_bases,
+};
 use crate::pool::Pool;
 use core::hash::Hash;
 use dx_error::notice::NoticeCode;
@@ -47,7 +49,14 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     let pinned = bazelisk::pinned_labels(&pins.known, &known);
     let mut installs = 0usize;
     let mut replaced = 0usize;
+    let mut finished = 0usize;
     for dir in unused_install_bases(host, &servers, &roots) {
+        if is_aside(&dir) {
+            if host.interrupted().is_none() && drop_install_base(host, &dir) {
+                finished = finished.saturating_add(1);
+            }
+            continue;
+        }
         let Some(used) = install_used(&dir, &builds) else {
             continue;
         };
@@ -128,6 +137,11 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             "removed {replaced} Bazel install base(s) replaced by a newer one of the same version"
         ));
     }
+    if finished > 0 {
+        parts.push(format!(
+            "removed what was left of {finished} Bazel install base(s)"
+        ));
+    }
     if downloads > 0 {
         parts.push(format!(
             "removed {downloads} repository cache download(s) unused for {} days",
@@ -205,6 +219,9 @@ fn install_uses(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Vec<(RootL
 }
 
 fn root_label(install: &Path) -> Option<RootLabel> {
+    if is_aside(install) {
+        return None;
+    }
     let text = fs::read_to_string(install.join("build-label.txt")).ok()?;
     let label = text.trim();
     (!label.is_empty()).then_some((install.parent()?.to_path_buf(), label.to_owned()))

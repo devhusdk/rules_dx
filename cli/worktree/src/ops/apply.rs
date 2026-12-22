@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use super::list::stop_check;
 use super::plan::{
-    drop_binary, drop_config, idle_releasable, is_source_build, unpinned_bazel,
+    drop_binary, drop_config, idle_releasable, is_source_build, orphaned, unpinned_bazel,
     unused_install_bases,
 };
 use super::reclaim::{drop_base, drop_install_base};
@@ -19,8 +19,8 @@ use super::release::{
 };
 use super::slot::delete_slot;
 use super::{
-    Applied, BaseOwner, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase, PrunePlan,
-    PruneRelease, PruneSkippedCache, PruneSkippedSlot,
+    Applied, BaseOwner, DAY_SECS, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase,
+    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedSlot,
 };
 
 pub(super) fn apply_releases(
@@ -153,13 +153,11 @@ pub(super) fn apply_bases(
             skipped.extend(reason.map(skip));
             continue;
         }
-        let drop_output_base = || {
-            let owned = OutputBase {
-                dir: base.dir.clone(),
-                workspace: base.workspace.clone(),
-            };
-            drop_base(host, &owned, None)
+        let owned = OutputBase {
+            dir: base.dir.clone(),
+            workspace: base.workspace.clone(),
         };
+        let drop_output_base = || drop_base(host, &owned, None);
         if let Some(slot) = base.owner.slot() {
             let reason = if leased_or_gone(pool, slot) {
                 Some("held")
@@ -198,7 +196,8 @@ pub(super) fn apply_bases(
         } else if is_source_build(pool, &base.dir) {
             host.remove_tree(&base.dir)
         } else {
-            drop_output_base()
+            (base.owner != BaseOwner::Orphan || orphaned(host, &owned, DAY_SECS))
+                && drop_output_base()
         };
         if !removed {
             skipped.push(skip("busy"));

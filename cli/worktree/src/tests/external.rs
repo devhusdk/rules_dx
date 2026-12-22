@@ -225,7 +225,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     ));
     fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("merged-base");
+    let base = bazel_dir(&roots, "merged-base");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),
@@ -329,7 +329,7 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let dirty = detached_checkout(&fixture, "dirty", "origin/main");
     fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("old-base");
+    let base = bazel_dir(&roots, "old-base");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),

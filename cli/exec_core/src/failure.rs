@@ -197,12 +197,7 @@ impl Failure {
     }
 
     fn shows_usage(&self) -> bool {
-        self.usage
-            && matches!(
-                ErrorCode::parse(&self.code),
-                Some(ErrorCode::InvalidArguments | ErrorCode::CompletionFailed)
-            )
-            && self.exit == pre_exec_code()
+        self.usage && self.code == CODE_INVALID_ARGUMENTS && self.exit == pre_exec_code()
     }
 
     #[inline]
@@ -247,9 +242,6 @@ fn next_hint(failure: &Failure) -> Option<String> {
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
-    if failure.shows_usage() {
-        return None;
-    }
     next_hint(failure).map(|hint| plain_step(&hint).to_owned())
 }
 
@@ -381,7 +373,7 @@ pub fn report_failure(
     if let Some(signo) = interrupted() {
         return cancel(output, out, err, signo);
     }
-    if failure.shows_usage() || failure.code == CODE_INVALID_ARGUMENTS {
+    if failure.code == CODE_INVALID_ARGUMENTS {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
         dx_output::write_stderr(

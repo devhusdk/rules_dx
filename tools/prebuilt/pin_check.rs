@@ -9,6 +9,9 @@ const PINS: &str = "cli/prebuilt/prebuilt.json";
 
 struct Pin {
     key: String,
+    name: String,
+    platform: String,
+    recipe: String,
     sha256: String,
 }
 
@@ -19,13 +22,18 @@ fn check(file: &Path, built_key: &str, pin: &Pin) -> Result<(), String> {
         .to_string_lossy();
     let sha256 = sha256_file_hex(file).map_err(|err| format!("{}: {err}", file.display()))?;
     let mut differences = Vec::new();
-    if sha256 != pin.sha256 {
+    if pin.sha256.is_empty() {
+        differences.push(format!(
+            "{}: {PINS} pins no file of {} for {}, the source builds {name} with sha256 {sha256}",
+            pin.recipe, pin.name, pin.platform
+        ));
+    } else if sha256 != pin.sha256 {
         differences.push(format!(
             "{name}: the source builds sha256 {sha256}, {PINS} pins sha256 {}",
             pin.sha256
         ));
     }
-    if built_key != pin.key {
+    if !pin.sha256.is_empty() && built_key != pin.key {
         differences.push(format!(
             "{name}: the source has key {built_key}, {PINS} pins key {}",
             pin.key
@@ -48,6 +56,9 @@ fn run() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let pin = Pin {
         key: var("DX_PIN_KEY")?,
+        name: var("DX_PIN_NAME")?,
+        platform: var("DX_PIN_PLATFORM")?,
+        recipe: var("DX_PIN_RECIPE")?,
         sha256: var("DX_PIN_SHA256")?,
     };
     check(&file, &var("DX_PIN_BUILT_KEY")?, &pin)
@@ -74,14 +85,27 @@ mod tests {
     const NEXT: &str =
         "to pin what this branch builds: gh workflow run prebuilt.yml --ref <branch>";
 
-    fn checked(built: (&str, &str), pinned: (&str, &str)) -> Result<(), String> {
+    fn pin(sha256: String, key: &str) -> Pin {
+        Pin {
+            key: key.to_owned(),
+            name: "tool".to_owned(),
+            platform: "linux_x86_64".to_owned(),
+            recipe: "//tools/prebuilt:tool_linux_x86_64".to_owned(),
+            sha256,
+        }
+    }
+
+    fn checked_against(built: (&str, &str), pin: &Pin) -> Result<(), String> {
         let dir = tempdir("pin-check");
         write_file(dir.path(), "dx-tool", built.0);
-        let pin = Pin {
-            key: pinned.1.to_owned(),
-            sha256: dx_digest::sha256_hex(pinned.0.as_bytes()),
-        };
-        check(&dir.path().join("dx-tool"), built.1, &pin)
+        check(&dir.path().join("dx-tool"), built.1, pin)
+    }
+
+    fn checked(built: (&str, &str), pinned: (&str, &str)) -> Result<(), String> {
+        checked_against(
+            built,
+            &pin(dx_digest::sha256_hex(pinned.0.as_bytes()), pinned.1),
+        )
     }
 
     #[test]
@@ -115,10 +139,19 @@ mod tests {
 
     #[test]
     fn a_missing_file_fails() {
-        let pin = Pin {
-            key: String::new(),
-            sha256: String::new(),
-        };
-        assert!(check(Path::new("no/such/file"), "", &pin).is_err());
+        assert!(check(Path::new("no/such/file"), "", &pin(String::new(), "")).is_err());
+    }
+
+    #[test]
+    fn a_recipe_without_a_pin_fails_and_names_itself_and_its_platform() {
+        for key in ["", "k"] {
+            assert_eq!(
+                checked_against(("one", key), &pin(String::new(), "")),
+                Err(format!(
+                    "//tools/prebuilt:tool_linux_x86_64: cli/prebuilt/prebuilt.json pins no file of tool for linux_x86_64, the source builds dx-tool with sha256 {}\n{NEXT}",
+                    dx_digest::sha256_hex(b"one")
+                ))
+            );
+        }
     }
 }

@@ -257,23 +257,25 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
-def _pin_test(name, asset, pin, target_compatible_with, key = ""):
-    if pin:
-        prebuilt_pin_test(
-            name = name + "_pin_test",
-            size = "small",
-            asset = asset,
-            key = key,
-            pinned_key = pin.key,
-            pinned_sha256 = pin.sha256,
-            recipe = ":" + name,
-            target_compatible_with = target_compatible_with,
-        )
+def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
+    pin = pinned_file(PREBUILT, pin_name, platform)
+    prebuilt_pin_test(
+        name = recipe + "_pin_test",
+        size = "small",
+        asset = asset,
+        key = key,
+        pin_name = pin_name,
+        pinned_key = pin.key,
+        pinned_sha256 = pin.sha256,
+        platform = platform,
+        recipe = ":" + recipe,
+        target_compatible_with = target_compatible_with,
+    )
 
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    A recipe whose file cli/prebuilt/prebuilt.json pins also gets <recipe>_pin_test, a prebuilt_pin_test. Each recipe gets
+    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file, and
     <recipe>_reproducible_test, a manual prebuilt_reproducible_test, which builds it a second time: name_reproducible holds
     them all, and build.sh runs that suite before it stages a file to publish.
 
@@ -323,9 +325,10 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(key),
             )
             _pin_test(
-                name = recipe,
+                recipe = recipe,
                 asset = asset_name(tool, platform),
-                pin = pinned_file(PREBUILT, tool, platform),
+                pin_name = tool,
+                platform = platform,
                 target_compatible_with = platform_constraints(key),
             )
             tests.append(":" + recipe + "_reproducible_test")
@@ -358,10 +361,11 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(host),
             )
             _pin_test(
-                name = recipe,
+                recipe = recipe,
                 asset = entry.asset.format(platform = platform),
                 key = ARCHIVE_BUILDS[archive].key,
-                pin = pinned_file(PREBUILT, archive, platform),
+                pin_name = archive,
+                platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
             tests.append(":" + recipe + "_reproducible_test")

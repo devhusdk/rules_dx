@@ -1,4 +1,4 @@
-"""Tests which recipes get a prebuilt_pin_test, and runs one on a toy recipe."""
+"""Tests which pin a prebuilt_pin_test takes, and runs one on a toy recipe."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
@@ -39,8 +39,8 @@ def prebuilt_pin_tests(name):
         checks = [
             expect_equal("a pinned tool has a sha256 and no key", pinned_file(_PREBUILT, "tool", "linux_x86_64"), struct(key = "", sha256 = "b")),
             expect_equal("a pinned archive has its key", pinned_file(_PREBUILT, "archive", "linux_x86_64"), struct(key = "k", sha256 = "a")),
-            expect_equal("a platform without a pin has nothing to compare", pinned_file(_PREBUILT, "tool", "macos_arm64"), None),
-            expect_equal("a tool without a pin has nothing to compare", pinned_file(_PREBUILT, "other", "linux_x86_64"), None),
+            expect_equal("a platform without a pin has no sha256", pinned_file(_PREBUILT, "tool", "macos_arm64"), struct(key = "", sha256 = "")),
+            expect_equal("a tool without an entry has no sha256", pinned_file(_PREBUILT, "other", "linux_x86_64"), struct(key = "", sha256 = "")),
         ],
     )
     toy = name + "_toy"
@@ -50,7 +50,9 @@ def prebuilt_pin_tests(name):
         name = toy + "_pin_test",
         size = "small",
         asset = toy + "_build.txt",
+        pin_name = "toy",
         pinned_sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        platform = "any",
         recipe = ":" + toy,
     )
     native.test_suite(name = name, tests = [":" + name + "_pinned_file", ":" + toy + "_pin_test"])

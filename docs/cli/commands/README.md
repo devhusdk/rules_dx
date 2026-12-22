@@ -148,6 +148,7 @@ dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
+- `dx bench` is the exception: it prints one result document instead of events.
 - The stream starts with `command_started` and ends with `command_finished`.
 - `command_finished` carries `exit_code` and `status`: `ok` for exit code 0,
   `failed` otherwise.

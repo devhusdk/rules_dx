@@ -352,21 +352,6 @@ func ReadSource(path string) ([]byte, error) {
 	return StripBOM(content), nil
 }
 
-func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {
-	names := make(map[string]bool)
-	for _, file := range files {
-		content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
-		if err != nil {
-			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
-			continue
-		}
-		for _, name := range parse(content) {
-			names[name] = true
-		}
-	}
-	return slices.Sorted(maps.Keys(names))
-}
-
 type KindAttr struct {
 	Name  string
 	Value any

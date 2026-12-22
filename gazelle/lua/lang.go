@@ -143,7 +143,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		r := rule.NewRule(LibraryKind, libName)
 		r.SetAttr("srcs", srcs)
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, srcs, ParseImports, rep)))
+		result.Imports = append(result.Imports, common.WrapImportSet(importsOf(args, srcs, rep)))
 	}
 	for _, src := range tests {
 		r := rule.NewRule(TestKind, testNames[src])
@@ -155,7 +155,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			r.SetAttr("srcs", srcs)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, []string{src}, ParseImports, rep)))
+		result.Imports = append(result.Imports, common.WrapImportSet(importsOf(args, []string{src}, rep)))
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -198,6 +198,26 @@ func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool
 		}
 		return true
 	}
+}
+
+func importsOf(args language.GenerateArgs, files []string, rep common.Reporter) []string {
+	seen := make(map[string]bool)
+	var imports []string
+	for _, file := range files {
+		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
+			continue
+		}
+		for _, name := range ParseImports(content) {
+			if !seen[name] {
+				seen[name] = true
+				imports = append(imports, name)
+			}
+		}
+	}
+	sort.Strings(imports)
+	return imports
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

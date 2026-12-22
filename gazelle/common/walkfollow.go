@@ -7,10 +7,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strings"
-
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func WalkFollow(fsys fs.FS, root string, fn func(name string, dir bool) error) error {
@@ -87,73 +83,4 @@ func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, dang
 		return nil, false, nil
 	}
 	return info, false, nil
-}
-
-type SourceTree struct {
-	FS       fs.FS
-	Config   *config.Config
-	Rel      string
-	Excludes []string
-}
-
-func (t SourceTree) Files(dir string, keep func(name string) bool) ([]string, error) {
-	return t.walk(dir, false, keep)
-}
-
-func (t SourceTree) Tree(dir string, keep func(name string) bool) ([]string, error) {
-	return t.walk(dir, true, keep)
-}
-
-func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) ([]string, error) {
-	if _, err := fs.Stat(t.FS, dir); errors.Is(err, fs.ErrNotExist) || t.claimed(dir) {
-		return nil, nil
-	}
-	var files []string
-	err := WalkFollowDir(t.FS, dir, func(name string, isDir bool) error {
-		if !isDir {
-			if keep(name) && !t.Excluded(name) {
-				files = append(files, name)
-			}
-			return nil
-		}
-		if !nested || strings.HasPrefix(path.Base(name), ".") || t.claimed(name) {
-			return fs.SkipDir
-		}
-		return nil
-	})
-	return files, err
-}
-
-func (t SourceTree) claimed(name string) bool {
-	return t.Excluded(name) || HasBuildFile(t.Config, path.Join(t.Rel, name))
-}
-
-func (t SourceTree) Excluded(name string) bool {
-	full := path.Join(t.Rel, name)
-	return slices.ContainsFunc(t.Excludes, func(pattern string) bool {
-		matched, _ := path.Match(pattern, full)
-		if !matched {
-			matched, _ = path.Match(pattern, path.Base(full))
-		}
-		return matched
-	})
-}
-
-func OwnedByAncestor(c *config.Config, rel string, treeDirs ...string) bool {
-	for dir := rel; dir != "" && dir != "." && !HasBuildFile(c, dir); dir = path.Dir(dir) {
-		if slices.Contains(treeDirs, path.Base(dir)) {
-			return true
-		}
-	}
-	return false
-}
-
-func AppendExcludes(excludes []string, rel string, f *rule.File) []string {
-	if f == nil {
-		return excludes
-	}
-	for _, pattern := range excludePatterns(f) {
-		excludes = append(excludes, path.Join(rel, pattern))
-	}
-	return excludes
 }

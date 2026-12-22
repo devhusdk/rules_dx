@@ -2,10 +2,10 @@ package php
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -53,7 +53,14 @@ func NewLanguage() language.Language {
 			return generateRules(args, kinds, rep, l.excludes)
 		},
 		ConfigureExt: func(_ *config.Config, rel string, f *rule.File, _ common.Reporter) {
-			l.excludes = common.AppendExcludes(l.excludes, rel, f)
+			if f == nil {
+				return
+			}
+			for _, d := range f.Directives {
+				if d.Key == "exclude" {
+					l.excludes = append(l.excludes, path.Join(rel, d.Value))
+				}
+			}
 		},
 	})
 	return l
@@ -114,17 +121,16 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, excludes []string) language.GenerateResult {
-	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
+	if ownedByAncestor(args) {
 		return language.GenerateResult{}
 	}
-	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel, Excludes: excludes}
 	autoload := autoloadFiles(args)
-	srcs, err := librarySources(args, tree, autoload, handwrittenSources(args))
+	srcs, err := librarySources(args, excludes, autoload, handwrittenSources(args))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	tests, err := testSources(args, tree)
+	tests, err := testSources(args, excludes)
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
@@ -171,14 +177,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	add := func(kind, name string, files, extra []string) {
 		r := rule.NewRule(kind, name)
-		parse := parseImports
 		if kind == TestKind {
 			common.SizeSmall(r)
-			parse = parseTestImports
 		}
 		r.SetAttr("srcs", files)
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, slices.Concat(files, extra), parse, rep)))
+		result.Imports = append(result.Imports, common.WrapImportSet(importsOf(args, append(append([]string{}, files...), extra...), kind == TestKind, rep)))
 	}
 	for _, split := range splits {
 		add(LibraryKind, split.name, split.srcs, autoload[split.name])
@@ -301,16 +305,31 @@ func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool
 	}
 }
 
-func parseImports(content []byte) []string {
-	_, names := Parse(content)
-	return names
+func importsOf(args language.GenerateArgs, files []string, isTest bool, rep common.Reporter) []string {
+	seen := make(map[string]bool)
+	var imports []string
+	for _, file := range files {
+		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
+			continue
+		}
+		_, names := Parse(content)
+		for _, name := range names {
+			if isTest && strings.HasPrefix(name, `PHPUnit\`) {
+				continue
+			}
+			if !seen[name] {
+				seen[name] = true
+				imports = append(imports, name)
+			}
+		}
+	}
+	sort.Strings(imports)
+	return imports
 }
 
-func parseTestImports(content []byte) []string {
-	return slices.DeleteFunc(parseImports(content), func(name string) bool { return strings.HasPrefix(name, `PHPUnit\`) })
-}
-
-func librarySources(args language.GenerateArgs, tree common.SourceTree, autoload map[string][]string, handwritten map[string]bool) ([]string, error) {
+func librarySources(args language.GenerateArgs, excludes []string, autoload map[string][]string, handwritten map[string]bool) ([]string, error) {
 	skip := make(map[string]bool)
 	for f := range handwritten {
 		skip[f] = true
@@ -320,41 +339,100 @@ func librarySources(args language.GenerateArgs, tree common.SourceTree, autoload
 			skip[path.Clean(f)] = true
 		}
 	}
-	keep := func(name string) bool {
-		return isSupported(name) && !isTestSource(path.Base(name)) && !skip[name]
-	}
-	srcs, err := tree.Tree(srcDir, keep)
-	if err != nil {
-		return nil, err
-	}
+	var srcs []string
 	for _, name := range args.RegularFiles {
-		if keep(name) && !tree.Excluded(name) {
+		if isSupported(name) && !isTestSource(name) && !skip[name] && !excluded(args, excludes, name) {
 			srcs = append(srcs, name)
+		}
+	}
+	if !claimed(args, excludes, srcDir) {
+		keep := func(name string) bool { return !isTestSource(path.Base(name)) && !skip[name] }
+		if err := walkTree(args, excludes, srcDir, keep, &srcs); err != nil {
+			return nil, err
 		}
 	}
 	sort.Strings(srcs)
 	return srcs, nil
 }
 
-func testSources(args language.GenerateArgs, tree common.SourceTree) ([]string, error) {
-	keep := func(name string) bool { return isSupported(name) && isTestSource(path.Base(name)) }
+func testSources(args language.GenerateArgs, excludes []string) ([]string, error) {
 	var tests []string
 	for _, name := range args.RegularFiles {
-		if keep(name) && !tree.Excluded(name) {
+		if isSupported(name) && isTestSource(name) && !excluded(args, excludes, name) {
 			tests = append(tests, name)
 		}
 	}
 	for _, dir := range testDirs {
-		found, err := tree.Tree(dir, keep)
-		if err != nil {
-			return nil, err
+		if !claimed(args, excludes, dir) {
+			keep := func(name string) bool { return isTestSource(path.Base(name)) }
+			if err := walkTree(args, excludes, dir, keep, &tests); err != nil {
+				return nil, err
+			}
 		}
-		tests = append(tests, found...)
 	}
 	sort.Strings(tests)
 	return tests, nil
 }
 
 var dirFS = os.DirFS
+
+func walkTree(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
+	return common.WalkFollowDir(dirFS(args.Dir), rel, func(sub string, dir bool) error {
+		switch {
+		case dir:
+			if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {
+				return fs.SkipDir
+			}
+		case isSupported(sub) && keep(sub) && !excluded(args, excludes, sub):
+			*out = append(*out, sub)
+		}
+		return nil
+	})
+}
+
+func hiddenDir(name string) bool { return strings.HasPrefix(name, ".") }
+
+func claimed(args language.GenerateArgs, excludes []string, sub string) bool {
+	if excluded(args, excludes, sub) {
+		return true
+	}
+	return common.HasBuildFile(args.Config, path.Join(args.Rel, sub))
+}
+
+func excluded(args language.GenerateArgs, excludes []string, sub string) bool {
+	if args.Config == nil {
+		return false
+	}
+	full := path.Join(args.Rel, sub)
+	for _, pattern := range excludes {
+		if ok, _ := path.Match(pattern, full); ok {
+			return true
+		}
+		if ok, _ := path.Match(pattern, path.Base(full)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func ownedByAncestor(args language.GenerateArgs) bool {
+	if args.Rel == "" || args.Config == nil {
+		return false
+	}
+	segs := strings.Split(args.Rel, "/")
+	for i, seg := range segs {
+		if seg != srcDir && seg != "tests" && seg != "test" {
+			continue
+		}
+		owned := true
+		for j := i; j < len(segs) && owned; j++ {
+			owned = !common.HasBuildFile(args.Config, strings.Join(segs[:j+1], "/"))
+		}
+		if owned {
+			return true
+		}
+	}
+	return false
+}
 
 func init() { common.RegisterLanguage(NewLanguage) }

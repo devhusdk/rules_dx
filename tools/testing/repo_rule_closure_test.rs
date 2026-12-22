@@ -242,10 +242,6 @@ mod tests {
             "flatbuffers/private/defs.bzl",
         ),
         ("core/quality/families/php.bzl", "php/private/providers.bzl"),
-        (
-            "core/quality/families/thrift.bzl",
-            "thrift/private/defs.bzl",
-        ),
     ];
 
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];

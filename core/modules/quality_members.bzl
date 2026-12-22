@@ -76,7 +76,7 @@ QUALITY_MEMBERS = {
     "swift": {"bzl": "@rules_dx//swift/private/quality:swift.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "terraform": {"bzl": "@rules_dx//terraform/private/quality:terraform.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "text": {"bzl": "@rules_dx//core/quality:families/text.bzl", "capabilities": ["lint"]},
-    "thrift": {"bzl": "@rules_dx//core/quality:families/thrift.bzl", "capabilities": ["lint", "typecheck"]},
+    "thrift": {"bzl": "@rules_dx//thrift/private/quality:thrift.bzl", "capabilities": ["lint", "typecheck"]},
     "toml": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "typescript": {"bzl": "@rules_dx//javascript/private/quality:js.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "typst": {"bzl": "@rules_dx//core/quality:families/typst.bzl", "capabilities": ["format", "lint"]},

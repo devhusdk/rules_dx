@@ -299,6 +299,77 @@ mod tests {
     }
 
     #[test]
+    fn a_requirement_picks_the_newest_gem_it_allows() {
+        struct Versions(&'static [&'static str]);
+        impl Download for Versions {
+            fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+                let packed = gem("lib", &["lib/lib.rb"]);
+                if url != "https://rubygems.org/info/lib" {
+                    return Ok(packed);
+                }
+                let sha256 = dx_digest::sha256_hex(&packed);
+                let lines: Vec<String> = self
+                    .0
+                    .iter()
+                    .map(|version| format!("{version} |checksum:{sha256}\n"))
+                    .collect();
+                Ok(format!("---\n{}", lines.concat()).into_bytes())
+            }
+        }
+        let index = Versions(&[
+            "1.9",
+            "1.10",
+            "2.4.1",
+            "2.4.9",
+            "2.5.0",
+            "2.9",
+            "3.0.0.rc9",
+            "3.0.0.rc10",
+            "3.0.0",
+            "3.9",
+            "4.0",
+            "4.1.0.rc1",
+        ]);
+        for (requirement, version, clauses) in [
+            ("\"~> 1.9\"", "1.10", " (~> 1.9)"),
+            ("\"~> 2.4.1\"", "2.4.9", " (~> 2.4.1)"),
+            ("\"~> 2.3\"", "2.9", " (~> 2.3)"),
+            ("\"~> 3\"", "3.9", " (~> 3)"),
+            ("\"= 3.0\"", "3.0.0", " (= 3.0)"),
+            (
+                "\"< 3.0.0\", \">= 3.0.0.rc1\"",
+                "3.0.0.rc10",
+                " (>= 3.0.0.rc1, < 3.0.0)",
+            ),
+            (
+                "\"<= 3.0.0\", \">= 3.0.0.rc1\"",
+                "3.0.0",
+                " (>= 3.0.0.rc1, <= 3.0.0)",
+            ),
+            ("\">= 0\"", "4.0", ""),
+        ] {
+            let dir = set(&format!("gem \"lib\", {requirement}\n"));
+            assert_eq!(
+                lock(dir.path(), &index, false),
+                Ok(Outcome::Written),
+                "{requirement}"
+            );
+            let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+            let packages = Lock::from_json(&text).expect("lock parses").packages;
+            let found: Vec<&str> = packages
+                .iter()
+                .map(|package| package.version.as_str())
+                .collect();
+            assert_eq!(found, [version], "{requirement}");
+            let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");
+            assert!(
+                state.contains(&format!("DEPENDENCIES\n  lib{clauses}\n\n")),
+                "{requirement}: {state}"
+            );
+        }
+    }
+
+    #[test]
     fn only_gems_that_no_other_group_reaches_are_dev() {
         let core = "gem \"rspec-core\"";
         let support = "gem \"rspec-support\"";

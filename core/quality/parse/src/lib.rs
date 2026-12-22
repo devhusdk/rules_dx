@@ -49,6 +49,7 @@ use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::parse_opa_fmt;
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::regal::parse_regal;
@@ -57,6 +58,7 @@ use quality_adapter::parsers::sarif::parse_sarif;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
+use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
@@ -64,6 +66,7 @@ use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
@@ -114,7 +117,7 @@ use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
-use quality_preflight::cloudformation_preflight;
+use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -239,12 +242,9 @@ pub fn parse_output(
             parse_detekt(&report, out.code, names)
         }
         "dialyzer" => {
-            let mut found = parse_dialyzer(&out.stdout, out.code, batch.rels)
-                .map_err(|err| failure(tool_id, err))?;
-            for each in &mut found {
-                each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
-            }
-            return Ok(found);
+            return by_rel(tool_id, batch, |rels| {
+                parse_dialyzer(&out.stdout, out.code, rels)
+            });
         }
         "djlint" => {
             return each_file(tool_id, batch, |name| {
@@ -267,7 +267,11 @@ pub fn parse_output(
         }
         "erlfmt" => parse_erlfmt(&out.stdout, &out.stderr, out.code, names),
         "eslint" => parse_eslint(&out.stdout, out.code, names),
-        "fantomas" => return fantomas(tool_id, out, batch),
+        "fantomas" => {
+            return by_rel(tool_id, batch, |rels| {
+                parse_fantomas(&out.stdout, out.code, rels, cwd)
+            });
+        }
         "fortitude" => parse_fortitude(&out.stdout, out.code, names),
         "fsharplint" => parse_fsharplint(&out.stdout, out.code, names),
         "gplint" => return gplint(tool_id, out, batch),
@@ -300,7 +304,11 @@ pub fn parse_output(
             });
         }
         "lychee" => return lychee(tool_id, out, batch),
-        "markdown_check" => return markdown_check(tool_id, out, batch),
+        "markdown_check" => {
+            return by_rel(tool_id, batch, |rels| {
+                parse_markdown_findings(&out.stdout, out.code, rels)
+            });
+        }
         "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
         "mix_format" => parse_mix_format(&out.stdout, &out.stderr, out.code, names, cwd),
         "modfmt" => parse_modfmt(&out.stdout, out.code, names),
@@ -317,6 +325,7 @@ pub fn parse_output(
         }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "pkl_lsp" => parse_pkl_lsp(&out.stdout, out.code, names),
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
         "phpcs" => parse_phpcs(&out.stdout, out.code, names),
@@ -353,6 +362,19 @@ pub fn parse_output(
         "shfmt" => parse_shfmt(&out.stdout, out.code, names),
         "sorbet" => parse_sorbet(&out.stderr, out.code, names),
         "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
+        "sqlfluff" => {
+            for (name, text) in inputs(tool_id, batch)? {
+                if let Ok(sql) = str::from_utf8(text) {
+                    sqlfluff_preflight::check_inline_config(sql).map_err(|err| {
+                        Failure::Execution {
+                            detail: format!("{err} (in {name})"),
+                            tool_id: tool_id.to_owned(),
+                        }
+                    })?;
+                }
+            }
+            parse_sqlfluff(&out.stdout, &out.stderr, out.code, names)
+        }
         "staticcheck" => parse_staticcheck(&out.stdout, out.code, names),
         "stylelint" => {
             let report = if out.stdout.is_empty() {
@@ -391,6 +413,11 @@ pub fn parse_output(
         "typos" => parse_typos(&out.stdout, out.code, names),
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
         "vale" => parse_vale(vale_report(out), out.code, names),
+        "weeder" => {
+            return by_rel(tool_id, batch, |rels| {
+                parse_weeder(&out.stdout, &out.stderr, out.code, rels)
+            });
+        }
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
         "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
         "yamllint" => parse_yamllint(&out.stdout, out.code, names),
@@ -482,15 +509,6 @@ fn clamp_to_text(found: &mut FileFinding, text: &str) {
     let body = last.strip_suffix('\n').unwrap_or(last);
     found.finding.start.line = lines;
     found.finding.start.column = column_width(body, encoding) + 1;
-}
-
-fn fantomas(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
-    let mut found = parse_fantomas(&out.stdout, out.code, batch.rels, batch.cwd)
-        .map_err(|err| failure(tool_id, err))?;
-    for each in &mut found {
-        each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
-    }
-    Ok(found)
 }
 
 fn dart(
@@ -874,13 +892,12 @@ pub fn rustfmt_failure(tool_id: &str, cwd: &Path, out: &Output, detail: Option<S
     }
 }
 
-fn markdown_check(
+fn by_rel(
     tool_id: &str,
-    out: &Output,
     batch: &Batch<'_>,
+    parse: impl FnOnce(&[&str]) -> Result<Vec<FileFinding>, ParseError>,
 ) -> Result<Vec<FileFinding>, Failure> {
-    let mut found = parse_markdown_findings(&out.stdout, out.code, batch.rels)
-        .map_err(|err| failure(tool_id, err))?;
+    let mut found = parse(batch.rels).map_err(|err| failure(tool_id, err))?;
     for each in &mut found {
         each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
     }
@@ -889,16 +906,13 @@ fn markdown_check(
 
 fn prettier(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let texts = inputs(tool_id, batch)?;
-    let report = parse_prettier_check_with_sources(&out.stderr, out.code, batch.rels, |rel| {
-        let at = batch.rels.iter().position(|known| *known == rel)?;
-        let (_, text) = texts.get(at)?;
-        Some(String::from_utf8_lossy(text).into_owned())
-    });
-    let mut found = report.map_err(|err| failure(tool_id, err))?;
-    for each in &mut found {
-        each.file = renamed(tool_id, batch.rels, batch.names, &each.file)?.to_owned();
-    }
-    Ok(found)
+    by_rel(tool_id, batch, |rels| {
+        parse_prettier_check_with_sources(&out.stderr, out.code, rels, |rel| {
+            let at = rels.iter().position(|known| *known == rel)?;
+            let (_, text) = texts.get(at)?;
+            Some(String::from_utf8_lossy(text).into_owned())
+        })
+    })
 }
 
 fn scratch_relative(

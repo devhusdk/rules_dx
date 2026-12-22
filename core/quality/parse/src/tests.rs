@@ -1370,33 +1370,73 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
 }
 
 #[test]
-fn dialyzer_findings_by_workspace_name_land_on_the_staged_file() {
+fn findings_by_workspace_name_land_on_the_staged_file() {
     let names = ["/s/scratch/src/a.erl"];
-    let found = parse_output(
-        "dialyzer",
-        "dialyzer",
-        &Output {
-            code: Some(2),
-            stderr: Vec::new(),
-            stdout: b"src/a.erl:3:1: Function f/0 has no local return\n".to_vec(),
-        },
-        &Batch {
-            around: &[],
-            config: None,
-            cwd: Path::new("/s/scratch"),
-            names: &names,
-            rels: &["src/a.erl"],
-            staged: &names,
-            texts: &[],
-        },
-    )
-    .unwrap();
-    let placed: Vec<(&str, &str)> = found
-        .iter()
-        .map(|each| (each.file.as_str(), each.finding.message.as_str()))
-        .collect();
-    assert_eq!(
-        placed,
-        [("/s/scratch/src/a.erl", "Function f/0 has no local return")]
+    let cases = [
+        (
+            "dialyzer",
+            2i32,
+            "src/a.erl:3:1: Function f/0 has no local return\n",
+            "Function f/0 has no local return",
+        ),
+        (
+            "weeder",
+            228i32,
+            "pkg-0.1-inplace: src/a.erl:3:1: f\n",
+            "f is unused",
+        ),
+    ];
+    for (tool_id, code, stdout, message) in cases {
+        let found = parse_output(
+            tool_id,
+            tool_id,
+            &Output {
+                code: Some(code),
+                stderr: Vec::new(),
+                stdout: stdout.as_bytes().to_vec(),
+            },
+            &Batch {
+                around: &[],
+                config: None,
+                cwd: Path::new("/s/scratch"),
+                names: &names,
+                rels: &["src/a.erl"],
+                staged: &names,
+                texts: &[],
+            },
+        )
+        .unwrap();
+        let placed: Vec<(&str, &str)> = found
+            .iter()
+            .map(|each| (each.file.as_str(), each.finding.message.as_str()))
+            .collect();
+        assert_eq!(placed, [("/s/scratch/src/a.erl", message)], "{tool_id}");
+    }
+}
+
+#[test]
+fn sqlfluff_refuses_a_file_whose_inline_config_loads_code() {
+    let staged = staged();
+    let diagnosed = |sql: &str| {
+        let run = Run {
+            batch: batch(&["a.sql"]),
+            code: Some(0),
+            stdout: staged.recorded(
+                serde_json::json!([{
+                    "filepath": staged.scratch.resolve(Path::new("a.sql")).unwrap(),
+                    "violations": [],
+                }])
+                .to_string()
+                .as_bytes(),
+            ),
+            ..Run::default()
+        };
+        paths(staged.diagnosed(&["sqlfluff"], &[run], &texts(&[("a.sql", sql)])))
+    };
+    assert_eq!(diagnosed("SELECT 1\n"), Ok(Vec::new()));
+    let refused = diagnosed("-- sqlfluff:templater:jinja:library_path:lib\nSELECT 1\n");
+    assert!(
+        matches!(&refused, Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("library_path") && detail.contains("a.sql")),
+        "{refused:?}"
     );
 }

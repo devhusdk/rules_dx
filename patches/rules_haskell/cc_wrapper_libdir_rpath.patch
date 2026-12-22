@@ -1,0 +1,39 @@
+Name GHC's libdir relative to $ORIGIN in the rpaths of a linked library. GHC resolves the links to its libdir, so a shared library held the path of an entry in Bazel's repository contents cache. That path changes when the GHC repository is fetched again and differs between machines, so the output was not reproducible.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -606,15 +606,34 @@
+ 
+     An absolute path into the execroot names the sandbox, which differs from
+     one action to the next, so it would make the output irreproducible.
++    The same holds for GHC's libdir, which GHC names by the place its links
++    resolve to, such as Bazel's repository contents cache.
+     """
+     if not is_linux() or not os.path.isabs(rpath) or is_temporary_output(output):
+         return rpath
+     execroot = os.path.abspath(os.environ.get("RULES_HASKELL_EXEC_ROOT", "."))
++    rpath = libdir_in_execroot(os.path.normpath(rpath), execroot)
+     if os.path.commonpath([rpath, execroot]) != execroot:
+         return rpath
+     return os.path.join("$ORIGIN", os.path.relpath(rpath, os.path.dirname(os.path.abspath(output))))
+ 
+ 
++def libdir_in_execroot(path, execroot):
++    """Name a path below GHC's resolved libdir by its place in the execroot.
++
++    Cabal gets an absolute libdir and installs its output elsewhere, so its
++    paths stay as they are.
++    """
++    libdir = os.environ.get("RULES_HASKELL_LIBDIR_PATH", "")
++    if not libdir or os.path.isabs(libdir):
++        return path
++    staged = os.path.join(execroot, libdir)
++    resolved = os.path.dirname(os.path.realpath(os.path.join(staged, "settings")))
++    if os.path.commonpath([path, resolved]) != resolved:
++        return path
++    return os.path.normpath(os.path.join(staged, os.path.relpath(path, resolved)))
++
++
+ def shorten_rpaths(rpaths, libraries, output):
+     """Avoid redundant rpaths.
+ 

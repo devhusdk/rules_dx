@@ -134,11 +134,14 @@ index 1f5fae9..90cc5a5 100644
      )
  
  def _validate_and_link(
-@@ -752,6 +754,7 @@ def _compile(
+@@ -752,6 +754,10 @@ def _compile(
          mnemonic = "CompileAndroidResources",
          progress_message = "Compiling Android Resources in %{output}",
          jvm_flags = _C1_ONLY_FLAGS,
-+        supports_path_mapping = True,
++        # Data binding declares a generated resource below its whole exec path, so its path holds
++        # two output roots. Path mapping rewrites both in --resources, but only the first in the
++        # path of the staged file.
++        supports_path_mapping = not any(["/bazel-out/" in f.path for f in resource_files]),
      )
  
  def _make_merge_compiled_flags(resources_node_info):

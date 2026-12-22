@@ -1,7 +1,7 @@
 use core::ops::Range;
 use core::slice;
 
-use crate::text::{check_safe, line_end, line_ending, listed, splice, text_at};
+use crate::text::{check_safe, line_end, line_ending, listed, opening_quote, splice, text_at};
 use crate::types::{Call, ModuleError, NewTag, Str, Value};
 use crate::{FLOOR_MARKER, ModuleFile};
 
@@ -258,10 +258,7 @@ impl ModuleFile {
         let token = text_at(&self.source, literal.span.clone())?;
         let open = token.find(['"', '\'']).unwrap_or(0);
         let (prefix, body) = token.split_at_checked(open).unwrap_or(("", token));
-        let quote = ["\"\"\"", "'''", "\"", "'"]
-            .into_iter()
-            .find(|quote| body.starts_with(quote))
-            .unwrap_or_default();
+        let quote = opening_quote(body).unwrap_or_default();
         let mut out = String::with_capacity(self.source.len() + value.len());
         out.push_str(text_at(&self.source, ..literal.span.start)?);
         out.push_str(prefix);

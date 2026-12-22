@@ -1,6 +1,6 @@
 """The file names of licence texts and the package metadata a fetched archive's targets carry, apart from //core:license.bzl so cached repository rules load nothing else."""
 
-visibility(["//...", "@rules_rs//..."])
+visibility("//...")
 
 _TEXT_PREFIXES = ["LICENSE", "LICENCE", "COPYING", "NOTICE"]
 
@@ -11,10 +11,6 @@ def license_text_name(basename):
         if upper.startswith(prefix):
             return True
     return False
-
-def license_text_path(path):
-    """Returns whether a file is a license or notice text, or lies in a directory named like one, such as LICENSES/."""
-    return any([license_text_name(part) for part in path.split("/")])
 
 _PACKAGE_APART_FROM_ARCHIVE_TARGETS = "_dx_package_metadata"
 

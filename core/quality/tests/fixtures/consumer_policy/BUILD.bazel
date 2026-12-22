@@ -30,6 +30,7 @@ workspace_policy(
         "//core/quality/configs/luals:config",
         "//core/quality/configs/mbake:config",
         "//core/quality/configs/staticcheck:config",
+        "//core/quality/configs/swiftlint:config",
     ],
     configs = [
         ":policy_rubocop_config",
@@ -323,12 +324,10 @@ quality_family(
 
 quality_family(
     name = "eslint_ts_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["format"],
     family_id = "typescript",
     lint = ["eslint"],
+    typecheck = ["tsc"],
 )
 
 quality_family(
@@ -404,13 +403,13 @@ real_source_target(
 
 quality_family(
     name = "terraform_family",
-    disabled = ["typecheck"],
     family_id = "terraform",
     format = ["terraform"],
     lint = [
         "tflint",
         "trivy_config",
     ],
+    typecheck = ["terraform"],
 )
 
 filegroup(

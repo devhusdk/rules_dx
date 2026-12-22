@@ -39,6 +39,35 @@ ROLE_SECTIONS = frozenset({"dependencies", "roles"})
 SECTIONS = ROLE_SECTIONS | {"handlers", "post_tasks", "pre_tasks", "tasks", "vars"}
 
 
+def is_plugin_alias(path: bytes) -> bool:
+    """Tell whether a plugin file is a link to a plugin of another name.
+
+    Parameters
+    ----------
+    path : bytes
+        Path of the plugin file.
+
+    Returns
+    -------
+    bool
+        False for a link that keeps the name, such as each input in Bazel's sandbox.
+
+    """
+    file = pathlib.Path(os.fsdecode(path))
+    return file.resolve().name != file.name
+
+
+def list_linked_plugins() -> None:
+    """Let ansible-doc list plugins that are links.
+
+    It skips every link as an alias, so in Bazel's sandbox it lists none, and
+    ansible-lint then rejects every become method.
+    """
+    listing: Dynamic = importlib.import_module("ansible.plugins.list")
+    path = types.SimpleNamespace(**{**vars(os.path), "islink": is_plugin_alias})
+    listing.os = types.SimpleNamespace(**{**vars(os), "path": path})
+
+
 def shim_main(name: str, args: Sequence[str]) -> int:
     """Run one ansible CLI in-process under its shim name.
 
@@ -58,6 +87,8 @@ def shim_main(name: str, args: Sequence[str]) -> int:
     for site in reversed(site_packages()):
         sys.path.insert(0, str(site))
     module = importlib.import_module(SHIM_MODULES[name])
+    if name == "ansible-doc":
+        list_linked_plugins()
     sys.argv = [name, *list(args)]
     return int(module.main())
 

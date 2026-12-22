@@ -195,19 +195,17 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	if manifest.virtual {
 		return l.finish(args, walked, language.GenerateResult{})
 	}
-	existsSet := make(map[string]bool, len(files))
-	for _, name := range files {
-		existsSet[name] = true
-	}
 	if manifest.build == nil && common.Excluded(args.Config, path.Join(args.Rel, "build.rs")) {
 		manifest.build = &cargoBuild{path: "build.rs"}
 	}
-	if err := manifest.withImplicitTargets(existsSet, args.Rel); err != nil {
-		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
-		return language.GenerateResult{}
-	}
 	if err := l.inheritWorkspace(args, manifestPath, manifest); err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
+	walkedSet, existsSet := setOf(walked), setOf(files)
+	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
+	if err := manifest.withImplicitTargets(existsSet, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
 		return language.GenerateResult{}
 	}
 	if err := l.checkPathDepVersions(args, manifestPath, manifest); err != nil {
@@ -234,12 +232,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	lib := siblingLib(manifest)
 	libName := siblingLibName(args, lib, existsSet)
 	for _, target := range manifest.targets {
-		root := path.Join(args.Rel, target.path)
-		if common.Excluded(args.Config, root) {
+		if target.excluded {
 			continue
 		}
+		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
-			if (target.kind == libraryKind && target.path == "src/lib.rs") || (target.kind == binaryKind && target.path == "src/main.rs") {
+			if walkedSet[root] || inNestedPackage(args.Config, args.Rel, root) {
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
@@ -251,12 +249,19 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		includeDev := target.kind == testKind || target.kind == exampleKind || target.kind == benchKind
-		if err := claimSources(owners, target.name, includeDev, tree); err != nil {
+		if err := claimSources(owners, target.name, target.kind != libraryKind, tree); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			continue
 		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
+		if target.discovered {
+			r.SetPrivateAttr(derivedNameAttr, true)
+		}
+		yielding := target.discovered && !isLibraryKind(r.Kind())
+		if yielding {
+			r.SetPrivateAttr(yieldingAttr, true)
+		}
 		if manifest.edition != rulesDxEdition || r.Kind() == benchmarkKind {
 			r.SetAttr("edition", manifest.edition)
 		}
@@ -306,6 +311,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
+			if yielding {
+				t.SetPrivateAttr(yieldingAttr, true)
+			}
 			testUsed := importedCrates(imports, true)
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
 			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub, locked, crateLabels != nil)
@@ -614,6 +622,17 @@ func linkScript(imports []interface{}, name string) {
 	}
 }
 
+func inNestedPackage(c *config.Config, rel, name string) bool {
+	nested := false
+	for dir := range common.Parents(name) {
+		if dir == rel {
+			return nested && common.IsFile(c, name)
+		}
+		nested = nested || common.HasBuildFile(c, dir)
+	}
+	return false
+}
+
 type sourceOwner struct {
 	name   string
 	shared bool
@@ -642,6 +661,26 @@ func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: source, Kind: r.Kind()})
 	}
 	return claimants
+}
+
+func checkDerivedNames(args language.GenerateArgs, gen []*rule.Rule) error {
+	consumesGenerated := common.ConsumesGenerated(args)
+	for _, r := range gen {
+		existing := common.ExistingRule(args.File, r.Kind(), r.Name())
+		if r.PrivateAttr(derivedNameAttr) == nil || existing == nil || existing.ShouldKeep() {
+			continue
+		}
+		root := r.AttrString("crate_root")
+		other, _ := common.LocalSource(args.Rel, effectiveCrateRoot(existing))
+		if other == root || slices.Contains(common.LocalSources(args.File, existing, "srcs"), root) {
+			continue
+		}
+		onDisk := common.IsFile(args.Config, path.Join(args.Rel, other)) || other == "" && common.HasSourceOnDisk(args, existing)
+		if onDisk || consumesGenerated(existing) {
+			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, root), "handwritten:" + r.Kind() + ":" + r.Name()}}
+		}
+	}
+	return nil
 }
 
 type crateDepsCall struct {
@@ -971,7 +1010,11 @@ func hasUnitTests(tree map[string]*FileFacts) bool {
 	return false
 }
 
-const unitTestOfAttr = "dx_unit_test_of"
+const (
+	unitTestOfAttr  = "dx_unit_test_of"
+	derivedNameAttr = "dx_derived_name"
+	yieldingAttr    = "dx_yielding"
+)
 
 func excludesTestOnly(target cargoTarget) bool {
 	switch target.kind {
@@ -1237,7 +1280,7 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(args language.GenerateArgs, files []string, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, held map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	claimed := make(map[string]bool)
 	for _, r := range result.Gen {
@@ -1253,6 +1296,9 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 		}
 	}
 	stale := staleRules(args, desired, func(r *rule.Rule) bool {
+		if held[r] {
+			return true
+		}
 		for _, src := range r.AttrStrings("srcs") {
 			if unclaimed[path.Join(args.Rel, src)] {
 				return true
@@ -1331,9 +1377,8 @@ func siblingLibName(args language.GenerateArgs, lib *cargoTarget, existsSet map[
 	if lib == nil {
 		return ""
 	}
-	root := path.Join(args.Rel, lib.path)
-	if !common.Excluded(args.Config, root) {
-		if existsSet[root] {
+	if !lib.excluded {
+		if existsSet[path.Join(args.Rel, lib.path)] {
 			return lib.name
 		}
 		return ""

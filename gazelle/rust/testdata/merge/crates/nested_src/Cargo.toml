@@ -1,0 +1,13 @@
+[package]
+name = "nested_src"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+
+[[bin]]
+name = "inner"
+
+[[bin]]
+name = "outer"
+path = "outer.rs"

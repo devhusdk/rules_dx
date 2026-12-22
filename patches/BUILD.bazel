@@ -71,10 +71,15 @@ python_test(
     name = "applied_patches_test",
     size = "small",
     srcs = ["applied_patches_test.py"],
-    data = [":module_patches.json"] + USER_PATCHES,
+    data = [
+        "README.md",
+        ":module_patches.json",
+        ":module_srcs",
+    ] + USER_PATCHES,
     dep_group = "dx-python-tools-test",
     env = {
         "MODULE_PATCHES": "$(rootpath :module_patches.json)",
+        "PATCHES_README": "$(rootpath README.md)",
         "PATCH_DIRS": " ".join(_PATCH_DIRS),
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in USER_PATCHES]),
     },

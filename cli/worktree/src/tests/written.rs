@@ -28,7 +28,7 @@ impl Slot {
         include_files(&fixture, ".env\nuser.bazelrc\n");
         dx_testing::write(
             &fixture.main.join(".git/info/exclude"),
-            ".cache/\n.dx/local/\nnotes/\n",
+            ".cache/\n.dx/local/\nnotes/\n*.mine\n",
         );
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -89,6 +89,36 @@ fn append(path: &Path, text: &str) {
     fs::write(path, format!("{before}{text}")).expect("append");
 }
 
+fn write_build_record(slot: &Slot, text: &str) {
+    dx_testing::write(&slot.old_state(state::DX_BUILD), text);
+}
+
+fn rewrite_bazelrc(slot: &Slot, from: &str, to: &str) {
+    let file = slot.path.join("user.bazelrc");
+    let text = fs::read_to_string(&file).expect("read");
+    let edited = text.replace(from, to);
+    assert_ne!(edited, text);
+    fs::write(&file, edited).expect("edit");
+}
+
+fn assert_named(cases: &[(&str, &str, Arrange)]) {
+    for &(name, blocking, arrange) in cases {
+        let slot = Slot::new();
+        arrange(&slot);
+        let refused = slot.release().expect_err(name);
+        assert_eq!(refused.code, ErrorCode::IgnoredFiles, "{name}");
+        assert_eq!(
+            refused.message,
+            format!(
+                "slot 1 at {} has ignored files that would be deleted; move them out or pass --force: {blocking}",
+                slot.path.display()
+            ),
+            "{name}"
+        );
+        assert!(slot.path.join(blocking).exists(), "{name}");
+    }
+}
+
 fn write_stat_cache(slot: &Slot, name: &str) {
     let file = slot.old_state(name);
     fs::create_dir_all(file.parent().expect("parent")).expect("dir");
@@ -98,7 +128,7 @@ fn write_stat_cache(slot: &Slot, name: &str) {
 
 #[test]
 fn release_removes_what_dx_wrote() {
-    let cases: [(&str, Arrange); 7] = [
+    let cases: [(&str, Arrange); 8] = [
         ("fresh copies", |_| {}),
         ("the main checkout's files changed later", |slot| {
             fs::write(slot.main_file(".env"), "TOKEN=other\n").expect("env");
@@ -111,6 +141,12 @@ fn release_removes_what_dx_wrote() {
             slot.set_slot_rc(&["startup --max_idle_secs=5"]);
             slot.add_again();
             slot.set_slot_rc(&[]);
+        }),
+        ("the main checkout has no user.bazelrc", |slot| {
+            fs::remove_file(slot.main_file("user.bazelrc")).expect("main");
+            fs::remove_file(slot.path.join("user.bazelrc")).expect("slot");
+            slot.add_again();
+            assert!(slot.path.join("user.bazelrc").is_file());
         }),
         ("no record, from an older dx", Slot::forget_copies),
         ("no record, and fewer settings than today", |slot| {
@@ -147,20 +183,46 @@ fn release_removes_what_dx_wrote() {
 #[test]
 fn release_names_each_file_a_person_made_or_changed() {
     let bazelrc = "user.bazelrc";
-    let cases: [(&str, &str, Arrange); 13] = [
+    let cases: [(&str, &str, Arrange); 18] = [
         ("a line added to user.bazelrc", bazelrc, |slot| {
             append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
         }),
         ("a changed setting of dx", bazelrc, |slot| {
-            let file = slot.path.join("user.bazelrc");
-            let text = fs::read_to_string(&file).expect("read");
-            fs::write(&file, text.replace("1800", "7")).expect("edit");
+            rewrite_bazelrc(slot, "1800", "7");
         }),
         ("a changed setting of dx, no record", bazelrc, |slot| {
             slot.forget_copies();
-            let file = slot.path.join("user.bazelrc");
-            let text = fs::read_to_string(&file).expect("read");
-            fs::write(&file, text.replace("1800", "7")).expect("edit");
+            rewrite_bazelrc(slot, "1800", "7");
+        }),
+        ("a line added to user.bazelrc, no record", bazelrc, |slot| {
+            slot.forget_copies();
+            append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
+        }),
+        ("a removed setting of dx", bazelrc, |slot| {
+            slot.set_slot_rc(&[SLOT_RC_LINE, HEAP]);
+            slot.add_again();
+            rewrite_bazelrc(slot, &format!("{HEAP}\n"), "");
+        }),
+        (
+            "settings of dx in another order, no record",
+            bazelrc,
+            |slot| {
+                slot.set_slot_rc(&[SLOT_RC_LINE, HEAP]);
+                slot.add_again();
+                slot.forget_copies();
+                rewrite_bazelrc(
+                    slot,
+                    &format!("{SLOT_RC_LINE}\n{HEAP}\n"),
+                    &format!("{HEAP}\n{SLOT_RC_LINE}\n"),
+                );
+            },
+        ),
+        ("a user.bazelrc whose original is gone", bazelrc, |slot| {
+            fs::remove_file(slot.main_file("user.bazelrc")).expect("gone");
+        }),
+        ("an edit of the same length, no record", ".env", |slot| {
+            slot.forget_copies();
+            fs::write(slot.path.join(".env"), "TOKEN=mine\n").expect("edit");
         }),
         ("an edit that add kept", bazelrc, |slot| {
             append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
@@ -208,21 +270,54 @@ fn release_names_each_file_a_person_made_or_changed() {
             }
         }),
     ];
-    for (name, blocking, arrange) in cases {
-        let slot = Slot::new();
-        arrange(&slot);
-        let refused = slot.release().expect_err(name);
-        assert_eq!(refused.code, ErrorCode::IgnoredFiles, "{name}");
-        assert_eq!(
-            refused.message,
-            format!(
-                "slot 1 at {} has ignored files that would be deleted; move them out or pass --force: {blocking}",
-                slot.path.display()
-            ),
-            "{name}"
-        );
-        assert!(slot.path.join(blocking).exists(), "{name}");
-    }
+    assert_named(&cases);
+}
+
+#[test]
+fn release_names_files_that_only_look_like_those_of_dx() {
+    let cases: [(&str, &str, Arrange); 9] = [
+        ("beside user.bazelrc", "user.bazelrc.mine", |slot| {
+            let copy = slot.path.join("user.bazelrc");
+            let _bytes = fs::copy(&copy, slot.path.join("user.bazelrc.mine")).expect("copy");
+        }),
+        ("beside a copy", ".env.mine", |slot| {
+            let _bytes =
+                fs::copy(slot.path.join(".env"), slot.path.join(".env.mine")).expect("copy");
+        }),
+        ("beside .cache/dx", ".cache/dx.txt", |slot| {
+            dx_testing::write(&slot.path.join(".cache/dx.txt"), "x\n");
+        }),
+        ("beside the preset", ".dx/bazelrc.txt", |slot| {
+            append(&slot.main_file(".git/info/exclude"), ".dx/\n");
+            dx_testing::write(&slot.path.join(state::PRESET), "x\n");
+            dx_testing::write(&slot.path.join(".dx/bazelrc.txt"), "x\n");
+        }),
+        (
+            "beside a stat cache",
+            ".dx/local/input_stat_cache.txt",
+            |slot| write_stat_cache(slot, "input_stat_cache.txt"),
+        ),
+        (
+            "no digest as its name",
+            ".dx/local/override_stat_caches/todo",
+            |slot| write_stat_cache(slot, &format!("{}/todo", state::OVERRIDE_STAT_CACHES)),
+        ),
+        ("no digest in the record", ".dx/local/dx_build", |slot| {
+            write_build_record(slot, "mine\n/opt/dx\n120 170");
+        }),
+        ("no binary in the record", ".dx/local/dx_build", |slot| {
+            let text = format!("{}\nmine\n120 170", "cd".repeat(32));
+            write_build_record(slot, &text);
+        }),
+        (
+            "a quality set the pool lacks",
+            ".dx/local/quality_set",
+            |slot| {
+                dx_testing::write(&slot.old_state(state::QUALITY_SET), "go,rust\n");
+            },
+        ),
+    ];
+    assert_named(&cases);
 }
 
 #[test]

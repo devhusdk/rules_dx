@@ -39,6 +39,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -51,6 +52,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "lock_check_generation_test",
+    size = "small",
     env = {"DX_GENERATE_LOCK_SETS": json.encode([
         {
             "dir": "php",
@@ -75,6 +77,7 @@ gazelle_generation_test(
 
 go_test(
     name = "ownership_go_test",
+    size = "small",
     srcs = ["lang_test.go"],
     embed = [":ownership"],
     deps = [

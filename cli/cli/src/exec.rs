@@ -2,7 +2,6 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
 pub(crate) mod ide_refresh;
 mod managed;
 mod managed_codegen;
@@ -10,7 +9,6 @@ mod managed_env;
 mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
-pub mod remote_cache;
 mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;

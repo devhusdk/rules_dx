@@ -1588,7 +1588,7 @@ fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
     }
     host.max_slots.store(1, Ordering::SeqCst);
     let mut racer = pool.clone();
-    racer.lock_wait = Duration::from_secs(1);
+    racer.lock_wait = dx_test_wait::time_left();
     let trimmed = old.path.clone();
     let (sender, receiver) = mpsc::channel();
     *host.on_remove.lock().expect("hook") = Some(Box::new(move || {

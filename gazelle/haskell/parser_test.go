@@ -25,6 +25,8 @@ func TestParseImportsAtLayoutColumn(t *testing.T) {
 		"module Lib (\n    run\n  ) where\n\n  import Data.Map (Map)\n  import qualified Util.Text as T\n\n  run = 1\n": {"Data.Map", "Util.Text"},
 		"{-# LANGUAGE CPP #-}\nmodule Lib where\n#if FOO\n  import A\n#endif\n  import B\n":                             {"A", "B"},
 		"module Lib where {\nimport A;\nimport B\n}\n":                                                                  {"A", "B"},
+		"module Lib where\nimport\n  A\nimport qualified\n  B.C as C\n":                                                 {"A", "B.C"},
+		"import Data.Größe (größe)\nimport Österreich\n":                                                                {"Data.Größe", "Österreich"},
 		"#!/usr/bin/env runghc\n  import A\n  main = pure ()\n":                                                         {"A"},
 	} {
 		if got := Parse([]byte(src)).Imports; !reflect.DeepEqual(got, want) {
@@ -37,6 +39,7 @@ func TestParseModule(t *testing.T) {
 	for src, want := range map[string]string{
 		"module Lib.Utils where\n":                                   "Lib.Utils",
 		"{-# LANGUAGE CPP #-}\nmodule A.B (\n  x,\n  y\n  ) where\n": "A.B",
+		"module Data.Größe where\n":                                  "Data.Größe",
 		"-- module Fake where\nmodule Real where\n":                  "Real",
 		"-- module Fake where\nx = 1\n":                              "",
 		"x = 1\n":                                                    "",
@@ -59,6 +62,7 @@ func TestDefinesMain(t *testing.T) {
 		"module App where\nopen = \"{-\"\nmain :: IO ()\nmain = putStrLn open\n": true,
 		"module App where\npair = ('\"', \"{-\")\nmain = pure ()\n":              true,
 		"module App where\ngreet = \"a\\\n  \\{-\"\nmain = pure ()\n":            true,
+		"module App where\nmain\n  :: IO ()\nmain\n  = pure ()\n":                true,
 		"x' = 'a'\nmain = pure ()\n":                                             true,
 		"module App where\n  import Data.List\n  main = pure ()\n":               true,
 		"module Lib where\nrun = go\n  where\n    main = pure ()\n":              false,

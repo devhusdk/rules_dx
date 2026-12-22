@@ -276,6 +276,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		test  bool
 		entry bool
 		plain bool
+		tests bool
 		refs  []common.ImportRef
 	}
 	var plans []plan
@@ -291,7 +292,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)
 			continue
 		}
-		imps := ParseImports(content)
+		module := ParseModule(content)
+		imps := module.Imports
 		refs, err := importRefs(imps, pkgDotted)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
@@ -346,7 +348,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if owner := ownerName(args.File, kind, src); owner != "" {
 			name = owner
 		}
-		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && unittestOnly(imps, content), refs: refs})
+		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && module.RunsMain && unittestOnly(imps, content), tests: module.OnlyTests, refs: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -377,7 +379,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		refs := p.refs
 		if p.test {
 			if plain[p.name] && !p.plain {
-				continue
+				old := common.ExistingRule(args.File, testKind, p.name)
+				if !p.tests || old == nil || keepsRunner(old) || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
+					continue
+				}
+				old.DelAttr("runner")
 			}
 			kind = testKind
 			if !p.plain {
@@ -385,7 +391,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		r := rule.NewRule(kind, p.name)
-		existing := existingRule(args.File, kind, p.name)
+		existing := common.ExistingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, owned, p.srcs)
 		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
 		if expr := existingSrcsExpr(existing); expr != nil {
@@ -419,14 +425,19 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if r.Kind() == ruffKind {
 			continue
 		}
-		if hints := withRuffHint(args.Config, existingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
+		if hints := withRuffHint(args.Config, common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
 			r.SetAttr("aspect_hints", hints)
 		}
-		if r.Kind() != testKind && common.FixtureTestonly(args.Config, args.Rel) && existingRule(args.File, r.Kind(), r.Name()) == nil {
-			r.SetAttr("testonly", true)
+		if r.Kind() != testKind {
+			common.MarkFixtureTestonly(args, r)
 		}
 	}
 	return mergeStale(args.Dir, args.File, result)
+}
+
+func keepsRunner(r *rule.Rule) bool {
+	comments := r.AttrComments("runner")
+	return r.ShouldKeep() || comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {
@@ -435,7 +446,7 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 	}) {
 		return
 	}
-	old := existingRule(args.File, r.Kind(), r.Name())
+	old := common.ExistingRule(args.File, r.Kind(), r.Name())
 	if old == nil || old.Attr("deps") == nil {
 		return
 	}

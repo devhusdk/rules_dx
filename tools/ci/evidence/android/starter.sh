@@ -30,6 +30,7 @@ while read -r file; do
 done <<< "${files}"
 cd demo-app
 printf 'local_path_override(module_name = "rules_dx", path = "%s")\n' "${checkout}" >> MODULE.bazel
+"${RUNNER_TEMP}/dx" generate --apply
 bazel build --noshow_progress :demo-app_apk_file
 bazel build --noshow_progress :demo-app_release_sign
 bazel test --noshow_progress :demo-app_check_test

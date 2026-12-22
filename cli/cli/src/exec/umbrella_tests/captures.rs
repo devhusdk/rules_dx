@@ -20,7 +20,7 @@ use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::json_events;
 use alloc::collections::BTreeMap;
-use dx_exec_core::common::CODE_COLLECTION_FAILED;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::PhaseKind;
 use dx_plan::reports;
 use serde_json::Value;
@@ -43,7 +43,10 @@ fn check_missing_capture_reports_an_incomplete_json_document() {
     assert_eq!(code, 1i32, "{out}{err}");
     let events = json_events(&out);
     let failure = event(&events, "error");
-    assert_eq!(failure["code"], serde_json::json!(CODE_COLLECTION_FAILED));
+    assert_eq!(
+        failure["code"],
+        serde_json::json!(ErrorCode::CollectionFailed.name())
+    );
     assert_eq!(
         failure["message"],
         serde_json::json!("lint wrote no sarif capture")

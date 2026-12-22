@@ -1,3 +1,5 @@
 import { word } from "../lib/lib.js";
 
-console.log(word);
+declare const process: { stdout: { write: (text: string) => void } };
+
+process.stdout.write(`${word}\n`);

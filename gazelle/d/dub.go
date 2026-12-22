@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -24,14 +23,6 @@ func parseDubProject(content []byte) (*dubProject, error) {
 		return nil, err
 	}
 	return &p, nil
-}
-
-func readDubProject(c *config.Config, manifest string) (*dubProject, error) {
-	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(manifest)))
-	if err != nil {
-		return nil, err
-	}
-	return parseDubProject(content)
 }
 
 func (p *dubProject) Roots(dir string) []string {

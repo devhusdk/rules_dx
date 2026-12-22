@@ -4,7 +4,7 @@ use dx_error::DxError;
 
 #[inline]
 pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut constraints = String::new();
     let mut inside = false;
     for line in text.lines() {
@@ -45,7 +45,7 @@ pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
 
 #[inline]
 pub fn parse_stack_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut in_packages = false;
     let mut completed = false;
     let mut out = Vec::new();

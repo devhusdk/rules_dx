@@ -58,12 +58,9 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func definedModules(path string) []string {
-	content, err := common.ReadSource(path)
-	if err != nil {
-		return nil
-	}
-	return ParseDefinitions(content)
+func definedModules(path string) ([]string, error) {
+	content, err := common.ReadOptional(path)
+	return ParseDefinitions(content), err
 }
 
 func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {

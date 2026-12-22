@@ -169,9 +169,11 @@ Args after `--` go to Bazel, except on `dx run`. Bazel startup options after `--
 dx build //app -- --local_resources=cpu=4
 ```
 
-When stdout is not a terminal, dx passes Bazel these quiet flags: `--show_progress_rate_limit=60`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no`, `--ui_event_filters=-info` and `--test_summary=none`. dx then hides Bazel's `DEBUG:` messages itself, except `print("WARNING: ...")` messages, such as module extension warnings. `-v` keeps full Bazel output.
+When stdout is not a terminal, dx passes Bazel these quiet flags: `--show_progress_rate_limit=60`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no` and `--test_summary=none`. dx then hides Bazel's `INFO:` and `DEBUG:` messages itself. It still shows everything your actions write, such as compiler warnings, and `print("WARNING: ...")` messages, such as module extension warnings. `-v` keeps full Bazel output, and so does your own `--ui_event_filters` after `--`.
 
-On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debug` instead, so Bazel hides all `DEBUG:` messages, `print("WARNING: ...")` ones included.
+On Windows, when stderr is a terminal, dx hides none of these messages.
+
+Bazel prints at most 1 MiB of an action's stdout, and the same of its stderr. When an action writes more, Bazel prints none of it and says `exceeds maximum size of --experimental_ui_max_stdouterr_bytes`, with the path of the file that holds the full text. Read that file before the next build, which deletes it. To print output of any size, pass `-- --experimental_ui_max_stdouterr_bytes=-1`.
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
@@ -232,8 +234,8 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 | `junit` | `test` | JUnit XML. |
 | `results` | `check`, `test`, `coverage` | JSON with every test result. |
 | `failures` | `build`, `test`, `coverage` | JSON with this run's failures. Written on success with an empty list. |
-| `lcov` | `coverage` | Combined LCOV. |
-| `sources` | `coverage` | JSON with the owned, absent, and orphan sources. |
+| `lcov` | `coverage`, `check --coverage` | Combined LCOV. |
+| `sources` | `coverage`, `check --coverage` | JSON with the owned, absent, and orphan sources. |
 
 - Relative paths start at the workspace root.
 - Parent directories must exist.
@@ -346,6 +348,7 @@ Ctrl-C, `SIGTERM`, and `SIGHUP` stop the run. Child processes get the signal. `d
 | `0` | Success. |
 | `1` | Operational failure, `no_tests`, incomplete test results, incomplete coverage, coverage below minimum, a failed report write, or an app that failed to launch. |
 | `2` | Usage, scope, or owner error. |
+| `3` | `--timings` could not create the directory for its trace. |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. `3` means tests failed. |
 | The app's code | `dx run`: the first app that exited nonzero. |
 | `128`+N | The app or dx died by signal N. |

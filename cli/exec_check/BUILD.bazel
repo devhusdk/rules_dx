@@ -17,8 +17,8 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
-        "//cli/config:dx_config",
         "//cli/conventional:dx_conventional",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_generate:dx_exec_generate",
@@ -65,8 +65,8 @@ rust_test(
     ) + [
         "//cli/adopt:dx_adopt",
         "//cli/cli:dx_cli_testing",
-        "//cli/config:dx_config",
         "//cli/conventional:dx_conventional",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_generate:dx_exec_generate",

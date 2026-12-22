@@ -433,9 +433,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 	corpus := &corpusPlan{}
 	if corpusEnabled(args.Config) {
 		corpus = planCorpus(args, hasOtherGen)
-		for _, e := range corpus.errs {
-			l.fail(common.InPackage(args.Rel), "%v", e)
-		}
+		l.errors = append(l.errors, corpus.errs...)
 	}
 	result.Gen = append(result.Gen, corpus.gen...)
 	for range corpus.gen {

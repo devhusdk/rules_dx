@@ -6,6 +6,13 @@ DATA = {
     "cells": {
         "linux_x86_64": {
             "binary": "bin/doxygen",
+            "dropped": [
+                "bin/doxyindexer",
+                "bin/doxysearch.cgi",
+                "bin/doxywizard",
+                "examples",
+                "html",
+            ],
             "sha256": "14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90",
             "strip_prefix": "doxygen-1.18.0",
             "urls": [
@@ -14,6 +21,10 @@ DATA = {
         },
         "macos_arm64": {
             "binary": "doxygen",
+            "dropped": [
+                "doxyindexer",
+                "doxysearch.cgi",
+            ],
             "sha256": "31d1c74467a9f6f456b4e6a4eff0c03e93d1ffa92da5fdf2d53a2f14ebaabbd7",
             "strip_prefix": "doxygen-1.18.0",
             "urls": [
@@ -22,6 +33,10 @@ DATA = {
         },
         "macos_x86_64": {
             "binary": "doxygen",
+            "dropped": [
+                "doxyindexer",
+                "doxysearch.cgi",
+            ],
             "sha256": "8045d72f6f900fd430042339c1493d6eefcc85a7f990361fb57685682f16a2f9",
             "strip_prefix": "doxygen-1.18.0",
             "urls": [
@@ -30,6 +45,11 @@ DATA = {
         },
         "windows_x86_64": {
             "binary": "doxygen.exe",
+            "dropped": [
+                "doxyindexer.exe",
+                "doxysearch.cgi.exe",
+                "doxywizard.exe",
+            ],
             "sha256": "e84f54cfd49ef06b0b16536056dbec0c496323de28abcce53a4269463de35eaf",
             "urls": [
                 "https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.windows.x64.bin.zip",

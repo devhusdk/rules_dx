@@ -1,6 +1,4 @@
-excluded_artifacts = [
-  "net.sourceforge.pmd:pmd-designer",
-]
+excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"]
 
 [versions]
 pmd = "7.29.0"

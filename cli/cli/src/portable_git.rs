@@ -1,7 +1,7 @@
 #[cfg(test)]
 #[path = "portable_git_tests.rs"]
 mod portable_git_tests;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::Cursor;
 
 use dx_http::Client;
@@ -11,6 +11,7 @@ use dx_path_resolve::lookup;
 use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;
+use std::env;
 use std::env::consts::ARCH;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,12 +25,14 @@ const MARKER: &str = ".dx-complete";
 pub const PINS: [Pin; 2] = [
     Pin {
         arch: "x86_64",
+        prefix: env!("DX_PORTABLE_GIT_X86_64_PREFIX"),
         sha256: env!("DX_PORTABLE_GIT_X86_64_SHA256"),
         url: env!("DX_PORTABLE_GIT_X86_64_URL"),
         version: env!("DX_PORTABLE_GIT_VERSION"),
     },
     Pin {
         arch: "aarch64",
+        prefix: env!("DX_PORTABLE_GIT_ARM64_PREFIX"),
         sha256: env!("DX_PORTABLE_GIT_ARM64_SHA256"),
         url: env!("DX_PORTABLE_GIT_ARM64_URL"),
         version: env!("DX_PORTABLE_GIT_VERSION"),
@@ -39,6 +42,7 @@ pub const PINS: [Pin; 2] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin {
     pub arch: &'static str,
+    pub prefix: &'static str,
     pub sha256: &'static str,
     pub url: &'static str,
     pub version: &'static str,
@@ -54,6 +58,7 @@ impl Pin {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PortableGit {
+    pub prefix: &'static str,
     pub root: PathBuf,
 }
 
@@ -84,7 +89,23 @@ impl PortableGit {
     #[must_use]
     #[inline]
     pub fn git(&self) -> PathBuf {
+        self.git_for(env::var_os("MSYSTEM").as_deref())
+    }
+
+    fn git_for(&self, msystem: Option<&OsStr>) -> PathBuf {
+        if msystem.is_none_or(OsStr::is_empty) {
+            self.real_git()
+        } else {
+            self.git_wrapper()
+        }
+    }
+
+    fn git_wrapper(&self) -> PathBuf {
         self.root.join("cmd").join("git.exe")
+    }
+
+    fn real_git(&self) -> PathBuf {
+        self.root.join(self.prefix).join("bin").join("git.exe")
     }
 }
 
@@ -103,6 +124,7 @@ pub fn ensure(
     let parent = cache_root.join("portable-git");
     let name = format!("{}-{}", pin.version, pin.arch);
     let git = PortableGit {
+        prefix: pin.prefix,
         root: parent.join(&name),
     };
     if git.root.join(MARKER).is_file() {
@@ -134,9 +156,10 @@ fn stage(
     let content = staging.join("root");
     extract_sfx(&archive, &content)?;
     let probe = PortableGit {
+        prefix: pin.prefix,
         root: content.clone(),
     };
-    for tool in [probe.bash(), probe.git()] {
+    for tool in [probe.bash(), probe.git_wrapper(), probe.real_git()] {
         if !tool.is_file() {
             return Err(format!(
                 "{} does not contain {}",

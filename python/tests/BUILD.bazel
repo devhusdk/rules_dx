@@ -93,14 +93,14 @@ cc_toolchain_test(
         size = "small",
         soabi = soabi,
         target_compatible_with = platform_constraints(host),
-        target_under_test = "@dx_python_toolchains//:python_{}_py_cc_toolchain".format(repo),
+        target_under_test = "@dx_python_toolchains//:py_cc_{}".format(host),
     )
-    for name, host, repo, soabi in [
-        ("linux_x86_64", "linux_x86_64", "x86_64_unknown_linux_gnu", "cpython-312-x86_64-linux-gnu"),
-        ("linux_aarch64", "linux_arm64", "aarch64_unknown_linux_gnu", "cpython-312-aarch64-linux-gnu"),
-        ("darwin_arm64", "macos_arm64", "aarch64_apple_darwin", "cpython-312-darwin"),
-        ("windows_x86_64", "windows_x86_64", "x86_64_pc_windows_msvc", "cp312-win_amd64"),
-        ("windows_aarch64", "windows_arm64", "aarch64_pc_windows_msvc", "cp312-win_arm64"),
+    for name, host, soabi in [
+        ("linux_x86_64", "linux_x86_64", "cpython-312-x86_64-linux-gnu"),
+        ("linux_aarch64", "linux_arm64", "cpython-312-aarch64-linux-gnu"),
+        ("darwin_arm64", "macos_arm64", "cpython-312-darwin"),
+        ("windows_x86_64", "windows_x86_64", "cp312-win_amd64"),
+        ("windows_aarch64", "windows_arm64", "cp312-win_arm64"),
     ]
 ]
 

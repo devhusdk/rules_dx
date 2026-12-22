@@ -118,13 +118,10 @@ mod tests {
         (
             "python/private/interpreters.bzl",
             &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/modules/versions.bzl",
+                "core/platform_key.bzl",
                 "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
                 "python/private/pbs_stripped.bzl",
             ],
         ),

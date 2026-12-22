@@ -2,7 +2,7 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//lua/private:providers.bzl", _LuaInfo = "LuaInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/lua:defs.bzl", "lua_shard_action")
 
 visibility(["//core/quality/testdata"])
@@ -15,7 +15,7 @@ def _lua_docs_shard(target, ctx):
     own = [f for f in getattr(ctx.rule.files, "srcs", []) if f.extension == "lua"]
     if not own:
         return None
-    return lua_shard_action(ctx, own, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.executable._lua_runner, ctx.file._lua_ldoc_main, ctx.attr._lua_ldoc[DefaultInfo].files, ctx.file._lua_pl_init, ctx.attr._lua_penlight[DefaultInfo].files, ctx.file._lua_filter, ctx.executable._lua_extract).shard
+    return lua_shard_action(ctx, own, docs_package(ctx), "_dx_docs/" + ctx.label.name, ctx.executable._lua_runner, ctx.file._lua_ldoc_main, ctx.attr._lua_ldoc[DefaultInfo].files, ctx.file._lua_pl_init, ctx.attr._lua_penlight[DefaultInfo].files, ctx.file._lua_filter, ctx.executable._lua_extract).shard
 
 def _real_lua_docs_aspect_impl(target, ctx):
     return docs_shard_groups(_lua_docs_shard(target, ctx))

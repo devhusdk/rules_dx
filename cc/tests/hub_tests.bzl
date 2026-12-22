@@ -47,8 +47,8 @@ _DEFAULT_SETTINGS = [str(Label("//config:toolchains_on")), str(Label("//config:t
 _SELECTIONS = {
     "default": [],
     "fuzzer": [str(Label("@llvm//config:fuzzer_enabled"))],
-    "gcc": [str(Label("//cc/private/toolchain:gcc_selected"))],
-    "msvc": [str(Label("//cc/private/toolchain:msvc_selected"))],
+    "gcc": [str(Label("//cc:gcc_selected"))],
+    "msvc": [str(Label("//cc:msvc_selected"))],
 }
 
 def _platform(os, cpu):

@@ -59,11 +59,8 @@ pub fn dedupe_changes(changes: Vec<GitChange>) -> Vec<GitChange> {
 #[inline]
 #[must_use]
 pub fn dx_config_git_ignored(root: &Path) -> bool {
-    run_captured(
-        git(root).args(["check-ignore", ".dx/BUILD.bazel", PRESET]),
-        DEFAULT_TIMEOUT,
-    )
-    .is_ok_and(|output| output.success())
+    run_captured(git(root).args(["check-ignore", PRESET]), DEFAULT_TIMEOUT)
+        .is_ok_and(|output| output.success())
 }
 
 #[inline]
@@ -236,12 +233,11 @@ mod tests {
     fn dx_state_matches_only_the_top_level_dx_directory() {
         assert!(!is_dx_state(".dx"));
         assert!(!is_dx_state(".dx/pins"));
-        assert!(is_dx_state(".dx/local"));
+        assert!(is_dx_state(".cache/dx"));
         assert!(!is_dx_state(".dx/bazelrc"));
-        assert!(!is_dx_state(".dx/BUILD.bazel"));
         assert!(!is_dx_state(".dx/config"));
         assert!(!is_dx_state(".dx/config/ruff/extra.toml"));
-        assert!(is_dx_state(".dx/local/leases/process-groups/1-7.lock"));
+        assert!(is_dx_state(".cache/dx/leases/process-groups/1-7.lock"));
         assert!(!is_dx_state(".dxfoo"));
         assert!(!is_dx_state("a/.dx/x"));
         assert!(!is_dx_state(""));

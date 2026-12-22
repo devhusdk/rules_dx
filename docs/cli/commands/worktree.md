@@ -155,12 +155,14 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 | Bazel versions that Bazelisk downloaded | No checkout names them, and they are more than 24 hours old. |
 | dx source builds in `<cache>/dx/source` | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others. |
 
-Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
+Bazel and Bazelisk download or rebuild a deleted item when a build needs it. Deleting a dx source build leaves its
+directory with an empty `lock` file, so a build that starts meanwhile waits and then starts from nothing.
 
 `prune` never deletes a checkout with [work to keep](#work-dx-keeps) or one that a process works in. It checks
 each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
-`server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
+`server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
+build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`.
 
 - A held slot counts as unused only when no `dx` command ran in it, its Bazel server was idle, no
@@ -168,8 +170,8 @@ each item again right before it deletes it. A kept item prints its reason:
 - `prune` releases no held slot when it cannot read one of your processes. That is always so on
   Windows, and on Linux while a command you started with `sudo` runs.
 - `prune` lists no Bazel version while a checkout names one it cannot resolve, such as
-  `last_green` or `latest-1`. It reads `.bazelversion`, `USE_BAZEL_VERSION` in `.bazeliskrc` and
-  the `USE_BAZEL_VERSION` variable.
+  `last_green` or `latest-1`, or has a version file it cannot read. It reads `.bazelversion`,
+  `USE_BAZEL_VERSION` in `.bazeliskrc` and the `USE_BAZEL_VERSION` variable.
 - `prune` looks for downloads in Bazel's own repository cache and in each `--repository_cache` that the
   `.bazelrc` of a workspace names. It looks for output bases in Bazel's output root and in each
   `--output_base` it has seen a server use.
@@ -188,7 +190,7 @@ each item again right before it deletes it. A kept item prints its reason:
 | `not_a_checkout` | has no `.git`. |
 
 These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
-`.dx/local/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
+`.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
 `remote_cache.bazelrc`.
 
 ## When a slot is in use
@@ -449,11 +451,19 @@ Linux that includes a container that mounts it at another path.
 
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
 versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output
-bases unused for 7 days whose workspace is gone. They print what they removed.
+bases unused for 7 days whose workspace is gone. They print what they removed. Only one such cleanup runs at a time.
 
 They delete a Bazel install already after a day without use when its output user root has a more
 recently used install of the same version. A build in any output base dx knows counts as use of the
 install it ran with.
+
+The daily cleanup counts the time since the last one as at most one day, so a clock that jumps ahead does not
+make everything look unused. When the clock is still wrong a day later, the next cleanup does count the jump.
+
+While dx cannot tell which Bazel version a checkout, `USE_BAZEL_VERSION` or another repository's pool needs, the
+daily cleanup keeps the versions and installs unused for 7 days and prints what it could not read or resolve. It
+also keeps and prints an install whose `build-label.txt` it cannot read. When such an install, or one
+without a label, was used in the last 7 days, it may belong to any Bazel version, so the daily cleanup keeps them all.
 
 When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
 of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and

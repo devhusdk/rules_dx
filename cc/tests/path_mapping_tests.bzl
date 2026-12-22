@@ -6,7 +6,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
-load("//core:platform_key.bzl", "except_on")
+load("//core:platform_key.bzl", "except_on", "only_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
@@ -45,6 +45,8 @@ _CONSUMER_MAPPED_ACTIONS = _MAPPED_ACTIONS + [
     ACTION_NAMES.cpp_module_codegen,
 ]
 
+_XCODE_MAPPED_ACTIONS = [action for action in _CONSUMER_MAPPED_ACTIONS if action not in [ACTION_NAMES.clif_match, ACTION_NAMES.cpp_module_codegen]]
+
 _LINK_ACTIONS = [
     ACTION_NAMES.cpp_link_static_library,
     ACTION_NAMES.cpp_link_executable,
@@ -75,9 +77,11 @@ def _requirements(ctx):
         if cc_common.action_is_enabled(feature_configuration = features, action_name = action)
     }
 
-_GNU_DRIVERS = ["clang", "clang++", "header-parser"]
+_GNU_DRIVERS = ["clang", "clang++", "header-parser", "wrapped_clang", "wrapped_clang_pp"]
 
 _CL_DRIVER = "clang-cl"
+
+_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
 
 _SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
 
@@ -147,7 +151,7 @@ def _libraries(runtimes):
     return [library for runtime in runtimes for library in runtime[_RuntimeCompilesInfo].libraries]
 
 def _tagged(library):
-    """Returns whether a runtime library compiles only with the clang drivers whose tools the patch tags."""
+    """Returns whether a runtime library compiles only with the clang drivers whose tools the patches tag."""
     return bool(library.drivers) and all([driver in _GNU_DRIVERS for driver in library.drivers])
 
 def _clang_cl_only(libraries):
@@ -155,7 +159,7 @@ def _clang_cl_only(libraries):
     return bool(libraries) and all([library.drivers == [_CL_DRIVER] for library in libraries])
 
 def _mapped_compiles(libraries):
-    """Returns the compiles, by object, of the libraries whose toolchain uses the clang tools the patch tags."""
+    """Returns the compiles, by object, of the libraries whose toolchain uses the clang tools the patches tag."""
     compiles = {}
     for library in libraries:
         if _tagged(library):
@@ -176,7 +180,6 @@ def _dependency_files(ctx, which, libraries):
     module_map_links = [_link(ctx, which, path, module_map) for path, module_map in sorted(module_maps.items())]
     manifest = ctx.actions.declare_file("%s/%s.json" % (ctx.label.name, which))
     ctx.actions.write(manifest, json.encode({
-        "clang_cl_only": _clang_cl_only(libraries),
         "files": [link.short_path for link in links],
         "module_maps": [link.short_path for link in module_map_links],
     }))
@@ -270,6 +273,16 @@ consumer_links_unmapped_test = target_test(
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
 )
 
+def _consumer_compiles_mapped_impl(env, target):
+    requirements = target[_RequirementsInfo].requirements
+    for action in _XCODE_MAPPED_ACTIONS:
+        asserts.true(env, _PATH_MAPPING in requirements.get(action, []), "consumer %s is not path mapped: %s" % (action, requirements.get(action)))
+
+consumer_compiles_mapped_test = target_test(
+    _consumer_compiles_mapped_impl,
+    config_settings = {"//command_line_option:experimental_output_paths": "strip"},
+)
+
 def _xcode_compiles(name):
     """Declares a setting that matches where the hub resolves Xcode's toolchain before llvm, a macOS execution platform and an Apple target, and returns its name."""
     for arch in APPLE_PLATFORMS:
@@ -278,11 +291,12 @@ def _xcode_compiles(name):
     selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
     return name + "_xcode_compiles"
 
-def dependency_files_test(name, runtimes, size = "small", platform = None, **kwargs):
-    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration."""
-    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, **kwargs)
+def dependency_files_test(name, runtimes, size = "small", platform = None, target_compatible_with = [], **kwargs):
+    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration; incompatible where clang-cl, which the patch leaves unmapped, runs every compile."""
+    clang_compiles = [] if platform else except_on([_WINDOWS_MSVC_ABI])
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, **kwargs)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     python_test(
         name = name,
         size = size,
@@ -293,18 +307,22 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, **kwa
             "FIRST": "$(rootpath %s_first_manifest)" % name,
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
+        target_compatible_with = target_compatible_with + clang_compiles,
         deps = ["@dx_quality_pypi//pytest"],
         **kwargs
     )
 
-def path_mapping_tests(name, runtimes, size = "small"):
-    """Fails when the runtime and consumer compiles below runtimes are not path mapped when they run or differ between two configurations, or a link or archive action is path mapped; the compile checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
-    llvm_compiles = except_on([_xcode_compiles(name)])
-    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes, size = size, target_compatible_with = llvm_compiles)
-    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_compiles)
+def path_mapping_tests(name, runtimes, consumer, size = "small"):
+    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link or archive action is path mapped."""
+    xcode_compiles = _xcode_compiles(name)
+    llvm_only, xcode_only = except_on([xcode_compiles]), only_on([xcode_compiles])
+    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only)
+    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_only)
+    dependency_files_test(name = name + "_xcode_dependency_files", runtimes = [consumer], size = size, target_compatible_with = xcode_only)
     _consumer_requirements(name = name + "_toolchain", testonly = True)
     consumer_links_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
+    consumer_compiles_mapped_test(name = name + "_xcode_consumer", target_under_test = name + "_toolchain", size = size, target_compatible_with = xcode_only)
     native.test_suite(
         name = name,
-        tests = [name + "_runtime", name + "_dependency_files", name + "_consumer"],
+        tests = [name + "_runtime", name + "_dependency_files", name + "_xcode_dependency_files", name + "_consumer", name + "_xcode_consumer"],
     )

@@ -42,7 +42,6 @@
   "quality": {
     "bzl": "bicep/private/quality:bicep.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "bicep"
       ],

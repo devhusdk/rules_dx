@@ -5,7 +5,6 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_release_tools::cell;
     use dx_testing::{env_file, env_text};
-    use std::env;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
@@ -57,13 +56,11 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn windows_host_cell_ships_its_symbols_zip() {
-        let Ok(rel) = env::var("DX_HOST_SYMBOLS") else {
-            return;
-        };
         let (cell, _) = host_cell();
-        let symbols = dx_testing::resolve_runfiles(&rel);
+        let symbols = env_file("DX_HOST_SYMBOLS");
         assert_eq!(
             symbols.file_name().and_then(|name| name.to_str()),
             Some(format!("{}-pdb.zip", cell.name).as_str())

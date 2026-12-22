@@ -1,7 +1,7 @@
 package FormatDirty;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 sub run {
 my   $value=[1,2 ,3];

@@ -98,12 +98,12 @@ where
     if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
     }
-    let Some(locked) = key(version.trim()) else {
-        return VersionScope::Incomplete;
-    };
     if scope_trimmed == "*" {
         return VersionScope::Affected;
     }
+    let Some(locked) = key(version.trim()) else {
+        return VersionScope::Incomplete;
+    };
     let exact_only = !scope_trimmed.contains(',') && scope_trimmed.starts_with('=');
     let mut clauses = Vec::new();
     for part in scope_trimmed.split(',') {

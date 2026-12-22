@@ -3,7 +3,7 @@ diff --git a/rs/private/annotations.bzl b/rs/private/annotations.bzl
 index 374fb01..7cc76ec 100644
 --- a/rs/private/annotations.bzl
 +++ b/rs/private/annotations.bzl
-@@ -104,10 +104,41 @@ _WINDOWS_GNULLVM_CRATES = [
+@@ -110,10 +110,41 @@ _WINDOWS_GNULLVM_CRATES = [
      "windows_x86_64_gnullvm",
  ]
  

@@ -23,6 +23,7 @@ rust_binary(
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
         "//cli/digest:dx_digest",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -54,7 +55,10 @@ rust_test(
     name = "release_test",
     size = "small",
     crate = ":release",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_binary(

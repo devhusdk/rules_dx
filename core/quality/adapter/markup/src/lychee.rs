@@ -1,7 +1,8 @@
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, json_position, known_spelled,
+    require_findings,
 };
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "lychee";
 
@@ -74,27 +75,15 @@ fn link_finding(file: &str, link: &serde_json::Value) -> Result<FileFinding, Par
         .and_then(|status| status.get("text"))
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| ParseError::shape(TOOL, "missing status text"))?;
-    let span = |key: &str| {
-        link.get("span")
-            .and_then(|span| span.get(key))
-            .and_then(serde_json::Value::as_u64)
-            .map_or(1, |number| number.max(1))
-    };
-    let (start, end) = point(span("line"), span("column"));
-    Ok(FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: "broken-link".to_owned(),
-            message: format!("{url}: {status}"),
-            severity: ToolSeverity::Error,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        TOOL,
+        file,
+        "broken-link".to_owned(),
+        format!("{url}: {status}"),
+        ToolSeverity::Error,
+        link.get("span").map_or(TextPosition::FILE, json_position),
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[cfg(test)]

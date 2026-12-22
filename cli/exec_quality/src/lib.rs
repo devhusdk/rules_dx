@@ -32,13 +32,14 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, findings_summary, operational_output, own_account, pre_exec,
-    preset_rewritten, read_build_metrics, read_output_events, remove_scratch, report_dx_error,
-    report_failure, resolve_failed, run_bazel_output, server_died, temp_path_not_utf8,
-    warn_scope_excluded,
+    BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
+    PhaseRun, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
+    emit_built, emit_event, error_event_of, findings_summary, operational_output, own_account,
+    pre_exec, preset_rewritten, read_build_metrics, read_output_events, remove_scratch,
+    report_dx_error, report_failure, resolve_failed, run_bazel_to_end, server_died, stopped_bazel,
+    temp_path_not_utf8, warn_scope_excluded,
 };
+use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
@@ -92,6 +93,7 @@ struct BuildFailure {
     code: i32,
     compile_only: bool,
     host: Option<String>,
+    stopped: bool,
 }
 
 impl BuildFailure {
@@ -159,6 +161,10 @@ impl BuildRun {
 
     fn compile_only(&self) -> bool {
         self.worst().is_some_and(|failure| failure.compile_only)
+    }
+
+    fn stopped(&self) -> bool {
+        self.failures.iter().any(|failure| failure.stopped)
     }
 
     fn worst(&self) -> Option<&BuildFailure> {
@@ -492,6 +498,7 @@ fn run_quality_request(
     }
     let bazel_code = build_run.code();
     let compile_only = build_run.compile_only();
+    let stopped = build_run.stopped();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
     let apply = request.applies();
@@ -540,7 +547,11 @@ fn run_quality_request(
             return exit;
         }
     }
-    *kind = quality_phase(&collected, bazel_code, compile_only, reports_ok, *failed);
+    *kind = if stopped {
+        PhaseKind::Host
+    } else {
+        quality_phase(&collected, bazel_code, compile_only, reports_ok, *failed)
+    };
     exit_code
 }
 
@@ -678,6 +689,9 @@ fn run_round(
         )
     };
     let collected = collect_run(request, env, kind, &events);
+    if collected.is_err() && build_run.stopped() {
+        *kind = PhaseKind::Host;
+    }
     if let Some(checks) = shared_checks {
         checks.finish_read();
     }
@@ -691,8 +705,8 @@ fn run_quality_build(
     build: &BuildPlan,
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let (ran, readout) = run_build(request, env, kind, &build.argv, bep);
-    let bazel_code = ran?;
+    let (ran, readout) = launch_build(request, env, &build.argv, bep);
+    let bazel_code = finished_build(ran, request, env, kind, bep)?;
     let foreign = dx_bep::Foreign::default();
     let failures = if bazel_code == 0i32 {
         Vec::new()
@@ -709,6 +723,7 @@ fn run_quality_build(
                 code: bazel_code,
                 compile_only: reported.compile_only,
                 host: host.map(str::to_owned),
+                stopped: false,
             }],
             Err(exit) => {
                 remove_scratch(bep);
@@ -753,14 +768,13 @@ pub(crate) fn quality_marks(
     })
 }
 
-pub(crate) fn run_build(
+pub(crate) fn launch_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
-    kind: &mut PhaseKind,
     argv: &[String],
     bep: &Path,
-) -> (Result<i32, i32>, BuildReadout) {
-    let ran = run_bazel_output(
+) -> (Result<BazelEnd, i32>, BuildReadout) {
+    let ran = run_bazel_to_end(
         request.common.output,
         env.out,
         env.err,
@@ -769,14 +783,29 @@ pub(crate) fn run_build(
         argv,
         &[],
     );
-    let readout = read_build_metrics(bep, env.actions);
-    if ran.is_ok() {
+    if matches!(ran, Ok(BazelEnd::Exited(_))) {
         quality_set::remember(env.workspace, argv);
-    } else {
-        remove_scratch(bep);
-        *kind = PhaseKind::Host;
     }
-    (ran, readout)
+    (ran, read_build_metrics(bep, env.actions))
+}
+
+pub(crate) fn finished_build(
+    ran: Result<BazelEnd, i32>,
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    bep: &Path,
+) -> Result<i32, i32> {
+    let exit = match ran {
+        Ok(BazelEnd::Exited(code)) => return Ok(code),
+        Ok(BazelEnd::Signalled) => {
+            report_failure(request.common.output, env.out, env.err, &stopped_bazel())
+        }
+        Err(exit) => exit,
+    };
+    remove_scratch(bep);
+    *kind = PhaseKind::Host;
+    Err(exit)
 }
 
 fn shared_build_run(
@@ -809,6 +838,7 @@ fn shared_build_run(
             code: read.code,
             compile_only: reported.compile_only,
             host: host.map(str::to_owned),
+            stopped: read.stopped,
         }]
     };
     Ok(BuildRun {
@@ -1019,7 +1049,29 @@ fn report_bazel_failure(
     run: &BuildRun,
 ) -> Result<(), i32> {
     for failure in &run.failures {
-        report_host_failure(request, env, failure)?;
+        if failure.stopped {
+            report_stop(request, env)?;
+        } else {
+            report_host_failure(request, env, failure)?;
+        }
+    }
+    Ok(())
+}
+
+fn report_stop(request: &QualityRequest, env: &mut Env<'_>) -> Result<(), i32> {
+    let mut stop = stopped_bazel();
+    stop.message = format!(
+        "{}; {} results are incomplete",
+        stop.message,
+        request.command.name()
+    );
+    dx_output::write_stderr(
+        env.err,
+        format_args!("dx: {}: {}\n", stop.code.name(), stop.message),
+    );
+    report_next(env.err, stop.code);
+    if request.common.output == OutputMode::Json {
+        emit_event(env.out, &error_event_of(&stop)?)?;
     }
     Ok(())
 }

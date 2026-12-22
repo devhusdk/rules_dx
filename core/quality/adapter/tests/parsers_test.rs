@@ -12,15 +12,16 @@ mod tests {
         modfmt, msvc_syntax, nixfmt, nvcc_syntax, ocaml_compile, opa, ormolu, pkl, pkl_lsp, pmd,
         qmlformat, qmllint, redocly, regal, roslyn, rust, rust_unused_deps, rustfmt, sarif,
         scalafix, scalafmt, spotbugs, sqlfluff, staticcheck, swift_format, swift_lint, swiftc,
-        terraform, terraform_validate, tflint, thrift, topiary, trivy_config, trivy_image_config,
-        weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
+        swiftlint, terraform, terraform_validate, tflint, thrift, topiary, trivy_config,
+        trivy_image_config, weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
     };
+    use quality_adapter::{PlaceError, place_finding};
     use quality_finding::ColumnEncoding;
     use quality_finding::common::{FileFinding, ParseError};
     use quality_parsers_markup::{
-        biome, chktex, djlint, docstrfmt, eslint, gplint, latexindent, lychee, markdown,
-        notebook_outputs, prettier, remark, stylelint, taplo, tinymist, tombi, tsc, typos,
-        typstyle, vale, xml_check, yamlfmt, yamllint,
+        asciidoctor, biome, chktex, djlint, docstrfmt, eslint, gplint, latexindent, lychee,
+        markdown, notebook_outputs, prettier, remark, stylelint, taplo, tinymist, tombi, tsc,
+        typos, typstyle, vale, xml_check, yamlfmt, yamllint,
     };
     use quality_parsers_scripting::{
         jet, julia_format, julialint, luals, perlcritic, perltidy, phpcs, phpstan,
@@ -197,6 +198,7 @@ mod tests {
         ("capnp", fuzz_capnp),
         ("cfn_lint", fuzz_cfn_lint),
         ("kubeconform", fuzz_kubeconform),
+        ("asciidoctor", fuzz_asciidoctor),
         ("chktex", fuzz_chktex),
         ("latexindent", fuzz_latexindent),
         ("docstrfmt", fuzz_docstrfmt),
@@ -259,6 +261,7 @@ mod tests {
         ("swift_format", fuzz_swift_format),
         ("swift_lint", fuzz_swift_lint),
         ("swiftc", fuzz_swiftc),
+        ("swiftlint", fuzz_swiftlint),
         ("taplo_lint", fuzz_taplo_lint),
         ("taplo_format_check", fuzz_taplo_format_check),
         ("terraform", fuzz_terraform),
@@ -298,6 +301,40 @@ mod tests {
                 panic!("{message}");
             };
             assert!(detail.contains("missing class"), "{tool}: {detail}");
+        }
+    }
+
+    #[test]
+    fn a_range_that_ends_before_it_starts_is_an_error() {
+        let range = r#""range":{"filename":"a.tf","start":{"line":3,"column":5},"end":{"line":3,"column":2}}"#;
+        let tflint_report = format!(
+            r#"{{"issues":[{{"rule":{{"name":"r","severity":"warning"}},"message":"m",{range}}}],"errors":[]}}"#
+        );
+        let validate_report = format!(
+            r#"{{"format_version":"1.0","valid":false,"error_count":1,"warning_count":0,"diagnostics":[{{"severity":"error","summary":"m","detail":"",{range}}}]}}"#
+        );
+        let deadnix_report = br#"{"file":"a.tf","results":[{"line":3,"column":5,"endColumn":2,"message":"Unused let binding: a"}]}"#;
+        let trivy_report = br#"{"Results":[{"Target":"a.tf","Misconfigurations":[{"ID":"X","Title":"m","Severity":"LOW","CauseMetadata":{"StartLine":3,"EndLine":2}}]}]}"#;
+        let files = ["a.tf"];
+        for parsed in [
+            tflint::parse_tflint(tflint_report.as_bytes(), Some(2i32), &files),
+            terraform_validate::parse_terraform_validate(
+                validate_report.as_bytes(),
+                Some(1i32),
+                Path::new(""),
+                &files,
+            ),
+            deadnix::parse_deadnix(deadnix_report, b"", Some(1i32), &files),
+            trivy_config::parse_trivy_source(trivy_report, b"", Some(0i32), "a.tf"),
+        ] {
+            let findings = parsed.expect("parsed");
+            let finding = &findings.first().expect("a finding").finding;
+            assert_eq!(
+                place_finding(finding, "a.tf", "one\ntwo\nthree\n").expect_err("inverted"),
+                PlaceError::InvertedRange,
+                "{}",
+                finding.tool_id
+            );
         }
     }
 
@@ -540,9 +577,20 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        drop(helm::parse_helm_template_error(input, "", files));
+        let values: Vec<(&str, &str)> = files.iter().map(|file| (*file, *file)).collect();
+        let chart = helm::Chart {
+            dir: "",
+            files,
+            values: &values,
+        };
         drop(helm::split_rendered(input));
-        helm::parse_helm_lint(input, code, "", files)
+        let linted = helm::parse_helm_lint(input, input, code, &chart);
+        drop(helm::parse_helm_template_error(
+            input,
+            &chart,
+            linted.as_deref().unwrap_or_default(),
+        ));
+        linted
     }
 
     fn fuzz_jet(
@@ -678,7 +726,14 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        cue::parse_cue_vet(input, input, code, files, files, Path::new("/"))
+        let first = files.first().copied().unwrap_or_default();
+        let vetted = cue::VetFiles {
+            known: files,
+            module: first,
+            owned: files,
+            package: first,
+        };
+        cue::parse_cue_vet(input, input, code, &vetted, Path::new("/"))
     }
 
     fn fuzz_bicep_lint(
@@ -760,7 +815,8 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        pkl::parse_pkl_eval(input, input, code, files)
+        let module = files.first().copied().unwrap_or("");
+        pkl::parse_pkl_eval(input, input, code, module, files)
     }
 
     fn fuzz_pkl_lsp(
@@ -966,7 +1022,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        zanuda::parse_zanuda(input, code, files)
+        zanuda::parse_zanuda(input, input, code, files)
     }
 
     fn fuzz_zig_compile(
@@ -1013,6 +1069,14 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         swift_lint::parse_swift_lint(input, input, code, files)
+    }
+
+    fn fuzz_swiftlint(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        swiftlint::parse_swiftlint(input, b"", code, files)
     }
 
     fn fuzz_zig_fmt(
@@ -1160,7 +1224,8 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        trivy_config::parse_trivy_config(input, input, code, files)
+        let file = files.first().copied().unwrap_or("Dockerfile");
+        trivy_config::parse_trivy_source(input, input, code, file)
     }
 
     fn fuzz_container_structure_test(
@@ -1469,6 +1534,14 @@ mod tests {
         latexindent::parse_latexindent(input, input, code, files)
     }
 
+    fn fuzz_asciidoctor(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        asciidoctor::parse_asciidoctor(input, code, files[0])
+    }
+
     fn fuzz_tinymist(
         input: &[u8],
         code: Option<i32>,
@@ -1482,7 +1555,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        tombi::parse_tombi(input, input, code, files)
+        tombi::parse_tombi(input, input, code, files, Path::new("/"))
     }
 
     fn fuzz_typos(

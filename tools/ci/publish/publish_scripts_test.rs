@@ -112,23 +112,169 @@ mod tests {
         );
     }
 
+    const RELEASED_DX: &str = "dx";
+    const RELEASED_DX_SHA256: &str =
+        "4aefa7ecdcdf90ce93a0bd2d69088f05fde22796806d2e224ca2fb84e3d7eda6";
+
+    fn release(platforms: &[&str]) -> Harness {
+        Harness::new("checksums")
+            .with("jq", &format!("*) printf '%s\\n' {} ;;", platforms.join(" ")))
+            .with("tar", &format!("*) echo {RELEASED_DX} ;;"))
+            .with("unzip", &format!("*) echo {RELEASED_DX} ;;"))
+            .with(
+                "bazel",
+                "'info execution_root') echo \"$PWD\" ;;\ncquery*:python_bundle_assets) echo bundles.txt ;;",
+            )
+            .file(
+                "bundles.txt",
+                &dx_testing::read(&dx_testing::env_file("DX_PYTHON_BUNDLE_ASSETS")),
+            )
+    }
+
+    fn collect(harness: &Harness, sha: &str) -> Output {
+        harness.run(
+            "DX_COLLECT_CHECKSUMS_SH",
+            &[
+                ("CELLS_SHA", sha),
+                ("CELLS_VERSION", "1.2.3"),
+                ("PLATFORMS", "[]"),
+            ],
+        )
+    }
+
+    fn starter_pin(bazel: &str) -> (Harness, Output) {
+        let harness = Harness::new("starter-pin")
+            .with("bazel", bazel)
+            .with("git", "")
+            .file(
+                "cli/adopt/src/scaffold/workflow.rs",
+                "pub const CONSUMER_WORKFLOW_PIN: &str = \"0123abcd\";\n",
+            );
+        let done = harness.run("DX_CHECK_STARTER_PIN_SH", &[]);
+        (harness, done)
+    }
+
+    #[test]
+    fn the_starter_pin_is_fetched_then_checked() {
+        let (harness, done) = starter_pin("");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.calls(""),
+            [
+                "git fetch --depth=1 origin 0123abcd",
+                "bazel run //deploy/private/release:bump_version -- --check",
+            ]
+        );
+        let (_, refused) = starter_pin("*) echo pin differs; exit 1 ;;");
+        assert_refused(&refused, "pin differs");
+    }
+
     #[test]
     fn a_missing_release_file_stops_the_checksums() {
-        let harness = Harness::new("checksums")
-            .with("jq", "*) echo linux_x86_64 ;;")
-            .file("out/dx-linux-x86_64.tar.gz", "");
-        let run = |sha| {
-            harness.run(
-                "DX_COLLECT_CHECKSUMS_SH",
-                &[
-                    ("CELLS_SHA", sha),
-                    ("CELLS_VERSION", "1.2.3"),
-                    ("PLATFORMS", "[]"),
-                ],
-            )
+        let harness = release(&["linux_x86_64"]).file("out/dx-linux-x86_64.tar.gz", "");
+        assert_refused(&collect(&harness, "other"), "want abc, got other");
+        assert_refused(
+            &collect(&harness, "abc"),
+            "want a non-empty out/dx-linux-x86_64.tar.gz",
+        );
+    }
+
+    fn with_archive(harness: Harness, archive: &str) -> Harness {
+        let archived = harness
+            .file(&format!("out/{archive}"), archive)
+            .file(&format!("out/{archive}.spdx.json"), "{}");
+        let hash = dx_testing::must(
+            dx_testing::sha256_file(&archived.work().join("out").join(archive)),
+            archive,
+        );
+        archived.file(
+            &format!("out/{archive}.sha256"),
+            &format!("{hash}  {archive}\n"),
+        )
+    }
+
+    #[test]
+    fn a_complete_release_lists_every_registry_asset_once() {
+        let registry = dx_testing::read(&dx_testing::env_file("DX_VERSION_REGISTRY"));
+        let entries: Vec<[&str; 3]> = registry
+            .lines()
+            .map(|line| {
+                dx_testing::must(line.split(' ').collect::<Vec<_>>().try_into(), "registry")
+            })
+            .collect();
+        let (dx, others): (Vec<&[&str; 3]>, Vec<_>) =
+            entries.iter().partition(|entry| entry[0] == "dx");
+        let platforms: Vec<&str> = dx.iter().map(|entry| entry[1]).collect();
+        let mut harness = release(&platforms);
+        for [_, platform, asset] in dx {
+            let cell = platform.replacen('_', "-", 1);
+            if platform.starts_with("windows_") {
+                harness = with_archive(harness, &format!("{asset}.zip"));
+                harness = with_archive(harness, &format!("{asset}-pdb.zip"));
+                harness = harness.file(&format!("out/dx-shim-{cell}.exe"), RELEASED_DX_SHA256);
+            } else {
+                harness = with_archive(harness, &format!("{asset}.tar.gz"));
+                harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
+            }
+        }
+        for asset in others.iter().map(|entry| entry[2]).chain([
+            "dx-haskell-gmp-LICENSE",
+            "dx-haskell-gmp-ghc-source.tar.xz",
+            "dx-haskell-gmp-source.patch",
+            "dx-haskell-gmp-source.tar.xz",
+            "dx-ldoc-main-LICENSE",
+        ]) {
+            harness = harness.file(&format!("out/{asset}"), asset);
+        }
+
+        dx_testing::assert_success(&collect(&harness, "abc"));
+
+        let manifests: String = ["", "gazelle-", "jar-", "haskell-", "tool-"]
+            .map(|kind| harness.read(&format!("out/dx-{kind}sha256sums.txt")))
+            .concat();
+        let listed: Vec<&str> = manifests
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .map(|(_, file)| file)
+            .collect();
+        let uploaded = harness.read("out/files.list");
+        for [_, _, asset] in &entries {
+            assert_eq!(
+                listed.iter().filter(|file| *file == asset).count(),
+                1,
+                "{asset} in the checksum manifests"
+            );
+            assert!(
+                uploaded.lines().any(|file| file == *asset),
+                "{asset} in files.list"
+            );
+        }
+    }
+
+    #[test]
+    fn a_released_shim_must_hold_the_hash_of_its_dx() {
+        let run = |shim: &str| {
+            let mut harness = release(&["linux_x86_64"]).file("out/dx-shim-linux-x86_64", shim);
+            for name in [
+                "dx-gazelle-linux-x86_64",
+                "dx-linux-x86_64.tar.gz",
+                "dx-linux-x86_64.tar.gz.sha256",
+                "dx-linux-x86_64.tar.gz.spdx.json",
+            ] {
+                harness = harness.file(&format!("out/{name}"), "x");
+            }
+            collect(&harness, "abc")
         };
-        assert_refused(&run("other"), "want abc, got other");
-        assert_refused(&run("abc"), "want a non-empty out/dx-linux-x86_64.tar.gz");
+        assert_refused(
+            &run(&format!("\0{RELEASED_DX_SHA256}\0")),
+            "want a non-empty out/dx-launcher-linux-x86_64",
+        );
+        for other in ["\0", &RELEASED_DX_SHA256.replace('0', "1")] {
+            assert_refused(
+                &run(other),
+                "out/dx-shim-linux-x86_64 does not hold the sha256 of out/dx-linux-x86_64",
+            );
+        }
     }
 
     fn plan(assets: &str, git_ref: &str) -> (Harness, Output) {
@@ -278,7 +424,6 @@ mod tests {
             let done = harness.run(
                 "DX_DRY_RUN_SH",
                 &[
-                    ("APPROVE", "false"),
                     ("CELLS_SHA", ""),
                     ("CELLS_VERSION", ""),
                     ("WORKFLOW_REF", ""),
@@ -294,16 +439,24 @@ mod tests {
         }
     }
 
-    fn consumer(golint: &str) -> (Harness, Output) {
+    const DOWNLOADED_DRIVER: &str = "x/dx_prebuilt/linux_aarch64/gopackagesdriver";
+
+    fn consumer(golint: &str, driver: &str, answer: &str) -> (Harness, Output) {
         let harness = Harness::new("consumer")
             .with(
                 "bazel",
                 &format!(
-                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
+                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root' | 'info workspace') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:gopackagesdriver) echo {driver} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
                 ),
             )
             .file("consumer/MODULE.bazel", "");
         dx_testing::shell_script(&harness.work().join("consumer/modfmt"), "");
+        dx_testing::shell_script(
+            &harness.work().join("consumer").join(DOWNLOADED_DRIVER),
+            &format!(
+                "read -r request\ncase \"$request $BUILD_WORKSPACE_DIRECTORY $*\" in\n\"{{}} $PWD file=$PWD/greet.go\") {answer} ;;\nesac\n"
+            ),
+        );
         let done = harness.run(
             "DX_CONSUMER_RUN_SH",
             &[
@@ -318,14 +471,66 @@ mod tests {
 
     #[test]
     fn a_consumer_must_run_the_published_downloads() {
-        let (harness, done) = consumer("x/dx_prebuilt/linux_aarch64/dx_golint");
+        const GOLINT: &str = "x/dx_prebuilt/linux_aarch64/dx_golint";
+        const PACKAGES: &str =
+            r#"echo '{"Packages":[{"PkgPath":"example.com/greet"},{"PkgPath":"fmt"}]}'"#;
+        let (harness, done) = consumer(GOLINT, DOWNLOADED_DRIVER, PACKAGES);
         dx_testing::assert_success(&done);
-        assert_eq!(harness.read("summary").lines().count(), 9);
-        let (_, built) = consumer("bazel-out/bin/dx_golint");
-        assert_refused(
-            &built,
-            "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
-        );
+        let summary = harness.read("summary");
+        for (name, file) in [
+            ("dx", "dx"),
+            ("topiary", "topiary"),
+            ("progenitor", "progenitor"),
+            ("dx_golint", "dx_golint"),
+            ("gopackagesdriver", "gopackagesdriver"),
+            ("kcov", "kcov"),
+            ("to_lcov", "runtime"),
+        ] {
+            assert!(
+                summary.contains(&format!("- {name}: x/dx_prebuilt/linux_aarch64/{file}\n")),
+                "{name}: {summary}"
+            );
+        }
+        for (golint, driver, answer, reason) in [
+            (
+                "bazel-out/bin/dx_golint",
+                DOWNLOADED_DRIVER,
+                PACKAGES,
+                "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
+            ),
+            (
+                GOLINT,
+                "bazel-out/bin/gopackagesdriver",
+                PACKAGES,
+                "@rules_dx//go/private/ide:gopackagesdriver is not the dx_prebuilt/linux_aarch64/gopackagesdriver download",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'error: unable to load JSON files' >&2",
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[]}'"#,
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[{"PkgPath":"example.com/greet"}]}'"#,
+                "does not list fmt",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'the driver crashed' >&2; exit 1",
+                "the driver crashed",
+            ),
+        ] {
+            assert_refused(&consumer(golint, driver, answer).1, reason);
+        }
     }
 
     #[test]

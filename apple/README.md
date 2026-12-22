@@ -21,13 +21,32 @@ Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
 `MODULE.bazel` is ignored.
 
 rules_dx registers the Xcode C/C++ toolchain. You add no
-`register_toolchains` line and no Apple-specific tag.
+`register_toolchains` line.
 
-`xcode_version` on an app or XCFramework rule picks the Xcode to
-build with. The default is 16.4. The signing and simulator launchers
-instead use the Xcode that Bazel selects, which you can set with
-`--xcode_version`. They look for it in `DEVELOPER_DIR` and under
-`/Applications`.
+### Select the Xcode
+
+Without a tag, the Apple rules use the Xcode version in
+[`pins.json`](pins.json). Call `apple.xcode` in your root `MODULE.bazel`
+to select the version yourself:
+
+```python
+apple = use_extension("@rules_dx//apple:extensions.bzl", "apple")
+apple.xcode(version = "16.4")
+```
+
+Every app, XCFramework, signing and simulator rule uses this version.
+Install it first. The signing and simulator launchers look for it in
+`DEVELOPER_DIR` and under `/Applications`.
+
+Only the root module may call `apple.xcode`. If other modules depend on
+yours, set `dev_dependency = True` in the `use_extension` call.
+
+`apple_ios_app_test` builds with the Xcode that Bazel selects. If that is
+another version, the build stops and names the `--xcode_version` flag to
+pass.
+
+C, C++, Rust and Swift programs for iOS build with any Xcode that Bazel
+selects.
 
 ## Packaging
 
@@ -53,8 +72,6 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
-    deployment = "17.0",
-    xcode_version = "16.4",
     library = ":ledger_rust",
     resources = ["entries.txt"],
 )
@@ -64,16 +81,22 @@ apple_ios_app_test(
     size = "large",
     srcs = ["LedgerAppTests.m"],
     app = ":ledger_app",
-    deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
 )
 ```
 
 - `srcs`: the native entry point that calls `UIApplicationMain`. For a
-  Swift `@main` module, set `entry` instead. Never set both.
+  Swift `@main` module, set `entry` instead. Never set both. Compiler
+  warnings in `srcs` fail the build, also in `apple_ios_app_test` and
+  `apple_macos_app`. `--@rules_dx//config:warnings_as_errors=false` keeps
+  them as warnings.
 - `platforms`: exactly one of `ios_arm64`, `ios_sim_arm64` and
   `ios_sim_x86_64`.
+- `min_os`: the
+  [oldest iOS version](../platforms/README.md#set-the-oldest-os-version)
+  the app runs on, such as `{"ios": "18.0"}`. The test and XCFramework
+  rules take it too.
 - `library`: any target with `CcInfo` that links one static archive,
   such as `rust_static_library`.
 - `frameworks`: XCFramework imports, as in
@@ -92,8 +115,8 @@ bazel test //:ledger_app_test
 The build writes:
 
 - `bazel-bin/<package>/<name>.ipa`: the app.
-- `bazel-bin/<package>/<name>_library.txt`: the cell, SDK, SDK version,
-  deployment target, Xcode, and each archive's arch, platform, and
+- `bazel-bin/<package>/<name>_library.txt`: the platform, SDK, SDK
+  version, `min_os`, Xcode, and each archive's arch, platform, and
   minimum OS. Linking waits for this check.
 
 `apple_ios_app_test` creates and boots a new simulator of `device_type`
@@ -103,18 +126,19 @@ deletes any simulator that an interrupted or timed-out run left behind.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
-`os_version` below `deployment` fails analysis.
+`os_version` below the test's `min_os` fails analysis.
 
 The build fails before linking when:
 
 - the library links no static archive or lacks `CcInfo`;
-- an archive misses the cell's arch, is built for another platform
-  (`iphoneos`, `macosx`), or needs a newer iOS than `deployment`;
+- an archive misses the arch of the app's platform, is built for another
+  platform (`iphoneos`, `macosx`), or needs a newer iOS than the app;
 - no Xcode resolves, as on a Linux host, or Bazel resolved a different
-  Xcode than `xcode_version`;
-- `srcs` and `entry` are both empty or both set, `deployment`,
-  `bundle_id`, or `version` is missing or malformed, or `library`,
-  `frameworks`, and `entry` are all empty.
+  Xcode than the selected one;
+- `min_os` is newer than the iOS SDK of the selected Xcode;
+- `srcs` and `entry` are both empty or both set, `bundle_id` or
+  `version` is missing or malformed, `min_os` is not a version the app
+  can run on, or `library`, `frameworks`, and `entry` are all empty.
 
 #### Swift apps
 
@@ -134,15 +158,12 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
-    deployment = "17.0",
-    xcode_version = "16.4",
 )
 
 apple_ios_app_test(
     name = "ledger_app_test",
     app = ":ledger_app",
     deps = [":ledger_xctests"],
-    deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
 )
@@ -165,7 +186,6 @@ apple_ios_app(
     name = "ledger_device",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "17.0",
     platforms = ["ios_arm64"],
     library = ":ledger_rust",
     provisioning_profile = "ledger_dev.mobileprovision",
@@ -271,6 +291,53 @@ The launcher exits with:
 - `127` when the selected Xcode or a tool is missing;
 - `codesign`'s own code when signing fails.
 
+### iOS tests
+
+Run a Rust or Swift test in the iOS Simulator. Give it an iOS simulator
+platform:
+
+```python
+load("@rules_dx//swift:defs.bzl", "swift_test")
+
+swift_test(
+    name = "ledger_test",
+    srcs = ["LedgerTests.swift"],
+    platforms = ["ios_sim_arm64"],
+)
+```
+
+Tell Bazel which iOS runtime your Mac has and how many simulators it may
+use at once, for example in your `user.bazelrc`:
+
+```text
+common --@rules_dx//apple:simulator_runtime=18.5
+common --local_resources=ios_simulator=1
+```
+
+Create and boot the simulator the tests run in. Its name must be
+`dx-template iPhone 16 iOS <runtime>`:
+
+```sh
+udid=$(xcrun simctl create "dx-template iPhone 16 iOS 18.5" "iPhone 16" \
+    com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+xcrun simctl bootstatus "$udid" -b
+```
+
+Then run the test:
+
+```sh
+bazel test //:ledger_test
+```
+
+Without the runtime flag, or on another host, Bazel skips the test.
+
+The test gets its `env`, `args`, runfiles and working directory as on
+macOS. It has no app around it, so test code that needs `UIApplication`
+with `apple_ios_app_test`.
+
+`shard_count` above 1 and coverage fail with an error that names the
+test.
+
 ### XCFrameworks
 
 Build one XCFramework over a Rust static library and public headers. The
@@ -291,8 +358,6 @@ apple_ios_xcframework(
     bundle_id = "com.example.share",
     bundle_name = "Share",
     version = "1.4",
-    deployment = "17.0",
-    xcode_version = "16.4",
     hdrs = ["share_api.h"],
     library = ":share_rust",
     resources = ["rates.txt"],
@@ -325,21 +390,22 @@ The build fails when:
 
 - a platform is not an iOS platform or is listed twice, or `ios_arm64` or
   every simulator platform is missing;
-- `hdrs`, `deployment`, `bundle_id`, `version`, or `library` is missing
-  or malformed, or a resource path is empty or absolute;
+- `hdrs`, `bundle_id`, `version`, or `library` is missing or malformed,
+  `min_os` is malformed or newer than the iOS SDK of the selected Xcode,
+  or a resource path is empty or absolute;
 - a public header has the umbrella header's name in any case, such as
   `share.h` next to `Share.h`;
 - the library links no static archive, or an archive misses the slice's
-  arch, is built for another platform, or needs a newer iOS than
-  `deployment`;
+  arch, is built for another platform, or needs a newer iOS than the
+  framework;
 - the XCFramework misses a declared slice, carries an undeclared one, or
   lists one twice;
 - a slice binary is built for another platform, needs a newer iOS than
-  `deployment`, or has the wrong install name;
+  the framework, or has the wrong install name;
 - a slice misses its module map, a public header, a resource, or the
   declared bundle identifier, version, or minimum OS;
-- no Xcode resolves, or Bazel resolved a different Xcode than
-  `xcode_version`.
+- no Xcode resolves, or Bazel resolved a different Xcode than the
+  selected one.
 
 #### Consume an XCFramework
 
@@ -360,7 +426,6 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.till",
     version = "2.0",
-    deployment = "17.0",
     frameworks = [":share"],
 )
 ```
@@ -371,9 +436,9 @@ under `Frameworks/`. Load its resources with
 
 `bazel-bin/<package>/<name>_library.txt` records each framework binary's
 arch, platform, and minimum OS. The app build fails when the imported
-XCFramework has no slice for the cell, or the slice binary misses the
-arch, is built for another platform, or needs a newer iOS than the app
-`deployment`.
+XCFramework has no slice for the app's platform, or the slice binary
+misses the arch, is built for another platform, or needs a newer iOS
+than the app.
 
 ### macOS apps
 
@@ -396,21 +461,19 @@ apple_macos_app(
     platforms = ["macos_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
-    deployment = "14.0",
-    xcode_version = "16.4",
     library = ":ledger_rust",
     resources = ["entries.txt"],
 )
 ```
 
 - `platforms`: at most one platform, `macos_arm64`. Unset uses the
-  current target platform. The bundle always builds for macos/arm64, so
+  current target platform. The bundle always builds for `macos_arm64`, so
   there is no universal app: two platforms fail with
   "platforms takes exactly one platform, got 2", and an x86_64
   macOS platform fails with "arch 'x86_64' is outside macos".
-- `deployment`: 14.0 by default for macOS apps, and 17.0 for iOS apps
-  and XCFrameworks.
-- `xcode_version`: 16.4 by default.
+- `min_os`: the
+  [oldest macOS version](../platforms/README.md#set-the-oldest-os-version)
+  the app runs on, such as `{"macos": "15.0"}`.
 - `srcs`: the native entry point. For a Swift `@main` module, set
   `entry` instead. Never set both.
 - `library`: any target with `CcInfo` that links one static archive,
@@ -439,17 +502,17 @@ The build writes:
 - `bazel-bin/<package>/<name>.app.identity.json`: what the checks saw.
 
 The identity JSON holds `identity` (`bundle_id`, `executable`,
-`version`, `deployment`), `target` (`arch`, `platform`, `sdk_version`,
+`version`, `min_os`), `target` (`arch`, `platform`, `sdk_version`,
 `xcode`, `minos`), `linkage` (`rpaths`, `loads`), `contents`
 (`frameworks`, `plugins`, `resources`), and `signing` (`signature`,
 `executable_sha256`).
 
-The app builds for macos/arm64, deployment 14.0 to 15.0, with Xcode 16.
-The check fails the build when:
+The app builds for `macos_arm64`. The check fails the build when:
 
+- `min_os` is newer than the macOS SDK of the selected Xcode;
 - an `Info.plist` key, the architecture, or the build platform differs
   from the declaration;
-- a Mach-O file needs a newer macOS than `deployment`;
+- a Mach-O file needs a newer macOS than the app;
 - a file has an rpath or a load outside `/usr/lib`, `/System/Library`,
   and the bundle, or an `@rpath` load missing from the bundle;
 - a declared framework, plugin, or resource is missing;

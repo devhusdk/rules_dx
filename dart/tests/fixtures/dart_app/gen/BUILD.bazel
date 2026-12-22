@@ -5,13 +5,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
 
-exports_files(
-    glob([
-        "bin/**",
-    ]) + ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
-
 dart_binary(
     name = "gen_schema",
     aspect_hints = ["//dart/tests/fixtures/dart_app:dart_config"],

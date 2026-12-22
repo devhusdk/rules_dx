@@ -517,10 +517,8 @@ pub fn should_watch_path(relative: &Path) -> bool {
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect();
     let root_ignored = names.first().is_some_and(|name| name.starts_with("bazel-"))
-        || (names.first().is_some_and(|name| name == state::DX_DIR)
-            && names
-                .get(1)
-                .is_some_and(|name| name == "local" || name == "bazelrc"));
+        || relative == Path::new(state::PRESET)
+        || relative.starts_with(state::LOCAL_DIR);
     let probe = names.last().is_some_and(|name| {
         let lowered = name.to_lowercase();
         lowered.starts_with(".dx-case-probe-") || lowered.starts_with(WATCH_START_MARKER)
@@ -830,16 +828,18 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-watch-ignored-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("bazel-bin")).expect("generated dir");
-        fs::create_dir_all(root.join(".dx/local")).expect("state dir");
+        fs::create_dir_all(root.join(".cache/dx")).expect("state dir");
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         fs::write(root.join("bazel-bin/output.rs"), "generated").expect("generated write");
-        fs::write(root.join(".dx/local/current"), "state").expect("state write");
+        fs::write(root.join(".cache/dx/current"), "state").expect("state write");
         fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
         let seen = wait_for(&session, "sentinel.txt");
         assert!(
             !seen.iter().any(|path| path
+                .strip_prefix(&root)
+                .expect("under the root")
                 .components()
-                .any(|part| part.as_os_str() == "bazel-bin" || part.as_os_str() == ".dx")),
+                .any(|part| part.as_os_str() == "bazel-bin" || part.as_os_str() == ".cache")),
             "generated outputs must never trigger a rerun: {seen:?}"
         );
     }
@@ -1062,7 +1062,7 @@ mod tests {
             &[Path::new("/tmp/ws")],
             vec![
                 PathBuf::from("/tmp/ws/bazel-bin/a.rs"),
-                PathBuf::from("/tmp/ws/.dx/local/current"),
+                PathBuf::from("/tmp/ws/.cache/dx/current"),
                 PathBuf::from("/tmp/ws/.git/index"),
                 PathBuf::from("/tmp/ws/src/main.rs"),
             ],
@@ -1151,8 +1151,8 @@ mod tests {
         assert!(!should_watch_path(Path::new(
             "bazel-out/k8-fastbuild/bin/a.rs"
         )));
-        assert!(!should_watch_path(Path::new(".dx/local/current")));
-        assert!(!should_watch_path(Path::new(".dx/local/bin/dx")));
+        assert!(!should_watch_path(Path::new(".cache/dx/current")));
+        assert!(!should_watch_path(Path::new(".cache/dx/bin/dx")));
         assert!(!should_watch_path(Path::new(".git/index")));
         assert!(!should_watch_path(Path::new(".git/refs/heads/main")));
         assert!(should_watch_path(Path::new("")));
@@ -1183,7 +1183,7 @@ mod tests {
             &[root],
             vec![
                 PathBuf::from("/home/u/.dx/ws/BUILD.bazel"),
-                PathBuf::from("/home/u/.dx/ws/.dx/local/current"),
+                PathBuf::from("/home/u/.dx/ws/.cache/dx/current"),
             ],
         );
         assert_eq!(trigger, vec![PathBuf::from("/home/u/.dx/ws/BUILD.bazel")]);
@@ -1198,7 +1198,7 @@ mod tests {
         assert!(should_watch_path(Path::new("src/.dx/a.rs")));
         assert!(!should_watch_path(Path::new("tools/.git/index")));
         assert!(!should_watch_path(Path::new("bazel-out/x")));
-        assert!(!should_watch_path(Path::new(".dx/local/current")));
+        assert!(!should_watch_path(Path::new(".cache/dx/current")));
         assert!(should_watch_path(Path::new(".dx/config/ruff/extra.toml")));
     }
 

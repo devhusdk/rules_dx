@@ -1,5 +1,6 @@
 use crate::WorktreeError;
 
+use crate::cache::slot_caches;
 use crate::configs::base_of;
 use crate::host::{
     Download, Host, OutputBase, Snapshot, download_used, scan_downloads, scan_output_bases,
@@ -11,7 +12,7 @@ use std::path::PathBuf;
 
 use super::list::stop_check;
 use super::plan::{
-    drop_binary, drop_config, idle_releasable, is_source_build, unpinned_bazel,
+    drop_binary, drop_config, drop_source_build, idle_releasable, is_source_build, unpinned_bazel,
     unused_install_bases,
 };
 use super::reclaim::drop_base;
@@ -197,7 +198,7 @@ pub(super) fn apply_bases(
         let removed = if base.owner == BaseOwner::Install {
             remove_install_base(&base.dir, |dir| host.remove_tree(dir))
         } else if is_source_build(pool, &base.dir) {
-            host.remove_tree(&base.dir)
+            drop_source_build(host, &base.dir)
         } else {
             drop_output_base()
         };
@@ -235,7 +236,9 @@ pub(super) fn apply_caches(
                 if leased_or_gone(pool, cache.slot) {
                     Some("held")
                 } else {
-                    (!host.remove_tree(&cache.path)).then_some("busy")
+                    let still_there =
+                        slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path);
+                    (!still_there || !host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
             .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))

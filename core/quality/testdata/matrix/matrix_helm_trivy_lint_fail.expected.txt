@@ -5,7 +5,7 @@ stage trivy_config classes=helm sources=matrix/trivy_helm_dirty/Chart.yaml,matri
 completed_rounds 1
 convergence STABLE
 initial 1
-initial ERROR trivy_config KSV-0017 matrix/trivy_helm_dirty/templates/pod.yaml 0 0 fixable=false "Privileged"
+initial ERROR trivy_config KSV-0017 matrix/trivy_helm_dirty/templates/pod.yaml - - fixable=false "Privileged"
 terminal 1
-terminal ERROR trivy_config KSV-0017 matrix/trivy_helm_dirty/templates/pod.yaml 0 0 fixable=false "Privileged"
+terminal ERROR trivy_config KSV-0017 matrix/trivy_helm_dirty/templates/pod.yaml - - fixable=false "Privileged"
 replacements 0

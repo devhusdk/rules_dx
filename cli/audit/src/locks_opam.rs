@@ -1,6 +1,7 @@
 use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use dx_lock::is_conflict_marker;
 
 #[derive(Debug, Eq, PartialEq)]
 enum Token {
@@ -136,9 +137,9 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
                 }) {
                     word.push(next);
                 }
-                if locks::is_conflict_marker(&word) {
+                if is_conflict_marker(&word) {
                     return Err(DxError::failure(format!(
-                        "invalid opam.locked: merge conflict marker {word}"
+                        "invalid opam.locked: merge conflict marker {word}; resolve the conflict, then run `dx update --apply <set>`"
                     )));
                 }
                 out.push(Token::Word(word));
@@ -190,6 +191,15 @@ mod tests {
     fn an_underlined_title_in_a_description_is_not_a_conflict_marker() {
         let text = "description: \"\"\"\nAstring\n=======\nStrings.\"\"\"\ndepends: [ \"fmt\" {= \"0.9.0\"} ]\n";
         assert_eq!(pins(text), [("fmt".to_owned(), "0.9.0".to_owned())]);
+    }
+
+    #[test]
+    fn a_merge_conflict_error_says_what_to_do_next() {
+        let text = "depends: [\n<<<<<<< HEAD\n  \"fmt\" {= \"0.9.0\"}\n=======\n  \"fmt\" {= \"0.10.0\"}\n>>>>>>> branch\n]\n";
+        assert_eq!(
+            parse_opam_locked(text).expect_err("conflict").message(),
+            "invalid opam.locked: merge conflict marker <<<<<<<; resolve the conflict, then run `dx update --apply <set>`"
+        );
     }
 
     #[test]

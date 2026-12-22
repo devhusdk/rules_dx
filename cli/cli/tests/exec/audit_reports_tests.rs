@@ -1,7 +1,6 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
-use core::iter;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
@@ -10,7 +9,7 @@ use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
 use dx_error::code::ErrorCode;
-use serde_sarif::sarif::Sarif;
+use dx_sarif::Sarif;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
@@ -685,23 +684,15 @@ fn written_config(argv: &[String]) -> serde_json::Value {
     toml::from_str(&text).expect("the written config is TOML")
 }
 
-fn ignored_query_argv() -> Vec<String> {
-    iter::once("git")
-        .chain(IGNORED_QUERY)
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
 #[test]
 fn secrets_scan_skips_git_ignored_paths() {
     let harness = Harness::new("audit-secrets-ignored");
     harness.query.script_git(0, "ign/\0local.env\0");
     harness.write_source(".gitleaks.toml", USER_CONFIG);
     let (argv, diagnostics) = scan_secrets(&harness);
-    assert_eq!(
-        *harness.query.git_calls.borrow(),
-        vec![ignored_query_argv()]
-    );
+    let git_calls = harness.query.git_calls.borrow();
+    assert_eq!(git_calls.len(), 1usize, "{git_calls:?}");
+    assert_eq!(git_calls[0][1..], IGNORED_QUERY);
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
@@ -846,7 +837,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         let harness = Harness::new(&format!("advisory-unusable-{variant}"));
         let cached = harness
             .workspace
-            .join(format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
+            .join(format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
         match variant {
             "directory" => fs::create_dir_all(&cached).expect("directory snapshot"),
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
@@ -1446,10 +1437,10 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert_eq!(
         AuditError::AdvisoryUtf8 {
             set: "cargo".to_owned(),
-            rel: ".dx/local/advisory/cargo.json".to_owned(),
+            rel: ".cache/dx/advisory/cargo.json".to_owned(),
         }
         .to_string(),
-        "could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
+        "could not obtain current advisory data for cargo: .cache/dx/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
         AuditError::AdvisoryParse {
@@ -1507,7 +1498,7 @@ fn audit_security_and_offline_errors_are_typed() {
     assert!(matches!(missing, AuditError::OfflineRequired { .. }));
     assert_eq!(
         missing.to_string(),
-        "no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)"
+        "no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)"
     );
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
@@ -1587,7 +1578,7 @@ fn audit_report_write_failure_json_reports_error_event() {
 
 #[test]
 fn offline_live_missing_advisory_fails_with_offline_required() {
-    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)";
+    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)";
     let (code, out, err) = run_with(
         &["security", "--offline"],
         &AuditRunner::clean(),

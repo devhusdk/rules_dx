@@ -1,6 +1,6 @@
 use core::time::Duration;
 use dx_digest::{sha256_file_hex, sha256_hex, sha256sum_line};
-use dx_process_core::capture::{run_captured, run_checked};
+use dx_process_core::capture::{self, run_captured, run_checked};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -403,8 +403,8 @@ fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
-    let _configured: &mut Command = command.args(args).current_dir(dir);
+    let mut command = capture::git(dir);
+    let _args: &mut Command = command.args(args);
     command
 }
 

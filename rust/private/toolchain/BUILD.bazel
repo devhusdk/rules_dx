@@ -57,12 +57,6 @@ rust_wasm_bindgen_toolchain(
     webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
 )
 
-toolchain(
-    name = "default_wasm_bindgen",
-    toolchain = ":default_wasm_bindgen_impl",
-    toolchain_type = "@rules_rust//extensions/wasm_bindgen:toolchain_type",
-)
-
 rust_prost_toolchain(
     name = "default_prost_impl",
     compile_well_known_types = select({
@@ -73,12 +67,6 @@ rust_prost_toolchain(
     prost_runtime = "@rules_rs//rs/private/prost:prost_runtime",
     prost_types = "@rules_rs//rs/private/prost:prost-types",
     tonic_plugin = "@rules_rs//rs/private/prost:protoc-gen-tonic__protoc-gen-tonic",
-)
-
-toolchain(
-    name = "default_prost",
-    toolchain = ":default_prost_impl",
-    toolchain_type = "@rules_rust//extensions/prost:toolchain_type",
 )
 
 real_source_target(

@@ -1,5 +1,6 @@
 """Language-neutral documentation IR shard provider."""
 
+load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX")
 load("//core:rlocation.bzl", "repo_relative_path")
 
 visibility(["//tools/..."])
@@ -31,6 +32,11 @@ def extract_shard_action(ctx, extract_tool, stem, command, shown, flags, inputs)
         progress_message = "Extracting " + shown + " API docs for %{label}",
     )
     return shard
+
+def docs_package(ctx):
+    """Returns the package a docs aspect puts in symbol ids: the target's name, or the library's name when the target is its <name>_min_os."""
+    name = ctx.label.name
+    return name.removesuffix(LIBRARY_MIN_OS_SUFFIX) if getattr(ctx.rule.attr, "sets_min_os", False) else name
 
 def docs_shard_groups(shard):
     """Returns the providers of a docs aspect that made shard, which is None when it made none."""

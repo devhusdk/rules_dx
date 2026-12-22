@@ -502,7 +502,7 @@ rust_build_script(name = "generate", srcs = ["build.rs"])`,
 			}
 			args := fixture.Args(t, "demo", files, []string{"Cargo.toml"})
 			args.Config = fixture.ResolverConfig(t, nil)
-			args.Config.RepoRoot = strings.TrimSuffix(args.Dir, "/demo")
+			args.Config.RepoRoot = filepath.Dir(args.Dir)
 			load := func(pkg, content string) *rule.File {
 				f, err := rule.LoadData(filepath.Join(pkg, "BUILD.bazel"), pkg, []byte(content))
 				if err != nil {

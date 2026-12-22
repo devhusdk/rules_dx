@@ -17,6 +17,7 @@ rust_test(
     crate_name = "publish_scripts_test",
     crate_root = "publish_scripts_test.rs",
     data = [
+        "check_starter_pin.sh",
         "check_sums.sh",
         "check_versions.sh",
         "collect_checksums.sh",
@@ -32,6 +33,7 @@ rust_test(
         "//cli/prebuilt:version_registry",
     ],
     env = {
+        "DX_CHECK_STARTER_PIN_SH": "$(rootpath check_starter_pin.sh)",
         "DX_CHECK_VERSIONS_SH": "$(rootpath check_versions.sh)",
         "DX_COLLECT_CHECKSUMS_SH": "$(rootpath collect_checksums.sh)",
         "DX_CONSUMER_NAMES_SH": "$(rootpath consumer_names.sh)",

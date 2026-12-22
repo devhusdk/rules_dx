@@ -28,7 +28,7 @@ BEAM_CASES = [
         "macos_arm64": True,
         "windows_arm64": True,
         "windows_x86_64": True,
-        "contains": ["erlc/", "variable 'Unused' is unused", "function helper/0 is unused"],
+        "contains": ["erlc/", "variable 'Unused' is unused", "function helper/0 is unused", "export_all flag enabled"],
         "absent": [],
     },
     {
@@ -54,7 +54,7 @@ BEAM_CASES = [
         "windows_arm64": True,
         "linux_arm64": True,
         "macos_arm64": True,
-        "contains": ["dialyzer/", "invalid_contract"],
+        "contains": ["dialyzer/", "invalid_contract", "unmatched_return"],
         "absent": [],
     },
     {

@@ -326,6 +326,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	}
 	result = l.finish(args, walked, result)
 	dropStaleAliasesCall(args.File, result.Gen)
+	followManifest(args.File, result.Gen, manifest)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
 }
@@ -410,6 +411,26 @@ func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
 		markHubCalls(prior.Attr("aliases"), hub)
 		if hub["aliases"] {
 			prior.DelAttr("aliases")
+		}
+	}
+}
+
+func followManifest(f *rule.File, gen []*rule.Rule, manifest *cargoManifest) {
+	for _, r := range gen {
+		prior := matchingRule(f.Rules, r)
+		if prior == nil || prior.ShouldKeep() || prior.Kind() != r.Kind() || r.Attr("crate_root") == nil {
+			continue
+		}
+		for _, key := range []string{"edition", "pkg_name", "version"} {
+			old, value := prior.AttrString(key), r.AttrString(key)
+			if old == "" || old == value || keptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
+				continue
+			}
+			if value != "" {
+				prior.SetAttr(key, value)
+			} else if key == "edition" && manifest.edition == rulesDxEdition {
+				prior.DelAttr(key)
+			}
 		}
 	}
 }
@@ -856,7 +877,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	selects := handSelects(other, c.gatedLabels())
 	gated := selectLabels(selects)
 	var extra []string
-	for _, dep := range unionStrings(c.extra, hand) {
+	for _, dep := range common.UnionStrings(c.extra, hand) {
 		if !gated[dep] {
 			extra = append(extra, dep)
 		}
@@ -1284,13 +1305,13 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(file *rule.File, rel string, files []string, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, result language.GenerateResult) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	claimed := make(map[string]bool)
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
 		for _, src := range r.AttrStrings("srcs") {
-			claimed[path.Join(rel, src)] = true
+			claimed[path.Join(args.Rel, src)] = true
 		}
 	}
 	unclaimed := make(map[string]bool, len(files))
@@ -1299,9 +1320,9 @@ func mergeStale(file *rule.File, rel string, files []string, result language.Gen
 			unclaimed[name] = true
 		}
 	}
-	stale := staleRules(file, desired, func(r *rule.Rule) bool {
+	stale := staleRules(args, desired, func(r *rule.Rule) bool {
 		for _, src := range r.AttrStrings("srcs") {
-			if unclaimed[path.Join(rel, src)] {
+			if unclaimed[path.Join(args.Rel, src)] {
 				return true
 			}
 		}
@@ -1311,11 +1332,13 @@ func mergeStale(file *rule.File, rel string, files []string, result language.Gen
 	return result
 }
 
-func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
+func staleRules(args language.GenerateArgs, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
 	var result language.GenerateResult
+	file := args.File
 	if file == nil {
 		return result
 	}
+	consumesGenerated := common.ConsumesGenerated(args)
 	byName := make(map[string]*rule.Rule, len(file.Rules))
 	for _, existing := range file.Rules {
 		byName[existing.Name()] = existing
@@ -1331,7 +1354,7 @@ func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) 
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || common.ConsumesGenerated(file, existing) {
+		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
 			return true
 		}
 		crate := existing.AttrString("crate")

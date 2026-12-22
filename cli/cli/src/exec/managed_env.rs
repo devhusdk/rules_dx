@@ -118,7 +118,6 @@ pub(crate) fn stage_env_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_os_sys_core::fs::link_file;
     use dx_path::state;
@@ -176,7 +175,7 @@ mod tests {
             id.as_str(),
         )
         .expect("lease path");
-        let freed = dx_test_wait::lock_free(&path, Duration::from_secs(5));
+        let freed = dx_test_wait::lock_free(&path, dx_test_wait::time_left());
         assert!(
             freed.is_ok(),
             "releasing the staging lease makes the generation prunable again: {freed:?}"
@@ -291,14 +290,10 @@ mod tests {
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
         set_mode(&dir.join("artifacts"), 0o555);
+        dx_test_scratch::obey_permissions();
         let replaced = stage_env_generation(&workspace, &id, &[env_entry("k", "v", &second)]);
         let linked = stage_env_generation(&workspace, &id, &[env_entry("fresh", "v", &second)]);
         set_mode(&dir.join("artifacts"), 0o755);
-        if dx_test_scratch::running_as_root() {
-            drop(replaced.expect("root replaces"));
-            drop(linked.expect("root links"));
-            return;
-        }
         let message = replaced.expect_err("cannot replace").to_string();
         assert!(message.contains("cannot replace"), "{message}");
         let message_2 = linked.expect_err("cannot link").to_string();

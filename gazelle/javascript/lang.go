@@ -3,6 +3,7 @@ package javascript
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -235,11 +236,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if member {
 		result = addPackage(result, libraries)
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
+	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
+		return r.Kind() == linkKind
+	})...)
 	return mergeStale(args, result)
 }
 

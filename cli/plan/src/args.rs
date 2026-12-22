@@ -29,6 +29,10 @@ pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags};
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ArgsError {
+    #[error(
+        "option \"--all-platforms\" takes the platforms from each target; it cannot be combined with the Bazel option --platforms"
+    )]
+    AllPlatformsWithPlatforms,
     #[error("unknown --color {value:?}: want auto|always|never")]
     BadColor { value: String },
     #[error("unknown --fail-on {value:?}: want info|warning|error")]

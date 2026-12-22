@@ -135,7 +135,10 @@ rust_test(
     srcs = ["interpreter_dylibs_test.rs"],
     data = ["@python_3_12_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 rust_test(

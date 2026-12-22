@@ -67,6 +67,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = [
         ":quality_exec_schema",
+        "//cli/portable_name:dx_portable_name",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/worker:quality_worker",
@@ -130,6 +131,7 @@ rust_test(
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
+        "//cli/portable_name:dx_portable_name",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
@@ -143,7 +145,7 @@ rust_test(
 crate_allowlist_test(
     name = "crate_allowlist_test",
     allowed = QUALITY_EXEC_CRATES,
-    required = ["serde_json"],
+    required = ["quality_exec_schema"],
     target_under_test = ":quality_exec",
 )
 

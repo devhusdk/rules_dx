@@ -44,7 +44,7 @@ fn syntax_errors(
             .take_while(|next| !next.starts_with("Error: "))
             .find_map(|next| located(next))
         else {
-            continue;
+            return Err(ParseError::shape(TOOL, summary.trim()));
         };
         let file = known_relative(TOOL, files, cwd, path)?;
         findings.push(finding(
@@ -195,6 +195,22 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn terraform_unlocated_errors_are_not_hidden_by_located_ones() {
+        let unlocated = "Error: No file or directory at x.tf\n\n";
+        for stderr in [
+            format!("{unlocated}{BROKEN}"),
+            format!("{BROKEN}\n{unlocated}"),
+        ] {
+            let err = parse_terraform(b"", stderr.as_bytes(), Some(2i32), &files(), scratch())
+                .expect_err("unlocated");
+            assert!(
+                err.to_string().contains("No file or directory at x.tf"),
+                "{err}"
+            );
+        }
     }
 
     #[test]

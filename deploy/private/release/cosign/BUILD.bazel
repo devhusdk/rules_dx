@@ -16,7 +16,10 @@ load(":cosign.bzl", "COSIGN_PLATFORMS", "cosign_binary")
 [
     cosign_binary(
         name = "cosign_" + key + "_bin",
-        binary = "@cosign_" + key + ("//file" if pin["type"] == "file" else "//:" + pin["exe"]),
+        binary = "@cosign_{}//file".format(key) if pin["type"] == "file" else "@cosign_{}//:{}".format(
+            key,
+            pin["exe"],
+        ),
         sha256 = pin.get(
             "executable_sha256",
             pin["sha256"],

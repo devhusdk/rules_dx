@@ -15,6 +15,29 @@ Run the Apple tests from a rules_dx checkout:
 dx test //apple/...
 ```
 
+## Setup
+
+Building for Apple platforms needs a macOS host with Xcode. Other hosts
+skip the app, library and XCFramework targets.
+
+Accept the Xcode and Apple SDKs Agreement once in your root `MODULE.bazel`.
+Without it every Apple rule fails analysis, the step where Bazel reads
+BUILD files before it runs anything, and names the license id.
+
+```python
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["apple-xcode-license"])
+```
+
+rules_dx registers the Xcode C/C++ toolchain. You add no
+`register_toolchains` line and no Apple-specific tag.
+
+`xcode_version` on an app, library or XCFramework rule picks the Xcode to
+build with. The default is 16.4. The signing and simulator launchers
+instead use the Xcode that Bazel selects, which you can set with
+`--xcode_version`. They look for it in `DEVELOPER_DIR` and under
+`/Applications`.
+
 ## Packaging
 
 ### iOS libraries
@@ -159,8 +182,7 @@ deletes any simulator that an interrupted or timed-out run left behind.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
-`os_version` below `deployment` fails analysis, the step where Bazel
-reads BUILD files before it runs anything.
+`os_version` below `deployment` fails analysis.
 
 The build fails before linking when:
 
@@ -274,7 +296,7 @@ exits with:
 - `0` when `xcrun simctl` succeeds;
 - `2` when no available simulator matches, a name matches several, or
   an input is missing;
-- `127` only when `xcrun` is missing;
+- `127` when the selected Xcode or `xcrun` is missing;
 - `simctl`'s own code when it fails.
 
 #### Export a signed IPA
@@ -327,7 +349,7 @@ The launcher exits with:
 - `1` when the signed app fails verification;
 - `2` when an input is missing or bad, or the profile or certificate is
   rejected;
-- `127` when a tool is missing;
+- `127` when the selected Xcode or a tool is missing;
 - `codesign`'s own code when signing fails.
 
 ### XCFrameworks
@@ -469,8 +491,7 @@ apple_macos_app(
   macOS platform fails with "arch 'x86_64' is outside macos".
 - `deployment`: 14.0 by default for macOS apps, and 17.0 for iOS apps
   and XCFrameworks.
-- `xcode_version`: 16.4 by default. Both defaults are in
-  `apple/pins.json`.
+- `xcode_version`: 16.4 by default.
 - `srcs`: the native entry point. For a Swift `@main` module, set
   `entry` instead. Never set both.
 - `library`: any target with `CcInfo` that links one static archive,
@@ -519,20 +540,7 @@ Building signs ad hoc only, whatever `--macos_signing_cert_name` says.
 `provisioning_profile` and `entitlements` are rejected. To sign, use
 [macOS signing and notarization](#macos-signing-and-notarization).
 `--norun_validations` skips the check as a validation, but the check
-still runs for `<name>.zip`. Ship
-`<name>.zip`.
-
-Failures read:
-
-- `apple_macos_app: arch 'x86_64' is outside macos: want arm64`
-- `apple_macos_app: deployment '13.0' is below 14.0`
-- `apple_macos_app: plugin '//app:empty' places nothing under PlugIns`
-- `apple_macos_app: deployment '16.0' is above the Xcode 16 'macosx' ceiling 15.0`
-- `apple_macos_app: building signs ad hoc only; signing is a separate operation`
-- `apple_macos_app: srcs, entry or library is required; pass the native entry point, a Swift @main module or a Rust static library`
-- `apple_macos_app: set srcs or entry for the app entry point, not both`
-- `apple_macos_app: app declares macos/arm64 but this build targets macos/x86_64; build the app target, which selects its cell`
-- `apple_macos_app: <file> loads host runtime <path>; embed it under Frameworks`
+still runs for `<name>.zip`.
 
 ### macOS signing and notarization
 
@@ -641,25 +649,10 @@ Both launchers exit with:
 
 - `0` when the signed app and report are written, or the app is
   notarized and stapled;
-- `1` when the signed app fails verification, notarization returns
-  `Invalid` or `Rejected`, or stapling or assessment fails;
+- `1` when the signed app fails verification, Apple does not accept the
+  submission, or stapling or assessment fails;
 - `2` when an input or credential is missing or bad;
 - `3` when the Apple timestamp or notary service is unreachable, or the
   submission is still `In Progress` after `--timeout`;
-- `127` when a tool is missing;
+- `127` when the selected Xcode or a tool is missing;
 - `codesign`'s or `notarytool`'s own code for other failures.
-
-## Toolchain
-
-rules_dx registers the Xcode C/C++ toolchain. You add no
-`register_toolchains` line and no Apple-specific tag.
-
-## License
-
-Accept the Xcode and Apple SDKs Agreement once in your root `MODULE.bazel`.
-Without it every Apple rule fails analysis and names the license id.
-
-```python
-dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
-dx_licenses.accept(ids = ["apple-xcode-license"])
-```

@@ -285,9 +285,13 @@ How it picks and runs dx:
    several lines or is not a literal.
    In the rules_dx repo itself, the shim always builds dx from source, as
    `dx/launch/shim.json` says, and skips Bazel when nothing changed since the
-   last build. For `dx worktree ...` in the main checkout, it builds a copy of
-   the committed `HEAD` under `<cache>/source/` instead, so Bazel never runs in
-   the main checkout. `dx worktree prune` cleans these builds up.
+   last build. `dx worktree ...` is different: every checkout of the repo runs
+   one shared dx, built from a copy of the main checkout's committed `HEAD`
+   under `<cache>/source/`. In the main checkout, the shim builds it again when
+   `HEAD` has changed. In a slot, the shim runs the last one that built, and
+   builds it only when there is none. So adding or releasing a slot never builds
+   the slot's sources, and Bazel never runs in the main checkout.
+   `dx worktree prune` cleans these builds up.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 
@@ -553,11 +557,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_codegen` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_config` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_js_binary` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_library` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_package_metadata` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_test` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_wasm_binary` |
 |  |  | `@rules_dx//dockerfile:defs.bzl` | `dockerfile_library` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_bench` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` |

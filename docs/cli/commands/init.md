@@ -311,7 +311,7 @@ Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
 The `MODULE.bazel` dep may carry only a literal version. With no such dep, two of them, or a non-literal version, `dx` runs through Bazel.
 
-In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. In the rules_dx repository `dx --help`, `dx version` and `dx worktree hook|add|release` run the last built `bazel-bin/cli/cli/dx` when it exists.
+In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 
 With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
 

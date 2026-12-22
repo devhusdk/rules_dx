@@ -1,6 +1,9 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -31,6 +34,24 @@ go_library(
         "@gazelle//resolve",
         "@gazelle//v2/rule",
     ],
+)
+
+run_binary(
+    name = "otp_modules_generated",
+    srcs = ["otp_modules.escript"],
+    outs = ["generated/otp_modules.txt"],
+    args = [
+        "$(execpath otp_modules.escript)",
+        "$(execpath generated/otp_modules.txt)",
+    ],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    tool = "//erlang/private/tools:escript_bin",
+)
+
+write_source_files(
+    name = "update_otp_modules",
+    files = {"otp_modules.txt": "generated/otp_modules.txt"},
+    visibility = ["//visibility:private"],
 )
 
 filegroup(

@@ -12,6 +12,11 @@ load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
 
 _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
 
+_AUDITED_PATCHES = _USER_PATCHES + [
+    "//patches/rules_rust:patches",
+    "//patches/rules_scala:patches",
+]
+
 _PATCH_DIRS = subpackages(include = ["*"])
 
 exports_files(["README.md"])
@@ -121,25 +126,9 @@ python_test(
     name = "reproducible_repos_test",
     size = "small",
     srcs = ["reproducible_repos_test.py"],
-    data = [
-        ":module_patches.json",
-        "//patches/bazel_linux_packages:patches",
-        "//patches/gcc_toolchain:patches",
-        "//patches/rules_dart:patches",
-        "//patches/rules_flutter:patches",
-        "//patches/rules_scala:patches",
-    ],
+    data = _AUDITED_PATCHES,
     dep_group = "dx-python-tools-test",
-    env = {
-        "MODULE_PATCHES": "$(rootpath :module_patches.json)",
-        "PATCHES": " ".join([
-            "$(rootpaths //patches/bazel_linux_packages:patches)",
-            "$(rootpaths //patches/gcc_toolchain:patches)",
-            "$(rootpaths //patches/rules_dart:patches)",
-            "$(rootpaths //patches/rules_flutter:patches)",
-            "$(rootpaths //patches/rules_scala:patches)",
-        ]),
-    },
+    env = {"PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _AUDITED_PATCHES])},
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )

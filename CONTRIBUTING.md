@@ -108,7 +108,13 @@ Commit the lock. Check that it matches a from-scratch record without writing:
 dx run //tools/testing:locks -- --check
 ```
 
-`dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge drops that entry, exits 0 and prints a hint; run `dx check --apply` to regenerate it and commit the result. A `lockFileVersion` that differs between the three sides stops the merge with the same hint. Without a built `dx`, the driver takes the incoming lock whole and prints the same hint.
+When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts first. Then take either side of the lock and write it again:
+
+```bash
+git checkout --theirs MODULE.bazel.lock
+dx check --apply
+git add MODULE.bazel.lock
+```
 
 ## Use the remote cache
 
@@ -191,18 +197,18 @@ It fails when a floor and its tested version differ, or when a consumer `module_
 
 ## Run the quality tests
 
-These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery in `core/quality/`:
+These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery:
+
+```sh
+bazel test //core/quality/...
+```
+
+These suites each run one part of them:
 
 ```sh
 bazel test //core/quality/testdata:real_results
 bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
-bazel test //core/quality/testdata:aspects
-bazel test //core/quality/testdata:structure
-bazel test //core/quality/tests/all_languages:consumer_policy
-bazel test //core/quality:rust_policy
-bazel test //core/quality:scripts
-bazel test //core/quality/tests:starlark_units //core/quality/tests/all_languages:starlark_units
 ```
 
 ## File an issue
@@ -230,4 +236,4 @@ Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+
 
 ## The dx you run here
 
-Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since a build that left the binary as it was. In the main checkout, `dx worktree ...` runs dx built from the committed `HEAD` in a copy under the dx cache, because Bazel does not run in the main checkout.
+Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since the last build. `dx worktree ...` is different: in every checkout it runs one shared dx, built from the main checkout's committed `HEAD` in a copy under the dx cache. To try a change to `dx worktree` itself, run `bazel run //cli/cli:dx -- worktree ...` in your slot.

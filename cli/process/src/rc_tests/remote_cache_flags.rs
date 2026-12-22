@@ -391,18 +391,24 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
     }
 }
 
+fn effective_test_options(policy: &BazelRcPolicy, user: &[String]) -> Vec<String> {
+    let mut flags = user.to_vec();
+    flags.extend(policy.verb_options("test", user));
+    dx_rc::effective_options(&policy.rc_lines, "test", &flags)
+}
+
 #[test]
-fn command_options_expand_configs_and_keep_slot_read_only() {
+fn verb_options_add_to_user_configs_and_keep_slot_read_only() {
     let machine = Machine::local().file(
         "/ws/.bazelrc",
         "build:cache --remote_cache=grpc://cache.test:9092\nbuild --remote_header=x-team=core\n",
     );
     let user = ["--config=cache".to_owned()];
-    let local = machine.policy().command_options("test", &user);
+    let local = effective_test_options(&machine.policy(), &user);
     let mut slot_rc = slot_policy(&machine);
     slot_rc.sandbox_base = None;
     slot_rc.slot_worker_mb = None;
-    let slot = slot_rc.command_options("test", &user);
+    let slot = effective_test_options(&slot_rc, &user);
     let mut want = vec![
         "--remote_header=x-team=core".to_owned(),
         "--remote_cache=grpc://cache.test:9092".to_owned(),

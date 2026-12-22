@@ -56,7 +56,6 @@ real_source_target(
         "lock_check.bzl",
         "lock_repo.bzl",
         "msvc_crt.bzl",
-        "msys2.bzl",
         "native_coverage.bzl",
         "native_test.bzl",
         "no_coverage.bzl",

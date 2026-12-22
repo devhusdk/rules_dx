@@ -844,6 +844,12 @@ fn dx_toml_tool_choices_decide_which_tools_are_off() {
             toml: None,
             families: &["helm"],
             on: &["kubeconform"],
+            off: &["golint"],
+        },
+        OffCase {
+            toml: Some("[families.go]\nlint = [\"staticcheck\"]\n"),
+            families: &[],
+            on: &["golint"],
             off: &[],
         },
         OffCase {

@@ -231,9 +231,9 @@ on the target, for example `edition = "2021"`.
 
 ### WebAssembly
 
-`rust_binary` builds native or WASI output: leave `wasm` out for a native
-binary, or set `wasm = "wasi"` for a WASI module. `rust_wasm_bindgen_binary`
-builds a browser module.
+`rust_binary` builds native or WASI output: leave `platforms` out for a native
+binary, or set `platforms = ["wasip1_wasm32"]` for a WASI module.
+`rust_wasm_bindgen_binary` builds a browser module.
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
@@ -252,15 +252,15 @@ rust_wasm_bindgen_binary(
 rust_binary(
     name = "tool_wasi",
     srcs = ["main.rs"],
-    wasm = "wasi",
+    platforms = ["wasip1_wasm32"],
 )
 
 rust_test(
     name = "tool_wasi_test",
     srcs = ["tool_test.rs"],
-    env = {"TOOL_MODE": "check"},
-    preopens = {"/data": ":input.txt"},
-    wasm = "wasi",
+    data = ["input.txt"],
+    env = {"TOOL_INPUT": "$(rlocationpath input.txt)"},
+    platforms = ["wasip1_wasm32"],
 )
 ```
 
@@ -323,32 +323,26 @@ For `nodejs` output, wasm-bindgen flags or your own toolchain, load
 
 ### WASI
 
-`rust_binary(wasm = "wasi")` builds for `wasm32-wasip1` and outputs one
-`.wasm` file. Building it fetches no runtime. A plain `rust_binary` also
-builds for WASI with:
+With `platforms = ["wasip1_wasm32"]`, `rust_binary` outputs one `.wasm` file
+for `wasm32-wasip1`. Building it fetches no runtime. To build a plain
+`rust_binary` for WASI:
 
 ```sh
 bazel build --platforms=@rules_rust//rust/platform:wasip1 //pkg:tool
 ```
 
-`rust_test(wasm = "wasi")` builds the test crate for `wasm32-wasip1` and runs
-it under Wasmtime. `srcs` or `crate` must build one test module. The guest
-sees only the `args`, `env` entries and `preopens` you declare, and
-`--test_filter` reaches its test harness. Guest paths in `env` and `preopens`
-are used as written.
+`rust_test` with the same `platforms` runs the test crate under Wasmtime.
+`srcs` or `crate` must build one test module. The guest sees only the `args`,
+`env` entries and `data` files you declare, and `--test_filter` reaches its
+test harness. Read a data file at `/` plus its `$(rlocationpath)`:
 
-| Attribute | Meaning |
-| --- | --- |
-| `wasm` | Set to `"wasi"`. |
-| `args` | Guest arguments. |
-| `env` | Guest environment entries. |
-| `preopens` | Guest directory mapped to one host file, staged alone. |
-| `runtime` | Executable that acts like `wasmtime run`. Default Wasmtime. Needs `wasm = "wasi"`. |
+```rust
+let path = std::env::var("TOOL_INPUT").unwrap();
+let input = std::fs::read_to_string(format!("/{path}")).unwrap();
+```
 
-A custom `runtime` gets `DX_WASI_MANAGED_RUNTIME`, the path of the default
-Wasmtime, so it can hand off to it. Proc macros and build scripts still build
-for the execution platform, and `rust_test` without `wasm` runs unit tests
-natively.
+A test is for WASI or for other platforms, not both: write one `rust_test` for
+each. Proc macros and build scripts still build for the execution platform.
 
 To check a built WASI binary from the outside, write a native `rust_test`:
 

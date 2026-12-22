@@ -215,6 +215,10 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
+    srcs = [
+        "repo_rule_closure_test.rs",
+        "starlark_source.rs",
+    ],
     data = [
         "//:module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -234,6 +238,10 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
+    srcs = [
+        "repo_watch_test.rs",
+        "starlark_source.rs",
+    ],
     data = ["//:module_srcs"],
     deps = [
         ":dx_testing",
@@ -305,7 +313,9 @@ rust_test(
     },
     deps = [
         ":dx_testing",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "@dx_crates//starlark_syntax",
     ],
 )
 

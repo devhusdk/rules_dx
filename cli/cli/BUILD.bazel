@@ -146,7 +146,6 @@ rust_binary(
     allow_unsafe_code = True,
     crate_name = "dx",
     crate_root = "src/main.rs",
-    data = ["//cli/prebuilt:pins.bzl"],
     rustc_flags = select({
         ":linux_fastbuild": ["-Cstrip=symbols"],
         ":macos_fastbuild": ["-Cstrip=symbols"],
@@ -167,7 +166,6 @@ rust_binary(
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",
-        "//cli/merge:dx_merge",
         "//cli/ocaml_cc_driver",
         "//cli/output:dx_output",
         "//cli/path:dx_path",

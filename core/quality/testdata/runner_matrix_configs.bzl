@@ -148,7 +148,6 @@ CONFIGS_CASES = _lint_cases() + [
         srcs = ["//core/quality/tests/fixtures/consumer_policy:api_spec_module"],
         path = "core/quality/tests/fixtures/consumer_policy/api_spec_module/clean.yaml",
         config = "//core/quality/configs/redocly:config.yaml",
-        tags = ["block-network"],
     ),
     _lint_case(
         "matrix_dockerfile_lint_guard",

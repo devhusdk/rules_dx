@@ -1,13 +1,17 @@
 #[cfg(test)]
-mod tests {
+#[path = "starlark_source.rs"]
+mod starlark_source;
 
+#[cfg(test)]
+mod tests {
+    use crate::starlark_source::{
+        bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
+    };
     use starlark_syntax::syntax::ast::{
-        ArgumentP, AssignTargetP, AstArgument, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
+        ArgumentP, AssignTargetP, AstArgument, AstExpr, AstStmt, ExprP, StmtP,
     };
     use starlark_syntax::syntax::uniplate::Visit;
-    use starlark_syntax::syntax::{AstModule, Dialect};
     use std::collections::{BTreeMap, BTreeSet};
-    use std::fs;
     use std::path::Path;
 
     const AGGREGATE_DOC: &str = "Generated from every ";
@@ -347,8 +351,6 @@ mod tests {
         },
     ];
 
-    const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
-
     const CACHED_RULE: &str = "lang_repo = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -378,37 +380,11 @@ mod tests {
 
     type Files = BTreeMap<String, Bzl>;
 
-    fn dialect() -> Dialect {
-        Dialect {
-            enable_keyword_only_arguments: true,
-            ..Dialect::Standard
-        }
-    }
-
-    fn statements(stmt: &AstStmt) -> Vec<&AstStmt> {
-        if let StmtP::Statements(ref items) = stmt.node {
-            return items.iter().collect();
-        }
-        vec![stmt]
-    }
-
-    fn each_expr<'ast>(expr: &'ast AstExpr, visit: &mut impl FnMut(&'ast AstExpr)) {
-        visit(expr);
-        expr.visit_expr(|child| each_expr(child, visit));
-    }
-
     fn stmt_exprs<'ast>(stmt: &'ast AstStmt, visit: &mut impl FnMut(&'ast AstExpr)) {
         stmt.visit_children(|child| match child {
             Visit::Stmt(inner) => stmt_exprs(inner, visit),
-            Visit::Expr(expr) => each_expr(expr, visit),
+            Visit::Expr(expr) => visit_exprs(expr, visit),
         });
-    }
-
-    fn string_literal(expr: &AstExpr) -> Option<&str> {
-        let ExprP::Literal(AstLiteral::String(ref value)) = expr.node else {
-            return None;
-        };
-        Some(value.node.as_str())
     }
 
     fn identifier(expr: &AstExpr) -> Option<&str> {
@@ -453,7 +429,7 @@ mod tests {
         }
 
         fn read(path: &str, text: &str) -> starlark_syntax::Result<Self> {
-            let module = AstModule::parse(path, text.to_owned(), &dialect())?;
+            let module = parse(path, text)?;
             let top = statements(module.statement());
             let mut bzl = Self {
                 aggregate: top.first().is_some_and(|first| {
@@ -513,7 +489,7 @@ mod tests {
                     }
                     Some("visibility") => {
                         if let Some(packages) = first_positional(&args.args) {
-                            each_expr(packages, &mut |item| {
+                            visit_exprs(packages, &mut |item| {
                                 if let Some(package) = string_literal(item) {
                                     bzl.visible_to.push(package.to_owned());
                                 }
@@ -522,7 +498,7 @@ mod tests {
                     }
                     Some("execute") => {
                         if let Some(argv) = first_positional(&args.args) {
-                            each_expr(argv, &mut |item| {
+                            visit_exprs(argv, &mut |item| {
                                 if let Some(word) = string_literal(item) {
                                     bzl.executed.push(word.to_owned());
                                 }
@@ -536,54 +512,6 @@ mod tests {
         }
     }
 
-    fn bzl_files(root: &Path, rel: &str, out: &mut Files) {
-        let dir = root.join(rel);
-        let entries =
-            fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
-        for entry in entries {
-            let entry = entry.unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let kind = entry
-                .file_type()
-                .unwrap_or_else(|error| panic!("{name}: {error}"));
-            let path = if rel.is_empty() {
-                name.clone()
-            } else {
-                format!("{rel}/{name}")
-            };
-            if kind.is_dir() && !name.starts_with('.') && !SKIPPED_DIRS.contains(&name.as_str()) {
-                bzl_files(root, &path, out);
-            } else if entry
-                .metadata()
-                .unwrap_or_else(|error| panic!("{name}: {error}"))
-                .is_file()
-                && Path::new(&name).extension().is_some_and(|ext| ext == "bzl")
-            {
-                let text = fs::read_to_string(entry.path())
-                    .unwrap_or_else(|error| panic!("{path}: {error}"));
-                let bzl = Bzl::parse(&path, &text);
-                let _previous = out.insert(path, bzl);
-            }
-        }
-    }
-
-    fn resolve(label: &str, file: &str) -> Option<String> {
-        let label = label.strip_prefix("@rules_dx").unwrap_or(label);
-        if let Some(rest) = label.strip_prefix("//") {
-            let (package, name) = rest.split_once(':')?;
-            return Some(if package.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{package}/{name}")
-            });
-        }
-        let name = label.strip_prefix(':')?;
-        Some(match file.rsplit_once('/') {
-            Some((dir, _)) => format!("{dir}/{name}"),
-            None => name.to_owned(),
-        })
-    }
-
     fn closure(start: &str, files: &Files) -> BTreeSet<String> {
         let mut seen = BTreeSet::from([start.to_owned()]);
         let mut stack = vec![start.to_owned()];
@@ -592,7 +520,7 @@ mod tests {
                 continue;
             };
             for label in &bzl.loads {
-                if let Some(loaded) = resolve(label, &file)
+                if let Some(loaded) = resolve_load(label, &file)
                     && seen.insert(loaded.clone())
                 {
                     stack.push(loaded);
@@ -769,7 +697,7 @@ mod tests {
                     let _new = foreign.insert(label.clone());
                     continue;
                 };
-                match resolve(local, &file) {
+                match resolve_load(local, &file) {
                     Some(loaded) if files.contains_key(&loaded) => {
                         if seen.insert(loaded.clone()) {
                             stack.push(loaded);
@@ -863,7 +791,7 @@ mod tests {
                     .extension()
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
             })
-            .filter_map(|label| resolve(label, file))
+            .filter_map(|label| resolve_load(label, file))
             .collect()
     }
 
@@ -893,7 +821,7 @@ mod tests {
             .map(|bzl| {
                 bzl.loads
                     .iter()
-                    .filter_map(|label| resolve(label, PINS_DATA))
+                    .filter_map(|label| resolve_load(label, PINS_DATA))
                     .collect()
             })
             .unwrap_or_default();
@@ -961,8 +889,13 @@ mod tests {
 
     fn source_texts() -> (std::path::PathBuf, Files) {
         let root = dx_testing::rules_dx_source().unwrap();
-        let mut files = Files::new();
-        bzl_files(&root, "", &mut files);
+        let files = bzl_files(&root)
+            .into_iter()
+            .map(|(path, text)| {
+                let bzl = Bzl::parse(&path, &text);
+                (path, bzl)
+            })
+            .collect();
         (root, files)
     }
 

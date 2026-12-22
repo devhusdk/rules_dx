@@ -1,20 +1,22 @@
 # gazelle:ignore
 
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//dart:defs.bzl", "dart_js_binary", "dart_wasm_binary")
+load("@rules_dx//dart:defs.bzl", "dart_binary")
 load("@rules_dx//javascript:defs.bzl", "javascript_test")
 load(":web_tests.bzl", "web_owns_main_test")
 
 package(default_visibility = ["//visibility:public"])
 
-dart_js_binary(
+dart_binary(
     name = "hello_js",
     main = "main.dart",
+    platforms = ["web"],
 )
 
-dart_wasm_binary(
+dart_binary(
     name = "hello_wasm",
     main = "main.dart",
+    platforms = ["web_wasm32"],
 )
 
 javascript_test(

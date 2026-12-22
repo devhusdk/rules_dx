@@ -2,6 +2,7 @@
 
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
 load("//core:toolchain_hub.bzl", "toolchain_target")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load(":pbs_stripped.bzl", "PBS_STRIPPED")
 
 visibility(["//python", "//python/tests"])
@@ -83,7 +84,7 @@ _hub = repository_rule(
 
 def _impl(module_ctx):
     pins = json.decode(module_ctx.read(Label("//python:pins.json")))
-    version = pins["default_version"]
+    version = PYTHON_VERSION
     for mod in module_ctx.modules:
         if not mod.is_root:
             continue

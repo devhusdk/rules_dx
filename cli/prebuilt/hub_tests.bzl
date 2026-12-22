@@ -1,6 +1,7 @@
 """Tests for the @dx_prebuilt plan, pins and hub BUILD text."""
 
 load("//core:pins.bzl", "is_sha256")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
@@ -165,7 +166,7 @@ def _checks():
         expect_contains("downloads.bzl lists each platform a tool has a download for in @platforms spelling", downloads_bzl(native), '"topiary": ["linux_x86_64", "windows_aarch64", "windows_x86_64"],'),
         expect_equal("a tool asset defaults from its name", asset_name("ldoc_main", "linux_x86_64"), "dx-ldoc-main-linux-x86_64"),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),
-        expect_equal("a python tool downloads its own registry asset", [a.url for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-linux-x86_64.tar.gz")]),
+        expect_equal("a python tool downloads its own registry asset", [a.url for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-cp" + PYTHON_VERSION.replace(".", "") + "-linux-x86_64.tar.gz")]),
         expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "windows_aarch64"], []),
         expect_true("a pinned bundle loads the bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
         expect_false("an unpinned bundle loads no bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),

@@ -25,7 +25,7 @@ grep -qx "${package}" "${work}/closure.txt" || {
 "${uv}" export --frozen --no-emit-project --no-annotate --no-header --format requirements-txt --project "${project}" -o "${work}/locked.txt" >/dev/null
 awk 'NR == FNR { keep[$1] = 1; next } /^[^ ]/ { name = $0; sub(/[=; ].*/, "", name); on = (name in keep) } on' \
   "${work}/closure.txt" "${work}/locked.txt" >"${work}/requirements.txt"
-"${uv}" pip install --require-hashes --only-binary :all: --no-deps --python-platform "${platform}" --python-version 3.12 \
+"${uv}" pip install --require-hashes --only-binary :all: --no-deps --python-platform "${platform}" \
   --python "${PYTHON_EXEC}" --target "${site}" -r "${work}/requirements.txt"
 rm -rf "${site:?}/bin" "${site:?}"/*-stubs
 for record in "${site}"/*.dist-info/RECORD; do

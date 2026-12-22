@@ -1028,12 +1028,12 @@ mod tests {
 
     #[test]
     fn python_version_is_the_pinned_interpreter() {
-        let pins = include_str!("../../../python/pins.json");
+        let versions = include_str!("../../../core/modules/versions.bzl");
         let [(line, _)] = PYTHON_FLAGS;
         let version = line.rsplit('=').next().unwrap_or_default();
         assert!(
-            pins.contains(&format!("\"default_version\": \"{version}\"")),
-            "{line} does not match python/pins.json"
+            versions.contains(&format!("PYTHON_VERSION = \"{version}\"")),
+            "{line} does not match core/modules/versions.bzl"
         );
     }
 

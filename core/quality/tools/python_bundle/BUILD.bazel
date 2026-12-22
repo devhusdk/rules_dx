@@ -63,6 +63,33 @@ _PROJECTS = {
     for platform in TOOLS[tool].platforms
 ]
 
+[
+    python_test(
+        name = "native_wheels_test_" + platform,
+        size = "small",
+        srcs = ["native_wheels_test.py"],
+        data = [
+            "//python:interpreter",
+            "//python:interpreter_files",
+            bundle,
+        ],
+        env = {
+            "BUNDLE": "$(rootpath {})".format(bundle),
+            "INTERPRETER": "$(rootpath //python:interpreter)",
+        },
+        main = "native_wheels_test.py",
+        runner = "plain",
+        target_compatible_with = only_on(["//config:python_bundles_host_" + platform]),
+    )
+    for platform, bundle in [
+        (
+            platform,
+            ":" + asset_name("yamllint", platform).removesuffix(".tar.gz"),
+        )
+        for platform in TOOLS["yamllint"].platforms
+    ]
+]
+
 filegroup(
     name = "release_assets",
     srcs = [

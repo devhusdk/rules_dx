@@ -328,11 +328,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, pkg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
+	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result)
 }
 

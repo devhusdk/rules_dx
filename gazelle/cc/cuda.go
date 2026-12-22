@@ -119,9 +119,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 		r.SetAttr("hdrs", hdrs)
 	}
 	r.SetAttr("gpu_archs", archs)
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		r.SetAttr("testonly", true)
-	}
+	common.MarkFixtureTestonly(args, r)
 	return language.GenerateResult{Gen: []*rule.Rule{r}, Imports: []any{common.WrapImportSet(imports)}}
 }
 

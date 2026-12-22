@@ -14,23 +14,19 @@ visibility(["//core/quality", "//core/quality/testdata", "//rust/tests", "//tool
 
 TOOLS = {
     "clippy": {
-        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
         "shard": "rust",
         "toolchain_file": "clippy_driver",
     },
     "rustc": {
-        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
         "shard": "rust",
-        "split_typecheck": True,
         "toolchain_file": "rustc",
     },
     "rustfmt": {
         "config": real_config_flag("//config:config_rustfmt"),
-        "engine": "split",
         "kind": "toolchain",
         "resources": "tiny",
         "shard": "rust",

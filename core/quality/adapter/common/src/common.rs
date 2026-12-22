@@ -248,6 +248,39 @@ pub fn lines<'input>(
 }
 
 #[inline]
+pub fn expect_harmless(
+    tool: &'static str,
+    line: &str,
+    harmless: &[&str],
+) -> Result<(), ParseError> {
+    let text = line.trim();
+    if text.is_empty() || harmless.iter().any(|start| text.starts_with(start)) {
+        return Ok(());
+    }
+    Err(ParseError::shape(
+        tool,
+        format!("unrecognised output: {text}"),
+    ))
+}
+
+#[inline]
+pub fn extend_last(
+    tool: &'static str,
+    findings: &mut [FileFinding],
+    line: &str,
+) -> Result<(), ParseError> {
+    let Some(last) = findings.last_mut() else {
+        return expect_harmless(tool, line, &[]);
+    };
+    let text = line.trim();
+    if !text.is_empty() {
+        last.finding.message.push(' ');
+        last.finding.message.push_str(text);
+    }
+    Ok(())
+}
+
+#[inline]
 pub fn located<'input>(
     tool: &'static str,
     line: &'input str,
@@ -915,11 +948,46 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native_for,
-        known_relative, lines, located, missing, numbered, path_row_col, percent_decoded, prefixed,
-        prefixed_for, require_findings, row_col, uri_path,
+        FileFinding, ParseError, Spelling, code_name, columned, expect_harmless, extend_last,
+        finding, known, known_native_for, known_relative, lines, located, missing, numbered,
+        path_row_col, percent_decoded, prefixed, prefixed_for, require_findings, row_col, uri_path,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
+        const HARMLESS: &[&str] = &["Proceeding with analysis", "done in"];
+        for (line, harmless) in [
+            ("", true),
+            ("  Proceeding with analysis...", true),
+            (" done in 0m0.08s", true),
+            ("not done in time", false),
+            ("dialyzer: something new", false),
+        ] {
+            let result = expect_harmless("dialyzer", line, HARMLESS);
+            assert_eq!(result.err().is_none(), harmless, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_place_continues_the_finding_before_it() {
+        let mut findings = Vec::new();
+        assert!(extend_last("opa", &mut findings, "").err().is_none());
+        assert!(extend_last("opa", &mut findings, "boom").err().is_some());
+        findings.push(finding(
+            "opa",
+            "/s/a.rego",
+            String::new(),
+            "first".to_owned(),
+            ToolSeverity::Error,
+            TextPosition { line: 1, column: 1 },
+            ColumnEncoding::Scalars,
+        ));
+        for line in ["", "  second"] {
+            assert!(extend_last("opa", &mut findings, line).err().is_none());
+        }
+        assert_eq!(findings[0].finding.message, "first second");
+    }
 
     #[test]
     fn a_percent_sign_that_starts_no_escape_stays_as_written() {

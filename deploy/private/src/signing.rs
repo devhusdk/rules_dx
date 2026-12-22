@@ -1,10 +1,8 @@
-use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::config;
 use base64::engine::general_purpose;
-use core::error;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture;
@@ -21,121 +19,55 @@ const REUSABLE_WORKFLOW_REPOSITORY: &str = "devhusdk/rules_dx";
 
 const SIGN_TIMEOUT: Duration = Duration::from_secs(300);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CosignError {
-    CreateDir(PathIoError),
+    #[error("signing: {0}")]
+    CreateDir(#[source] PathIoError),
+    #[error(
+        "signing: cosign at {path} has sha256 {actual}, want {want} (pinned per deploy/private/release/pins.json); refusing to sign"
+    )]
     Digest {
         path: String,
         actual: String,
         want: String,
     },
+    #[error("signing: invocation needs a binary")]
     EmptyArgv,
-    Hash {
-        path: String,
-        source: io::Error,
-    },
+    #[error("signing: cannot hash cosign at {path}: {source}")]
+    Hash { path: String, source: io::Error },
+    #[error("signing: '{argv}' failed for {reference}: {why}")]
     ImageStepFailed {
         argv: String,
         reference: String,
         why: String,
     },
-    NoFileName {
-        path: PathBuf,
-    },
+    #[error("signing: {} has no file name", .path.display())]
+    NoFileName { path: PathBuf },
+    #[error(
+        "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing"
+    )]
     NoIdentity,
-    Run(RunError),
+    #[error("signing: {0}")]
+    Run(#[source] RunError),
+    #[error("signing: '{argv}' failed for {asset}: {why}; publishing nothing")]
     SignFailed {
         argv: String,
         asset: String,
         why: String,
     },
+    #[error("signing: '{argv}' failed for {asset}: {why}; bundle rejected, publishing nothing")]
     VerifyFailed {
         argv: String,
         asset: String,
         why: String,
     },
-    Version {
-        want: String,
-        got: String,
-    },
-    WriteDockerConfig {
-        path: PathBuf,
-        source: io::Error,
-    },
-}
-
-impl fmt::Display for CosignError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NoIdentity => f.write_str(
-                "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing",
-            ),
-            Self::EmptyArgv => f.write_str("signing: invocation needs a binary"),
-            Self::Run(ref source) => write!(f, "signing: {source}"),
-            Self::Hash { ref path, ref source } => {
-                write!(f, "signing: cannot hash cosign at {path}: {source}")
-            }
-            Self::Digest { ref path, ref actual, ref want } => write!(
-                f,
-                "signing: cosign at {path} has sha256 {actual}, want {want} (pinned per deploy/private/release/pins.json); refusing to sign"
-            ),
-            Self::Version { ref want, ref got } => write!(
-                f,
-                "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
-            ),
-            Self::SignFailed {
-                ref argv,
-                ref asset,
-                ref why,
-            } => write!(
-                f,
-                "signing: '{argv}' failed for {asset}: {why}; publishing nothing"
-            ),
-            Self::VerifyFailed {
-                ref argv,
-                ref asset,
-                ref why,
-            } => write!(
-                f,
-                "signing: '{argv}' failed for {asset}: {why}; bundle rejected, publishing nothing"
-            ),
-            Self::ImageStepFailed {
-                ref argv,
-                ref reference,
-                ref why,
-            } => write!(f, "signing: '{argv}' failed for {reference}: {why}"),
-            Self::NoFileName { ref path } => {
-                write!(f, "signing: {} has no file name", path.display())
-            }
-            Self::CreateDir(ref source) => write!(f, "signing: {source}"),
-            Self::WriteDockerConfig { ref path, ref source } => {
-                write!(f, "signing: cannot write {}: {source}", path.display())
-            }
-        }
-    }
-}
-
-impl error::Error for CosignError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Run(ref source) => Some(source),
-            Self::Hash { ref source, .. } | Self::WriteDockerConfig { ref source, .. } => {
-                Some(source)
-            }
-            Self::CreateDir(ref source) => Some(source),
-            Self::NoIdentity
-            | Self::EmptyArgv
-            | Self::Digest { .. }
-            | Self::Version { .. }
-            | Self::SignFailed { .. }
-            | Self::VerifyFailed { .. }
-            | Self::ImageStepFailed { .. }
-            | Self::NoFileName { .. } => None,
-        }
-    }
+    #[error(
+        "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
+    )]
+    Version { want: String, got: String },
+    #[error("signing: cannot write {}: {source}", .path.display())]
+    WriteDockerConfig { path: PathBuf, source: io::Error },
 }
 
 #[derive(Clone, Copy, Debug)]

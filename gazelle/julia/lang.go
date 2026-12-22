@@ -64,23 +64,20 @@ func (l *juliaLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 	return []resolve.ImportSpec{{Lang: languageName, Imp: r.Name()}}
 }
 
-func listSources(root, dir string) ([]string, error) {
+func listSources(args language.GenerateArgs, dir string) ([]string, error) {
 	var out []string
-	err := common.WalkFollow(os.DirFS(root), dir, func(rel string, isDir bool) error {
+	err := common.WalkFollow(os.DirFS(args.Dir), dir, func(rel string, isDir bool) error {
 		if !isDir {
 			if strings.HasSuffix(rel, ".jl") {
 				out = append(out, rel)
 			}
 			return nil
 		}
-		full := filepath.Join(root, filepath.FromSlash(rel))
-		if _, err := os.Stat(filepath.Join(full, ProjectFile)); err == nil {
+		if common.IsFile(args.Config, path(args.Rel, rel, ProjectFile)) {
 			return fs.SkipDir
 		}
-		for _, name := range []string{"BUILD", "BUILD.bazel"} {
-			if _, err := os.Stat(filepath.Join(full, name)); err == nil {
-				return fmt.Errorf("%s has its own %s, so its files cannot belong to this package; remove it or move the files", rel, name)
-			}
+		if common.HasBuildFile(args.Config, path(args.Rel, rel)) {
+			return fmt.Errorf("%s has its own BUILD file, so its files cannot belong to this package; remove it or move the files", rel)
 		}
 		return nil
 	})
@@ -117,7 +114,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if project.Name == "" {
 		return language.GenerateResult{}
 	}
-	srcs, err := listSources(args.Dir, SrcDir)
+	srcs, err := listSources(args, SrcDir)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -128,7 +125,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.Contains(srcs, entry) {
 		return fail("%s has no %s, which the package %s needs as its entry file", ProjectFile, entry, project.Name)
 	}
-	tests, err := listSources(args.Dir, TestDir)
+	tests, err := listSources(args, TestDir)
 	if err != nil {
 		return fail("%v", err)
 	}

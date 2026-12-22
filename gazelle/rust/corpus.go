@@ -152,7 +152,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			if strings.HasPrefix(base, ".") || base == "bazel-bin" || base == "bazel-out" || base == "bazel-testlogs" || base == "node_modules" {
 				return fs.SkipDir
 			}
-			if hasBuildFile(args.Config, name) {
+			if common.HasBuildFile(args.Config, name) {
 				return fs.SkipDir
 			}
 			return nil
@@ -286,10 +286,6 @@ func isStarlarkSource(base string) bool {
 	return base == "BUILD.bazel" || strings.HasSuffix(base, ".BUILD.bazel") || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl")
 }
 
-func hasBuildFile(c *config.Config, rel string) bool {
-	return common.Exists(c, path.Join(rel, "BUILD.bazel")) || common.Exists(c, path.Join(rel, "BUILD"))
-}
-
 func relativeTo(base, rel string) string {
 	if base == "" {
 		return rel
@@ -403,7 +399,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 			return pkg
 		}
 		pkg := dir
-		if !hasBuildFile(args.Config, path.Join(args.Rel, dir)) {
+		if !common.HasBuildFile(args.Config, path.Join(args.Rel, dir)) {
 			pkg = packageOf(path.Dir(dir))
 		}
 		packages[dir] = pkg

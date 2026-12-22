@@ -193,7 +193,7 @@ func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 			for name, content := range tc.files {
 				fixture.Write(t, root, name, content)
 			}
-			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "crates/demo/src/real"), Rel: "crates/demo/src/real"}
+			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, Dir: filepath.Join(root, "crates/demo/src/real"), Rel: "crates/demo/src/real"}
 			if tc.existing {
 				args.File = rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
 			}
@@ -1599,7 +1599,7 @@ func TestCorpusLeavesFilesALanguageCorpusListsByLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          filepath.Join(root, "lang"),
 		Rel:          "lang",
 		File:         file,
@@ -1621,7 +1621,7 @@ func TestCorpusLeavesFilesAnotherPackagesCorpusTargetLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          filepath.Join(root, "lang"),
 		Rel:          "lang",
 		File:         file,
@@ -1716,7 +1716,7 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          root,
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel"},

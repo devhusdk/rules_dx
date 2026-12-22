@@ -1017,7 +1017,7 @@ func sourceFiles(c *config.Config, rel string) ([]string, error) {
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
 				return fs.SkipDir
 			}
-			if hasBuildFile(c, name) {
+			if common.HasBuildFile(c, name) {
 				return fs.SkipDir
 			}
 		}

@@ -396,20 +396,7 @@ func claimed(args language.GenerateArgs, excludes []string, sub string) bool {
 	if excluded(args, excludes, sub) {
 		return true
 	}
-	return hasBuildFile(args, sub)
-}
-
-func hasBuildFile(args language.GenerateArgs, sub string) bool {
-	names := []string{"BUILD", "BUILD.bazel"}
-	if args.Config != nil && len(args.Config.ValidBuildFileNames) > 0 {
-		names = args.Config.ValidBuildFileNames
-	}
-	for _, name := range names {
-		if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(sub), name)); err == nil {
-			return true
-		}
-	}
-	return false
+	return common.HasBuildFile(args.Config, path.Join(args.Rel, sub))
 }
 
 func excluded(args language.GenerateArgs, excludes []string, sub string) bool {
@@ -437,14 +424,9 @@ func ownedByAncestor(args language.GenerateArgs) bool {
 		if seg != srcDir && seg != "tests" && seg != "test" {
 			continue
 		}
-		parent := language.GenerateArgs{
-			Config: args.Config,
-			Dir:    filepath.Join(args.Config.RepoRoot, filepath.FromSlash(strings.Join(segs[:i], "/"))),
-			Rel:    strings.Join(segs[:i], "/"),
-		}
 		owned := true
 		for j := i; j < len(segs) && owned; j++ {
-			owned = !hasBuildFile(parent, strings.Join(segs[i:j+1], "/"))
+			owned = !common.HasBuildFile(args.Config, strings.Join(segs[:j+1], "/"))
 		}
 		if owned {
 			return true

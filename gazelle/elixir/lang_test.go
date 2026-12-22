@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
-	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -87,6 +87,8 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 		"lib/gen/BUILD.bazel":         "",
 		"lib/gen/schema.ex":           "defmodule Schema do\nend\n",
 		"lib/gen/deep/table.ex":       "defmodule Table do\nend\n",
+		"lib/util/util.ex":            "defmodule Util do\nend\n",
+		"lib/util/BUILD/notes.txt":    "",
 		"test/fixtures/BUILD":         "",
 		"test/fixtures/fake_test.exs": "defmodule FakeTest do\nend\n",
 	}
@@ -98,7 +100,7 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 	if lang.(*elixirLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "elixir_app:app:lib/app.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
+	want := "elixir_app:app:lib/app.ex+lib/util/util.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want {
 		t.Errorf("rules = %s, want %s without the sources of the nested packages", got, want)
 	}

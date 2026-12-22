@@ -17,18 +17,9 @@ import (
 
 var pubManifestFile = common.ManifestName("pub")
 
-func hasBuildFile(dir string) bool {
-	for _, n := range []string{"BUILD", "BUILD.bazel"} {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-func dartFiles(dir, root string, excludes []string) ([]string, error) {
+func dartFiles(args language.GenerateArgs, root string, excludes []string) ([]string, error) {
 	var out []string
-	err := common.WalkFollow(os.DirFS(dir), root, func(child string, isDir bool) error {
+	err := common.WalkFollow(os.DirFS(args.Dir), root, func(child string, isDir bool) error {
 		switch {
 		case isExcluded(excludes, child):
 			if isDir {
@@ -40,7 +31,7 @@ func dartFiles(dir, root string, excludes []string) ([]string, error) {
 			}
 		case strings.HasPrefix(path.Base(child), "."):
 			return fs.SkipDir
-		case hasBuildFile(filepath.Join(dir, filepath.FromSlash(child))):
+		case common.HasBuildFile(args.Config, path.Join(args.Rel, child)):
 			return &nestedBuildError{rel: child}
 		}
 		return nil
@@ -71,9 +62,9 @@ func isExcluded(patterns []string, rel string) bool {
 	return false
 }
 
-func nestedPackage(dir, rel string) string {
+func nestedPackage(args language.GenerateArgs, rel string) string {
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
-		if hasBuildFile(filepath.Join(dir, filepath.FromSlash(d))) {
+		if common.HasBuildFile(args.Config, path.Join(args.Rel, d)) {
 			return d
 		}
 	}
@@ -87,11 +78,6 @@ func (e *nestedBuildError) Error() string {
 }
 
 func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.dart") }
-
-func isFile(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir()
-}
 
 type entry struct {
 	kind    string
@@ -144,7 +130,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		root string
 		out  *[]string
 	}{{"lib", &lib}, {"bin", &bin}, {"test", &test}} {
-		files, err := dartFiles(args.Dir, group.root, excludes)
+		files, err := dartFiles(args, group.root, excludes)
 		if err != nil {
 			fail("%v", err)
 			return language.GenerateResult{}
@@ -227,8 +213,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
 						extra = append(extra, target)
-					case onDisk[target] || isFile(filepath.Join(args.Dir, filepath.FromSlash(target))):
-						if pkg := nestedPackage(args.Dir, target); pkg != "" {
+					case onDisk[target] || common.IsFile(args.Config, path.Join(args.Rel, target)):
+						if pkg := nestedPackage(args, target); pkg != "" {
 							fail("%s: %s %q is in %s, which has its own BUILD file; a pub package is one Bazel package, so remove that BUILD file or move %s into this package", file, d.Kind, d.URI, pkg, target)
 							continue
 						}

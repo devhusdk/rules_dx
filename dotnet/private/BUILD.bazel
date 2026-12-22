@@ -11,12 +11,14 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "benchmarkdotnet.bzl",
+        "coverage_check.bzl",
         "csharpier.BUILD.bazel",
         "fantomas.BUILD.bazel",
+        "libfuzzer_dotnet.BUILD.bazel",
         "sharpfuzz.bzl",
         "sharpfuzz_check.bzl",
         "symbols.bzl",
-        "libfuzzer_dotnet.BUILD.bazel",
+        "wrapper.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
@@ -26,6 +28,7 @@ exports_files([
     "csharpier.BUILD.bazel",
     "fantomas.BUILD.bazel",
     "libfuzzer_dotnet.BUILD.bazel",
+    "wrapper.bzl",
 ])
 
 module_srcs(

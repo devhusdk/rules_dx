@@ -1,6 +1,6 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of, named,
-    package_licenses, results_complete, run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    manifest_of, named, package_licenses, results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -160,6 +160,48 @@ fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
             )],
             "{lock}: {out}"
         );
+    }
+}
+
+#[test]
+fn consumer_opam_set_without_an_opam_locked_file_fails_in_both_families() {
+    let cases: [(&[&str], &str); 3] = [
+        (&["ocaml_app.opam"], "ocaml_app.opam.locked"),
+        (
+            &["ocaml_app.opam", "ocaml_app.opam.locked", "ocaml_lib.opam"],
+            "ocaml_lib.opam.locked",
+        ),
+        (&[], "*.opam.locked"),
+    ];
+    for (sources, missing) in cases {
+        let harness = consumer_harness("opam-unlocked", &opam_module(), false);
+        harness.write_source(
+            &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+            r#"{"ecosystem": "opam", "packages": []}"#,
+        );
+        for name in sources {
+            harness.write_source(
+                &format!("apps/ml/{name}"),
+                "opam-version: \"2.0\"\ndepends: [\n]\n",
+            );
+        }
+        write_advisory(&harness, "opam", OPAM_ADVISORY);
+        let runner = clean_runner();
+        for family in ["security", "license"] {
+            let (code, out, err) =
+                run_with(&[family, "--output=json", "ocaml_app"], &runner, &harness);
+            assert_ne!(code, 0i32, "{sources:?}: {out}{err}");
+            assert_eq!(
+                error_event(&out),
+                (
+                    "audit_failed".to_owned(),
+                    format!(
+                        "audit {family}: failed to assess ocaml_app: could not read apps/ml/{missing}: no such file"
+                    )
+                ),
+                "{sources:?}: {out}"
+            );
+        }
     }
 }
 

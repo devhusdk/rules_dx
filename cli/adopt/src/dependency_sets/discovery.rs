@@ -72,7 +72,7 @@ fn module_sets(
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_sets(module, read, sets)?;
-    opam_cabal_ansible_bicep_sets(module, read, files, sets)?;
+    opam_cabal_ansible_bicep_sets(module, files, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
 }
 
@@ -284,16 +284,16 @@ fn fpm_dub_zig_luarocks_sets(
 
 fn opam_cabal_ansible_bicep_sets(
     module: &dx_module_bazel::ModuleFile,
-    read: &dyn Fn(&str) -> io::Result<String>,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
     let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
+    let list = |dir: &str| files(dir).map_err(read_failed(dir));
     for opam in module.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
-        let names = files(&dir).map_err(read_failed(&dir))?;
+        let names = list(&dir)?;
         let ending = |suffix: &str| -> Vec<String> {
             names
                 .iter()
@@ -312,9 +312,8 @@ fn opam_cabal_ansible_bicep_sets(
         let deps = path(haskell.lock)?;
         let dir = manifest_dir(slice::from_ref(&deps));
         let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
-        let stack = in_dir(&dir, STACK_LOCK);
-        if present(read, &stack) {
-            locks.push(stack);
+        if list(&dir)?.iter().any(|name| name == STACK_LOCK) {
+            locks.push(in_dir(&dir, STACK_LOCK));
         }
         sets.push(hub_set(
             haskell.name,
@@ -508,7 +507,7 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<Strin
 }
 
 fn file_names(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<String>> {
-    names_in(workspace, |entry| Ok(entry.path().is_file()))
+    names_in(workspace, |entry| Ok(!entry.path().is_dir()))
 }
 
 fn names_in(

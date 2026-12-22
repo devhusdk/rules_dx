@@ -2,7 +2,7 @@
 
 load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -72,24 +72,12 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
         use_default_shell_env = False,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("haskell_extract")
-    extract.add("--hoogle", hoogle.path)
-    extract.add("--sources", manifest)
-    extract.add("--package", package)
-    if config:
-        extract.add("--config", config)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = depset([hoogle, manifest], transitive = [own]),
-        outputs = [shard],
-        mnemonic = "DxDocsHaskellExtract",
-        toolchain = None,
-        progress_message = "Extracting Haskell API docs for %{label}",
-    )
+    flags = [
+        ("--hoogle", hoogle.path),
+        ("--sources", manifest),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "haskell_extract", "Haskell", flags, depset([hoogle, manifest], transitive = [own]))
     return struct(shard = shard, hoogle = hoogle, srcs_manifest = manifest)
 
 def _haskell_doc_shard_impl(ctx):

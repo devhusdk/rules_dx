@@ -2,7 +2,7 @@
 
 load("@rules_d//d/private:providers.bzl", "DInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -39,24 +39,12 @@ def d_shard_action(ctx, info, own, package, config, stem, extract_tool):
         use_default_shell_env = False,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("d_extract")
-    extract.add("--api", api_json)
-    extract.add("--sources", manifest)
-    extract.add("--package", package)
-    if config:
-        extract.add("--config", config)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = depset(own + [api_json, manifest]),
-        outputs = [shard],
-        mnemonic = "DxDocsDExtract",
-        toolchain = None,
-        progress_message = "Extracting D API docs for %{label}",
-    )
+    flags = [
+        ("--api", api_json),
+        ("--sources", manifest),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "d_extract", "D", flags, depset(own + [api_json, manifest]))
     return struct(shard = shard, api_json = api_json, srcs_manifest = manifest)
 
 def _d_doc_shard_impl(ctx):

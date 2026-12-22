@@ -2,7 +2,7 @@
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", "ZigModuleInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -25,24 +25,12 @@ def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
         progress_message = "Reading Zig API docs for %{label}",
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("zig_extract")
-    extract.add("--dump", dump)
-    extract.add("--sources", manifest)
-    extract.add("--package", package)
-    if config:
-        extract.add("--config", config)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [dump, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocsZigExtract",
-        toolchain = None,
-        progress_message = "Extracting Zig API docs for %{label}",
-    )
+    flags = [
+        ("--dump", dump),
+        ("--sources", manifest),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "zig_extract", "Zig", flags, [dump, manifest])
     return struct(shard = shard, dump = dump, srcs_manifest = manifest)
 
 def _zig_doc_shard_impl(ctx):

@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/cc:repos.bzl", "UNSUPPORTED_MARKER")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -74,22 +74,13 @@ def cc_shard_action(ctx, language, headers, package, stem, doxygen, doxygen_file
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("cc_extract")
-    extract.add("--xml", tree.path + "/xml")
-    extract.add("--srcs", manifest)
-    extract.add("--package", package)
-    extract.add("--language", language)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [tree, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocsCcExtract",
-        progress_message = "Extracting " + language + " API docs for %{label}",
-    )
+    flags = [
+        ("--xml", tree.path + "/xml"),
+        ("--srcs", manifest),
+        ("--package", package),
+        ("--language", language),
+    ]
+    shard = extract_shard_action(ctx, extract_tool, stem, "cc_extract", language, flags, [tree, manifest])
     return struct(shard = shard, xml = tree, manifest = manifest)
 
 def _shard_impl(ctx):

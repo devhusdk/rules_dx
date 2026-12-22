@@ -1,6 +1,6 @@
 # Tests design
 
-Every test target and test macro follows these rules. `docs/design/test-guards.md` covers the guards that check them.
+These rules hold for every test. `docs/design/test-guards.md` covers the guards that check them.
 
 ## Default set
 

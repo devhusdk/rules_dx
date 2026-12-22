@@ -11,9 +11,9 @@ pub const UNUSED_REFERENCE_RULE: &str = "RT0001";
 
 const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
 
-const INCOMPLETE_RULES: [&str; 12] = [
-    "AD0001", "AD0002", "CS0006", "CS0009", "CS8032", "CS8033", "CS8034", "CS8040", "CS8784",
-    "CS8785", "CS8850", "CS9057",
+const INCOMPLETE_RULES: [&str; 17] = [
+    "AD0001", "AD0002", "CS0006", "CS0009", "CS0016", "CS1504", "CS2001", "CS2012", "CS8032",
+    "CS8033", "CS8034", "CS8040", "CS8104", "CS8784", "CS8785", "CS8850", "CS9057",
 ];
 
 const EXEC_ROOT: &str = "/execroot/_main/";
@@ -519,12 +519,17 @@ mod tests {
     }
 
     #[test]
-    fn roslyn_fails_when_an_analyzer_or_a_reference_did_not_load() {
+    fn roslyn_fails_when_the_compile_was_incomplete() {
         for (rule, level) in [
             ("AD0001", "warning"),
             ("CS0006", "error"),
+            ("CS0016", "error"),
+            ("CS1504", "error"),
+            ("CS2001", "error"),
+            ("CS2012", "error"),
             ("CS8034", "warning"),
             ("CS8040", "note"),
+            ("CS8104", "error"),
             ("CS8785", "warning"),
         ] {
             let log = unlocated(rule, level);

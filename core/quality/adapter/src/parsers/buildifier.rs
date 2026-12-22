@@ -98,7 +98,7 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (TextPosition, String) {
             let mut parts = rest.splitn(3, ':');
             if let (Some(line_text), Some(column_text), Some(message)) =
                 (parts.next(), parts.next(), parts.next())
-                && let (Ok(line), Ok(column)) =
+                && let (Ok(row), Ok(column)) =
                     (line_text.parse::<u64>(), column_text.parse::<u64>())
             {
                 let trimmed = message.trim();
@@ -107,7 +107,7 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (TextPosition, String) {
                 } else {
                     trimmed.to_owned()
                 };
-                return (TextPosition { column, line }, text);
+                return (TextPosition { column, line: row }, text);
             }
         }
     }

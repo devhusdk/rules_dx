@@ -5,7 +5,7 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 ## Hosts
 
 - The qualified hosts are `linux_x86_64`, `linux_arm64`, `macos_arm64` and `windows_x86_64`.
-- The release builds `dx`, its launcher and runtime, `gazelle`, `go` and the other tools on `_NATIVE` in `cli/prebuilt/tools.bzl` natively for `windows_arm64`. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
+- For `windows_arm64` the release natively builds `dx`, its launcher and runtime, `gazelle`, `go` and every other tool whose `platforms` in `cli/prebuilt/tools.bzl` include it. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there.
 
@@ -57,7 +57,7 @@ Each tool and host takes the first rule that applies.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
-- A core default is one alias into `@dx_tools`. Its package leaves `PENDING_TOOL_PACKAGES` in the same change.
+- A core default is one alias into `@dx_tools`.
 
 ## Prebuilt releases
 
@@ -81,6 +81,8 @@ Each tool and host takes the first rule that applies.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source, and its `prebuilt.yml` run pins archives of the new key.
 
 ## Rule-set tools
+
+This section applies once a language's rules are their own module (`layout.md`). Until then, the PHP, Lua and Qt tools live in `<lang>/private/tools/`.
 
 A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools with `@rules_dx//rust:defs.bzl`.
 

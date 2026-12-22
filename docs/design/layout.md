@@ -8,9 +8,10 @@ This page fixes the repository layout.
 - Language rule sets are `bazel_dep`s of `rules_dx` at their `# floor:` versions. Bazel fetches a rule set only when a loaded `.bzl` file needs it.
 - Core never loads a language `.bzl` file, except `core/quality/tools.bzl`, which loads the `_tools.bzl` files.
 - dx loads a language's quality aspects only when the workspace has that language's files.
-- `rules_php`, `rules_lua` and `rules_qt` are rule-set modules that rules_dx owns. rules_dx depends on each like any upstream rule set, and each depends back as a normal `bazel_dep`.
+- The PHP, Lua and Qt rules live in `php/`, `lua/` and `qt/`, like every other language. Once rules_dx 0.1.0 is in the Bazel Central Registry they move to the rule-set modules `rules_php`, `rules_lua` and `rules_qt`. The rules for rule-set modules on the design pages apply from that move.
+- rules_dx owns the rule-set modules. It depends on each like any upstream rule set, and each depends back as a normal `bazel_dep`.
 - A rule-set module holds the build rules: toolchain, `<lang>_library`, `<lang>_binary`, `<lang>_test`, `<lang>_bench`, providers, runtime pins and the dependency hub. Its public API is `@rules_<lang>//<lang>:defs.bzl` and `@rules_<lang>//<lang>:extensions.bzl`.
-- `<lang>/` in rules_dx keeps the dx layer: `lang.json`, quality, coverage, docs, Gazelle and CLI ecosystem code; `<lang>/private/defs.bzl` wraps the rule-set macros.
+- After the move, `<lang>/` in rules_dx keeps the dx layer: `lang.json`, quality, coverage, docs, Gazelle and CLI ecosystem code; `<lang>/private/defs.bzl` wraps the rule-set macros.
 - `NativeRuntimeInfo`, `native_runtime` and every `consumer_archive` wrapper stay in rules_dx `deploy/`. A rule-set module ships no runtime metadata; `deploy/` wraps its outputs.
 - rules_dx's floor on each rule-set module is `equals tested` and moves with each rules_dx release.
 - There are no family modules. A family is a grouping label in the language manifest, used for CI sharding and docs.
@@ -68,6 +69,7 @@ ci/         CI templates consumers include by URL
 tools/      maintainer-only scripts and generators
 patches/    upstream patches
 platforms/  platform names, flags and hub
+toolchains/ toolchain packages generated from lang.json files
 e2e/        the consumer workspace CI tests against this checkout, and the BCR presubmit module
 docs/       user docs
 examples/   tested examples
@@ -111,8 +113,7 @@ examples/   tested examples
 
 `<lang>/lang.json` is the single description of a language.
 
-- Its fields are `name`, `title`, `family`, `ecosystems`, `manifests`, `lockfiles`, `tools`, `platforms`, `unsupported`, `pins`, `entry_points`, `commands` and `setup`.
-- A test validates every manifest against one shared schema.
+- `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
 - Its `quality` entry names the aspect file and its aspects. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.

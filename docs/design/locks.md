@@ -11,7 +11,7 @@ This page fixes how languages lock, fetch and resolve third-party packages. Tool
 ## Registry
 
 - Each ecosystem has one entry under `setup.hubs` in the `lang.json` of its first language below; the others name only it.
-- The entry holds `ecosystem`, `manifest`, `lock`, `state`, `extension`, `tag`, `hub`, `resolver` and `imports`.
+- The entry holds `ecosystem`, `manifest`, `lock`, `state`, `extension`, `tag`, `hub`, `resolver` and `imports`, and optionally `sources` and `toolchain_inputs`.
 - `hub` is a repository name, or `*` for one repository per package.
 - Code reads these values only through the generated registry.
 - An ecosystem with no hub extension is not in `ecosystems`; a language with empty `ecosystems` has no set.
@@ -37,7 +37,7 @@ Upstream class, as ecosystem (languages): manifest; lock; hub.
 - `cargo` (rust): `Cargo.toml`; `Cargo.lock`; `crates`.
 - `uv` (python): `pyproject.toml`; `uv.lock`; `pypi`.
 - `npm` (javascript, typescript, astro, mdx, svelte, vue): `package.json`; `pnpm-lock.yaml`; `npm`.
-- `pub` (dart, flutter): `pubspec.yaml`; `pubspec.lock`; resolver `@rules_dx//dart/private/tools/lock`; `pub`.
+- `pub` (dart, flutter): `pubspec.yaml`; `pubspec.lock`; resolver `@rules_dx//dart/private/tools/lock`; `pub_deps`.
 - `go` (go): `go.mod`; `go.sum`; `*`.
 - `maven` (java, kotlin, scala): `libs.versions.toml`; `maven_install.json`; resolver `@rules_dx//java/private/tools/lock`; `maven`.
 - `julia` (julia): `Project.toml`; `Manifest.bazel.json`; `julia`.
@@ -57,7 +57,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 - `swiftpm` (swift): `Package.swift`; `Package.resolved`; `swiftpkg`.
 - `fpm` (fortran): `fpm.toml`; none; `fpm`.
 - `powershell` (powershell): `PSGallery.requirements.psd1`; none; `psgallery`.
-- `ansible` (ansible): `requirements.yml`; none; `ansible`.
+- `ansible` (ansible): `requirements.yml`; none; `ansible_collections`.
 - `bicep` (bicep): `*.bicep`; none; `bicep`.
 - `terraform` (terraform): `*.tf` and `*.tf.json`; `terraform.lock.json`, state `.terraform.lock.hcl`; resolver `@rules_dx//terraform/private/tools/lock`; `dx_terraform_providers`.
 

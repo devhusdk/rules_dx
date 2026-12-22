@@ -644,9 +644,9 @@ error_codes! {
     }
     SlotUnclean = "slot_unclean" {
         cause: Host,
-        summary: "dx could not delete the old files in a slot.",
-        explanation: "Before dx gives a slot to a new branch, it deletes the files git does not track. One of them can't be deleted, often because of its permissions or because a program has it open.",
-        next: "delete the files the message names and run the command again.",
+        summary: "dx could not make a slot ready for a new branch.",
+        explanation: "Before dx gives a slot to a new branch, it checks out the new commit and deletes the files git does not track. Git could not check out the commit, or a file can't be deleted, often because of its permissions or because a program has it open.",
+        next: "fix the problem the message names and run the command again.",
     }
     StaleGenerated = "stale_generated" {
         cause: Bazel,

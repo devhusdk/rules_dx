@@ -90,9 +90,14 @@ test_suite(
     tests = [
         "//fsharp/tests/fixtures/adopt_fsharp/greet:greet_test",
         "//fsharp/tests/fixtures/adopt_fsharp/solo:pure_test",
+        "//fsharp/tests/fixtures/bench:sum_bench_default_size",
+        "//fsharp/tests/fixtures/hello:hello_test",
+        "//fsharp/tests/fixtures/layouts:layouts_test",
         "//fsharp/tests/fixtures/nuget:docs_fsharp_group_test",
         "//fsharp/tests/fixtures/nuget:fsharplint_group_test",
         "//fsharp/tests/fixtures/nuget:main_group_test",
+        "//fsharp/tests/fixtures/order:order_test",
+        "//fsharp/tests/fixtures/select:select_build_test",
     ],
 )
 

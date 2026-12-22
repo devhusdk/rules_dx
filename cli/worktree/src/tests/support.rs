@@ -84,6 +84,7 @@ pub(crate) struct FakeHost {
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub on_slot_rc: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub probed: Mutex<Vec<bool>>,
     pub ps_missing: AtomicBool,
     pub root_scans: AtomicU64,
@@ -179,6 +180,7 @@ impl FakeHost {
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
             on_shutdown: Mutex::new(None),
+            on_slot_rc: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
             memory: Mutex::new((None, None)),
             slot_rc: Mutex::new(vec![SLOT_RC_LINE.to_owned()]),
@@ -529,6 +531,10 @@ impl Host for FakeHost {
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
         let read = fs::read_to_string(checkout.join("user.bazelrc")).unwrap_or_default();
         self.slot_rc_reads.lock().expect("reads").push(read);
+        let pending = self.on_slot_rc.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         self.slot_rc.lock().expect("slot rc").clone()
     }
 }

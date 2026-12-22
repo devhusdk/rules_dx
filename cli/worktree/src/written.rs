@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Read, Write as _};
 use std::path::Path;
 
 use dx_path::state;
@@ -22,14 +22,33 @@ pub(crate) fn copies(checkout: &Path) -> Copies {
         .collect()
 }
 
-pub(crate) fn remember(checkout: &Path, names: &[&str]) -> io::Result<()> {
-    let Some(admin) = git::admin_dir(checkout).filter(|_| !names.is_empty()) else {
+struct Tee {
+    source: File,
+    target: File,
+}
+
+impl Read for Tee {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.source.read(buf)?;
+        self.target.write_all(buf.get(..read).unwrap_or_default())?;
+        Ok(read)
+    }
+}
+
+pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<String> {
+    let source = File::open(from)?;
+    let target = File::create(to)?;
+    target.set_permissions(source.metadata()?.permissions())?;
+    dx_digest::sha256_reader_hex(Tee { source, target })
+}
+
+pub(crate) fn remember(checkout: &Path, files: &[(&str, String)]) -> io::Result<()> {
+    let Some(admin) = git::admin_dir(checkout).filter(|_| !files.is_empty()) else {
         return Ok(());
     };
     let mut known = copies(checkout);
-    for name in names {
-        let digest = dx_digest::sha256_file_hex(&checkout.join(name))?;
-        let _before = known.insert((*name).to_owned(), digest);
+    for (name, digest) in files {
+        let _before = known.insert((*name).to_owned(), digest.clone());
     }
     let text: String = known
         .iter()
@@ -55,6 +74,7 @@ pub(crate) fn old_state(checkout: &Path, relative: &str) -> bool {
     };
     match inside {
         state::DX_BUILD => is_build_record(&bytes),
+        state::SYNC_LOCK => bytes.is_empty(),
         state::DIGEST_STAT_CACHE | state::INPUT_STAT_CACHE | state::STAMP_STAT_CACHE => {
             StatCache::is_stored_form(&bytes)
         }

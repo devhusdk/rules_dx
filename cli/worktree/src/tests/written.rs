@@ -2,6 +2,7 @@ use super::support::*;
 use crate::git;
 use crate::ops;
 use crate::pool::Pool;
+use crate::written;
 use dx_error::code::ErrorCode;
 use dx_path::state;
 use dx_tree_digest::digest_table;
@@ -78,6 +79,16 @@ impl Slot {
         ops::release(&self.pool, &self.host, &who("s1", 10), &self.path, false)
     }
 
+    fn edit_during_add(&self, name: &str) {
+        let file = self.path.join(name);
+        *self.host.on_slot_rc.lock().expect("hook") =
+            Some(Box::new(move || append(&file, "# mine\n")));
+        self.add_again();
+        assert!(self.host.on_slot_rc.lock().expect("hook").is_none());
+        let text = fs::read_to_string(self.path.join(name)).expect("read");
+        assert!(text.ends_with("# mine\n"), "{name}: {text}");
+    }
+
     fn set_slot_rc(&self, lines: &[&str]) {
         *self.host.slot_rc.lock().expect("slot rc") =
             lines.iter().map(|line| (*line).to_owned()).collect();
@@ -89,8 +100,11 @@ fn append(path: &Path, text: &str) {
     fs::write(path, format!("{before}{text}")).expect("append");
 }
 
-fn write_build_record(slot: &Slot, text: &str) {
-    dx_testing::write(&slot.old_state(state::DX_BUILD), text);
+fn write_build_record(slot: &Slot, key: &str, binary: &Path, stamp: &str) {
+    dx_testing::write(
+        &slot.old_state(state::DX_BUILD),
+        format!("{key}\n{}\n{stamp}", binary.display()),
+    );
 }
 
 fn rewrite_bazelrc(slot: &Slot, from: &str, to: &str) {
@@ -159,10 +173,9 @@ fn release_removes_what_dx_wrote() {
                 slot,
                 &format!("{}/{}", state::OVERRIDE_STAT_CACHES, "ab".repeat(32)),
             );
-            dx_testing::write(
-                &slot.old_state(state::DX_BUILD),
-                format!("{}\n/opt/dx\n120 170 9 170.5", "cd".repeat(32)),
-            );
+            let binary = slot.main_file("dx");
+            write_build_record(slot, &"cd".repeat(32), &binary, "120 170 9 170.5");
+            dx_testing::write(&slot.old_state(state::SYNC_LOCK), "");
             let pool_dir = slot.path.parent().expect("pool");
             for dir in [slot.path.as_path(), pool_dir] {
                 dx_testing::write(
@@ -183,7 +196,7 @@ fn release_removes_what_dx_wrote() {
 #[test]
 fn release_names_each_file_a_person_made_or_changed() {
     let bazelrc = "user.bazelrc";
-    let cases: [(&str, &str, Arrange); 18] = [
+    let cases: [(&str, &str, Arrange); 19] = [
         ("a line added to user.bazelrc", bazelrc, |slot| {
             append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
         }),
@@ -247,10 +260,8 @@ fn release_names_each_file_a_person_made_or_changed() {
             dx_testing::write(&slot.old_state("todo.txt"), "x\n");
         }),
         ("an edited build record", ".dx/local/dx_build", |slot| {
-            dx_testing::write(
-                &slot.old_state(state::DX_BUILD),
-                format!("{}\n/opt/dx\n120 170\nmine", "cd".repeat(32)),
-            );
+            let binary = slot.main_file("dx");
+            write_build_record(slot, &"cd".repeat(32), &binary, "120 170\nmine");
         }),
         (
             "an edited stat cache",
@@ -263,11 +274,52 @@ fn release_names_each_file_a_person_made_or_changed() {
                 fs::write(&file, bytes).expect("edit");
             },
         ),
+        ("a lock file with text", ".dx/local/sync.lock", |slot| {
+            dx_testing::write(&slot.old_state(state::SYNC_LOCK), "mine\n");
+        }),
         ("another quality set", ".dx/local/quality_set", |slot| {
             let pool_dir = slot.path.parent().expect("pool");
             for (dir, text) in [(slot.path.as_path(), "mine\n"), (pool_dir, "go,rust\n")] {
                 dx_testing::write(&dir.join(state::KEPT_DIR).join(state::QUALITY_SET), text);
             }
+        }),
+    ];
+    assert_named(&cases);
+}
+
+#[test]
+fn release_names_a_file_edited_while_add_ran() {
+    let cases: [(&str, &str, Arrange); 5] = [
+        (
+            "before add refreshes the settings",
+            "user.bazelrc",
+            |slot| {
+                slot.set_slot_rc(&[SLOT_RC_LINE, HEAP]);
+                slot.edit_during_add("user.bazelrc");
+            },
+        ),
+        ("while add makes the file", "user.bazelrc", |slot| {
+            fs::remove_file(slot.path.join("user.bazelrc")).expect("slot");
+            slot.edit_during_add("user.bazelrc");
+        }),
+        (
+            "while add has no settings to write",
+            "user.bazelrc",
+            |slot| {
+                slot.set_slot_rc(&[]);
+                fs::remove_file(slot.path.join("user.bazelrc")).expect("slot");
+                slot.edit_during_add("user.bazelrc");
+            },
+        ),
+        ("after add copied it", ".env", |slot| {
+            let _released = slot.release().expect("release");
+            slot.edit_during_add(".env");
+        }),
+        ("before add records what it wrote", "user.bazelrc", |slot| {
+            let file = slot.path.join("user.bazelrc");
+            let wrote = dx_digest::sha256_file_hex(&file).expect("digest");
+            append(&file, "# mine\n");
+            written::remember(&slot.path, &[("user.bazelrc", wrote)]).expect("record");
         }),
     ];
     assert_named(&cases);
@@ -303,15 +355,14 @@ fn release_names_files_that_only_look_like_those_of_dx() {
             |slot| write_stat_cache(slot, &format!("{}/todo", state::OVERRIDE_STAT_CACHES)),
         ),
         ("no digest in the record", ".dx/local/dx_build", |slot| {
-            write_build_record(slot, "mine\n/opt/dx\n120 170");
+            write_build_record(slot, "mine", &slot.main_file("dx"), "120 170");
         }),
         ("no stamp in the record", ".dx/local/dx_build", |slot| {
-            let text = format!("{}\n/opt/dx\n120 mine", "cd".repeat(32));
-            write_build_record(slot, &text);
+            let binary = slot.main_file("dx");
+            write_build_record(slot, &"cd".repeat(32), &binary, "120 mine");
         }),
         ("no binary in the record", ".dx/local/dx_build", |slot| {
-            let text = format!("{}\nmine\n120 170", "cd".repeat(32));
-            write_build_record(slot, &text);
+            write_build_record(slot, &"cd".repeat(32), Path::new("mine"), "120 170");
         }),
         (
             "a quality set the pool lacks",

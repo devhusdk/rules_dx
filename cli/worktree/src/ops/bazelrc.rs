@@ -1,7 +1,7 @@
 use crate::WorktreeError;
 use crate::git;
 use crate::host::Host;
-use crate::keep::unchanged_copy;
+use crate::keep::unchanged_bazelrc;
 use crate::written;
 use std::fs;
 use std::fs::File;
@@ -50,16 +50,18 @@ pub(crate) fn copy_includes(
         }
         if relative == USER_BAZELRC {
             let user = user_bazelrc(&from).map_err(WorktreeError::from)?;
-            let _written = write_slot_bazelrc(host, dest, &user)?;
+            if let Some(text) = write_slot_bazelrc(host, dest, &user)? {
+                copied.push((relative, dx_digest::sha256_hex(text.as_bytes())));
+            }
         } else {
-            let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
+            let digest = written::copy(&from, &to).map_err(WorktreeError::from)?;
+            copied.push((relative, digest));
         }
-        copied.push(relative);
     }
     let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
         .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-    if main_rc_absent && write_only_slot_settings(host, dest, &patterns)? {
-        copied.push(USER_BAZELRC);
+    if main_rc_absent && let Some(text) = write_only_slot_settings(host, dest, &patterns)? {
+        copied.push((USER_BAZELRC, dx_digest::sha256_hex(text.as_bytes())));
     }
     written::remember(dest, &copied).map_err(WorktreeError::from)?;
     Ok(copied.len())
@@ -80,17 +82,23 @@ pub(super) fn refresh_slot_bazelrc(
             let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
             let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
             if slot_takes_user_bazelrc(dest, &patterns) {
-                let ours = unchanged_copy(host, main, dest, USER_BAZELRC, &written::copies(dest));
-                let _written = write_slot_bazelrc(host, dest, &user)?;
+                let copies = written::copies(dest);
+                let recorded = copies.get(USER_BAZELRC).map(String::as_str);
+                let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
+                let next = with_slot_block(&host.slot_rc(dest), &user);
+                if !dx_atomic_fs::holds(&to, text.as_bytes()) {
+                    return Ok(());
+                }
+                dx_atomic_fs::write_scratch(&to, next.as_bytes()).map_err(WorktreeError::from)?;
                 if ours {
-                    written::remember(dest, &[USER_BAZELRC]).map_err(WorktreeError::from)?;
+                    remember_bazelrc(dest, &next)?;
                 }
             }
             Ok(())
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if write_only_slot_settings(host, dest, &patterns)? {
-                written::remember(dest, &[USER_BAZELRC]).map_err(WorktreeError::from)?;
+            if let Some(text) = write_only_slot_settings(host, dest, &patterns)? {
+                remember_bazelrc(dest, &text)?;
             }
             Ok(())
         }
@@ -99,34 +107,42 @@ pub(super) fn refresh_slot_bazelrc(
     }
 }
 
-pub(super) fn write_only_slot_settings(
+fn remember_bazelrc(dest: &Path, text: &str) -> Result<(), WorktreeError> {
+    let digest = dx_digest::sha256_hex(text.as_bytes());
+    written::remember(dest, &[(USER_BAZELRC, digest)]).map_err(WorktreeError::from)
+}
+
+fn write_only_slot_settings(
     host: &dyn Host,
     dest: &Path,
     patterns: &Path,
-) -> Result<bool, WorktreeError> {
+) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
     dx_atomic_fs::write_scratch(&to, b"").map_err(WorktreeError::from)?;
-    if slot_takes_user_bazelrc(dest, patterns) && write_slot_bazelrc(host, dest, "")? {
-        return Ok(true);
+    if slot_takes_user_bazelrc(dest, patterns)
+        && let Some(text) = write_slot_bazelrc(host, dest, "")?.filter(|wrote| !wrote.is_empty())
+    {
+        return Ok(Some(text));
     }
-    fs::remove_file(&to).map_err(WorktreeError::from)?;
-    Ok(false)
+    if dx_atomic_fs::holds(&to, b"") {
+        fs::remove_file(&to).map_err(WorktreeError::from)?;
+    }
+    Ok(None)
 }
 
-pub(super) fn write_slot_bazelrc(
+fn write_slot_bazelrc(
     host: &dyn Host,
     dest: &Path,
     user: &str,
-) -> Result<bool, WorktreeError> {
+) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
     dx_atomic_fs::write_scratch(&to, user.as_bytes()).map_err(WorktreeError::from)?;
-    let block = host.slot_rc(dest);
-    if block.is_empty() {
-        return Ok(false);
+    let text = with_slot_block(&host.slot_rc(dest), user);
+    if !dx_atomic_fs::holds(&to, user.as_bytes()) {
+        return Ok(None);
     }
-    dx_atomic_fs::write_scratch(&to, with_slot_block(&block, user).as_bytes())
-        .map_err(WorktreeError::from)?;
-    Ok(true)
+    dx_atomic_fs::write_scratch(&to, text.as_bytes()).map_err(WorktreeError::from)?;
+    Ok(Some(text))
 }
 
 pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
@@ -135,6 +151,9 @@ pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
 }
 
 pub(super) fn with_slot_block(block: &[String], user: &str) -> String {
+    if block.is_empty() {
+        return user.to_owned();
+    }
     let mut text = format!("{SLOT_RC_BEGIN}\n");
     for line in block {
         text.push_str(line);

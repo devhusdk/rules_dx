@@ -248,7 +248,7 @@ fn rebuilt_local_name(local: &Path, name: &str) -> bool {
     })
 }
 
-pub(crate) fn unchanged_copy(
+fn unchanged_copy(
     host: &dyn Host,
     main: &Path,
     checkout: &Path,
@@ -265,7 +265,8 @@ pub(crate) fn unchanged_copy(
     }
     let recorded = copies.get(relative).map(String::as_str);
     if relative == USER_BAZELRC {
-        return unchanged_bazelrc(host, &original, checkout, recorded);
+        return read_bounded(&copy, SLOT_BAZELRC_LIMIT)
+            .is_ok_and(|text| unchanged_bazelrc(host, &original, checkout, &text, recorded));
     }
     open_regular(&original)
         .and_then(|(source, len)| {
@@ -277,22 +278,19 @@ pub(crate) fn unchanged_copy(
         .unwrap_or(false)
 }
 
-fn unchanged_bazelrc(
+pub(crate) fn unchanged_bazelrc(
     host: &dyn Host,
     original: &Path,
     checkout: &Path,
+    text: &str,
     recorded: Option<&str>,
 ) -> bool {
-    let copy = checkout.join(USER_BAZELRC);
     let expected = match user_bazelrc(original) {
-        Ok(text) => Some(text),
+        Ok(found) => Some(found),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(_) => return false,
     };
-    let Ok(text) = read_bounded(&copy, SLOT_BAZELRC_LIMIT) else {
-        return false;
-    };
-    let Ok((block, user)) = split_slot_block(&copy, &text) else {
+    let Ok((block, user)) = split_slot_block(&checkout.join(USER_BAZELRC), text) else {
         return false;
     };
     if recorded == Some(&dx_digest::sha256_hex(text.as_bytes())) {

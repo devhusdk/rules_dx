@@ -445,7 +445,10 @@ impl World {
                 self.serial += 1;
                 self.fetch_sdk();
                 (
-                    format!("change a fetched repository's host file to sdk{}", self.serial),
+                    format!(
+                        "change a fetched repository's host file to sdk{}",
+                        self.serial
+                    ),
                     Expect::Miss,
                 )
             }

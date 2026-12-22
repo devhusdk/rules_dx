@@ -86,6 +86,7 @@ rust_library(
         "//cli/error:dx_error",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -113,6 +114,7 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -223,6 +225,7 @@ rust_test(
         "@dx_crates//base64",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -405,6 +408,7 @@ rust_binary(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -495,6 +499,7 @@ rust_binary(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//deploy/private:dx_deploy_tools",
+        "@dx_crates//thiserror",
     ],
 )
 

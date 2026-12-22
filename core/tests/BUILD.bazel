@@ -31,6 +31,7 @@ load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_te
 load(":packaging_tests.bzl", "packaging_unit_tests")
 load(":pins_tests.bzl", "pins_tests")
 load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_probe_tests", "platforms_transition_tests")
+load(":proto_tests.bzl", "proto_unit_tests")
 load(":repo_tests.bzl", "repo_unit_tests")
 load(":root_only_tests.bzl", "root_only_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
@@ -160,6 +161,8 @@ platforms_transition_tests(name = "platforms_transition_analysis")
 fixture_execution_tests(name = "fixture_execution")
 
 packaging_unit_tests(name = "packaging_unit")
+
+proto_unit_tests(name = "proto_unit")
 
 harness_link_tests(name = "harness_link")
 
@@ -363,6 +366,7 @@ real_source_target(
         "no_coverage_tests.bzl",
         "packaging_tests.bzl",
         "pins_tests.bzl",
+        "proto_tests.bzl",
         "repo_tests.bzl",
         "root_only_tests.bzl",
         "seven_zip_tests.bzl",

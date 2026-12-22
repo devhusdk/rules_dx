@@ -45,14 +45,6 @@ rust_wasm_bindgen_test(
 )
 
 exports_files(
-    [
-        "BUILD.bazel",
-        "src/browser_test.rs",
-        "src/lib.rs",
-        "src/main.rs",
-    ],
-    visibility = [
-        "//:__pkg__",
-        "@rules_dx//cli/cli:__pkg__",
-    ],
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
 )

@@ -1,4 +1,4 @@
-Upstream: none (upstream archived)
+Upstream: none (rules_dx only: aspect-build/tools_telemetry is archived and takes no fixes)
 
 --- a/extension.bzl
 +++ b/extension.bzl

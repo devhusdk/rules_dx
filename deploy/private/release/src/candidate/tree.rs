@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 const NOT_SHIPPED_DIRS: [&str; 3] = [".github/", "docs/", "examples/"];
 
+const PACKAGE_FILES: [&str; 2] = ["BUILD", "BUILD.bazel"];
+
 pub(super) const E2E_DIR: &str = "e2e/";
 
 const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
@@ -34,13 +36,32 @@ fn e2e_generated(path: &str) -> bool {
         .is_some_and(|rel| E2E_GENERATED.iter().any(|dir| rel.starts_with(dir)))
 }
 
+fn package_dirs(tracked: &[(String, u32)]) -> BTreeSet<&Path> {
+    tracked
+        .iter()
+        .map(|(path, _)| Path::new(path))
+        .filter(|path| PACKAGE_FILES.iter().any(|name| path.ends_with(name)))
+        .filter_map(Path::parent)
+        .collect()
+}
+
+fn in_testdata(path: &Path) -> bool {
+    path.iter().any(|part| part == "testdata")
+}
+
 #[must_use]
-fn is_shipped(path: &str) -> bool {
+fn is_shipped(path: &str, packages: &BTreeSet<&Path>) -> bool {
+    let file = Path::new(path);
     path != "MODULE.bazel.lock"
         && !NOT_SHIPPED_DIRS
             .iter()
             .any(|prefix| path.starts_with(prefix))
-        && !path.split('/').any(|part| part == "testdata")
+        && (!in_testdata(file)
+            || file
+                .ancestors()
+                .skip(1)
+                .find(|dir| packages.contains(dir))
+                .is_some_and(|package| !in_testdata(package)))
 }
 
 pub(super) fn commit_tree(
@@ -74,7 +95,7 @@ pub(super) fn commit_tree(
     let malformed = |record: &str| CandidateError::MalformedTreeRecord {
         record: record.to_owned(),
     };
-    let mut entries: Vec<(String, u32)> = Vec::new();
+    let mut tracked: Vec<(String, u32)> = Vec::new();
     for record in listing.split('\0').filter(|record| !record.is_empty()) {
         let (meta, path) = record.split_once('\t').ok_or_else(|| malformed(record))?;
         let mode = match *meta.split(' ').collect::<Vec<_>>().as_slice() {
@@ -99,10 +120,14 @@ pub(super) fn commit_tree(
                 path: path.to_owned(),
             });
         }
-        if is_shipped(path) {
-            entries.push((path.to_owned(), mode));
-        }
+        tracked.push((path.to_owned(), mode));
     }
+    let packages = package_dirs(&tracked);
+    let entries: Vec<(String, u32)> = tracked
+        .iter()
+        .filter(|(path, _)| is_shipped(path, &packages))
+        .cloned()
+        .collect();
     if entries.is_empty() {
         return Err(CandidateError::EmptyTree {
             commit: commit.to_owned(),

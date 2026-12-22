@@ -10,7 +10,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[must_use]
-fn file_url(path: &Path) -> String {
+#[inline]
+pub fn file_url(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     if text.starts_with('/') {
         format!("file://{text}")

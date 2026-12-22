@@ -32,11 +32,12 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 5] = [
+    const UNSHIPPED: [&str; 6] = [
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
         "MODULE.bazel.lock",
+        "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
     ];
 
@@ -46,6 +47,8 @@ include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
+
+    const PACKAGE_TESTDATA: &str = "lib/testdata/case/BUILD.in";
 
     const DEFS_PATH: &str = "lib/defs.bzl";
 
@@ -87,6 +90,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &repo.join("lib/defs.bzl"),
             "def hello():\n    return \"hello\"\n",
         );
+        dx_testing::write(&repo.join(PACKAGE_TESTDATA), "lib globs this\n");
         for unshipped in UNSHIPPED {
             dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
         }
@@ -397,7 +401,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let member = format!("rules_dx-{VERSION}/{path}");
             assert!(!names.contains(&member.as_str()), "{member} shipped");
         }
-        assert!(names.contains(&format!("rules_dx-{VERSION}/lib/defs.bzl").as_str()));
+        for path in [DEFS_PATH, PACKAGE_TESTDATA] {
+            let member = format!("rules_dx-{VERSION}/{path}");
+            assert!(names.contains(&member.as_str()), "{member} missing");
+        }
         let mut swollen = members(&archive);
         swollen.push((
             format!("rules_dx-{VERSION}/examples/demo/BUILD.bazel"),

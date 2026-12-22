@@ -49,7 +49,6 @@ mod tests {
             "appimage/private/repos.bzl",
             &[
                 "appimage/private/pins.bzl",
-                "core/host.bzl",
                 "core/pins/dx_appimage.bzl",
             ],
         ),

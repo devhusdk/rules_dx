@@ -92,16 +92,40 @@ fn a_pubspec_it_cannot_read_marks_only_its_own_set() {
     write(dir.path(), &pubspec("broken"), "").unwrap();
     fs::write(dir.path().join(pubspec("broken")), b"\xff").expect("bytes");
     let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
-    let blamed: Vec<(&str, bool)> = sets
-        .iter()
+    assert_eq!(
+        blamed(&sets),
+        [("broken", true), ("dart", false)],
+        "{sets:?}"
+    );
+    assert_eq!(sets[1].unread, None);
+}
+
+fn blamed(sets: &[ResolverSet]) -> Vec<(&str, bool)> {
+    sets.iter()
         .map(|set| {
+            let manifest = format!("{}/{}", set.dir, set.manifest);
             let names_file = set
                 .unread
                 .as_ref()
-                .is_some_and(|error| error.to_string().contains(&pubspec(&set.name)));
+                .is_some_and(|error| error.to_string().contains(&manifest));
             (set.name.as_str(), names_file)
         })
-        .collect();
-    assert_eq!(blamed, [("broken", true), ("dart", false)], "{sets:?}");
-    assert_eq!(sets[1].unread, None);
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_manifest_link_it_cannot_follow_keeps_its_set() {
+    let dir = tempdir("resolver_sets_loop");
+    let module = [("pub", "app"), ("pub", "gone"), ("composer", "web")]
+        .map(|(ecosystem, name)| lock_stanza(ecosystem, name, name));
+    write(dir.path(), MODULE_FILE, &module.concat()).unwrap();
+    for (ecosystem, name) in [("pub", "app"), ("composer", "web")] {
+        let set_dir = dir.path().join(name);
+        fs::create_dir_all(&set_dir).expect("dir");
+        let manifest = set_dir.join(&dx_families::hub(ecosystem).expect("hub").manifest);
+        std::os::unix::fs::symlink(&manifest, &manifest).expect("symlink loop");
+    }
+    let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
+    assert_eq!(blamed(&sets), [("app", true), ("web", true)], "{sets:?}");
 }

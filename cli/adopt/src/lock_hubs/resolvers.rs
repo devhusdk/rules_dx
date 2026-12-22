@@ -1,6 +1,5 @@
 use super::ResolverSet;
 use super::lookup::refuse;
-use super::paths::root_match;
 use crate::AdoptError;
 use crate::dependency_sets;
 use crate::source_tree::SourceTree;
@@ -36,12 +35,9 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
             continue;
         }
         let dir = set.dir();
-        if root_match(&root.join(&dir), &hub.manifest).is_none() {
-            continue;
-        }
-        let unread = match dependency_sets::flutter_pub_set(root, set.ecosystem, &set.manifests) {
-            Ok(true) => continue,
-            Ok(false) => None,
+        let unread = match dependency_sets::resolver_applies(root, hub, &dir) {
+            Ok(true) => None,
+            Ok(false) => continue,
             Err(error) => Some(error),
         };
         out.push(ResolverSet {

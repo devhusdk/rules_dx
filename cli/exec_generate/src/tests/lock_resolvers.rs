@@ -387,10 +387,12 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
             .and_then(|hub| hub.resolver.as_deref())
             .expect("resolver")
     });
-    for (name, apply, at_root) in [
-        ("apply", true, false),
-        ("apply-root", true, true),
-        ("check", false, false),
+    for (name, apply, at_root, incompatible) in [
+        ("apply", true, false, false),
+        ("apply-root", true, true, false),
+        ("apply-root-incompatible", true, true, true),
+        ("check", false, false, false),
+        ("check-root", false, true, false),
     ] {
         let (words, mode): (&[&str], &str) = if apply {
             (&["generate", "--apply"], "default")
@@ -408,11 +410,16 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
             "dart/pubspec.yaml"
         };
         fs::write(harness.workspace.join(pubspec), b"\xff").expect("bytes");
+        if incompatible {
+            harness
+                .query
+                .script_stdout(&format!("@{dart}:lock incompatible\n"));
+        }
         let (code, out, err) = harness.run(words);
         assert_eq!(code, 1i32, "{name}: {out}{err}");
         let blaming = dx_notes(&err)
             .into_iter()
-            .filter(|note| note.contains("pubspec"))
+            .filter(|note| note.contains("pubspec.yaml"))
             .count();
         assert_eq!(blaming, 1, "{name}: {err}");
         assert_eq!(
@@ -420,11 +427,7 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
             usize::from(apply),
             "{name}: {out}{err}"
         );
-        assert_eq!(
-            harness.resolver_runs(dart).len(),
-            usize::from(at_root),
-            "{name}: {out}{err}"
-        );
+        assert!(harness.resolver_runs(dart).is_empty(), "{name}: {out}{err}");
         assert!(
             !harness
                 .seen_env

@@ -1,6 +1,6 @@
 use super::{expand, unlocked};
 use crate::AdoptError;
-use crate::lock_hubs::unlocked_manifests;
+use crate::lock_hubs::{lock_of, manifest_of, unlocked_manifests};
 use dx_test_scratch::tempdir;
 use std::fs;
 
@@ -224,5 +224,24 @@ fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
             }
             (other, _) => panic!("{shown}: {other:?}"),
         }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_manifest_link_it_cannot_follow_still_needs_a_lock() {
+    for ecosystem in ["composer", "pub"] {
+        let dir = tempdir("unlocked_loop");
+        let manifest = manifest_of(ecosystem).expect("hub");
+        let looped = dir.path().join(manifest);
+        std::os::unix::fs::symlink(&looped, &looped).expect("symlink loop");
+        assert_eq!(
+            unlocked_manifests(dir.path()).expect("unlocked"),
+            [manifest]
+        );
+        let lock = dir.path().join(lock_of(ecosystem).expect("hub"));
+        std::os::unix::fs::symlink(&lock, &lock).expect("symlink loop");
+        let found = unlocked_manifests(dir.path()).expect("unlocked");
+        assert!(found.is_empty(), "{ecosystem}: {found:?}");
     }
 }

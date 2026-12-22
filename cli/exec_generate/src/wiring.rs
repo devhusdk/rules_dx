@@ -92,7 +92,11 @@ pub(super) fn wire_module<'tree>(
     let mut seeded_cargo = false;
     for manifest in &unlocked {
         let lock = lock_for(manifest);
-        if !apply {
+        let failure = resolver_hub(manifest)
+            .and_then(|hub| dependency_sets::resolver_applies(workspace, hub, ".").err());
+        if let Some(error) = failure {
+            wiring.failed(env.err, unread(manifest, &error));
+        } else if !apply {
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),

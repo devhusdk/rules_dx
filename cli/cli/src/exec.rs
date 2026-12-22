@@ -2,14 +2,7 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-mod ide_refresh;
-mod managed;
-mod managed_codegen;
-mod managed_env;
-mod managed_prepare;
-mod managed_staging;
 pub mod preset_sync;
-mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;
@@ -21,6 +14,7 @@ use dx_adopt::SourceTree;
 use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
+use dx_exec_sync::ide_refresh;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -404,7 +398,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
         Command::Lock => dx_exec_lock::execute_lock(invocation, env),
-        Command::Sync => managed::execute_managed(invocation, env),
+        Command::Sync => dx_exec_sync::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
             dx_exec_security::execute_verify(invocation, env)
         }

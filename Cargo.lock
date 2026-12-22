@@ -1945,6 +1945,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_exec_sync"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "dx_exec_test_reports"
 version = "0.0.0"
 dependencies = [

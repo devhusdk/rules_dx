@@ -86,6 +86,7 @@ members = [
   "cli/exec_quality",
   "cli/exec_reports",
   "cli/exec_security",
+  "cli/exec_sync",
   "cli/exec_test_reports",
   "cli/exec_update",
   "cli/exec_workflow",

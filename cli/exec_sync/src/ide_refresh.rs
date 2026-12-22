@@ -101,7 +101,9 @@ impl dx_ide::Runner for BazelBuild<'_> {
     }
 }
 
-pub(crate) fn refresh(
+#[must_use]
+#[inline]
+pub fn refresh(
     tree: &SourceTree,
     query_runner: &dyn QueryRunner,
     startup: &[String],

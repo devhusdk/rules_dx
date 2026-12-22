@@ -62,12 +62,14 @@ dx_conformance_suite(
 
 avro_cc_library(
     name = "conformance_cc",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 avro_java_library(
     name = "conformance_java",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )

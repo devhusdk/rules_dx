@@ -153,6 +153,16 @@ rust_library(
     ],
 )
 
+rust_library(
+    name = "dx_starlark_source",
+    testonly = True,
+    srcs = ["starlark_source.rs"],
+    crate_name = "dx_starlark_source",
+    crate_root = "starlark_source.rs",
+    visibility = ["//tools/api/entry_macros:__pkg__"],
+    deps = ["@dx_crates//starlark_syntax"],
+)
+
 child_runfiles(
     name = "process_probe_child",
     testonly = True,
@@ -224,10 +234,6 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    srcs = [
-        "repo_rule_closure_test.rs",
-        "starlark_source.rs",
-    ],
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -238,6 +244,7 @@ testing_rust_test(
         "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
     },
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
@@ -247,12 +254,9 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
-    srcs = [
-        "repo_watch_test.rs",
-        "starlark_source.rs",
-    ],
     data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//starlark_syntax",
     ],

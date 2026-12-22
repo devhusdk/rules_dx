@@ -2,26 +2,30 @@ load("@rules_dx//php:defs.bzl", "php_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":composer.bzl", "composer_tool")
-load(":phpcs.bzl", "phpcs_tool")
-load(":phpstan.bzl", "phpstan_tool")
+load(":phar.bzl", "php_phar_tool")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["phpstan_autoload.php"])
 
-composer_tool(
+php_phar_tool(
     name = "composer",
+    ini = {"memory_limit": "2G"},
+    phar = "@php_composer//:composer.phar",
     target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
-phpcs_tool(
+php_phar_tool(
     name = "phpcs",
+    ini = {"memory_limit": "512M"},
+    phar = "@dx_phpcs//:phpcs.phar",
     target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
-phpstan_tool(
+php_phar_tool(
     name = "phpstan",
+    ini = {"memory_limit": "2G"},
+    phar = "@dx_phpstan//:phpstan.phar",
     target_compatible_with = PHP_COMPATIBLE_WITH,
 )
 
@@ -29,9 +33,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "composer.bzl",
-        "phpcs.bzl",
-        "phpstan.bzl",
+        "phar.bzl",
     ],
     tags = ["corpus"],
 )

@@ -98,15 +98,15 @@ apple_ios_lib(
 failure_test(
     name = "no_platforms_test",
     size = "small",
-    expected_failure_substring = "apple_ios_lib: platforms takes exactly one iOS platform label, got 0",
+    expected_failure_substring = "apple_ios_lib: platforms takes exactly one iOS platform, got 0",
     target = ":no_platforms",
 )
 
 apple_ios_lib(
     name = "two_platforms",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     tags = ["manual"],
 )
@@ -114,13 +114,13 @@ apple_ios_lib(
 failure_test(
     name = "two_platforms_test",
     size = "small",
-    expected_failure_substring = "apple_ios_lib: platforms takes exactly one iOS platform label, got 2",
+    expected_failure_substring = "apple_ios_lib: platforms takes exactly one iOS platform, got 2",
     target = ":two_platforms",
 )
 
 apple_ios_lib(
     name = "bad_platform",
-    platforms = ["@apple_support//platforms:macos_arm64"],
+    platforms = ["macos_arm64"],
     tags = ["manual"],
 )
 
@@ -133,7 +133,7 @@ failure_test(
 
 apple_ios_lib(
     name = "device_x86",
-    platforms = ["@apple_support//platforms:macos_arm64"],
+    platforms = ["macos_arm64"],
     tags = ["manual"],
 )
 
@@ -146,7 +146,7 @@ failure_test(
 
 apple_ios_lib(
     name = "device_triple_on_simulator",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     triple = "aarch64-apple-ios",
 )
@@ -160,7 +160,7 @@ failure_test(
 
 apple_ios_lib(
     name = "simulator_sdk_on_device",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     sdk = "iphonesimulator",
     tags = ["manual"],
 )
@@ -175,7 +175,7 @@ failure_test(
 apple_ios_lib(
     name = "old_deployment",
     deployment = "16.0",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     tags = ["manual"],
 )
 
@@ -189,7 +189,7 @@ failure_test(
 apple_ios_lib(
     name = "new_deployment",
     deployment = "19.0",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
 )
 
@@ -202,7 +202,7 @@ failure_test(
 
 apple_ios_lib(
     name = "old_xcode",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     xcode_version = "15.4",
 )
@@ -220,7 +220,7 @@ apple_ios_lib(
         "Foundation",
         "",
     ],
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
 )
 
@@ -251,7 +251,7 @@ apple_ios_app(
     bundle_id = "",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -268,7 +268,7 @@ apple_ios_app(
     bundle_id = "share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -285,7 +285,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "one",
 )
@@ -301,7 +301,7 @@ apple_ios_app(
     name = "no_library",
     bundle_id = "com.example.share",
     deployment = "17.0",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -318,7 +318,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -336,7 +336,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     entry = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -353,7 +353,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     entry = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
     xcode_version = "16.4",
@@ -380,7 +380,7 @@ apple_ios_app(
     name = "no_deployment",
     bundle_id = "com.example.share",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -397,7 +397,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -414,7 +414,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     provisioning_profile = "share.plist",
     tags = ["manual"],
     version = "1.0",
@@ -432,7 +432,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     provisioning_profile = "share.mobileprovision",
     tags = ["manual"],
     version = "1.0",
@@ -451,7 +451,7 @@ apple_ios_app(
     deployment = "17.0",
     entitlements = "Share.plist",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -468,7 +468,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
     xcode_version = "16.4",
@@ -512,7 +512,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
     xcode_version = "16.2",
@@ -531,7 +531,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -549,7 +549,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_files",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -745,14 +745,14 @@ apple_ios_xcframework(
 failure_test(
     name = "no_slices_test",
     size = "small",
-    expected_failure_substring = "needs at least one iOS platform label",
+    expected_failure_substring = "needs at least one iOS platform",
     target = ":no_slices",
 )
 
 apple_ios_xcframework(
     name = "non_ios_platform",
     bundle_id = "com.example.share",
-    platforms = ["@apple_support//platforms:macos_arm64"],
+    platforms = ["macos_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -767,7 +767,7 @@ failure_test(
 apple_ios_xcframework(
     name = "simulator_only",
     bundle_id = "com.example.share",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -782,7 +782,7 @@ failure_test(
 apple_ios_xcframework(
     name = "device_only",
     bundle_id = "com.example.share",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -798,8 +798,8 @@ apple_ios_xcframework(
     name = "absolute_resource",
     bundle_id = "com.example.share",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     resources = ["/abs/Assets.xcassets"],
     tags = ["manual"],
@@ -819,8 +819,8 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":share_stub",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     tags = ["manual"],
     version = "1.0",
@@ -839,8 +839,8 @@ apple_ios_xcframework(
     bundle_id = "com.example.share",
     library = ":share_stub",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     tags = ["manual"],
     version = "1.0",
@@ -859,9 +859,9 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":share_stub",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
+        "ios_sim_arm64",
     ],
     tags = ["manual"],
     version = "1.0",
@@ -880,8 +880,8 @@ apple_ios_xcframework(
     bundle_id = "com.example.share",
     deployment = "17.0",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     tags = ["manual"],
     version = "1.0",
@@ -902,9 +902,9 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":share_stub",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
-        "@apple_support//platforms:ios_x86_64",
+        "ios_arm64",
+        "ios_sim_arm64",
+        "ios_sim_x86_64",
     ],
     tags = ["manual"],
     version = "1.0",
@@ -941,7 +941,7 @@ apple_ios_xcframework(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":share_stub",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -983,7 +983,7 @@ apple_ios_app(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":device_share",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -1002,7 +1002,7 @@ apple_ios_xcframework(
     bundle_id = "com.example.share",
     deployment = "17.0",
     library = ":device_share",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -1170,7 +1170,7 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "14.0",
-    platforms = ["//tools/platforms:macos_x86_64"],
+    platforms = ["macos_x86_64"],
     tags = ["manual"],
     version = "1.0",
 )

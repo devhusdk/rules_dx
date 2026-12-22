@@ -1,7 +1,8 @@
 package lua
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -36,12 +37,7 @@ func ParseImports(content []byte) []string {
 			return true
 		})
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func literalArg(tree *treesitter.Tree, args *treesitter.Node) (string, bool) {

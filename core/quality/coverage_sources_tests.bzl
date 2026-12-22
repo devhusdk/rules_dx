@@ -22,6 +22,7 @@ _VUE_TEST_ROWS = ["test source vue/tests/fixtures/hello/" + name for name in [
     "HelloGreeting.vue",
     "OptionsGreeting.vue",
     "StaticGreeting.vue",
+    "TypedGreeting.vue",
     "helper.js",
 ]]
 

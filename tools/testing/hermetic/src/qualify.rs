@@ -142,12 +142,6 @@ pub fn source_tree(manifest: &Manifest) -> Result<PathBuf, String> {
         .ok_or_else(|| "rules_dx MODULE.bazel has no parent".to_owned())
 }
 
-#[must_use]
-#[inline]
-pub fn lock_differs(committed: &str, pinned: &str) -> bool {
-    committed.replace("\r\n", "\n") != pinned.replace("\r\n", "\n")
-}
-
 fn run_all(
     manifest: Manifest,
     root: &Path,

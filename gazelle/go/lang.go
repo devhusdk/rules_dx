@@ -1,9 +1,11 @@
 package golang
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -154,11 +156,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(common.InPackage(args.Rel), "go: %s: mixed packages %s in one directory; split the directory before adopting generation", args.Rel, strings.Join(names, ", "))
 		return language.GenerateResult{}
 	}

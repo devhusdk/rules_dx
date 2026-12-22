@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
@@ -375,11 +375,11 @@ def _checks():
         expect_equal("an unpinned go downloads only its overrides", [a.key for a in go_assets if a.repo], ["linux_x86_64"]),
         expect_equal("a go override downloads dx-go", go_linux.repo, "dx_go_prebuilt_linux_x86_64"),
         expect_equal("a pinned windows arm64 downloads its own dx-go", go_windows_arm.repo, "dx_go_prebuilt_windows_aarch64"),
-        expect_equal("a go override declares its download", _binary(go_targets, "dx_govet_linux_x86_64"), ("@dx_go_prebuilt_linux_x86_64//file:dx-go", "linux_x86_64/dx_govet")),
-        expect_equal("a go tool selects its download", _actual(go_targets, "dx_staticcheck")[":linux_x86_64"], ":dx_staticcheck_linux_x86_64"),
-        expect_equal("other platforms build the go tool from source", _actual(go_targets, "dx_staticcheck")["//conditions:default"], GO_TOOLS["dx_staticcheck"]),
+        expect_equal("a go override declares its download", _binary(go_targets, "dx_golint_linux_x86_64"), ("@dx_go_prebuilt_linux_x86_64//file:dx-go", "linux_x86_64/dx_golint")),
+        expect_equal("a go tool selects its download", _actual(go_targets, "dx_gotype")[":linux_x86_64"], ":dx_gotype_linux_x86_64"),
+        expect_equal("other platforms build the go tool from source", _actual(go_targets, "dx_gotype")["//conditions:default"], GO_TOOLS["dx_gotype"]),
         expect_equal("an unpinned dx next to pinned go tools builds from source on every platform", _actual(go_targets, "dx"), SOURCE_LABEL),
-        expect_equal("an unpinned hub aliases the source go tools", _actual(unpinned_targets, "dx_govet"), "@rules_dx//go/private/tools/analysis/dx_go:dx_govet"),
+        expect_equal("an unpinned hub aliases the source go tools", _actual(unpinned_targets, "dx_golint"), "@rules_dx//go/private/tools/analysis/dx_go:dx_golint"),
         expect_equal("the root hub aliases the source go tools", _actual(source_targets, "dx_modfmt"), "@rules_dx//go/private/tools/analysis/dx_go:dx_modfmt"),
         expect_equal("the consumer dx package serves each subcommand and argv0 tool from the one dx asset", sorted([name for name in consumer_dx_targets if _prebuilt_mode(_actual(consumer_dx_targets, name)) == "//:dx"]), sorted(DX_SUBCOMMANDS | DX_ARGV0_TOOLS)),
         expect_equal("an unpinned consumer serves msvc_lib from its own binary", _actual(build_targets(unpinned_dx), "msvc_lib"), "@rules_dx//rust/private/tools/msvc_paths:msvc_lib"),
@@ -512,10 +512,4 @@ def _source_mode(actual):
         return actual
     return actual.get(FROM_SOURCE, actual["//conditions:default"])
 
-def dx_prebuilt_hub_tests(name):
-    """Declares the @dx_prebuilt hub test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks() + _hub_checks() + _python_checks() + _launcher_checks(),
-    )
+dx_prebuilt_hub_tests = load_tests(_checks, _hub_checks, _python_checks, _launcher_checks)

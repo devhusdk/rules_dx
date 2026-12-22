@@ -13,7 +13,7 @@ func flagValue(name string) string {
 }
 
 func TestTurnsBlankAndAssertOn(t *testing.T) {
-	if err := configure(nil); err != nil {
+	if err := configure(""); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"blank", "assert"} {
@@ -28,7 +28,7 @@ func TestExcludeFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("os.Remove\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := configure([]string{"-exclude=" + path}); err != nil {
+	if err := configure(path); err != nil {
 		t.Fatal(err)
 	}
 	if got := flagValue("exclude"); got != path {

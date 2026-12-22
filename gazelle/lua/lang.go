@@ -81,14 +81,11 @@ func claimedByBinary(f *rule.File) map[string]bool {
 			continue
 		}
 		main := r.AttrString("main")
-		srcs := r.AttrStrings("srcs")
-		if main == "" && len(srcs) == 0 && r.Kind() == benchKind {
+		if main == "" {
 			main = r.Name() + ".lua"
 		}
-		if main != "" {
-			claimed[main] = true
-		}
-		for _, src := range srcs {
+		claimed[main] = true
+		for _, src := range r.AttrStrings("srcs") {
 			claimed[src] = true
 		}
 	}

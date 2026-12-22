@@ -9,6 +9,7 @@ load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:sources.bzl", "single_target")
@@ -163,18 +164,17 @@ _apk_manifest = rule(
 )
 
 def _abis_for_platforms(platforms):
-    """Returns the ABI name of each platform label; an unknown label stays as its text for abi_errors."""
+    """Returns the ABI name of each platform; a platform without one stays as its label for abi_errors."""
     if type(platforms) != "list":
         return platforms
     by_label = {label: abi for abi, label in ABI_PLATFORMS.items()}
-    labels = [str(native.package_relative_label(platform)) for platform in platforms]
-    return [by_label.get(label, label) for label in labels]
+    return [by_label.get(str(label), str(label)) for label in platform_labels(platforms)]
 
 def android_rust_apk(
         name,
         app_id,
         deps,
-        platforms = [Label("//android:arm64-v8a"), Label("//android:x86_64")],
+        platforms = ["android_arm64", "android_x86_64"],
         activity = "android.app.NativeActivity",
         api_level = 0,
         assets = [],

@@ -651,11 +651,7 @@ quality_tool_flag(name = "tool_gofumpt")
 
 quality_tool_flag(name = "tool_modfmt")
 
-quality_tool_flag(name = "tool_govet")
-
-quality_tool_flag(name = "tool_errcheck")
-
-quality_tool_flag(name = "tool_staticcheck")
+quality_tool_flag(name = "tool_golint")
 
 quality_tool_flag(name = "tool_gotype")
 

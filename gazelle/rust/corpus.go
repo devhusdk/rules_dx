@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -217,11 +219,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			}
 		}
 	}
-	siblings := make([]string, 0, len(siblingSet))
-	for s := range siblingSet {
-		siblings = append(siblings, s)
-	}
-	sort.Strings(siblings)
+	siblings := slices.Sorted(maps.Keys(siblingSet))
 	onlySelf := len(collected["markdown"]) == 0 && len(siblings) == 0 &&
 		len(collected["toml"]) == 0 && len(collected["json"]) == 0 &&
 		len(collected["starlark"]) == 1 && collected["starlark"][0] == "BUILD.bazel"
@@ -266,12 +264,7 @@ func corpusTags(existing *rule.Rule) []string {
 			set[tag] = true
 		}
 	}
-	tags := make([]string, 0, len(set))
-	for tag := range set {
-		tags = append(tags, tag)
-	}
-	sort.Strings(tags)
-	return tags
+	return slices.Sorted(maps.Keys(set))
 }
 
 func skipCorpusFile(slash string) bool {

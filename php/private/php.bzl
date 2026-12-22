@@ -138,11 +138,10 @@ def _write_launcher(ctx, tokens):
 
 def _runfiles(ctx, files, transitive, base = None):
     runfiles = ctx.runfiles(files = files + ctx.files.data, transitive_files = depset(transitive = transitive))
-    if base:
-        runfiles = runfiles.merge(base)
-    for target in ctx.attr.data + ctx.attr.deps:
-        runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
-    return runfiles
+    return runfiles.merge_all(
+        ([base] if base else []) +
+        [target[DefaultInfo].default_runfiles for target in ctx.attr.data + ctx.attr.deps],
+    )
 
 def _instrumented(ctx, source_attributes = None):
     return coverage_common.instrumented_files_info(

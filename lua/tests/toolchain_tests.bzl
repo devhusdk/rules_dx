@@ -1,7 +1,7 @@
 """LuaLS pin tests."""
 
 load("//core:pins_data.bzl", "PINS")
-load("//core/testing:defs.bzl", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_true", "load_tests")
 
 def _checks():
     pins = PINS["dx_luals"]
@@ -9,11 +9,4 @@ def _checks():
         expect_true("urls name the version", all([pins["version"] in c["urls"][0] for c in pins["cells"].values()])),
     ]
 
-def lua_metadata_tests(name, size):
-    """Declares the LuaLS pin test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+lua_metadata_tests = load_tests(_checks)

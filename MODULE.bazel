@@ -350,6 +350,7 @@ single_version_override(
         "//patches/elfutils:musl.patch",
         "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
+        "//patches/elfutils:unused_lock_result.patch",
     ],
     version = "0.195",
 )
@@ -359,7 +360,10 @@ bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,
-    patches = ["//patches/rules_m4:repo_contents_cache.patch"],
+    patches = [
+        "//patches/rules_m4:repo_contents_cache.patch",
+        "//patches/rules_m4:void_pure_attribute.patch",
+    ],
     version = "0.3.1",
 )
 
@@ -3766,6 +3770,7 @@ dx_pins.archive(
         "//patches/capnproto:dynamic_cstddef.patch",
         "//patches/capnproto:repo_relative_labels.patch",
         "//patches/capnproto:no_virtual_includes.patch",
+        "//patches/capnproto:compile_warnings.patch",
     ],
     pins = "//capnproto:pins.json",
 )

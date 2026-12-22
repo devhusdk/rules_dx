@@ -27,12 +27,10 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
-		ParsePackage:   ParsePackage,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		Variant:        common.AndroidVariant("android_kotlin_library"),
 		External:       "maven",
-		API:            APISpec,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

@@ -165,7 +165,7 @@ of plain `require` calls, found with a Lua parser.
   module and is left out.
 - `lua_binary` targets stay hand-written. Sources that a hand-written
   `lua_binary` lists in `main` or `srcs` are left out of the generated
-  library.
+  library. Without `main`, the binary runs `<name>.lua`, or its only src.
 - Standard library modules and `runfiles` need no dep.
 - A third-party module resolves through the lock. You need no directive.
 - `require` inside `pcall` or `xpcall` is optional and is skipped, as are

@@ -1,6 +1,6 @@
 """D toolchain pin and acquisition tests."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
 load("//d/private/toolchain:archives.bzl", "decode_ldc", "ldc_build", "ldc_required_paths")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_VERSION")
@@ -28,11 +28,4 @@ def _checks():
         expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
     ]
 
-def d_metadata_tests(name, size):
-    """Declares the D toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+d_metadata_tests = load_tests(_checks)

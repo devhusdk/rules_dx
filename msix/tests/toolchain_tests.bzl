@@ -1,7 +1,7 @@
 """MSIX pin, license and identity-rule coverage."""
 
 load("//core/testing:build_text.bzl", "build_targets")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY", "extra_constraints", "publisher_cn")
 load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "TOOL_ARCHES")
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")
@@ -65,11 +65,4 @@ def _checks():
         _rejects("alias with a path", msix_alias_errors("bin\\contoso.exe"), "bin\\contoso.exe"),
     ]
 
-def msix_metadata_tests(name, size):
-    """Declares the MSIX metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+msix_metadata_tests = load_tests(_checks)

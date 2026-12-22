@@ -2,9 +2,10 @@ package powershell
 
 import (
 	"bytes"
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -88,12 +89,7 @@ func ParseScript(content []byte, manifest bool) Script {
 }
 
 func sortedKeys(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func siblingScript(cmd string) string {

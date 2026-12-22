@@ -5,7 +5,7 @@ load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framew
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
-load("//dotnet/private/quality:roslyn.bzl", "tfm_sort_key")
+load(":tfm.bzl", "merged_tfm_info")
 
 visibility(["//dotnet/..."])
 
@@ -27,19 +27,6 @@ FscUnsupportedInfo = provider(
     fields = {"reason": "string: why fsc cannot run for this target."},
 )
 
-def _merged_fsc(infos):
-    by_tfm = {}
-    for info in infos:
-        for i in range(len(info.tfms)):
-            if info.tfms[i] not in by_tfm:
-                by_tfm[info.tfms[i]] = (info.logs[i], info.statuses[i])
-    tfms = sorted(by_tfm.keys(), key = tfm_sort_key)
-    return FscInfo(
-        logs = [by_tfm[tfm][0] for tfm in tfms],
-        statuses = [by_tfm[tfm][1] for tfm in tfms],
-        tfms = tfms,
-    )
-
 def _targetprofile(tfm):
     if is_standard_framework(tfm):
         return "--targetprofile:netstandard"
@@ -59,14 +46,11 @@ def fsc_warnon_args(nowarn, compiler_options):
 def _fsc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind not in _FSHARP_KINDS:
-        upstream = forwarded_upstream(attrs, FscInfo)
-        if upstream == None:
-            return []
-        variants = getattr(attrs, "dx_tfm_variants", None) or []
-        if type(variants) != "list":
-            variants = [variants]
-        infos = [upstream[FscInfo]] + [variant[FscInfo] for variant in variants if FscInfo in variant]
-        return [_merged_fsc(infos)]
+        unsupported = forwarded_upstream(attrs, FscUnsupportedInfo)
+        if unsupported != None:
+            return [unsupported[FscUnsupportedInfo]]
+        merged = merged_tfm_info(attrs, FscInfo)
+        return [merged] if merged != None else []
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None:

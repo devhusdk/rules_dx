@@ -51,8 +51,8 @@ android_rust_apk(
     api_level = 31,
     app_id = "com.example.consumer_android",
     platforms = [
-        "//android:arm64-v8a",
-        "//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
     resource_files = ["res/values/strings.xml"],
     tags = ["manual"],

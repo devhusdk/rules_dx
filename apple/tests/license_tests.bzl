@@ -2,7 +2,7 @@
 
 load("//apple/private/xcode:repos.bzl", "LICENSE_URL", "UNACCEPTED", "hub_build")
 load("//core:license.bzl", "APPLE_XCODE")
-load("//core/testing:defs.bzl", "expect_contains", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_true", "load_tests")
 
 def _checks():
     accepted = hub_build(True)
@@ -16,11 +16,4 @@ def _checks():
         expect_true("hubs are public", 'visibility = ["//visibility:public"]' in accepted and 'visibility = ["//visibility:public"]' in unaccepted),
     ]
 
-def apple_license_tests(name, size):
-    """Declares the Xcode license gate checks."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+apple_license_tests = load_tests(_checks)

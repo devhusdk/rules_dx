@@ -2,11 +2,11 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -137,11 +137,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		sources[eco] = list
 	}
-	ecos := make([]string, 0, len(externalParsers))
-	for eco := range externalParsers {
-		ecos = append(ecos, eco)
-	}
-	sort.Strings(ecos)
+	ecos := slices.Sorted(maps.Keys(externalParsers))
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
 		if rel != "" && parser.Below != nil && !parser.Below(c, rel) {

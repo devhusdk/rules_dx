@@ -552,10 +552,15 @@ mod tests {
         repo.runs(&here, &["worktree", "list"]);
         assert_eq!(repo.builds(), built.repeat(2));
 
+        fs::write(dir.join("index.lock"), "").expect("killed git");
         repo.commit("broken");
         dx_testing::assert_exit_code(&repo.output(&here, &["worktree", "list"]), 1);
         assert_eq!(repo.builds(), built.repeat(3));
         repo.runs(&slot, &["worktree", "release"]);
+        assert_eq!(repo.builds(), built.repeat(3));
+
+        repo.commit("two");
+        repo.runs(&here, &["worktree", "list"]);
         assert_eq!(repo.builds(), built.repeat(3));
 
         repo.runs(&slot, &["check"]);

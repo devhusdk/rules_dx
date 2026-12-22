@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -244,12 +245,7 @@ func buildTSPaths(repoRoot, leafDir string, raw tsRawOptions, display string) *T
 	if !raw.hasPaths {
 		return out
 	}
-	keys := make([]string, 0, len(raw.paths))
-	for k := range raw.paths {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(raw.paths)) {
 		var targets []string
 		for _, t := range raw.paths[key] {
 			if r, ok := resolveTSPath(repoRoot, pathsDir, leafDir, t); ok {

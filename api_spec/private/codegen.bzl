@@ -1,4 +1,4 @@
-"""OpenAPI client generation: TypeScript (Redocly generate-client)."""
+"""OpenAPI client generation for TypeScript, Go, Python and Rust."""
 
 load("@rules_py//py:defs.bzl", "PyInfo")
 load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
@@ -11,7 +11,7 @@ load(":defs.bzl", "ApiSpecInfo")
 
 visibility(["//api_spec"])
 
-OPENAPI_TYPESCRIPT_FLAGS = [
+_TYPESCRIPT_FLAGS = [
     "--output-mode=single",
     "--runtime=inline",
     "--import-ext=js",
@@ -28,6 +28,12 @@ _ENV = {
     "REDOCLY_TELEMETRY": "off",
 }
 
+_CLIENT_ATTRS = {
+    "root": attr.label(allow_single_file = [".yaml", ".yml", ".json"], doc = "The root document; required when the spec has more than one."),
+    "spec": attr.label(providers = [ApiSpecInfo], mandatory = True, doc = "The api_spec_library to generate from."),
+    "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
+} | CODEGEN_LIBRARY_ATTRS
+
 def _root(ctx, info, rule):
     label = display_label(ctx.label)
     if ctx.file.root:
@@ -42,7 +48,8 @@ def _root(ctx, info, rule):
 def _doc_arg(f):
     return f.short_path + "=" + f.path
 
-def _preflight(ctx, info, root):
+def _checked_root(ctx, info, rule):
+    root = _root(ctx, info, rule)
     stamp = ctx.actions.declare_file(ctx.label.name + ".preflight")
     args = ctx.actions.args()
     args.add("api_spec_preflight")
@@ -59,7 +66,7 @@ def _preflight(ctx, info, root):
         toolchain = None,
         progress_message = "Checking " + root.short_path + " for code generation",
     )
-    return stamp
+    return root, stamp
 
 def _client_providers(ctx, out, language, runfiles = None):
     return [
@@ -69,15 +76,14 @@ def _client_providers(ctx, out, language, runfiles = None):
 
 def _client_impl(ctx):
     info = ctx.attr.spec[ApiSpecInfo]
-    root = _root(ctx, info, "api_spec_typescript_client")
+    root, stamp = _checked_root(ctx, info, "api_spec_typescript_client")
     out = ctx.actions.declare_file(ctx.attr.out if ctx.attr.out else ctx.label.name + ".ts")
     raw = ctx.actions.declare_file(ctx.label.name + ".redocly.ts")
-    stamp = _preflight(ctx, info, root)
     ctx.actions.run(
         executable = ctx.executable._redocly,
         inputs = depset([stamp, ctx.file._config], transitive = [info.files]),
         outputs = [raw],
-        arguments = ["generate-client", root.path, "--output=" + raw.path, "--config=" + ctx.file._config.path] + OPENAPI_TYPESCRIPT_FLAGS,
+        arguments = ["generate-client", root.path, "--output=" + raw.path, "--config=" + ctx.file._config.path] + _TYPESCRIPT_FLAGS,
         env = _ENV,
         execution_requirements = {"block-network": "1"},
         mnemonic = "OpenapiTypescriptClient",
@@ -102,20 +108,16 @@ api_spec_typescript_client = rule(
     doc = "Generates one self-contained TypeScript client from an OpenAPI root of an api_spec_library.",
     attrs = {
         "out": attr.string(doc = "Output file name; defaults to NAME.ts."),
-        "root": attr.label(allow_single_file = [".yaml", ".yml", ".json"], doc = "The root document; required when the spec has more than one."),
-        "spec": attr.label(providers = [ApiSpecInfo], mandatory = True, doc = "The api_spec_library to generate from."),
         "_config": attr.label(default = Label("//api_spec/private/codegen:redocly.yaml"), allow_single_file = True),
         "_isolate": attr.label(default = Label("//javascript/private/quality/bin:openapi_ts_client"), executable = True, cfg = "exec"),
-        "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
         "_redocly": attr.label(default = Label("//javascript/private/quality/bin:redocly"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _CLIENT_ATTRS,
 )
 
 def _go_client_impl(ctx):
     info = ctx.attr.spec[ApiSpecInfo]
-    root = _root(ctx, info, "api_spec_go_client")
+    root, stamp = _checked_root(ctx, info, "api_spec_go_client")
     out = ctx.actions.declare_file(ctx.attr.out if ctx.attr.out else ctx.label.name + ".go")
-    stamp = _preflight(ctx, info, root)
     sdk = ctx.toolchains["@rules_go//go:toolchain"].sdk
     ctx.actions.run(
         executable = ctx.executable._driver,
@@ -137,20 +139,16 @@ api_spec_go_client = rule(
     attrs = {
         "out": attr.string(doc = "Output file name; defaults to NAME.go."),
         "package": attr.string(doc = "Go package name of the generated file.", mandatory = True),
-        "root": attr.label(allow_single_file = [".yaml", ".yml", ".json"], doc = "The root document; required when the spec has more than one."),
-        "spec": attr.label(providers = [ApiSpecInfo], mandatory = True, doc = "The api_spec_library to generate from."),
         "_driver": attr.label(default = Label("@dx_prebuilt//dx:oapi_codegen"), executable = True, cfg = "exec"),
         "_oapi_codegen": attr.label(default = Label("@dx_prebuilt//:oapi_codegen"), executable = True, cfg = "exec"),
-        "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _CLIENT_ATTRS,
     toolchains = ["@rules_go//go:toolchain"],
 )
 
 def _python_client_impl(ctx):
     info = ctx.attr.spec[ApiSpecInfo]
-    root = _root(ctx, info, "api_spec_python_client")
+    root, stamp = _checked_root(ctx, info, "api_spec_python_client")
     out = ctx.actions.declare_directory(ctx.attr.out if ctx.attr.out else ctx.label.name)
-    stamp = _preflight(ctx, info, root)
     ctx.actions.run(
         executable = ctx.executable._generator,
         inputs = depset([stamp, ctx.file._config], transitive = [info.files]),
@@ -185,19 +183,15 @@ api_spec_python_client = rule(
     doc = "Generates one Python client package directory with openapi-python-client from an OpenAPI root of an api_spec_library; usable as a Python dep.",
     attrs = {
         "out": attr.string(doc = "Output directory name; defaults to NAME."),
-        "root": attr.label(allow_single_file = [".yaml", ".yml", ".json"], doc = "The root document; required when the spec has more than one."),
-        "spec": attr.label(providers = [ApiSpecInfo], mandatory = True, doc = "The api_spec_library to generate from."),
         "_config": attr.label(default = Label("//api_spec/private/codegen:openapi_python_client.yaml"), allow_single_file = True),
         "_generator": attr.label(default = Label("//core/quality/tools/python:openapi_python_client"), executable = True, cfg = "exec"),
-        "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _CLIENT_ATTRS,
 )
 
 def _rust_client_impl(ctx):
     info = ctx.attr.spec[ApiSpecInfo]
-    root = _root(ctx, info, "api_spec_rust_client")
+    root, stamp = _checked_root(ctx, info, "api_spec_rust_client")
     out = ctx.actions.declare_file(ctx.attr.out if ctx.attr.out else ctx.label.name + ".rs")
-    stamp = _preflight(ctx, info, root)
     ctx.actions.run(
         executable = ctx.executable._generator,
         inputs = depset([stamp], transitive = [info.files]),
@@ -215,9 +209,6 @@ api_spec_rust_client = rule(
     doc = "Generates one Rust client file with progenitor from an OpenAPI root of an api_spec_library. The file needs progenitor-client, reqwest, serde and serde_json at compile time.",
     attrs = {
         "out": attr.string(doc = "Output file name; defaults to NAME.rs."),
-        "root": attr.label(allow_single_file = [".yaml", ".yml", ".json"], doc = "The root document; required when the spec has more than one."),
-        "spec": attr.label(providers = [ApiSpecInfo], mandatory = True, doc = "The api_spec_library to generate from."),
         "_generator": attr.label(default = Label("//rust/private/quality/tools:progenitor_tool"), executable = True, cfg = "exec"),
-        "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+    } | _CLIENT_ATTRS,
 )

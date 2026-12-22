@@ -1,8 +1,8 @@
 load("@dx_crates//rust_extract:data.bzl", "all_crate_deps")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -31,19 +31,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "rust_extract",
-    srcs = ["src/bin_rust_extract.rs"],
-    crate_name = "rust_extract",
-    crate_root = "src/bin_rust_extract.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_docs_rust_extract"],
-)
-
-subcommand_test(
-    name = "rust_extract_subcommand_test",
-    binary = ":rust_extract",
-    subcommand = "rust_extract",
+    entry = "dx_docs_rust_extract::run_process",
+    lib = ":dx_docs_rust_extract",
 )
 
 rust_test(

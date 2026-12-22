@@ -19,6 +19,7 @@ vue_library(
         "HelloGreeting.vue",
         "OptionsGreeting.vue",
         "StaticGreeting.vue",
+        "TypedGreeting.vue",
     ],
     deps = [
         ":helper_lib",
@@ -39,6 +40,7 @@ vue_test(
         ":HelloGreeting.vue",
         ":OptionsGreeting.vue",
         ":StaticGreeting.vue",
+        ":TypedGreeting.vue",
         ":helper_lib",
     ],
     node_modules = "//:node_modules",
@@ -67,4 +69,10 @@ vue_library(
 vue_library(
     name = "StaticGreeting",
     srcs = ["StaticGreeting.vue"],
+)
+
+vue_library(
+    name = "TypedGreeting",
+    srcs = ["TypedGreeting.vue"],
+    deps = ["//:node_modules/vue"],
 )

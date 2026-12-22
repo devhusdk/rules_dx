@@ -9,11 +9,12 @@ use std::path::Path;
 
 use documentation_ir::escape_segment;
 use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
+    DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{
     self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
 };
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::Value;
 
 const LANGUAGE: &str = "python";
@@ -355,10 +356,6 @@ fn render_parameters(parameters: &[Value], in_class: bool) -> String {
     out.join(", ")
 }
 
-fn normalize(value: &str) -> String {
-    value.replace("\r\n", "\n").trim_end().to_owned()
-}
-
 fn sections<'val>(object: &'val Value, kind: &str) -> Vec<&'val Value> {
     let parsed = object
         .get("docstring")
@@ -373,7 +370,7 @@ fn sections<'val>(object: &'val Value, kind: &str) -> Vec<&'val Value> {
 fn description(object: &Value) -> String {
     let paragraphs: Vec<String> = sections(object, "text")
         .iter()
-        .map(|section| normalize(text(section, "value")))
+        .map(|section| normalize_text(text(section, "value")))
         .filter(|paragraph| !paragraph.is_empty())
         .collect();
     paragraphs.join("\n\n")
@@ -387,7 +384,7 @@ fn examples(object: &Value) -> Vec<String> {
                 .as_array()
                 .and_then(|pair| pair.get(1))
                 .and_then(Value::as_str)
-                .map(normalize)
+                .map(normalize_text)
                 .unwrap_or_default();
             if !code.is_empty() {
                 out.push(code);
@@ -395,13 +392,6 @@ fn examples(object: &Value) -> Vec<String> {
         }
     }
     out
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
 }
 
 fn join_id(package: &str, path: &str) -> String {
@@ -429,7 +419,7 @@ fn returns_of<'val>(
     let notes: Vec<String> = sections(def, "returns")
         .iter()
         .flat_map(|section| list(section, "value"))
-        .map(|entry| normalize(text(entry, "description")))
+        .map(|entry| normalize_text(text(entry, "description")))
         .filter(|note| !note.is_empty())
         .collect();
     let section_type = sections(def, "returns")
@@ -482,7 +472,7 @@ fn function_draft(def: &Value, docs: &Value, in_class: bool, name: &str) -> Draf
             _ => "",
         };
         let note = documented.iter().find(|entry| text(entry, "name") == raw);
-        let doc = note.map(|entry| normalize(text(entry, "description")));
+        let doc = note.map(|entry| normalize_text(text(entry, "description")));
         let signature_type = text(parameter, "annotation");
         let documented_type = note.map_or("", |entry| text(entry, "annotation"));
         let annotation = if signature_type.is_empty() {
@@ -757,10 +747,7 @@ fn convert_mapped(
     package: &str,
     map: SourceMap<'_>,
 ) -> Result<DocIr, PythonExtractError> {
-    if package.is_empty()
-        || package.contains([':', '.'])
-        || package.chars().any(char::is_whitespace)
-    {
+    if !is_valid_package(package) || package.contains('.') {
         return Err(PythonExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -802,12 +789,5 @@ fn convert_mapped(
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(PythonExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(PythonExtractError::InvalidIr)
 }

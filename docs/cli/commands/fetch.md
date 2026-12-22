@@ -9,7 +9,7 @@ dx fetch --vendor //...
 
 A *target* is one thing Bazel can build or test. A *repository* is a dependency Bazel downloads, such as a toolchain or a crate. Bazel keeps downloaded repositories in its *repository cache*.
 
-`dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build` and `dx test` with their [offline flag](build-test-coverage.md#flags) use only that cache, with no network.
+`dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build` and `dx test` with their [offline flag](build.md#flags) use only that cache, with no network.
 
 ## Usage
 

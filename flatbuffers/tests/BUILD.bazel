@@ -236,11 +236,11 @@ rust_test(
     data = [
         "//flatbuffers/tests/fixtures/conform/bad:shape.fbs",
         "//flatbuffers/tests/fixtures/conform/v2:shape.fbs",
-        "@dx_flatbuffers//:flatc",
+        "@dx_prebuilt//:flatc",
     ],
     env = {
         "BASELINE": "$(rootpath //flatbuffers/tests/fixtures/conform/v2:shape.fbs)",
-        "FLATC": "$(rootpath @dx_flatbuffers//:flatc)",
+        "FLATC": "$(rootpath @dx_prebuilt//:flatc)",
         "LIBRARY": "$(rootpath //flatbuffers/tests/fixtures/conform/bad:shape.fbs)",
     },
     deps = [

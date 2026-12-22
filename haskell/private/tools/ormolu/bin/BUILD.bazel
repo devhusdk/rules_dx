@@ -17,7 +17,7 @@ alias(
     }),
     tags = ["manual"],
     visibility = [
-        "//:__subpackages__",
+        "//tools/prebuilt:__pkg__",
         "@dx_prebuilt//:__pkg__",
     ],
 )

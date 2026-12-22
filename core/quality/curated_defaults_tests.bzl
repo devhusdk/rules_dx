@@ -3,7 +3,7 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS")
-load(":tool_config_docs.bzl", "default_tools_table")
+load(":tool_config_docs.bzl", "default_tools_table", "tool_config_table")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
 
@@ -92,6 +92,21 @@ def curated_defaults_unit_tests(name):
                 "lang.json curated rows and the core rows do not overlap",
                 [family for family in LANG_JSON_DEFAULTS if family in CORE_DEFAULTS],
                 [],
+            ),
+            expect_equal(
+                "the config table lists only files dx reads and copies dx can write",
+                [
+                    row
+                    for row in tool_config_table()
+                    if row.startswith(("| `ast_grep` ", "| `clippy` ", "| `eslint` ", "| `ruff` ", "| `tsc` "))
+                ],
+                [
+                    "| `ast_grep` | none | `*.yml` | none |",
+                    "| `clippy` | `.clippy.toml`, `clippy.toml` | none | none |",
+                    "| `eslint` | `eslint.config.mjs`, `eslint.config.js`, `eslint.config.cjs` | `*.js`, `*.mjs`, `*.cjs` | `eslint.config.mjs` |",
+                    "| `ruff` | `ruff.toml`, `.ruff.toml` | `*.toml` | `ruff.toml` |",
+                    "| `tsc` | none | none | none |",
+                ],
             ),
             expect_equal(
                 "the default tools table has one row per curated family",

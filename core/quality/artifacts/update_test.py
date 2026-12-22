@@ -590,6 +590,22 @@ class TestPins:
 class TestLock:
     """Cover lock."""
 
+    def test_the_checked_in_lock_is_what_the_update_writes_for_the_pins(self) -> None:
+        """Check that the checked-in lock has the pinned cells in the written form.
+
+        Returns
+        -------
+        None
+
+        """
+        path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        text = path.read_text(encoding="utf-8")
+        locked = json.loads(text)
+        assert text == update.lock_content(locked)
+        assert {tool: set(cells) for tool, cells in locked.items()} == {
+            tool: set(spec["platforms"]) for tool, spec in update.TOOLS.items()
+        }
+
     def test_lock_is_sorted_json_keyed_by_tool_and_platform(self) -> None:
         """Check that lock is sorted json keyed by tool and platform.
 
@@ -621,7 +637,15 @@ class TestLock:
         )
 
 
-def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
+_VERSIONS = (("GLIBC_2.17", 0), ("GLIBC_2.34", 0), ("GLIBCXX_3.4.29", 0))
+
+
+def _elf(
+    path: pathlib.Path,
+    *,
+    dynamic: bool,
+    versions: tuple[tuple[str, int], ...] = _VERSIONS,
+) -> None:
     """Write a minimal ELF64 file with a loader, needs and an ABI tag if dynamic.
 
     Parameters
@@ -629,7 +653,9 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
     path : pathlib.Path
         The file to write.
     dynamic : bool
-        Also carry an interpreter, DT_NEEDED, a GLIBC need and an ABI tag.
+        Also carry an interpreter, DT_NEEDED, version needs and an ABI tag.
+    versions : tuple[tuple[str, int], ...]
+        The name and flags of each version need.
 
     Returns
     -------
@@ -637,7 +663,12 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
 
     """
     interp = b"/lib64/ld-linux-x86-64.so.2\0"
-    strtab = b"\0libc.so.6\0GLIBC_2.17\0GLIBC_2.34\0GLIBCXX_3.4.29\0"
+    strtab = b"\0libc.so.6\0"
+    needs = []
+    for index, (name, flags) in enumerate(versions, 1):
+        step = 16 if index < len(versions) else 0
+        needs.append(struct.pack("<IHHII", 0, flags, 0, len(strtab), step))
+        strtab += name.encode() + b"\0"
     note = struct.pack("<III", 4, 16, 1) + b"GNU\0" + struct.pack("<IIII", 0, 3, 2, 0)
     phnum = 5 if dynamic else 1
     pos = 64 + 56 * phnum
@@ -645,9 +676,7 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
     str_at, pos = pos, pos + len(strtab)
     note_at, pos = pos, pos + len(note)
     verneed_at = pos
-    verneed = struct.pack("<HHIII", 1, 3, 1, 16, 0)
-    for name, last in ((11, 0), (22, 0), (33, 1)):
-        verneed += struct.pack("<IHHII", 0, 0, 0, name, 0 if last else 16)
+    verneed = struct.pack("<HHIII", 1, len(needs), 1, 16, 0) + b"".join(needs)
     pos += len(verneed)
     dyn_at = pos
     entries = [(1, 1), (5, str_at), (0x6FFFFFFE, verneed_at), (0x6FFFFFFF, 1), (0, 0)]
@@ -727,6 +756,46 @@ class TestElf:
             "libc": "2.34",
             "libstdcxx": "3.4.29",
         }
+
+    @pytest.mark.parametrize(
+        ("versions", "libc"),
+        [
+            ((("GLIBC_2.17", 0), ("GLIBC_ABI_DT_RELR", 0)), "2.36"),
+            ((("GLIBC_ABI_DT_RELR", 0), ("GLIBC_2.38", 0)), "2.38"),
+            ((("GLIBC_2.17", 0), ("GLIBC_2.38", update.VER_FLG_WEAK)), "2.17"),
+            ((("GLIBC_2.17", 0), ("GLIBC_ABI_NEW", update.VER_FLG_WEAK)), "2.17"),
+            ((("GLIBC_2.17", 0), ("GLIBC_PRIVATE", 0)), "2.17"),
+        ],
+    )
+    def test_libc_floor(self, versions: tuple[tuple[str, int], ...], libc: str) -> None:
+        """Check that ABI markers count as their release and weak needs do not count.
+
+        Parameters
+        ----------
+        versions : tuple[tuple[str, int], ...]
+            The name and flags of each version need.
+        libc : str
+            The glibc release the file needs.
+
+        Returns
+        -------
+        None
+
+        """
+        _elf(self.path, dynamic=True, versions=versions)
+        assert update.abi_floor(self.path)["libc"] == libc
+
+    def test_unknown_glibc_marker_exits(self) -> None:
+        """Check that an ABI marker without a known release exits.
+
+        Returns
+        -------
+        None
+
+        """
+        _elf(self.path, dynamic=True, versions=(("GLIBC_ABI_NEW", 0),))
+        with pytest.raises(SystemExit, match="GLIBC_ABI_NEW"):
+            update.abi_floor(self.path)
 
     def test_not_an_elf_file_exits(self) -> None:
         """Check that not an elf file exits.

@@ -160,6 +160,11 @@ def support_matrix_facts_tests(name):
                 ],
                 ["`uv`", "none for `a`", "`uv`; none for `a` and `b`: r"],
             ),
+            expect_equal(
+                "every language except Protobuf has a page",
+                [row["name"] for row in facts["rows"] if row["section"] == "languages" and not row["page"]],
+                ["protobuf"],
+            ),
             expect_equal("every family resolves", _families_resolve(facts), []),
             expect_equal(
                 "Doxygen docs are limited to the platforms with a pinned build",

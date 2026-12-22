@@ -5,7 +5,8 @@ use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-const STARLARK_KEYS: [&str; 6] = [
+const STARLARK_KEYS: [&str; 7] = [
+    "limits",
     "platforms",
     "quality",
     "setup",

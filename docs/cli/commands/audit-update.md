@@ -515,7 +515,6 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 
 - deletes the patch file;
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
-- removes it from `exports_files` in the patch's `BUILD.bazel`;
 - removes its row from `patches/README.md`.
 
 Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.

@@ -161,6 +161,17 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	}
 }
 
+func TestBindings(t *testing.T) {
+	module := "use_repo(repos, \"" + rustRepo + "\", \"" + common.HubName("nuget") + "\")\n"
+	for _, name := range []string{"rules_go", "rules_python", "rules_java", "rules_cc", "grpc-java", "grpc", "rules_dx", "aspect_rules_ts"} {
+		module += "bazel_dep(name = \"" + name + "\")\n"
+	}
+	fixture.CheckBindings(t, NewLanguage, LibraryKind, "user.proto", map[string]string{
+		"MODULE.bazel":          module,
+		"tests/demo/user.proto": "package user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
+	})
+}
+
 func TestReportsUnreadableFiles(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

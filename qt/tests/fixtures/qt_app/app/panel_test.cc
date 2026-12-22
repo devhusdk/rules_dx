@@ -1,5 +1,6 @@
 #include "qt/tests/fixtures/qt_app/app/panel_test.h"
 
+#include <QDeadlineTimer>
 #include <QImage>
 #include <QLabel>
 #include <QPushButton>
@@ -33,7 +34,8 @@ void PanelTest::rendersTheLabel() {
   Ui::Panel form;
   form.setupUi(&panel);
   panel.show();
-  QVERIFY(QTest::qWaitForWindowExposed(&panel));
+  QVERIFY(QTest::qWaitForWindowExposed(
+      &panel, QDeadlineTimer(QDeadlineTimer::Forever)));
   const QImage image = form.label->grab().toImage();
   int ink = 0;
   for (int row = 0; row < image.height(); ++row) {

@@ -1,4 +1,4 @@
-use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
+use quality_adapter::parsers::qmllint::QmllintView;
 use quality_finding::common::FileFinding;
 
 use core::iter;
@@ -7,7 +7,7 @@ use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
-    fortran_free_form, parse_child, parse_read, parse_resolved, parse_staged, parsed,
+    fortran_free_form, parse_child, parse_read, parse_resolved, parse_staged,
 };
 use quality_parse::{DART_OPTIONS_REL, DART_REPORT_REL};
 
@@ -714,18 +714,25 @@ fn buildifier(
     )
 }
 
-fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let view = if call.capability == "typecheck" {
-        QmllintView::Typecheck
+pub(super) fn qmllint_parser(capability: &str) -> &'static str {
+    if capability == "typecheck" {
+        "qmllint_typecheck"
     } else {
-        QmllintView::Lint
-    };
+        "qmllint"
+    }
+}
+
+fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let pairs = &call.staged.pairs;
     if !call.tool.upstream_diagnostics.is_empty() {
+        let view = if call.capability == "typecheck" {
+            QmllintView::Typecheck
+        } else {
+            QmllintView::Lint
+        };
         return RealBackend::check_qmllint_delegated(call.tool_id, call.tool, pairs, view);
     }
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (refs, _) = paths(call);
     let roots = super::staging::qml_import_roots(call.tool_id, &call.staged.resolve_pairs)?;
     let root_refs: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
     if let Some(settings) = call.config {
@@ -734,10 +741,7 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let invocation =
         commands::qmllint_check(&call.tool.binary, &refs, &root_refs, call.config.is_some());
     let out = run(backend, call, &invocation)?;
-    parsed(
-        call.tool_id,
-        parse_qmllint(&out.stdout, out.code, &strs, view),
-    )
+    parse_staged(call, qmllint_parser(call.capability), out, false)
 }
 
 fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {

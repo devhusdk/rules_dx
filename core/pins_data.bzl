@@ -157,6 +157,15 @@ PINS = {
                 ],
                 "version": "3.41.0-eisop1",
             },
+            "dx_javabuilder_blaze_javac_main": {
+                "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+                "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
+                "type": "file",
+                "urls": [
+                    "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+                ],
+                "version": "v23.0",
+            },
             "dx_javabuilder_build_request": {
                 "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
                 "sha256": "15d495c367c0dc986f044717b5e43088f684747a95db5aaba750cef8dddde595",
@@ -1198,6 +1207,15 @@ ARCHIVES = {
             "https://github.com/hermeticbuild/hermetic-launcher/archive/0dc01c7a8a4656afb921fd99e1d1014e24daf104.tar.gz",
         ],
         "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104",
+    },
+    "dx_javabuilder_blaze_javac_main": {
+        "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+        "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
+        "type": "file",
+        "urls": [
+            "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+        ],
+        "version": "v23.0",
     },
     "dx_javabuilder_build_request": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",

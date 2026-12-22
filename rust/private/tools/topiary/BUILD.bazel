@@ -18,6 +18,7 @@ rust_binary(
     srcs = ["main.rs"],
     crate_name = "dx_topiary",
     crate_root = "main.rs",
+    tags = ["manual"],
     deps = all_crate_deps(normal = True),
 )
 

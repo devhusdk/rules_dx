@@ -512,7 +512,8 @@ fn run_quality_request(
     };
     let Settled { status, failed, .. } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
+    if request.common.output == (OutputMode::Text { quiet: false }) && collected.complete && !failed
+    {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets.len())),

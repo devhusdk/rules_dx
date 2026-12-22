@@ -66,14 +66,22 @@ public final class HostedTool {
     return new HostedTool(entry.substring(0, dot), entry.substring(dot + 1), classpath);
   }
 
-  /** Runs the tool on {@code args} and returns the exit code a fresh JVM would. */
-  public int run(final List<String> args, final OutputStream stdout, final OutputStream stderr)
+  /**
+   * Runs the tool on {@code args} with {@code directory} as its {@code user.dir}, and returns the
+   * exit code a fresh JVM would.
+   */
+  public int run(
+      final List<String> args,
+      final String directory,
+      final OutputStream stdout,
+      final OutputStream stderr)
       throws IOException {
     final Properties savedProperties = (Properties) System.getProperties().clone();
     OUT.route(stdout);
     ERR.route(stderr);
     System.setOut(OUT.stream);
     System.setErr(ERR.stream);
+    System.setProperty("user.dir", directory);
     try {
       LogManager.getLogManager().readConfiguration();
       return CompilerLoader.within(
@@ -87,6 +95,7 @@ public final class HostedTool {
       OUT.route(OutputStream.nullOutputStream());
       ERR.route(OutputStream.nullOutputStream());
       System.setProperties(savedProperties);
+      ToolFile.closeAll();
     }
   }
 

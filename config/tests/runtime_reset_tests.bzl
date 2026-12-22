@@ -49,6 +49,8 @@ def runtime_reset_tests(name):
             expect_equal("lang_settings_unset", lang_settings_bzl(None).endswith("\nSETTINGS_OFF = []\n"), True),
             expect_equal("lang_settings_empty", lang_settings_bzl("").endswith("\nSETTINGS_OFF = []\n"), True),
             expect_equal("lang_settings_off", lang_settings_bzl("go,rust").endswith("\nSETTINGS_OFF = [\"go\",\"rust\"]\n"), True),
+            expect_equal("lang_settings_scala_on", "rules_scala_config//:config.bzl" in lang_settings_bzl("go"), True),
+            expect_equal("lang_settings_scala_off", "load(" in lang_settings_bzl("go,scala"), False),
             expect_equal("runtime_reset_langs_unknown", unknown_langs({"go": {}, "rust": {}}, ["go", "off"]), ["off"]),
         ],
     )

@@ -1,7 +1,6 @@
 """Settings the llvm runtime transitions pin to their exec configuration value, and a different value targets carry for each."""
 
-load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
-load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
+load("@dx_lang_settings//:defs.bzl", "SCALA_VERSION", "SCALA_VERSIONS", "SETTINGS_OFF")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
@@ -65,6 +64,7 @@ LANG_RESET = {
         Label("//rust/private/quality:cross_lint"): False,
         Label("//rust/private/toolchain:test_browser"): "chrome",
     },
+    "scala": runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False),
 }
 
 LANG_CARRIED = {
@@ -93,6 +93,7 @@ LANG_CARRIED = {
         Label("//rust/private/quality:cross_lint"): True,
         Label("//rust/private/toolchain:test_browser"): "firefox",
     },
+    "scala": runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True),
 }
 
 RUNTIME_RESET_SETTINGS = {
@@ -119,7 +120,7 @@ RUNTIME_RESET_SETTINGS = {
     Label("//flutter/private/toolchain:profile"): False,
     Label("//zig:kcov"): False,
     Label("//zig/private/toolchain:mode"): "auto",
-} | runtime_reset_langs(LANG_RESET, SETTINGS_OFF) | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
+} | runtime_reset_langs(LANG_RESET, SETTINGS_OFF)
 
 RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
@@ -145,4 +146,4 @@ RUNTIME_RESET_CARRIED = {
     Label("//flutter/private/toolchain:profile"): True,
     Label("//zig:kcov"): True,
     Label("//zig/private/toolchain:mode"): "release_fast",
-} | runtime_reset_langs(LANG_CARRIED, SETTINGS_OFF) | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)
+} | runtime_reset_langs(LANG_CARRIED, SETTINGS_OFF)

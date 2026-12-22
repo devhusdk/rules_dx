@@ -728,21 +728,36 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         .find(|config| config.kind == "flags")
         .expect("clippy is the flags tool");
     let cases = [
-        rc_case(&["python"], true, &["go", "rust"], false),
-        rc_case(&["java", "python", "core"], true, &["go", "rust"], false),
-        rc_case(&["go"], true, &["python", "rust"], false),
-        rc_case(&["go", "yaml"], true, &["python", "rust"], false),
-        rc_case(&["cc"], false, &["go", "python", "rust"], false),
-        rc_case(&["go", "haskell"], false, &["python", "rust"], false),
-        rc_case(&["python", "core", "cc"], false, &["go", "rust"], false),
-        rc_case(&["rust"], false, &["go", "python"], true),
-        rc_case(&["cc", "rust"], false, &["go", "python"], true),
-        rc_case(&["python", "core", "rust"], false, &["go"], true),
+        rc_case(&["python"], true, &["go", "rust", "scala"], false),
+        rc_case(
+            &["java", "python", "core"],
+            true,
+            &["go", "rust", "scala"],
+            false,
+        ),
+        rc_case(&["go"], true, &["python", "rust", "scala"], false),
+        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"], false),
+        rc_case(&["cc"], false, &["go", "python", "rust", "scala"], false),
+        rc_case(
+            &["go", "haskell"],
+            false,
+            &["python", "rust", "scala"],
+            false,
+        ),
+        rc_case(
+            &["python", "core", "cc"],
+            false,
+            &["go", "rust", "scala"],
+            false,
+        ),
+        rc_case(&["rust"], false, &["go", "python", "scala"], true),
+        rc_case(&["cc", "rust"], false, &["go", "python", "scala"], true),
+        rc_case(&["python", "core", "rust"], false, &["go", "scala"], true),
         rc_case(&[], false, &[], false),
         rc_case(&["core", "json", "markdown"], false, &[], false),
         RcCase {
             toml: Some("[families.cc]\n"),
-            ..rc_case(&["python"], false, &["go", "rust"], false)
+            ..rc_case(&["python"], false, &["go", "rust", "scala"], false)
         },
     ];
     for case in cases {

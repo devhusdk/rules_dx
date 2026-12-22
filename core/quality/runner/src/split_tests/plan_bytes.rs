@@ -419,6 +419,16 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
         ),
         (
             Tool {
+                class: "asciidoc",
+                file: "a.adoc",
+                id: "asciidoctor",
+            },
+            "lint",
+            None,
+            r#"{"context":{},"max_rounds":10,"schema_version":28,"sources":{},"stages":[{"check_budget":0,"checks":[{"command":{"argv":["external/asciidoctor/asciidoctor","--out-file=-","--failure-level=WARN","--safe-mode=secure","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"own_if_present","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"optional":false,"rendered":null,"result_codes":[],"stdout_to":null}],"files":["a.adoc"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"asciidoctor","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
                 class: "typst",
                 file: "a.typ",
                 id: "tinymist",

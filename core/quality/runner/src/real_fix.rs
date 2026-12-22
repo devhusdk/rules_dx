@@ -1325,6 +1325,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "zanuda"
             | "thrift"
             | "avro_tools"
+            | "asciidoctor"
             | "tinymist"
             | "detekt"
             | "lychee"

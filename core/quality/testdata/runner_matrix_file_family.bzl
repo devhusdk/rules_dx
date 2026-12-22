@@ -266,6 +266,27 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_asciidoctor_lint_pass",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_clean.adoc": "= Title\n\ninclude::missing.adoc[]\n\nSee {undefined} and <<nowhere>>.\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_asciidoctor_lint_multi",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_multi/clean.adoc": "= Title\n\nA clean paragraph.\n",
+            "matrix/asciidoctor_multi/dirty.adoc": "= Title\n\n== One\n\n==== Three\n\n|===\n|a |b\n\n|c\n|===\n\n----\nopen\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_typst_lint_pass",
         capability = "lint",
         tool = "tinymist",

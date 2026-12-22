@@ -15,7 +15,7 @@ NOT_APPLICABLE = {
         "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",
     },
     "format": {
-        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only converts",
+        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only lints and converts",
         "capnp": "schema IDL; no maintained .capnp formatter exists, capnp only validates",
         "flatbuffers": "schema IDL; no maintained .fbs formatter exists, flatc only validates",
         "oci_image": "image config; an image is a tar of layers, not text",

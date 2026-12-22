@@ -32,6 +32,20 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "asciidoctor",
+        adapters = {"lint": ["asciidoc"]},
+        config = config(kind = "none", ships_config = True),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["asciidoc"],
+                family = "asciidoc",
+                fix = "check_only",
+                transport = "single",
+            ),
+        ],
+    ),
+    tool(
         id = "ast_grep",
         adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family]])},
         concerns = {"lint": "suppression"},

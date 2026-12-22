@@ -80,6 +80,7 @@ use quality_finding::common::{FileFinding, ParseError};
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
+use quality_parsers_markup::asciidoctor::parse_asciidoctor;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -191,6 +192,11 @@ pub fn parse_output(
     let cwd = batch.cwd;
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
+        "asciidoctor" => {
+            return each_file(tool_id, batch, |name| {
+                parse_asciidoctor(&out.stderr, out.code, name)
+            });
+        }
         "ast_grep" => parse_sarif(
             "ast_grep",
             &out.stdout,

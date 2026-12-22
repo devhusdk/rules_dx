@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#932, hermeticbuild/hermetic-llvm#517
+Upstream: hermeticbuild/hermetic-llvm#1081, hermeticbuild/hermetic-llvm#517
 diff -ruN a/http_pkg_archive.bzl b/http_pkg_archive.bzl
 --- a/http_pkg_archive.bzl	2026-12-19 05:03:40.622962736 +0100
 +++ b/http_pkg_archive.bzl	2026-12-19 05:06:10.419883658 +0100

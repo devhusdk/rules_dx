@@ -1,3 +1,5 @@
+extern crate alloc;
+
 mod convert;
 
 pub use convert::{SCHEMA, Settings, convert};

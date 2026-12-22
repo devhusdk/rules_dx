@@ -1,3 +1,5 @@
+extern crate alloc;
+
 mod convert;
 mod types;
 

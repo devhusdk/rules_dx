@@ -125,6 +125,11 @@ fn convert(
             continue;
         }
         let checked = known(TOOL, files, path)?;
+        let encoding = if record.kind == COMPILE {
+            ColumnEncoding::Utf8
+        } else {
+            ColumnEncoding::ScalarsTabs { width: 4 }
+        };
         let message = if os == Os::Windows {
             posix_directories(&record.kind, record.message)
         } else {
@@ -140,7 +145,7 @@ fn convert(
                 start,
                 end: Some(TextPosition::reported(record.end_line, record.end_column)),
                 suggestions: Vec::new(),
-                encoding: ColumnEncoding::ScalarsTabs { width: 8 },
+                encoding,
                 related: Vec::new(),
             },
         });
@@ -223,15 +228,44 @@ mod tests {
     }
 
     #[test]
-    fn buf_lint_counts_a_tab_as_eight_columns() {
-        let findings = parse_buf_lint(LINT.as_bytes(), Some(100i32), &["proto/hello.proto"], &[])
-            .expect("parsed");
-        let encoding = findings[0].finding.encoding;
-        assert_eq!(encoding, ColumnEncoding::ScalarsTabs { width: 8 });
-        assert_eq!(
-            crate::line_col_to_byte("\tx = undefinedVar", 1, 9, encoding),
-            Some(1)
-        );
+    fn buf_lint_and_the_buf_compiler_count_columns_in_their_own_way() {
+        let place = |text: &str, record: &str| {
+            let found = parse_buf_lint(record.as_bytes(), Some(100i32), &["a.proto"], &[])
+                .expect("parsed")
+                .remove(0)
+                .finding;
+            crate::line_col_to_byte(text, 1, found.start.column, found.encoding)
+                .and_then(|at| text.get(usize::try_from(at).ok()?..))
+                .map(str::to_owned)
+        };
+        for (case, text, record, want) in [
+            (
+                "lint rule behind one tab",
+                "\tstring B = 1;",
+                r#"{"path":"a.proto","start_line":1,"start_column":12,"end_line":1,"end_column":13,"type":"FIELD_LOWER_SNAKE_CASE","message":"Field name \"B\" should be lower_snake_case, such as \"b\"."}"#,
+                "B = 1;",
+            ),
+            (
+                "lint rule behind four spaces and a tab",
+                "    \tstring B = 1;",
+                r#"{"path":"a.proto","start_line":1,"start_column":16,"end_line":1,"end_column":17,"type":"FIELD_LOWER_SNAKE_CASE","message":"Field name \"B\" should be lower_snake_case, such as \"b\"."}"#,
+                "B = 1;",
+            ),
+            (
+                "unknown type behind one tab",
+                "\tNope b = 1;",
+                r#"{"path":"a.proto","start_line":1,"start_column":2,"end_line":1,"end_column":6,"type":"COMPILE","message":"cannot find `Nope` in this scope"}"#,
+                "Nope b = 1;",
+            ),
+            (
+                "unknown type behind other alphabets",
+                "message a { /* 漢b */ Nope b = 1; }",
+                r#"{"path":"a.proto","start_line":1,"start_column":24,"end_line":1,"end_column":28,"type":"COMPILE","message":"cannot find `Nope` in this scope"}"#,
+                "Nope b = 1; }",
+            ),
+        ] {
+            assert_eq!(place(text, record).as_deref(), Some(want), "{case}");
+        }
     }
 
     #[test]

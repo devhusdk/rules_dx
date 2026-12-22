@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
-load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
 load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
@@ -365,3 +365,26 @@ def cc_exec_tool_shared_test(name, tool, compiler, platform, **kwargs):
         **kwargs
     )
     _exec_tool_shared_test(name = name, size = "small", target_under_test = name + "_builds", **kwargs)
+
+def _selected_compiler_shared_impl(env, target):
+    asserts.true(env, built_compilers(target), "selecting the compiler //cc:compiler already names built the test in another configuration")
+
+_selected_compiler_shared_test = target_test(
+    _selected_compiler_shared_impl,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": False,
+        str(Label("//cc:compiler")): "llvm",
+        str(Label("//cc:target_compiler")): "",
+    },
+    extra_target_under_test_aspects = [built_cc],
+)
+
+def cc_selected_compiler_shared_test(name, test):
+    """Asserts a wrapper that selects the compiler //cc:compiler already names builds test in its own configuration."""
+    cc_toolchain_test(
+        name = name + "_wrapper",
+        compiler = "llvm",
+        tags = ["manual"],
+        test = test,
+    )
+    _selected_compiler_shared_test(name = name, size = "small", target_under_test = name + "_wrapper")

@@ -9,8 +9,8 @@ use crate::{
     command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
     error_event, failure_event, family_tools_event, finding_value, generation_error_event,
     init_plan_event, nest_phase_event, notice_event, notice_value, operation_event,
-    owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
-    test_outcome_event, with_correlation,
+    owned_file_event, report_event, selection_event, skipped_event, slot_event, status_event,
+    summary_event, test_outcome_event, with_correlation,
 };
 use jsonschema::draft202012;
 use serde_json::{Value, json};
@@ -339,6 +339,7 @@ fn tail_samples() -> Vec<Value> {
         init_plan_event(&plan).expect("plan"),
         notice_event(&NoticeEvent::warning("code", "message")).expect("notice"),
         notice_value(&notice),
+        skipped_event(&notice, &[("//a:b".to_owned(), "why".to_owned())].into()).expect("skipped"),
         operation_event("check", "lint", None).expect("operation"),
         owned_file_event(&OwnedFileEvent {
             owns: "lines".to_owned(),

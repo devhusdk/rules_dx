@@ -1,9 +1,11 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
-use dx_output::{NoticeEvent, OutputMode, notice_event};
+use dx_output::{NoticeEvent, OutputMode, skipped_event};
+use dx_plan::plan::host_platform_key;
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
 use dx_platforms::UNSUPPORTED_HOSTS;
 use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -33,6 +35,17 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     if !message.contains("explicitly requested") {
         return None;
     }
+    subject_reason(message, host)
+}
+
+fn skip_reason(detail: &str, host: &str) -> Option<String> {
+    subject_reason(detail, host).or_else(|| {
+        let (_, unmet) = detail.rsplit_once("<-- ")?;
+        Some(unmet.trim().to_owned())
+    })
+}
+
+fn subject_reason(message: &str, host: &str) -> Option<String> {
     let subject = subjects().find(|subject| {
         message.contains(&format!("//core/platforms:{}_unsupported", subject.name))
     })?;
@@ -115,7 +128,15 @@ pub fn skipped_notice(
         OutputMode::Json => {
             let mut notice = NoticeEvent::info(CODE_TARGETS_SKIPPED, message);
             notice.labels = Some(labels);
-            emit_built(out, notice_event(&notice))?;
+            let host = host_platform_key().unwrap_or_default();
+            let reasons: BTreeMap<String, String> = skipped
+                .iter()
+                .filter_map(|gap| {
+                    let reason = skip_reason(gap.detail.as_ref()?, platform.unwrap_or(&host))?;
+                    Some((gap.label.clone()?, reason))
+                })
+                .collect();
+            emit_built(out, skipped_event(&notice, &reasons))?;
         }
         OutputMode::Text { quiet: _quiet } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -144,6 +165,7 @@ mod tests {
             kind: "targetCompleted".to_owned(),
             label: Some(label.to_owned()),
             configuration: None,
+            detail: None,
             aspect: None,
             run: None,
             shard: None,
@@ -309,6 +331,56 @@ mod tests {
             "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
+        assert!(event.get("reasons").is_none(), "{event}");
+    }
+
+    #[test]
+    fn json_notice_gives_the_reason_bazel_reports_for_each_label() {
+        let chain = |label: &str, unmet: &str| {
+            format!(
+                "Target {label} build was skipped.\nDependency chain:\n    {label} (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
+            )
+        };
+        let haskell = "constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:haskell_unsupported]";
+        let skipped = [
+            EventGap {
+                detail: Some(chain("//a:x", haskell)),
+                ..gap("//a:x")
+            },
+            EventGap {
+                detail: Some(chain("//b:z", "constraint @@//:has_gpu")),
+                ..gap("//b:z")
+            },
+            EventGap {
+                detail: Some("Target //c:old build was skipped.".to_owned()),
+                ..gap("//c:old")
+            },
+        ];
+        let mut out = Vec::new();
+        skipped_notice(
+            OutputMode::Json,
+            Some("windows_arm64"),
+            &mut out,
+            &mut Vec::new(),
+            &skipped,
+        )
+        .unwrap();
+        let event: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(
+            event["labels"],
+            serde_json::json!(["//a:x", "//b:z", "//c:old"])
+        );
+        let reasons = event["reasons"].as_object().unwrap();
+        assert_eq!(reasons.len(), 2, "{event}");
+        let language = reasons["//a:x"].as_str().unwrap();
+        assert!(
+            language.starts_with("Haskell is not supported on windows_arm64. Reason: "),
+            "{language}"
+        );
+        assert_eq!(
+            reasons["//b:z"],
+            "target platform (@@//:board) didn't satisfy constraint @@//:has_gpu"
+        );
     }
 
     #[test]

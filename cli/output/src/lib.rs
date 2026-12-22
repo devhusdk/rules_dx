@@ -20,7 +20,7 @@ pub use diagnostics::{
 pub use findings::{
     DiagnosticEvent, FindingRecord, NoticeEvent, Origin, PackageRef, Position, RelatedEvent,
     Resolution, Snapshot, Span, diagnostic_event, finding_value, notice_event, notice_value,
-    sort_diagnostics,
+    skipped_event, sort_diagnostics,
 };
 pub use lifecycle::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,

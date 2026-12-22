@@ -3,6 +3,7 @@ use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Snapshot {
@@ -478,6 +479,20 @@ fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
 pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
     check_notice(notice)?;
     Ok(notice_value(notice))
+}
+
+#[inline]
+pub fn skipped_event(
+    notice: &NoticeEvent,
+    reasons: &BTreeMap<String, String>,
+) -> Result<Value, OutputError> {
+    let mut event = notice_event(notice)?;
+    if !reasons.is_empty()
+        && let Some(map) = event.as_object_mut()
+    {
+        let _unused36 = map.insert("reasons".to_owned(), json!(reasons));
+    }
+    Ok(event)
 }
 
 fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {

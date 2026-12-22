@@ -28,7 +28,7 @@ fsc_logs(
 fsc_logs(
     name = "nullness_logs",
     dep = ":fsc_nullness",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 rebuilt_identical_test(

@@ -588,7 +588,9 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "child_runfiles.bzl",
+        "crate_tests.bzl",
         "hello_output.bzl",
+        "host_build_test.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "extensions.bzl",

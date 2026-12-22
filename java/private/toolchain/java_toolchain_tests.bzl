@@ -6,7 +6,7 @@ load("//core/modules:versions.bzl", "JAVA_MAJOR")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
-visibility(["//java/private/toolchain"])
+visibility("private")
 
 def _multiplex_sandboxing_impl(env, target):
     toolchain = target[java_common.JavaToolchainInfo]

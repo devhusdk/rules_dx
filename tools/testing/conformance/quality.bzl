@@ -8,7 +8,7 @@ load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspec
 load("//cloudformation/private/quality:cloudformation.bzl", "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", "real_cmake_format_aspect", "real_cmake_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_lint_aspect")
 load("//dockerfile/private/quality:dockerfile.bzl", "real_dockerfile_lint_aspect")

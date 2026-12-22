@@ -3170,6 +3170,7 @@ dx_pins.archive(
     patches = [
         "//patches/hermetic_launcher:release_sources.patch",
         "//patches/hermetic_launcher:prefer_own_runfiles.patch",
+        "//patches/hermetic_launcher:windows_console_events.patch",
     ],
     pins = "//python:pins.json",
     starlark = "BUILD.bazel",

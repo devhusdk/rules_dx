@@ -9,6 +9,7 @@ mod explain;
 mod init;
 mod init_files;
 mod status;
+mod status_environment;
 mod status_tools;
 mod status_unsupported;
 #[cfg(test)]
@@ -98,7 +99,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
             out,
             err,
         ),
-        Command::Status => status::execute_status(invocation, workspace, out, err),
+        Command::Status => status::execute_status(invocation, workspace, runner, out, err),
         Command::Config => config::execute_config(invocation, workspace, out, err),
         Command::Completion => completion::execute_completion(invocation, out, err),
         Command::Explain => explain::execute_explain(invocation, out, err),

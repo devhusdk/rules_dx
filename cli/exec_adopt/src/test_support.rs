@@ -15,6 +15,10 @@ pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events
 pub(crate) struct NoRunner;
 
 impl Runner for NoRunner {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        Some(64u64 << 30u32)
+    }
+
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
     }

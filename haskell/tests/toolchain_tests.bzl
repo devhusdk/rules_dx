@@ -1,7 +1,10 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:cells.bzl", "unsupported")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
@@ -228,6 +231,7 @@ def _checks():
     cross_settings = _setting_values(ghc_settings(_SETTINGS, "aarch64-linux-gnu"))
     hub = build_targets(hub_files()["lib/BUILD.bazel"])
     macos_stub = build_targets(stub_build(CELLS["macos_arm64"], CELLS["macos_arm64"], False, GHC_VERSION))
+    cross_stub = build_targets(stub_build(CELLS["linux_x86_64"], CELLS["linux_arm64"], False, GHC_VERSION))
     windows_stub = build_targets(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION))
     windows_settings_text = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
     windows_settings = _setting_values(windows_settings_text)
@@ -253,6 +257,7 @@ def _checks():
         expect_equal("a macos host aliases linux arm64 to its cross cell", build_targets(hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"])["gmp"].kwargs["actual"].args[0][":linux_arm64_platform"], "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp"),
         expect_equal("a stub on another host declares a real toolchain", macos_stub["toolchain-impl"].kind, "haskell_toolchain"),
         expect_equal("a stub imports every library the hub aliases", macos_stub["toolchain-impl"].kwargs["libraries"], [":" + name for name in toolchain_libraries(CELLS["macos_arm64"])]),
+        expect_equal("only a toolchain for another platform cross-compiles", [stub["toolchain-impl"].kwargs["cross_compile"] for stub in [macos_stub, cross_stub]], [False, True]),
         expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
         expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION)) if "incompatible" in value], []),
         expect_equal(
@@ -457,16 +462,16 @@ def _check_ghc_inputs(env, files):
     asserts.equals(env, len(profiling) if env.ctx.attr.profiling else 0, len([f for f in profiling if _staged(f, inputs)]), "GHC's profiling files among the inputs")
     asserts.equals(env, [], [f.path for f in ghc_files if not _is_profiling_file(f) and f.extension != "p_dyn_hi" and not _staged(f, inputs)][:10], "GHC's other files missing from the inputs")
 
-def _cabal_ghc_inputs_test_impl(ctx):
+def _action_ghc_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    action = single_action(env, "HaskellCabalLibrary")
+    action = single_action(env, ctx.attr.mnemonic)
     if action:
         _check_ghc_inputs(env, action.inputs.to_list())
     return analysistest.end(env)
 
 def _runghc_ghc_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    _check_ghc_inputs(env, analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list())
+    _check_ghc_inputs(env, analysistest.target_under_test(env)[DefaultInfo].files.to_list())
     return analysistest.end(env)
 
 _GHC_INPUTS_ATTRS = {
@@ -477,27 +482,89 @@ _GHC_INPUTS_ATTRS = {
 
 _DBG = {"//command_line_option:compilation_mode": "dbg"}
 
-_cabal_ghc_inputs_test = analysistest.make(_cabal_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
+_ACTION_GHC_INPUTS_ATTRS = _GHC_INPUTS_ATTRS | {
+    "mnemonic": attr.string(mandatory = True, doc = "Mnemonic of the action whose inputs are checked."),
+}
 
-_cabal_ghc_inputs_dbg_test = analysistest.make(_cabal_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
+_action_ghc_inputs_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS)
+
+_action_ghc_inputs_dbg_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS, config_settings = _DBG)
 
 _runghc_ghc_inputs_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
 
 _runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
 
+_GHC_INPUTS_KWARGS = {
+    "directories": select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    "ghc_files": "//haskell:ghc_files",
+    "size": "small",
+}
+
+def hsc2hs_inputs_test(name, library, **kwargs):
+    """Asserts the hsc2hs action takes all of GHC."""
+    _action_ghc_inputs_test(name = name, mnemonic = "HaskellHsc2hs", profiling = False, target_under_test = library, **(_GHC_INPUTS_KWARGS | kwargs))
+
 def ghc_libdir_inputs_tests(name, library, **kwargs):
     """Asserts a Cabal action and its runghc take all of GHC as whole directories, on Windows as single files, and its profiling files only in dbg."""
-    kwargs = dict(
-        kwargs,
-        size = "small",
-        directories = select({
-            "@platforms//os:windows": False,
-            "//conditions:default": True,
-        }),
-        ghc_files = "//haskell:ghc_files",
-    )
+    kwargs = _GHC_INPUTS_KWARGS | kwargs
     runghc = "@rules_haskell//haskell:runghc"
-    _cabal_ghc_inputs_test(name = name + "_action", profiling = False, target_under_test = library, **kwargs)
-    _cabal_ghc_inputs_dbg_test(name = name + "_action_dbg", profiling = True, target_under_test = library, **kwargs)
+    _action_ghc_inputs_test(name = name + "_action", mnemonic = "HaskellCabalLibrary", profiling = False, target_under_test = library, **kwargs)
+    _action_ghc_inputs_dbg_test(name = name + "_action_dbg", mnemonic = "HaskellCabalLibrary", profiling = True, target_under_test = library, **kwargs)
     _runghc_ghc_inputs_test(name = name + "_runghc", profiling = False, target_under_test = runghc, **kwargs)
     _runghc_ghc_inputs_dbg_test(name = name + "_runghc_dbg", profiling = True, target_under_test = runghc, **kwargs)
+
+def _runfiles(target):
+    return target[DefaultInfo].default_runfiles.files.to_list()
+
+def _cabal_tool_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    cc_files = {f.short_path: True for f in ctx.files.cc_toolchain}
+    asserts.true(env, len(cc_files) > 0, "the C toolchain has no files")
+    asserts.equals(env, [], [f.path for f in _runfiles(ctx.attr.cc_wrapper) if f.short_path in cc_files][:10], "the C toolchain's files in cc_wrapper's runfiles")
+    action = single_action(env, "HaskellCabalLibrary")
+    if not action:
+        return analysistest.end(env)
+    inputs = [f.path for f in action.inputs.to_list()]
+    asserts.true(env, strip_exe(action.env["CC_WRAPPER_CC_PATH"]) in [strip_exe(path) for path in inputs], "the C compiler is no input")
+    wrapper, _, python_dir = action.env["PATH"].replace(";", ":").split(":")[0].partition(".runfiles/")
+    asserts.equals(env, "cabal_wrapper", strip_exe(wrapper).split("/")[-1], "the program whose runfiles hold python3")
+    asserts.true(env, python_dir in [f.short_path.removeprefix("../").rpartition("/")[0] for f in _runfiles(ctx.attr.cabal_wrapper)], "cabal_wrapper has no runfiles in %s" % python_dir)
+    python_repo = "external/%s/" % python_dir.split("/")[0]
+    asserts.equals(env, [], [path for path in inputs if path.startswith(python_repo)][:10], "Python's files among the inputs")
+    return analysistest.end(env)
+
+_cabal_tool_inputs_test = analysistest.make(
+    _cabal_tool_inputs_test_impl,
+    attrs = {
+        "cabal_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cabal_wrapper", doc = "The program that runs Cabal."),
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs."),
+    },
+)
+
+def cabal_tool_inputs_test(name, library, **kwargs):
+    """Asserts a Cabal action stages the C toolchain only as its own input and Python only as runfiles."""
+    _cabal_tool_inputs_test(name = name, size = "small", target_under_test = library, **kwargs)
+
+def _haskell_repl_tools_test_impl(ctx):
+    env = unittest.begin(ctx)
+    runfiles = {f.path: True for f in _runfiles(ctx.attr.repl)}
+    compiler = strip_exe(ctx.attr.cc_toolchain[cc_common.CcToolchainInfo].compiler_executable)
+    asserts.true(env, ctx.executable.cc_wrapper.path in runfiles, "cc_wrapper is no runfile")
+    asserts.true(env, compiler in [strip_exe(path) for path in runfiles], "%s is no runfile" % compiler)
+    asserts.equals(env, [], [f.path for f in ctx.files.cc_toolchain if f.path not in runfiles][:10], "the C toolchain's files missing from the runfiles")
+    return unittest.end(env)
+
+haskell_repl_tools_test = unittest.make(
+    _haskell_repl_tools_test_impl,
+    attrs = {
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs.", executable = True),
+        "repl": attr.label(mandatory = True, doc = "The haskell_repl under test."),
+    },
+    doc = "Asserts a REPL's runfiles hold cc_wrapper and the C toolchain of the execution platform.",
+    toolchains = [_HASKELL_TOOLCHAIN] + use_cc_toolchain(),
+)

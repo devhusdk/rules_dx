@@ -136,24 +136,13 @@ jobs:
       - uses: ./.github/actions/setup-bazel
       - name: Check the committed versions equal the tag
         if: ${{ !inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          tag="${RELEASE_TAG#v}"
-          check() {
-            if [ "$2" != "$tag" ]; then
-              echo "$1 says $2 but the tag is $RELEASE_TAG; land the version bump first." >&2
-              exit 1
-            fi
-          }
-          check "cli/prebuilt/pins.bzl DX_VERSION" "$(sed -n 's/^DX_VERSION = "\(.*\)"$/\1/p' cli/prebuilt/pins.bzl)"
-          check "MODULE.bazel module version" "$(sed -n '/^module(/,/^)/s/^    version = "\(.*\)",$/\1/p' MODULE.bazel)"
-          check "cli/adopt/src/version.rs DX_VERSION" "$(sed -n 's/^pub const DX_VERSION: &str = "\(.*\)";$/\1/p' cli/adopt/src/version.rs)"
-          check "cli/adopt/src/version.rs MODULE_VERSION" "$(sed -n 's/^pub const MODULE_VERSION: &str = "\(.*\)";$/\1/p' cli/adopt/src/version.rs)"
+        run: bash tools/ci/publish/check_versions.sh
       - name: Check the tag names the candidate commit
         if: ${{ !inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          RELEASE_DRY_RUN=0 RELEASE_APPROVE=1 bazel run //deploy/private/release:release_driver -- "$RELEASE_TAG" "$CANDIDATE_COMMIT"
+        env:
+          RELEASE_APPROVE: "1"
+          RELEASE_DRY_RUN: "0"
+        run: bazel run //deploy/private/release:release_driver -- "$RELEASE_TAG" "$CANDIDATE_COMMIT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-cell-*
@@ -168,115 +157,11 @@ jobs:
         env:
           CELLS_VERSION: ${{ needs.cells.outputs.version }}
           CELLS_SHA: ${{ needs.cells.outputs.sha }}
-        run: |
-          set -euo pipefail
-          test "$CELLS_VERSION" = "${RELEASE_TAG#v}" || { echo "want ${RELEASE_TAG#v}, got $CELLS_VERSION" >&2; exit 1; }
-          test "$CELLS_SHA" = "$CANDIDATE_COMMIT" || { echo "want $CANDIDATE_COMMIT, got $CELLS_SHA" >&2; exit 1; }
-          : > sums.tmp
-          : > out/dx-gazelle-sha256sums.txt
-          files="dx-sha256sums.txt dx-sha256sums.txt.sigstore.json dx-gazelle-sha256sums.txt"
-          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
-            asset="dx-${platform/_/-}"
-            case "$asset" in dx-windows-*) archive="$asset.zip" ;; *) archive="$asset.tar.gz" ;; esac
-            for file in "$archive" "$archive.sha256" "$archive.spdx.json"; do
-              test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
-            done
-            case "$archive" in *.zip) unzip -p "out/$archive" dx.exe ;; *) tar -xzOf "out/$archive" dx ;; esac > "out/$asset"
-            hash="$(sha256sum "out/$asset" | cut -d' ' -f1)"
-            printf '%s  %s\n' "$hash" "$asset" > "out/$asset.sha256"
-            printf '%s  %s\n' "$(sha256sum "out/$archive.spdx.json" | cut -d' ' -f1)" "$archive.spdx.json" >> sums.tmp
-            cat "out/$asset.sha256" "out/$archive.sha256" >> sums.tmp
-            files="$files $asset $asset.sha256 $archive $archive.sha256 $archive.spdx.json"
-            gazelle="dx-gazelle-${asset#dx-}"
-            test -s "out/$gazelle" || { echo "want a non-empty out/$gazelle" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$gazelle" | cut -d' ' -f1)" "$gazelle" > "out/$gazelle.sha256"
-            cat "out/$gazelle.sha256" >> out/dx-gazelle-sha256sums.txt
-            files="$files $gazelle $gazelle.sha256"
-            launcher="dx-launcher-${asset#dx-}"
-            test -s "out/$launcher" || { echo "want a non-empty out/$launcher" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$launcher" | cut -d' ' -f1)" "$launcher" > "out/$launcher.sha256"
-            cat "out/$launcher.sha256" >> sums.tmp
-            files="$files $launcher $launcher.sha256"
-            shim="dx-shim-${asset#dx-}"
-            case "$asset" in dx-windows-*) shim="$shim.exe" ;; esac
-            test -s "out/$shim" || { echo "want a non-empty out/$shim" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$shim" | cut -d' ' -f1)" "$shim" > "out/$shim.sha256"
-            files="$files $shim $shim.sha256"
-            for tool in go ldoc-main runtime; do
-              native="dx-$tool-${asset#dx-}"
-              test -s "out/$native" || { echo "want a non-empty out/$native" >&2; exit 1; }
-              printf '%s  %s\n' "$(sha256sum "out/$native" | cut -d' ' -f1)" "$native" > "out/$native.sha256"
-              cat "out/$native.sha256" >> sums.tmp
-              files="$files $native $native.sha256"
-            done
-            case "$asset" in dx-windows-*)
-              msvc_link="dx-msvc-link-${asset#dx-}"
-              test -s "out/$msvc_link" || { echo "want a non-empty out/$msvc_link" >&2; exit 1; }
-              printf '%s  %s\n' "$(sha256sum "out/$msvc_link" | cut -d' ' -f1)" "$msvc_link" > "out/$msvc_link.sha256"
-              cat "out/$msvc_link.sha256" >> sums.tmp
-              files="$files $msvc_link $msvc_link.sha256"
-              pdb="$asset-pdb.zip"
-              for file in "$pdb" "$pdb.sha256" "$pdb.spdx.json"; do
-                test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
-              done
-              printf '%s  %s\n' "$(sha256sum "out/$pdb.spdx.json" | cut -d' ' -f1)" "$pdb.spdx.json" >> sums.tmp
-              cat "out/$pdb.sha256" >> sums.tmp
-              files="$files $pdb $pdb.sha256 $pdb.spdx.json"
-              ;;
-            esac
-          done
-          test -s out/dx-ldoc-main-LICENSE || { echo "want a non-empty out/dx-ldoc-main-LICENSE" >&2; exit 1; }
-          printf '%s  %s\n' "$(sha256sum out/dx-ldoc-main-LICENSE | cut -d' ' -f1)" dx-ldoc-main-LICENSE >> sums.tmp
-          files="$files dx-ldoc-main-LICENSE"
-          : > out/dx-jar-sha256sums.txt
-          for jar in dx-avro-union-any.jar dx-dokka-extract-any.jar dx-javac-check-any.jar dx-javadoc-extract-any.jar dx-jmh-generate-any.jar dx-jvm-host-any.jar dx-kotlinc-check-any.jar dx-scalac-check-any.jar dx-scaladoc-extract-any.jar; do
-            test -s "out/$jar" || { echo "want a non-empty out/$jar" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$jar" | cut -d' ' -f1)" "$jar" >> out/dx-jar-sha256sums.txt
-            files="$files $jar"
-          done
-          files="$files dx-jar-sha256sums.txt"
-          : > out/dx-haskell-sha256sums.txt
-          for asset in dx-hpc-lcov-linux-x86_64 dx-hpc-lcov-linux-arm64 dx-hpc-lcov-macos-arm64 dx-hpc-lcov-windows-x86_64 dx-haskell-gmp-LICENSE dx-haskell-gmp-source.tar.xz dx-haskell-gmp-source.patch dx-haskell-gmp-ghc-source.tar.xz; do
-            test -s "out/$asset" || { echo "want a non-empty out/$asset" >&2; exit 1; }
-            printf '%s  %s\n' "$(sha256sum "out/$asset" | cut -d' ' -f1)" "$asset" >> out/dx-haskell-sha256sums.txt
-            files="$files $asset"
-          done
-          files="$files dx-haskell-sha256sums.txt"
-          : > out/dx-tool-sha256sums.txt
-          for tool in ansible-lint cfn-lint cmakelint djlint docstrfmt mbake sqlfluff yamllint; do
-            for host in linux-x86_64 linux-arm64 macos-arm64 windows-x86_64 windows-arm64; do
-              test "$tool-$host" = ansible-lint-windows-arm64 && continue
-              tool_asset="dx-$tool-$host.tar.gz"
-              test -s "out/$tool_asset" || { echo "want a non-empty out/$tool_asset" >&2; exit 1; }
-              printf '%s  %s\n' "$(sha256sum "out/$tool_asset" | cut -d' ' -f1)" "$tool_asset" >> out/dx-tool-sha256sums.txt
-              files="$files $tool_asset"
-            done
-          done
-          files="$files dx-tool-sha256sums.txt"
-          printf '%s\n' "$files" > out/files.list
-          LC_ALL=C sort -k2 sums.tmp > out/dx-sha256sums.txt
-          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
+        run: bash tools/ci/publish/collect_checksums.sh
       - name: Build and verify the source archive
         env:
           SOURCE_DIR: ${{ runner.temp }}/source
-        run: |
-          set -euo pipefail
-          pins="$RUNNER_TEMP/pins.bzl"
-          cp cli/prebuilt/pins.bzl "$pins"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --pins "$pins" --repo "$GITHUB_REPOSITORY"
-          bazel run //deploy/private/release:source_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR" --pins "$pins"
-          cells=()
-          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
-            cells+=("dx-${platform/_/-}" "dx-gazelle-${platform/_/-}" "dx-launcher-${platform/_/-}")
-          done
-          (
-            cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-go-* dx-ldoc-main-* dx-msvc-link-* dx-*-any.jar dx-hpc-lcov-* dx-haskell-gmp-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-*; do
-              case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
-              cp "$file" "$SOURCE_DIR/"
-            done
-          )
-          ls -l "$SOURCE_DIR"
+        run: bash tools/ci/publish/source_archive.sh
       - name: Build the docs archive
         env:
           SOURCE_DIR: ${{ runner.temp }}/source
@@ -313,92 +198,7 @@ jobs:
           CELLS_VERSION: ${{ needs.cells.outputs.version }}
           CELLS_SHA: ${{ needs.cells.outputs.sha }}
           WORKFLOW_REF: ${{ needs.cells.outputs.workflow_ref }}
-        run: |
-          set -uo pipefail
-          failed=""
-          run() { name=$1; shift; "$@" || { echo "::error::$name failed"; failed="$failed $name"; }; }
-          stage="$RUNNER_TEMP/publish-dry-run"
-          rm -rf "$stage"
-          mkdir -p "$stage"
-          cells="$RUNNER_TEMP/release-cells"
-          mkdir -p "$cells"
-          tar -xzf "$cells/dx-linux-x86_64.tar.gz" -C "$stage" dx \
-            || cp "$(bazel cquery --output=files //cli/cli:dx)" "$stage/dx" \
-            || { echo "::error::fetch_dx failed"; failed="$failed fetch_dx"; }
-          matrix="$(bazel cquery --output=files //deploy/private/release:release_matrix)" || failed="$failed matrix"
-          run build_release_matrix bazel build //deploy/private/release:release_matrix --noshow_progress
-          run build_release_artifacts bazel build //deploy/private/release:release_artifacts --noshow_progress
-          bazel cquery --output=files //deploy/private/release:release_artifacts > "$stage/release-artifacts.txt" || failed="$failed release_artifacts_list"
-          spdx="$(bazel cquery --output=files //deploy/private/release:sbom_demo_spdx)" || failed="$failed spdx"
-          prov="$(bazel cquery --output=files //deploy/private/release:sbom_demo_provenance)" || failed="$failed provenance"
-          notice="$(bazel cquery --output=files //deploy/private/release:notice_demo_notice)" || failed="$failed notice"
-          run copy_spdx cp "$spdx" "$stage/sbom_demo.spdx.json"
-          run copy_provenance cp "$prov" "$stage/sbom_demo.provenance.json"
-          run copy_notice cp "$notice" "$stage/notice_demo.NOTICE"
-          demo_archive="$GITHUB_WORKSPACE/$(bazel cquery --output=files //deploy/private:release_demo_archive)" || failed="$failed demo_archive"
-          notice_manifest="$GITHUB_WORKSPACE/$(bazel cquery --output=files //deploy/private/release:notice_demo_inventory.txt)" || failed="$failed notice_manifest"
-          notice_a="$GITHUB_WORKSPACE/$(bazel cquery --output=files //deploy/private/release:notice_demo_a.txt)" || failed="$failed notice_a"
-          notice_b="$GITHUB_WORKSPACE/$(bazel cquery --output=files //deploy/private/release:notice_demo_b.txt)" || failed="$failed notice_b"
-          run draft_dry_run bazel run //cli/cli:github_draft > "$stage/draft-dry-run.log" 2>&1
-          run release_tests bazel test //deploy/private/release:all --noshow_progress > "$stage/release-tests.log" 2>&1
-          RELEASE_SIGN_DRY_RUN=1 run signing_demo bazel run //deploy/private/release:signing_demo > "$stage/signing-dry-run.log" 2>&1
-          BCR_DRY_RUN=1 run bcr_demo bazel run //deploy/private/release:bcr_demo > "$stage/bcr-dry-run.log" 2>&1
-          bcr_logs="$stage/bcr-dry-run.log"
-          run release_driver bazel run //deploy/private/release:release_driver -- v0.0.0-dryrun > "$stage/human-run-dry-run.log" 2>&1
-          echo "install verifier refusal proof (no network, publishes nothing):"
-          run verify_help bazel run //deploy/private/install:dx_verify -- --help > "$stage/verify-help.txt"
-          if bazel run //deploy/private/install:dx_verify -- --binary "$stage/dx" --sha256 deadbeef > "$stage/verify-refusal.log" 2>&1; then
-            echo "::error::expected checksum-only refusal failed"
-            failed="$failed verify_refusal"
-          fi
-          status=0
-          bazel run //deploy/private/release:publish_dry_run_check -- \
-            --matrix "$GITHUB_WORKSPACE/$matrix" \
-            --records "$cells" \
-            --archives "$cells" \
-            --sha "$CELLS_SHA" \
-            --version "$CELLS_VERSION" \
-            --workflow-ref "$WORKFLOW_REF" \
-            --sbom-artifact "$demo_archive" \
-            --spdx "$stage/sbom_demo.spdx.json" \
-            --provenance "$stage/sbom_demo.provenance.json" \
-            --notice "$stage/notice_demo.NOTICE" \
-            --notice-manifest "$notice_manifest" \
-            --notice-texts "$notice_a:$notice_b" \
-            --release-artifacts "$stage/release-artifacts.txt" \
-            --draft-log "$stage/draft-dry-run.log" \
-            --signing-log "$stage/signing-dry-run.log" \
-            --bcr-log "$bcr_logs" \
-            --human-run-log "$stage/human-run-dry-run.log" \
-            --release-tests-log "$stage/release-tests.log" \
-            --module-bazel "$GITHUB_WORKSPACE/MODULE.bazel" \
-            --verify-refusal-log "$stage/verify-refusal.log" \
-            --approve "$APPROVE" \
-            --report "$stage/dry-run-report.json" | tee "$stage/verification.txt" || status=$?
-          {
-            echo "## Publish dry-run report"
-            echo ""
-            echo "- approved: \`$APPROVE\`; published: **no** (dry run never publishes)"
-            echo "- release cells (\`release-cells.yml\`, version \`$CELLS_VERSION\`, commit \`$CELLS_SHA\`):"
-            echo '```'
-            cat "$stage/verification.txt"
-            echo '```'
-            echo "- draft dry-run: \`//cli/cli:github_draft\` ok (placeholder \`v0.0.0-dryrun\`, draft-only flags, staged locally, publishes nothing)"
-            echo "- packaging: \`//deploy/private/release:release_artifacts\` ok (audit curator plus binary plus man page plus NOTICE plus SBOM/provenance, publishes nothing)"
-            echo "- SBOM: \`//deploy/private/release:sbom_demo\` SPDX-2.3 + SLSA v1 ok, subject digest equals artifact sha256, publishes nothing"
-            echo "- NOTICE: \`//deploy/private/release:notice_demo\` ok (hermetic bundle, signed alongside SBOM pair, publishes nothing)"
-            echo "- signing dry-run: \`//deploy/private/release:signing_demo\` \`RELEASE_SIGN_DRY_RUN=1\` ok (Sigstore keyless + attestation over SBOM pair plus NOTICE, publishes nothing)"
-            echo "- BCR shape: \`rules_dx\` at \`0.0.0\` via \`//deploy/private/release:bcr_demo\` checked, not submitted"
-            echo "- verifier: checksum-only refused, TUF trust root, nothing installed"
-            echo "- operations (all \`not-authorized\`, none executed):"
-            echo '```'
-            jq -r '.operations[] | "\(.operation) \(.subject): \(.state)"' "$stage/dry-run-report.json"
-            echo '```'
-            echo "- full report: \`dry-run-report.json\` in the job logs"
-            echo "- failed steps: \`${failed:-none}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-          [ -z "$failed" ] && exit "$status"
-          exit 1
+        run: bash tools/ci/publish/dry_run.sh
       - name: Prove checkout left clean
         run: test -z "$(git status --porcelain)"
 
@@ -414,6 +214,10 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci/publish
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-cell-*
@@ -428,52 +232,18 @@ jobs:
           name: dx-prebuilt-sha256sums
           path: out
       - name: Check the release inputs
-        run: |
-          set -euo pipefail
-          (cd out && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
-          src="rules_dx-${RELEASE_TAG#v}.tar.gz"
-          test -s "out/$src"
-          test -s "out/$src.sha256"
-          test -s "out/rules_dx-${RELEASE_TAG#v}.docs.tar.gz"
-          test -s out/source.json
-          test -s out/files.list
-          test -f out/dx-prebuilt-sha256sums.txt
+        run: bash tools/ci/publish/check_inputs.sh
       - name: Reuse or plan the attestation
         id: plan
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          GITHUB_REF_FULL: ${{ github.ref }}
-        run: |
-          set -euo pipefail
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "No release for $RELEASE_TAG. Create the draft first (see RELEASING.md), then re-run this workflow with the tag." >&2
-            exit 1
-          fi
-          existing_names="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
-          if printf '%s\n' "$existing_names" | grep -Fxq dx-sha256sums.txt.sigstore.json; then
-            gh release download "$RELEASE_TAG" --pattern dx-sha256sums.txt.sigstore.json --dir out
-            if printf '%s\n' "$existing_names" | grep -Fxq "rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl"; then
-              gh release download "$RELEASE_TAG" --pattern "rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl" --dir out
-            fi
-            if printf '%s\n' "$existing_names" | grep -Fxq "rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl"; then
-              gh release download "$RELEASE_TAG" --pattern "rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl" --dir out
-            fi
-            echo "attest=false" >> "$GITHUB_OUTPUT"
-          else
-            if [ "$GITHUB_REF_FULL" != "refs/tags/$RELEASE_TAG" ]; then
-              echo "Refusing to sign from $GITHUB_REF_FULL; dispatch with --ref $RELEASE_TAG." >&2
-              exit 1
-            fi
-            echo "attest=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: bash tools/ci/publish/plan_attestation.sh
       - name: List the attestation subjects
         id: subjects
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
-        run: |
-          set -euo pipefail
-          { cat out/dx-sha256sums.txt out/dx-gazelle-sha256sums.txt out/dx-jar-sha256sums.txt out/dx-haskell-sha256sums.txt out/dx-tool-sha256sums.txt out/dx-prebuilt-sha256sums.txt; (cd out && sha256sum dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-prebuilt-sha256sums.txt); } > "$RUNNER_TEMP/subjects.txt"
+        run: bash tools/ci/publish/attestation_subjects.sh
       - name: Attest the checksum manifest
         id: attest
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
@@ -498,48 +268,13 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
           SOURCE_BUNDLE_PATH: ${{ steps.attest_source.outputs.bundle-path }}
           DOCS_BUNDLE_PATH: ${{ steps.attest_docs.outputs.bundle-path }}
-        run: |
-          set -euo pipefail
-          test -n "$BUNDLE_PATH"
-          test -n "$SOURCE_BUNDLE_PATH"
-          test -n "$DOCS_BUNDLE_PATH"
-          cp "$BUNDLE_PATH" out/dx-sha256sums.txt.sigstore.json
-          cp "$SOURCE_BUNDLE_PATH" "out/rules_dx-${RELEASE_TAG#v}.tar.gz.intoto.jsonl"
-          cp "$DOCS_BUNDLE_PATH" "out/rules_dx-${RELEASE_TAG#v}.docs.tar.gz.intoto.jsonl"
+        run: bash tools/ci/publish/keep_bundles.sh
       - name: Verify the archives against the bundle
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           PLATFORMS: ${{ needs.hosts.outputs.platforms }}
-        run: |
-          set -euo pipefail
-          for manifest in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-prebuilt-sha256sums.txt; do
-            gh attestation verify "out/$manifest" \
-              --bundle out/dx-sha256sums.txt.sigstore.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$RELEASE_TAG" \
-              --cert-oidc-issuer https://token.actions.githubusercontent.com \
-              --source-ref "refs/tags/$RELEASE_TAG" \
-              --deny-self-hosted-runners
-          done
-          archives=()
-          for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
-            case "$platform" in
-              windows_*) archives+=("dx-${platform/_/-}.zip" "dx-${platform/_/-}-pdb.zip") ;;
-              *) archives+=("dx-${platform/_/-}.tar.gz") ;;
-            esac
-          done
-          for archive in "${archives[@]}"; do
-            for file in "$archive" "$archive.spdx.json"; do
-            gh attestation verify "out/$file" \
-              --bundle out/dx-sha256sums.txt.sigstore.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$RELEASE_TAG" \
-              --cert-oidc-issuer https://token.actions.githubusercontent.com \
-              --source-ref "refs/tags/$RELEASE_TAG" \
-              --deny-self-hosted-runners
-            done
-          done
+        run: bash tools/ci/publish/verify_bundle.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
@@ -556,9 +291,8 @@ jobs:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: ${{ !inputs.dry_run }}
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ inputs.dry_run && github.sha || env.RELEASE_TAG }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
         if: ${{ !inputs.dry_run }}
@@ -569,31 +303,13 @@ jobs:
       - name: Collect the release asset paths
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          src="rules_dx-${RELEASE_TAG#v}.tar.gz"
-          docs="rules_dx-${RELEASE_TAG#v}.docs.tar.gz"
-          sources=$(cd out && ls source.json)
-          : > "$RUNNER_TEMP/paths.txt"
-          for file in $(cat out/files.list) "$src" "$src.sha256" "$src.intoto.jsonl" "$docs" "$docs.intoto.jsonl" $sources; do
-            if [ "$DRY_RUN" = true ]; then
-              case "$file" in dx-sha256sums.txt.sigstore.json | "$src.intoto.jsonl" | "$docs.intoto.jsonl") continue ;; esac
-            fi
-            test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
-            echo "$PWD/out/$file" >> "$RUNNER_TEMP/paths.txt"
-          done
+        run: bash tools/ci/publish/list_assets.sh
       - name: Upload release assets
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          mapfile -t paths < "$RUNNER_TEMP/paths.txt"
-          status=0
-          RELEASE_DRY_RUN=0 RELEASE_APPROVE=1 bazel run //deploy/private/release:release_driver -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "${paths[@]}" > "$RUNNER_TEMP/ledger.json" || status=$?
-          { echo '```json'; cat "$RUNNER_TEMP/ledger.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+        run: bash tools/ci/publish/upload_assets.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() && !inputs.dry_run }}
         with:
@@ -605,38 +321,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          src="rules_dx-${RELEASE_TAG#v}.tar.gz"
-          mkdir -p verify
-          gh release download "$RELEASE_TAG" --pattern "$src" --pattern "$src.sha256" --pattern "$src.intoto.jsonl" --pattern 'dx-*' --dir verify
-          (cd verify && sha256sum -c "$src.sha256" && sha256sum -c dx-sha256sums.txt && sha256sum -c dx-gazelle-sha256sums.txt && sha256sum -c dx-jar-sha256sums.txt && sha256sum -c dx-haskell-sha256sums.txt && sha256sum -c dx-tool-sha256sums.txt)
-          tar -xzf verify/dx-linux-x86_64.tar.gz -C verify dx
-          verify/dx --version
+        run: bash tools/ci/publish/check_published.sh
       - name: Verify the published assets with dx security --verify
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          src="rules_dx-${RELEASE_TAG#v}.tar.gz"
-          bazel build //deploy/private/release/cosign --noshow_progress
-          check() {
-            file=$1 bundle=$2
-            verify/dx security --verify "verify/$file" --repo "$GITHUB_REPOSITORY" --bundle "verify/$bundle"
-            mkdir -p tampered
-            cp "verify/$file" "tampered/$file"
-            printf '\xff' | dd of="tampered/$file" bs=1 seek=0 conv=notrunc status=none
-            if verify/dx security --verify "tampered/$file" --repo "$GITHUB_REPOSITORY" --bundle "verify/$bundle"; then
-              echo "::error::dx security --verify accepted tampered/$file"
-              exit 1
-            fi
-          }
-          check dx-linux-x86_64.tar.gz dx-sha256sums.txt.sigstore.json
-          check "$src" "$src.intoto.jsonl"
-          echo "- \`dx security --verify\`: \`dx-linux-x86_64.tar.gz\` and \`$src\` verified; a one-byte change to each was rejected" >> "$GITHUB_STEP_SUMMARY"
-
+        run: bash tools/ci/publish/verify_published.sh
   pins:
     needs: assets
     if: ${{ !inputs.dry_run }}
@@ -662,45 +353,9 @@ jobs:
       - name: Check the release archive's pins against the attested manifest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version="${RELEASE_TAG#v}"
-          mkdir -p "$RUNNER_TEMP/archive"
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "rules_dx-$version.tar.gz" --dir "$RUNNER_TEMP/archive"
-          tagged="$RUNNER_TEMP/archive/rules_dx-$version"
-          tar -xzf "$RUNNER_TEMP/archive/rules_dx-$version.tar.gz" -C "$RUNNER_TEMP/archive" "rules_dx-$version/cli/prebuilt/pins.bzl"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --check --filled --pins "$tagged/cli/prebuilt/pins.bzl" --repo "$GITHUB_REPOSITORY"
+        run: bash tools/ci/publish/check_release_pins.sh
       - name: Open the pull request that pins main to the release
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          version="${RELEASE_TAG#v}"
-          main_version="$(sed -n 's/^DX_VERSION = "\(.*\)"$/\1/p' cli/prebuilt/pins.bzl)"
-          if [ "$main_version" != "$version" ]; then
-            echo "::notice::$DEFAULT_BRANCH is at $main_version, not $version, so its pins stay as they are."
-            exit 0
-          fi
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
-          if git diff --quiet -- cli/prebuilt/pins.bzl; then
-            echo "$DEFAULT_BRANCH already pins $RELEASE_TAG."
-            exit 0
-          fi
-          branch="release/pins-$RELEASE_TAG"
-          gh auth setup-git
-          if ! git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git switch -c "$branch"
-            git commit -m "prebuilt: pin $DEFAULT_BRANCH to the $RELEASE_TAG release assets" -- cli/prebuilt/pins.bzl
-            git push origin "HEAD:refs/heads/$branch"
-          fi
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-            exit 0
-          fi
-          body="Fills cli/prebuilt/pins.bzl from the attested manifests of $RELEASE_TAG, so consumers of $DEFAULT_BRANCH download its prebuilts."
-          if [ "$HAS_APP" != true ] || ! gh pr create --base "$DEFAULT_BRANCH" --head "$branch" --title "prebuilt: pin $DEFAULT_BRANCH to $RELEASE_TAG" --body "$body"; then
-            echo "::warning::Without the DX_UPDATE_APP_ID App, CI runs only on a pull request a person opens. Open it with: gh pr create --base $DEFAULT_BRANCH --head $branch --fill"
-            echo "- pins: pushed \`$branch\`; open its pull request with \`gh pr create --base $DEFAULT_BRANCH --head $branch --fill\`" >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: bash tools/ci/publish/pin_main.sh

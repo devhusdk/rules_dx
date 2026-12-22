@@ -68,6 +68,8 @@ def pypi_unit_tests(name):
 
 def _attestations_unavailable_impl(env, target):
     asserts.true(env, DxUnavailableToolInfo in target, "want DxUnavailableToolInfo where cryptography has no wheel")
+    message = target[DxUnavailableToolInfo].message
+    asserts.true(env, message.startswith("not supported on ") and ". Reason: cryptography" in message, "want the platform and the wheel reason, got: " + message)
 
 def _attestations_available_impl(env, target):
     asserts.false(env, DxUnavailableToolInfo in target, "want the pinned pypi-attestations on linux_x86_64")

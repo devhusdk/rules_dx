@@ -5,6 +5,8 @@ load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 
+visibility("private")
+
 _PY_CC_TOOLCHAIN_TYPE = "@rules_python//python/cc:toolchain_type"
 
 def _soabi_impl(ctx):

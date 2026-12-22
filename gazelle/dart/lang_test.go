@@ -10,6 +10,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -20,19 +21,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
-	var regular []string
-	for name, content := range files {
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(name, "/") {
-			regular = append(regular, name)
-		}
-	}
+	regular := treetest.Write(t, dir, files)
 	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))

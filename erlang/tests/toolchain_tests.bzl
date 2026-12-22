@@ -1,10 +1,12 @@
 """Erlang toolchain pin, launcher and cell tests."""
 
-load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells")
+load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells", "unsupported")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "WINDOWS_DROPPED_PATHS", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message", "is_windows_cell", "nif_include_dir")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION")
 load("//erlang/private/toolchain:repos.bzl", "hub_build", "nif_compatible_cases", "nif_header_cases", "otp_pin")
+
+visibility("private")
 
 _SOURCE = "#" + """!/bin/sh
 ROOTDIR=%FINAL_ROOTDIR%
@@ -47,7 +49,7 @@ def _checks():
         expect_equal("nif headers cover every cell", sorted([key.rpartition("cell_")[2] for key in nif_header_cases(CELLS.keys()) if "cell_" in key]), sorted(CELLS.keys())),
         expect_equal("nif headers resolve to the cell repo", nif_header_cases(["linux_x86_64"])["@rules_dx//erlang/private/toolchain:cell_linux_x86_64"], ["@dx_erlang_toolchains__linux_x86_64//:erl_nif"]),
         expect_equal("nif headers default to nothing", nif_header_cases(CELLS.keys())["//conditions:default"], []),
-        expect_equal("nif default is incompatible", nif_compatible_cases(CELLS.keys())["//conditions:default"], ["@platforms//:incompatible"]),
+        expect_equal("nif default is incompatible", nif_compatible_cases(CELLS.keys())["//conditions:default"], unsupported("erlang")),
         expect_equal("nif include follows erts", nif_include_dir(ERTS_VERSION), "erts-" + ERTS_VERSION + "/include"),
         expect_contains("erts mismatch names expected", erts_mismatch_message("1.2", ["erts-3.4"], "9.9"), "erts-1.2"),
         expect_contains("erts mismatch names found", erts_mismatch_message("1.2", ["erts-3.4"], "9.9"), "erts-3.4"),

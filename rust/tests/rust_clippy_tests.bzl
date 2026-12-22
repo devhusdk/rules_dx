@@ -7,6 +7,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call"])
+
 def _clippy_out_dir_test_impl(env, target):
     actions = target.actions
     clippy = [a for a in actions if a.mnemonic == "Clippy"]

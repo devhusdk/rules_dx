@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 _TripleInfo = provider(doc = "The target triple of the resolved Rust toolchain.", fields = ["triple"])
 
 def _probe_impl(ctx):

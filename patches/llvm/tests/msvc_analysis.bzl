@@ -5,6 +5,8 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolc
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 
+visibility("private")
+
 FactsInfo = provider(
     doc = "Facts gathered from a target and its dependencies.",
     fields = {

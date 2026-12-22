@@ -15,7 +15,6 @@ public final class FixtureTool {
 
   private FixtureTool() {}
 
-  /** Prints its arguments and exits with the first one. */
   static int exit(final String... args) {
     System.out.print(String.join(" ", args));
     System.err.print("err");

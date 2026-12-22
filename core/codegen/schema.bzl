@@ -5,9 +5,11 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("//core:stage.bzl", "check_schema_imports")
+load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_srcjar", "codegen_tree_file")
+
+visibility(["//avro/private", "//capnproto/private", "//flatbuffers/private", "//thrift/private"])
 
 SCHEMA_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 
@@ -113,11 +115,14 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
         toolchains = use_cc_toolchain() if runtime else [],
     )
 
-def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}):
-    """Rule merging the C++ that cc_aspect generated for its deps with the runtime."""
+def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None):
+    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; header(import path) names the header of a schema when the generated code includes it without its directory."""
 
     def _impl(ctx):
-        check_schema_imports(ctx, kind, [dep[info] for dep in ctx.attr.deps])
+        schemas = [dep[info] for dep in ctx.attr.deps]
+        check_schema_imports(ctx, kind, schemas)
+        if header:
+            check_schema_outputs(ctx, kind, schemas, header)
         aspect_infos = [dep[SchemaCcInfo] for dep in ctx.attr.deps]
         generated = [f for aspect_info in aspect_infos for f in aspect_info.generated]
         plan_files = {f.path: f for f in [codegen_tree_file(g) for g in generated]}

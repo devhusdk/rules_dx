@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility(["//apple/tests"])
+
 APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
 
 _CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"

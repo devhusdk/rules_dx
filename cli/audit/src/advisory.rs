@@ -1,8 +1,9 @@
+use dx_error::code::ErrorCode;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
+pub const CODE_ADVISORY_REFRESH_FAILED: &str = ErrorCode::AdvisoryRefreshFailed.name();
 
 pub const CACHE_REL: &str = ".dx/local/advisory";
 

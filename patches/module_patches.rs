@@ -162,7 +162,8 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
                 ));
             }
             let dep = deps.get(name);
-            let version = text(call, "version")?.or_else(|| dep.and_then(|found| found.version));
+            let resolved = dep.and_then(|found| found.version);
+            let version = text(call, "version")?.or(resolved);
             overrides.extend(row(call, name, version, dep.is_none_or(|found| found.dev))?);
         } else if let Some(name) = call.name.strip_suffix(".patch") {
             let version = extension_host(module, name)

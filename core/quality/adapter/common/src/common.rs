@@ -357,10 +357,12 @@ pub fn numbered(
     line: &str,
     text: Option<&str>,
 ) -> Result<u64, ParseError> {
-    text.ok_or_else(|| missing(tool, what, line))?
+    let number: i64 = text
+        .ok_or_else(|| missing(tool, what, line))?
         .trim()
         .parse()
-        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))
+        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))?;
+    Ok(number.max(1).unsigned_abs())
 }
 
 #[must_use]
@@ -1155,6 +1157,17 @@ mod tests {
                     .to_string()
                     .contains(&format!("malformed {field}")),
                 "{rest} must fail as a missing {field}"
+            );
+        }
+    }
+
+    #[test]
+    fn numbered_puts_a_position_outside_the_file_on_the_first_line() {
+        for (text, want) in [("-1", 1), ("0", 1), ("1", 1), ("7", 7)] {
+            assert_eq!(
+                numbered("elvis", "line", "l", Some(text)).expect("read"),
+                want,
+                "{text}"
             );
         }
     }

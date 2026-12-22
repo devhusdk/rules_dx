@@ -1,0 +1,31 @@
+-- lua/mixed/luarocks.lock.json --
+{
+  "ecosystem": "luarocks",
+  "inputs": {},
+  "packages": [
+    {"name": "lua-cjson", "version": "2.1.0-1"},
+    {"name": "luasocket", "version": "3.1.0-1"},
+    {"name": "penlight", "version": "1.13.1-1"},
+    {"name": "lpeg", "version": "1.1.0-1"}
+  ],
+  "schema": 1
+}
+-- lua/mixed/mixed-1.0-1.rockspec --
+package = "mixed"
+version = "1.0-1"
+source = { url = "git+https://example.invalid/mixed.git" }
+dependencies = {
+  "lua >= 5.1",
+  "luasocket >= 3.0",
+  "lua-cjson == 2.1.0",
+  "penlight",
+}
+build = {
+  type = "builtin",
+  modules = { mixed = "src/mixed.lua" },
+}
+-- lua/mixed/src/mixed.lua --
+local socket = require("socket.http")
+local cjson = require "cjson"
+local lpeg = require("lpeg")
+return { socket = socket, cjson = cjson, lpeg = lpeg }

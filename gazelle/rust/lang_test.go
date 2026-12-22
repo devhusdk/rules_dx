@@ -354,8 +354,8 @@ func generateExisting(t *testing.T, files map[string]string, existing []*rule.Ru
 	t.Helper()
 	root := t.TempDir()
 	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fixture.Write(t, root, name, files[name])
 		if rel, ok := strings.CutPrefix(name, "crates/demo/"); ok && !strings.Contains(rel, "/") {
 			regular = append(regular, rel)
 		}

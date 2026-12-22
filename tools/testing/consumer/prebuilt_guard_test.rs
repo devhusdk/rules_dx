@@ -18,6 +18,8 @@ const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
+const LONE_LANG: &str = "java";
+
 struct HubNames {
     dx: String,
     go: String,
@@ -59,6 +61,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let (case, rules) = consumer_case(langs[0], &composed, &extra);
+    let eager_alone = eager_repos_of_one(&case, &lazy, LONE_LANG);
     let listed = case.bazel(&[
         "query",
         "--color=no",
@@ -116,6 +119,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));
     let external = external_dir(&case);
+    problems.extend(eager_alone);
     problems.extend(eager_repos(&fetched_repos(&external), &lazy, &langs));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
@@ -224,6 +228,19 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
             "bazel cquery left out {label}"
         );
     }
+}
+
+fn eager_repos_of_one(
+    case: &Case,
+    lazy: &BTreeMap<String, BTreeSet<String>>,
+    lang: &str,
+) -> Vec<String> {
+    let run = cquery(case, "--output=label", &format!("//{lang}/..."));
+    assert!(run.status.success(), "bazel cquery: {}", run.combined());
+    eager_repos(&fetched_repos(&external_dir(case)), lazy, &[lang])
+        .into_iter()
+        .map(|problem| format!("//{lang} alone {problem}"))
+        .collect()
 }
 
 fn external_dir(case: &Case) -> PathBuf {

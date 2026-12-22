@@ -1093,7 +1093,7 @@ mod tests {
     }
 
     #[test]
-    fn a_push_that_changes_a_published_api_crate_publishes_the_docs() {
+    fn a_push_that_changes_a_public_bzl_file_publishes_the_docs() {
         let paths: Vec<String> = ci_workflow::triggers(".github/workflows/docs.yml")
             .expect("docs triggers")
             .pointer("/push/paths")
@@ -1103,27 +1103,28 @@ mod tests {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect();
-        let api = dx_testing::read_runfiles("tools/docs/site/user/api.bzl");
-        let packages: Vec<&str> = api
-            .split('"')
-            .filter_map(|text| text.strip_prefix("//"))
-            .filter_map(|label| label.split_once(':'))
-            .map(|(package, _)| package)
+        let labels = dx_testing::read_runfiles("tools/api/public_labels.txt");
+        let files: Vec<String> = labels
+            .lines()
+            .filter_map(|label| label.strip_prefix("//"))
+            .map(|label| label.replace(':', "/"))
             .collect();
-        assert!(!packages.is_empty(), "api.bzl lists no crate:\n{api}");
-        let uncovered: Vec<&str> = packages
-            .into_iter()
-            .filter(|package| {
-                let sources = format!("{package}/src/");
+        assert!(!files.is_empty(), "no public label:\n{labels}");
+        let uncovered: Vec<&String> = files
+            .iter()
+            .filter(|file| {
                 !paths.iter().any(|path| {
-                    path.strip_suffix("**")
-                        .is_some_and(|prefix| sources.starts_with(prefix))
+                    path.strip_prefix("**/*")
+                        .is_some_and(|suffix| file.ends_with(suffix))
+                        || path
+                            .strip_suffix("**")
+                            .is_some_and(|prefix| file.starts_with(prefix))
                 })
             })
             .collect();
         assert_eq!(
             uncovered,
-            Vec::<&str>::new(),
+            Vec::<&String>::new(),
             "docs.yml publishes their API reference but does not run when they change"
         );
     }

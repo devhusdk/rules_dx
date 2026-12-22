@@ -43,11 +43,12 @@ use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{launcher, wrapper};
 
 use crate::RunnerError;
+use quality_parse::session::{cleaned, execution, failed, located};
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
-pub(crate) use pipeline::{ParseSession, run_real_pipeline_with_resolve};
+pub(crate) use pipeline::run_real_pipeline_with_resolve;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 pub(crate) use split::{is_delegated, split_stage};
 
@@ -311,13 +312,6 @@ fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
     launcher::runfiles_env(tool_env::runfiles(tool_id), &path)
-}
-
-fn execution(tool_id: &str, detail: String) -> RunnerError {
-    RunnerError::ToolExecution {
-        tool_id: tool_id.to_owned(),
-        detail,
-    }
 }
 
 fn missing_base(tool_id: &str) -> RunnerError {
@@ -769,81 +763,6 @@ pub(crate) fn step_parsers(
         .collect()
 }
 
-fn failed(failure: quality_parse::Failure) -> RunnerError {
-    match failure {
-        quality_parse::Failure::Execution { detail, tool_id } => {
-            RunnerError::ToolExecution { detail, tool_id }
-        }
-        quality_parse::Failure::MissingFile { path } => RunnerError::MissingFile { path },
-        quality_parse::Failure::Output { detail, tool_id } => {
-            RunnerError::ToolOutput { detail, tool_id }
-        }
-        quality_parse::Failure::Unplaceable { detail, tool_id } => {
-            RunnerError::UnplaceableFinding { detail, tool_id }
-        }
-    }
-}
-
-fn located<'config>(
-    mut err: RunnerError,
-    shard: &str,
-    config_of: impl FnOnce(&str) -> Option<&'config str>,
-    stderr: &[u8],
-) -> RunnerError {
-    let (RunnerError::ToolExecution { tool_id, detail }
-    | RunnerError::ToolOutput { tool_id, detail }) = &mut err
-    else {
-        return err;
-    };
-    let mut place = Vec::new();
-    if !shard.is_empty() {
-        place.push(format!("shard {shard}"));
-    }
-    if let Some(config) = config_of(tool_id) {
-        place.push(format!("config {config}"));
-    }
-    if !place.is_empty() {
-        *detail = format!("{detail} ({})", place.join(", "));
-    }
-    with_stderr(err, stderr)
-}
-
-fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
-    let text = String::from_utf8_lossy(stderr);
-    let lines: Vec<&str> = text.trim().lines().collect();
-    let tail = lines
-        .get(lines.len().saturating_sub(20)..)
-        .unwrap_or_default()
-        .join("\n");
-    let already = matches!(&err,
-        &RunnerError::ToolOutput { ref detail, .. } | &RunnerError::ToolExecution { ref detail, .. }
-        if detail.contains(&tail));
-    if tail.is_empty() || already {
-        return err;
-    }
-    match err {
-        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
-            tool_id,
-            detail: format!("{detail}: {tail}"),
-        },
-        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
-            tool_id,
-            detail: format!("{detail}: {tail}"),
-        },
-        other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
-        | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
-    }
-}
-
 fn reanchor(
     tool_id: &str,
     pairs: &[(String, PathBuf)],
@@ -863,13 +782,6 @@ fn write_all(scratch: &Scratch, tool_id: &str, mirrors: &[MirrorFile]) -> Result
     exec::materialize(scratch, mirrors)
         .map(|_| ())
         .map_err(|err| execution(tool_id, format!("materialize: {err}")))
-}
-
-fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerError> {
-    scratch
-        .close()
-        .map_err(|err| execution(tool_id, format!("scratch cleanup: {err}")))?;
-    Ok(value)
 }
 
 fn fortran_free_form(path: &Path) -> bool {
@@ -1081,29 +993,6 @@ mod tests {
         assert_eq!(
             output.to_string(),
             "invalid tool output for ruff: exit 2 (shard py, config conf/ruff.toml): first\nboom"
-        );
-    }
-
-    #[test]
-    fn an_output_error_carries_the_tool_stderr_tail() {
-        use core::fmt::Write as _;
-        let error = || RunnerError::ToolOutput {
-            tool_id: "fsharplint".to_owned(),
-            detail: "exit 1 (want 0)".to_owned(),
-        };
-        let stderr = (1i32..=25i32).fold(String::new(), |mut text, n| {
-            writeln!(text, "line {n}").unwrap();
-            text
-        });
-        let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
-        else {
-            panic!("kind changed");
-        };
-        assert!(detail.starts_with("exit 1 (want 0): line 6\n"), "{detail}");
-        assert!(detail.ends_with("line 25"), "{detail}");
-        assert_eq!(
-            super::with_stderr(error(), b" \n").to_string(),
-            error().to_string()
         );
     }
 

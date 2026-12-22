@@ -155,6 +155,7 @@ rust_binary(
         "//core/quality/lsp_check:lsp_check_lib",
         "//core/quality/markdown:quality_markdown_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/parse:quality_parse_lib",
         "//core/quality/runner:quality_runner_lib",
         "//core/quality/runner:quality_runner_live",
         "//core/quality/tools/diff:diff_lib",

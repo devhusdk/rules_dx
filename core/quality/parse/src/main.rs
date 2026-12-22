@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use quality_runner::split;
+use quality_parse::action;
 use std::env;
 use std::process;
 
@@ -11,7 +11,7 @@ fn main() {
         .collect();
     process::exit(quality_worker::main_with(
         "quality_parse",
-        split::parse_args,
+        action::parse_args,
         &args,
     ));
 }

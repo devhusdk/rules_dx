@@ -20,7 +20,7 @@ func absoluteRoots(imports []Import) []string {
 }
 
 func TestParseImportsKeepsNamesAndLevels(t *testing.T) {
-	got := ParseImports([]byte("import a.b\nfrom . import x\nfrom ..p.q import (y as z, w)\nfrom .m import *\nfrom r.s import t\n"))
+	got := ParseModule([]byte("import a.b\nfrom . import x\nfrom ..p.q import (y as z, w)\nfrom .m import *\nfrom r.s import t\n")).Imports
 	want := []Import{
 		{Level: 1, Names: []string{"x"}},
 		{Level: 2, Module: "p.q", Names: []string{"w", "y"}},
@@ -132,7 +132,7 @@ func TestParseImports(t *testing.T) {
 		{"pluginsWithImports", "import os\nimport a\npytest_plugins = [\"a.x\", \"b\"]\n", []string{"a", "b", "os"}},
 	}
 	for _, tc := range cases {
-		if got := absoluteRoots(ParseImports([]byte(tc.source))); !reflect.DeepEqual(got, tc.want) {
+		if got := absoluteRoots(ParseModule([]byte(tc.source)).Imports); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: ParseImports = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -158,7 +158,7 @@ func TestParseImportsOptional(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := make(map[string]bool)
-		for _, imp := range ParseImports([]byte(tc.source)) {
+		for _, imp := range ParseModule([]byte(tc.source)).Imports {
 			got[imp.Module] = imp.Optional
 		}
 		if !reflect.DeepEqual(got, tc.want) {

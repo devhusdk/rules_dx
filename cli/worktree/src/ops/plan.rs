@@ -9,6 +9,7 @@ use crate::host::{
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
+use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -433,11 +434,19 @@ pub(super) fn plan_sources(
     Ok((rows, kept))
 }
 
+fn source_root(pool: &Pool) -> Option<PathBuf> {
+    Some(pool.base.parent()?.parent()?.join(SOURCE_DIR))
+}
+
+pub(super) fn is_source_build(pool: &Pool, dir: &Path) -> bool {
+    dir.parent() == source_root(pool).as_deref()
+}
+
 pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
-    let Some(root) = pool.base.parent().and_then(Path::parent) else {
+    let Some(root) = source_root(pool) else {
         return Vec::new();
     };
-    let Ok(entries) = fs::read_dir(root.join(SOURCE_DIR)) else {
+    let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
     let mut builds: Vec<(PathBuf, PathBuf)> = entries
@@ -609,9 +618,12 @@ pub(super) fn drop_config(
 ) -> Option<&'static str> {
     pool.while_quiet(slot, || {
         let path = pool.slot_path(slot);
-        if host
-            .servers_checked()
-            .is_none_or(|servers| server_in(&servers, &path) || base_in_use(&servers, base))
+        let lock = lock_output_base(&base.dir);
+        if !matches!(lock, Ok(Some(_)))
+            || host
+                .servers_checked()
+                .is_none_or(|servers| server_in(&servers, &path) || base_in_use(&servers, base))
+            || occupied(host, base)
         {
             Some("server")
         } else if !still_stale(base, dir, host.now()) {
@@ -623,20 +635,19 @@ pub(super) fn drop_config(
     .unwrap_or(Some("busy"))
 }
 
+pub(super) fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
+    servers.iter().any(|server| {
+        server
+            .install_base
+            .as_deref()
+            .is_none_or(|used| same_path(used, dir))
+    })
+}
+
 pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
-    if servers.iter().any(|server| server.install_base.is_none()) {
-        return Vec::new();
-    }
     scan_install_bases(roots)
         .into_iter()
-        .filter(|dir| {
-            !servers.iter().any(|server| {
-                server
-                    .install_base
-                    .as_deref()
-                    .is_some_and(|used| same_path(used, dir))
-            })
-        })
+        .filter(|dir| !install_base_in_use(servers, dir))
         .collect()
 }
 
@@ -647,6 +658,14 @@ fn unused_secs(host: &dyn Host, base: &OutputBase) -> Option<u64> {
 
 pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
     is_gone(&base.workspace) && unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
+}
+
+pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
+    server_hidden(host, base) || Snapshot::new(host).inside(&base.dir) == Some(true)
+}
+
+fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
+    !host.sees_host_processes() && !is_gone(&base.dir.join("server").join("server.pid.txt"))
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {

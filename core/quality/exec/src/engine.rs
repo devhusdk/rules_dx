@@ -17,7 +17,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
-use quality_exec_schema::paths::directory_files;
+use quality_manifest::arm_template::resource_list;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 const JVM_START_FAILURE: &[u8] = b"Error occurred during initialization of VM";
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
+const NAMED_FILES: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -49,7 +50,7 @@ struct Engine<'plan> {
     plan: &'plan Plan,
     scratch_parent: PathBuf,
     timeout: Duration,
-    tool_files: Vec<Vec<(String, Vec<u8>)>>,
+    tool_files: Vec<Vec<(String, PathBuf)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -165,9 +166,7 @@ impl Engine<'_> {
         for (path, text) in &self.context {
             let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
         }
-        for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
-        }
+        self.stage_tool_files(index, &scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
             Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
@@ -401,9 +400,7 @@ impl Engine<'_> {
         for path in &stage.placeholders {
             let _staged = Self::write(&scratch, tool, path, b"")?;
         }
-        for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
-        }
+        self.stage_tool_files(index, &scratch, tool)?;
         Ok(Session {
             live: Vec::new(),
             scratch,
@@ -429,11 +426,11 @@ impl Engine<'_> {
             )?;
         }
         for copy in &command.make_copies {
-            copy_path(
-                tool,
+            dx_tool_sys::tree::copy(
                 Path::new(&expanded(&copy.0, root, exec_root)),
                 Path::new(&expanded(&copy.1, root, exec_root)),
-            )?;
+            )
+            .map_err(|err| failed(tool, err.to_string()))?;
         }
         for archive in &command.make_archives {
             let layout = expanded(&archive.0, root, exec_root);
@@ -526,7 +523,7 @@ impl Engine<'_> {
                 spawned,
                 root,
                 &exec_root,
-                optional || step.optional,
+                optional,
                 (origin, step_at),
             )?);
         }
@@ -685,9 +682,9 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv))
+            .map(|host| host.call(&os_argv, self.timeout))
             .transpose()
-            .map_err(|err| failed(tool, format!("host: {err}")))?
+            .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();
         let out = match hosted {
             Some(out) => out,
@@ -835,12 +832,15 @@ impl Engine<'_> {
             tool_error(tool, &step.result_codes, &spawned.out)?;
             passed = spawned.out.code == Some(0i32);
             failing |= !passed;
-            if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
-                write_made(
-                    tool,
-                    &expanded(template, root, &exec_root),
-                    &spawned.out.stdout,
-                )?;
+            if let Some(stdout_to) = step.stdout_to.as_ref().filter(|_| passed) {
+                let path = expanded(&stdout_to.path, root, &exec_root);
+                if stdout_to.arm_template {
+                    let listed = resource_list(&spawned.out.stdout)
+                        .map_err(|err| failed(tool, format!("ARM template: {err}")))?;
+                    write_made(tool, &path, &listed)?;
+                } else {
+                    write_made(tool, &path, &spawned.out.stdout)?;
+                }
             }
             runs.push(Self::record(
                 tool,
@@ -848,11 +848,25 @@ impl Engine<'_> {
                 spawned,
                 root,
                 &exec_root,
-                optional || step.optional,
+                optional,
                 (checked, at),
             )?);
         }
         Ok(failing)
+    }
+
+    fn stage_tool_files(
+        &self,
+        index: usize,
+        scratch: &Scratch,
+        tool: &str,
+    ) -> Result<(), ExecError> {
+        for pair in self.tool_files.get(index).into_iter().flatten() {
+            let _staged = scratch.copy(&pair.0, &pair.1).map_err(|err| {
+                failed(tool, format!("cannot stage tool file {:?}: {err}", pair.0))
+            })?;
+        }
+        Ok(())
     }
 
     fn write(scratch: &Scratch, tool: &str, rel: &str, bytes: &[u8]) -> Result<String, ExecError> {
@@ -912,35 +926,6 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
 }
 
-fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
-    let is_dir = fs::metadata(from)
-        .map_err(|err| failed(tool, format!("stat {}: {err}", from.display())))?
-        .is_dir();
-    if !is_dir {
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
-        }
-        let _bytes = fs::copy(from, to).map_err(|err| {
-            failed(
-                tool,
-                format!("copy {} to {}: {err}", from.display(), to.display()),
-            )
-        })?;
-        return Ok(());
-    }
-    fs::create_dir_all(to)
-        .map_err(|err| failed(tool, format!("create dir {}: {err}", to.display())))?;
-    let entries = fs::read_dir(from)
-        .map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
-    for listed in entries {
-        let entry =
-            listed.map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
-        copy_path(tool, &entry.path(), &to.join(entry.file_name()))?;
-    }
-    Ok(())
-}
-
 fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {
     let exit = match out.code {
         None => "was killed by a signal".to_owned(),
@@ -978,6 +963,25 @@ fn printed(out: &Output) -> String {
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {
     ExecError(format!("{tool}: {detail}"))
+}
+
+fn on_files(root: &str, files: &[String]) -> String {
+    let named: Vec<String> = files
+        .iter()
+        .take(NAMED_FILES)
+        .map(|file| {
+            let path = Path::new(file);
+            path.strip_prefix(root)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        })
+        .collect();
+    match files.len() - named.len() {
+        0 if named.is_empty() => String::new(),
+        0 => format!(" on {}", named.join(", ")),
+        more => format!(" on {} and {more} more", named.join(", ")),
+    }
 }
 
 fn real_roots(
@@ -1088,26 +1092,17 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
+fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
-        let read = if path.is_dir() {
-            directory_files(rel, path).and_then(|files| {
-                for (child_rel, child) in files {
-                    out.push((child_rel, fs::read(child)?));
-                }
-                Ok(())
-            })
-        } else {
-            fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
-        };
-        read.map_err(|err| {
-            ExecError(format!(
-                "cannot read tool file {rel:?} for {:?}: {err}",
-                stage.tool
-            ))
+        let files = dx_tool_sys::tree::files_as(rel, path).map_err(|err| {
+            failed(
+                &stage.tool,
+                format!("cannot stage tool file {rel:?}: {err}"),
+            )
         })?;
+        out.extend(files);
     }
     Ok(out)
 }
@@ -1143,7 +1138,7 @@ pub(crate) fn execute(
         tool_files: plan
             .stages
             .iter()
-            .map(read_tool_files)
+            .map(tool_files)
             .collect::<Result<_, _>>()?,
     };
     let mut runs = Vec::new();
@@ -1165,11 +1160,7 @@ pub(crate) fn execute(
 }
 
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(into) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
-    }
+    dx_tool_sys::fs::remove_tree(into).map_err(|err| err.to_string())?;
     semanticdb::extract(jar, into, semanticdb::Limits::DEFAULT)
 }
 

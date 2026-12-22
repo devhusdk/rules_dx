@@ -280,6 +280,8 @@ pub fn plan_reports(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_os_sys_core::fs::{link_dir, link_file};
+    use dx_path::host::Os;
 
     #[test]
     fn standard_formats_keep_their_declared_order() {
@@ -817,28 +819,31 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
-    fn planning_rejects_symlink_alias_collisions() {
-        use dx_os_sys_core::fs::link_file as symlink;
+    fn planning_rejects_link_alias_collisions() {
         let workspace = workspace();
-        fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
-        symlink(
-            &workspace.path().join("real.sarif"),
-            &workspace.path().join("link.sarif"),
-        )
-        .expect("symlink");
-        let err = plan_reports(
-            workspace.path(),
-            Command::Lint,
-            &requests(&[("sarif", "real.sarif"), ("sarif", "link.sarif")]),
-            &text_mode(),
-        )
-        .expect_err("symlink collision");
-        assert!(
-            matches!(err, ReportError::ConflictingReports { .. }),
-            "symlink alias must collide: {err}"
-        );
+        let root = workspace.path();
+        fs::create_dir_all(root.join("real")).expect("real dir");
+        link_dir(&root.join("real"), &root.join("link")).expect("directory link");
+        let mut aliases = vec![["real/out.sarif", "link/out.sarif"]];
+        if Os::host() != Os::Windows {
+            fs::write(root.join("real.sarif"), "{}\n").expect("real");
+            link_file(&root.join("real.sarif"), &root.join("link.sarif")).expect("file link");
+            aliases.push(["real.sarif", "link.sarif"]);
+        }
+        for [real, link] in aliases {
+            let err = plan_reports(
+                root,
+                Command::Lint,
+                &requests(&[("sarif", real), ("sarif", link)]),
+                &text_mode(),
+            )
+            .expect_err("link collision");
+            assert!(
+                matches!(err, ReportError::ConflictingReports { .. }),
+                "{link} must collide with {real}: {err}"
+            );
+        }
     }
 
     #[test]

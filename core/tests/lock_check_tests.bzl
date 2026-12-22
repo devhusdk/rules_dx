@@ -51,7 +51,7 @@ def lock_check_tests(name):
     dx_lock_check(name = name + "_fresh", set = "fresh", ecosystem = "nuget", dir = _DIR + "fresh")
     for case in ["stale", "missing"]:
         dx_lock_check(name = name + "_" + case, set = case, ecosystem = "nuget", dir = _DIR + case, tags = ["manual"])
-    _fresh_test(name = name + "_fresh_test", target_under_test = ":" + name + "_fresh")
-    _stale_test(name = name + "_stale_test", target_under_test = ":" + name + "_stale")
-    _missing_test(name = name + "_missing_test", target_under_test = ":" + name + "_missing")
+    _fresh_test(name = name + "_fresh_test", size = "small", target_under_test = ":" + name + "_fresh")
+    _stale_test(name = name + "_stale_test", size = "small", target_under_test = ":" + name + "_stale")
+    _missing_test(name = name + "_missing_test", size = "small", target_under_test = ":" + name + "_missing")
     native.test_suite(name = name, tests = [":" + name + "_" + case + "_test" for case in ["fresh", "stale", "missing"]])

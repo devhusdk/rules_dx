@@ -20,7 +20,7 @@ lock_tool(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
-        "//cli/portable_name:dx_portable_name",
         "//cli/semver:dx_semver",
+        "//core/quality/portable_name:dx_portable_name",
     ],
 )

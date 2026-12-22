@@ -152,15 +152,6 @@ fn staged_file_commit_as_names_dest_after_writing() {
     assert_eq!(dir_entries(scratch.path()), vec!["abc".to_owned()]);
 }
 
-#[cfg(target_os = "linux")]
-fn open_paths() -> Vec<PathBuf> {
-    fs::read_dir("/proc/self/fd")
-        .expect("list fds")
-        .filter_map(|entry| fs::read_link(entry.expect("fd").path()).ok())
-        .collect()
-}
-
-#[cfg(target_os = "linux")]
 #[test]
 fn seal_closes_the_write_handle_before_the_rename() {
     use std::io::Write as _;
@@ -168,10 +159,10 @@ fn seal_closes_the_write_handle_before_the_rename() {
     for durability in [Durability::Synced, Durability::Unsynced] {
         let mut staging = staging_for(&scratch.path().join("tool")).expect("stage");
         staging.write_all(b"tool bytes\n").expect("write");
-        let path = staging.path().canonicalize().expect("canonical");
-        assert!(open_paths().contains(&path));
+        staging.as_file().lock().expect("lock the write handle");
         let sealed = seal(staging, durability).expect("seal");
-        assert!(!open_paths().contains(&path));
+        dx_test_wait::lock_free(&sealed, dx_test_wait::time_left())
+            .expect("closing the write handle frees its lock");
         assert_eq!(fs::read(&sealed).expect("read"), b"tool bytes\n");
     }
 }

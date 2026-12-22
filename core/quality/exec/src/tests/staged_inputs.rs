@@ -53,12 +53,17 @@ fn a_command_without_outputs_captures_no_files() {
 }
 
 #[test]
-fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
+fn every_command_reads_the_read_only_tree_the_plan_copied_into_the_scratch() {
     let root = temp("trees");
     let sep = MAIN_SEPARATOR;
     let source = root.join("layout");
     fs::create_dir_all(source.join("blobs")).expect("source tree");
-    fs::write(source.join("blobs").join("layer"), "bytes").expect("source file");
+    let layer = source.join("blobs").join("layer");
+    fs::write(&layer, "bytes").expect("source file");
+    let mut permissions = fs::metadata(&layer).expect("layer").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&layer, permissions).expect("read-only layer");
+    dx_test_scratch::obey_permissions();
     let report = format!("{SCRATCH}{sep}out{sep}report.txt");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![
@@ -70,12 +75,12 @@ fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
     check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
     check.make_copies = vec![(source.display().to_string(), format!("{SCRATCH}{sep}in"))];
     check.outputs = vec![report.clone()];
-    only.checks = vec![step(check)];
+    only.checks = vec![step(check.clone()), step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    assert_eq!(
-        capture.runs[0].files,
-        BTreeMap::from([(report, b"bytes".to_vec())])
-    );
+    dx_tool_sys::fs::make_writable(&layer);
+    let files: Vec<_> = capture.runs.iter().map(|run| &run.files).collect();
+    let copied = BTreeMap::from([(report, b"bytes".to_vec())]);
+    assert_eq!(files, [&copied, &copied]);
 }
 
 #[test]

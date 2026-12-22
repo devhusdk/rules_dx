@@ -10,15 +10,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
 
-exports_files(
-    glob([
-        "data/**",
-        "lib/**",
-        "test/**",
-    ]) + ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
-
 filegroup(
     name = "items",
     srcs = ["data/items.csv"],

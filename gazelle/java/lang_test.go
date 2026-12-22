@@ -112,7 +112,7 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
 	fixture.Write(t, root, "pkg/demo/DemoTest.java", "package demo;\n\npublic class DemoTest {}\n")
-	existing := &rule.File{}
+	existing := rule.EmptyFile("BUILD.bazel", "")
 	suite := rule.NewRule(TestKind, "suite")
 	suite.SetAttr("srcs", []string{"DemoTest.java"})
 	existing.Rules = append(existing.Rules, suite)
@@ -145,7 +145,7 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
 	fixture.Write(t, root, "pkg/demo/Main.java", "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")
-	existing := &rule.File{}
+	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("java_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.java"})
 	existing.Rules = append(existing.Rules, bin)

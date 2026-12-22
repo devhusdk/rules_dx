@@ -2,7 +2,7 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
 };
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec_schema::env_key;
 use quality_exec_schema::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::OsString;

@@ -5,18 +5,12 @@ import os
 import re
 from pathlib import Path
 
-import pytest
-
 _CONFIG = re.compile(r"bazel-out/([^/\s]+)/")
 
 
 def listed(variable: str, key: str) -> dict[str, str]:
     """Return the text of each file the manifest in variable lists under key, by its path below the configuration directory."""
     manifest = json.loads(Path(os.environ[variable]).read_text(encoding="utf-8"))
-    if manifest["clang_cl_only"]:
-        pytest.skip(
-            "every runtime compile runs clang-cl, which the patch leaves unmapped"
-        )
     files = [str(path) for path in manifest[key]]
     assert files, f"{variable} lists no {key}"
     found: dict[str, str] = {}

@@ -1,6 +1,5 @@
 use super::ResolverSet;
 use super::lookup::refuse;
-use super::paths::root_match;
 use crate::AdoptError;
 use crate::dependency_sets;
 use crate::source_tree::SourceTree;
@@ -35,19 +34,20 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         if set.ecosystem.name() == "maven" && pinned_by_rules_jvm_external(root, &set.locks) {
             continue;
         }
-        if dependency_sets::flutter_pub_set(root, set.ecosystem, &set.manifests) {
-            continue;
-        }
         let dir = set.dir();
-        if root_match(&root.join(&dir), &hub.manifest).is_some() {
-            out.push(ResolverSet {
-                dir,
-                ecosystem: &hub.ecosystem,
-                manifest: &hub.manifest,
-                name: set.name.clone(),
-                resolver,
-            });
-        }
+        let unread = match dependency_sets::resolver_applies(root, hub, &dir) {
+            Ok(true) => None,
+            Ok(false) => continue,
+            Err(error) => Some(error),
+        };
+        out.push(ResolverSet {
+            dir,
+            ecosystem: &hub.ecosystem,
+            manifest: &hub.manifest,
+            name: set.name.clone(),
+            resolver,
+            unread,
+        });
     }
     Ok(out)
 }

@@ -508,6 +508,14 @@ fn collect_target(
     };
     let name = target.set.name.as_str();
     let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
+    if let Some(error) = target.set.unread.as_ref() {
+        acc.read_errors.push(LookupError {
+            set: name.to_owned(),
+            package: String::new(),
+            reason: error.to_string(),
+        });
+        return acc;
+    }
     let cx = Ctx {
         fetch,
         name,
@@ -1603,6 +1611,7 @@ pub(crate) mod tests {
                         manifests: vec![path],
                         locks: Vec::new(),
                         repository: None,
+                        unread: None,
                     },
                     request: Selection::Full,
                 }
@@ -1648,6 +1657,7 @@ pub(crate) mod tests {
                 manifests: vec![gone.clone()],
                 locks: Vec::new(),
                 repository: None,
+                unread: None,
             },
             request: Selection::Full,
         };
@@ -1667,6 +1677,46 @@ pub(crate) mod tests {
         assert_eq!(collected.found.errors.len(), 1);
         assert_eq!(collected.found.errors[0].set, "web");
         assert_eq!(collected.found.errors[0].package, gone);
+    }
+
+    #[test]
+    fn a_set_dx_could_not_read_is_a_lookup_error_beside_the_others() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let unread = dependency_sets::DependencySetsError::InvalidToml {
+            detail: "line 1".to_owned(),
+            rel: "rs/Cargo.toml".to_owned(),
+        };
+        let target =
+            |name: &str, ecosystem: Ecosystem, error: Option<_>| dependency_sets::ResolvedTarget {
+                set: dependency_sets::ResolvedSet {
+                    name: name.into(),
+                    ecosystem,
+                    dir: name.into(),
+                    manifests: vec![format!("{name}/{}", ecosystem.manifest_name())],
+                    locks: Vec::new(),
+                    repository: None,
+                    unread: error,
+                },
+                request: Selection::Full,
+            };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[
+                target("rs", Ecosystem::Cargo, Some(unread.clone())),
+                target("web", Ecosystem::Npm, None),
+            ],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<(&str, bool)> = collected
+            .found
+            .errors
+            .iter()
+            .map(|error| (error.set.as_str(), error.reason == unread.to_string()))
+            .collect();
+        assert_eq!(errors, [("rs", true), ("web", false)]);
     }
 
     #[test]

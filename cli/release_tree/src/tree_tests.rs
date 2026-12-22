@@ -72,7 +72,7 @@ fn a_later_copy_replaces_a_read_only_one() {
         second.to_str().unwrap_or_default(),
         "lib/app/priv/lib.so",
     ]));
-    dx_os_sys_core::fs::make_writable(&root);
+    dx_tool_sys::fs::make_writable(&root);
     assert_eq!(result, Ok(()));
     assert_eq!(
         fs::read_to_string(out.join("lib/app/priv/lib.so")).expect("read copy"),

@@ -8,6 +8,16 @@ exports_files([
     "lang.json",
 ])
 
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "runtime_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 real_source_target(
     name = "corpus_markdown",
     markdown_srcs = ["README.md"],

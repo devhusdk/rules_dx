@@ -46,7 +46,7 @@ Upstream: none (rules_dx only: removes a cost that cabal_rules.patch adds)
  ld = find_exe(toolchain_info["ld"])
  strip = find_exe(toolchain_info["strip"])
  
-@@ -333,7 +335,7 @@
+@@ -334,7 +336,7 @@
      ghc_cc_args = toolchain_info["ghc_cc_args"]
      if "-pgmlm" in ghc_cc_args:
          ghc_cc_args = ghc_cc_args[:ghc_cc_args.index("-pgmlm")]

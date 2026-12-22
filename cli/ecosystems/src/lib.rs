@@ -107,7 +107,6 @@ struct Row {
     graph_only: bool,
     #[serde(skip)]
     id: Option<Ecosystem>,
-    license_audit: bool,
     lock_required: bool,
     lockfiles: Option<Vec<String>>,
     #[serde(skip)]
@@ -322,12 +321,6 @@ impl Ecosystem {
     #[inline]
     pub fn graph_only(self) -> bool {
         self.row().is_some_and(|row| row.graph_only)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn license_audit(self) -> bool {
-        self.row().is_some_and(|row| row.license_audit)
     }
 
     #[must_use]

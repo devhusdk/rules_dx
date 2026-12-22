@@ -1,6 +1,11 @@
 use super::*;
 use crate::synthetic::{self, per_path, stage};
-use quality_result::{assert_all_equal, encode_validated, validate};
+use quality_parse::outcome::assemble;
+use quality_result::{
+    assert_all_equal, encode_validated,
+    proto::{Capability, Diagnostic, Edit, FileEdits},
+    validate,
+};
 
 fn file(path: &str, body: &str) -> FileInput {
     FileInput {

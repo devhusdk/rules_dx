@@ -46,7 +46,7 @@ dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options .
 
 ## Scopes
 
-No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. An untracked YAML file you have no permission to read is skipped with a warning that names it; with `--output=json` it is also a warning `notice` with code `unreadable_file`. The same file fails the command once git tracks it, or if git cannot list the files of your repository. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
+No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. An untracked YAML or `.ts` file you have no permission to read is skipped with a warning that names it; with `--output=json` it is also a warning `notice` with code `unreadable_file`. The same file fails the command once git tracks it, or if git cannot list the files of your repository. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
 
 ## Bazel options
 
@@ -58,7 +58,8 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 
 `.dx/bazelrc` also sets these flags:
 
-- Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
+- Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
+- Linux and macOS: `--action_env=PATH=/bin:/usr/bin` and the same `--host_action_env`, so an action does not find programs in `/usr/local/bin`. To run your own program from there in an action, make it an input.
 - Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
 - Python: tests run with `PYTHONWARNINGS=error`.
 - Java: `--javacopt=-Xlint:all`.
@@ -132,9 +133,9 @@ dx has no suppression of its own. Use the tool's native inline form:
 
 ## Choose tools
 
-Pick the tools in `dx.toml` at the workspace root. dx writes
-`.dx/BUILD.bazel` from it, with the workspace policy and a config target for
-each root tool config. Never edit `.dx/`; it is generated.
+Pick the tools in `dx.toml` at the workspace root. dx writes your choices to
+`.dx/bazelrc`, and each root tool config such as `ruff.toml` is used as it is.
+Never edit `.dx/`; it is generated.
 
 ```toml
 [families.toml]
@@ -150,7 +151,7 @@ exclude = ["//third_party/..."]
 ```
 
 `[families.<id>]` replaces the tools of one
-capability (`lint`, `format`, `typecheck`, `audit`); a capability left out
+capability (`lint`, `format`, `typecheck`); a capability left out
 keeps the default tools. `disabled = true` turns the family off. `[scope]
 exclude` lists Bazel label patterns dx leaves out. Without `dx.toml`, every
 family found in the tree runs the default tools. See the
@@ -161,10 +162,10 @@ TOML files are formatted and linted by `tombi`. To use `taplo` instead, set
 as in the example above.
 
 To add or drop a tool without losing the defaults, start each entry with `+`
-or `-`: `lint = ["+yamllint", "-typos"]`. `format = []` turns formatting off for
-the family. `skip_tools = ["typos"]` drops a tool from every family. A disabled
-family is left out of `dx lint`, `dx typecheck`, `dx format` and `dx check`.
-Changes apply on the next run.
+or `-`: `lint = ["+pydoclint", "-typos"]` under `[families.python]`.
+`format = []` turns formatting off for the family. `skip_tools = ["typos"]`
+drops a tool from every family. A disabled family is left out of `dx lint`,
+`dx typecheck`, `dx format` and `dx check`. Changes apply on the next run.
 
 To change a rule, edit the tool's root config file. See
 [Tool config files](#tool-config-files).
@@ -199,9 +200,11 @@ dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 
 A flag that names any other target fails analysis and says how to wrap it.
 
+dx runs `markdown_check`, `notebook_outputs` and `xml_check` with `quality_markdown`, `quality_notebook` and `quality_xml` as the first argument.
+
 An override applies to the targets dx checks. Tools that a build runs on the execution platform, such as code generators, are built with the pinned default, so an override does not rebuild them.
 
-rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
+rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `asciidoctor`, `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
 Every tool in the tables below has an override flag named `tool_<id>`, except `clang_syntax`, `clang_tidy`, `clippy`, `csc`, `elixirc`, `erlc`, `flang`, `fsc`, `ghc`, `javac`, `kotlinc`, `ldc`, `nvcc_syntax`, `ocaml`, `roslyn`, `rustc`, `rustfmt`, `scalac`, `swiftc`, `tsc` and `zig`. `avro_tools` uses `tool_avro`, and `trivy_config` and `trivy_image_config` share `tool_trivy`.
 
@@ -230,7 +233,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `fortitude` | Lint Fortran | |
 | `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
-| `swift_lint` | Lint Swift | |
+| `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
@@ -254,6 +257,8 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 Set `allow_unsafe_code = True` on a `rust_library`, `rust_binary`, `rust_test`, `rust_proc_macro`, `rust_shared_library`, `rust_static_library` or `rust_build_script` to let that crate use `unsafe` code. Clippy still requires a `// SAFETY:` comment on each `unsafe` block. Setting both `allow_unsafe_code` and `lint_config` is an error.
 
 `swift_format` and `swift_lint` enable every `swift-format` rule.
+
+`swiftlint` runs the rules that `core/quality/configs/swiftlint/config.yml` lists and turns each finding into an error. The list covers likely bugs that neither `swift-format` nor the compiler reports, such as identical operands, repeated `if` conditions and `unowned` captures. It leaves out layout rules, rules that repeat a `swift-format` rule and rules that need SourceKit. Bind your own file with `dx_tool_config(tool = "swiftlint")`; rules that need SourceKit do not run.
 
 `zig_ast_check` also fails on these patterns. Comments and strings never match.
 
@@ -292,6 +297,13 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 `buildifier` takes its config from `core/quality/configs/buildifier/`. It lints with an explicit list of 92 warnings, not `all`: `attr-applicable_licenses`, `attr-cfg`, `attr-license`, `attr-licenses`, `attr-non-empty`, `attr-output-default`, `attr-single-file`, `build-args-kwargs`, `confusing-name`, `constant-glob`, `ctx-actions`, `ctx-args`, `deprecated-function`, `depset-items`, `depset-iteration`, `depset-union`, `dict-concatenation`, `dict-method-named-arg`, `duplicated-name`, `filetype`, `function-docstring`, `function-docstring-header`, `git-repository`, `http-archive`, `integer-division`, `keyword-positional-params`, `list-append`, `load`, `make-location`, `module-docstring`, `name-conventions`, `native-android`, `native-build`, `native-cc-binary`, `native-cc-common`, `native-cc-debug-package-info`, `native-cc-fdo-prefetch-hints`, `native-cc-fdo-profile`, `native-cc-import`, `native-cc-info`, `native-cc-library`, `native-cc-memprof-profile`, `native-cc-objc-import`, `native-cc-objc-library`, `native-cc-propeller-optimize`, `native-cc-proto`, `native-cc-shared-library`, `native-cc-shared-library-hint-info`, `native-cc-shared-library-info`, `native-cc-test`, `native-cc-toolchain`, `native-cc-toolchain-suite`, `native-java-binary`, `native-java-common`, `native-java-import`, `native-java-info`, `native-java-library`, `native-java-lite-proto`, `native-java-package-config`, `native-java-plugin`, `native-java-plugin-info`, `native-java-proto`, `native-java-runtime`, `native-java-test`, `native-java-toolchain`, `native-package`, `native-proto`, `native-proto-common`, `native-proto-info`, `native-proto-lang-toolchain`, `native-proto-lang-toolchain-info`, `native-py`, `native-sh-binary`, `native-sh-library`, `native-sh-test`, `no-effect`, `output-group`, `overly-nested-depset`, `package-name`, `package-on-top`, `positional-args`, `print`, `provider-params`, `redefined-variable`, `repository-name`, `return-value`, `rule-impl-return`, `string-iteration`, `uninitialized`, `unnamed-macro`, `unreachable`, `unused-variable`. It leaves out `allowed-symbol-load-locations`, `bzl-visibility`, `function-docstring-args`, `function-docstring-return`, `unsorted-dict-items`, `skylark-comment` and `skylark-docstring`.
 
 `perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It also requires carping, a `$VERSION`, `/msx` on every regex, constants instead of magic numbers, block form instead of postfix controls, and `q{}` instead of empty quotes. It leaves out only `RequireTidyCode` and `RequireTrailingCommas` (perltidy owns layout), `RequirePodSections` and `ProhibitEvilVariables` (project input), and `ProhibitConstantPragma` (it contradicts `ProhibitMagicNumbers`).
+
+`perlcritic` also fails on these patterns, each as an error.
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/reasonless_no_critic` | `## no critic (Policy)` with no reason. Add one after the policy list: `## no critic (ProhibitNoStrict) # symbol table lookup` |
+| `guard/warnings_not_fatal` | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';` |
 
 `shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It enables the optional checks `add-default-case`, `avoid-negated-conditions`, `avoid-nullary-conditions`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase`, `deprecate-which`, `quote-safe-variables` and `useless-use-of-cat`.
 
@@ -338,7 +350,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_record`, `+warn_unused_import`, `+warn_export_vars`, `+warn_export_all` and `+warn_missing_spec`. Every exported function needs a `-spec`. Test apps, `testonly` bytecode and Common Test suites get `+nowarn_export_all` in place of the last two. The functions `leex` generates have no specs, so put `-compile(nowarn_missing_spec).` first in the `Erlang code.` section of an `.xrl` file. Third-party Hex apps build with `warnings_as_errors = False`. `warnings_as_errors = False` on a target, or `--@rules_dx//config:warnings_as_errors=false`, turns all of them off.
 
-`govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `gofixdirective`, `httpmux`, `inline`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow` in strict mode, `sortslice`, `sqlrowserr` and `unusedwrite` and the `modernize` suite, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs an explicit list of 145 checks from the `SA`, `S`, `ST` and `QF` groups plus `U1000`. It leaves out `SA9003`, the naming and comment-style checks `ST1003`, `ST1015`, `ST1016` and `ST1020`-`ST1023`, and the quick fixes `QF1001`-`QF1003`, `QF1005`-`QF1008` and `QF1011`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings. The editor settings that `dx adopt` writes set gopls `ui.diagnostic.staticcheck` to `false` and turn on the same `govet` and `staticcheck` checks by name in `ui.diagnostic.analyses`.
+`govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `gofixdirective`, `httpmux`, `inline`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow` in strict mode, `sortslice`, `sqlrowserr` and `unusedwrite` and the `modernize` suite, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs an explicit list of 144 checks from the `SA`, `S`, `ST` and `QF` groups plus `U1000`. It leaves out `SA9003`, the naming and comment-style checks `ST1000`, `ST1003`, `ST1015`, `ST1016` and `ST1020`-`ST1023`, and the quick fixes `QF1001`-`QF1003`, `QF1005`-`QF1008` and `QF1011`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings. The editor settings that `dx init` writes set gopls `ui.diagnostic.staticcheck` to `false` and turn on the same `govet` and `staticcheck` checks by name in `ui.diagnostic.analyses`.
 
 `govet` also runs two dx checks. `exitdefer` reports `os.Exit` and `log.Fatal` after a `defer` in the same block, because the deferred call never runs. It skips calls that the exit makes pointless, such as `cancel()`, `mu.Unlock()` and closing a file. `insecuretls` reports `InsecureSkipVerify: true` and `ssh.InsecureIgnoreHostKey()` outside test files. It accepts `InsecureSkipVerify` in a file that sets `VerifyConnection` or `VerifyPeerCertificate`. Its findings are errors.
 
@@ -378,20 +390,20 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter; audit | |
+| `ruff` | Format and lint Python and Jupyter | |
 | `pydoclint` | Lint Python | |
 | `ty` | Typecheck Python and Jupyter | |
 | `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
-| `phpcs` | Lint PHP | `windows_arm64` |
-| `phpstan` | Typecheck PHP | `windows_arm64` |
+| `phpcs` | Lint PHP | |
+| `phpstan` | Typecheck PHP | |
 | `perltidy` | Format Perl | |
 | `perlcritic` | Lint Perl | |
 | `stylua` | Format Lua | |
 | `selene` | Lint Lua | `windows_arm64` |
 | `luals` | Typecheck Lua | |
-| `julia_format` | Format Julia | `windows_arm64` |
-| `julialint` | Lint Julia | `windows_arm64` |
+| `julia_format` | Format Julia | |
+| `julialint` | Lint Julia | |
 | `jet` | Typecheck Julia | |
 | `mix_format` | Format Elixir | |
 | `credo` | Lint Elixir | |
@@ -443,6 +455,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `cmakelint`, `gersemi` | Lint and format CMake | |
 | `checkmake`, `mbake` | Lint and format Make | |
 | `docstrfmt` | Format reStructuredText | |
+| `asciidoctor` | Lint AsciiDoc structure: section levels, unterminated blocks, incomplete table rows, duplicate ids. It does not check includes, attributes or cross references | |
 | `hadolint` | Lint Dockerfiles | |
 | `actionlint` | Lint GitHub workflows | |
 | `zizmor` | Lint GitHub workflows | |
@@ -558,11 +571,13 @@ Each tool reads its own native config file at the repo root. The table lists the
 
 A bound ruff config runs with its own directory as the project root, the same as ruff's own discovery, so `src`, `exclude` and `per-file-ignores` resolve against that directory.
 
+The path in `extend` of a root `ruff.toml` and in `StylesPath` of a root `.vale.ini` must exist inside the repo. When it does not, only the actions that run that tool fail, and the error names the path.
+
 A bound regal config may not set `capabilities.from.url`, use YAML aliases, merge keys or tags. `capabilities.from.file` must be a relative forward-slash path without `.` or `..` segments. Use `capabilities.from.engine` and `version` to pin capabilities.
 
 A bound or root `buf.yaml` may not list `deps`, in v1 or v2, or in a v2 `modules` entry, and may not use YAML aliases, merge keys or tags. `dx` runs buf offline. Declare imported protos as `proto_library` deps instead.
 
-trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips it (terraform typecheck skips that whole directory). terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory.
+trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips that whole directory (trivy config also skips the directories below it). terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory. trivy config scans a directory together with the modules it calls, and reports a finding in a dependency's module on the `module` block that calls it.
 
 ### Change a rule
 

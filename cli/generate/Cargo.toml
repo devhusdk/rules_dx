@@ -9,5 +9,5 @@ name = "dx_generate"
 path = "src/lib.rs"
 
 [dependencies]
-ignore = "0.4"
+serde_json = "1"
 thiserror = "2"

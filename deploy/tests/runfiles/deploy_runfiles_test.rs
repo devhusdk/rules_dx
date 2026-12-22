@@ -39,23 +39,21 @@ mod tests {
             .into_owned()
     }
 
-    fn config_for(program_var: &str) -> PathBuf {
-        let config_var = program_var.replace("_PROGRAM", "_CONFIG");
-        let config = program(&config_var);
-        path::absolute(&config).expect("absolute config path")
+    fn config(name: &str) -> PathBuf {
+        path::absolute(env_file(name)).expect("absolute config path")
     }
 
-    fn launch(program_var: &str, out: &Path, envs: &[(&str, &Path)]) -> Output {
-        let mut command = Command::new(program(program_var));
-        let _unused = command.arg(out);
-        let _unused2 = command.env("DX_DEPLOY_CONFIG", config_for(program_var));
+    fn deploy_tool(config_var: &str, out: &Path, envs: &[(&str, &Path)]) -> Output {
+        let mut command = Command::new(program("DX_DEPLOY_TOOL"));
+        let _unused = command.arg("deploy_tool").arg(out);
+        let _unused2 = command.env("DX_DEPLOY_CONFIG", config(config_var));
         for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
             let _unused3 = command.env_remove(name);
         }
         for &(name, value) in envs {
             let _unused4 = command.env(name, value);
         }
-        command.run_output().expect("launcher runs")
+        command.run_output().expect("the deploy tool runs")
     }
 
     fn released(out: &Path) -> Vec<String> {
@@ -117,7 +115,7 @@ mod tests {
         }
         let out_dir = tempdir("own");
         let out = out_dir.path();
-        let config = config_for("DX_ARCHIVE_PROGRAM");
+        let config = config("DX_ARCHIVE_CONFIG");
         let run = dx_testing::run(
             &program("DX_ARCHIVE_PROGRAM"),
             &[out.to_string_lossy().as_ref()],
@@ -140,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn an_archive_launcher_reads_the_tree_it_is_handed() {
+    fn the_deploy_tool_reads_the_tree_it_is_handed() {
         let tree_dir = tempdir("tree");
         let tree = tree_dir.path();
         for real in archive_inputs() {
@@ -148,7 +146,7 @@ mod tests {
         }
         let out_dir = tempdir("tree-out");
         let out = out_dir.path();
-        let run = launch("DX_ARCHIVE_PROGRAM", out, &[("RUNFILES_DIR", tree)]);
+        let run = deploy_tool("DX_ARCHIVE_CONFIG", out, &[("RUNFILES_DIR", tree)]);
         assert!(run.status.success(), "{}", stderr(&run));
         assert_released_the_real_archive(out);
 
@@ -160,7 +158,7 @@ mod tests {
         let tarball = decoy.join(input("DX_TARBALL").key);
         let decoy_out_dir = tempdir("decoy-out");
         let decoy_out = decoy_out_dir.path();
-        let decoy_run = launch("DX_ARCHIVE_PROGRAM", decoy_out, &[("RUNFILES_DIR", decoy)]);
+        let decoy_run = deploy_tool("DX_ARCHIVE_CONFIG", decoy_out, &[("RUNFILES_DIR", decoy)]);
         assert!(!decoy_run.status.success(), "a decoy tree must not release");
         let text = stderr(&decoy_run);
         assert!(text.contains("checksum mismatch"), "{text}");
@@ -172,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn an_archive_launcher_reads_escaped_manifest_entries() {
+    fn the_deploy_tool_reads_escaped_manifest_entries() {
         let root_dir = tempdir("escaped");
         let root = root_dir.path();
         let dir = if cfg!(windows) {
@@ -194,8 +192,8 @@ mod tests {
         let manifest = write_manifest(root, &borrowed);
         let out_dir = tempdir("escaped-out");
         let out = out_dir.path();
-        let run = launch(
-            "DX_ARCHIVE_PROGRAM",
+        let run = deploy_tool(
+            "DX_ARCHIVE_CONFIG",
             out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
@@ -204,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn an_archive_launcher_names_a_missing_key_and_releases_nothing() {
+    fn the_deploy_tool_names_a_missing_key_and_releases_nothing() {
         let [app, tarball, checksum] = archive_inputs();
         let root_dir = tempdir("missing");
         let root = root_dir.path();
@@ -217,8 +215,8 @@ mod tests {
         );
         let out_dir = tempdir("missing-out");
         let out = out_dir.path();
-        let run = launch(
-            "DX_ARCHIVE_PROGRAM",
+        let run = deploy_tool(
+            "DX_ARCHIVE_CONFIG",
             out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
@@ -251,7 +249,7 @@ mod tests {
         fake_gh(&bin, &marker);
         let out = root.join("out");
         let path = dx_testing::path_prepended([bin]);
-        let config = config_for("DX_GITHUB_PROGRAM");
+        let config = config("DX_GITHUB_CONFIG");
         let run = dx_testing::run(
             &program("DX_GITHUB_PROGRAM"),
             &[out.to_string_lossy().as_ref()],
@@ -276,15 +274,15 @@ mod tests {
     }
 
     #[test]
-    fn a_github_launcher_names_a_missing_external_key() {
+    fn the_deploy_tool_names_a_missing_external_key() {
         let tarball = input("DX_TARBALL");
         let notice = input("DX_NOTICE");
         let root_dir = tempdir("github-missing");
         let root = root_dir.path();
         let manifest = write_manifest(root, &[(tarball.key.as_str(), tarball.path.as_path())]);
         let out = root.join("out");
-        let run = launch(
-            "DX_GITHUB_PROGRAM",
+        let run = deploy_tool(
+            "DX_GITHUB_CONFIG",
             &out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );

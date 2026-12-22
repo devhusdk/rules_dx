@@ -1,5 +1,5 @@
 use super::test_support::{
-    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events,
+    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events, runs_git,
 };
 use alloc::rc::Rc;
 use core::cell::RefCell;
@@ -305,7 +305,7 @@ struct RealGit;
 
 impl QueryRunner for RealGit {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) != Some("git") {
+        if !runs_git(argv) {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
         let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)
@@ -523,12 +523,12 @@ pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
 }
 
 pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
-    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+    harness.write_source(&format!(".cache/dx/advisory/{date}/{family}.json"), json);
 }
 
 fn yanked_rel(key: &str) -> String {
     let family = advisory::yanked_family(key).expect("a set with yanked versions");
-    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+    format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
 fn edit_yanked(

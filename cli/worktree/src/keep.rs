@@ -4,6 +4,7 @@ use std::io::{self, BufRead as _, BufReader, ErrorKind, Read as _};
 use std::path::{Component, Path};
 use std::time;
 
+use dx_error::code::ErrorCode;
 use dx_path::state;
 
 use super::WorktreeError;
@@ -24,13 +25,13 @@ pub(crate) enum Keep {
 }
 
 impl Keep {
-    pub(crate) const fn code(self) -> &'static str {
+    pub(crate) const fn code(self) -> ErrorCode {
         match self {
-            Self::NoCheckout => "not_a_checkout",
-            Self::Operation => "operation_in_progress",
-            Self::Dirty => "dirty_slot",
-            Self::Ignored => "ignored_files",
-            Self::Unpushed => "unpushed_commits",
+            Self::NoCheckout => ErrorCode::NotACheckout,
+            Self::Operation => ErrorCode::OperationInProgress,
+            Self::Dirty => ErrorCode::DirtySlot,
+            Self::Ignored => ErrorCode::IgnoredFiles,
+            Self::Unpushed => ErrorCode::UnpushedCommits,
         }
     }
 
@@ -115,7 +116,7 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         if path == Path::new(state::PRESET) {
             continue;
         }
-        if path == Path::new(state::DX_DIR) && holds_dx_state_only(&checkout.join(path), &local) {
+        if path == Path::new(state::DX_DIR) && holds_preset_only(&checkout.join(path)) {
             continue;
         }
         if let Ok(inside) = path.strip_prefix(&local) {
@@ -146,18 +147,10 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         .all(|entry| copied.contains(entry) && unchanged_copy(main, checkout, entry.as_str()))
 }
 
-fn holds_dx_state_only(dx: &Path, local: &Path) -> bool {
-    let Ok(children) = fs::read_dir(dx) else {
-        return false;
-    };
+fn holds_preset_only(dx: &Path) -> bool {
     let preset = Path::new(state::PRESET).file_name();
-    children.into_iter().all(|child| {
-        child.is_ok_and(|found| {
-            let name = found.file_name();
-            Some(name.as_os_str()) == preset
-                || (local.file_name() == Some(name.as_os_str())
-                    && rebuilt_local(&found.path(), Path::new("")))
-        })
+    fs::read_dir(dx).is_ok_and(|mut children| {
+        children.all(|child| child.is_ok_and(|found| Some(found.file_name().as_os_str()) == preset))
     })
 }
 

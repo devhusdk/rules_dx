@@ -15,6 +15,7 @@ use dx_plan::args::{Command, Invocation};
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
+use super::status_environment::{Environment, environment_checks};
 use super::status_tools;
 use super::status_unsupported::unsupported_checks;
 use alloc::collections::BTreeSet;
@@ -23,6 +24,7 @@ use dx_adopt::Ownership;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
+use dx_path::host::Os;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
@@ -601,6 +603,16 @@ pub(crate) fn execute_status(
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
     }));
+    checks.extend(environment_checks(
+        workspace,
+        &Environment {
+            env: &env_get,
+            free_bytes: &|dir| dx_process::disk_space(dir).map(|space| space.free),
+            os: Os::host(),
+            path: &env::var_os("PATH").unwrap_or_default(),
+            startup_options: &invocation.bazel_startup_options,
+        },
+    ));
     if let Some(host) = plan::host_platform_key() {
         checks.extend(unsupported_checks(&host, &bound.tools));
     }

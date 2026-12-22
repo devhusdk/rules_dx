@@ -9,6 +9,7 @@ mod explain;
 mod init;
 mod init_files;
 mod status;
+mod status_environment;
 mod status_tools;
 mod status_unsupported;
 #[cfg(test)]

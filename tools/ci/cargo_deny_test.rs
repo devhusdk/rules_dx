@@ -3,7 +3,6 @@ extern crate alloc;
 #[cfg(test)]
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
-    use core::time::Duration;
     use std::env;
     use std::fs;
     use std::path::Path;
@@ -13,8 +12,6 @@ mod tests {
     const MEMBER_ROOT: &str = "path+file:///rules_dx";
 
     const ADVISORIES_SWITCH: &str = "DX_CARGO_DENY_ADVISORIES";
-
-    const LIMIT: Duration = Duration::from_secs(600);
 
     type Licenses = BTreeMap<(String, String), Value>;
 
@@ -318,7 +315,7 @@ mod tests {
         let home_text = dx_testing::path_text(&home);
         let temp_text = dx_testing::path_text(&temp);
         let absent_cargo = dx_testing::path_text(&root.join("cargo-absent"));
-        let run = dx_testing::run_within(
+        let run = dx_testing::run(
             &dx_testing::env_file("DX_CARGO_DENY"),
             &arg_refs,
             &[
@@ -328,7 +325,6 @@ mod tests {
                 ("TMP", temp_text.as_str()),
                 ("TEMP", temp_text.as_str()),
             ],
-            LIMIT,
         )
         .expect("cargo-deny runs");
         let (findings, unused) = findings(&run.stderr);

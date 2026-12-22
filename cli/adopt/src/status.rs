@@ -19,7 +19,7 @@ use dx_versions::{
 };
 
 use super::preflight::preflight;
-use super::scaffold::is_dx_bazel_pin;
+use super::scaffold::is_older_dx_bazel_pin;
 use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
 use crate::AdoptError;
 use crate::module_pin::read_listed;
@@ -119,10 +119,10 @@ pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = PRESET_BAZEL_VERSION;
     let patched = PRESET_BAZEL_PIN;
     let trimmed = pin.trim();
-    if is_dx_bazel_pin(trimmed) {
-        return (trimmed != patched).then(|| {
-            format!("bazel {trimmed} is not the release this dx needs, which is {patched}")
-        });
+    if is_older_dx_bazel_pin(trimmed) {
+        return Some(format!(
+            "bazel {trimmed} is older than the release this dx needs, which is {patched}"
+        ));
     }
     let base = trimmed.split('-').next().unwrap_or(trimmed);
     let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
@@ -150,7 +150,7 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "warn",
             old_pin_note(&text).unwrap_or_default(),
-            &if is_dx_bazel_pin(&text) {
+            &if is_older_dx_bazel_pin(&text) {
                 "dx init".to_owned()
             } else {
                 format!("write {PRESET_BAZEL_PIN} to .bazelversion")
@@ -660,7 +660,11 @@ mod tests {
         )
     }
 
-    fn other_dx_release() -> String {
+    fn older_dx_release() -> String {
+        dx_preset::PRESET_BAZEL_PIN.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1")
+    }
+
+    fn newer_dx_release() -> String {
         format!("{}0", dx_preset::PRESET_BAZEL_PIN)
     }
 
@@ -680,9 +684,9 @@ mod tests {
         assert!(note.contains("older than"), "{rc}: {note}");
         assert!(super::old_pin_note("0.29").is_some());
         assert!(note.contains(patched), "{note}");
-        let old_fork = super::old_pin_note(&other_dx_release()).unwrap_or_default();
+        let old_fork = super::old_pin_note(&older_dx_release()).unwrap_or_default();
         assert!(old_fork.contains(patched), "{old_fork}");
-        for pin in ["latest", "8.x", "fork/8.4.0"] {
+        for pin in ["latest", "8.x", "fork/8.4.0", &newer_dx_release()] {
             assert_eq!(super::old_pin_note(pin), None, "{pin}");
         }
     }
@@ -932,16 +936,18 @@ node.toolchain(node_version = pinned)
             "{}",
             old.hint
         );
-        fs::write(dir.join(".bazelversion"), other_dx_release()).expect("pin");
+        fs::write(dir.join(".bazelversion"), older_dx_release()).expect("pin");
         let moved = super::bazel_check(&dir, path.clone());
         assert_eq!(
             (moved.status.as_str(), moved.hint.as_str()),
             ("warn", "dx init")
         );
-        fs::write(dir.join(".bazelversion"), "latest\n").expect("pin");
-        let ok = super::bazel_check(&dir, path.clone());
-        assert_eq!(ok.status, "ok", "{}", ok.detail);
-        assert!(ok.detail.starts_with("available:"), "{}", ok.detail);
+        for kept in ["latest\n", &newer_dx_release()] {
+            fs::write(dir.join(".bazelversion"), kept).expect("pin");
+            let ok = super::bazel_check(&dir, path.clone());
+            assert_eq!(ok.status, "ok", "{}", ok.detail);
+            assert!(ok.detail.starts_with("available:"), "{}", ok.detail);
+        }
         fs::write(dir.join(".bazelversion"), "\n").expect("empty pin");
         let empty = super::bazel_check(&dir, path);
         assert_eq!(empty.status, "error");

@@ -60,7 +60,7 @@ pub fn apply_bazel_env(command: &mut Command) {
 }
 
 fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {
-    if command.get_program() != OsStr::new(launcher_argv0()) {
+    if !state_loss::is_bazel(command.get_program()) {
         return;
     }
     for &(key, ref change) in changes {
@@ -109,6 +109,15 @@ pub fn interrupted() -> Option<i32> {
 #[must_use]
 pub const fn launcher_argv0() -> &'static str {
     "bazel"
+}
+
+#[must_use]
+#[inline]
+pub fn with_program(program: &str, mut argv: Vec<String>) -> Vec<String> {
+    if let Some(first) = argv.first_mut() {
+        program.clone_into(first);
+    }
+    argv
 }
 
 #[inline]

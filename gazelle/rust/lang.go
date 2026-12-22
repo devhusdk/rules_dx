@@ -445,7 +445,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args.File, args.Rel, walked, result)
+	return mergeStale(args, walked, result)
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {

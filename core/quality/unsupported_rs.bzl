@@ -1,6 +1,8 @@
-"""Writes the platforms each language and tool runs on, and why not on the others, as a Rust source file."""
+"""Writes the platforms each language, limited rule and tool runs on, and why not on the others, as a Rust source file."""
 
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load(":support.bzl", "SUPPORT_RECORDS", "tool_platforms")
 
@@ -26,6 +28,17 @@ def _hub_tools():
         for tool, reason in tools.items():
             reasons.setdefault(tool, {})[platform] = reason
     return [_subject("tool_" + tool, tool_platforms(tool), why, tool) for tool, why in reasons.items()]
+
+def _limits():
+    return [
+        _subject(
+            name,
+            limit["platforms"],
+            {platform: limit["reason"] for platform in SUPPORTED_PLATFORMS if platform not in limit["platforms"]},
+            limit["title"],
+        )
+        for name, limit in LIMITS.items()
+    ]
 
 def _tools():
     tools = {}
@@ -56,6 +69,7 @@ def _unsupported_rs_impl(ctx):
         "",
         "pub const HUB_TOOLS: &[Subject] = &[{}];".format(", ".join(_hub_tools())),
         "pub const LANGUAGES: &[Subject] = &[{}];".format(", ".join(languages)),
+        "pub const LIMITS: &[Subject] = &[{}];".format(", ".join(_limits())),
         "pub const TOOLS: &[Tool] = &[{}];".format(", ".join(_tools())),
         "",
         "#[derive(Clone, Copy, Debug)]",
@@ -79,5 +93,5 @@ def _unsupported_rs_impl(ctx):
 
 unsupported_rs = rule(
     implementation = _unsupported_rs_impl,
-    doc = "Writes the unsupported platforms of languages and tools, with their reasons, as Rust constants.",
+    doc = "Writes the unsupported platforms of languages, limited rules and tools, with their reasons, as Rust constants.",
 )

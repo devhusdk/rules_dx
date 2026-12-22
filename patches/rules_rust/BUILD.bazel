@@ -27,6 +27,7 @@ exports_files([
     "prost_metadata_subdir.patch",
     "prost_path_mapping.patch",
     "prost_tonic_runtime_optional.patch",
+    "rust_analyzer_generated_srcs.patch",
     "rust_analyzer_rustc_lib.patch",
     "rust_std_staged_once.patch",
     "rustc_memory.patch",

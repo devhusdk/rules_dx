@@ -201,10 +201,28 @@ fn target_platform_table(facts: &Facts) -> String {
             let groups = platforms_by_reason(facts, |id| {
                 declared.and_then(|reasons| reasons.get(id)).cloned()
             });
-            vec![format!("`{name}`"), reasons_cell(groups)]
+            let hosts = facts.platforms.iter().map(|host| {
+                let blocked = groups.iter().any(|group| group.1.contains(&host.id));
+                let cell = if blocked { "no" } else { "yes" };
+                cell.to_owned()
+            });
+            let mut cells = vec![format!("`{name}`"), format!("`{owner}`")];
+            cells.extend(hosts);
+            cells.push(reasons_cell(groups));
+            cells
         })
         .collect();
-    table(&["Target platform", "Not built on"], &rows)
+    let hosts: Vec<String> = facts
+        .platforms
+        .iter()
+        .map(|host| format!("`{}`", host.id))
+        .collect();
+    let header: Vec<&str> = ["Target platform", "Family"]
+        .into_iter()
+        .chain(hosts.iter().map(String::as_str))
+        .chain(["Why not"])
+        .collect();
+    table(&header, &rows)
 }
 
 fn compiler_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> String {
@@ -429,7 +447,8 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str("\n## Target platforms\n\n");
     out.push_str(
         "Besides the platforms above, `platforms` on a rule and `dx build --platform` take these names. \
-         \"Not built on\" names the platforms you can't build for it on.\n\n",
+         \"Family\" names the rules_dx package that builds for it. \
+         The columns after it say on which platforms you can run that build.\n\n",
     );
     out.push_str(&target_platform_table(facts));
     out.push_str("\n## Compilers\n\n");
@@ -594,7 +613,7 @@ mod tests {
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
         assert!(
             page.contains(
-                "| `ios_arm64` | `macos_arm64`: no toolchain |\n| `web_wasm32` | none |\n"
+                "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"
             ),
             "{page}"
         );

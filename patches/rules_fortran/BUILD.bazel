@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "cc_common_bzl_library.patch",
+    "deterministic_paths.patch",
     "toolchain_type_alias.patch",
 ])
 

@@ -102,6 +102,7 @@ go_test(
     deps = [
         "//gazelle/common",
         "//gazelle/common/fixture",
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",

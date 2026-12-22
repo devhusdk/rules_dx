@@ -709,6 +709,7 @@ real_source_target(
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel",
+        "//toolchains/rust:BUILD.bazel",
         "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
         "//tools/docs/fortran/fixture:BUILD.bazel",

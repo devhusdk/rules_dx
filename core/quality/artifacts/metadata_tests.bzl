@@ -4,6 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
+load(":upstream_tests.bzl", "pins_slice")
 
 visibility(["//core/quality/artifacts/tests"])
 
@@ -55,6 +56,20 @@ def _download_checks(label, version, urls, sha256):
         checks.append(expect_true(label + " url carries version", version in url))
     return checks
 
+def _slice_checks(data):
+    """Checks that a tool's upstream test reads its own pins and no other tool's."""
+    checks = []
+    for tool, pins in data["dx_quality_pins"]["tools"].items():
+        files = pins_slice(data, tool)
+        read = json.decode(files["pins.json"])["tools"]
+        together = ["hadolint", "shellcheck"]
+        checks += [
+            expect_equal(tool + " upstream pins", read[tool], pins),
+            expect_equal(tool + " upstream lock", json.decode(files["lock.json"])[tool], data["dx_quality_tools"][tool]),
+            expect_equal(tool + " upstream tools", sorted(read), together if tool in together else [tool]),
+        ]
+    return checks
+
 def metadata_tests(name):
     """Declare the standalone-artifact metadata test."""
     checks = [expect_equal("released artifacts carry valid metadata", artifact_metadata_errors(TOOL_ARTIFACTS), [])]
@@ -65,6 +80,7 @@ def metadata_tests(name):
         if source["kind"] != "duniverse":
             checks += _download_checks(source["repo"], source["version"], source["urls"], source["sha256"])
     tools = [source["tool"] for source in TOOL_SOURCES]
+    checks += _slice_checks(quality_data())
     checks.append(expect_equal("source tools are unique", len(tools), len(depset(tools).to_list())))
     starlark_test(
         name = name,

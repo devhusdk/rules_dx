@@ -41,7 +41,10 @@ TLNET = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-f
 TLPDB_URL = TLNET + "/tlpkg/texlive.tlpdb.xz"
 
 
-PINS_PATH = pathlib.Path(__file__).resolve().parent / "pins.json"
+ARTIFACTS_DIR = pathlib.Path(
+    os.environ.get("DX_ARTIFACTS_DIR") or pathlib.Path(__file__).resolve().parent
+)
+PINS_PATH = ARTIFACTS_DIR / "pins.json"
 LOCK_NAME = "lock.json"
 
 ZIP_CREATE_UNIX = 3
@@ -842,13 +845,13 @@ def source_dir() -> pathlib.Path:
     Returns
     -------
     pathlib.Path
-        The workspace copy under ``bazel run``, else this file's directory.
+        The workspace copy under ``bazel run``, else the directory of pins.json.
 
     """
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
     if workspace is not None and workspace != "":
         return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
-    return pathlib.Path(__file__).resolve().parent
+    return ARTIFACTS_DIR
 
 
 PYPI_JSON_URL = "https://pypi.org/pypi/%s/%s/json"
@@ -1510,16 +1513,15 @@ def main(argv: Sequence[str]) -> None:
         error = _dropped_source(lock, locked)
         if error is not None:
             sys.exit(error)
-    content = lock_content(lock)
     if verify_only:
         if not path.exists():
             sys.exit(f"update: {path} is missing")
-        if path.read_text(encoding="utf-8") != content:
+        if lock != locked:
             sys.exit(f"update: {path} is stale or upstream bytes changed")
         sys.stdout.write(f"update: {LOCK_NAME} verified\n")
     else:
         written = path.with_name(f"{path.name}.tmp")
-        written.write_text(content, encoding="utf-8")
+        written.write_text(lock_content(lock), encoding="utf-8")
         written.replace(path)
         sys.stdout.write(f"update: wrote {path} ({len(lock)} tools)\n")
 

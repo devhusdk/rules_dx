@@ -103,6 +103,34 @@ mod tests {
         assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
+    fn analyse(env: &[(&str, &str)]) -> (Option<i32>, Vec<Vec<String>>) {
+        let dir = dx_test_scratch::tempdir("check-analyse");
+        let bazel = dir.path().join("bazel");
+        let calls = dir.path().join("calls");
+        dx_testing::shell_script(
+            &bazel,
+            "echo \"$*\" >> \"$DX_RECORD\"\ncase \"$1\" in\n  build) exit \"${BUILD_EXIT-0}\" ;;\n  run) exit \"${RUN_EXIT-0}\" ;;\nesac\n",
+        );
+        let done = Command::new("bash")
+            .arg(dx_testing::env_file("DX_ANALYSE_SCRIPT"))
+            .env_clear()
+            .env("PATH", env::var_os("PATH").unwrap_or_default())
+            .env("BAZEL_BIN", &bazel)
+            .env("DX_RECORD", &calls)
+            .envs(env.iter().copied())
+            .run_output()
+            .expect("run analyse.sh");
+        let recorded = dx_testing::read(&calls)
+            .lines()
+            .map(|line| line.split(' ').map(str::to_owned).collect())
+            .collect();
+        (done.status.code(), recorded)
+    }
+
+    fn owned(words: &[&str]) -> Vec<String> {
+        words.iter().map(|&word| word.to_owned()).collect()
+    }
+
     #[test]
     fn the_analysis_configures_what_the_check_configures() {
         let cases: &[&[(&str, &str)]] = &[
@@ -116,34 +144,38 @@ mod tests {
             ],
         ];
         for env in cases {
-            let dir = dx_test_scratch::tempdir("check-analyse");
-            let bazel = dir.path().join("bazel");
-            let calls = dir.path().join("calls");
-            dx_testing::shell_script(&bazel, "printf '%s\\n' \"$@\" > \"$DX_RECORD\"\n");
-            let done = Command::new("bash")
-                .arg(dx_testing::env_file("DX_ANALYSE_SCRIPT"))
-                .env_clear()
-                .env("PATH", env::var_os("PATH").unwrap_or_default())
-                .env("BAZEL_BIN", &bazel)
-                .env("DX_RECORD", &calls)
-                .envs(env.iter().copied())
-                .run_output()
-                .expect("run analyse.sh");
-            dx_testing::assert_success(&done);
-            let mut expected = vec![
-                "build".to_owned(),
-                "--nobuild".to_owned(),
-                "--keep_going".to_owned(),
-            ];
-            expected.extend(record(env).check.into_iter().filter(|word| {
-                word != "--allow_analysis_cache_discard=false" && !is_selection(word)
-            }));
-            expected.push("//...".to_owned());
-            let analysed: Vec<String> = dx_testing::read(&calls)
-                .lines()
-                .map(str::to_owned)
+            let flags: Vec<String> = record(env)
+                .check
+                .into_iter()
+                .filter(|word| {
+                    word != "--allow_analysis_cache_discard=false" && !is_selection(word)
+                })
                 .collect();
-            assert_eq!(analysed, expected, "{env:?}");
+            let every_target = [
+                owned(&["build", "--nobuild", "--keep_going"]),
+                flags.clone(),
+                owned(&["//..."]),
+            ]
+            .concat();
+            let rust_aspects = [
+                owned(&["run"]),
+                flags.clone(),
+                owned(&["//cli/cli:dx", "--", "typecheck", "rust", "--", "--nobuild"]),
+                flags,
+            ]
+            .concat();
+            let (code, calls) = analyse(env);
+            assert_eq!(code, Some(0i32), "{env:?}");
+            assert_eq!(calls, [every_target, rust_aspects], "{env:?}");
+        }
+    }
+
+    #[test]
+    fn either_failed_analysis_fails_the_script_after_both_ran() {
+        for failed in ["BUILD_EXIT", "RUN_EXIT"] {
+            let (code, calls) = analyse(&[(failed, "1")]);
+            assert_eq!(code, Some(1i32), "{failed}");
+            assert_eq!(calls.len(), 2, "{failed}");
         }
     }
 

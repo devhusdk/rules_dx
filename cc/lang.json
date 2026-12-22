@@ -40,6 +40,47 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "cc_gcc": {
+      "title": "GCC",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "the pinned GCC runs on and builds for Linux x86_64 and Linux arm64 only"
+    },
+    "cc_split_debug_info": {
+      "title": "split_debug_info",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "it splits the debug info of Linux programs; use dsym on macOS and pdb on Windows"
+    },
+    "cc_dsym": {
+      "title": "dsym",
+      "platforms": [
+        "macos_arm64"
+      ],
+      "reason": "it keeps the dSYM bundle of macOS programs; use split_debug_info on Linux and pdb on Windows"
+    },
+    "cc_pdb": {
+      "title": "pdb",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
+    },
+    "cc_msvc": {
+      "title": "MSVC",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only"
+    }
+  },
   "pins": [
     "pins.json"
   ],

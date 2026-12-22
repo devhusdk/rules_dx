@@ -17,7 +17,7 @@ README = (
 RENDERED = README.replace("| 1.0 |", "| 2.0 |")
 
 
-def module(*overrides: dict[str, Any], **other: Any) -> dict[str, Any]:
+def module(*overrides: dict[str, Any], **other: object) -> dict[str, Any]:
     """Return the patch data of a MODULE.bazel with the overrides."""
     found: dict[str, Any] = {
         "applied": [],

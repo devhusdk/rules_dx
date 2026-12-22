@@ -5,6 +5,8 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 
+visibility("private")
+
 _TOOLCHAIN = "//core/tests/target_toolchains:swift_windows"
 _EXEC_TOOLCHAIN = str(Label("//swift/tests/fixtures/windows_linker_inputs:windows_exec_toolchain"))
 _MSVC_CC_TOOLCHAIN = "//core/tests/target_toolchains:msvc_cc"

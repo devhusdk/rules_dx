@@ -416,6 +416,22 @@ void ReadAll(HANDLE pipe, std::vector<unsigned char> &bytes) {
   }
 }
 
+void CloseOurWriteEndAndReadToEnd(OwnedHandle &write_end,
+                                  const OwnedHandle &read_end,
+                                  std::vector<unsigned char> &bytes) {
+  write_end.Reset();
+  ReadAll(read_end.Get(), bytes);
+}
+
+void KeepPipeFromGrandchildren(HANDLE pipe) {
+  SetHandleInformation(pipe, HANDLE_FLAG_INHERIT, 0);
+}
+
+void ExitWithNtstatusInsteadOfErrorDialog() {
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
+               SEM_NOOPENFILEERRORBOX);
+}
+
 unsigned long SpawnProbe(unsigned selector, std::vector<unsigned char> &bytes) {
   std::vector<wchar_t> exe(kLongPathChars);
   const DWORD exe_length =
@@ -430,12 +446,10 @@ unsigned long SpawnProbe(unsigned selector, std::vector<unsigned char> &bytes) {
                            HANDLE_FLAG_INHERIT) == FALSE) {
     return LastErrorCode();
   }
-  // The child writes its fault report to stderr, so it gets an inheritable
-  // copy of ours next to the pipe and nothing else.
-  OwnedHandle error_out(InheritableCopy(GetStdHandle(STD_ERROR_HANDLE)));
+  OwnedHandle fault_report_out(InheritableCopy(GetStdHandle(STD_ERROR_HANDLE)));
   std::vector<HANDLE> inherited{write_end.Get()};
-  if (error_out.Get() != nullptr) {
-    inherited.push_back(error_out.Get());
+  if (fault_report_out.Get() != nullptr) {
+    inherited.push_back(fault_report_out.Get());
   }
   const AttributeList attributes(1);
   if (attributes.Get() == nullptr) {
@@ -450,7 +464,7 @@ unsigned long SpawnProbe(unsigned selector, std::vector<unsigned char> &bytes) {
   STARTUPINFOEXW startup{};
   startup.StartupInfo.cb = sizeof(startup);
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-  startup.StartupInfo.hStdError = error_out.Get();
+  startup.StartupInfo.hStdError = fault_report_out.Get();
   startup.lpAttributeList = attributes.Get();
   std::wstring command =
       ProbeCommand({exe.data(), exe_length}, write_end.Get(), selector);
@@ -462,10 +476,8 @@ unsigned long SpawnProbe(unsigned selector, std::vector<unsigned char> &bytes) {
   }
   const OwnedHandle process(child.hProcess);
   const OwnedHandle thread(child.hThread);
-  // Dropping our write end lets ReadAll see end-of-file once the child exits.
-  write_end.Reset();
-  error_out.Reset();
-  ReadAll(read_end.Get(), bytes);
+  fault_report_out.Reset();
+  CloseOurWriteEndAndReadToEnd(write_end, read_end, bytes);
   WaitForSingleObject(process.Get(), INFINITE);
   DWORD exit_code = 0;
   if (GetExitCodeProcess(process.Get(), &exit_code) == FALSE) {
@@ -490,33 +502,28 @@ extern "C" void dx_gpu_probe_write(const dx_gpu_probe_sink *sink,
   WriteAll(sink->pipe, {static_cast<const char *>(record), size});
 }
 
-extern "C" int dx_gpu_probe_child(int argc, char **argv,
-                                  dx_gpu_probe_fn probe) {
+extern "C" int dx_gpu_ran_as_probe_child(int argc, char **argv,
+                                         dx_gpu_probe_fn probe) {
   dx_gpu_probe_sink sink{nullptr};
   unsigned selector = 0;
   if (!ParseProbeFlag(argc, argv, sink.pipe, selector)) {
     return 0;
   }
-  // Anything the probe starts must not hold the pipe open past our exit.
-  SetHandleInformation(sink.pipe, HANDLE_FLAG_INHERIT, 0);
+  KeepPipeFromGrandchildren(sink.pipe);
   dx_gpu_install_fault_handler();
-  // An unhandled fault must end the child with its NTSTATUS as exit code
-  // rather than wait on an error dialog.
-  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
-               SEM_NOOPENFILEERRORBOX);
+  ExitWithNtstatusInsteadOfErrorDialog();
   probe(&sink, selector);
   CloseHandle(sink.pipe);
   return 1;
 }
 
-extern "C" unsigned long dx_gpu_probe(unsigned selector,
-                                      dx_gpu_probe_fn /*probe*/, void *record,
-                                      size_t size) {
+extern "C" unsigned long dx_gpu_probe(unsigned selector, dx_gpu_probe_fn,
+                                      void *last_record, size_t size) {
   std::vector<unsigned char> bytes;
   const unsigned long code = SpawnProbe(selector, bytes);
   const std::size_t complete = size == 0 ? 0 : bytes.size() / size;
   if (complete > 0) {
-    std::memcpy(record, &bytes.at((complete - 1) * size), size);
+    std::memcpy(last_record, &bytes.at((complete - 1) * size), size);
   }
   return code;
 }
@@ -539,14 +546,13 @@ extern "C" void dx_gpu_probe_write(const dx_gpu_probe_sink *sink,
   }
 }
 
-extern "C" int dx_gpu_probe_child(int /*argc*/, char ** /*argv*/,
-                                  dx_gpu_probe_fn /*probe*/) {
+extern "C" int dx_gpu_ran_as_probe_child(int, char **, dx_gpu_probe_fn) {
   return 0;
 }
 
 extern "C" unsigned long dx_gpu_probe(unsigned selector, dx_gpu_probe_fn probe,
-                                      void *record, size_t size) {
-  const dx_gpu_probe_sink sink{record, size};
+                                      void *last_record, size_t size) {
+  const dx_gpu_probe_sink sink{last_record, size};
   probe(&sink, selector);
   return 0;
 }

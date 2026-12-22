@@ -262,9 +262,9 @@ testing_rust_test(
 testing_rust_test(
     name = "dx_generated_fresh_test",
     data = [
-        "//:module_srcs",
         "//.dx:BUILD.bazel",
         "//.dx:bazelrc",
+        "//:module_srcs",
     ],
     deps = [
         ":dx_testing",
@@ -363,8 +363,6 @@ rust_test(
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["nested_bazel_harness_test.rs"],
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",
@@ -554,6 +552,7 @@ rust_test(
     deps = [
         ":dx_testing",
         "//cli/host_env:dx_host_env",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/image:dx_testing_image",

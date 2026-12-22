@@ -9,6 +9,8 @@ load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "dist_repository_name", "dune_package_build", "hub_build", "toolchains_build")
 
+visibility("private")
+
 def _constraints(toolchains, cell_target, toolchain_type):
     """Returns the compatibility attributes of the linux_x86_64 toolchain of cell_target with the type."""
     toolchain = "@" + dist_repository_name("linux_x86_64") + "//:" + cell_target

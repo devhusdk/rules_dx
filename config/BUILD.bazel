@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_setting")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
@@ -11,7 +11,7 @@ load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
 load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
+load(":tool_flag.bzl", "TOOL_FALLBACKS", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -49,6 +49,22 @@ label_flag(
 filegroup(
     name = "buf_breaking_none",
     srcs = [],
+)
+
+label_flag(
+    name = "python_grpc_protoc",
+    build_setting_default = "//python/private/grpc_tools:grpc_protoc",
+    scope = "universal",
+)
+
+string_flag(
+    name = "typescript_proto_import_style",
+    build_setting_default = "module",
+    scope = "universal",
+    values = [
+        "legacy_commonjs",
+        "module",
+    ],
 )
 
 bool_flag(
@@ -589,7 +605,13 @@ quality_tool_flag(name = "tool_pydoclint")
 
 quality_tool_flag(name = "tool_ty")
 
-quality_tool_fallbacks()
+[
+    dx_quality_tool(
+        name = name + "_fallback",
+        binary = binary,
+    )
+    for name, binary in TOOL_FALLBACKS.items()
+]
 
 dx_unavailable_tool(
     name = "off_tool_stub",

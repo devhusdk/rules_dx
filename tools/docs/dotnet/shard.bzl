@@ -8,6 +8,8 @@ load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
+visibility("private")
+
 DotnetDocsInfo = provider(
     doc = "The compile facts of one rules_dotnet library that its API docs are read from.",
     fields = {

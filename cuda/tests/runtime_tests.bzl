@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 def _no_libraries(env, target):
     libraries = [library for linker_input in target[CcInfo].linking_context.linker_inputs.to_list() for library in linker_input.libraries]
     asserts.equals(env, [], libraries, "the CUDA runtime links libraries on a platform without CUDA")

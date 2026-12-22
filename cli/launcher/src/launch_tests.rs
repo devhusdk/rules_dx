@@ -19,6 +19,11 @@ fn stub_program(dir: &Path, mode: &str) -> String {
         .into_owned()
 }
 
+fn launcher(app: &Path) -> Command {
+    dx_testing::copy_executable(&dx_testing::env_file("DX_EXEC_LAUNCHER"), app);
+    Command::new(app)
+}
+
 const GOOD: &str = "program=_main/bin/php\narg=-n\narg=-d\narg=memory_limit=64M\npath=_main/x.phar\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n";
 
 const VERBS: &str =
@@ -200,8 +205,9 @@ fn runs_from_the_descriptor_in_the_runfiles() {
             format!("program=_main/{prog}\narg=one\n"),
         )
         .unwrap();
-        let code = run(&dir.join(name), &[OsString::from("two")]).unwrap();
-        assert_eq!(code, 6i32, "{name}");
+        let app = dir.join(dx_path::host::host_filename(name));
+        let status = launcher(&app).arg("two").run_status().unwrap();
+        assert_eq!(status.code(), Some(6i32), "{name}");
     }
 }
 
@@ -332,8 +338,44 @@ fn runs_the_program_and_passes_the_exit_code() {
         format!("program=_main/{prog}\narg=one\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &[OsString::from("two")]).unwrap();
-    assert_eq!(code, 6i32);
+    let status = launcher(&dir.join("app.exe"))
+        .arg("two")
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(6i32));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_signal_that_ends_the_program_reaches_the_caller() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let scratch = dx_test_scratch::tempdir("exec_launcher_signal_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    dx_testing::copy_executable(&dx_testing::process_probe(), &main.join("probe"));
+    fs::write(
+        dir.join("app.launch"),
+        "program=_main/probe\narg=--raise-signal=15\n",
+    )
+    .unwrap();
+    let status = launcher(&dir.join("app")).run_status().unwrap();
+    assert_eq!(status.signal(), Some(15i32), "{status}");
+}
+
+#[test]
+fn names_a_program_that_cannot_start() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_not_a_program_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    fs::write(main.join("prog.exe"), "").unwrap();
+    fs::write(dir.join("app.launch"), "program=_main/prog.exe\n").unwrap();
+    let out = launcher(&dir.join("app.exe")).run_output().unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1i32), "{stderr}");
+    assert!(stderr.starts_with("exec_launcher: cannot run "), "{stderr}");
+    assert!(stderr.contains("prog.exe: "), "{stderr}");
 }
 
 #[test]
@@ -409,10 +451,7 @@ fn run_scrubs_unset_variables() {
         ),
     )
     .unwrap();
-    let launcher = dx_testing::env_file("DX_EXEC_LAUNCHER");
-    let app = dir.join("app.exe");
-    dx_testing::copy_executable(&launcher, &app);
-    let status = Command::new(&app)
+    let status = launcher(&dir.join("app.exe"))
         .env("EXEC_LAUNCHER_UNSET_PROBE", "1")
         .run_status()
         .unwrap();
@@ -671,6 +710,9 @@ fn run_places_the_named_verb_before_the_listed_arguments() {
         format!("program=_main/{prog}\nverb=update\nverb=fix\narg=-c\ndefault_arg=-d\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &os(&["fix", "x"])).unwrap();
-    assert_eq!(code, 7i32);
+    let status = launcher(&dir.join("app.exe"))
+        .args(["fix", "x"])
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(7i32));
 }

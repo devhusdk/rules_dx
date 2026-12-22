@@ -11,21 +11,18 @@ visibility("public")
 
 TOOLS = {
     "actionlint": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "biome": {
         "config": real_config_flag("//config:config_biome"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "biome",
     },
     "buildifier": {
         "config": real_config_flag("//config:config_buildifier"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
@@ -33,7 +30,6 @@ TOOLS = {
     "docstrfmt": {
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_docstrfmt"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "docstrfmt",
@@ -41,49 +37,41 @@ TOOLS = {
     "lychee": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_lychee"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "markdown_check": {
         "config": real_config_flag("//config:config_markdown_check"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "notebook_outputs": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "taplo": {
         "config": real_config_flag("//config:config_taplo"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
-        "split_typecheck": True,
     },
     "tombi": {
         "config": real_config_flag("//config:config_tombi"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
     },
     "vale": {
         "config": real_config_flag("//config:config_vale"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "vale",
     },
     "zizmor": {
         "config": real_config_flag("//config:config_zizmor"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",

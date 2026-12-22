@@ -6,11 +6,10 @@ use std::process::Command;
 
 use dx_path::host::host_filename;
 
+use dx_error::tool::{Failure, Outcome, missing, reject, usage};
+
 use crate::check::signature_entry;
-use crate::util::{
-    Captured, Failure, Outcome, caller_path, capture, missing, passes, reject, runnable,
-    scratch_beside, usage,
-};
+use crate::util::{Captured, caller_path, capture, passes, runnable, scratch_beside};
 
 pub(crate) const PREFIX: &str = "dx-android-sign";
 const SCHEMES: [&str; 4] = ["v1", "v2", "v3", "v4"];

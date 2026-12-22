@@ -2,7 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
-use crate::failure::{code_step, plain_step};
+use crate::failure::{code_step, plain_step, report_next};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -1158,16 +1158,6 @@ pub fn report_dx_error(
 }
 
 #[inline]
-pub fn emit_startup_outcome(
-    out: &mut dyn Write,
-    code: &str,
-    message: &str,
-    exit: i32,
-) -> Result<(), i32> {
-    emit_failure_events(out, &Failure::new(code, message, exit))
-}
-
-#[inline]
 pub fn run_bazel_output(
     output: OutputMode,
     out: &mut dyn Write,
@@ -1383,6 +1373,7 @@ pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
             "dx: {CODE_APPLICATION_FAILED}: bazel run {label} terminated by signal {signo}\n"
         ),
     );
+    report_next(err, CODE_APPLICATION_FAILED);
 }
 
 #[inline]
@@ -1454,9 +1445,7 @@ pub fn remove_scratch(path: &Path) {
     }
 }
 
-#[inline]
-#[must_use]
-pub const fn temp_var(os: Os) -> &'static str {
+const fn temp_var(os: Os) -> &'static str {
     match os {
         Os::Windows => "TMP or TEMP",
         _ => "TMPDIR",

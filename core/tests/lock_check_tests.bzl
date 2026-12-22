@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:lock_check.bzl", "dx_lock_check")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 _DIR = "fixtures/lock_check/"
 
 def _check_action(env, target):

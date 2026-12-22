@@ -4,8 +4,6 @@ load("//core:jammy_runtime.bzl", "jammy_packages")
 
 visibility(["//..."])
 
-CLOSURE_DIR = "closure"
-
 _PACKAGES = [
     "gcc-12-base",
     "libasound2",

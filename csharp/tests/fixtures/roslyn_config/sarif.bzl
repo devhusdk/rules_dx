@@ -2,6 +2,8 @@
 
 load("@rules_dx//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 
+visibility("private")
+
 def _roslyn_sarif_impl(ctx):
     return [DefaultInfo(files = depset(ctx.attr.dep[RoslynInfo].sarifs))]
 

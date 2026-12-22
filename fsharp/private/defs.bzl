@@ -33,9 +33,11 @@ def _fsharp_context(kwargs):
     }
 
 def fsharp_library(name, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over fsharp_library; srcs compile in list order."""
+    """Minimal wrapper over fsharp_library; srcs compile in list order and out defaults to name."""
     kwargs = fsharp_with_core(kwargs)
-    dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, visibility = visibility, upstream_kwargs = dotnet_with_defaults(kwargs), extra_forward_kwargs = _fsharp_context(kwargs), **kwargs)
+    upstream = dotnet_with_defaults(kwargs)
+    upstream.setdefault("out", name)
+    dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _fsharp_context(kwargs), **kwargs)
 
 def fsharp_binary(name, *, srcs = None, visibility = None, upstream_visibility = None, **kwargs):
     """Minimal wrapper over fsharp_binary; srcs compile in list order."""

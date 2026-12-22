@@ -5,14 +5,10 @@ mod changed_coverage_tests;
 pub mod first_run;
 mod generate;
 pub mod preset_sync;
-mod profile_report;
 pub mod remote_cache;
-mod run;
-mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;
-mod workflow;
 #[cfg(test)]
 mod worktree_tests;
 use crate::adopt;
@@ -47,7 +43,7 @@ pub(crate) fn execute_until(
     withdraw: &dyn Fn() -> bool,
 ) -> i32 {
     if invocation.command == Command::Run && !invocation.here {
-        return run::execute_run_until(invocation, env, withdraw);
+        return dx_exec_workflow::execute_run_until(invocation, env, withdraw);
     }
     execute(invocation, env)
 }
@@ -392,7 +388,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Coverage
         | Command::Run
         | Command::Deploy
-        | Command::Fetch => workflow::execute_workflow(invocation, env),
+        | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
         Command::Generate => generate::execute_generate(invocation, env),
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,

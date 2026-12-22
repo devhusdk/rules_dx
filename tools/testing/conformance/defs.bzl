@@ -12,6 +12,7 @@ load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
@@ -163,16 +164,6 @@ def _env(mode, subject, text, pattern):
         "DX_CONFORMANCE_PATTERN": pattern,
         "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % subject,
         "DX_CONFORMANCE_TEXT": text,
-    }
-
-COVERAGE_INSTRUMENTATION_FILTER = "^//"
-
-def coverage_subject_settings():
-    """Returns the build settings of a coverage subject."""
-    return {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
     }
 
 def _coverage_transition_impl(_settings, _attr):

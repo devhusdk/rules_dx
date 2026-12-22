@@ -4,7 +4,7 @@ use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
 use dx_process_core::state_loss;
 
 use super::Command;
-use super::build_mode::{BuildMode, resolve_build_mode};
+use super::build_mode::{BuildMode, resolve_build_mode, split_after_last_config};
 use crate::args::Agent;
 use crate::args::Ci;
 use crate::plan;
@@ -573,9 +573,8 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn quiet_bazel_options(&self) -> Vec<String> {
-        let mut options = self.agent_quiet_flags();
-        options.extend(self.bazel_options.iter().cloned());
-        options
+        let (through_config, rest) = split_after_last_config(&self.bazel_options);
+        [through_config, &self.agent_quiet_flags(), rest].concat()
     }
 
     #[must_use]
@@ -1383,6 +1382,29 @@ mod tests {
         assert_eq!(session.quiet_bazel_options(), want);
         let plain = parsed(&["build", "--", "--jobs=4"]);
         assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn a_callers_config_does_not_override_the_quiet_flags() {
+        for config in [&["--config=ci"][..], &["--config", "ci"]] {
+            let session = |before: &[&str]| {
+                let mut words = vec!["test", "--output=json", "--"];
+                words.extend(before);
+                words.extend(config);
+                words.push("--jobs=4");
+                agent(&words).quiet_bazel_options()
+            };
+            for before in [&[][..], &["--keep_going"], &["--config=first"]] {
+                let mut want: Vec<String> = before
+                    .iter()
+                    .chain(config)
+                    .map(ToString::to_string)
+                    .collect();
+                want.extend(quiet_flags());
+                want.push("--jobs=4".to_owned());
+                assert_eq!(session(before), want);
+            }
+        }
     }
 
     #[test]

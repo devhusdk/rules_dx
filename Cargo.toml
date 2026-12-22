@@ -87,6 +87,7 @@ members = [
   "cli/exec_sync",
   "cli/exec_test_reports",
   "cli/exec_update",
+  "cli/exec_workflow",
   "cli/exec_worktree",
   "cli/families",
   "cli/fingerprint",

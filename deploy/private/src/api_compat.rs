@@ -1,5 +1,3 @@
-use core::error::Error;
-use core::fmt;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -64,60 +62,23 @@ pub(crate) enum Outcome {
     Skipped(String),
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum ApiCheckError {
+    #[error("{rule}: api compat: {reason} ({previous} -> {next})")]
     Breaking {
         rule: String,
         reason: String,
         previous: String,
         next: String,
     },
-    Client {
-        source: dx_http::Error,
-    },
-    Export {
-        source: PathIoError,
-    },
-    Git {
-        source: RunError,
-    },
-    Query {
-        url: String,
-        source: dx_http::Error,
-    },
-}
-
-impl fmt::Display for ApiCheckError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Breaking {
-                ref rule,
-                ref reason,
-                ref previous,
-                ref next,
-            } => write!(f, "{rule}: api compat: {reason} ({previous} -> {next})"),
-            Self::Client { ref source } => write!(f, "{source}"),
-            Self::Query {
-                ref url,
-                ref source,
-            } => {
-                write!(f, "cannot query {url}: {source}")
-            }
-            Self::Git { ref source } => write!(f, "{source}"),
-            Self::Export { ref source } => write!(f, "{source}"),
-        }
-    }
-}
-
-impl Error for ApiCheckError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Breaking { .. } => None,
-            Self::Client { ref source } | Self::Query { ref source, .. } => Some(source),
-            Self::Git { ref source } => Some(source),
-            Self::Export { ref source } => Some(source),
-        }
-    }
+    #[error("{source}")]
+    Client { source: dx_http::Error },
+    #[error("{source}")]
+    Export { source: PathIoError },
+    #[error("{source}")]
+    Git { source: RunError },
+    #[error("cannot query {url}: {source}")]
+    Query { url: String, source: dx_http::Error },
 }
 
 fn required_bump(previous: &str, next: &str) -> Option<Bump> {

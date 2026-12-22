@@ -119,11 +119,12 @@ fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = Str
     })
 }
 
-fn is_rules_dx_module(body: &str) -> bool {
-    body.lines().any(|line| line.starts_with("module("))
-        && call_args(body, "module(").any(|args| {
-            args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\"")
-        })
+fn rules_dx_module(body: &str) -> Option<String> {
+    if !body.lines().any(|line| line.starts_with("module(")) {
+        return None;
+    }
+    call_args(body, "module(")
+        .find(|args| args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\""))
 }
 
 fn overrides_rules_dx(body: &str) -> bool {
@@ -136,11 +137,21 @@ fn overrides_rules_dx(body: &str) -> bool {
 #[must_use]
 pub fn module_source(text: &str) -> Option<bool> {
     let body = without_bom(text);
-    if is_rules_dx_module(body) {
+    if rules_dx_module(body).is_some() {
         Some(true)
     } else {
         overrides_rules_dx(body).then_some(false)
     }
+}
+
+pub(crate) fn own_version(module: &Path) -> Result<Option<String>, LaunchError> {
+    let text = read_optional(module)?.unwrap_or_default();
+    Ok(rules_dx_module(without_bom(&text)).and_then(|args| {
+        args.split(',')
+            .find_map(|arg| arg.strip_prefix("version=\"")?.strip_suffix('"'))
+            .filter(|version| version_is_valid(version))
+            .map(str::to_owned)
+    }))
 }
 
 #[inline]

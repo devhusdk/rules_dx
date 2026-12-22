@@ -33,15 +33,12 @@ func NewLanguage() language.Language {
 	})
 }
 
-func declaredPackage(path string) []string {
-	content, err := common.ReadSource(path)
-	if err != nil {
-		return nil
-	}
+func declaredPackage(path string) ([]string, error) {
+	content, err := common.ReadOptional(path)
 	if pkg := ParsePackage(content); pkg != "" {
-		return []string{pkg}
+		return []string{pkg}, nil
 	}
-	return nil
+	return nil, err
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

@@ -12,12 +12,14 @@ function equal(actual: unknown, expected: unknown): void {
 
 test("getOrder decodes the fixture response", async () => {
 	const requested: string[] = [];
-	const fixture = (async (input: unknown): Promise<Response> => {
+	const fixture = ((input: unknown): Promise<Response> => {
 		requested.push(String(input));
-		return new Response(JSON.stringify({ id: "7", total: 12 }), {
-			status: 200,
-			headers: { "content-type": "application/json" },
-		});
+		return Promise.resolve(
+			new Response(JSON.stringify({ id: "7", total: 12 }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
 	}) as typeof fetch;
 	const api = createClient<Ops>(OPERATIONS, {
 		serverUrl: "http://shop.test",

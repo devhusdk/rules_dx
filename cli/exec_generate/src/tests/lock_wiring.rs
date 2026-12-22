@@ -226,7 +226,7 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     for note in ["before", "lock", "after"] {
         wiring.info(&mut err, note.to_owned());
     }
-    let mut owned = NoticeEvent::info("ancestor_owned", "listed by //pkg:all");
+    let mut owned = NoticeEvent::info(NoticeCode::AncestorOwned, "listed by //pkg:all");
     owned.path = Some("pkg/sub".to_owned());
     owned.labels = Some(vec!["//pkg:all".to_owned()]);
     let host = BTreeSet::from(["FILE:/etc/sdk.conf ENOENT".to_owned()]);
@@ -235,12 +235,15 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     assert_eq!(recorded.before, ["before"]);
     assert_eq!(recorded.after, ["after"]);
     assert_eq!(recorded.host, host);
-    let notices: Vec<NoticeEvent> = recorded
-        .notices
-        .into_iter()
-        .map(NoticeEvent::from)
-        .collect();
-    assert_eq!(notices, [owned]);
+    assert_eq!(recorded.notices, [owned]);
+    let renamed = String::from_utf8(body)
+        .expect("a text record")
+        .replace("ancestor_owned", "no_such_code");
+    assert_eq!(
+        recorded_run(renamed.as_bytes()),
+        None,
+        "a record with a code this dx does not know"
+    );
     assert_eq!(
         recorded_run(b"clean\n[[\"before\"],[\"after\"]]"),
         None,

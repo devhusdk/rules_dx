@@ -94,6 +94,7 @@ function Build-SignedPackage {
         $sign = Invoke-Process -File (Get-Process -Id $PID).Path -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $signScript, '-Pfx', $pfx, '-Out', $signed)
     }
     finally {
+        # Why: a failed cleanup must not replace the signing error
         Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
     }
     if ($sign.Exit -ne 0) {
@@ -118,6 +119,7 @@ function Use-TrustedPeopleStore {
 }
 
 function Test-DeveloperMode {
+    # Why: a missing value means Developer Mode is off
     $values = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Name AllowDevelopmentWithoutDevLicense -ErrorAction SilentlyContinue
     return $null -ne $values -and $values.AllowDevelopmentWithoutDevLicense -eq 1
 }

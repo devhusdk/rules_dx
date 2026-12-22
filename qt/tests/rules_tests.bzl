@@ -450,7 +450,7 @@ def _rust_module_test_impl(ctx):
             if "model_upstream" in owner:
                 asserts.equals(env, None, library.dynamic_library, "model_upstream links as a dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     return analysistest.end(env)
 
 _rust_module_test = analysistest.make(_rust_module_test_impl)
@@ -469,7 +469,7 @@ def _library_link_test_impl(ctx):
                 else:
                     asserts.true(env, library.dynamic_library != None, "gui_upstream has no dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     asserts.true(env, found, "gui_upstream is not in the linking context")
     if ctx.attr.static:
         for action in analysistest.target_actions(env):

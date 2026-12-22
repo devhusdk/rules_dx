@@ -58,12 +58,9 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func definedModules(path string) []string {
-	content, err := common.ReadSource(path)
-	if err != nil {
-		return nil
-	}
-	return ParseDefinitions(content)
+func definedModules(path string) ([]string, error) {
+	content, err := common.ReadOptional(path)
+	return ParseDefinitions(content), err
 }
 
 func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -93,7 +90,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	mix := ParseMix(manifest)
 	if mix.Umbrella {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
@@ -104,7 +101,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if len(lib) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
 	if len(tests) > 0 {
 		helper := TestDir + "/" + TestHelper
@@ -184,7 +181,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, Owns)
 }
 
 func underTestDir(r *rule.Rule) bool {

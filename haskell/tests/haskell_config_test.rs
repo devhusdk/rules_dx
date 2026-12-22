@@ -379,12 +379,6 @@ mod tests {
         left.difference(right).cloned().collect()
     }
 
-    fn unique(items: &[String], what: &str) -> Set {
-        let all = set(items.iter().cloned());
-        assert_eq!(all.len(), items.len(), "{what} lists a flag twice");
-        all
-    }
-
     fn hlint_config() -> PathBuf {
         resolve_runfiles("_main/core/quality/configs/hlint/config.yaml")
     }
@@ -658,8 +652,12 @@ mod tests {
             Vec::<Value>::new(),
             "not hlint's"
         );
-        let texts: Vec<String> = listed_hints.iter().map(Value::to_string).collect();
-        unique(&texts, "the hlint config");
+        let distinct = set(listed_hints.iter().map(Value::to_string));
+        assert_eq!(
+            distinct.len(),
+            listed_hints.len(),
+            "the hlint config lists a hint twice"
+        );
     }
 
     #[test]

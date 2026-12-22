@@ -3,7 +3,7 @@ use core::net::Ipv4Addr;
 use core::net::Ipv6Addr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
-use dx_path::host::is_reserved_device;
+use dx_portable_name::is_reserved_device;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};

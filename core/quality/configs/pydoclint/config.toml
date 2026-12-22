@@ -1,4 +1,3 @@
-# Numpy-style docstrings. Every docstring is checked, including class attributes and yields.
 [tool.pydoclint]
 style = "numpy"
 skip-checking-short-docstrings = false

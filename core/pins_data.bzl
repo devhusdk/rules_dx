@@ -86,6 +86,14 @@ PINS = {
     },
     "dx_fortran_toolchains": {
         "archives": {
+            "flang": {
+                "sha256": "6393e81a77e58c67f46169295cd45ca0de30dbadc4d3faafc6eeb15b3c4ca0a5",
+                "strip_prefix": "flang-21.1.8.src",
+                "urls": [
+                    "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/flang-21.1.8.src.tar.xz",
+                ],
+                "version": "21.1.8",
+            },
             "flang_rt": {
                 "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
                 "strip_prefix": "llvm-project-21.1.8.src",
@@ -506,11 +514,11 @@ PINS = {
         },
         "tools": {
             "composer": {
-                "sha256": "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028",
+                "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
                 "urls": [
-                    "https://getcomposer.org/download/2.11.2/composer.phar",
+                    "https://getcomposer.org/download/2.11.4/composer.phar",
                 ],
-                "version": "2.11.2",
+                "version": "2.11.4",
             },
             "phpbench": {
                 "sha256": "68563bfbef7eb3af8ebf6b62ce80c9646ab61c9b1ce0011b57fb947f73ac3b37",
@@ -820,6 +828,11 @@ DATA = {
     "dx_ruby": _dx_ruby,
     "dx_seven_zip": _dx_seven_zip,
 }
+
+QUALITY_NAMES = [
+    "dx_quality_pins",
+    "dx_quality_tools",
+]
 
 ARCHIVES = {
     "apicompat_tool": {

@@ -564,6 +564,7 @@ rust_test(
     data = [
         "check.sh",
         "disk_watch.sh",
+        "remote_cache_rc.sh",
         "test_timings.sh",
         "//.github:workflows",
         "//tools/ci/evidence:scripts",

@@ -711,15 +711,12 @@ fn merge_overrides(
 mod tests {
     use super::*;
     use crate::test_support::{
-        Recorder, env, event, event_kinds, invocation, json_events, run, run_with,
+        APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
+        invocation, json_events, run, run_with,
     };
-    use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
-    use dx_worktree::bazelisk::release_pin;
     use dx_worktree::setup::HOOK_FILES;
-    use std::cell::RefCell;
-    use std::ffi::OsString;
     use std::io;
     use std::path::PathBuf;
 
@@ -727,78 +724,6 @@ mod tests {
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
 
     const TYPOS_BASE: &str = ".cache/dx/config/typos/base.toml";
-
-    const BAZEL_PIN: &str = ".bazelversion";
-    const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
-    const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
-    const BAZELISK: &str = "/opt/bazelisk";
-
-    struct Bazels {
-        absent: &'static str,
-        bazelisk: String,
-        exit: i32,
-        ide: RefCell<Vec<String>>,
-        other: &'static str,
-        path: OsString,
-        refreshes: RefCell<Vec<(Vec<String>, String)>>,
-        version_env: &'static str,
-    }
-
-    impl Bazels {
-        fn only(bazelisk: &str) -> Self {
-            Self {
-                absent: "",
-                bazelisk: bazelisk.to_owned(),
-                exit: 0,
-                ide: RefCell::default(),
-                other: "bazel 0.0.1-dx1\n",
-                path: OsString::new(),
-                refreshes: RefCell::default(),
-                version_env: "",
-            }
-        }
-    }
-
-    impl Runner for Bazels {
-        fn run(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-            _env: &[(&str, &str)],
-        ) -> io::Result<ChildStatus> {
-            let pin = fs::read_to_string(cwd.join(BAZEL_PIN)).unwrap_or_default();
-            self.refreshes.borrow_mut().push((argv.to_vec(), pin));
-            fs::write(cwd.join(ROOT_LOCK), APPLIED_LOCK)?;
-            Ok(ChildStatus::exited(self.exit))
-        }
-
-        fn vars(&self) -> Vec<(OsString, OsString)> {
-            vec![
-                ("BAZELISK".into(), BAZELISK.into()),
-                ("PATH".into(), self.path.clone()),
-                ("USE_BAZEL_VERSION".into(), self.version_env.into()),
-            ]
-        }
-    }
-
-    impl QueryRunner for Bazels {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            if argv.first().is_some_and(|program| program == self.absent) {
-                return Err(io::Error::from(io::ErrorKind::NotFound));
-            }
-            let stdout = if argv.first() == Some(&self.bazelisk) {
-                let version = release_pin(cwd).map_or_else(String::new, |pin| pin.to_string());
-                format!("bazel {version}\n")
-            } else {
-                self.other.to_owned()
-            };
-            Ok(QueryResult {
-                code: Some(i32::from(argv.get(1).is_none_or(|arg| arg != "--version"))),
-                stdout: stdout.into_bytes(),
-                stderr: b"Downloading\ncould not download Bazel\n".to_vec(),
-            })
-        }
-    }
 
     struct BlockModule {
         code: i32,

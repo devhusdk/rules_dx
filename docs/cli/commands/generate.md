@@ -162,7 +162,7 @@ Only the language families whose files are in the tree are wired. dx deletes eve
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.
-- When nothing dx reads has changed, it skips the work. `dx generate` and `dx check` always look at the tree again, so the next `dx generate` wires a language you add later.
+- It looks at the tree each time, so the next command wires a language you add later. A file that already has the right content is not written again.
 - When the sync fails, the command prints `dx: warning: .dx not refreshed: <error>` and runs anyway.
 
 ## Directives

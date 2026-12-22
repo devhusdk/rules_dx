@@ -16,8 +16,8 @@ mod locks_cpan;
 #[path = "locks_dub.rs"]
 mod locks_dub;
 
-#[path = "locks_fpm.rs"]
-mod locks_fpm;
+#[path = "locks_dx.rs"]
+mod locks_dx;
 
 #[path = "locks_hex.rs"]
 mod locks_hex;
@@ -69,7 +69,7 @@ pub use locks_cargo::*;
 pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
-pub use locks_fpm::*;
+pub use locks_dx::*;
 pub use locks_hex::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;

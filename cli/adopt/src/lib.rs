@@ -40,8 +40,8 @@ pub use git_changes::{
     nearest_package_pattern, parse_name_status_nul,
 };
 pub use init_dir::{
-    DEFAULT_INIT_MODULE, FRESH_BAZEL_VERSION, fresh_blocker, init_dir_module, is_fresh_dir,
-    plan_fresh_files, validate_init_dir,
+    DEFAULT_INIT_MODULE, fresh_blocker, fresh_module_file, init_dir_module, is_fresh_dir,
+    validate_init_dir,
 };
 pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,

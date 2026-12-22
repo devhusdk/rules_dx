@@ -327,7 +327,7 @@ fn check_json_carries_the_bes_url_and_phase_times() {
 fn check_json_breaks_the_shared_build_down_by_mnemonic() {
     let mut harness = Harness::umbrella_clean("umbrella-check-phase-mnemonics");
     harness.build_metrics = Some(String::from(
-        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"criticalPathTime":"1.250s"},"actionSummary":{"actionData":[{"mnemonic":"Clippy","actionsExecuted":"2","userTime":"0.300s","systemTime":"0.100s"},{"mnemonic":"Rustc","actionsExecuted":"3","userTime":"2s","systemTime":"0.500s"},{"mnemonic":"CopyFile","actionsExecuted":"0"}]}},"lastMessage":true}"#,
+        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"criticalPathTime":"1.250s"},"targetMetrics":{"targetsConfigured":"82361"},"actionSummary":{"actionData":[{"mnemonic":"Clippy","actionsExecuted":"2","userTime":"0.300s","systemTime":"0.100s"},{"mnemonic":"Rustc","actionsExecuted":"3","userTime":"2s","systemTime":"0.500s"},{"mnemonic":"CopyFile","actionsExecuted":"0"}]}},"lastMessage":true}"#,
     ));
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -338,6 +338,7 @@ fn check_json_breaks_the_shared_build_down_by_mnemonic() {
         .iter()
         .find(|phase| phase["phase"] == "build")
         .expect("build");
+    assert_eq!(build["configured_targets"], 82_361i32, "{out}");
     assert_eq!(build["critical_path_ms"], 1250i32, "{out}");
     assert_eq!(
         build["mnemonics"],
@@ -351,7 +352,8 @@ fn check_json_breaks_the_shared_build_down_by_mnemonic() {
         phases
             .iter()
             .filter(|phase| phase["phase"] != "build")
-            .all(|phase| phase.get("mnemonics").is_none()),
+            .all(|phase| phase.get("mnemonics").is_none()
+                && phase.get("configured_targets").is_none()),
         "{out}"
     );
 }

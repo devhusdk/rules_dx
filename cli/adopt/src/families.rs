@@ -382,7 +382,7 @@ fn content_marks_of(
     }
     let tracked = tree.tracked();
     for (path, error) in denied {
-        if tracked.contains(path) {
+        if tracked.as_ref().is_none_or(|files| files.contains(path)) {
             return Err(read_error(path)(error));
         }
         drop(marks.unread.insert(path.clone(), error.to_string()));
@@ -529,6 +529,7 @@ mod tests {
     use dx_config::{config, schema};
     use dx_test_scratch::{tempdir, write};
     use std::fs;
+    use std::process::Command;
 
     const MODULE_FILE: &str = "MODULE.bazel";
 
@@ -1147,6 +1148,38 @@ mod tests {
             assert!(
                 matches!(error, AdoptError::ReadFile { ref path, .. } if path == "left/app.yaml"),
                 "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_yaml_file_it_may_not_read_is_an_error_if_git_fails_in_a_repository() {
+        for (case, repository, linked) in [
+            ("a clone", "app/.git", false),
+            ("a linked worktree", "app/.git", true),
+            ("a folder below a clone", ".git", false),
+        ] {
+            let scratch = tempdir("families");
+            let root = scratch.path().join("app");
+            fs::create_dir_all(&root).unwrap();
+            let entry = scratch.path().join(repository);
+            if linked {
+                fs::write(&entry, "gitdir: elsewhere\n").unwrap();
+            } else {
+                fs::create_dir_all(&entry).unwrap();
+            }
+            let absent = scratch.path().join("absent-git");
+            let tree = SourceTree::with_git(
+                &root,
+                Box::new(move |command| *command = Command::new(&absent)),
+            );
+            let error = content_marks_of(&tree, &["left/app.yaml".to_owned()], &|_| {
+                Err(io::ErrorKind::PermissionDenied.into())
+            })
+            .expect_err(case);
+            assert!(
+                matches!(error, AdoptError::ReadFile { ref path, .. } if path == "left/app.yaml"),
+                "{case}: {error}"
             );
         }
     }

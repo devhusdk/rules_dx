@@ -10,12 +10,10 @@ TOOLS = {
         "config": real_config_flag("//config:config_dscanner"),
         "kind": "file",
         "resources": "tiny",
-        "shard": "d",
     },
     "ldc": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "d",
     },
 }
 
@@ -24,23 +22,21 @@ SHARD_SPECS = {
         "capability": "typecheck",
         "doc": "Additive D typecheck family aspect (ldc replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "d",
     },
     "real_d_format": {
         "capability": "format",
         "doc": "Additive D format family aspect (typos).",
-        "shard": "d",
     },
     "real_d_lint": {
         "capability": "lint",
         "doc": "Additive D lint family aspect (dscanner, typos).",
-        "shard": "d",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "d",
     hook_order = ["ldc"],
     context_hooks = {"ldc": compile_check_hook("ldc")},
 )

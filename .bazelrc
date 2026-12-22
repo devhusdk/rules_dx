@@ -50,7 +50,6 @@ common:bb-ro --config=bb
 common:bb-ro --noremote_upload_local_results
 common:bb-ro --remote_local_fallback
 common:bb-ro --incompatible_remote_local_fallback_for_remote_cache
-startup --experimental_remote_repo_contents_cache
 common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --remote_downloader_local_fallback

@@ -2,6 +2,7 @@ use crate::failure::{
     CODE_DISK_FULL, CODE_FETCH_FAILED, CODE_LOCKFILE_DRIFT, CODE_MODULE_NOT_FOUND,
     CODE_NO_TOOLCHAIN, CODE_PATH_TOO_LONG, CODE_STALE_GENERATED,
 };
+use dx_error::code::ErrorCode;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hint {
@@ -16,6 +17,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| path_too_long(stderr))
         .or_else(|| untrusted_certificate(stderr))
         .or_else(|| module_not_found(stderr))
+        .or_else(|| starlark_fail(stderr))
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
@@ -33,6 +35,65 @@ pub fn recorded() -> Option<Hint> {
 #[must_use]
 pub fn refine(generic: &'static str) -> &'static str {
     recorded().map_or(generic, |hint| hint.code)
+}
+
+pub(crate) fn starlark_fail(stderr: &str) -> Option<Hint> {
+    let lines = stderr.lines().collect::<Vec<_>>();
+    let call = lines.windows(2).position(
+        |pair| matches!(pair, [call, error] if calls_fail(call) && error.starts_with("Error: ")),
+    )?;
+    let next = lines
+        .get(..call)
+        .and_then(failing_place)
+        .map_or_else(
+            || ErrorCode::StarlarkFail.next().to_owned(),
+            |place| {
+                format!(
+                    "next: fix what the `Error:` line above says, starting at {place}, and run the command again."
+                )
+            },
+        );
+    Some(Hint {
+        code: ErrorCode::StarlarkFail.name(),
+        next,
+    })
+}
+
+fn calls_fail(line: &str) -> bool {
+    line.strip_prefix("\t\t").is_some_and(|source| {
+        source
+            .split_inclusive('(')
+            .filter_map(|part| part.strip_suffix("fail("))
+            .any(|before| {
+                !before.ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '.'))
+            })
+    })
+}
+
+fn failing_place(lines: &[&str]) -> Option<String> {
+    let trace = lines
+        .iter()
+        .rposition(|line| line.ends_with("Traceback (most recent call last):"))?;
+    let (before, calls) = lines.split_at(trace + 1);
+    before
+        .iter()
+        .nth_back(1)
+        .and_then(|line| rule_place(line))
+        .or_else(|| calls.first().and_then(|line| toplevel_place(line)))
+}
+
+fn rule_place(line: &str) -> Option<String> {
+    let (place, rule) = line.split_once("ERROR: ")?.1.split_once(": in ")?;
+    rule.contains(" rule ")
+        .then(|| without_colour(place).to_owned())
+}
+
+fn toplevel_place(line: &str) -> Option<String> {
+    let (file, at) = line
+        .strip_prefix("\tFile \"")?
+        .strip_suffix(", in <toplevel>")?
+        .split_once("\", line ")?;
+    Some(format!("{file}:{}", at.replace(", column ", ":")))
 }
 
 fn lockfile_drift(stderr: &str) -> Option<Hint> {
@@ -169,6 +230,10 @@ fn without_warnings(stderr: &str) -> String {
 }
 
 fn is_warning(line: &str) -> bool {
+    without_colour(line).starts_with("WARNING: ")
+}
+
+fn without_colour(line: &str) -> &str {
     let mut rest = line.trim_start_matches('\r');
     while let Some(sequence) = rest.strip_prefix("\u{1b}[") {
         let end = sequence
@@ -179,7 +244,7 @@ fn is_warning(line: &str) -> bool {
             .unwrap_or_default()
             .trim_start_matches('\r');
     }
-    rest.starts_with("WARNING: ")
+    rest
 }
 
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {
@@ -375,6 +440,57 @@ mod tests {
             "javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake",
         ] {
             assert_eq!(classify(stderr), untrusted("a download"), "{stderr}");
+        }
+    }
+
+    #[test]
+    fn a_fail_call_gets_its_code_and_the_place_to_fix() {
+        for (stderr, place) in [
+            (
+                "ERROR: /w/a/BUILD.bazel:3:10: in dx_app rule //a:app: \nTraceback (most recent call last):\n\tFile \"/w/rules/app.bzl\", line 40, column 13, in _app_impl\n\t\t_check(ctx)\n\tFile \"/w/rules/app.bzl\", line 12, column 9, in _check\n\t\tfail(\nError: dx_app: set `main`\nERROR: /w/a/BUILD.bazel:3:10: Analysis of target '//a:app' failed",
+                Some("/w/a/BUILD.bazel:3:10"),
+            ),
+            (
+                "\r\u{1b}[1A\u{1b}[K\u{1b}[31m\u{1b}[1mERROR: \u{1b}[0mC:/w/a/BUILD.bazel:3:10: in //x:a.bzl%lint aspect on dx_app rule //a:app: \r\nTraceback (most recent call last):\r\n\tFile \"C:/w/x/a.bzl\", line 4, column 9, in _lint_impl\r\n\t\treturn x or fail(\"set `main`\")\r\nError: set `main`\r\n",
+                Some("C:/w/a/BUILD.bazel:3:10"),
+            ),
+            (
+                "ERROR: Traceback (most recent call last):\n\tFile \"/w/a/BUILD.bazel\", line 7, column 8, in <toplevel>\n\t\tdx_app(name = \"app\")\n\tFile \"/w/rules/defs.bzl\", line 5, column 13, in dx_app\n\t\tfail(\"the lockfile of //a:app is out of date\")\nError: the lockfile of //a:app is out of date\nERROR: error loading package 'a': Package 'a' contains errors",
+                Some("/w/a/BUILD.bazel:7:8"),
+            ),
+            (
+                "ERROR: /w/ext.bzl:9:13: Traceback (most recent call last):\n\tFile \"/w/ext.bzl\", line 9, column 13, in _ext_impl\n\t\tfail(\"two versions\")\nError: two versions\nERROR: error evaluating module extension //:ext.bzl%ext",
+                None,
+            ),
+            (
+                "ERROR: /w/repo.bzl:6:13: An error occurred during the fetch of repository 'tool':\n   Traceback (most recent call last):\n\tFile \"/w/repo.bzl\", line 6, column 13, in _tool_impl\n\t\tfail(\"no build for this host\")\nError: no build for this host",
+                None,
+            ),
+        ] {
+            let found = classify(stderr).expect(stderr);
+            assert_eq!(found.code, "starlark_fail", "{stderr}");
+            match place {
+                Some(place) => assert!(
+                    found.next.contains(&format!(" {place}, ")),
+                    "{}\n{stderr}",
+                    found.next
+                ),
+                None => assert!(!found.next.contains(".bzl"), "{}\n{stderr}", found.next),
+            }
+        }
+    }
+
+    #[test]
+    fn a_mistake_in_starlark_code_is_not_a_fail_call() {
+        for source in [
+            "return \"a\" + 1",
+            "soft_fail(1 + \"a\")",
+            "native.fail(1 + \"a\")",
+        ] {
+            let stderr = format!(
+                "ERROR: Traceback (most recent call last):\n\tFile \"/w/a/BUILD.bazel\", line 7, column 8, in <toplevel>\n\t\t{source}\nError: unsupported binary operation: string + int"
+            );
+            assert_eq!(code(&stderr), None, "{stderr}");
         }
     }
 

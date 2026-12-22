@@ -4,7 +4,7 @@ load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_man
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
 
@@ -203,7 +203,7 @@ def _artifact(base, **kwargs):
 def _request(**kwargs):
     base = struct(
         accept_licenses = list(REQUIRED_LICENSES),
-        api_level = ANDROID_API_LEVEL,
+        api_level = DEFAULT_PLATFORM_LEVEL,
         enabled = True,
         extra_packages = [],
         mirror = "",
@@ -304,11 +304,6 @@ def _android_checks():
         ["android: mirror 'http://mirror.example.com/android' must use https"],
     ))
     checks.append(expect_equal(
-        "downgraded api level fails",
-        request_errors(_request(api_level = 29)),
-        ["android: api_level 29 is below 31"],
-    ))
-    checks.append(expect_equal(
         "pinned extra package fails",
         request_errors(_request(extra_packages = ["platforms;android-34"])),
         ["android: extra package 'platforms;android-34' must be one of platform-tools, emulator"],
@@ -326,9 +321,9 @@ def _android_checks():
     checks.append(expect_equal("opt-in packages pass", request_errors(_request(extra_packages = ["platform-tools", "emulator"])), []))
     levels = sorted(PLATFORM_ARTIFACTS.keys())
     checks.append(expect_equal(
-        "unpinned api level fails",
-        request_errors(_request(api_level = levels[-1] + 1)),
-        ["android: api_level %d is not pinned; want one of %s" % (levels[-1] + 1, ", ".join([str(level) for level in levels]))],
+        "unpinned api levels fail",
+        [request_errors(_request(api_level = level)) for level in [levels[0] - 1, levels[-1] + 1]],
+        [["android: api_level %d is not pinned; want one of %s" % (level, ", ".join([str(pinned) for pinned in levels]))] for level in [levels[0] - 1, levels[-1] + 1]],
     ))
     checks.append(expect_equal("pinned api level passes", request_errors(_request(api_level = 32)), []))
     checks.append(expect_equal("platform artifact errors", artifact_errors(PLATFORM_ARTIFACTS, "", False), []))

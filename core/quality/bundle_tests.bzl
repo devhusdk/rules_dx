@@ -51,7 +51,6 @@ def _hosted_member(family, tool):
     """A family member whose lint shard runs the tool in the JVM host and whose format shard runs none."""
     row = {
         "capabilities": ["lint"],
-        "engine": "split",
         "jvm_entry": "a.B.main",
         "kind": "executable",
         "resources": "light",

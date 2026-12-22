@@ -145,6 +145,7 @@ env_plan_analysis_tests(name = "env_plan_analysis")
 
 env_shard_argv_test(
     name = "env_shard_alpha_argv_test",
+    size = "small",
     entries = [
         "runtime|stable-x86_64",
     ],
@@ -156,6 +157,7 @@ env_shard_argv_test(
 
 env_shard_argv_test(
     name = "env_rust_fixture_argv_test",
+    size = "small",
     entries = [
         "runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs",
     ],

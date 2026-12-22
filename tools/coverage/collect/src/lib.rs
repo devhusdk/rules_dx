@@ -248,7 +248,7 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     };
     let notes = gcov::gcno_by_key(&manifest);
     let workspace = env::var("TEST_WORKSPACE").unwrap_or_default();
-    let gcdas = gcov::gcda_files(&ctx.coverage_dir);
+    let gcdas = gcov::gcda_files(&ctx.coverage_dir)?;
     let tool = ctx.tool(gcov);
     let mut report = gcov::Report::new();
     for gcda in gcdas {

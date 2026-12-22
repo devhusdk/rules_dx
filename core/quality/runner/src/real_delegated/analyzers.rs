@@ -1,6 +1,7 @@
 use crate::real::RealTool;
 use crate::real::real_fixtures::{
     assert_hermetic, backend_for, bound_tool, json_escape, last_file, plain_tool, single,
+    subcommand_args,
 };
 use alloc::collections::BTreeMap;
 use quality_commands::exec::ChildOutput;
@@ -180,6 +181,10 @@ pub(super) fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run
     assert_eq!(lint[0].rule_id, "unused_import");
     assert_eq!(types.len(), 1);
     assert_eq!(types[0].rule_id, "invalid_assignment");
+    let hidden = run("lint", "// ignore_for_file: avoid_print\n").expect("lint");
+    assert_eq!(hidden.len(), 1);
+    assert_eq!(hidden[0].rule_id, "guard/ignore_for_file");
+    assert_eq!(hidden[0].path, "a.dart");
     let _unused = run("lint", "badoptions\n").unwrap_err();
     let _unused_2 = run("typecheck", "mismatch\n").unwrap_err();
     let kept = backend
@@ -194,11 +199,7 @@ fn xml_check_behavior(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let words: Vec<String> = argv
-        .iter()
-        .skip(1)
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let words = subcommand_args(argv, "quality_xml");
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = quality_xml_check::run_cli(

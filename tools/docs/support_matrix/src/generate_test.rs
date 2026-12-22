@@ -5,6 +5,7 @@ mod tests {
     use support_matrix::{
         CONSUMER_LABELS_PATH, ROW_LABELS_PATH, Source, SupportMatrixError, generate,
     };
+    use thiserror as _;
     use yaml_serde as _;
 
     #[test]

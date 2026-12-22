@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
+type SlotCase = (&'static str, fn(&Path));
+type ParentCase = (&'static str, fn(&Parent));
+
 /// A main checkout with the submodule `libs/sub` at `sub`. Git gives a submodule in a subdirectory such a name with a slash.
 struct Parent {
     fixture: Fixture,
@@ -92,7 +95,7 @@ impl Parent {
 
 #[test]
 fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
-    let cases: [(&str, fn(&Path)); 4] = [
+    let cases: [SlotCase; 4] = [
         ("pinned by a pushed commit", |slot| {
             commit_in(&slot.join("sub"), "mine.txt");
             dx_test_git::commit_all(slot, slot, "pin mine");
@@ -144,7 +147,7 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
 
 #[test]
 fn release_frees_a_slot_whose_submodule_commits_are_all_on_the_remote() {
-    let cases: [(&str, fn(&Parent)); 3] = [
+    let cases: [ParentCase; 3] = [
         ("on a branch", |_| {}),
         ("held by a tag", |parent| {
             drop(git_in(&parent.library, &["tag", "v1", "side"]));

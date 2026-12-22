@@ -176,8 +176,8 @@ fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
                 let _unused = ops::release(&pool, &host, &me, &old.path, false).expect("release");
             }
             block(&host, &old.path, blocker);
-            let listed = |host: &FakeHost| {
-                ops::prune_plan(&pool, host, ops::Trigger::LowDisk)
+            let listed = |on: &FakeHost| {
+                ops::prune_plan(&pool, on, ops::Trigger::LowDisk)
                     .expect("plan")
                     .slots
                     .iter()

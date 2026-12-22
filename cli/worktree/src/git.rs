@@ -462,6 +462,8 @@ pub(super) fn submodules_pushed(
         if fetched_from_elsewhere(&repo) {
             args.push("FETCH_HEAD");
         }
+        // Why: git runs inside the repository, where FETCH_HEAD is also the name of a file.
+        args.push("--");
         if count(&repo, &args, stop)? > 0 {
             return Ok(false);
         }

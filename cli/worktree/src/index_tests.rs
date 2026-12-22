@@ -44,8 +44,8 @@ fn an_index_with_ordinary_files_is_plain_in_every_version() {
             &["update-index", "--index-version", "4"],
         ],
     ];
-    for (case, steps) in steps.into_iter().enumerate() {
-        assert!(plain_after(&[], steps), "case {case}");
+    for (case, commands) in steps.into_iter().enumerate() {
+        assert!(plain_after(&[], commands), "case {case}");
     }
 }
 

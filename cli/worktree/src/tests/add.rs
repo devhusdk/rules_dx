@@ -1,5 +1,5 @@
 use crate::git;
-use crate::keep::{Keep, keep, keep_on_reuse};
+use crate::keep::keep;
 use crate::ops::{self, AddRequest};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
@@ -1494,9 +1494,7 @@ mod unix {
     #[test]
     fn reuse_skips_a_free_slot_with_a_read_only_directory_the_switch_must_change() {
         use std::os::unix::fs::PermissionsExt as _;
-        if dx_test_scratch::running_as_root() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let host = FakeHost::new();

@@ -234,6 +234,6 @@ fn a_rules_jvm_external_lock_stays_pinned_while_it_is_broken() {
     }
     fs::remove_file(&lock).expect("remove");
     assert!(maven_resolver_set(root, &set), "absent");
-    fs::create_dir(&lock).expect("folder");
+    fs::create_dir_all(&lock).expect("folder");
     assert!(!maven_resolver_set(root, &set), "unreadable");
 }

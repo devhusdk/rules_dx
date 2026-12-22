@@ -173,6 +173,13 @@ fn only_uv_pyprojects_without_a_lock_are_unlocked() {
     }
 }
 
+type ManifestCase<'input> = (
+    &'input str,
+    Vec<u8>,
+    Option<&'input str>,
+    Option<Vec<&'input str>>,
+);
+
 #[test]
 fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
     let npm = expand("<npm:manifest>");
@@ -182,7 +189,7 @@ fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
     };
     let latin1 = b"[project]\nname = \"caf\xe9\"\n".to_vec();
     let lossy = b"{\"packageManager\": \"pnpm@9\", \"author\": \"caf\xe9\", \"dependencies\": {\"a\": \"1\"}}";
-    let cases: [(&str, Vec<u8>, Option<&str>, Option<Vec<&str>>); 9] = [
+    let cases: [ManifestCase<'_>; 9] = [
         (npm, pnpm("<<<<<<< ours\n").into_bytes(), None, None),
         (
             npm,

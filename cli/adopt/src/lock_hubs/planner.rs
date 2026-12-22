@@ -197,11 +197,11 @@ impl Planner<'_> {
         let mut ancestor = String::new();
         let mut excluded: Vec<String> = Vec::new();
         for part in dir.split('/').filter(|part| !part.is_empty()) {
-            let excludes = match by_dir.entry(ancestor.clone()) {
+            let listed = match by_dir.entry(ancestor.clone()) {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(unread) => unread.insert(gazelle_excludes(self.root, &ancestor)?),
             };
-            excluded.extend(excludes.iter().cloned());
+            excluded.extend(listed.iter().cloned());
             ancestor = in_dir(&ancestor, part);
             if excluded.contains(&ancestor) {
                 return Ok(true);

@@ -110,9 +110,9 @@ it. Coverage counts the sources of libraries in `deps`. The test's own sources
 count only with `--instrument_test_targets`. Tag a test `no-coverage` to skip
 it.
 
-On macOS the test builds with `-ffuzz` and writes sancov counters instead. On Windows a Zig test writes no coverage. Zig
-cannot emit `-fprofile-instr-generate`, so LLVM source-based coverage is not
-available.
+On macOS and Windows the test writes sancov counters instead. It builds with
+`-ffuzz` on macOS and `-fsanitize-coverage-trace-pc-guard` on Windows. Zig cannot
+emit `-fprofile-instr-generate`, so LLVM source-based coverage is not available.
 
 ## Bench and fuzz
 

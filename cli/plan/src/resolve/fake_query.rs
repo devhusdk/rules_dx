@@ -1,7 +1,9 @@
 use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command as Process;
 
+use dx_testing::CommandExt as _;
 use dx_testing::cli::graph_stdout;
 
 use crate::resolve::{QueryResult, QueryRunner};
@@ -221,6 +223,23 @@ impl QueryRunner for BazelPackages {
             .collect();
         self.expressions.borrow_mut().push(expression);
         Ok(FakeQuery::graph(&lines))
+    }
+}
+
+pub(crate) struct GitRunner;
+
+impl QueryRunner for GitRunner {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let out = Process::new(&argv[0])
+            .args(&argv[1..])
+            .current_dir(cwd)
+            .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd))
+            .run_output()?;
+        Ok(QueryResult {
+            code: out.status.code(),
+            stdout: out.stdout,
+            stderr: out.stderr,
+        })
     }
 }
 

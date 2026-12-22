@@ -435,6 +435,10 @@ def qt_qml_module(
 def _uses_qml(modules):
     return len([module for module in modules if module in _QML_MODULES]) > 0
 
+def _qml_plugin_deps(qt, modules):
+    """Returns the library that Windows finds for the QtQml import plugin only next to the executable."""
+    return on_windows([qt + "//:qml_meta"], []) if _uses_qml(modules) else []
+
 _GUI_MODULES = ["gui", "quick", "widgets"]
 
 _WINDOWS_TEST_CONSOLE = Label("//qt/private:windows_test_console")
@@ -470,7 +474,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         visibility = ["//visibility:private"],
     )
     upstream_kwargs["copts"] = copts + _include_copts(name)
-    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _windows_console(test or kwargs.get("testonly", False), modules)
+    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules)
     wrap = dx_wrap_test if test else dx_wrap_binary
     wrap(
         name,

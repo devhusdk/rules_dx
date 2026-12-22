@@ -2,6 +2,7 @@ use core::cell::Cell;
 use dx_cli_testing::encode_bep;
 use dx_process::ChildStatus;
 use dx_process::Runner;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -53,6 +54,10 @@ impl<R: Runner> Runner for FailFrom<R> {
         }
         Ok(status)
     }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
 }
 
 pub(super) struct FailAt<R> {
@@ -85,6 +90,10 @@ impl<R: Runner> Runner for FailAt<R> {
         }
         Ok(ChildStatus::exited(self.code))
     }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
 }
 
 pub(super) struct EditAt<R> {
@@ -110,5 +119,9 @@ impl<R: Runner> Runner for EditAt<R> {
             }
         }
         Ok(status)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }

@@ -10,9 +10,10 @@ java_library(
     srcs = [
         "src/dx/quality/host/ClassFile.java",
         "src/dx/quality/host/ExitCall.java",
+        "src/dx/quality/host/ExitCallLoader.java",
         "src/dx/quality/host/HostedTool.java",
         "src/dx/quality/host/ToolHost.java",
-        "src/dx/quality/host/ToolLoader.java",
+        "src/dx/quality/host/ToolJars.java",
     ],
     deps = ["//java/private/quality/tools/worker"],
 )

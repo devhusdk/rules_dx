@@ -1,10 +1,9 @@
 use super::backends::{NpmBackend, npm_backend};
-use super::file_checks::{in_dir, parent_dirs};
+use super::file_checks::{in_dir, parent_dirs, read_failed};
 use super::types::{DependencySetsError, ResolvedSet};
 use super::{NPM_LOCK, PNPM_WORKSPACE, YARN_LOCK};
-use crate::AdoptError;
 use crate::lock_hubs::lock_of;
-use crate::module_pin::read_listed;
+use crate::module_pin::listed_text;
 use dx_ecosystems::Ecosystem;
 use std::path::Path;
 
@@ -39,13 +38,13 @@ pub(super) fn check_npm_layout(
 fn nearest_parent_pnpm_workspace(
     workspace: &Path,
     set: &ResolvedSet,
-) -> Result<Option<(String, bool)>, AdoptError> {
+) -> Result<Option<(String, bool)>, DependencySetsError> {
     if workspace.join(in_dir(&set.dir, PNPM_WORKSPACE)).is_file() {
         return Ok(None);
     }
     for dir in parent_dirs(&set.dir).into_iter().skip(1) {
         let config = in_dir(dir, PNPM_WORKSPACE);
-        if let Some(text) = read_listed(workspace, &config)? {
+        if let Some(text) = listed_text(&workspace.join(&config)).map_err(read_failed(&config))? {
             let root_only = pnpm_workspace_packages(&text) == [".".to_owned()];
             return Ok(Some((config, root_only)));
         }
@@ -54,7 +53,10 @@ fn nearest_parent_pnpm_workspace(
 }
 
 #[inline]
-pub fn npm_ignore_workspace(workspace: &Path, set: &ResolvedSet) -> Result<bool, AdoptError> {
+pub fn npm_ignore_workspace(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<bool, DependencySetsError> {
     Ok(set.ecosystem == Ecosystem::Npm
         && npm_backend(set)? == Some(NpmBackend::Pnpm)
         && nearest_parent_pnpm_workspace(workspace, set)?.is_some_and(|(_, root_only)| root_only))

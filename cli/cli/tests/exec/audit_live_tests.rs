@@ -7,12 +7,12 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
+use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
 use dx_error::code::ErrorCode;
-use dx_exec_audit::AuditError;
 use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
@@ -603,7 +603,7 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
         Reported::failed(ErrorCode::AdvisoryRefreshFailed, "", &[])
     );
     let offline = run(&["--offline"]);
-    let missing = AuditError::OfflineRequired {
+    let missing = AdvisoryLoadError::OfflineRequired {
         set: "cargo".to_owned(),
         detail: format!(
             "{} has no yanked-version data for serde",

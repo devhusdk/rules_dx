@@ -6,7 +6,7 @@ load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
-load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -23,10 +23,6 @@ _TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for na
 def real_target_tool(rules, defs, tool):
     """A setting tool's wrapper owner: the rules to use, the file that loads them and the tool target."""
     return struct(rules = rules, defs = defs, tool = tool)
-
-def real_jvm_entry(main, classpath):
-    """How the JVM host runs a tool: its main method, and the function that reads the runtime classpath off the tool's target, so only the JVM family loads the Java rules."""
-    return struct(main = main, classpath = classpath)
 
 def _tool_files_to_run(target, binary, tool, owner, what):
     """Returns the flag's tool, else the one the target carries, with its runfiles."""
@@ -115,12 +111,9 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
-            if "jvm_entry" in spec and tool_target.label == Label(TOOL_DEFAULTS["tool_" + flag]):
-                hosted[tool] = struct(
-                    binary = binaries[tool],
-                    entry = spec["jvm_entry"].main,
-                    classpath = spec["jvm_entry"].classpath(tool_target),
-                )
+            hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
+            if "jvm_entry" in spec and hosted_jars:
+                hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
         elif "target_tool" in spec:
             found = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
             binaries[tool] = found.files_to_run.executable

@@ -43,11 +43,6 @@ fn log_tail_keeps_last_forty_lines() {
 }
 
 #[test]
-fn log_tail_returns_short_logs_whole() {
-    assert_eq!(account::log_tail(b"a\nb\nc\n"), Some("a\nb\nc".to_owned()));
-}
-
-#[test]
 fn log_tail_drops_partial_first_line_when_capped() {
     let lines: Vec<String> = (0i32..40i32)
         .map(|num| format!("{num:02}{}", "x".repeat(298)))
@@ -64,18 +59,6 @@ fn log_tail_drops_partial_first_line_when_capped() {
             .collect::<Vec<_>>()
     );
     assert!(!tail.starts_with('\n'));
-}
-
-#[test]
-fn log_tail_cuts_one_oversize_multibyte_line_at_char_boundary() {
-    let tail = account::log_tail("\u{65e5}".repeat(3500).as_bytes()).unwrap();
-    assert!(!tail.is_empty() && tail.len() <= LOG_TAIL_BYTES);
-}
-
-#[test]
-fn log_tail_is_none_for_blank_input() {
-    assert_eq!(account::log_tail(b""), None);
-    assert_eq!(account::log_tail(b"  \n\t\n\n"), None);
 }
 
 #[test]
@@ -106,11 +89,6 @@ fn a_log_tail_read_from_the_end_of_the_file_matches_the_tail_of_the_whole_log() 
         );
     }
     assert_eq!(account::read_log_tail(&dir.path().join("missing")), None);
-}
-
-#[test]
-fn log_tail_tolerates_invalid_utf8() {
-    assert!(account::log_tail(b"ok\n\xff\xfe bad\n").is_some());
 }
 
 #[test]

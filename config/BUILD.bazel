@@ -784,7 +784,10 @@ quality_tool_flag(name = "tool_cue")
 
 quality_tool_flag(name = "tool_deadnix")
 
-quality_tool_flag(name = "tool_detekt")
+quality_tool_flag(
+    name = "tool_detekt",
+    hosted_jars = "//java/private/quality/tools:detekt_hosted",
+)
 
 quality_tool_flag(name = "tool_djlint")
 
@@ -800,7 +803,10 @@ quality_tool_flag(name = "tool_fortitude")
 
 quality_tool_flag(name = "tool_fsharplint")
 
-quality_tool_flag(name = "tool_google_java_format")
+quality_tool_flag(
+    name = "tool_google_java_format",
+    hosted_jars = "//java/private/quality/tools:google_java_format_hosted",
+)
 
 quality_tool_flag(name = "tool_gplint")
 
@@ -812,7 +818,10 @@ quality_tool_flag(name = "tool_jsonnetfmt")
 
 quality_tool_flag(name = "tool_keep_sorted")
 
-quality_tool_flag(name = "tool_ktfmt")
+quality_tool_flag(
+    name = "tool_ktfmt",
+    hosted_jars = "//java/private/quality/tools:ktfmt_hosted",
+)
 
 quality_tool_flag(name = "tool_latexindent")
 
@@ -820,7 +829,10 @@ quality_tool_flag(name = "tool_mbake")
 
 quality_tool_flag(name = "tool_pkl_lsp")
 
-quality_tool_flag(name = "tool_pmd")
+quality_tool_flag(
+    name = "tool_pmd",
+    hosted_jars = "//java/private/quality/tools:pmd_hosted",
+)
 
 quality_tool_flag(name = "tool_prettier")
 
@@ -832,7 +844,10 @@ quality_tool_flag(name = "tool_remark")
 
 quality_tool_flag(name = "tool_rubocop")
 
-quality_tool_flag(name = "tool_scalafix")
+quality_tool_flag(
+    name = "tool_scalafix",
+    hosted_jars = "//java/private/quality/tools:scalafix_hosted",
+)
 
 quality_tool_flag(name = "tool_scalafmt")
 
@@ -840,7 +855,10 @@ quality_tool_flag(name = "tool_selene")
 
 quality_tool_flag(name = "tool_shfmt")
 
-quality_tool_flag(name = "tool_spotbugs")
+quality_tool_flag(
+    name = "tool_spotbugs",
+    hosted_jars = "//java/private/quality/tools:spotbugs_hosted",
+)
 
 quality_tool_flag(name = "tool_sqlfluff")
 

@@ -18,6 +18,7 @@ use dx_plan::plan::bundle_event_key;
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -57,6 +58,7 @@ pub(super) struct StagedRunner {
     pub(super) launches: Cell<usize>,
     pub(super) quality_launches: Cell<usize>,
     pub(super) seen_env: SeenEnv,
+    pub(super) vars: Vec<(OsString, OsString)>,
     pub(super) verify_files: Vec<(PathBuf, Vec<u8>)>,
     pub(super) verify_from: usize,
     pub(super) verify_intended: Option<Vec<u8>>,
@@ -120,6 +122,10 @@ impl Runner for StagedRunner {
             fs::write(bep, encode_bep(&self.bep_lines.join("\n"))?)?;
         }
         Ok(ChildStatus::new(self.code, None))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.vars.clone()
     }
 }
 
@@ -219,6 +225,7 @@ pub(super) fn staged_runner(
         launches: Cell::new(0),
         quality_launches: Cell::new(0),
         seen_env: Rc::clone(&harness.seen_env),
+        vars: harness.vars(),
         verify_files,
         verify_from,
         verify_intended,

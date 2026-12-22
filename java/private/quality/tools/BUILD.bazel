@@ -2,6 +2,7 @@ load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:versions.bzl", "GOOGLE_JAVA_FORMAT_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -90,6 +91,21 @@ java_binary(
     runtime_deps = [":detekt_import"],
 )
 
+[
+    hosted_jars(
+        name = tool + "_hosted",
+        tool = ":" + tool,
+    )
+    for tool in [
+        "detekt",
+        "google_java_format",
+        "ktfmt",
+        "pmd",
+        "scalafix",
+        "spotbugs",
+    ]
+]
+
 java_runtime_files(
     name = "jdk",
 )
@@ -152,6 +168,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "hosted_jars.bzl",
         "jar_lsp_tool.bzl",
         "java_runtime_files.bzl",
     ],

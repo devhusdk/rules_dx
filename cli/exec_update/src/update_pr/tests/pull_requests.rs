@@ -21,6 +21,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
+use dx_update::discover::Findings;
 use dx_update::discover::Registry;
 use dx_update::pins;
 use dx_update::policy::Level;
@@ -649,7 +650,7 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
         .expect("publish");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(
-            report_outcomes(&mut out, &mut err, &outcomes, &[], false),
+            report_outcomes(&mut out, &mut err, &outcomes, &Findings::default(), false),
             exit,
             "{failing:?}"
         );
@@ -1186,7 +1187,7 @@ fn other_push_rejections_still_fail() {
     let failure = failed.result.as_ref().expect_err("expected an error");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = report_outcomes(&mut out, &mut err, &got, &[], false);
+    let code = report_outcomes(&mut out, &mut err, &got, &Findings::default(), false);
     let err_text = String::from_utf8_lossy(&err);
     assert_eq!(code, 1i32, "{err_text}");
     assert!(

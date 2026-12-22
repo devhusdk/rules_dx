@@ -117,6 +117,7 @@ Item {
             const reason = failures.signalArguments[0][0];
             verify(reason.startsWith(path + ": "), reason);
             verify(reason.length > path.length + 2, reason);
+            verify(!reason.endsWith(": Unknown error"), reason);
         }
 
         name: "Board"

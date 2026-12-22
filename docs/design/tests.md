@@ -65,7 +65,7 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 ## Conformance
 
 - Every directory with a `lang.json` calls `dx_conformance_suite` from `//tools/testing/conformance:defs.bzl` once, in `<lang>/tests/conformance/BUILD.bazel`.
-- The package declares fixtures: files and targets of the `lang.json` `entry_points`. The suite declares every test and holds every assertion.
+- The package declares fixtures: files and targets of the rules and macros the language exports. The suite declares every test and holds every assertion.
 
 Test | Passes when
 --- | ---
@@ -82,7 +82,7 @@ Test | Passes when
 `cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail instead of pass, except on Windows, where the launcher finds its own runfiles directory.
 
-- A subject test is a fixture declared with the suite's `subject_rule`: a `lang.json` `entry_points` name that declares a test target. It carries the `manual` tag.
+- A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target. It carries the `manual` tag.
 - A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
 - A suite test is a `native_test` over a shared runner (`:runner`, `:cross_runner`). It passes `--ignored --exact` and `CASE_FILTER` from `tools/testing/conformance/defs.bzl`.

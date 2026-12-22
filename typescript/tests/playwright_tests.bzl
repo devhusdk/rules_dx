@@ -2,7 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:cells.bzl", "unsupported")
-load("//typescript/private/playwright:pins.bzl", "ARTIFACTS", "playwright_compatible_with")
+load("//core/pins:dx_playwright.bzl", "DATA")
+load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")
 
 visibility("private")
 
@@ -51,14 +52,14 @@ _WINDOWS = ["windows_arm64", "windows_x86_64"]
 def playwright_compatibility_tests(name):
     """Checks that the compatibility select accepts the pinned platforms and rejects Windows."""
     _probe(name = name + "_probe", constraints = playwright_compatible_with())
-    platforms = sorted(ARTIFACTS.keys() + _WINDOWS)
+    platforms = sorted(DATA["cells"].keys() + _WINDOWS)
     if platforms != sorted(_TESTS.keys()):
         fail("compatibility tests cover %s, want %s" % (sorted(_TESTS.keys()), platforms))
     tests = []
     for platform in platforms:
         _TESTS[platform](
             name = name + "_" + platform,
-            expected = [] if platform in ARTIFACTS else unsupported("typescript_playwright"),
+            expected = [] if platform in DATA["cells"] else unsupported("typescript_playwright"),
             size = "small",
             target_under_test = ":" + name + "_probe",
         )

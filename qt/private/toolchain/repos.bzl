@@ -6,6 +6,7 @@ load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_u
 load("//core:platform_table.bzl", "platform_constraints")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "hub_targets", "target_module")
+load(":modules.bzl", "LAYOUTS", "MODULES")
 load(
     ":pins.bzl",
     "CELLS",
@@ -13,7 +14,7 @@ load(
     "QT_LICENSE_TEXTS",
     "RUNTIME_REPOSITORIES",
 )
-load(":sdk.bzl", "LAYOUTS", "MODULES", "QT_VERSION")
+load(":sdk.bzl", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR")
 
 visibility(["//deploy/private", "//qt", "//qt/private", "//qt/private/platforms", "//qt/tests"])
 
@@ -221,8 +222,8 @@ def pin_errors(cells = CELLS):
 def default_request():
     """Returns the request a bare or absent qt.configure() makes."""
     return struct(
-        mirror = "",
-        runtime_mirror = "",
+        mirror = QT_MIRROR,
+        runtime_mirror = RUNTIME_MIRROR,
         version = QT_VERSION,
     )
 
@@ -232,7 +233,7 @@ def request_errors(request):
     if request.version != QT_VERSION:
         errors.append("qt: version '" + request.version + "' is not pinned; want " + QT_VERSION)
     for field, value in [("mirror", request.mirror), ("runtime_mirror", request.runtime_mirror)]:
-        if value != "" and not value.startswith("https://"):
+        if not value.startswith("https://"):
             errors.append("qt: " + field + " '" + value + "' must use https")
     return errors
 

@@ -24,7 +24,7 @@ diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/test
 new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,85 @@
 +"""Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
 +
 +load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
@@ -57,22 +57,20 @@ new file mode 100644
 +    attr_aspects = ["actual"],
 +)
 +
-+def _settings(table, coverage, race):
++def _settings(table, coverage):
 +    return transition_settings(table) | {
 +        "//command_line_option:collect_code_coverage": coverage,
 +        "//command_line_option:instrument_test_targets": coverage,
 +        "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
-+        "@@rules_go+//go/config:race": race,
-+        "@@rules_go+//go/private/rules:original_race": "false" if race else "",
 +    }
 +
-+_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, False).keys()
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
 +
 +def _plain_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_SETTINGS, False, False)
++    return _settings(RUNTIME_RESET_SETTINGS, False)
 +
 +def _carried_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_CARRIED, True, True)
++    return _settings(RUNTIME_RESET_CARRIED, True)
 +
 +_plain_transition = transition(
 +    implementation = _plain_impl,
@@ -123,7 +121,7 @@ diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/r
  
  _CONSUMER = "//toolchain/runtimes:consumer"
  _CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
-@@ -25,6 +26,7 @@
+@@ -25,6 +26,7 @@ _MSVC_CRT_FEATURES = [
  
  _SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
  _HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]

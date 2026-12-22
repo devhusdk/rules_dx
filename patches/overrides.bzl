@@ -74,7 +74,6 @@ OVERRIDES = json.decode("""[
       "llvm/msvc_fuzzer.patch",
       "llvm/msvc_coverage.patch",
       "llvm/runtime_config_reset.patch",
-      "llvm/runtime_go_race_reset.patch",
       "llvm/runtime_exec_configuration.patch",
       "llvm/runtime_dx_settings_reset.patch",
       "llvm/prebuilt_runtimes.patch",

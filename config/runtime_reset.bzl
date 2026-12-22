@@ -35,8 +35,10 @@ def runtime_reset_langs(tables, off):
 LANG_RESET = {
     "go": {
         Label("@rules_go//go/config:pure"): False,
+        Label("@rules_go//go/config:race"): False,
         Label("@rules_go//go/private:bootstrap_nogo"): False,
         Label("@rules_go//go/private/rules:original_pure"): "",
+        Label("@rules_go//go/private/rules:original_race"): "",
         Label("@rules_go//go/private/rules:pure_attribute"): "",
     },
     "python": {
@@ -59,8 +61,10 @@ LANG_RESET = {
 LANG_CARRIED = {
     "go": {
         Label("@rules_go//go/config:pure"): True,
+        Label("@rules_go//go/config:race"): True,
         Label("@rules_go//go/private:bootstrap_nogo"): True,
         Label("@rules_go//go/private/rules:original_pure"): "false",
+        Label("@rules_go//go/private/rules:original_race"): "false",
         Label("@rules_go//go/private/rules:pure_attribute"): "on",
     },
     "python": {

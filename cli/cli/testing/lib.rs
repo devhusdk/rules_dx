@@ -23,7 +23,7 @@ use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::plan;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery};
 use dx_process::{ChildStatus, Runner};
 use dx_setup::{
     ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SetupPair, commit_pair, setup_hex,
@@ -494,7 +494,10 @@ impl<C: Cli> Harness<C> {
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
         };
-        let code = C::execute(inv, self.env_with(&probe, out, err));
+        let query = RepositoryOptionsQuery::new(&self.query, inv.raw_bazel_options());
+        let mut env = self.env_with(&probe, out, err);
+        env.query_runner = &query;
+        let code = C::execute(inv, env);
         let argv = probe.seen.borrow().clone();
         ProbeRun {
             argv,

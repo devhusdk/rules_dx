@@ -4,16 +4,18 @@ use std::path::{Component, Path, PathBuf};
 
 use quality_commands::commands;
 use quality_exec_schema::scratch::Scratch;
-use quality_manifest::rendered::document_batches;
+use quality_manifest::rendered::{document_batches, join_rel};
+use quality_manifest::yaml_index::scan_yaml;
 
 use super::check::{CheckCall, ToolDef};
-use super::explicit_steps::Explicit;
+use super::explicit_steps::{Explicit, source};
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
 use super::{
-    ChildOutput, RealBackend, RealTool, RunnerError, StagedPair, execution, failed, parsed,
-    with_batch,
+    ChildOutput, RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, failed,
+    parsed, with_batch,
 };
+use crate::FileInput;
 use quality_exec_schema::schema::{FILES, Rendered};
 
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
@@ -63,6 +65,14 @@ impl RealBackend {
             &kube.kubernetes_version,
         );
         let linted = output(self.run(tool_id, &helm, &lint, scratch)?);
+        let every: Vec<&StagedPair> = call.staged.pairs.iter().collect();
+        let chart_yaml = std::fs::read(staged_chart_yaml(tool_id, call.staged, &context)?)
+            .map_err(|err| execution(tool_id, format!("read Chart.yaml: {err}")))?;
+        if is_library(&chart_yaml) {
+            return with_batch(call, &every, |batch| {
+                quality_parse::parse_helm(tool_id, &linted, None, &[], batch).map_err(failed)
+            });
+        }
         let template = commands::helm_template(
             &helm.binary,
             &context.release,
@@ -87,9 +97,8 @@ impl RealBackend {
                 )?));
             }
         }
-        let every: Vec<&StagedPair> = call.staged.pairs.iter().collect();
         with_batch(call, &every, |batch| {
-            quality_parse::parse_helm(tool_id, &linted, &templated, &documents, batch)
+            quality_parse::parse_helm(tool_id, &linted, Some(&templated), &documents, batch)
                 .map_err(failed)
         })
     }
@@ -101,6 +110,38 @@ fn output(out: ChildOutput) -> quality_parse::Output {
         stderr: out.stderr,
         stdout: out.stdout,
     }
+}
+
+fn staged_chart_yaml<'staged>(
+    tool_id: &str,
+    staged: &'staged StagedScratch,
+    context: &HelmContext,
+) -> Result<&'staged Path, RunnerError> {
+    let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
+    staged
+        .pairs
+        .iter()
+        .find(|pair| pair.0 == chart_yaml)
+        .map(|pair| pair.1.as_path())
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                format!("{chart_yaml} is not among the staged files"),
+            )
+        })
+}
+
+fn is_library(chart_yaml: &[u8]) -> bool {
+    core::str::from_utf8(chart_yaml)
+        .ok()
+        .and_then(|text| scan_yaml(text, &["/type"]).ok())
+        .and_then(|documents| documents.into_iter().next())
+        .is_some_and(|chart| {
+            chart
+                .captured
+                .get("/type")
+                .is_some_and(|kind| kind == "library")
+        })
 }
 
 fn clean_rel(value: &str, allow_empty: bool) -> bool {
@@ -287,7 +328,11 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
     })
 }
 
-pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, RunnerError> {
+pub(super) fn plan(
+    input: &CheckInput<'_>,
+    sources: &[FileInput],
+    root: &str,
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "helm";
     let tool = input.tool;
     let context = helm_context(TOOL, tool)?;
@@ -310,6 +355,14 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         &value_refs,
         &kube.kubernetes_version,
     );
+    let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
+    if is_library(source(TOOL, &chart_yaml, sources)?) {
+        return Ok(Explicit {
+            invocations: vec![lint],
+            tools: vec![Some((TOOL, helm))],
+            ..Explicit::default()
+        });
+    }
     let template = commands::helm_template(
         &helm.binary,
         &context.release,

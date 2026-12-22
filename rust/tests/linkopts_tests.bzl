@@ -41,6 +41,11 @@ def _cc_info_check(env, target):
     flags = [flag for linker_input in linker_inputs for flag in linker_input.user_link_flags]
     _check(env, flags, [file for linker_input in linker_inputs for file in linker_input.additional_inputs])
 
+def _std_dylib_check(env, target):
+    libraries = [library for linker_input in target[CcInfo].linking_context.linker_inputs.to_list() for library in linker_input.libraries]
+    std = [library for library in libraries if library.dynamic_library and library.dynamic_library.basename.startswith("libstd-")]
+    asserts.equals(env, 1, len(std), "std dylibs that a C++ link of the shared library gets")
+
 def _make(test, check, platform):
     return test(
         check,
@@ -55,6 +60,13 @@ _linux_rustc_test = _make(platform_actions_test, _rustc_check, "linux_x86_64")
 _windows_rustc_test = _make(platform_actions_test, _rustc_check, "windows_x86_64")
 _linux_cc_info_test = _make(platform_target_test, _cc_info_check, "linux_x86_64")
 _windows_cc_info_test = _make(platform_target_test, _cc_info_check, "windows_x86_64")
+_std_dylib_test = platform_target_test(
+    _std_dylib_check,
+    config_settings = {
+        "//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64")),
+        str(Label("@rules_rust//rust/settings:experimental_link_std_dylib")): True,
+    },
+)
 
 def linkopts_tests(name, bin_src, lib_src, script, size = "small"):
     """Checks that the linkopts of a crate stay whole and in order, once each, in every link that reaches the crate."""
@@ -72,7 +84,9 @@ def linkopts_tests(name, bin_src, lib_src, script, size = "small"):
     rust_shared_library(name = name + "_shared", srcs = [lib_src], **own)
     rust_static_library(name = name + "_static", srcs = [lib_src], **own)
     rust_test(name = name + "_crate", size = size, crate = ":" + left, tags = ["manual"])
-    tests = []
+    std_dylib = name + "_shared_std_dylib"
+    _std_dylib_test(name = std_dylib, size = size, target_under_test = ":%s_shared_upstream" % name)
+    tests = [":" + std_dylib]
     for kind, crates, linux_test, windows_test in [
         ("bin", _LINK_ORDER, _linux_rustc_test, _windows_rustc_test),
         ("test", _LINK_ORDER, _linux_rustc_test, _windows_rustc_test),

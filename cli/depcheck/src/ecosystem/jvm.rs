@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 use toml::Value as TomlValue;
 
@@ -13,7 +12,7 @@ use super::{keyed_strings, lock_json, normalize_lower};
 
 #[inline]
 pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
     let mut deps = BTreeMap::new();
     let items = data
@@ -161,7 +160,7 @@ fn catalog_coords(text: &str) -> Result<Vec<String>, DepcheckError> {
 
 #[inline]
 pub fn parse_maven_artifacts_list(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let coords = if path.extension().is_some_and(|ext| ext == "toml") {
         catalog_coords(&text)?
     } else {

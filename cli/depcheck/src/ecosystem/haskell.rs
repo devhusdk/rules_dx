@@ -1,7 +1,6 @@
 use alloc::collections::BTreeMap;
 use core::mem;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -10,7 +9,7 @@ use super::put;
 
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut package = String::new();
     let mut category = "prod";
     let mut in_depends = false;
@@ -113,7 +112,7 @@ fn haskell_spec(raw: &str) -> String {
 
 #[inline]
 pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let freeze =
         Regex::new(r"(?:^|[\s,])(?:any\.|\w+:)?([A-Za-z0-9][A-Za-z0-9-]*)\s*==\s*([0-9][0-9.]*)")
             .map_err(DepcheckError::LockRegex)?;

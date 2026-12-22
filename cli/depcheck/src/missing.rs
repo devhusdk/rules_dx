@@ -8,7 +8,6 @@ use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
 use dx_path::posix;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +99,7 @@ pub fn find_missing_go(
     sources: &Path,
     excepted: &[String],
 ) -> Result<Vec<MissingDep>, DepcheckError> {
-    let text = fs::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
     let file = dx_gomod::parse_mod(&text).map_err(DepcheckError::ManifestParse)?;
     let mut found: BTreeMap<String, MissingDep> = BTreeMap::new();
     for path in go_files(sources)? {

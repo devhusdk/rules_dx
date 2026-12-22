@@ -4,7 +4,6 @@ use crate::dep_key::normalize_dep_key;
 use crate::usage;
 use alloc::collections::BTreeSet;
 use dx_ecosystems::Language;
-use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +87,7 @@ pub fn find_unused(
 }
 
 fn manifest_text(manifest: &Path) -> Result<String, DepcheckError> {
-    fs::read_to_string(manifest).map_err(DepcheckError::ManifestIo)
+    dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)
 }
 
 fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, DepcheckError> {

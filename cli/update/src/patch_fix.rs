@@ -27,13 +27,6 @@ impl Patch {
             .rsplit_once('/')
             .map_or(&self.path, |(_, file)| file)
     }
-    #[must_use]
-    #[inline]
-    pub fn package(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or("", |(package, _)| package)
-    }
 }
 
 fn patches(module: &ModuleFile) -> Vec<Patch> {
@@ -102,11 +95,6 @@ pub fn drop_patch(module: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse(module)?.without_override_patch(&patch.module, &patch.label)
 }
 
-#[inline]
-pub fn drop_export(build: &str, patch: &Patch) -> Result<String, ModuleError> {
-    ModuleFile::parse_build(build)?.without_exported_file(patch.file())
-}
-
 #[must_use]
 #[inline]
 pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
@@ -159,7 +147,6 @@ mod tests {
         let found = overrides_with_patches(&module());
         let paths: Vec<_> = found["m"].iter().map(|patch| patch.path.as_str()).collect();
         assert_eq!(paths, ["patches/m/a.patch", "patches/m/b.patch"]);
-        assert_eq!(found["m"][0].package(), "patches/m");
         assert_eq!(found["m"][0].file(), "a.patch");
         assert!(!found.contains_key("plain"));
         let versions = override_versions(&module());
@@ -175,7 +162,6 @@ mod tests {
         .expect("parses");
         let patch = &overrides_with_patches(&module)["r"][0];
         assert_eq!(patch.path, "root.patch");
-        assert_eq!(patch.package(), "");
         assert_eq!(patch.file(), "root.patch");
     }
 
@@ -203,16 +189,10 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_patch_edits_the_override_the_build_and_the_readme() {
+    fn dropping_a_patch_edits_the_override_and_the_readme() {
         let patch = &overrides_with_patches(&module())["m"][0];
         let module = drop_patch(MODULE, patch).expect("drops");
         assert!(!module.contains("a.patch") && module.contains("b.patch"));
-        let build = drop_export(
-            "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n",
-            patch,
-        )
-        .expect("drops");
-        assert_eq!(build, "exports_files([\n    \"b.patch\",\n])\n");
         let readme = "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n";
         assert_eq!(
             drop_readme_row(readme, patch),

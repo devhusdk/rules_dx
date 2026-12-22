@@ -192,6 +192,25 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     table(&header, &rows)
 }
 
+fn limited_rules_section(facts: &Facts) -> String {
+    if facts.limited_rules.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<Vec<String>> = facts
+        .limited_rules
+        .iter()
+        .map(|(title, reasons)| {
+            let groups = platforms_by_reason(facts, |id| reasons.get(id).cloned());
+            vec![title.clone(), reasons_cell(groups)]
+        })
+        .collect();
+    format!(
+        "\n### Rules with fewer platforms\n\n\
+         These rules and features run on fewer platforms than their language.\n\n{}",
+        table(&["Rule or feature", "Not supported on"], &rows)
+    )
+}
+
 fn target_platform_table(facts: &Facts) -> String {
     let rows: Vec<Vec<String>> = facts
         .target_platforms
@@ -442,6 +461,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          Bench and Fuzz name the rule you use for benchmarks and fuzz tests.\n\n",
     );
     out.push_str(&language_table(facts, platforms));
+    out.push_str(&limited_rules_section(facts));
     out.push_str("\n## Targets\n\n");
     out.push_str(&build_table(facts, platforms, "targets", "Target"));
     out.push_str("\n## Target platforms\n\n");
@@ -538,6 +558,7 @@ mod tests {
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
       "glibc_floor": "2.17",
+      "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
         "entries": [
@@ -607,6 +628,10 @@ mod tests {
             page.contains(
                 "| YAML | `yamllint` (not on `macos_arm64`: no build) | no | n/a | n/a | n/a |\n"
             ),
+            "{page}"
+        );
+        assert!(
+            page.contains("| Go fuzzing | `macos_arm64`: no fuzz driver |\n"),
             "{page}"
         );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");

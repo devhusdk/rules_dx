@@ -285,22 +285,6 @@ impl ModuleFile {
     }
 
     #[inline]
-    pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
-        let found = self.calls_named("exports_files").find_map(|call| {
-            let items = call.positional.first().and_then(Value::as_list)?;
-            listed(items, file).map(|item| (call, items.len(), item))
-        });
-        match found {
-            Some((_, count, item)) if count > 1 => self.cut(slice::from_ref(&item.span)),
-            Some((call, _, _)) => self.cut(slice::from_ref(&call.span)),
-            None => Err(ModuleError::ItemNotListed {
-                call: "exports_files".to_owned(),
-                item: file.to_owned(),
-            }),
-        }
-    }
-
-    #[inline]
     pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
         let call = self.single_version_override(name)?;
         let items = call

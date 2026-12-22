@@ -62,6 +62,27 @@ fn managed_live_empty_selection_commits_with_empty_counterparts() {
 }
 
 #[test]
+fn sync_builds_editor_files_for_sources_but_not_for_ignored_files() {
+    let harness = Harness::new("sync-editor-files");
+    let builds = || {
+        let calls = harness.query.calls.borrow();
+        calls
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == "build"))
+            .count()
+    };
+    dx_test_scratch::write_file(&harness.workspace, ".gitignore", "node_modules/\n");
+    dx_test_scratch::write_file(&harness.workspace, "node_modules/x/index.ts", "");
+    let (code, out, err) = harness.run(&["sync"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(builds(), 0, "{err}");
+    dx_test_scratch::write_file(&harness.workspace, "app/main.ts", "");
+    let (code_2, out_2, err_2) = harness.run(&["sync"]);
+    assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+    assert_eq!(builds(), 1, "{err_2}");
+}
+
+#[test]
 fn sync_prunes_the_superseded_setup() {
     let mut harness = Harness::new("sync-prunes-superseded");
     harness.proc_root = quiet_proc(&harness);

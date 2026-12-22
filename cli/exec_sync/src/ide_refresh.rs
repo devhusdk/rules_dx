@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_plan::resolve::QueryRunner;
@@ -99,16 +100,16 @@ impl dx_ide::Runner for BazelBuild<'_> {
 #[must_use]
 #[inline]
 pub fn refresh(
-    workspace: &Path,
+    tree: &SourceTree,
     query_runner: &dyn QueryRunner,
     startup: &[String],
 ) -> Option<DxError> {
     let bazel = BazelBuild {
         query_runner,
         startup,
-        workspace,
+        workspace: tree.root(),
     };
-    match dx_ide::refresh(workspace, &bazel) {
+    match dx_ide::refresh(tree.root(), &dx_adopt::file_extensions(tree), &bazel) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),
@@ -123,14 +124,14 @@ pub fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::Outp
 }
 
 pub(crate) fn refresh_and_warn(
-    workspace: &Path,
+    tree: &SourceTree,
     query_runner: &dyn QueryRunner,
     startup: &[String],
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
-    let Some(error) = refresh(workspace, query_runner, startup) else {
+    let Some(error) = refresh(tree, query_runner, startup) else {
         return;
     };
     let message = error.message();

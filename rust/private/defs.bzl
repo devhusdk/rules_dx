@@ -13,7 +13,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform.bzl", "msvc_crt_static_flag")
-load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
+load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
@@ -270,6 +270,7 @@ _rust_forward_test = dx_executable_forward_rule(
 
 _rust_wasi_forward_test = dx_wasi_test_rule(
     _RUST,
+    filter_argument = True,
     provides = _DX_FORWARD_PROVIDES,
     required_providers = _DX_RUST_CRATE_PROVIDERS,
     upstream_providers = [
@@ -479,6 +480,15 @@ _FUZZ_RUSTC_FLAGS = [
     "-Zexternal-clangrt",
 ]
 
+FUZZ_COMPATIBLE_WITH = select({
+    Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
+    "//conditions:default": [],
+}) + select({
+    Label("//core/env:windows_arm64"): [],
+    Label("//core/platforms:fuzz_sanitizer_runtime"): [],
+    "//conditions:default": unsupported("rust_fuzz_without_asan"),
+})
+
 def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, libfuzzer_sys, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     binary_kwargs = {
@@ -498,9 +508,6 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         "runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], []),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(["-Clink-arg=/SUBSYSTEM:CONSOLE"], []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
-        "target_compatible_with": only_on([Label("//core/platforms:fuzz_sanitizer_runtime")]) + select({
-            Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
-            "//conditions:default": [],
-        }),
+        "target_compatible_with": FUZZ_COMPATIBLE_WITH,
     }
     dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, **kwargs)

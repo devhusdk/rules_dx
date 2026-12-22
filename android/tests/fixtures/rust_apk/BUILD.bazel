@@ -363,7 +363,14 @@ android_sign(
         ] + refusal_deps,
     )
     for name, size, signer, unsigned, refusal_srcs, refusal_deps in [
-        ("sign_aab_test", "small", ":sign_test_bundle", ":test_bundle.aab", ["sign_refusal_support.rs"], ["//cli/os_sys_core:dx_os_sys_core"]),
+        (
+            "sign_aab_test",
+            "small",
+            ":sign_test_bundle",
+            ":test_bundle.aab",
+            ["sign_refusal_support.rs"],
+            ["//cli/os_sys_core:dx_os_sys_core"],
+        ),
         ("sign_app_aab_test", "medium", ":sign_app_aab", ":app_apk_aab_file", [], []),
     ]
 ]

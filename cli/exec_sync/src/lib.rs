@@ -118,7 +118,7 @@ fn finish_collection(
         proc_root,
         runner: _runner,
         temp_dir: _temp_dir,
-        tree: _tree,
+        tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,
@@ -135,7 +135,7 @@ fn finish_collection(
         err,
     );
     ide_refresh::refresh_and_warn(
-        workspace,
+        tree,
         query_runner,
         &invocation.bazel_startup_options,
         invocation.output,

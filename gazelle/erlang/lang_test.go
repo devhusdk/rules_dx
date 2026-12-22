@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -218,4 +220,18 @@ func TestGenerateAppInGlobCharDir(t *testing.T) {
 	if len(result.Gen) != 1 || result.Gen[0].Kind() != AppKind {
 		t.Fatalf("GenerateRules gave %d rules, want one %s", len(result.Gen), AppKind)
 	}
+}
+
+func TestResolveLockedModulesAndApps(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    AppKind,
+		Lock:    common.LockName("hex"),
+		Content: `{"ecosystem": "hex", "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
+		Imports: common.WrapRefImportSet([]common.ImportRef{
+			{Spec: "cowboy_req", Root: "cowboy_req"},
+			{Spec: appImport("cowlib"), Root: appImport("cowlib"), Optional: true},
+			{Spec: appImport("absent"), Root: appImport("absent"), Optional: true},
+		}),
+		Deps: "@hex//cowboy,@hex//cowlib",
+	})
 }

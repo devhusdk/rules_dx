@@ -500,8 +500,12 @@ fn upgrade_with(
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
     let ide_warning = query_runner.and_then(|query| {
-        ide_refresh::refresh(workspace, query, &invocation.bazel_startup_options)
-            .map(|error| error.message().to_owned())
+        ide_refresh::refresh(
+            &dx_adopt::SourceTree::changing(workspace),
+            query,
+            &invocation.bazel_startup_options,
+        )
+        .map(|error| error.message().to_owned())
     });
     finish_upgrade(
         &preview,

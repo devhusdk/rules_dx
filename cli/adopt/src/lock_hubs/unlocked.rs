@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
+pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(read_error(rel))
 }
 
@@ -51,10 +51,14 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
         out.push(manifest_of("npm")?);
     }
     for ecosystem in RESOLVER_LOCKS {
-        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
-            && root_match(root, lock_of(ecosystem)?).is_none()
-            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
-        {
+        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
+            Ok(Some(manifest)) => {
+                ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest))
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        };
+        if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {
             out.push(manifest_of(ecosystem)?);
         }
     }

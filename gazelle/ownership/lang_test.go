@@ -11,6 +11,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
 func TestNames(t *testing.T) {
@@ -264,6 +265,54 @@ func TestGenerateSkipsDirectoriesNamedLikeSources(t *testing.T) {
 	}
 }
 
+func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
+	const directory, missing = "charts", "missing"
+	for _, tc := range []struct {
+		name, build, file, target string
+		refused                   bool
+	}{
+		{"link to a directory", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
+		{"dangling link", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, true},
+		{"next to another source", `kubernetes_library(name = "kubernetes", srcs = ["conf.yaml", "pod.yaml"])`, "conf.yaml", directory, true},
+		{"own label", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", directory, true},
+		{"own full label", `kubernetes_library(name = "kubernetes", srcs = ["//pkg/demo:conf.yaml"])`, "conf.yaml", directory, true},
+		{"rule with its own name", `kubernetes_library(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
+		{"select", `kubernetes_library(name = "kubernetes", srcs = select({"//conditions:default": ["conf.yaml"]}))`, "conf.yaml", directory, true},
+		{"Fortran source", `fortran_library(name = "fortran", srcs = ["greet.f90"])`, "greet.f90", directory, true},
+		{"generated file", `genrule(name = "gen", outs = ["conf.yaml"], cmd = "")
+kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, false},
+		{"own label of a missing file", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", missing, false},
+		{"target", `genrule(name = "conf.yaml", cmd = "")
+kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", directory, false},
+		{"label in another package", `kubernetes_library(name = "kubernetes", srcs = ["//other:conf.yaml"])`, "conf.yaml", directory, false},
+		{"glob", `kubernetes_library(name = "kubernetes", srcs = glob(["*.yaml"]))`, "conf.yaml", directory, false},
+		{"another kind", `filegroup(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/BUILD.bazel":         tc.build,
+				"pkg/demo/pod.yaml":            "apiVersion: v1\nkind: Pod\n",
+				"pkg/demo/" + directory + "/a": "",
+			}, []string{tc.file, "pod.yaml"})
+			linktest.Link(t, tc.target, filepath.Join(args.Dir, tc.file))
+			file, err := rule.LoadFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			lang := NewLanguage()
+			result := lang.GenerateRules(args)
+			var want []string
+			if tc.refused {
+				want = []string{"ownership: pkg/demo: read " + tc.file + ": "}
+			} else if len(result.Empty) != 0 {
+				t.Errorf("removed %d rules, want none", len(result.Empty))
+			}
+			fixture.WantRefusals(t, lang, want)
+		})
+	}
+}
+
 func utf16Text(text string, unit func(uint16) []byte) string {
 	var out strings.Builder
 	for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
@@ -333,9 +382,16 @@ func TestHandwrittenMsixPackage(t *testing.T) {
 }
 
 func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
-	lang := NewLanguage()
-	lang.GenerateRules(msixArgs(t, "<Package>"))
-	fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": ")
+	for _, tc := range []struct{ name, content, problem string }{
+		{"unclosed", "<Package>", ""},
+		{"UTF-8 declared as UTF-16", `<?xml version="1.0" encoding="utf-16"?><Package/>`, `xml: opening charset "utf-16": the content is not UTF-16`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
+		})
+	}
 }
 
 func TestFortranSelfContainedNeedsEverySource(t *testing.T) {

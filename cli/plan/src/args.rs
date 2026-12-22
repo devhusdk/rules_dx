@@ -5,6 +5,7 @@ pub mod grammar;
 pub mod help;
 pub mod invocation;
 pub mod parser;
+pub mod reference;
 pub mod test_tags;
 pub mod tokenizer;
 
@@ -24,6 +25,7 @@ pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
     json_output_intent, parse, parse_with, parse_with_ci,
 };
+pub use reference::command_reference;
 pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

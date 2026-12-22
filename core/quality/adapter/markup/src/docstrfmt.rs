@@ -1,6 +1,5 @@
-use quality_finding::ColumnEncoding;
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, known_native, unformatted_file,
 };
 
 const TOOL: &str = "docstrfmt";
@@ -90,7 +89,7 @@ pub fn parse_docstrfmt(
     }
     Ok(dirty
         .into_iter()
-        .map(|file| unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars))
+        .map(|file| unformatted_file(TOOL, file))
         .collect())
 }
 

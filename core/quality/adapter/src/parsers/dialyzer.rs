@@ -155,15 +155,14 @@ fn reference(line: &str) -> Option<(&str, &str, u64, u64)> {
 
 fn placed(place: &str) -> (&str, u64, u64) {
     let Some((before, last)) = trailing_number(place) else {
-        return (place, 1, 1);
+        return (place, 0, 0);
     };
-    trailing_number(before).map_or((before, last, 1), |(file, row)| (file, row, last))
+    trailing_number(before).map_or((before, last, 0), |(file, row)| (file, row, last))
 }
 
 fn trailing_number(place: &str) -> Option<(&str, u64)> {
     let (before, last) = place.rsplit_once(':')?;
-    let number: u64 = last.parse().ok()?;
-    Some((before, number.max(1)))
+    Some((before, last.parse().ok()?))
 }
 
 fn located_finding(file: &str, row: u64, column: u64, message: &str) -> FileFinding {
@@ -250,7 +249,7 @@ mod tests {
         let out = "a.erl:7: The call lists:map(1,2) breaks the contract (fun(),[any()]) -> [any()]\na.erl:8:3: Expression produces a value of type x, but this value is unmatched\n";
         let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "call");
-        assert_eq!(found[0].finding.start.column, 1);
+        assert_eq!(found[0].finding.start, TextPosition { line: 7, column: 0 });
         assert_eq!(found[1].finding.rule_id, "unmatched_return");
     }
 
@@ -258,17 +257,17 @@ mod tests {
     fn dialyzer_places_every_location_form() {
         for (line, position) in [
             ("a.erl:7:3: Function f/0 has no local return", (7, 3)),
-            ("a.erl:7: Function f/0 has no local return", (7, 1)),
-            ("a.erl:0: Function f/0 has no local return", (1, 1)),
+            ("a.erl:7: Function f/0 has no local return", (7, 0)),
+            ("a.erl:0: Function f/0 has no local return", (0, 0)),
             (
                 "C:/b/execroot/a.erl:7:3: Function f/0 has no local return",
                 (7, 3),
             ),
             ("Unknown functions:\n  foo:bar/1 (a.erl:7:3)", (7, 3)),
-            ("Unknown functions:\n  foo:bar/1 (a.erl:7)", (7, 1)),
-            ("Unknown functions:\n  foo:bar/1 (a.erl)", (1, 1)),
-            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl)", (1, 1)),
-            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl:7)", (7, 1)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl:7)", (7, 0)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl:7)", (7, 0)),
         ] {
             let out = format!(
                 "  Proceeding with analysis... done in 0m0.08s\n\n{line}\ndone (warnings were emitted)\n"

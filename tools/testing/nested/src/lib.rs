@@ -7,6 +7,7 @@ pub mod shared;
 mod bazelrc;
 mod capture;
 mod case;
+mod collect;
 mod command;
 mod config;
 mod consumer;

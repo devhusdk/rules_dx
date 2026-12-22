@@ -2,7 +2,7 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/swift:defs.bzl", "swift_shard_action")
 
 visibility(["//core/quality/testdata"])
@@ -13,7 +13,7 @@ def _swift_docs_shard(target, ctx):
     info = target[SwiftDocsInfo]
     if len(info.graphs) != 1 or not info.srcs:
         return None
-    return swift_shard_action(ctx, info, ctx.label.name, "", "_dx_docs/" + ctx.label.name, ctx.executable._swift_extract).shard
+    return swift_shard_action(ctx, info, docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._swift_extract).shard
 
 def _real_swift_docs_aspect_impl(target, ctx):
     return docs_shard_groups(_swift_docs_shard(target, ctx))

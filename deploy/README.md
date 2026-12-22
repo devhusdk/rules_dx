@@ -452,7 +452,7 @@ native_runtime(
   prefix.
 
 The build also checks which libraries the app and each shipped runtime file
-load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import) must be
+load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
 `<member>: not shipped and not a system import: [...]`. Files that are not
@@ -1991,6 +1991,13 @@ the breaking changes.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
+
+griffe reads Python source with Python 3.12. A public module that it cannot
+parse, for example because of newer syntax, is not compared. If its source
+changed, `fail` prints `could not check` with the module and line, and refuses
+the run unless the major version goes up. Compare the module's public names by
+hand, then deploy with `warn`. A private module counts only if a public name
+comes from it.
 
 | Rule | Tool | `registry` reads | `git` reads |
 | --- | --- | --- | --- |

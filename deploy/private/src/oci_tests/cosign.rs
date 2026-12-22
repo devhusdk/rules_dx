@@ -143,7 +143,7 @@ fn assert_login_cleaned_up(push: &SignedPush) {
         "{} was left behind",
         docker_config.display()
     );
-    for entry in walk_files(&push.outdir) {
+    for (_, entry) in dx_tool_sys::tree::files(&push.outdir).expect("list outdir") {
         let body = fs::read(&entry).expect("read outdir file");
         assert!(
             !String::from_utf8_lossy(&body).contains("\"auths\""),
@@ -151,19 +151,6 @@ fn assert_login_cleaned_up(push: &SignedPush) {
             entry.display()
         );
     }
-}
-
-fn walk_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(dir).expect("read dir") {
-        let path = entry.expect("dir entry").path();
-        if path.is_dir() {
-            files.extend(walk_files(&path));
-        } else {
-            files.push(path);
-        }
-    }
-    files
 }
 
 #[test]

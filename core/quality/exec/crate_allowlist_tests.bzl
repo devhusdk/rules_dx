@@ -12,8 +12,8 @@ visibility([
 ])
 
 _SHARED_CRATES = [
-    "dx_os_sys_core",
     "dx_portable_name",
+    "dx_tool_sys",
     "quality_exec_schema",
     "quality_manifest",
     "quality_notebook",
@@ -22,23 +22,29 @@ _SHARED_CRATES = [
 
 QUALITY_EXEC_CRATES = _SHARED_CRATES + ["quality_exec"]
 
-QUALITY_PLAN_CRATES = _SHARED_CRATES + [
-    "dx_archive",
+QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "dx_atomic_fs_core",
     "dx_digest",
+    "dx_host",
+    "dx_os_sys_core",
     "dx_path_core",
+    "dx_sarif",
     "quality_adapter",
-    "quality_commands",
     "quality_finding",
     "quality_parse",
     "quality_parsers_markup",
     "quality_parsers_scripting",
     "quality_preflight",
-    "quality_real_tools",
     "quality_result",
-    "quality_runner",
     "quality_xml_check",
     "result_proto",
+]
+
+QUALITY_PLAN_CRATES = QUALITY_PARSE_CRATES + [
+    "dx_archive",
+    "quality_commands",
+    "quality_real_tools",
+    "quality_runner",
 ]
 
 def _crate_allowlist_impl(ctx):

@@ -531,5 +531,4 @@ fn release_error_passes_ledger_and_publish_messages_through() {
         "publish_dry_run_check: missing required --matrix <path>"
     );
     assert!(missing.source().is_none());
-    assert!(ReleaseError::BadApprove.source().is_none());
 }

@@ -1073,6 +1073,8 @@ func TestGenerateWorkspacePackage(t *testing.T) {
 	fixture.Write(t, root, "libs/a/index.js", "export const a = 1;\n")
 	fixture.Write(t, root, "libs/b/package.json", "{}\n")
 	fixture.Write(t, root, "libs/b/index.ts", "export const b = 1;\n")
+	fixture.Write(t, root, "libs/c/package.json", "{}\n")
+	fixture.Write(t, root, "libs/c/de.ts", "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n<TS></TS>\n")
 	pkgOf := func(rel string, regular ...string) *rule.Rule {
 		result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: regular})
 		for _, r := range result.Gen {
@@ -1088,6 +1090,9 @@ func TestGenerateWorkspacePackage(t *testing.T) {
 	}
 	if b := pkgOf("libs/b", "package.json", "index.ts"); b != nil {
 		t.Errorf("libs/b has TypeScript sources, so TypeScript owns its package; got %v", b)
+	}
+	if c := pkgOf("libs/c", "package.json", "de.ts"); c == nil || strings.Join(c.AttrStrings("srcs"), ",") != "package.json" {
+		t.Errorf("libs/c only holds a Qt translation, so JavaScript owns its package; got %v", c)
 	}
 }
 

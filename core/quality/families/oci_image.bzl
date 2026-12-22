@@ -19,13 +19,8 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_oci_image_lint": {
-        "capability": "lint",
-        "doc": "Additive OCI image lint family aspect (trivy image config).",
-        "suffix": "-oci-image",
-    },
+    "real_oci_image_lint": {"suffix": "-oci-image"},
     "real_oci_image_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive OCI image typecheck family aspect (container-structure-test, tar driver).",
         "suffix": "-oci-image",
     },

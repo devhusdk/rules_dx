@@ -2,14 +2,14 @@ use core::ffi::CStr;
 use core::fmt::{self, Display, Formatter};
 use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
 use dx_os_sys::host::sysctl_flag;
 use dx_path::host::Os;
+
+use crate::module;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
@@ -94,88 +94,7 @@ pub(crate) fn version_is_valid(version: &str) -> bool {
     !version.is_empty() && semver::Version::parse(version).is_ok()
 }
 
-fn without_bom(text: &str) -> &str {
-    text.strip_prefix('\u{feff}').unwrap_or(text)
-}
-
-fn read_optional(path: &Path) -> Result<Option<String>, LaunchError> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(LaunchError::failure(format!(
-            "cannot read {}: {error}",
-            path.display()
-        ))),
-    }
-}
-
-fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = String> + 'src {
-    body.split(call).skip(1).map(|rest| {
-        rest.split(')')
-            .next()
-            .unwrap_or("")
-            .split_whitespace()
-            .collect()
-    })
-}
-
-fn rules_dx_module(body: &str) -> Option<String> {
-    if !body.lines().any(|line| line.starts_with("module(")) {
-        return None;
-    }
-    call_args(body, "module(")
-        .find(|args| args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\""))
-}
-
-fn overrides_rules_dx(body: &str) -> bool {
-    ["local_path_override(", "git_override(", "archive_override("]
-        .iter()
-        .any(|call| call_args(body, call).any(|args| args.contains("module_name=\"rules_dx\"")))
-}
-
-#[inline]
-#[must_use]
-pub fn module_source(text: &str) -> Option<bool> {
-    let body = without_bom(text);
-    if rules_dx_module(body).is_some() {
-        Some(true)
-    } else {
-        overrides_rules_dx(body).then_some(false)
-    }
-}
-
-pub(crate) fn own_version(module: &Path) -> Result<Option<String>, LaunchError> {
-    let text = read_optional(module)?.unwrap_or_default();
-    Ok(rules_dx_module(without_bom(&text)).and_then(|args| {
-        args.split(',')
-            .find_map(|arg| arg.strip_prefix("version=\"")?.strip_suffix('"'))
-            .filter(|version| version_is_valid(version))
-            .map(str::to_owned)
-    }))
-}
-
-#[inline]
-#[must_use]
-pub fn module_version(text: &str) -> Option<String> {
-    let body = without_bom(text);
-    if module_source(body).is_some() {
-        return None;
-    }
-    let mut deps = body.lines().filter_map(|line| {
-        let rest = line.strip_prefix("bazel_dep(name = \"rules_dx\", version = \"")?;
-        let (version, tail) = rest.split_once('"')?;
-        (tail.strip_prefix(')')?.trim().is_empty()).then_some(version)
-    });
-    let version = deps.next()?;
-    let plain = !version.is_empty()
-        && !version.starts_with('.')
-        && version
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-'));
-    (deps.next().is_none() && plain).then(|| version.to_owned())
-}
-
-fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
+pub(crate) fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
     let Some(value) = env_get(name).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -194,18 +113,7 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
         }
         return Ok(Route::Env(value));
     }
-    let Some(module) = find_module_file(cwd) else {
-        return Ok(Route::Shim);
-    };
-    let text = read_optional(&module)?.unwrap_or_default();
-    if let Some(own) = module_source(&text) {
-        return Ok(Route::Bazel { own });
-    }
-    Ok(
-        module_version(&text).map_or(Route::Bazel { own: false }, |version| Route::Module {
-            version,
-        }),
-    )
+    find_module_file(cwd).map_or(Ok(Route::Shim), |file| module::route(&file))
 }
 
 pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {

@@ -23,8 +23,10 @@ RUNTIME_DIRECTORIES = [
     "msvc_com_libraries",
     "msvc_com_support_include",
     "msvc_common_libraries",
+    "msvc_dynamic_debug_libraries",
     "msvc_dynamic_libraries",
     "msvc_include",
+    "msvc_static_debug_libraries",
     "msvc_static_libraries",
     "msvc_vcruntime_include",
 ]

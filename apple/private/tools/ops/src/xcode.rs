@@ -7,6 +7,7 @@ use crate::signing::app_bundles;
 use crate::util::{Cmd, Env, Output, Runner};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
+pub const XCODE_SELECT: &str = "/usr/bin/xcode-select";
 pub const CODESIGN: &str = "/usr/bin/codesign";
 pub const SECURITY: &str = "/usr/bin/security";
 pub const PLUTIL: &str = "/usr/bin/plutil";
@@ -149,7 +150,7 @@ pub fn developer_dir(
         .find(|dir| installed(dir, version))
         .ok_or_else(|| {
             missing(format!(
-                "Xcode {version} is not installed under {}; install it or select another xcode_version",
+                "Xcode {version} is not installed under {}; install it or select another one with apple.xcode",
                 applications.display()
             ))
         })

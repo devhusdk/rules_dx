@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_ios_xcframework")
-load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 
 # gazelle:ignore
 load("//core:platform_key.bzl", "platform_constraints")
@@ -18,7 +18,7 @@ rust_static_library(
     srcs = ["share.rs"],
     allow_unsafe_code = True,
     edition = "2021",
-    target_compatible_with = APPLE_HOSTS,
+    target_compatible_with = APPLE_BUILD_HOST,
 )
 
 apple_ios_xcframework(
@@ -26,7 +26,6 @@ apple_ios_xcframework(
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
     bundle_name = "Share",
-    deployment = "17.0",
     library = ":share_rust",
     platforms = [
         "ios_arm64",

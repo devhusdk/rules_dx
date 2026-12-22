@@ -319,7 +319,7 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
      "RustcOutputDiagnosticsInfo",
      "UnstableRustFeaturesInfo",
      _BuildInfo = "BuildInfo",
-@@ -2697,6 +2698,8 @@ def rustc_compile(
+@@ -2670,6 +2671,8 @@ def rustc_compile(
      )
      transitive_runfiles = []
      crate_attr = getattr(attr, "crate", None)

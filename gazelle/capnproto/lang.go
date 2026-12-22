@@ -15,7 +15,7 @@ const (
 
 var SupportedExts = []string{".capnp"}
 
-var include = regexp.MustCompile(`\bimport\s+"([^"\n]+)"`)
+var include = regexp.MustCompile(common.QuotedString + `|\bimport\s*"([^"\n]+)"`)
 
 func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, true)

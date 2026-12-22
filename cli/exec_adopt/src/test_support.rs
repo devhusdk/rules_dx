@@ -5,7 +5,7 @@ use dx_error::DxError;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::root_lock::ROOT_LOCK;
 use dx_process::{ChildStatus, Runner};
-use dx_worktree::bazelisk::pinned_version;
+use dx_worktree::bazelisk::release_pin;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -20,6 +20,10 @@ pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events
 pub(crate) struct NoRunner;
 
 impl Runner for NoRunner {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        Some(64u64 << 30u32)
+    }
+
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
     }
@@ -27,7 +31,7 @@ impl Runner for NoRunner {
 
 impl QueryRunner for NoRunner {
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        Err(ErrorKind::NotFound.into())
+        Err(io::Error::from(ErrorKind::NotFound))
     }
 }
 
@@ -58,22 +62,30 @@ pub(crate) const BAZEL_PIN: &str = ".bazelversion";
 pub(crate) const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
 pub(crate) const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
 
+pub(crate) const BAZELISK: &str = "/opt/bazelisk";
+
 pub(crate) struct Bazels {
+    pub(crate) absent: &'static str,
     pub(crate) bazelisk: String,
     pub(crate) exit: i32,
+    pub(crate) ide: RefCell<Vec<String>>,
     pub(crate) other: &'static str,
     pub(crate) path: OsString,
     pub(crate) refreshes: RefCell<Vec<(Vec<String>, String)>>,
+    pub(crate) version_env: &'static str,
 }
 
 impl Bazels {
     pub(crate) fn only(bazelisk: &str) -> Self {
         Self {
+            absent: "",
             bazelisk: bazelisk.to_owned(),
             exit: 0,
+            ide: RefCell::default(),
             other: "bazel 0.0.1-dx1\n",
             path: OsString::new(),
             refreshes: RefCell::default(),
+            version_env: "",
         }
     }
 }
@@ -88,16 +100,20 @@ impl Runner for Bazels {
 
     fn vars(&self) -> Vec<(OsString, OsString)> {
         vec![
-            ("BAZELISK".into(), "/opt/bazelisk".into()),
+            ("BAZELISK".into(), BAZELISK.into()),
             ("PATH".into(), self.path.clone()),
+            ("USE_BAZEL_VERSION".into(), self.version_env.into()),
         ]
     }
 }
 
 impl QueryRunner for Bazels {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.first().is_some_and(|program| program == self.absent) {
+            return Err(io::Error::from(ErrorKind::NotFound));
+        }
         let stdout = if argv.first() == Some(&self.bazelisk) {
-            let version = pinned_version(cwd).unwrap_or_default();
+            let version = release_pin(cwd).map_or_else(String::new, |pin| pin.to_string());
             format!("bazel {version}\n")
         } else {
             self.other.to_owned()
@@ -173,7 +189,7 @@ pub(crate) fn env<'a>(
         workspace: root,
         runner: &NoRunner,
         query_runner: &NoRunner,
-        refresh_ide: &|| None,
+        refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
         out,
         err,
@@ -249,7 +265,7 @@ mod tests {
         assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(
             next_steps(&err),
-            ["run `dx sync` to fill .dx/local, then `direnv allow`"],
+            ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
             "{err}"
         );
         assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{err}");

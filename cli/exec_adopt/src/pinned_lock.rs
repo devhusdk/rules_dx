@@ -8,11 +8,13 @@ use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_process::Runner;
 use dx_process::root_lock::ROOT_LOCK;
-use dx_process_core::{launcher_argv0, state_loss};
+use dx_process_core::{launcher_argv0, state_loss, with_program};
 use dx_worktree::bazelisk;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+const VERSION_ENV: &str = "USE_BAZEL_VERSION";
 
 pub(super) fn read_lock(workspace: &Path) -> Result<Option<Vec<u8>>, DxError> {
     match fs::read(workspace.join(ROOT_LOCK)) {
@@ -33,10 +35,8 @@ pub(super) fn refresh_lock(
     locked: bool,
 ) -> Result<(), DxError> {
     let mode = if locked { "update" } else { "off" };
-    let mut argv = invocation.bazel_head().with_options(Vec::new()).argv("mod");
-    if let Some(program) = argv.first_mut() {
-        bazel.clone_into(program);
-    }
+    let head = invocation.bazel_head().with_options(Vec::new());
+    let mut argv = with_program(bazel, head.argv("mod"));
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
         Ok(status) if status.code == Some(0i32) && !locked => return Ok(()),
@@ -91,15 +91,12 @@ pub(super) fn refresh_with_pinned_bazel(
     runner: &dyn Runner,
     query_runner: &dyn QueryRunner,
     wrote: &mut Vec<String>,
-) -> Result<(), DxError> {
+) -> Result<String, DxError> {
+    let bazel = pinned_bazel(workspace, runner, query_runner)
+        .map_err(|error| error.with_context(format!("{ROOT_LOCK} not refreshed")))?;
     let Some(before) = read_lock(workspace)? else {
-        return Ok(());
+        return Ok(bazel);
     };
-    let bazel = match bazelisk::pinned_version(workspace) {
-        Some(version) => pinned_bazel(workspace, runner, query_runner, &version)?,
-        None => launcher_argv0().to_owned(),
-    };
-    state_loss::expect_other_bazel();
     refresh_lock(invocation, workspace, runner, &bazel, true)
         .map_err(|error| put_back(workspace, ROOT_LOCK, &before, None, &error))?;
     if read_lock(workspace)?.as_deref() != Some(before.as_slice())
@@ -107,36 +104,40 @@ pub(super) fn refresh_with_pinned_bazel(
     {
         wrote.push(ROOT_LOCK.to_owned());
     }
-    Ok(())
+    Ok(bazel)
 }
 
-fn pinned_bazel(
+pub(super) fn pinned_bazel(
     workspace: &Path,
     runner: &dyn Runner,
     query_runner: &dyn QueryRunner,
-    pinned: &str,
 ) -> Result<String, DxError> {
-    let (mut found, mut failed) = (None, None);
-    for program in bazels(&runner.vars()) {
-        match release(workspace, query_runner, &program) {
-            Ok(version) if version == pinned => return Ok(program),
-            Ok(version) => found = found.or(Some(version)),
-            Err(error) => {
-                failed =
-                    failed.or_else(|| {
-                        Some(error.with_context(format!(
-                            "{ROOT_LOCK} not refreshed: `{program} --version`"
-                        )))
-                    });
-            }
-        }
+    state_loss::expect_other_bazel();
+    let locked = read_lock(workspace)?.is_some();
+    let pin = match bazelisk::release_pin(workspace) {
+        Some(pin) if locked => pin,
+        _ => return Ok(launcher_argv0().to_owned()),
+    };
+    let vars = runner.vars();
+    let unset = if var(&vars, VERSION_ENV).is_some() {
+        format!("unset {VERSION_ENV} and ")
+    } else {
+        String::new()
+    };
+    let mut problems = Vec::new();
+    for program in bazels(&vars) {
+        problems.push(match release(workspace, query_runner, &program) {
+            Ok(version) if pin.accepts(&version) => return Ok(program),
+            Ok(version) => DxError::failure(format!(
+                "the workspace pins Bazel {pin}, but `{program}` is {version}; {unset}put Bazelisk on PATH as `bazel`"
+            )),
+            Err(error) => error.with_context(format!("`{program} --version`")),
+        });
     }
-    Err(failed.unwrap_or_else(|| {
-        DxError::failure(format!(
-            "{ROOT_LOCK} not refreshed: the workspace pins Bazel {pinned}, but `bazel` is {}; put Bazelisk on PATH as `bazel`",
-            found.unwrap_or_default()
-        ))
-    }))
+    Err(problems
+        .into_iter()
+        .min_by_key(|problem| problem.kind() == ErrorKind::Infra)
+        .unwrap_or_else(|| DxError::infra("no `bazel` to run")))
 }
 
 fn release(
@@ -157,18 +158,19 @@ fn release(
         })
 }
 
+fn var<'vars>(vars: &'vars [(OsString, OsString)], name: &str) -> Option<&'vars OsStr> {
+    vars.iter()
+        .find(|entry| entry.0.eq_ignore_ascii_case(name))
+        .map(|entry| entry.1.as_os_str())
+        .filter(|value| !value.is_empty())
+}
+
 fn bazels(vars: &[(OsString, OsString)]) -> Vec<String> {
-    let var = |name: &str| {
-        vars.iter()
-            .find(|entry| entry.0.eq_ignore_ascii_case(name))
-            .map(|entry| entry.1.as_os_str())
-            .filter(|value| !value.is_empty())
-    };
-    let path = var("PATH").unwrap_or_else(|| OsStr::new(""));
+    let path = var(vars, "PATH").unwrap_or_else(|| OsStr::new(""));
     let on_path = ["bazel", "bazelisk"]
         .into_iter()
         .flat_map(|command| lookup::commands_in(path, command, Os::host()));
-    [Some(OsStr::new(launcher_argv0())), var("BAZELISK")]
+    [Some(OsStr::new(launcher_argv0())), var(vars, "BAZELISK")]
         .into_iter()
         .flatten()
         .map(PathBuf::from)

@@ -8,7 +8,7 @@ use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{CleanReport, FILES};
 use quality_finding::{FixApplicability, Suggestion};
 
-use super::delegated::{Splice, Spliced, clippy_key};
+use super::delegated::{Splice, Spliced, clippy_key, clippy_upstream_findings};
 use super::{
     AppliedClippy, BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend,
     RealTool, RunnerError, Scratch, cleaned, execution, missing_base, write_all,
@@ -469,7 +469,7 @@ impl<'session> FixSession<'session> {
         let tool_id = stage.tool_id.as_str();
         let backend = self.backend;
         let tool = backend.tool(tool_id)?;
-        if tool_id == "clippy" && !matches!(self.capability, "audit" | "typecheck") {
+        if tool_id == "clippy" && self.capability != "typecheck" {
             return self.apply_clippy_suggestions(tool, current, targets);
         }
         let route = fix_route(tool_id, tool, self.capability)?;
@@ -547,7 +547,7 @@ impl<'session> FixSession<'session> {
             .collect();
         let mut by_path: BTreeMap<String, Vec<(AppliedClippy, Suggestion)>> = BTreeMap::new();
         if !pending.is_empty() {
-            for found in RealBackend::clippy_upstream_findings("clippy", tool, &pending)? {
+            for found in clippy_upstream_findings("clippy", tool, &pending)? {
                 let key = clippy_key(&found);
                 by_path.entry(found.file).or_default().extend(
                     found
@@ -1320,11 +1320,13 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "zig"
             | "zig_ast_check"
             | "swift_lint"
+            | "swiftlint"
             | "xml_check"
             | "selene"
             | "zanuda"
             | "thrift"
             | "avro_tools"
+            | "asciidoctor"
             | "tinymist"
             | "detekt"
             | "lychee"
@@ -1338,7 +1340,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
 }
 
 fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
-    if capability == "audit" || capability == "typecheck" {
+    if capability == "typecheck" {
         return Ok(Route::Keep);
     }
     let spec = |format: bool| -> Result<Route, RunnerError> {

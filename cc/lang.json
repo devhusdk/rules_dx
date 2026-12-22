@@ -100,7 +100,6 @@
       "cpp"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "clang_format"
       ],

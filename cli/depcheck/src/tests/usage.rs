@@ -81,6 +81,20 @@ fn a_source_path_that_is_a_directory_fails_the_read() {
     assert_unreadable_sources(read.expect_err("directory read as source"), &locked);
 }
 
+#[test]
+fn a_qt_translation_is_not_read_as_typescript() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    for (name, text, read) in [
+        ("de.ts", "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n", false),
+        ("app.ts", "import x from \"x\";\n", true),
+    ] {
+        let path = dir.path().join(name);
+        dx_testing::write(&path, text);
+        let source = usage::read_source(&path).expect("read");
+        assert_eq!(source.is_some(), read, "{name}");
+    }
+}
+
 fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
     assert!(
         matches!(&error, DepcheckError::SourcesIo { path: at, .. } if at == path),

@@ -42,7 +42,9 @@ use std::path::Path;
 
 use std::sync::Mutex;
 
-pub use crate::failure::{Failure, emit_failure_events, report_failure};
+pub use crate::failure::{
+    Failure, emit_failure_events, error_event_of, report_failure, stopped_bazel,
+};
 
 const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
@@ -419,6 +421,17 @@ pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
 }
 
 #[inline]
+#[must_use]
+pub fn last_stderr_line(phase_err: &[u8]) -> String {
+    String::from_utf8_lossy(phase_err)
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
+}
+
+#[inline]
 pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
     result.map_err(|error| stdout_io_code(&error))
 }
@@ -494,17 +507,6 @@ pub fn git_output(
         )));
     }
     Ok(result.stdout)
-}
-
-#[inline]
-#[must_use]
-pub fn last_stderr_line(stderr: &[u8]) -> String {
-    String::from_utf8_lossy(stderr)
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
 }
 
 #[inline]
@@ -1125,6 +1127,30 @@ pub fn report_dx_error(
     )
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BazelEnd {
+    Exited(i32),
+    Signalled,
+}
+
+#[inline]
+pub fn run_bazel_to_end(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    workspace: &Path,
+    runner: &dyn Runner,
+    argv: &[String],
+    env: &[(&str, &str)],
+) -> Result<BazelEnd, i32> {
+    warn_low_disk(output, out, err, runner, workspace, argv)?;
+    let status = runner.run(argv, workspace, env);
+    if status.as_ref().is_ok_and(|ended| ended.code.is_none()) {
+        return Ok(BazelEnd::Signalled);
+    }
+    bazel_exit(output, out, err, runner, workspace, argv, status).map(BazelEnd::Exited)
+}
+
 #[inline]
 pub fn run_bazel_output(
     output: OutputMode,
@@ -1135,9 +1161,10 @@ pub fn run_bazel_output(
     argv: &[String],
     env: &[(&str, &str)],
 ) -> Result<i32, i32> {
-    warn_low_disk(output, out, err, runner, workspace, argv)?;
-    let status = runner.run(argv, workspace, env);
-    bazel_exit(output, out, err, runner, workspace, argv, status)
+    match run_bazel_to_end(output, out, err, workspace, runner, argv, env)? {
+        BazelEnd::Exited(code) => Ok(code),
+        BazelEnd::Signalled => Err(report_failure(output, out, err, &stopped_bazel())),
+    }
 }
 
 #[inline]
@@ -1286,13 +1313,7 @@ fn child_exit(
     };
     match status.code {
         Some(code) => Ok(code),
-        None => Err(operational_output(
-            output,
-            out,
-            err,
-            ErrorCode::BazelSignalled,
-            "Bazel terminated by signal",
-        )),
+        None => Err(report_failure(output, out, err, &stopped_bazel())),
     }
 }
 

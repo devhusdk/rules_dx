@@ -14,6 +14,11 @@ platform_list="$(jq -r '.[]' <<< "${PLATFORMS:?}")"
 mapfile -t platforms <<< "${platform_list}"
 scripts="$(realpath "$0")"
 scripts="${scripts%/*}"
+bundle_assets=//cli/prebuilt:python_bundle_assets
+bazel build "${bundle_assets}" --noshow_progress
+execution_root="$(bazel info execution_root)"
+built="$(bazel cquery --output=files "${bundle_assets}")"
+mapfile -t bundles < "${execution_root}/${built}"
 cd out
 sums="$(mktemp)"
 trap 'rm -f "${sums}"' EXIT
@@ -81,6 +86,12 @@ for platform in "${platforms[@]}"; do
   add_archive "${archive}"
   add_with_sum "dx-gazelle-${cell}"
   cat "dx-gazelle-${cell}.sha256" >> "${gazelle_sums}"
+  need "${shim}"
+  read -r hash _ < "${asset}.sha256"
+  if ! grep -qaF "${hash}" "${shim}"; then
+    echo "out/${shim} does not hold the sha256 of out/${asset}" >&2
+    exit 1
+  fi
   add_with_sum "${shim}"
   natives=(launcher go ldoc-main runtime)
   if [[ ${platform} == windows_* ]]; then
@@ -99,12 +110,8 @@ done
 for asset in dx-hpc-lcov-linux-x86_64 dx-hpc-lcov-linux-arm64 dx-hpc-lcov-macos-arm64 dx-hpc-lcov-windows-x86_64 dx-haskell-gmp-LICENSE dx-haskell-gmp-source.tar.xz dx-haskell-gmp-source.patch dx-haskell-gmp-ghc-source.tar.xz; do
   add_listed "${haskell_sums}" "${asset}"
 done
-for tool in ansible-lint cfn-lint cmakelint djlint docstrfmt mbake sqlfluff yamllint; do
-  for host in linux-x86_64 linux-arm64 macos-arm64 windows-x86_64 windows-arm64; do
-    if [[ ${tool}-${host} != ansible-lint-windows-arm64 ]]; then
-      add_listed "${tool_sums}" "dx-${tool}-${host}.tar.gz"
-    fi
-  done
+for bundle in "${bundles[@]}"; do
+  add_listed "${tool_sums}" "${bundle}"
 done
 files+=("${jar_sums}" "${haskell_sums}" "${tool_sums}")
 printf '%s\n' "${files[@]}" > files.list

@@ -111,6 +111,15 @@ pub const fn launcher_argv0() -> &'static str {
     "bazel"
 }
 
+#[must_use]
+#[inline]
+pub fn with_program(program: &str, mut argv: Vec<String>) -> Vec<String> {
+    if let Some(first) = argv.first_mut() {
+        program.clone_into(first);
+    }
+    argv
+}
+
 #[inline]
 pub fn record_interrupt(signo: i32) {
     INTERRUPT.store(signo, Ordering::SeqCst);

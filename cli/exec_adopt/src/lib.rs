@@ -10,6 +10,7 @@ mod init;
 mod init_files;
 mod pinned_lock;
 mod status;
+mod status_environment;
 mod status_tools;
 mod status_unsupported;
 #[cfg(test)]
@@ -33,7 +34,7 @@ pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
     pub query_runner: &'input dyn QueryRunner,
-    pub refresh_ide: &'input dyn Fn() -> Option<DxError>,
+    pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
@@ -85,7 +86,9 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     match invocation.command {
         Command::Init => init::execute_init(invocation, env),
         Command::Upgrade => upgrade::execute_upgrade(invocation, env),
-        Command::Status => status::execute_status(invocation, env.workspace, env.out, env.err),
+        Command::Status => {
+            status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
+        }
         Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
         Command::Completion => completion::execute_completion(invocation, env.out, env.err),
         Command::Explain => explain::execute_explain(invocation, env.out, env.err),

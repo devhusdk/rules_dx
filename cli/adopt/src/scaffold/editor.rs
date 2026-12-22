@@ -5,9 +5,9 @@ use dx_generate::base_path;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use serde_json::{Value, from_str, json, to_string_pretty};
 
-pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
+pub(crate) const IDE_OUTPUT_BASE: &str = ".cache/dx/ide/rust";
 
-pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
+pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".cache/dx/ide/rust_check";
 
 const BAZEL_EDITOR_EXTENSION: &str = "bazelbuild.vscode-bazel";
 
@@ -41,7 +41,7 @@ const JS_FILES: &[&str] = &[".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".a
 
 const SHELL_FILES: &[&str] = &[".sh", ".bash"];
 
-const LOCAL_BIN: &str = ".dx/local/bin";
+const LOCAL_BIN: &str = ".cache/dx/bin";
 
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
@@ -87,7 +87,7 @@ impl EditorTools {
                 .unwrap_or_default()
         };
         let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree))
+            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree)?)
                 .map_err(|error| AdoptError::DxConfig {
                     detail: error.to_string(),
                 })?
@@ -161,7 +161,7 @@ fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
 }
 
 pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> Value {
-    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+    let excludes = json!({"**/bazel-*/**": true, "**/.cache/dx/ide/**": true});
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,

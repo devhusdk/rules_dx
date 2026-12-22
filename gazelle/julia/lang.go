@@ -128,6 +128,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.Contains(srcs, entry) {
 		return fail("%s has no %s, which the package %s needs as its entry file", ProjectFile, entry, project.Name)
 	}
+	exts, err := listSources(args, ExtDir)
+	if err != nil {
+		return fail("%v", err)
+	}
 	tests, err := listSources(args, TestDir)
 	if err != nil {
 		return fail("%v", err)
@@ -173,7 +177,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var result language.GenerateResult
 	lib := rule.NewRule(LibraryKind, name)
-	lib.SetAttr("srcs", srcs)
+	lib.SetAttr("srcs", append(exts, srcs...))
 	lib.SetAttr("data", []string{ProjectFile})
 	common.MarkFixtureTestonly(args, lib)
 	result.Gen = append(result.Gen, lib)

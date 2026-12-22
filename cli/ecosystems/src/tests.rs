@@ -22,11 +22,6 @@ fn rows_are_complete_and_unique() {
             row.name
         );
         assert!(
-            !row.license_audit || row.audit,
-            "{} audits licenses but not advisories",
-            row.name
-        );
-        assert!(
             Ecosystem::parse(&row.name).is_some(),
             "{} unparsed",
             row.name

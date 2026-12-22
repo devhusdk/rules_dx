@@ -1,3 +1,5 @@
+use core::fmt::{self, Display, Formatter};
+use dx_atomic_fs::path_io::if_exists;
 use dx_path::host::Os;
 use std::collections::HashMap;
 use std::fs;
@@ -24,20 +26,49 @@ impl Bazelisk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Binary {
     pub dir: PathBuf,
-    pub metadata: Vec<PathBuf>,
+    pub metadata: Vec<(PathBuf, u64)>,
+}
+
+impl Binary {
+    pub(crate) fn unchanged(&self) -> bool {
+        self.metadata
+            .iter()
+            .all(|(path, seen)| modified(path) == Some(*seen))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Pin {
+pub struct Pin {
     fork: String,
     newest: bool,
     version: String,
+}
+
+impl Pin {
+    #[must_use]
+    #[inline]
+    pub fn accepts(&self, version: &str) -> bool {
+        if self.newest {
+            version.starts_with(&self.version)
+        } else {
+            version == self.version
+        }
+    }
+}
+
+impl Display for Pin {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let any = if self.newest { "x" } else { "" };
+        write!(f, "{}{any}", self.version)
+    }
 }
 
 struct Entry {
     fork: String,
     hash: String,
     keep: bool,
+    modified: u64,
     path: PathBuf,
     version: String,
 }
@@ -93,38 +124,43 @@ pub(crate) fn pin(value: &str) -> Option<Pin> {
         && !version
             .split(['.', '-'])
             .any(|part| part == "x" || part == "*");
-    let commit = version.len() == 40 && version.chars().all(|c| c.is_ascii_hexdigit());
-    if fixed || commit {
+    if fixed || commit(version) {
         make(version.to_owned(), false)
     } else {
         None
     }
 }
 
+fn commit(version: &str) -> bool {
+    version.len() == 40 && version.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
-    let rc = fs::read_to_string(checkout.join(".bazeliskrc")).unwrap_or_default();
-    let from_rc = rc.lines().find_map(|line| {
+    let read = |name: &str| {
+        if_exists(fs::read_to_string(checkout.join(name)))
+            .ok()
+            .map(Option::unwrap_or_default)
+    };
+    let from_rc = read(".bazeliskrc")?.lines().find_map(|line| {
         line.trim()
             .strip_prefix("USE_BAZEL_VERSION=")
             .map(str::to_owned)
     });
-    let value = from_rc.unwrap_or_else(|| {
-        fs::read_to_string(checkout.join(".bazelversion"))
-            .unwrap_or_default()
+    let value = match from_rc {
+        Some(value) => value,
+        None => read(".bazelversion")?
             .lines()
             .next()
             .unwrap_or_default()
-            .to_owned()
-    });
+            .to_owned(),
+    };
     pin(&value)
 }
 
 #[must_use]
 #[inline]
-pub fn pinned_version(checkout: &Path) -> Option<String> {
-    checkout_pin(checkout)
-        .filter(|pin| !pin.newest && pin.version.contains('.'))
-        .map(|pin| pin.version)
+pub fn release_pin(checkout: &Path) -> Option<Pin> {
+    checkout_pin(checkout).filter(|pin| !pin.version.is_empty() && !commit(&pin.version))
 }
 
 pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
@@ -141,10 +177,12 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             let Ok(text) = fs::read_to_string(&path) else {
                 continue;
             };
+            let modified = modified(&path).unwrap_or(now);
             entries.push(Entry {
                 fork: fork_name.clone(),
                 hash: text.trim().to_owned(),
-                keep: now.saturating_sub(modified(&path)) < RECENT_SECS,
+                keep: now.saturating_sub(modified) < RECENT_SECS,
+                modified,
                 path,
                 version,
             });
@@ -155,9 +193,7 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             let newest = entries
                 .iter_mut()
                 .filter(|entry| {
-                    entry.fork == pin.fork
-                        && release(&entry.version)
-                        && entry.version.starts_with(&pin.version)
+                    entry.fork == pin.fork && release(&entry.version) && pin.accepts(&entry.version)
                 })
                 .max_by_key(|entry| numbers(&entry.version));
             if let Some(entry) = newest {
@@ -165,7 +201,7 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             }
         } else {
             for entry in &mut entries {
-                entry.keep |= entry.fork == pin.fork && entry.version == pin.version;
+                entry.keep |= entry.fork == pin.fork && pin.accepts(&entry.version);
             }
         }
     }
@@ -179,11 +215,12 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
         if !valid || shared || !dir.is_dir() {
             continue;
         }
+        let metadata = (entry.path.clone(), entry.modified);
         match binaries.iter_mut().find(|binary| binary.dir == dir) {
-            Some(binary) => binary.metadata.push(entry.path.clone()),
+            Some(binary) => binary.metadata.push(metadata),
             None => binaries.push(Binary {
                 dir,
-                metadata: vec![entry.path.clone()],
+                metadata: vec![metadata],
             }),
         }
     }
@@ -213,13 +250,13 @@ pub(crate) fn last_used(binary: &Binary, labels: &HashMap<String, u64>) -> u64 {
     binary
         .metadata
         .iter()
-        .map(|path| {
+        .map(|(path, seen)| {
             let ran = file_name(path)
                 .as_deref()
                 .and_then(version_of)
                 .and_then(|version| labels.get(&version).copied())
                 .unwrap_or(0);
-            modified(path).max(ran)
+            ran.max(*seen)
         })
         .max()
         .unwrap_or(0)
@@ -260,12 +297,9 @@ fn file_name(path: &Path) -> Option<String> {
     path.file_name()?.to_str().map(str::to_owned)
 }
 
-fn modified(path: &Path) -> u64 {
-    fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_secs())
+pub(crate) fn modified(path: &Path) -> Option<u64> {
+    let time = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    Some(time.duration_since(UNIX_EPOCH).ok()?.as_secs())
 }
 
 #[cfg(test)]
@@ -394,19 +428,48 @@ mod tests {
     }
 
     #[test]
-    fn only_an_exact_release_pins_a_version() {
+    fn a_checkout_with_an_unreadable_version_file_has_an_unknown_pin() {
+        for name in [".bazeliskrc", ".bazelversion"] {
+            let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
+            let file = scratch.path().join(name);
+            fs::write(&file, b"8.1.0 \xff\n").unwrap();
+            assert_eq!(checkout_pin(scratch.path()), None, "{name}: not UTF-8");
+            fs::remove_file(&file).unwrap();
+            fs::create_dir_all(&file).unwrap();
+            assert_eq!(checkout_pin(scratch.path()), None, "{name}: a directory");
+        }
+    }
+
+    #[test]
+    fn a_release_pin_accepts_only_the_versions_it_names() {
         let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
         let root = scratch.path();
-        assert_eq!(pinned_version(root), None);
-        for (value, want) in [
-            ("8.1.0\n", Some("8.1.0")),
-            ("devhusdk/9.4.0-dx14\n", Some("9.4.0-dx14")),
-            ("8.x\n", None),
-            ("latest\n", None),
-            ("0086084cb0ecdf744c824cffb3dedf28c914132d\n", None),
+        assert_eq!(release_pin(root), None);
+        for (value, name, accepted, refused) in [
+            ("8.1.0\n", "8.1.0", "8.1.0", "8.1.0-dx1"),
+            (
+                "devhusdk/9.4.0-dx14\n",
+                "9.4.0-dx14",
+                "9.4.0-dx14",
+                "9.4.0-dx1",
+            ),
+            ("8.x\n", "8.x", "8.10.0", "80.1.0"),
+            ("8.1.*\n", "8.1.x", "8.1.2", "8.10.0"),
+            ("devhusdk/9.x\n", "9.x", "9.4.0-dx14", "8.4.0"),
         ] {
             dx_test_scratch::write(root, ".bazelversion", value).unwrap();
-            assert_eq!(pinned_version(root).as_deref(), want, "{value:?}");
+            let pin = release_pin(root).expect(value);
+            assert_eq!(pin.to_string(), name);
+            assert!(pin.accepts(accepted), "{value:?} {accepted}");
+            assert!(!pin.accepts(refused), "{value:?} {refused}");
+        }
+        for value in [
+            "latest\n",
+            "last_green\n",
+            "0086084cb0ecdf744c824cffb3dedf28c914132d\n",
+        ] {
+            dx_test_scratch::write(root, ".bazelversion", value).unwrap();
+            assert_eq!(release_pin(root), None, "{value:?}");
         }
     }
 
@@ -478,7 +541,10 @@ mod tests {
         );
         assert_eq!(
             found[0].metadata,
-            vec![home.join("downloads/metadata/devhusdk/bazel-9.4.0-dx1-linux-x86_64")]
+            vec![(
+                home.join("downloads/metadata/devhusdk/bazel-9.4.0-dx1-linux-x86_64"),
+                0
+            )]
         );
     }
 }

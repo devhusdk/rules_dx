@@ -111,6 +111,54 @@ url {
     }
 
     #[test]
+    fn an_unresolved_merge_conflict_names_its_file_and_line_and_writes_no_lock() {
+        let hub = dx_families::hub("opam").expect("opam is registered");
+        let ours = "  \"fmt-lite\" {= \"0.9.0\"}\n";
+        let theirs = "  \"fmt-lite\" {= \"0.10.0\"}\n";
+        let conflict = "has a merge conflict marker on line 7; resolve the conflict first";
+        for (pins, problem) in [
+            (
+                format!("<<<<<<< HEAD\n{ours}=======\n{theirs}>>>>>>> branch\n"),
+                conflict,
+            ),
+            (
+                format!("<<<<<<< HEAD\r\n{ours}=======\r\n{theirs}>>>>>>> branch\r\n"),
+                conflict,
+            ),
+            (
+                format!("{ours}{theirs}"),
+                "pins fmt-lite at both 0.9.0 and 0.10.0",
+            ),
+        ] {
+            let locked = LOCKED.replace(ours, &pins);
+            let dir = dx_lock_testing::dir_with(&[
+                ("app.opam", MANIFEST),
+                ("app.opam.locked", locked.as_str()),
+            ]);
+            let files = Files(RefCell::default());
+            assert_eq!(
+                lock(dir.path(), &files, &archives()),
+                Err(Error::new(format!("app.opam.locked {problem}"))),
+                "{pins}"
+            );
+            assert!(files.0.borrow().is_empty(), "{pins}");
+            assert!(
+                !dir.path().join(hub.lock.as_deref().expect("lock")).exists(),
+                "{pins}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_underlined_title_in_a_description_is_no_conflict() {
+        let pins = parse_locked(
+            "description: \"\"\"\nTitle\n=======\nText.\"\"\"\ndepends: [\"fmt-lite\" {= \"0.9.0\"}]\n",
+        )
+        .expect("pins");
+        assert_eq!(pins.get("fmt-lite").map(String::as_str), Some("0.9.0"));
+    }
+
+    #[test]
     fn a_dependency_the_lock_leaves_out_is_listed() {
         let pins = parse_locked("depends: [\"either-sum\" {= \"1.0.0\"}]\n").expect("pins");
         let packages = Opam::new(REPOSITORY, &Files(RefCell::default()))

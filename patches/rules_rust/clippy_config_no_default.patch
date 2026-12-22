@@ -1,0 +1,11 @@
+Upstream: held (hermeticbuild/rules_rust)
+--- a/rust/private/rust.bzl
++++ b/rust/private/rust.bzl
+@@ -848,7 +848,6 @@
+     "clippy_config": attr.label(
+         doc = "Optional clippy.toml or .clippy.toml file for this crate. Overrides the global clippy.toml setting.",
+         allow_single_file = True,
+-        default = Label("//rust/settings:clippy.toml"),
+     ),
+     "compile_data": attr.label_list(
+         doc = dedent("""\

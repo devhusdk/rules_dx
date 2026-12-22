@@ -19,7 +19,7 @@ Upstream: bazel-contrib/rules_oci#932
  load("//oci/private:util.bzl", "util")
  
  _DOC = """Push an oci_image or oci_image_index to a remote registry.
-@@ -196,7 +197,7 @@
+@@ -198,7 +199,7 @@
              fail("`repository` attribute should not contain digest or tag. got: {}".format(ctx.attr.repository))
  
      executable = ctx.actions.declare_file("push_%s.sh" % ctx.label.name)

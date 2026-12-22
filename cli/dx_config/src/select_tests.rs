@@ -1,5 +1,7 @@
 use crate::config::parse;
-use crate::curated_defaults_gen::{CROSS_FAMILY_TOOLS, FAMILIES, OPT_IN_FAMILIES, TOOLS};
+use crate::curated_defaults_gen::{
+    CROSS_FAMILY_TOOLS, FAMILIES, OPT_IN_FAMILIES, SUPPORTED, TOOLS,
+};
 use crate::select::{SelectionProblem, effective};
 
 fn problem(text: &str) -> SelectionProblem {
@@ -21,7 +23,6 @@ fn curated_tools_are_known_tools() {
             .iter()
             .chain(family.format)
             .chain(family.typecheck)
-            .chain(family.audit)
         {
             assert!(TOOLS.contains(tool), "{} uses unknown {tool}", family.id);
         }
@@ -51,10 +52,13 @@ fn an_unknown_family_gets_a_hint() {
 
 #[test]
 fn an_opt_in_family_runs_only_the_tools_it_names() {
-    let mut opt_in = OPT_IN_FAMILIES.iter().copied();
-    let (formatted, linted) = (opt_in.next().unwrap(), opt_in.next().unwrap());
-    let mut tools = TOOLS.iter().copied();
-    let (format_tool, lint_tool) = (tools.next().unwrap(), tools.next().unwrap());
+    let mut opt_in = SUPPORTED
+        .iter()
+        .filter(|family| OPT_IN_FAMILIES.contains(&family.id));
+    let formatted = opt_in.find(|family| !family.format.is_empty()).unwrap();
+    let linted = opt_in.find(|family| !family.lint.is_empty()).unwrap();
+    let (format_tool, lint_tool) = (formatted.format[0], linted.lint[0]);
+    let (formatted, linted) = (formatted.id, linted.id);
     for family in [formatted, linted] {
         assert!(FAMILIES.iter().all(|curated| curated.id != family));
     }
@@ -77,12 +81,79 @@ fn a_misspelled_opt_in_family_gets_a_hint() {
 }
 
 #[test]
-fn an_unknown_tool_gets_a_hint() {
-    let error = problem("[families.rust]\nlint = [\"clipy\"]\n");
-    assert!(error.to_string().contains("unknown tool `clipy`"));
-    assert!(error.to_string().contains("did you mean `clippy`?"));
-    let unhinted = problem("[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
-    assert!(!unhinted.to_string().contains("did you mean"));
+fn a_tool_the_family_does_not_support_is_rejected() {
+    for (family, capability, entry, tool, hint) in [
+        ("rust", "lint", "yamllint", "yamllint", None),
+        ("rust", "lint", "+yamllint", "yamllint", None),
+        ("rust", "lint", "-yamllint", "yamllint", None),
+        ("rust", "lint", "rustfmt", "rustfmt", None),
+        ("rust", "lint", "clipy", "clipy", Some("clippy")),
+        ("rust", "lint", "zzzzzzzzzz", "zzzzzzzzzz", None),
+        ("rust", "format", "+rustfmtt", "rustfmtt", Some("rustfmt")),
+        ("rust", "typecheck", "ty", "ty", None),
+        ("lua", "format", "rustfmt", "rustfmt", None),
+        ("erlang", "lint", "-dialyzer", "dialyzer", None),
+    ] {
+        let known = SUPPORTED.iter().find(|known| known.id == family).unwrap();
+        assert_eq!(
+            problem(&format!(
+                "[families.{family}]\n{capability} = [\"{entry}\"]\n"
+            )),
+            SelectionProblem::UnsupportedTool {
+                capability,
+                family: family.to_owned(),
+                hint: hint.map(str::to_owned),
+                supported: known.capability(capability),
+                tool: tool.to_owned(),
+            },
+            "{family} {capability} {entry}"
+        );
+    }
+}
+
+#[test]
+fn an_unsupported_tool_names_the_choices() {
+    for (supported, hint, message) in [
+        (
+            &["clippy", "typos"][..],
+            Some("clippy"),
+            "family `rust` in dx.toml has no `lint` tool `clipy`; choose from `clippy`, `typos`; did you mean `clippy`?",
+        ),
+        (
+            &["clippy"],
+            None,
+            "family `rust` in dx.toml has no `lint` tool `clipy`; choose from `clippy`",
+        ),
+        (
+            &[],
+            None,
+            "family `rust` in dx.toml has no `lint` tool `clipy`; leave the list empty",
+        ),
+    ] {
+        let problem = SelectionProblem::UnsupportedTool {
+            capability: "lint",
+            family: "rust".to_owned(),
+            hint: hint.map(str::to_owned),
+            supported,
+            tool: "clipy".to_owned(),
+        };
+        assert_eq!(problem.to_string(), message);
+    }
+}
+
+#[test]
+fn every_supported_tool_is_accepted() {
+    for family in SUPPORTED {
+        for capability in ["lint", "format", "typecheck"] {
+            for tool in family.capability(capability) {
+                for entry in [(*tool).to_owned(), format!("-{tool}")] {
+                    let text = format!("[families.{}]\n{capability} = [\"{entry}\"]\n", family.id);
+                    let selection = effective(Some(&parse(&text).unwrap()));
+                    assert!(selection.is_ok(), "{text}: {selection:?}");
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -111,24 +182,21 @@ fn skip_tools_drops_a_tool_everywhere() {
 
 #[test]
 fn plus_and_minus_edit_the_curated_list() {
-    let curated = effective(None).unwrap().families["cc"].lint.clone();
+    let curated = effective(None).unwrap().families["python"].lint.clone();
     assert!(curated.iter().any(|tool| tool == "typos"));
-    let config = parse("[families.cc]\nlint = [\"+yamllint\", \"-clang_tidy\"]\n").unwrap();
-    let lint = effective(Some(&config)).unwrap().families["cc"]
+    let config = parse("[families.python]\nlint = [\"+pydoclint\", \"-ruff\"]\n").unwrap();
+    let lint = effective(Some(&config)).unwrap().families["python"]
         .lint
         .clone();
-    let mut expected: Vec<String> = curated
-        .into_iter()
-        .filter(|tool| tool != "clang_tidy")
-        .collect();
-    expected.push("yamllint".to_owned());
+    let mut expected: Vec<String> = curated.into_iter().filter(|tool| tool != "ruff").collect();
+    expected.push("pydoclint".to_owned());
     assert_eq!(lint, expected);
 }
 
 #[test]
 fn mixed_edits_and_unknown_skips_are_rejected() {
     assert!(matches!(
-        problem("[families.cc]\nlint = [\"+yamllint\", \"typos\"]\n"),
+        problem("[families.python]\nlint = [\"+pydoclint\", \"typos\"]\n"),
         SelectionProblem::MixedEdit { .. }
     ));
     let skipped = problem("skip_tools = [\"nope\"]\n");

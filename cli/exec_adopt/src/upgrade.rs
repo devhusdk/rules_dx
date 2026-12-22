@@ -17,7 +17,9 @@ use dx_output::OutputMode;
 
 use super::config;
 use super::init_files::Mode;
-use super::pinned_lock::{put_back, read_lock, refresh_lock, refresh_with_pinned_bazel};
+use super::pinned_lock::{
+    pinned_bazel, put_back, read_lock, refresh_lock, refresh_with_pinned_bazel,
+};
 use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
 use dx_adopt::Applied;
 use dx_adopt::ownership;
@@ -31,7 +33,7 @@ use dx_module_bazel::{ModuleFile, rules_dx_repo};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
-use dx_process_core::launcher_argv0;
+use dx_process_core::with_program;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
@@ -124,18 +126,12 @@ fn write_module(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
+    bazel: &str,
     edit: &dx_adopt::ModuleEdit,
 ) -> Result<(), DxError> {
     let lock = read_lock(workspace)?;
     dx_adopt::write_module_edit(workspace, edit).map_err(|error| from_adopt("", &error))?;
-    refresh_lock(
-        invocation,
-        workspace,
-        runner,
-        launcher_argv0(),
-        lock.is_some(),
-    )
-    .map_err(|error| {
+    refresh_lock(invocation, workspace, runner, bazel, lock.is_some()).map_err(|error| {
         put_back(
             workspace,
             &edit.path,
@@ -174,23 +170,11 @@ fn hand_off(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
+    bazel: &str,
     to: &str,
-    wrote: &[String],
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let is_json = invocation.output == OutputMode::Json;
-    if !is_json && !summaries_suppressed(invocation) {
-        for rel in wrote {
-            let line = match rel.strip_prefix("removed:") {
-                Some(path) => format!("removed {path}"),
-                None => format!("wrote {rel}"),
-            };
-            if let Err(exit) = check_stdout_write(writeln!(out, "{line}")) {
-                return exit;
-            }
-        }
-    }
     let repo = match rules_dx_repo(workspace) {
         Ok(repo) => repo,
         Err(error) => {
@@ -199,10 +183,10 @@ fn hand_off(
             return fail(invocation, out, err, &failure);
         }
     };
-    let mut argv = invocation.bazel_head().argv("run");
+    let mut argv = with_program(bazel, invocation.bazel_head().argv("run"));
     let label = dx_families::DX.replacen("rules_dx", &repo, 1);
     argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
-    if is_json {
+    if invocation.output == OutputMode::Json {
         argv.push("--output=json".to_owned());
     }
     match runner.run(&argv, workspace, &[]) {
@@ -212,7 +196,7 @@ fn hand_off(
                 "upgrade refused: cannot start rules_dx {to} ({error}); rules_dx is at {to}"
             );
             let next = format!(
-                "fix the error above and run `bazel run {label} -- upgrade --to {to} --apply`."
+                "fix the error above and run `{bazel} run {label} -- upgrade --to {to} --apply`."
             );
             let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
             fail(invocation, out, err, &failure)
@@ -343,17 +327,7 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
     fail(invocation, out, err, &failure)
 }
 
-fn print_applied(
-    out: &mut dyn Write,
-    line: &str,
-    wrote: Vec<String>,
-    bases: Vec<String>,
-    quiet: bool,
-) -> Result<(), i32> {
-    check_stdout_write(writeln!(out, "{line}"))?;
-    if quiet {
-        return Ok(());
-    }
+fn print_wrote(out: &mut dyn Write, wrote: &[String]) -> Result<(), i32> {
     for rel in wrote {
         let entry = match rel.strip_prefix("removed:") {
             Some(path) => format!("removed {path}"),
@@ -361,6 +335,21 @@ fn print_applied(
         };
         check_stdout_write(writeln!(out, "{entry}"))?;
     }
+    Ok(())
+}
+
+fn print_applied(
+    out: &mut dyn Write,
+    line: &str,
+    wrote: &[String],
+    bases: Vec<String>,
+    quiet: bool,
+) -> Result<(), i32> {
+    check_stdout_write(writeln!(out, "{line}"))?;
+    if quiet {
+        return Ok(());
+    }
+    print_wrote(out, wrote)?;
     for base in bases {
         check_stdout_write(writeln!(out, "{base}"))?;
     }
@@ -377,9 +366,9 @@ fn upgrade_with(
         out,
         query_runner,
         refresh_ide,
+        registry: _registry,
         runner,
         workspace,
-        ..
     } = env;
     let latest;
     let to = match invocation.to.as_deref() {
@@ -441,23 +430,39 @@ fn upgrade_with(
         fail(invocation, stdout, stderr, &failure)
     };
     let mut wrote = Vec::new();
-    if edits_module {
-        if let Err(error) = write_module(invocation, workspace, runner, &edit) {
-            return refuse(invocation, out, err, &error);
+    if edits_module || hands_off {
+        let bazel = match pinned_bazel(workspace, runner, query_runner) {
+            Ok(bazel) => bazel,
+            Err(error) => return refuse(invocation, out, err, &error),
+        };
+        if edits_module {
+            if let Err(error) = write_module(invocation, workspace, runner, &bazel, &edit) {
+                return refuse(invocation, out, err, &error);
+            }
+            wrote.push(edit.path.clone());
+            if workspace.join(ROOT_LOCK).is_file() {
+                wrote.push(ROOT_LOCK.to_owned());
+            }
         }
-        wrote.push(edit.path.clone());
-        if workspace.join(ROOT_LOCK).is_file() {
-            wrote.push(ROOT_LOCK.to_owned());
+        if hands_off {
+            if init_files::has_generated(workspace, &files)
+                && let Err(error) = init_files::sync_generated(
+                    workspace,
+                    "",
+                    &mut Applied::default(),
+                    &mut Vec::new(),
+                )
+            {
+                write_stderr(err, format_args!("dx: warning: {}\n", error.message()));
+            }
+            if invocation.output != OutputMode::Json
+                && !summaries_suppressed(invocation)
+                && let Err(exit) = print_wrote(out, &wrote)
+            {
+                return exit;
+            }
+            return hand_off(invocation, workspace, runner, &bazel, to, out, err);
         }
-    }
-    if hands_off {
-        if init_files::has_generated(workspace, &files)
-            && let Err(error) =
-                init_files::sync_generated(workspace, "", &mut Applied::default(), &mut Vec::new())
-        {
-            write_stderr(err, format_args!("dx: warning: {}\n", error.message()));
-        }
-        return hand_off(invocation, workspace, runner, to, &wrote, out, err);
     }
     let before = dx_snapshot(workspace);
     if let Err(what) = refresh_files(workspace, &files, &mut wrote, err) {
@@ -465,17 +470,17 @@ fn upgrade_with(
     }
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
-    if let Err(what) =
-        refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote)
-    {
-        return landed(out, err, &what);
-    }
-    let ide_warning = refresh_ide().map(|error| error.message().to_owned());
+    let bazel =
+        match refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote) {
+            Ok(bazel) => bazel,
+            Err(what) => return landed(out, err, &what),
+        };
+    let ide_warning = refresh_ide(&bazel).map(|error| error.message().to_owned());
     finish_upgrade(
         &preview,
         ide_warning.as_deref(),
         conflicts,
-        wrote,
+        &wrote,
         bases,
         out,
         err,
@@ -504,7 +509,7 @@ fn finish_upgrade(
     preview: &Preview<'_>,
     ide_warning: Option<&str>,
     conflicts: usize,
-    wrote: Vec<String>,
+    wrote: &[String],
     bases: Vec<String>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -705,23 +710,21 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::NoRunner;
     use crate::test_support::{
-        APPLIED_LOCK, BAZEL_PIN, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
+        APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
         invocation, json_events, run, run_with,
     };
     use dx_plan::resolve::QueryRunner;
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
-    use std::env::join_paths;
     use std::io;
     use std::path::PathBuf;
 
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
 
-    const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
+    const TYPOS_BASE: &str = ".cache/dx/config/typos/base.toml";
 
     struct BlockModule {
         code: i32,
@@ -905,7 +908,7 @@ mod tests {
     #[test]
     fn upgrade_refreshes_a_stale_base_and_keeps_the_root_ruff_edit() {
         let (_scratch, root) = synced("dx-adopt-upgrade-ruff-", "pkg/a.py");
-        let base = root.join(".dx/local/config/ruff/base.toml");
+        let base = root.join(".cache/dx/config/ruff/base.toml");
         let fresh = fs::read(&base).expect("base");
         fs::write(&base, "old\n").expect("stale base");
         let ruff = "[lint]\nignore = [\"E501\"]\n";
@@ -919,7 +922,7 @@ mod tests {
         assert_eq!(fs::read(&base).expect("base"), fresh);
         assert!(
             out.lines()
-                .any(|line| line == "ruff: base changed (.dx/local/config/ruff/base.toml)"),
+                .any(|line| line == "ruff: base changed (.cache/dx/config/ruff/base.toml)"),
             "{out}"
         );
     }
@@ -983,6 +986,7 @@ mod tests {
 
     #[test]
     fn upgrade_notes_an_override_whose_base_is_not_in_history() {
+        dx_test_git::pin_git();
         let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-");
         let sha = "d".repeat(40);
         let text = format!("# dx: override of base {sha}\n{stale}");
@@ -1626,20 +1630,16 @@ mod tests {
         assert_eq!(wrote(&out).first(), Some(&"AGENTS.md"), "{out}");
     }
 
-    fn run_on(
-        inv: &Invocation,
-        root: &Path,
-        runner: &dyn Runner,
-        query_runner: &dyn QueryRunner,
+    fn run_latest(
         newest: &dyn Fn() -> Result<String, DxError>,
+        root: &Path,
     ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let env = AdoptEnv {
-            query_runner,
-            runner,
-            ..env(root, &mut out, &mut err)
-        };
-        let code = upgrade_with(inv, env, newest);
+        let code = upgrade_with(
+            &invocation(&["upgrade"]),
+            env(root, &mut out, &mut err),
+            newest,
+        );
         (
             code,
             String::from_utf8(out).expect("out"),
@@ -1647,27 +1647,35 @@ mod tests {
         )
     }
 
-    fn run_latest(
-        newest: &dyn Fn() -> Result<String, DxError>,
-        root: &Path,
-    ) -> (i32, String, String) {
-        run_on(
-            &invocation(&["upgrade"]),
-            root,
-            &NoRunner,
-            &NoRunner,
-            newest,
+    fn apply_to(to: &str, root: &Path, bazels: &Bazels) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let env = AdoptEnv {
+            query_runner: bazels,
+            refresh_ide: &|bazel: &str| {
+                bazels.ide.borrow_mut().push(bazel.to_owned());
+                None
+            },
+            runner: bazels,
+            ..env(root, &mut out, &mut err)
+        };
+        let code = execute_upgrade(&invocation(&["upgrade", "--apply", "--to", to]), env);
+        (
+            code,
+            String::from_utf8(out).expect("out"),
+            String::from_utf8(err).expect("err"),
         )
     }
 
     fn apply_with(root: &Path, bazels: &Bazels) -> (i32, String, String) {
-        run_on(&upgrade(&["--apply"]), root, bazels, bazels, &|| {
-            Err(DxError::infra("offline"))
-        })
+        apply_to(module(), root, bazels)
     }
 
     fn bazel_pinned(prefix: &str, bazel: &str) -> (impl Sized, PathBuf) {
-        let (scratch, root) = pinned(prefix, module());
+        rules_and_bazel_pinned(prefix, module(), bazel)
+    }
+
+    fn rules_and_bazel_pinned(prefix: &str, rules: &str, bazel: &str) -> (impl Sized, PathBuf) {
+        let (scratch, root) = pinned(prefix, rules);
         write_patches(&root);
         fs::write(root.join(BAZEL_PIN), bazel).expect("bazel pin");
         (scratch, root)
@@ -1686,10 +1694,10 @@ mod tests {
             fs::write(dir.join("bazel"), "").expect("bazel");
         }
         let later = dirs[1].join("bazel").display().to_string();
-        for program in ["bazel", "/opt/bazelisk", later.as_str()] {
+        for program in ["bazel", BAZELISK, later.as_str()] {
             let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-", STALE_BAZEL);
             let bazels = Bazels {
-                path: join_paths(&dirs).expect("path"),
+                path: std::env::join_paths(&dirs).expect("path"),
                 ..Bazels::only(program)
             };
             let (code, out, err) = apply_with(&root, &bazels);
@@ -1726,44 +1734,130 @@ mod tests {
     }
 
     #[test]
-    fn a_bazel_that_is_not_the_pinned_one_never_writes_the_lock() {
-        for (other, reason) in [
+    fn every_step_runs_the_bazel_that_the_workspace_pins() {
+        for (from, to, bazel, want) in [
             (
-                "bazel 0.0.1-dx1\n",
+                module(),
+                module(),
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "ide")][..],
+            ),
+            (
+                OLD,
+                module(),
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "mod"), (BAZELISK, "ide")],
+            ),
+            (
+                OLD,
+                module(),
+                STALE_BAZEL,
+                &[("bazel", "mod"), (BAZELISK, "mod"), (BAZELISK, "ide")],
+            ),
+            (
+                OLD,
+                "9.9.9",
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "run")],
+            ),
+        ] {
+            let (_scratch, root) =
+                rules_and_bazel_pinned("dx-adopt-upgrade-bazel-steps-", from, bazel);
+            let bazels = Bazels::only(BAZELISK);
+            let (code, out, err) = apply_to(to, &root, &bazels);
+            assert_eq!(code, 0i32, "{from} {to} {bazel:?}: {out}{err}");
+            let refreshes = bazels.refreshes.borrow();
+            let ide = bazels.ide.borrow();
+            let ran: Vec<(&str, &str)> = refreshes
+                .iter()
+                .map(|entry| {
+                    let verb = entry.0.iter().skip(1).find(|arg| !arg.starts_with('-'));
+                    (entry.0[0].as_str(), verb.expect("verb").as_str())
+                })
+                .chain(ide.iter().map(|program| (program.as_str(), "ide")))
+                .collect();
+            assert_eq!(ran, want, "{from} {to} {bazel:?}");
+        }
+    }
+
+    #[test]
+    fn a_bazel_that_is_not_the_pinned_one_never_writes_the_lock() {
+        let wrong = || Bazels::only("missing");
+        for (pin, bazels, reason) in [
+            (
+                "8.4.0\n",
+                wrong(),
                 "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
             ),
             (
-                "",
+                "8.x\n",
+                wrong(),
+                "the workspace pins Bazel 8.x, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    absent: BAZELISK,
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    absent: "bazel",
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `/opt/bazelisk` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    version_env: "0.0.1-dx1",
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; unset USE_BAZEL_VERSION and put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    other: "",
+                    ..wrong()
+                },
                 "`bazel --version`: no version (could not download Bazel)",
             ),
         ] {
-            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-wrong-", "8.4.0\n");
-            let wrong = Bazels {
-                other,
-                ..Bazels::only("missing")
-            };
-            let (code, out, err) = apply_with(&root, &wrong);
-            assert_eq!(code, 1i32, "{out}{err}");
-            failed(
-                &err,
-                &format!(
-                    "pinned {} but MODULE.bazel.lock not refreshed: {reason}",
-                    module()
-                ),
-            );
-            assert_eq!(
-                next_steps(&err),
-                [format!(
-                    "fix the error above and run `dx upgrade --to {} --apply`.",
-                    module()
-                )],
-                "{err}"
-            );
-            assert!(wrong.refreshes.borrow().is_empty());
-            assert_eq!(lock_text(&root), "{}\n");
-            let (code_2, out_2, err_2) = apply_with(&root, &Bazels::only("bazel"));
-            assert_eq!(code_2, 0i32, "{out_2}{err_2}");
-            assert_eq!(wrote(&out_2), [ROOT_LOCK], "{out_2}");
+            for (from, to) in [(module(), module()), (OLD, module()), (OLD, "9.9.9")] {
+                let case = format!("{from} {to}: {reason}");
+                let (_scratch, root) =
+                    rules_and_bazel_pinned("dx-adopt-upgrade-bazel-wrong-", from, pin);
+                let before = snapshot(&root);
+                let (code, _out, err) = apply_to(to, &root, &bazels);
+                assert_eq!(code, 1i32, "{case}: {err}");
+                if from == to {
+                    failed(
+                        &err,
+                        &format!("pinned {to} but MODULE.bazel.lock not refreshed: {reason}"),
+                    );
+                    assert_eq!(
+                        next_steps(&err),
+                        [format!(
+                            "fix the error above and run `dx upgrade --to {to} --apply`."
+                        )],
+                        "{err}"
+                    );
+                } else {
+                    refused(&err, reason);
+                    assert_eq!(snapshot(&root), before, "{case}");
+                }
+                assert!(bazels.refreshes.borrow().is_empty(), "{case}");
+                assert!(bazels.ide.borrow().is_empty(), "{case}");
+                assert_eq!(lock_text(&root), "{}\n", "{case}");
+                let (code_2, out_2, err_2) = apply_to(to, &root, &Bazels::only("bazel"));
+                assert_eq!(code_2, 0i32, "{case}: {out_2}{err_2}");
+                assert!(wrote(&out_2).contains(&ROOT_LOCK), "{case}: {out_2}");
+                assert_eq!(lock_text(&root), APPLIED_LOCK, "{case}");
+            }
         }
     }
 

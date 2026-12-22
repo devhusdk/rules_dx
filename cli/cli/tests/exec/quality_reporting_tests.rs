@@ -628,7 +628,7 @@ fn failed_report_write_keeps_stale_report_bytes() {
     dx_test_scratch::obey_permissions();
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
-    dx_os_sys::fs::make_writable(&reports);
+    dx_tool_sys::fs::make_writable(&reports);
     let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     assert_eq!(code, 1i32, "{err}");
     let message = format!(

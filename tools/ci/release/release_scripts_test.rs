@@ -121,14 +121,20 @@ mod tests {
     }
 
     #[test]
-    fn a_python_archive_has_exactly_one_launcher() {
-        let one = python(&["bin/mbake", "lib/bin/other"]);
+    fn a_python_archive_has_exactly_one_main_script() {
+        let one = python(&[
+            "site-packages/mbake_main.py",
+            "site-packages/mbake/other_main.py",
+        ]);
         dx_testing::assert_success(&one.run("DX_PYTHON_TOOLS_SH", &[]));
         assert!(one.read("calls").contains("determinism_check -- relocated"));
-        for entries in [&["bin/mbake", "bin/other"][..], &["bin/mbake.cmd"][..]] {
+        for entries in [
+            &["site-packages/mbake_main.py", "site-packages/other_main.py"][..],
+            &["site-packages/mbake/main.py"][..],
+        ] {
             assert_refused(
                 &python(entries).run("DX_PYTHON_TOOLS_SH", &[]),
-                "has no single bin/ launcher",
+                "has no single site-packages/ main script",
             );
         }
     }
@@ -171,7 +177,7 @@ mod tests {
         let harness = Harness::new("haskell", "printf '%s\\n' wrapper.sh hpc_lcov");
         dx_testing::shell_script(&harness.work().join("root/hpc_lcov"), "");
         harness.stub("readelf", readelf);
-        harness.run("DX_HASKELL_TOOLS_SH", &[("HOST", "linux-arm64")])
+        harness.run("DX_HASKELL_TOOLS_SH", &[("PLATFORM", "linux_arm64")])
     }
 
     #[test]

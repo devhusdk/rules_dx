@@ -6,11 +6,6 @@ package(default_visibility = [
     "//msix/tests/fixtures/msix_app:__subpackages__",
 ])
 
-exports_files([
-    "greet.c",
-    "greet.h",
-])
-
 cc_library(
     name = "greet",
     testonly = True,

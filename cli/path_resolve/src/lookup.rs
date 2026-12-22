@@ -1,5 +1,5 @@
 use core::iter;
-use dx_path_core::host::{EXECUTABLE_SUFFIXES, Os};
+use dx_host::{EXECUTABLE_SUFFIXES, Os};
 use std::env::{self, JoinPathsError};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -64,8 +64,10 @@ where
 }
 
 fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
-    iter::once(command.to_owned())
-        .chain(suffixes.iter().map(|suffix| format!("{command}{suffix}")))
+    suffixes
+        .iter()
+        .map(|suffix| format!("{command}{suffix}"))
+        .chain(iter::once(command.to_owned()))
         .collect()
 }
 
@@ -78,14 +80,14 @@ mod tests {
     use std::path::Path;
 
     use super::{command_names, commands_in, find_command_in, find_in, join_around, search_dirs};
-    use dx_path_core::host::Os;
+    use dx_host::Os;
 
     #[test]
-    fn a_command_is_its_bare_name_then_each_suffix() {
+    fn a_command_is_each_suffix_then_its_bare_name() {
         assert_eq!(command_names("dx", &[]), ["dx"]);
         assert_eq!(
             command_names("dx", &[".exe", ".cmd"]),
-            ["dx", "dx.exe", "dx.cmd"]
+            ["dx.exe", "dx.cmd", "dx"]
         );
     }
 
@@ -104,8 +106,17 @@ mod tests {
             Some(dir.path().join("dx.exe"))
         );
         fs::write(dir.path().join("dx"), b"x").unwrap();
-        for os in [Os::Linux, Os::Macos, Os::Windows] {
-            assert_eq!(find_command_in(path, "dx", os), Some(dir.path().join("dx")));
+        for (os, command, file) in [
+            (Os::Linux, "dx", "dx"),
+            (Os::Macos, "dx", "dx"),
+            (Os::Windows, "dx", "dx.exe"),
+            (Os::Windows, "dx.exe", "dx.exe"),
+        ] {
+            assert_eq!(
+                find_command_in(path, command, os),
+                Some(dir.path().join(file)),
+                "{os:?} {command}"
+            );
         }
         assert_eq!(find_command_in(OsStr::new(""), "dx", Os::Windows), None);
     }
@@ -138,7 +149,7 @@ mod tests {
         for file in [
             first.path().join("dx.exe"),
             second.path().join("dx"),
-            second.path().join("dx.exe"),
+            second.path().join("dx.cmd"),
         ] {
             fs::write(file, b"x").unwrap();
         }
@@ -148,7 +159,7 @@ mod tests {
         );
         assert_eq!(
             commands_in(&path, "dx", Os::Windows),
-            [first.path().join("dx.exe"), second.path().join("dx")]
+            [first.path().join("dx.exe"), second.path().join("dx.cmd")]
         );
     }
 

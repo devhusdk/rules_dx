@@ -24,6 +24,8 @@ load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
+visibility("//...")
+
 PINS = {
     "dx_coreutils": {
         "cells": {

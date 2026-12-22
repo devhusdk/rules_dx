@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _schemas_config_impl(env, target):
     info = target[DxNativeConfigInfo]
     asserts.equals(env, "kubeconform", info.tool_id)

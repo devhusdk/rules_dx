@@ -4,6 +4,8 @@ load("//core:pins.bzl", "lock_problems")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//lua/private/lock:hub.bzl", "build_file", "luarocks_problems")
 
+visibility("private")
+
 _NESTED = build_file({
     "deps": ["inspect", "known"],
     "extra": {"lua_modules": {"pkg": "src/pkg.lua", "pkg.sub": "src/pkg/sub.lua"}},

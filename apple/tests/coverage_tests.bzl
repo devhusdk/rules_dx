@@ -5,6 +5,8 @@ load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//apple/tests/fixtures/macos_bundle", "//apple/tests/fixtures/rules_apple_covmap", "//apple/tests/fixtures/swift_app"])
+
 _PROFILE_FLAG = "-fprofile-instr-generate"
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))

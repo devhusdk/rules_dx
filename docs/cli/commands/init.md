@@ -6,8 +6,9 @@ In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.m
 
 ```sh
 dx init --apply
-dx test //...
 ```
+
+Then add your code and run [`dx generate --apply`](generate.md).
 
 In an existing tree, check first, then write:
 
@@ -49,7 +50,7 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 
 One optional directory, relative to the workspace. It defaults to the current directory. `--apply` creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no `[a-z0-9]` character fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
 
 ## New and existing trees
 
@@ -317,7 +318,7 @@ The `MODULE.bazel` dep may carry only a literal version. With no such dep, two o
 
 In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 
-With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
+With nothing installed, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx.
 
 Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 

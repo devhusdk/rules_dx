@@ -1,10 +1,12 @@
 use crate::util::Output;
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, reject, usage};
 use dx_os_sys_core::process::owner_only_files;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::signing::{Flags, describe, hardened, outside_bazel_out, text, value};
-use crate::util::{Env, Failure, Outcome, exit_code, has_extension, reject, scratch, usage};
+use crate::util::{Env, has_extension, scratch};
 use crate::xcode::{DITTO, SPCTL, Tools};
 
 pub const PREFIX: &str = "dx-apple-notarize";
@@ -119,7 +121,7 @@ fn notarize_submit(
         }
         let code = match submitted.code {
             Some(0i32) | None => 1,
-            code => exit_code(code),
+            code => exit_byte(code),
         };
         return Err(Failure {
             code,

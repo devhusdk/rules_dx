@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//cuda/private/toolchain:transition.bzl", "cuda_host_transition")
 
+visibility("private")
+
 _ToolInfo = provider(doc = "Output of the exec tool a target depends on.", fields = ["file"])
 
 def _tool_impl(ctx):

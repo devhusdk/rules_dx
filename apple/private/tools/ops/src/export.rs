@@ -1,4 +1,5 @@
 use crate::signing;
+use dx_error::tool::{Outcome, reject, usage};
 use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
@@ -11,7 +12,7 @@ use crate::signing::{
     Flags, Keychain, archs, base64_decode, codesign, detail, entries, fingerprint, keys,
     output_path, read_identity, text, value,
 };
-use crate::util::{Env, Outcome, reject, scratch, unzip, usage};
+use crate::util::{Env, scratch, unzip};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-export";

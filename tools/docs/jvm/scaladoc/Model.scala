@@ -11,15 +11,11 @@ import scala.tools.nsc.doc.Universe
 import scala.tools.nsc.doc.base.comment.Comment
 import scala.tools.nsc.doc.model._
 
-/** Walks the Scaladoc model and maps every public declaration to an API record
-  * symbol.
-  */
 final class Model(files: Map[String, String]) {
   private val docs = new Docs((target: Any) => key(target))
   private val out = new java.util.LinkedHashMap[String, Symbol]()
   private val problems = new java.util.ArrayList[String]()
 
-  /** The public symbols, or the first problem met while walking the model. */
   def symbols(universe: Universe): Either[String, List[Symbol]] = {
     visit(universe.rootPackage)
     problems.asScala.headOption.toLeft(out.values.asScala.toList)
@@ -67,8 +63,6 @@ final class Model(files: Map[String, String]) {
   private def synthetic(member: MemberEntity): Boolean =
     sym(member).exists(_.isSynthetic)
 
-  // Names and keys
-
   private def typeName(tpl: TemplateEntity): String =
     tpl.qualifiedName + (if (tpl.isObject) "$" else "")
 
@@ -108,8 +102,6 @@ final class Model(files: Map[String, String]) {
       case m: MemberEntity   => Some(typeName(m.inTemplate) + "." + m.name)
       case _                 => None
     }
-
-  // Rendering
 
   private def tparams(entity: HigherKinded): String =
     if (entity.typeParams.isEmpty) ""

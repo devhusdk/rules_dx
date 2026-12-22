@@ -12,6 +12,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
 
+visibility(["//cc/tests/fixtures/copts", "//cc/tests/fixtures/external_toolchain", "//cc/tests/fixtures/hello", "//cc/tests/fixtures/sanitize"])
+
 _STRICT = CC_STRICT_WARNINGS
 
 _CXX_ONLY = ["old-style-cast", "useless-cast", "overloaded-virtual", "non-virtual-dtor", "suggest-override", "zero-as-null-pointer-constant"]

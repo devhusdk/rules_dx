@@ -3,6 +3,7 @@ use crate::consistency;
 use crate::dep_key;
 use crate::ecosystem::beam;
 use crate::ecosystem::swift;
+use crate::toml_util::parse_toml_lock;
 use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
@@ -231,8 +232,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
 }
 
 fn registry_packages(lock: &Path, eco: Language) -> Result<Vec<String>, DepcheckError> {
-    let text = fs::read_to_string(lock).map_err(DepcheckError::LockIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
+    let data = parse_toml_lock(lock)?;
     let mut out = Vec::new();
     for item in data
         .get("package")

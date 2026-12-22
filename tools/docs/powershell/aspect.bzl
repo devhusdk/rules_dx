@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/powershell:defs.bzl", "powershell_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _powershell_docs_shard(target, ctx):
     if _PwshInfo not in target or DocsShardInfo in target:
         return None

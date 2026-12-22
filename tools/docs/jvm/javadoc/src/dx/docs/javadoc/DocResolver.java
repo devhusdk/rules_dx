@@ -37,17 +37,14 @@ final class DocResolver {
   /** The compiler's type utilities. */
   private final Types types;
 
-  /** Creates a resolver over the utilities of one compilation. */
-  /* default */ DocResolver(
-      final DocTrees trees, final Names names, final Elements elements, final Types types) {
+  DocResolver(final DocTrees trees, final Names names, final Elements elements, final Types types) {
     this.trees = trees;
     this.names = names;
     this.elements = elements;
     this.types = types;
   }
 
-  /** Resolves the documentation of one element, inheriting from overridden methods. */
-  /* default */ ResolvedDoc resolve(final Element element) {
+  ResolvedDoc resolve(final Element element) {
     final DocCommentTree comment = trees.getDocCommentTree(element);
     final TreePath path = trees.getPath(element);
     final ResolvedDoc doc = new ResolvedDoc();
@@ -84,9 +81,7 @@ final class DocResolver {
       case DEPRECATED -> doc.setDeprecated(renderer.render(((DeprecatedTree) tag).getBody()));
       case SEE -> doc.addSee(renderer.render(((SeeTree) tag).getReference()));
       case SINCE -> doc.setSince(renderer.render(((SinceTree) tag).getBody()));
-      default -> {
-        // Other tags do not reach the record.
-      }
+      default -> {}
     }
   }
 

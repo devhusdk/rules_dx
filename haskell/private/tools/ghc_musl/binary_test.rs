@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{CommandExt as _, assert_exit_code, copy_executable, env_file};
+    use dx_testing::{CommandExt as _, assert_exit_code, copy_executable, env_file, write};
     use std::env::consts::EXE_SUFFIX;
     use std::fs;
     use std::path::{self, Path, PathBuf};
@@ -14,6 +14,19 @@ mod tests {
         tool
     }
 
+    fn write_config(root: &Path) {
+        let tool = format!("ghc{EXE_SUFFIX}");
+        write(
+            &root.join("dx_ghc_musl.json"),
+            serde_json::json!({
+                "library_path": ["lib"],
+                "loader": "lib/ld-musl",
+                "tools": {(tool): ["-B{root}/lib"]},
+            })
+            .to_string(),
+        );
+    }
+
     fn run(tool: &Path) -> Output {
         Command::new(tool)
             .arg("--numeric-version")
@@ -24,20 +37,12 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_wrapper_becomes_its_loader_and_passes_the_bindist_binary() {
-        use dx_testing::{path_text, read, sidecar_named, write};
+        use dx_testing::{path_text, read, sidecar_named};
 
         let scratch = dx_test_scratch::tempdir("ghc-musl");
         let root = scratch.path();
         let loader = sidecar_named(&root.join("lib"), "ld-musl", "9.10.3\n", "warned\n", 7);
-        write(
-            &root.join("dx_ghc_musl.json"),
-            serde_json::json!({
-                "library_path": ["lib"],
-                "loader": "lib/ld-musl",
-                "tools": {"ghc": ["-B{root}/lib"]},
-            })
-            .to_string(),
-        );
+        write_config(root);
         let output = run(&wrapper(root));
         assert_exit_code(&output, 7);
         assert_eq!(String::from_utf8_lossy(&output.stdout), "9.10.3\n");
@@ -48,6 +53,24 @@ mod tests {
             format!(
                 "--library-path\n{library_path}\n{}\n-B{library_path}\n--numeric-version\n",
                 path_text(&root.join("bin").join("ghc"))
+            )
+        );
+    }
+
+    #[cfg(not(unix))]
+    #[test]
+    fn a_wrapper_runs_its_loader_only_on_linux() {
+        let scratch = dx_test_scratch::tempdir("ghc-musl");
+        let root = scratch.path();
+        write_config(root);
+        let output = run(&wrapper(root));
+        assert_exit_code(&output, 1);
+        let loader = path::absolute(root).expect("root path").join("lib/ld-musl");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!(
+                "ghc_musl: {} runs only on Linux exec hosts\n",
+                loader.display()
             )
         );
     }

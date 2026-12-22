@@ -4,6 +4,8 @@ load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//swift/private/lock:hub.bzl", "build_file")
 
+visibility("private")
+
 _PACKAGE = {
     "extra": {
         "swift_products": {"Lib": ["LibCore"]},

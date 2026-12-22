@@ -5,6 +5,7 @@ use dx_apple_ops::export::{build_version, listing, now};
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
+use dx_error::tool::Outcome;
 use dx_test_scratch::{tempdir, write};
 
 const SHA1: &str = "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567";
@@ -135,7 +136,7 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
     })
 }
 
-fn call(set: &Setup, fake: &Fake, extra: &[&str]) -> dx_apple_ops::util::Outcome {
+fn call(set: &Setup, fake: &Fake, extra: &[&str]) -> Outcome {
     let mut all = vec!["com.example.ledger", set.ipa.as_str(), set.profile.as_str()];
     all.extend([
         "--certificate",

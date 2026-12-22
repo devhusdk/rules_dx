@@ -274,15 +274,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "zanuda",
-        run: |backend, call| {
-            backend.check_zanuda(
-                call.tool_id,
-                call.tool,
-                &call.staged.scratch,
-                &call.staged.pairs,
-                call.config,
-            )
-        },
+        run: |backend, call| backend.check_zanuda(call),
     },
 ];
 

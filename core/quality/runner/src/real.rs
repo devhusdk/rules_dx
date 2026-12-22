@@ -658,9 +658,11 @@ pub(crate) fn step_parsers(
                 .iter()
                 .map(|_| schema::schema_parser(tool_id, capability))
                 .collect(),
-            "credo" | "dialyzer" | "elvis" | "fortitude" | "fsharplint" | "markdown_check"
-            | "pkl_lsp" | "pmd" | "regal" | "scalafix" | "spotbugs" | "sqlfluff" | "tflint"
-            | "weeder" => steps.iter().map(|_| tool_id.to_owned()).collect(),
+            "credo" | "dialyzer" | "elvis" | "fortitude" | "fsharplint" | "jet" | "julialint"
+            | "luals" | "markdown_check" | "pkl_lsp" | "pmd" | "regal" | "scalafix"
+            | "spotbugs" | "sqlfluff" | "tflint" | "weeder" | "zanuda" => {
+                steps.iter().map(|_| tool_id.to_owned()).collect()
+            }
             _ => Vec::new(),
         });
     }

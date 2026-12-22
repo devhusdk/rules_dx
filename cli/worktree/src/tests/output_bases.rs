@@ -1,4 +1,4 @@
-use crate::host::Server;
+use crate::host::{Host as _, Server};
 use crate::ops;
 use crate::pool::Pool;
 use alloc::sync::Arc;
@@ -12,12 +12,14 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum Cleanup {
     LowDiskFree,
+    LowDiskIdle,
     LowDiskOrphan,
     PruneFree,
     PruneOrphan,
     PruneSlot,
     Release,
-    Sweep,
+    SweepFree,
+    SweepOrphan,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +32,7 @@ enum Late {
 
 fn clean_up(cleanup: Cleanup, pool: &Pool, host: &FakeHost, slot: &Path) {
     match cleanup {
-        Cleanup::LowDiskFree | Cleanup::LowDiskOrphan => {
+        Cleanup::LowDiskFree | Cleanup::LowDiskIdle | Cleanup::LowDiskOrphan => {
             host.script_space(&[LOW]);
             let _reclaimed = ops::reclaim_if_low(pool, host, None)
                 .expect("reclaim")
@@ -45,8 +47,8 @@ fn clean_up(cleanup: Cleanup, pool: &Pool, host: &FakeHost, slot: &Path) {
         Cleanup::Release => {
             let _released = ops::release(pool, host, &who("s1", 10), slot, true).expect("release");
         }
-        Cleanup::Sweep => {
-            let _swept = ops::sweep(pool, host).expect("a sweep message");
+        Cleanup::SweepFree | Cleanup::SweepOrphan => {
+            let _swept = ops::sweep(pool, host);
         }
     }
 }
@@ -62,25 +64,30 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
     let slot = ops::add(&pool, &host, &me, &create("feature/a"))
         .expect("add")
         .path;
-    if !matches!(cleanup, Cleanup::Release) {
+    if !matches!(cleanup, Cleanup::LowDiskIdle | Cleanup::Release) {
         let _released = ops::release(&pool, &host, &me, &slot, true).expect("release");
     }
     host.advance(match cleanup {
         Cleanup::PruneSlot => 31 * DAY,
         Cleanup::LowDiskFree
+        | Cleanup::LowDiskIdle
         | Cleanup::LowDiskOrphan
         | Cleanup::PruneFree
         | Cleanup::PruneOrphan
         | Cleanup::Release
-        | Cleanup::Sweep => DAY,
+        | Cleanup::SweepFree
+        | Cleanup::SweepOrphan => DAY,
     });
     let workspace = match cleanup {
-        Cleanup::LowDiskOrphan | Cleanup::PruneOrphan | Cleanup::Sweep => {
+        Cleanup::LowDiskOrphan | Cleanup::PruneOrphan | Cleanup::SweepOrphan => {
             fixture.cache.join("gone")
         }
-        Cleanup::LowDiskFree | Cleanup::PruneFree | Cleanup::PruneSlot | Cleanup::Release => {
-            slot.clone()
-        }
+        Cleanup::LowDiskFree
+        | Cleanup::LowDiskIdle
+        | Cleanup::PruneFree
+        | Cleanup::PruneSlot
+        | Cleanup::Release
+        | Cleanup::SweepFree => slot.clone(),
     };
     let idle = orphan_base(&host, &roots, "a", &workspace);
     let taken = orphan_base(&host, &roots, "b", &workspace);
@@ -122,12 +129,14 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
 fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
     for cleanup in [
         Cleanup::LowDiskFree,
+        Cleanup::LowDiskIdle,
         Cleanup::LowDiskOrphan,
         Cleanup::PruneFree,
         Cleanup::PruneOrphan,
         Cleanup::PruneSlot,
         Cleanup::Release,
-        Cleanup::Sweep,
+        Cleanup::SweepFree,
+        Cleanup::SweepOrphan,
     ] {
         for late in [
             Late::Client,
@@ -164,4 +173,134 @@ fn the_base_of_a_crashed_server_goes_only_where_dx_sees_the_host() {
             "contained: {contained}, crashed: {crashed}"
         );
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Use {
+    Asking,
+    Built,
+    Entered,
+    None,
+    Served,
+    Unknown,
+}
+
+fn low_disk_and_a_held_slot(used: Use) {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let slot = pool.slot_of(&path).expect("slot");
+    host.advance(ops::RELEASE_IDLE_SECS);
+    match used {
+        Use::Built => {
+            let _before = host
+                .base_used
+                .lock()
+                .expect("base used")
+                .insert(base.clone(), host.now() - 60);
+        }
+        Use::Entered => host.occupy(&path.join("cli")),
+        Use::Served => host.servers.lock().expect("servers").push(Server {
+            pid: 71,
+            rss_bytes: 0,
+            workspace: None,
+            output_base: Some(base.clone()),
+            output_user_root: None,
+            heap_ceiling: None,
+            install_base: None,
+        }),
+        Use::Unknown => host.blind.store(true, Ordering::SeqCst),
+        Use::Asking | Use::None => {}
+    }
+    let keep = matches!(used, Use::Asking).then_some(slot);
+    host.script_space(&[LOW]);
+    let reclaimed = ops::reclaim_if_low(&pool, &host, keep)
+        .expect("reclaim")
+        .expect("low disk");
+    let dropped = matches!(used, Use::None);
+    let message = &reclaimed.message;
+    assert_eq!(emptied(&base), dropped, "{used:?}: {message}");
+    assert_eq!(
+        message.contains("; nothing to reclaim;"),
+        !dropped,
+        "{used:?}: {message}"
+    );
+    assert_eq!(
+        message.contains(&format!(
+            "; removed the output bases of slot(s) {slot} idle for 8 hours;"
+        )),
+        dropped,
+        "{used:?}: {message}"
+    );
+    assert!(slot_held(&pool, &path), "{used:?}: the lease stays");
+}
+
+#[test]
+fn low_disk_drops_the_base_of_a_held_slot_nothing_used_for_eight_hours() {
+    for used in [
+        Use::Asking,
+        Use::Built,
+        Use::Entered,
+        Use::None,
+        Use::Served,
+        Use::Unknown,
+    ] {
+        low_disk_and_a_held_slot(used);
+    }
+}
+
+#[test]
+fn low_disk_drops_the_longest_idle_base_first_and_stops_once_there_is_room() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (_, newer) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (_, older) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
+    host.advance(3 * DAY);
+    for (base, idle) in [(&newer, DAY), (&older, 2 * DAY)] {
+        let _before = host
+            .base_used
+            .lock()
+            .expect("base used")
+            .insert(base.clone(), host.now() - idle);
+    }
+    host.script_space(&[LOW, LOW, OK]);
+    let _reclaimed = ops::reclaim_if_low(&pool, &host, None)
+        .expect("reclaim")
+        .expect("low disk");
+    assert!(emptied(&older));
+    assert!(!emptied(&newer), "the disk has room again");
+}
+
+#[test]
+fn the_sweep_drops_the_bases_of_free_slots_while_the_disk_has_room() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let (free, free_base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let (entered, entered_base) =
+        held_slot_with_base(&fixture, &host, &pool, "feature/b", "s2", 20);
+    let (_, held_base) = held_slot_with_base(&fixture, &host, &pool, "feature/c", "s3", 30);
+    for path in [&free, &entered] {
+        let mut record = pool
+            .record(pool.slot_of(path).expect("slot"))
+            .expect("record");
+        record.free();
+        pool.write(&record).expect("free");
+    }
+    host.occupy(&entered.join("cli"));
+    host.advance(DAY);
+    host.script_space(&[OK]);
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        format!(
+            "removed the output bases of free slot(s) {}",
+            pool.slot_of(&free).expect("slot")
+        )
+    );
+    assert!(emptied(&free_base));
+    assert!(!emptied(&entered_base), "a process works in that slot");
+    assert!(!emptied(&held_base), "a held slot keeps its base");
 }

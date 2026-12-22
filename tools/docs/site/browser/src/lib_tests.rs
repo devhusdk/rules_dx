@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use super::{
     ACTIVE_PORT_FILE, Browser, BrowserError, Frame, Launch, active_port, firefox_executable,
-    missing_libraries, wait_for_control,
+    log_tail, missing_libraries, wait_for_control,
 };
 
 fn running_child() -> Child {
@@ -127,7 +127,7 @@ fn a_browser_connects_to_the_port_its_profile_names() {
         &mut child,
         home,
         &home.join("browser.log"),
-        Instant::now() + Duration::from_secs(10),
+        Instant::now() + dx_test_wait::time_left(),
     );
     drop(child.kill());
     drop(child.wait());
@@ -164,7 +164,7 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
         1,
     );
     let profile = scratch.join("profile");
-    let Err(error) = Browser::start(&firefox, &profile) else {
+    let Err(error) = Browser::start(&firefox, &profile, dx_test_wait::time_left()) else {
         panic!("a browser that exits must not start");
     };
     let message = error.to_string();
@@ -196,7 +196,7 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
         127,
     );
     let profile = scratch.join("profile");
-    let Err(error) = Browser::start(&firefox, &profile) else {
+    let Err(error) = Browser::start(&firefox, &profile, dx_test_wait::time_left()) else {
         panic!("a browser that exits must not start");
     };
     let BrowserError::Exited { report, .. } = error else {
@@ -215,6 +215,31 @@ fn a_log_without_a_loader_error_names_no_library() {
     let log = scratch_tmp.path().join("browser.log");
     fs::write(&log, "Segmentation fault\nexit\n").expect("a browser log");
     assert_eq!(missing_libraries(&log), "");
+}
+
+#[test]
+fn a_log_that_is_not_utf8_still_names_the_library_and_shows_its_tail() {
+    let scratch_tmp = dx_test_scratch::tempdir("browser-latin1");
+    let log = scratch_tmp.path().join("browser.log");
+    fs::write(
+        &log,
+        b"caf\xe9\nlibfake.so.2: cannot open shared object file\n",
+    )
+    .expect("a browser log");
+    assert_eq!(named_libraries(&missing_libraries(&log)), ["libfake.so.2"]);
+    assert_eq!(
+        log_tail(&log),
+        "caf\u{fffd}\nlibfake.so.2: cannot open shared object file"
+    );
+}
+
+#[test]
+fn a_log_it_cannot_read_is_named_in_the_tail() {
+    let scratch_tmp = dx_test_scratch::tempdir("browser-no-log");
+    let log = scratch_tmp.path().join("browser.log");
+    assert_eq!(missing_libraries(&log), "");
+    let tail = log_tail(&log);
+    assert!(tail.contains(&log.display().to_string()), "{tail}");
 }
 
 #[test]

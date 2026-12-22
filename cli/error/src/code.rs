@@ -711,8 +711,8 @@ error_codes! {
     UnreadableWorkspace = "unreadable_workspace" {
         cause: Input,
         summary: "dx cannot read the `MODULE.bazel` of this workspace.",
-        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found is a directory, or a symlink that leads nowhere. The message has its path. dx does not go on to a workspace in a directory above it.",
-        next: "fix the symlink, or put a regular `MODULE.bazel` file in its place, and run the command again.",
+        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found, or a file it includes, is a directory, a symlink that leads nowhere, or a file you may not read. The message has its path. dx does not go on to a workspace in a directory above it.",
+        next: "fix the symlink or the file permissions, or put a regular file in its place, and run the command again.",
     }
     UnresolvedWorkspace = "unresolved_workspace" {
         cause: Input,

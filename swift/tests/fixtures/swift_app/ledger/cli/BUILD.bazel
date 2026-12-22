@@ -25,12 +25,14 @@ swift_binary(
 
 swift_binary_provider_test(
     name = "ledger_providers_test",
+    size = "small",
     tags = ["block-network"],
     target_under_test = ":ledger",
 )
 
 swift_binary_dynamic_crt_test(
     name = "ledger_dynamic_crt_test",
+    size = "small",
     tags = ["block-network"],
     target_compatible_with = platform_constraints("windows_x86_64"),
     target_under_test = ":ledger",

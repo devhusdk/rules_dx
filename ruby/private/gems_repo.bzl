@@ -1,6 +1,6 @@
 """The cached repository rule that builds one Bundler tree from the dx lock of one gem set."""
 
-load("//core:fetch.bzl", "fetch_pin")
+load("//core:fetch_files.bzl", "fetch_files")
 load("//core/pins:dx_ruby.bzl", "DATA")
 
 visibility(["//ruby/..."])
@@ -37,10 +37,21 @@ def _gemfile_lock(packages):
     lines += ["", "BUNDLED WITH", "   " + _BUNDLER["version"], ""]
     return "\n".join(lines)
 
+def _gem_path(full_name):
+    return "%s/%s.gem" % (_CACHE, full_name)
+
+def _download(pin, full_name):
+    return struct(
+        canonical_id = " ".join(pin["urls"]),
+        path = _gem_path(full_name),
+        sha256 = pin["sha256"],
+        urls = pin["urls"],
+    )
+
 def _executables(rctx, full_name):
     """Lists the names in the bin/ and exe/ directories of one gem."""
     unpacked = "_unpacked/" + full_name
-    rctx.extract("%s/%s.gem" % (_CACHE, full_name), output = unpacked, type = "tar")
+    rctx.extract(_gem_path(full_name), output = unpacked, type = "tar")
     data = rctx.path(unpacked + "/data.tar.gz")
     found = []
     if data.exists:
@@ -59,23 +70,21 @@ def _ruby_gems_impl(rctx):
     lock = json.decode(rctx.attr.lock)
     packages = sorted(lock["packages"], key = lambda package: package["name"])
     name = rctx.original_name
-    gems = []
-    fragments = []
-    listings = []
+    bundler = "bundler-" + _BUNDLER["version"]
+    downloads = [_download(_BUNDLER, bundler)]
+    full_names = []
     for package in packages:
         if len(package.get("archives", [])) != 1:
             fail("gem %s needs exactly one archive in the lock" % package["name"])
-        archive = package["archives"][0]
         full_name = "%s-%s" % (package["name"], package["version"])
-        fetch_pin(rctx, archive, download_as = "%s/%s.gem" % (_CACHE, full_name))
-        listings.append(_executables(rctx, full_name))
-        gems.append(":" + full_name)
-        fragments.append("rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, "%s/%s.gem" % (_CACHE, full_name)))
+        full_names.append(full_name)
+        downloads.append(_download(package["archives"][0], full_name))
+    fetch_files(rctx, downloads)
+    listings = [_executables(rctx, full_name) for full_name in full_names]
     rctx.delete("_unpacked")
-    bundler = "bundler-" + _BUNDLER["version"]
-    fetch_pin(rctx, _BUNDLER, download_as = "%s/%s.gem" % (_CACHE, bundler))
-    gems.append(":" + bundler)
-    fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, "%s/%s.gem" % (_CACHE, bundler)))
+    gems = [":" + full_name for full_name in full_names + [bundler]]
+    fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in full_names]
+    fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, _gem_path(bundler)))
     gemfile = rctx.attr.gemfile
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages))

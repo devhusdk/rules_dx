@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-launcher#101
+Upstream: none (rules_dx only: lets //python/private/toolchain build the launcher with the release script, which the module does not export; goes with prefer_own_runfiles.patch)
 diff --git a/BUILD.bazel b/BUILD.bazel
 index 04c80f3..ef16dcc 100644
 --- a/BUILD.bazel

@@ -40,6 +40,14 @@ OVERRIDES = json.decode("""[
     "version": "0.2.30"
   },
   {
+    "name": "rules_cc_autoconf",
+    "patch_strip": 1,
+    "patches": [
+      "rules_cc_autoconf/cc_toolchain_type.patch"
+    ],
+    "version": "0.39.0"
+  },
+  {
     "name": "avro-cpp",
     "opt_in": true,
     "patch_strip": 1,
@@ -117,7 +125,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch"
+      "rules_foreign_cc/deterministic_ar.patch",
+      "rules_foreign_cc/cmake_runtime_files.patch"
     ],
     "version": "0.17.0"
   },

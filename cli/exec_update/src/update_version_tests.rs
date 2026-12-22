@@ -66,7 +66,12 @@ impl dx_process::Runner for Generators {
 }
 
 const RUFF: &str = "pins:core/quality/artifacts/pins.json#ruff";
-const RUFF_LOCKED: &str = r#"{"ruff": {"linux_x86_64": {"upstream_version": "2.0.0"}}}"#;
+const RUFF_LOCKED: &str = r#"{"ruff": {
+    "linux_x86_64": {"checksum_source": "sums file", "upstream_version": "2.0.0"},
+    "macos_arm64": {"checksum_source": null, "upstream_version": "2.0.0"}
+}}"#;
+const RUFF_SOURCES: &str =
+    "; digest sources: own download compared with nothing: macos_arm64; sums file: linux_x86_64";
 const RUFF_UNLOCKED: &str = r#"{"ruff": {"linux_x86_64": {"upstream_version": "1.0.0"}}}"#;
 
 fn update_current_pins(
@@ -118,7 +123,7 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
             0i32,
             0i32,
             both.clone(),
-            "regenerated",
+            RUFF_SOURCES,
             RUFF_LOCKED,
         ),
         (
@@ -128,7 +133,7 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
             0i32,
             0i32,
             both,
-            "regenerated",
+            RUFF_SOURCES,
             RUFF_LOCKED,
         ),
         (
@@ -198,6 +203,27 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
         assert_eq!(ran, runs, "{case}");
         assert!(printed.contains(said), "{case}: {printed}");
         assert_eq!(now, locked, "{case}");
+    }
+}
+
+#[test]
+fn a_moved_quality_tool_says_where_its_digests_come_from() {
+    for output in ["--output=text", "--output=json"] {
+        let env = TestEnv::new("pins-moved");
+        let tool = r#"{"tools": {"ruff": {"version": "1.0.0"}}}"#;
+        dx_test_scratch::write_file(&env.workspace, pins::QUALITY_FILE, tool);
+        dx_test_scratch::write_file(&env.workspace, pins::QUALITY_LOCK, RUFF_UNLOCKED);
+        let runner = Generators {
+            code: 0,
+            runs: RefCell::default(),
+        };
+        let words = ["update", RUFF, "2.0.0", "--apply", output];
+        let invocation = args::parse(&cli::strings(&words)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = execute_update_version(&invocation, env.env(&runner, &mut out, &mut err));
+        let said = String::from_utf8(out).expect("utf8");
+        assert_eq!(exit, 0i32, "{said}{}", String::from_utf8_lossy(&err));
+        assert!(said.contains(RUFF_SOURCES), "{output}: {said}");
     }
 }
 

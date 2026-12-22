@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#21
+Why: `@msvc_runtime` writes the MSVC header and library subsets that llvm's clang-cl toolchain searches and exposes them as `subdirectory` targets (upstream: hermeticbuild/windows_support#20 and PR #21; drop when a windows_support release has it). Consumers get this patch through `@dx_windows_support`, which the `cc` extension loads; `override_repo` points `@llvm`'s `@msvc_runtime` at `@dx_msvc_runtime` and its `@windows_sdk` at `@dx_windows_sdk`.
 diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/private/extensions/msvc_runtime.BUILD.bazel
 --- a/windows/private/extensions/msvc_runtime.BUILD.bazel
 +++ b/windows/private/extensions/msvc_runtime.BUILD.bazel

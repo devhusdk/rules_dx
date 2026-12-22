@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the Swift toolchain types and registers their toolchains through //toolchains/swift and //swift/private/toolchain)
+Why: rules_swift registers `//swift/toolchains:all` only as a dev dependency, and its toolchain types are aliases to types in `@rules_dx//swift/private/toolchain`. `@rules_dx//toolchains/swift` registers the pinned Linux and Windows toolchains and `@rules_dx//swift/private/toolchain` the Xcode ones, so a build without Swift targets does not fetch rules_swift for toolchain resolution. A root module that wants the Swift installed on a Linux or Windows host registers `@rules_swift//swift/toolchains:all` itself. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

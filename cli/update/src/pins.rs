@@ -3,12 +3,14 @@ mod tags;
 mod tools;
 mod ubuntu;
 
-use crate::discover::{Candidate, Fetch, Findings, LookupError, pypi, release_cmp, ruby};
+use crate::discover::{Candidate, Fetch, Findings, LookupError, github, pypi, release_cmp, ruby};
 use crate::policy;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::cmp::Ordering;
+use core::fmt;
 use dx_error::DxError;
+use published::Published;
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::Component;
@@ -27,7 +29,94 @@ pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
 
 pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
 
-type Download<'run> = dyn Fn(&str, &str, &str) -> Result<String, DxError> + 'run;
+const GITHUB_DIGEST: &str = "GitHub digest";
+
+const OWN_DOWNLOAD: &str = "own download compared with nothing";
+
+const PUBLISHER_CHECKSUM: &str = "publisher checksum";
+
+type Download<'run> = dyn Fn(&Urls<'_>, &str, &Urls<'_>) -> Result<String, DxError> + 'run;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DigestSources(BTreeMap<String, BTreeSet<String>>);
+
+impl DigestSources {
+    fn add(&mut self, source: &str, download: &str) {
+        let _new = self
+            .0
+            .entry(source.to_owned())
+            .or_default()
+            .insert(download.to_owned());
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn note(&self) -> String {
+        if self.is_empty() {
+            String::new()
+        } else {
+            format!("; digest sources: {self}")
+        }
+    }
+}
+
+impl fmt::Display for DigestSources {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, (source, downloads)) in self.0.iter().enumerate() {
+            let separator = if index == 0 { "" } else { "; " };
+            let names: Vec<&str> = downloads.iter().map(String::as_str).collect();
+            write!(f, "{separator}{source}: {}", names.join(", "))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rewritten {
+    pub sources: DigestSources,
+    pub text: String,
+}
+
+struct Urls<'pin> {
+    all: Vec<&'pin str>,
+    first: &'pin str,
+}
+
+impl<'pin> Urls<'pin> {
+    fn followed_first(urls: Option<&'pin Value>, version: &str) -> Result<Self, DxError> {
+        let mut all: Vec<&str> = urls
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        all.sort_by_key(|url| Tags::of_url(url, version).is_none());
+        let first = *all
+            .first()
+            .ok_or_else(|| DxError::failure("an entry lists no url"))?;
+        Ok(Self { all, first })
+    }
+
+    fn published(
+        &self,
+        version: &str,
+        fetch: &dyn Fetch,
+    ) -> Result<Option<(&'pin str, Published)>, DxError> {
+        for &url in &self.all {
+            if let Some(published) = published::sha256(url, version, fetch)? {
+                return Ok(Some((url, published)));
+            }
+        }
+        Ok(None)
+    }
+}
 
 struct Newest {
     published: Option<String>,
@@ -100,13 +189,18 @@ pub fn outdated(
     }
     let asked = asked_once(fetch);
     for (name, archive) in archives.into_iter().flatten() {
-        let Some(tags) = archive_tags(archive) else {
-            continue;
+        let package = format!("{path}#{name}");
+        let tags = match archive_tags(archive) {
+            Ok(tags) => tags,
+            Err(reason) => {
+                found.unknown.push(problem(&package, reason));
+                continue;
+            }
         };
         let newest = tags.newest(github_base, &asked);
         push_newer(
             &mut found,
-            &format!("{path}#{name}"),
+            &package,
             newest.map(|newest| (tags.version, newest)),
         );
     }
@@ -197,9 +291,23 @@ fn push_newer(found: &mut Findings, package: &str, newest: Result<(&str, Newest)
     });
 }
 
-fn archive_tags(archive: &Value) -> Option<Tags<'_>> {
-    let version = archive.get("version").and_then(Value::as_str)?;
-    Tags::of_url(first_url(archive.get("urls")).ok()?, version)
+fn archive_tags(archive: &Value) -> Result<Tags<'_>, String> {
+    let version = archive
+        .get("version")
+        .and_then(Value::as_str)
+        .ok_or("it has no version")?;
+    if github::is_commit(version) {
+        return Err("its version is a commit, not a release".to_owned());
+    }
+    let urls = Urls::followed_first(archive.get("urls"), version)
+        .map_err(|error| error.message().to_owned())?;
+    Tags::of_url(urls.first, version).ok_or_else(|| {
+        if urls.all.iter().any(|url| url.starts_with(tags::GITHUB)) {
+            format!("no GitHub url of it names a release tag with {version}")
+        } else {
+            "none of its urls is on GitHub".to_owned()
+        }
+    })
 }
 
 #[inline]
@@ -227,47 +335,71 @@ pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
 }
 
 #[inline]
-pub fn uncompared(
+pub fn digest_sources(
     workspace: &Path,
     package: &str,
     fetch: &dyn Fetch,
-) -> Result<Vec<String>, DxError> {
+) -> Result<DigestSources, DxError> {
     let (path, name) = split(package);
     if path == QUALITY_FILE {
-        let lock = read(workspace, QUALITY_LOCK)?;
-        return Ok(name
-            .and_then(|tool| lock.get(tool)?.as_object())
-            .into_iter()
-            .flatten()
-            .filter(|&(_, entry)| !entry["checksum_source"].is_string())
-            .map(|(platform, _)| platform.clone())
-            .collect());
+        return locked_sources(workspace, package);
     }
-    let pins = read(workspace, path)?;
+    sources_of(&read(workspace, path)?, name, &asked_once(fetch))
+}
+
+#[inline]
+pub fn locked_sources(workspace: &Path, package: &str) -> Result<DigestSources, DxError> {
+    let mut found = DigestSources::default();
+    let (QUALITY_FILE, Some(tool)) = split(package) else {
+        return Ok(found);
+    };
+    let lock = read(workspace, QUALITY_LOCK)?;
+    let platforms = lock.get(tool).and_then(Value::as_object);
+    for (platform, entry) in platforms.into_iter().flatten() {
+        let source = entry["checksum_source"].as_str().unwrap_or(OWN_DOWNLOAD);
+        found.add(source, platform);
+    }
+    Ok(found)
+}
+
+fn sources_of(
+    pins: &Value,
+    name: Option<&str>,
+    fetch: &dyn Fetch,
+) -> Result<DigestSources, DxError> {
+    let mut found = DigestSources::default();
     let member = |key: &str| pins.get(key).and_then(Value::as_object);
+    if ubuntu::suite(pins).is_some() {
+        for (platform, _) in member("packages").into_iter().flatten() {
+            found.add(PUBLISHER_CHECKSUM, platform);
+        }
+        return Ok(found);
+    }
     let (holder, entries): (&Value, Vec<&Value>) = if let Some(archive) = name {
         let entry = member("archives")
             .and_then(|archives| archives.get(archive))
-            .ok_or_else(|| DxError::failure(format!("{path} has no archive {archive}")))?;
+            .ok_or_else(|| DxError::failure(format!("pins.json has no archive {archive}")))?;
         (entry, vec![entry])
     } else {
         let cells = member("cells").into_iter().flatten();
-        (&pins, cells.map(|(_, cell)| cell).collect())
+        (pins, cells.map(|(_, cell)| cell).collect())
     };
     let version = version_of(holder)?;
-    let urls: BTreeSet<&str> = entries
-        .into_iter()
-        .filter(|entry| entry.get("stub").is_none())
-        .filter_map(|entry| first_url(entry.get("urls")).ok())
-        .collect();
-    let asked = asked_once(fetch);
-    let mut found = Vec::new();
-    for url in urls {
-        if published::sha256(url, version, &asked)?.is_none() {
-            found.push(url.to_owned());
+    for entry in entries {
+        if !downloads(entry) {
+            continue;
+        }
+        let urls = Urls::followed_first(entry.get("urls"), version)?;
+        match urls.published(version, fetch)? {
+            Some((url, published)) => found.add(published.source, url),
+            None => found.add(OWN_DOWNLOAD, urls.first),
         }
     }
     Ok(found)
+}
+
+fn downloads(entry: &Value) -> bool {
+    entry.get("stub").is_none() && entry.get("urls").is_some()
 }
 
 #[inline]
@@ -314,8 +446,8 @@ fn newest_version(
         return ubuntu::latest(pins, suite, fetch);
     }
     let (_, cell) = first_cell(pins)?;
-    let url = first_url(cell.get("urls"))?;
     let version = version_of(pins)?;
+    let url = Urls::followed_first(cell.get("urls"), version)?.first;
     if cell["type"] == "gem" {
         let name = gem_name(url, version)?;
         let body = fetch.get(&format!("{rubygems_base}/api/v1/versions/{name}.json"))?;
@@ -325,9 +457,7 @@ fn newest_version(
         });
     }
     Tags::of_url(url, version)
-        .ok_or_else(|| {
-            DxError::failure(format!("the first url names no GitHub release {version}"))
-        })?
+        .ok_or_else(|| DxError::failure(format!("no url names a GitHub release {version}")))?
         .newest(github_base, fetch)
 }
 
@@ -338,55 +468,79 @@ pub fn rewrite(
     archive: Option<&str>,
     latest: &str,
     fetch: &dyn Fetch,
-) -> Result<Option<String>, DxError> {
-    let mut pins: Value =
+) -> Result<Option<Rewritten>, DxError> {
+    let pins: Value =
         serde_json::from_str(text).map_err(|error| DxError::failure(error.to_string()))?;
     if let Some(quality) = quality_tools(path, &pins) {
-        return tools::rewrite(text, quality, archive, latest, fetch);
+        let moved = tools::rewrite(text, quality, archive, latest, fetch)?;
+        return Ok(moved.map(|rewritten| Rewritten {
+            sources: DigestSources::default(),
+            text: rewritten,
+        }));
     }
     let asked = asked_once(fetch);
-    let download = |pinned: &str, old: &str, url: &str| {
+    let download = |pinned: &Urls<'_>, old: &str, moved: &Urls<'_>| {
+        let url = moved.first;
         let digest = fetch.download_sha256(url)?;
-        match published::sha256(url, latest, &asked)? {
-            Some(listed) if !listed.eq_ignore_ascii_case(&digest) => Err(DxError::failure(
-                format!("{url} has sha256 {digest}, but its publisher lists {listed}"),
-            )),
-            None if published::sha256(pinned, old, &asked)?.is_some() => Err(DxError::failure(
-                format!("no checksum is published for {url}, but one is for {pinned}"),
-            )),
-            Some(_) | None => Ok(digest),
+        if let Some((_, published)) = moved.published(latest, &asked)? {
+            let listed = published.sha256;
+            if !listed.eq_ignore_ascii_case(&digest) {
+                return Err(DxError::failure(format!(
+                    "{url} has sha256 {digest}, but its publisher lists {listed}"
+                )));
+            }
+        } else if let Some((listed, _)) = pinned.published(old, &asked)? {
+            return Err(DxError::failure(format!(
+                "no checksum is published for {url}, but one is for {listed}"
+            )));
         }
+        Ok(digest)
     };
-    let Some(found) = archive else {
-        if let Some(suite) = ubuntu::suite(&pins) {
-            return ubuntu::rewrite(&pins, suite, latest, fetch);
-        }
-        return rewrite_cells(pins, latest, &download);
+    let moved = if let Some(name) = archive {
+        rewrite_archive(pins, name, latest, &download)?
+    } else if let Some(suite) = ubuntu::suite(&pins) {
+        ubuntu::rewrite(&pins, suite, latest, fetch)?
+    } else {
+        rewrite_cells(pins, latest, &download)?
     };
+    let Some(moved) = moved else {
+        return Ok(None);
+    };
+    Ok(Some(Rewritten {
+        sources: sources_of(&moved, archive, &asked)?,
+        text: render(&moved)?,
+    }))
+}
+
+fn rewrite_archive(
+    mut pins: Value,
+    name: &str,
+    latest: &str,
+    download: &Download<'_>,
+) -> Result<Option<Value>, DxError> {
     let entry = pins
         .get_mut("archives")
-        .and_then(|archives| archives.get_mut(found))
+        .and_then(|archives| archives.get_mut(name))
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| DxError::failure(format!("pins.json has no archive {found}")))?;
+        .ok_or_else(|| DxError::failure(format!("pins.json has no archive {name}")))?;
     let old = entry
         .get("version")
         .and_then(Value::as_str)
-        .ok_or_else(|| DxError::failure(format!("archive {found} has no version")))?
+        .ok_or_else(|| DxError::failure(format!("archive {name} has no version")))?
         .to_owned();
     if old == latest {
         return Ok(None);
     }
-    let mut digests = BTreeMap::new();
-    move_entry(entry, &old, latest, &mut digests, &download)?;
+    move_entry(entry, &old, latest, &mut BTreeMap::new(), download)?;
     let _unused = entry.insert("version".to_owned(), Value::String(latest.to_owned()));
-    render(&pins).map(Some)
+    Ok(Some(pins))
 }
 
 fn rewrite_cells(
     mut pins: Value,
     latest: &str,
     download: &Download<'_>,
-) -> Result<Option<String>, DxError> {
+) -> Result<Option<Value>, DxError> {
     let old = version_of(&pins)?.to_owned();
     if old == latest {
         return Ok(None);
@@ -396,17 +550,18 @@ fn rewrite_cells(
         .get_mut("cells")
         .and_then(Value::as_object_mut)
         .ok_or_else(|| DxError::failure("pins.json has no cells"))?;
-    for cell in cells.values_mut().filter_map(Value::as_object_mut) {
-        if cell.contains_key("stub") || !cell.contains_key("urls") {
-            continue;
-        }
+    for cell in cells
+        .values_mut()
+        .filter(|cell| downloads(cell))
+        .filter_map(Value::as_object_mut)
+    {
         move_entry(cell, &old, latest, &mut digests, download)?;
     }
     let _unused = pins
         .as_object_mut()
         .ok_or_else(|| DxError::failure("pins.json is not an object"))?
         .insert("version".to_owned(), Value::String(latest.to_owned()));
-    render(&pins).map(Some)
+    Ok(Some(pins))
 }
 
 fn move_entry(
@@ -416,9 +571,9 @@ fn move_entry(
     digests: &mut BTreeMap<String, String>,
     download: &Download<'_>,
 ) -> Result<(), DxError> {
-    let pinned = first_url(entry.get("urls"))?;
+    let pinned = Urls::followed_first(entry.get("urls"), old)?;
     let mut spellings = vec![(old.to_owned(), latest.to_owned())];
-    if let Some(tags) = Tags::of_url(pinned, old)
+    if let Some(tags) = Tags::of_url(pinned.first, old)
         && tags.written != old
     {
         spellings.push((tags.written.to_owned(), tags.write(latest)?));
@@ -436,11 +591,16 @@ fn move_entry(
         .filter_map(Value::as_str)
         .map(|url| Value::String(moved(url)))
         .collect();
-    let first = moved(pinned);
+    let first = moved(pinned.first);
     let digest = if let Some(digest) = digests.get(&first) {
         digest.clone()
     } else {
-        let digest = download(pinned, old, &first)?;
+        let all: Vec<String> = pinned.all.iter().map(|url| moved(url)).collect();
+        let next = Urls {
+            all: all.iter().map(String::as_str).collect(),
+            first: &first,
+        };
+        let digest = download(&pinned, old, &next)?;
         drop(digests.insert(first, digest.clone()));
         digest
     };
@@ -494,12 +654,6 @@ fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 
-fn first_url(urls: Option<&Value>) -> Result<&str, DxError> {
-    urls.and_then(|list| list.get(0))
-        .and_then(Value::as_str)
-        .ok_or_else(|| DxError::failure("an entry lists no url"))
-}
-
 fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxError> {
     let file = url.rsplit('/').next().unwrap_or(url);
     file.split_once(&format!("-{version}"))
@@ -511,6 +665,7 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const PINS: &str = r#"{
   "cells": {
@@ -641,8 +796,35 @@ mod tests {
         }
     }
 
+    struct Recorded<'run> {
+        seen: &'run RefCell<Vec<String>>,
+        upstream: &'run Upstream<'run>,
+    }
+
+    impl Fetch for Recorded<'_> {
+        fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+            self.seen.borrow_mut().push(url.to_owned());
+            self.upstream.download_sha256(url)
+        }
+
+        fn get(&self, url: &str) -> Result<String, DxError> {
+            self.upstream.get(url)
+        }
+    }
+
     fn parse(text: &str) -> Value {
         serde_json::from_str(text).unwrap()
+    }
+
+    fn rewrite(
+        path: &str,
+        text: &str,
+        archive: Option<&str>,
+        latest: &str,
+        fetch: &dyn Fetch,
+    ) -> Result<Option<String>, DxError> {
+        super::rewrite(path, text, archive, latest, fetch)
+            .map(|moved| moved.map(|rewritten| rewritten.text))
     }
 
     #[test]
@@ -734,15 +916,107 @@ mod tests {
     }
 
     #[test]
-    fn an_archive_of_a_commit_has_no_release_to_follow() {
+    fn an_archive_with_no_release_to_follow_is_named_with_the_reason() {
         let commit = "82a5df325c8b68d7f08d78293fd541047503ddac";
-        let text = format!(
-            r#"{{"archives":{{"lib":{{"sha256":"aa","urls":["https://github.com/Org/Tool/archive/{commit}.tar.gz"],"version":"{commit}"}}}}}}"#
-        );
-        let found = outdated("a/pins.json", &text, "", "", &|url: &str| {
-            Err(DxError::failure(format!("unexpected {url}")))
-        });
-        assert_eq!(found, Findings::default());
+        let at_commit = format!("https://github.com/o/r/archive/{commit}.tar.gz");
+        let vendor = "https://example.com/v1.0.0.zip";
+        let nightly = "https://github.com/o/r/releases/download/nightly/tool-1.0.0.zip";
+        for (version, urls, reason) in [
+            (None, vec![vendor], "no version"),
+            (Some(commit), vec![at_commit.as_str()], "commit"),
+            (Some("1.0.0"), vec![], "no url"),
+            (Some("1.0.0"), vec![vendor], "on GitHub"),
+            (Some("1.0.0"), vec![vendor, nightly], "no GitHub url"),
+        ] {
+            let text = json!({"archives": {"lib": {"urls": urls, "version": version}}}).to_string();
+            let found = outdated("a/pins.json", &text, "", "", &|url: &str| {
+                Err(DxError::failure(format!("unexpected {url}")))
+            });
+            let [ref skipped] = *found.unknown.as_slice() else {
+                panic!("{text}: {found:?}");
+            };
+            assert_eq!(skipped.package, "a/pins.json#lib");
+            assert!(skipped.reason.contains(reason), "{text}: {skipped:?}");
+            assert_eq!((found.candidates, found.errors), (vec![], vec![]), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_github_url_is_followed_wherever_it_is_listed() {
+        let mirror = "https://example.com/lib-1.0.0.zip";
+        let asset = "https://github.com/o/r/releases/download/v1.0.0/lib-1.0.0.zip";
+        let source = "https://github.com/o/r/archive/v1.0.0.zip";
+        let apache = "https://archive.apache.org/lib-1.0.0.zip";
+        let good = "ab".repeat(32);
+        let release = json!({
+            "tag_name": "v2.0.0",
+            "published_at": "2026-01-01T00:00:00Z",
+            "assets": [{"name": "lib-2.0.0.zip", "digest": format!("sha256:{good}")}],
+        })
+        .to_string();
+        let upstream = Upstream {
+            digest: &good,
+            pages: vec![
+                (
+                    "https://api.github.com/repos/o/r/releases/latest",
+                    release.clone(),
+                ),
+                (
+                    "https://api.github.com/repos/o/r/releases/tags/v2.0.0",
+                    release,
+                ),
+                (
+                    "https://archive.apache.org/lib-2.0.0.zip.sha256",
+                    good.clone(),
+                ),
+            ],
+        };
+        for (urls, downloaded, listed) in [
+            ([asset, mirror], asset, (GITHUB_DIGEST, asset)),
+            ([mirror, asset], asset, (GITHUB_DIGEST, asset)),
+            ([apache, source], source, (PUBLISHER_CHECKSUM, apache)),
+            ([mirror, source], source, (OWN_DOWNLOAD, source)),
+        ] {
+            let next = |url: &str| url.replace("1.0.0", "2.0.0");
+            let cell = json!({"sha256": "aa", "urls": urls});
+            let cells = json!({"cells": {"linux_x86_64": cell}, "version": "1.0.0"});
+            let archive = json!({"sha256": "aa", "urls": urls, "version": "1.0.0"});
+            let archives = json!({"archives": {"lib": archive}});
+            for (pins, name, package) in [
+                (cells, None, "a/pins.json"),
+                (archives, Some("lib"), "a/pins.json#lib"),
+            ] {
+                let text = pins.to_string();
+                let found = outdated("a/pins.json", &text, github::DEFAULT_BASE, "", &upstream);
+                let offered: Vec<(&str, &str)> = found
+                    .candidates
+                    .iter()
+                    .map(|cand| (cand.package.as_str(), cand.latest.as_str()))
+                    .collect();
+                assert_eq!(offered, [(package, "2.0.0")], "{text}: {found:?}");
+                assert_eq!((found.errors, found.unknown), (vec![], vec![]), "{text}");
+
+                let seen = RefCell::new(Vec::new());
+                let fetch = Recorded {
+                    seen: &seen,
+                    upstream: &upstream,
+                };
+                let moved = super::rewrite("a/pins.json", &text, name, "2.0.0", &fetch)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(*seen.borrow(), [next(downloaded)], "{text}");
+                assert_eq!(
+                    parse(&moved.text),
+                    parse(&next(&text).replace("\"aa\"", &format!("\"{good}\""))),
+                );
+                let (source_name, url) = listed;
+                assert_eq!(
+                    moved.sources.to_string(),
+                    format!("{source_name}: {}", next(url)),
+                    "{text}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -839,19 +1113,21 @@ mod tests {
     }
 
     #[test]
-    fn a_platform_without_a_checksum_source_was_not_compared() {
-        for (lock, platforms) in [
+    fn the_lock_says_where_the_digests_of_a_quality_tool_come_from() {
+        for (lock, sources) in [
             (
                 r#"{"jq": {"a": {"checksum_source": "file"}, "b": {"checksum_source": null}}}"#,
-                &["b"][..],
+                format!("file: a; {OWN_DOWNLOAD}: b"),
             ),
-            (r#"{"jq": {"a": {}, "b": {}}}"#, &["a", "b"]),
-            (r#"{"jq": {"a": {"checksum_source": "file"}}}"#, &[]),
-            (r#"{"yq": {"a": {}}}"#, &[]),
+            (
+                r#"{"jq": {"a": {}, "b": {}}}"#,
+                format!("{OWN_DOWNLOAD}: a, b"),
+            ),
+            (r#"{"yq": {"a": {}}}"#, String::new()),
         ] {
             let package = format!("{QUALITY_FILE}#jq");
-            let named = uncompared_in(QUALITY_LOCK, lock, &package, &fake);
-            assert_eq!(named.unwrap(), platforms, "{lock}");
+            let found = sources_in(QUALITY_LOCK, lock, &package, &fake).unwrap();
+            assert_eq!(found.to_string(), sources, "{lock}");
         }
     }
 
@@ -888,17 +1164,17 @@ mod tests {
         }
     }
 
-    fn uncompared_in(
+    fn sources_in(
         file: &str,
         text: &str,
         package: &str,
         fetch: &dyn Fetch,
-    ) -> Result<Vec<String>, DxError> {
-        let scratch = dx_test_scratch::tempdir("pins_uncompared");
+    ) -> Result<DigestSources, DxError> {
+        let scratch = dx_test_scratch::tempdir("pins_digests");
         let path = scratch.path().join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
-        uncompared(scratch.path(), package, fetch)
+        digest_sources(scratch.path(), package, fetch)
     }
 
     #[test]
@@ -959,23 +1235,28 @@ mod tests {
                 .replace("1.0.0", "2.0.0")
                 .replace("\"aa\"", &format!("\"{good}\""));
             let moved_url = url.replace("1.0.0", "2.0.0");
+            let publisher = if url == asset {
+                GITHUB_DIGEST
+            } else {
+                PUBLISHER_CHECKSUM
+            };
             let dropped = if page == old_page {
                 old_listed
             } else {
                 unlisted
             };
-            for (digest, answer, old_answer, named) in [
+            for (digest, answer, old_answer, source) in [
                 (
                     &good,
                     Some(listed.replace("{digest}", &good)),
                     old_listed,
-                    Some(vec![]),
+                    Some(publisher),
                 ),
                 (
                     &good,
                     Some(listed.replace("{digest}", &good.to_uppercase())),
                     unlisted,
-                    Some(vec![]),
+                    Some(publisher),
                 ),
                 (
                     &swapped,
@@ -987,7 +1268,7 @@ mod tests {
                     &good,
                     Some(unlisted.to_owned()),
                     unlisted,
-                    Some(vec![moved_url.clone()]),
+                    Some(OWN_DOWNLOAD),
                 ),
                 (&good, Some(dropped.to_owned()), old_listed, None),
                 (&good, None, unlisted, None),
@@ -1002,16 +1283,21 @@ mod tests {
                         .chain((page != old_page).then(|| (old_page, old_answer.to_owned())))
                         .collect(),
                 };
-                let moved = rewrite("a/pins.json", &text, None, "2.0.0", &upstream);
-                let Some(named) = named else {
+                let moved = super::rewrite("a/pins.json", &text, None, "2.0.0", &upstream);
+                let Some(source) = source else {
                     let error = moved.expect_err(&shown);
                     assert!(error.message().contains(&moved_url) || !answered);
                     continue;
                 };
                 let moved = moved.unwrap().unwrap();
-                assert_eq!(parse(&moved), parse(&want), "{shown}");
-                let got = uncompared_in("a/pins.json", &moved, "a/pins.json", &upstream);
-                assert_eq!(got.unwrap(), named, "{shown}");
+                assert_eq!(parse(&moved.text), parse(&want), "{shown}");
+                assert_eq!(
+                    moved.sources.to_string(),
+                    format!("{source}: {moved_url}"),
+                    "{shown}"
+                );
+                let read = sources_in("a/pins.json", &moved.text, "a/pins.json", &upstream);
+                assert_eq!(read.unwrap(), moved.sources, "{shown}");
             }
         }
     }
@@ -1048,8 +1334,8 @@ mod tests {
             ),
             ("a/pins.json#vendor", "https://example.com/vendor-1.0.0.zip"),
         ] {
-            let named = uncompared_in("a/pins.json", &moved, package, &upstream);
-            assert_eq!(named.unwrap(), [url]);
+            let named = sources_in("a/pins.json", &moved, package, &upstream).unwrap();
+            assert_eq!(named.to_string(), format!("{OWN_DOWNLOAD}: {url}"));
         }
     }
 
@@ -1141,6 +1427,19 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "a/pins.json#odd");
         assert!(found.errors[0].reason.contains("3.0.0"));
+        let skipped: Vec<&str> = found
+            .unknown
+            .iter()
+            .map(|unknown| unknown.package.as_str())
+            .collect();
+        assert_eq!(
+            skipped,
+            [
+                "a/pins.json#nightly",
+                "a/pins.json#unversioned",
+                "a/pins.json#vendor",
+            ]
+        );
         assert_eq!(
             *seen.borrow(),
             [

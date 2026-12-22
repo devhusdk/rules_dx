@@ -211,6 +211,7 @@ mod tests {
 
     fn rewrite(tool: Option<&str>, latest: &str) -> Result<Option<String>, DxError> {
         pins::rewrite(pins::QUALITY_FILE, PINS, tool, latest, &upstream)
+            .map(|moved| moved.map(|rewritten| rewritten.text))
     }
 
     #[test]

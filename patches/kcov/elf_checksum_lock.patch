@@ -1,4 +1,5 @@
 Upstream: bazelbuild/bazel-central-registry#12144
+Why: Loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later).
 elfutils 0.197 fixes the deadlock in commit 4dca93a091; the BCR pull request above adds that release.
 --- a/src/parsers/elf-parser.cc
 +++ b/src/parsers/elf-parser.cc

@@ -153,6 +153,7 @@ def _real_source_target_impl(ctx):
     if len(converters) > 0:
         providers.append(QualityToolsInfo(
             tools = {name: info.files_to_run for name, info in converters.items()},
+            files = {name: info.files for name, info in converters.items()},
             runfiles = {name: info.default_runfiles.files for name, info in converters.items()},
         ))
     return providers

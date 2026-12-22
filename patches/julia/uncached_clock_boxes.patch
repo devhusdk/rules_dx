@@ -1,4 +1,5 @@
 Upstream: held (JuliaLang/julia)
+Why: Allocates every boxed `UInt64` while Julia writes an image. Julia keeps boxes for the values under 1024, so a time measured during inference took memory only when it was longer. That moved every later address, and the image is ordered by address.
 --- a/src/datatype.c
 +++ b/src/datatype.c
 @@ -1534,12 +1534,12 @@

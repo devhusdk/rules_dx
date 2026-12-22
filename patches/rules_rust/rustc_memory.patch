@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the memory steps come from peaks measured on the Rust targets of rules_dx)
+Why: `Rustc` actions declare memory by the number of crates they read, which stays the same when a crate names a directory instead of its files. They declared none, so Bazel assumed 250 MB for compiles that peak between 400 and 1500 MB and ran too many at once when memory was short. Not applied when `--@rules_rust//rust/settings:codegen_units` is set, which still declares CPUs only
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
 @@ -2545,7 +2545,7 @@ def rustc_compile(

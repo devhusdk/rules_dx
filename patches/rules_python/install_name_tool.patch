@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_python#4528, bazel-contrib/rules_python#4656, bazel-contrib/rules_python#4657
+Why: The macOS `python_repository` skips the LC_ID_DYLIB fixup, which needs `install_name_tool` on PATH, when `libpython` already names itself `@rpath/` (upstream: bazel-contrib/rules_python#4528, merged, and the pycache batching in bazel-contrib/rules_python#4657, issue #4656; drop when a rules_python release has them); the `__pycache__` target directories are made with one `mkdir -p` per 50 directories, not one per directory
 --- a/python/private/python_repository.bzl
 +++ b/python/private/python_repository.bzl
 @@ -114,6 +114,7 @@

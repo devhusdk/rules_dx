@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/bazel-central-registry)
+Why: The `lib/locks.h` macros read the pthread result when `NDEBUG` drops the assert, so an optimized build has no unused variable warning per lock call (held for bazelbuild/bazel-central-registry)
 --- a/lib/locks.h
 +++ b/lib/locks.h
 @@ -38,9 +38,9 @@

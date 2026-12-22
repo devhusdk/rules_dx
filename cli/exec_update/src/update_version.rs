@@ -238,12 +238,15 @@ fn finish_pins(
         &invocation.bazel_head(),
         request.package(),
     ) {
-        Ok(true) => {
-            let message = format!("{current}; regenerated the files made from it");
+        Ok(Some(sources)) => {
+            let message = format!(
+                "{current}; regenerated the files made from it{}",
+                sources.note()
+            );
             let notice = done_notice(request, manifest, NoticeCode::UpdateWidened, message);
             emit_done(invocation, out, &notice, verbose)
         }
-        Ok(false) => emit_update_no_change(invocation, out, request, planned, verbose),
+        Ok(None) => emit_update_no_change(invocation, out, request, planned, verbose),
         Err(error) => report_dx_error(
             invocation.output,
             out,
@@ -310,6 +313,7 @@ fn apply_widen(
         .collect::<Vec<_>>()
         .join(", ");
     let edit = dep_edit::DepEdit {
+        digest_sources: request.digest_sources(),
         verb: &EDIT_VERB,
         target: &target,
         selector: request.selector(),
@@ -673,7 +677,12 @@ fn resolve_pins_request(
     let archive = pins::split(request.package()).1;
     let rewritten = pins::rewrite(path, &text, archive, version, &fetch)
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
-    Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
+    Ok(
+        request.with_resolved_pins(rewritten.unwrap_or_else(|| pins::Rewritten {
+            sources: pins::DigestSources::default(),
+            text,
+        })),
+    )
 }
 
 fn resolve_gha_tag_request(

@@ -259,45 +259,12 @@ fn validate_init_args(
     ))
 }
 
-fn collect_init_notes(
-    invocation: &Invocation,
-    target: &Target,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<Vec<String>, i32> {
-    let root = target.root.as_path();
-    let mut notes = Vec::new();
-    let plan = dx_adopt::preflight(root, &dx_adopt::render_consumer_module_setup());
-    if plan.applicable {
-        let hard: Vec<&str> = plan.hard().map(|file| file.subject.as_str()).collect();
-        if !hard.is_empty() {
-            write_stderr(
-                err,
-                format_args!(
-                    "{}",
-                    dx_adopt::render_plan_text(
-                        &target.shown_module(),
-                        Some(&target.apply_command()),
-                        &plan
-                    )
-                ),
-            );
-            let message = format!(
-                "init plan: {} hard conflicts ({})",
-                hard.len(),
-                hard.join(", ")
-            );
-            let next = format!(
-                "resolve the conflicts above, then run `{}`.",
-                target.apply_command()
-            );
-            return Err(fail(invocation, out, err, &message, next));
-        }
-        notes.extend(plan.findings.iter().map(|file_item| {
-            format!("{} ({}:{})", file_item.hint, file_item.file, file_item.line)
-        }));
-    }
-    Ok(notes)
+fn collect_init_notes(root: &Path) -> Vec<String> {
+    dx_adopt::preflight(root)
+        .findings
+        .iter()
+        .map(|finding| format!("{} ({}:{})", finding.hint, finding.file, finding.line))
+        .collect()
 }
 
 fn locked_pin(root: &Path) -> Option<Vec<u8>> {
@@ -346,10 +313,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
         return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
     }
-    let mut notes = match collect_init_notes(invocation, &target, out, err) {
-        Ok(notes) => notes,
-        Err(code) => return code,
-    };
+    let mut notes = collect_init_notes(root);
     let mut applied = Applied::default();
     let old_pin = locked_pin(root);
     let mut result = init_files::apply(
@@ -506,7 +470,6 @@ fn emit_check_plan(
                 hint: file_value.hint.clone(),
                 kind: file_value.kind.id().to_owned(),
                 line: file_value.line,
-                strength: if file_value.hard { "hard" } else { "advisory" }.to_owned(),
                 subject: file_value.subject.clone(),
             });
             emit_built(out, event)?;
@@ -552,7 +515,6 @@ fn drift_message(
     absent: Vec<String>,
     other: Vec<String>,
     invalid_pin: Option<&str>,
-    conflicts: &[String],
 ) -> (String, String) {
     let rewrite = dx_adopt::pin_rewrite_hint();
     let mut clauses: Vec<String> = [("missing", missing), ("stale", stale), ("absent", absent)]
@@ -567,18 +529,10 @@ fn drift_message(
             "invalid rules_dx version in MODULE.bazel ({pin:?})"
         ));
     }
-    if !conflicts.is_empty() {
-        clauses.push(format!(
-            "init plan: {} hard conflicts ({})",
-            conflicts.len(),
-            conflicts.join(", ")
-        ));
-    }
     let next = match (has_entries, invalid_pin.is_some()) {
         (true, true) => format!("run `{apply}`, then `{rewrite}`."),
         (false, true) => format!("run `{rewrite}`."),
-        (false, false) => format!("resolve the conflicts above, then run `{apply}`."),
-        _ => format!("run `{apply}`."),
+        (_, false) => format!("run `{apply}`."),
     };
     (format!("init drift: {}", clauses.join("; ")), next)
 }
@@ -612,26 +566,15 @@ fn check_init(
             );
         }
     };
-    let plan = Some(dx_adopt::preflight(
-        workspace,
-        &dx_adopt::render_consumer_module_setup(),
-    ))
-    .filter(|plan| plan.applicable);
+    let plan = Some(dx_adopt::preflight(workspace)).filter(|plan| plan.applicable);
     let json = invocation.output == OutputMode::Json;
     if json
         && let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default"))
     {
         return exit;
     }
-    let conflicts: Vec<String> = plan
-        .iter()
-        .flat_map(|preflight| preflight.hard().map(|file| file.subject.clone()))
-        .collect();
-    let settled = missing.is_empty()
-        && stale.is_empty()
-        && other.is_empty()
-        && invalid_pin.is_none()
-        && conflicts.is_empty();
+    let settled =
+        missing.is_empty() && stale.is_empty() && other.is_empty() && invalid_pin.is_none();
     let current = settled && absent.is_empty();
     if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
         return exit;
@@ -661,7 +604,6 @@ fn check_init(
     }
     if !json
         && invalid_pin.is_none()
-        && conflicts.is_empty()
         && stale.is_empty()
         && other.is_empty()
         && !workspace.join("MODULE.bazel").exists()
@@ -682,7 +624,6 @@ fn check_init(
         absent,
         other,
         invalid_pin.as_deref(),
-        &conflicts,
     );
     fail(invocation, out, err, &message, next)
 }
@@ -1243,7 +1184,7 @@ mod tests {
         let cases = [
             ("no findings", format!("module(name = \"mine\")\n{dep}")),
             (
-                "an advisory override",
+                "an override",
                 format!(
                     "module(name = \"mine\")\n{dep}single_version_override(module_name = \"rules_cc\", version = \"0.1.0\")\n"
                 ),
@@ -1268,12 +1209,12 @@ mod tests {
         let expected = vec![
             ("no findings", 0i32, "init current: mine\n".to_owned()),
             (
-                "an advisory override",
+                "an override",
                 0i32,
                 [
                     "init plan: mine",
                     "override conflicts:",
-                    format!("  rules_cc single_version_override 0.1.0 -> rules_dx floor {rules_cc} (advisory, MODULE.bazel:3)").as_str(),
+                    format!("  rules_cc single_version_override 0.1.0 -> rules_dx floor {rules_cc} (MODULE.bazel:3)").as_str(),
                     "    your override wins in the root module; check it satisfies rules_dx",
                     "toolchain conflicts:",
                     "  none",
@@ -1330,24 +1271,7 @@ mod tests {
         assert_eq!(file["subject"], "rules_cc");
         assert_eq!(file["path"], "MODULE.bazel");
         assert_eq!(file["line"], 3i32);
-        assert_eq!(file["strength"], "advisory");
         assert!(file["hint"].as_str().is_some_and(|head| !head.is_empty()));
-    }
-
-    #[test]
-    fn init_check_json_reports_an_override_as_advisory() {
-        let root = adopted_root(
-            "dx-adopt-init-plan-hard-",
-            "single_version_override(module_name = \"rules_rs\", version = \"0.1.0\")\n",
-        );
-        let (code, out, err) = run(&invocation(&["init", "--output=json"]), root.path());
-        assert_eq!(code, 0i32, "{out}{err}");
-        let strengths: Vec<serde_json::Value> = events(&out)
-            .into_iter()
-            .filter(|event| event["event"] == "init_plan")
-            .map(|event| event["strength"].clone())
-            .collect();
-        assert_eq!(strengths, [serde_json::json!("advisory")], "{out}");
     }
 
     #[test]

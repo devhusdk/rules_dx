@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1069
+Why: The runtimes keep the macOS minimum OS only for macOS consumers and the MSVC CRT features only for Windows consumers, and reset `--xcode_version_config` to the Bazel default, so Linux consumers that carry these settings from apple, rust and test transitions share one runtime build. The runtime exec rule reads the consumer OS through a `select()` (upstream: hermeticbuild/hermetic-llvm#1069; drop when a hermetic-llvm release has it)
 hermeticbuild/hermetic-llvm#1069 is stacked on hermeticbuild/hermetic-llvm#1022; this patch targets the rules_dx form of runtime_configuration.bzl.
 
 diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel

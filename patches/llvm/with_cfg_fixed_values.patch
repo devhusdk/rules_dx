@@ -1,4 +1,5 @@
 Upstream: fmeum/with_cfg.bzl#284, fmeum/with_cfg.bzl#288
+Why: llvm fetches its own with_cfg.bzl 1.2.0, and the patch it applies to that passes a setting with a plain value to the transition directly instead of through a rule attribute, so the runtime rules stay under Bazel's 200-attribute limit while they reset every `//config:runtime_reset.bzl` setting. `select()`, `None` and label values still go through an attribute. A plain string for a label setting is not checked, so it has to be a canonical label. The transition works out each setting's key and attribute name once instead of every time Bazel applies it.
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 2c411d0..28b8f7c 100644

@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4818
+Why: Other modules' Go SDKs register no toolchains for an exec platform the root SDK covers, so each configuration analyzes only the root SDK's Go toolchains (upstream: bazel-contrib/rules_go#4810; drop when a rules_go release has it)
 diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
 --- a/go/private/extensions.bzl
 +++ b/go/private/extensions.bzl

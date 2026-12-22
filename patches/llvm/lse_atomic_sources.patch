@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#922
+Why: The aarch64 builtins' `lse_<pat>_<size>_<model>.S` copies of `lse.S` are written when `llvm-project` is fetched, not 125 symlink actions per configuration (upstream: hermeticbuild/hermetic-llvm#922; drop when an llvm release has it).
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/BUILD.bazel
 index 454cd22..c9ad737 100644
 --- a/3rd_party/llvm-project/x.x/compiler-rt/BUILD.bazel

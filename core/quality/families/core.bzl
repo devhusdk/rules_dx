@@ -3,7 +3,7 @@
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
@@ -107,7 +107,7 @@ _VALE_CONVERTERS = {
 }
 
 def _vale_converters(target, stage_classes, what):
-    """Returns (name, FilesToRunProvider) for each converter the stage's classes need."""
+    """Returns (name, run tool) for each converter the stage's classes need."""
     found = []
     for cls in sorted(_VALE_CONVERTERS.keys()):
         if cls not in stage_classes:
@@ -115,7 +115,7 @@ def _vale_converters(target, stage_classes, what):
         name, owner, defs = _VALE_CONVERTERS[cls]
         if QualityToolsInfo not in target or name not in target[QualityToolsInfo].tools:
             fail(what + ": vale: " + cls + " files need " + name + "; own them with " + owner + " from " + defs)
-        found.append((name, target[QualityToolsInfo].tools[name]))
+        found.append((name, real_run_tool(target[QualityToolsInfo].tools[name], target[QualityToolsInfo].files[name])))
     return found
 
 def _vale_hook(target, _ctx, resolved, _capability, what, _shared):
@@ -126,9 +126,8 @@ def _vale_hook(target, _ctx, resolved, _capability, what, _shared):
                 if converter[0] not in [c[0] for c in converters]:
                     converters.append(converter)
     return real_context(
-        inputs = [converter.executable for (_, converter) in converters],
-        run_tools = converters,
-        options = {"path_tools": [(name, converter.executable) for (name, converter) in converters]},
+        run_tools = [converter for (_, converter) in converters],
+        options = {"path_tools": [(name, converter.files_to_run.executable) for (name, converter) in converters]},
     )
 
 def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):

@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_jvm_external#1672
+Why: `jvm_import` writes one copy of a Maven jar instead of two: the compile jar gets the `Target-Label` that strict deps reads, and the runtime jar is the downloaded file
 
 diff --git a/private/rules/jvm_import.bzl b/private/rules/jvm_import.bzl
 --- a/private/rules/jvm_import.bzl

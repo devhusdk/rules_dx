@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A `dbg` build for the MSVC ABI links the debug CRT, so its runtimes build in `dbg` against the debug CRT too, though they build in the exec configuration, and it takes no prebuilt runtimes, which link the release CRTs. `dbg` builds for other targets keep sharing the optimized runtimes.
 
 diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 --- a/runtimes/prebuilt.bzl

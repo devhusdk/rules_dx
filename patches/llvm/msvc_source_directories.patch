@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#920
+Why: The MSVC header and library subsets that clang-cl searches are aliases to directories `@msvc_runtime` writes when fetched, not `copy_to_directory` actions (upstream: hermeticbuild/hermetic-llvm#919; drop when an llvm release has it).
 diff --git a/runtimes/msvc/BUILD.bazel b/runtimes/msvc/BUILD.bazel
 index 07f476c..b6f09fb 100644
 --- a/runtimes/msvc/BUILD.bazel

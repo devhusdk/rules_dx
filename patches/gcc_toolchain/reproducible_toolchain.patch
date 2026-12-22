@@ -1,4 +1,5 @@
 Upstream: f0rmiga/gcc-toolchain#251, f0rmiga/gcc-toolchain#262
+Why: A toolchain repository whose archive has a `sha256` is reproducible, so a new output base takes it from the repo contents cache; the tool wrapper follows only the sandbox's symlink to itself, so it still finds the execroot when the repository is a symlink into that cache
 --- a/toolchain/defs.bzl
 +++ b/toolchain/defs.bzl
 @@ -281,6 +281,9 @@ def _gcc_toolchain_impl(rctx):

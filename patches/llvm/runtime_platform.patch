@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, PIE, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, while a platform with another libc still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
 A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints share each runtime.
 
 diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl

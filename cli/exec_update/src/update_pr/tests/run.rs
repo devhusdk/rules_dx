@@ -17,6 +17,7 @@ use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::Env;
 use dx_plan::args;
 use dx_plan::args::{Command, Invocation};
@@ -211,6 +212,35 @@ fn run_pr_steps(
     let out_owned = String::from_utf8_lossy(&out).into_owned();
     let err_owned = String::from_utf8_lossy(&err).into_owned();
     (code, out_owned, err_owned)
+}
+
+#[test]
+fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
+    let package = "pins:lua/pins.json#lib";
+    let files = [
+        ("lua/lang.json", r#"{"pins": ["pins.json"]}"#),
+        (
+            "lua/pins.json",
+            r#"{"archives": {"lib": {"urls": ["https://example.com/lib-1.0.0.zip"], "version": "1.0.0"}}}"#,
+        ),
+    ];
+    let (code, out, err) = run_pr_for(&["pins"], &files, &[]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let line = format!("{package}: unknown (none of its urls is on GitHub)\n");
+    assert!(out.contains(&line), "{out}");
+
+    let (json_code, json, json_err) = run_pr_for(&["pins", "--output=json"], &files, &[]);
+    assert_eq!(json_code, 0i32, "{json}{json_err}");
+    let named = json
+        .lines()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("json"))
+        .any(|event| {
+            let text = event.to_string();
+            text.contains(NoticeCode::UpdateOutdatedUnknown.name())
+                && text.contains(package)
+                && text.contains("on GitHub")
+        });
+    assert!(named, "{json}");
 }
 
 #[test]
@@ -463,7 +493,7 @@ fn run_plans_ruby_sets() {
 }
 
 #[test]
-fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
+fn a_patched_module_drops_its_released_patches_and_refreshes_the_patch_list() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);
     let root = dir.path();

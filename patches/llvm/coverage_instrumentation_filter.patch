@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#975, hermeticbuild/hermetic-llvm#1064
+Why: Under `--collect_code_coverage`, the shared library of a `cc_library` gets the coverage runtime flags only when the library is instrumented, or on Windows, where its DLL also links static-only dependencies; executables and shared libraries that link their dependencies (`cc_shared_library`, `cc_binary` with `linkshared`, Rust `cdylib`, `dylib` and `proc-macro`) keep them, so instrumented and uninstrumented objects still link. On the MSVC ABI too, only compiles of targets that match `--instrumentation_filter` (or have a direct dependency that does) get the coverage compile flags (upstream: hermeticbuild/hermetic-llvm#975 for MSVC, and hermeticbuild/hermetic-llvm#1064; drop when an llvm release has them)
 
 diff --git a/toolchain/args/BUILD.bazel b/toolchain/args/BUILD.bazel
 index 70bc270..aa5ad1d 100644

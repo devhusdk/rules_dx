@@ -256,3 +256,23 @@ toolchain(
     toolchain = "@rules_zig//zig/target:x86_64-windows-gnu",
     toolchain_type = "@rules_dx//zig:target_toolchain_type",
 )
+
+toolchain(
+    name = "r97_target_wasm_wasip1_wasm32",
+    target_compatible_with = platform_constraints("wasip1_wasm32"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+    ],
+    toolchain = "@rules_dx//zig/private/wasm:wasip1_wasm32",
+    toolchain_type = "@rules_dx//zig:target_toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_wasm_web_wasm32",
+    target_compatible_with = platform_constraints("web_wasm32"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+    ],
+    toolchain = "@rules_dx//zig/private/wasm:web_wasm32",
+    toolchain_type = "@rules_dx//zig:target_toolchain_type",
+)

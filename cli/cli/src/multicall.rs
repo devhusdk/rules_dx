@@ -90,8 +90,6 @@ const TOOLS: Table = &[
     ("quality_xml", Tool::Xml, ALL),
     ("lsp_check", Tool::LspCheck, ALL),
     ("collect_native", Tool::CollectNative, ALL),
-    ("env_shard_writer", Tool::EnvShardWriter, ALL),
-    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
@@ -118,7 +116,9 @@ const TOOLS: Table = &[
 
 const SUBCOMMANDS: Table = &[
     ("capture", Tool::Capture, ALL),
+    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
+    ("env_shard_writer", Tool::EnvShardWriter, ALL),
     ("release_tree", Tool::ReleaseTree, ALL),
     ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
     ("oapi_codegen", Tool::OapiCodegen, ALL),

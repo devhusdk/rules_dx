@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto";
+
+// A build in the TypeScript proto fixture.
+message Build {
+  // The last event that the build reported.
+  build_event_stream.BuildEvent last_event = 1;
+}

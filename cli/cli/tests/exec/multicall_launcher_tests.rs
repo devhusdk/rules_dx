@@ -87,7 +87,6 @@ fn every_program_name_runs_its_own_tool() {
     let scratch = dx_test_scratch::tempdir("dx-multicall-names-");
     let dx = dx_testing::dx_binary();
     for (name, signature) in [
-        ("codegen_shard_writer", None),
         ("collect_native", Some("dx coverage collector: ")),
         ("conda-ocaml-cc", Some("ocaml_cc_driver: conda-ocaml-cc: ")),
         ("deploy_tool", None),
@@ -95,7 +94,6 @@ fn every_program_name_runs_its_own_tool() {
             "dx-ocaml-compile",
             Some("ocaml_cc_driver: dx-ocaml-compile: "),
         ),
-        ("env_shard_writer", None),
         ("ghc", Some("ghc_musl: ")),
         ("lsp_check", None),
         ("msvc_lib", None),

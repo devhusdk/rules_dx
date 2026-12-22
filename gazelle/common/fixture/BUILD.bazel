@@ -14,7 +14,10 @@ exports_files(
 go_library(
     name = "fixture",
     testonly = True,
-    srcs = ["fixture.go"],
+    srcs = [
+        "bindings.go",
+        "fixture.go",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common/fixture",
     deps = [
         "//gazelle/common",

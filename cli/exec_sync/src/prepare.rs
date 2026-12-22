@@ -1,5 +1,5 @@
-use super::managed_codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
-use super::managed_env::{collect_managed_env, empty_env_id, stage_env_side};
+use super::codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
+use super::environment::{collect_managed_env, empty_env_id, stage_env_side};
 use dx_atomic_fs::lease::SharedLease;
 use dx_error::code::ErrorCode;
 use std::path::Path;
@@ -62,7 +62,31 @@ pub(crate) fn prepare_managed_sides(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_path::state;
+    use dx_setup::ENVIRONMENTS_DIR_NAME;
+    use std::fs;
     use std::path::PathBuf;
+
+    #[test]
+    fn managed_empty_sides_derive_the_managed_empty_identities() {
+        let workspace = dx_test_scratch::tempdir("dx-exec-test-managed-empty-sides-ws-");
+        let workspace_2 = workspace.path();
+        let codegen_plan = dx_codegen::collect_plan(&[]).expect("empty codegen plan");
+        let (staged, _lease) =
+            stage_codegen_side(workspace_2, workspace_2, &codegen_plan).expect("stage");
+        assert_eq!(staged, empty_generated_id());
+        let env_plan = dx_env_plan::collect_plan(&[]).expect("empty env plan");
+        let (staged_2, _held) = stage_env_side(workspace_2, &env_plan).expect("stage");
+        assert_eq!(staged_2, empty_env_id());
+        let values = fs::read_to_string(
+            state::local_dir(workspace_2)
+                .join(ENVIRONMENTS_DIR_NAME)
+                .join(empty_env_id().as_str())
+                .join("values.json"),
+        )
+        .expect("values");
+        assert_eq!(values, "{}");
+    }
 
     #[test]
     fn managed_commit_errors_map_to_failures() {

@@ -93,7 +93,7 @@ def _java_library_impl(ctx):
         toolchain = None,
         progress_message = "avro-tools compile schema " + str(ctx.label),
     )
-    srcjar = codegen_srcjar(ctx, tree, ctx.label.name + ".srcjar", "AvroJavaSrcjar")
+    srcjar = codegen_srcjar(ctx, [tree], ctx.label.name + ".srcjar", "AvroJavaSrcjar")
     runtime = ctx.attr._runtime[JavaInfo]
     java_info = schema_java_compile(ctx, srcjar, ctx.label.name + ".jar", [runtime])
     return [

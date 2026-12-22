@@ -11,6 +11,8 @@ When a command fails, dx prints a line that starts with `dx: `, then the error c
 
 Without a code, `dx explain` lists every code with a short summary. It works outside a workspace too, and it runs no Bazel.
 
+[Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html) has the same facts for every code on one page, with a heading you can link to for each.
+
 ## Usage
 
 ```text

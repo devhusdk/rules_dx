@@ -106,7 +106,7 @@ fn help_cell(flag: &Arg) -> String {
     cell
 }
 
-fn escaped(text: &str) -> String {
+pub(super) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_code = false;
     for letter in text.chars() {

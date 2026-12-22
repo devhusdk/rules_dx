@@ -40,7 +40,7 @@ Each tool and host takes the first rule that applies.
 - Linux artifacts are static.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
-- A third-party tool is marked `prebuilt` in the registry. A version release never ships it. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
+- A third-party tool is marked `prebuilt` in the registry. A version release never ships it. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary under `tools`, and the URLs every download tries in order, with `{release}` and `{asset}` filled in, under `urls`. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
 - `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
@@ -78,7 +78,7 @@ Each tool and host takes the first rule that applies.
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and passes its `prebuilt_reproducible_test` like a tool.
-- `prebuilt.yml` uploads and pins an archive like a tool. Its entry in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
+- `prebuilt.yml` uploads and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
 
 ## Rule-set tools

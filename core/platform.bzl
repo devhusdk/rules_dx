@@ -1,7 +1,9 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
+load("@dx_platforms//:host.bzl", "HOST")
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
+load("//platforms/private:min_os.bzl", "min_os_below", "min_os_value")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
@@ -96,12 +98,21 @@ def platforms_transition(implementation = _no_settings, inputs = [], outputs = [
     )
 
 PLATFORMS_ATTRS = {
+    "min_os": attr.string_dict(
+        doc = "Oldest version of each OS the target runs on, such as {\"ios\": \"18.0\"}. An OS it leaves out keeps the version of the build.",
+    ),
     "platforms": attr.string_list(
         doc = "Platforms the target builds for, set by the macro. Empty uses the current target platform.",
     ),
     "platforms_move_to": attr.string(
         doc = "Label of the platform the target moves to, set by the macro. Empty when it already builds for one of platforms.",
     ),
+}
+
+_MIN_OS_SETTINGS = {
+    "android": str(Label("//platforms:android_api_level")),
+    "ios": "//command_line_option:ios_minimum_os",
+    "macos": "//command_line_option:macos_minimum_os",
 }
 
 def moved_platform(attr, current):
@@ -126,9 +137,61 @@ def _buildable_platform(attr, current):
         fail(error)
     return moved
 
-def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = []):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform and applies implementation(settings, attr, platforms)."""
-    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = _buildable_platform)
+def platform_os(platforms):
+    """Returns the OS of the first platform, or "" when rules_dx has no name for it."""
+    text = str(platforms[0]).partition("//")[2] if platforms else ""
+    for prefix, name in PLATFORM_LABEL_PREFIXES.items():
+        if text.startswith(prefix):
+            return PLATFORMS[name]["os"]
+    return ""
+
+def min_os_settings(settings, min_os, current_os, target_os):
+    """Returns the minimum OS settings of a target for target_os below one for current_os; "" is an OS rules_dx does not know. Without min_os they keep their values, except that iOS gets its floor, since Bazel reads an unset one as the SDK version, and leaving iOS unsets it."""
+    out = {setting: settings[setting] for setting in _MIN_OS_SETTINGS.values()}
+    ios = _MIN_OS_SETTINGS["ios"]
+    if target_os == "ios" and out[ios] == None:
+        out[ios] = MIN_OS_FLOOR["ios"]
+    elif current_os == "ios" and target_os not in ["", "ios"]:
+        out[ios] = None
+    for os, version in min_os.items():
+        if target_os in ["", os]:
+            out[_MIN_OS_SETTINGS[os]] = min_os_value(os, version)
+    return out
+
+def library_min_os_error(settings, min_os, target_os):
+    """Returns why a library does not run on the minimum OS that settings build it for, or ""."""
+    if target_os not in min_os:
+        return ""
+    current = str(settings[_MIN_OS_SETTINGS[target_os]] or MIN_OS_FLOOR[target_os])
+    if not min_os_below(target_os, current, min_os[target_os]):
+        return ""
+    return "min_os: the library needs {os} {want}, but builds for {os} {current}: set min_os = {{\"{os}\": \"{want}\"}} on the app, binary or test that uses it, and tag the library manual so that //... skips it".format(
+        os = target_os,
+        want = min_os[target_os],
+        current = current,
+    )
+
+def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library that stays on the platform of its consumer checks its min_os instead."""
+
+    def _impl(settings, attr, moved):
+        current_os = platform_os(settings[_PLATFORMS])
+        if not current_os and HOST in PLATFORMS and host_build(settings):
+            current_os = PLATFORMS[HOST]["os"]
+        target_os = platform_os(moved) if moved else current_os
+        min_os = getattr(attr, "min_os", {})
+        minimums = min_os_settings(settings, {} if library and not moved else min_os, current_os, target_os)
+        error = library_min_os_error(minimums, min_os, target_os) if library else ""
+        if error:
+            fail("{}: {}".format(attr.name, error))
+        return implementation(settings, attr, moved) | minimums
+
+    return platforms_transition(
+        _impl,
+        inputs = inputs + [_HOST_PLATFORM] + _MIN_OS_SETTINGS.values(),
+        outputs = outputs + _MIN_OS_SETTINGS.values(),
+        platforms = _buildable_platform,
+    )
 
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 

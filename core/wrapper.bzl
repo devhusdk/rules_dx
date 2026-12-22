@@ -7,6 +7,7 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
 visibility("public")
@@ -465,7 +466,7 @@ def dx_library_forward_rule(language, spec):
     return rule(
         implementation = _impl,
         doc = "Forwards one " + what + " target with dx quality sources.",
-        cfg = moved_platform_transition(),
+        cfg = moved_platform_transition(library = True),
         provides = spec.provides,
         attrs = _dx_forward_rule_attrs(language, spec),
         toolchains = language.toolchains + spec.toolchains,
@@ -683,7 +684,7 @@ def dx_wrap_forward_kwargs(kwargs):
     for key in ("aspect_hints", "tags", "testonly", "target_compatible_with"):
         if kwargs.get(key, None) != None:
             out[key] = kwargs[key]
-    return out | platforms_kwargs(kwargs.get("platforms"))
+    return out | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
 
 def dx_binary_run_kwargs(kwargs):
     """Returns args, env and env_inherit, plus data and toolchains only when args or env is set, for a binary forwarder."""
@@ -741,6 +742,7 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
     out.setdefault("size", "small")
     out.pop("shard_count", None)
     out.pop("platforms", None)
+    out.pop("min_os", None)
     if not upstream_env:
         _drop_run_env(out)
     if srcs != None:
@@ -757,12 +759,13 @@ def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.pop("platforms", None)
+    out.pop("min_os", None)
     _drop_run_env(out)
     return out
 
 def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     """Returns the private upstream kwargs for one library shape."""
-    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs", "platforms")}
+    out = {key: value for key, value in kwargs.items() if key not in ("tags", "srcs", "platforms", "min_os")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
@@ -785,7 +788,7 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
         out["aspect_hints"] = kwargs["aspect_hints"]
     if kwargs.get("target_compatible_with", None) != None:
         out["target_compatible_with"] = kwargs["target_compatible_with"]
-    return out | platforms_kwargs(kwargs.get("platforms"))
+    return out | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

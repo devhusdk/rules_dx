@@ -291,6 +291,7 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     upstream = dict(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     upstream.pop("platforms", None)
+    upstream.pop("min_os", None)
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 

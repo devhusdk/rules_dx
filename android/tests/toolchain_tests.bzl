@@ -169,11 +169,11 @@ def _packaging_checks():
         android_aab_check_errors(["x86_64", "x86_64"], []),
         ["android_check: platforms holds duplicates"],
     ))
-    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//android:api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
+    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//platforms:android_api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
     both = abi_transition_settings(["x86_64"], {"android": "33"}, {})
     checks.append(expect_equal("abi transition writes native and starlark flag", both["//command_line_option:android_platforms"], both["@rules_android//flags:android_platforms"]))
     checks.append(expect_equal("abi transition writes the one requested platform", both["//command_line_option:android_platforms"], abi_platforms(["x86_64"])))
-    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//android:api_level"))], 33))
+    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//platforms:android_api_level"))], 33))
     checks.append(expect_equal(
         "the floor and an unset min_os build in one configuration",
         abi_transition_settings(["x86_64"], {"android": "31"}, {}),

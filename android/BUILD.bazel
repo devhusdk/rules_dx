@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -18,12 +18,6 @@ exports_files([
 alias(
     name = "llvm_readelf",
     actual = "@android_ndk_toolchain//:llvm_readelf",
-)
-
-int_setting(
-    name = "api_level",
-    build_setting_default = 0,
-    visibility = ["//android:__subpackages__"],
 )
 
 string_flag(

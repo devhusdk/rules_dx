@@ -2,7 +2,8 @@ use super::test_support::{
     Harness, event, event_codes, event_kinds, events_of_kind, graph_rule, invocation, json_events,
 };
 use core::cell::RefCell;
-use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
+use dx_error::code::ErrorCode;
+use dx_exec_docs::{PreviewServer, RunningPreview, execute_docs_with};
 use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
@@ -709,7 +710,7 @@ fn docs_serve_bind_failure_is_serve_failed() {
     let message = "failed to bind docs preview at http://127.0.0.1:8080/: address in use (port in use? retry another --port)";
     assert_eq!(
         stderr_diagnostics(&run.err),
-        [(CODE_SERVE_FAILED, message)],
+        [(ErrorCode::ServeFailed.name(), message)],
         "{}",
         run.err
     );
@@ -749,7 +750,10 @@ fn docs_serve_run_failure_is_serve_failed() {
     assert_eq!(kinds[0], "command_started");
     assert_eq!(kinds[kinds.len() - 1], "command_finished");
     let error = event(&events, "error");
-    assert_eq!(error["code"], serde_json::json!(CODE_SERVE_FAILED));
+    assert_eq!(
+        error["code"],
+        serde_json::json!(ErrorCode::ServeFailed.name())
+    );
 }
 
 #[test]

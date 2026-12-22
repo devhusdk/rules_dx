@@ -9,6 +9,7 @@ use std::path::Path;
 mod direct_inputs;
 mod load;
 mod ownership;
+mod platform_rounds;
 mod reach;
 mod records;
 mod rule_selection;
@@ -20,6 +21,7 @@ mod unfetched;
 mod unloaded;
 
 pub use direct_inputs::direct_inputs;
+pub use platform_rounds::{PlatformRound, platform_rounds};
 pub(crate) use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
 

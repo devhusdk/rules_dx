@@ -21,6 +21,7 @@ cc_binary(
 
 aarch64_link_test(
     name = "cross_app_link_test",
+    size = "small",
     target_under_test = ":cross_app",
 )
 

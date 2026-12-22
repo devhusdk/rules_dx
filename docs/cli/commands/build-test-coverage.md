@@ -22,13 +22,14 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
 dx build //...
 dx build --release //app -- --local_resources=cpu=4
 dx build --platform linux_arm64 //app
+dx build --all-platforms //...
 ```
 
 ## `dx test`
@@ -87,6 +88,7 @@ dx run --release //app -- --port 8080
 | `--here` | `build`, `test`, `coverage` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `--plan-only` | `build`, `test`, `coverage` | Print the targets that would run and exit `0` without building or running tests. Works with file and label scopes, so `dx test src/lib.rs --plan-only` shows what that file runs. Without a scope, exits `2`. |
 | `--platform <name>` | all four | Build for this platform instead of the host. See [Platforms](#platforms). |
+| `--all-platforms` | `build` | Also build each target for every other platform in its `platforms` list. See [Platforms](#platforms). |
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |
 | `--timings` | all four | Print where build time went. For `run`, it reports on the build step. |
@@ -148,6 +150,17 @@ dx build --platform //tools:board //firmware/...
 - Tests and `dx run` start the program they built, so they need a machine that can run it.
 - The run does not refresh `.dx/local`, which is for the host.
 
+A target with several entries in its `platforms` list builds for one of them. `--all-platforms` builds the others too:
+
+```sh
+dx build --all-platforms //...
+```
+
+- dx runs one Bazel build for the whole scope, then one more for each other platform, with only the targets that list it. A target without `platforms` builds once.
+- It stops at the first platform that fails. It prints the skipped targets for each platform.
+- Each extra platform takes about as long as a build of its own. Use it in CI, not for each edit.
+- It does not combine with `--platform`, `--timings` or the Bazel option `--platforms`.
+
 ## Bazel options
 
 Args after `--` go to Bazel, except on `dx run`. Bazel startup options after `--` exit `2`. Use `--bazel-startup-option` for those.
@@ -162,7 +175,7 @@ On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debu
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
-When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform; dx status lists what it lacks`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets.
+When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform; dx status lists what it lacks`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets. With `--all-platforms` the message names the platform instead of `this platform`.
 
 On Linux outside CI, `build`, `test`, `coverage` and `run` also pass `--sandbox_base=/dev/shm` when `/dev/shm` has at least 8 GiB free, which speeds up sandboxed actions. In a `dx worktree` slot it also needs room in the slot's memory share; see [`dx worktree`](worktree.md). dx leaves it out when any rc file sets `--sandbox_base` or `--experimental_sandbox_base` (in any section, `--config` ones included) or when you pass either after `--`. If a run fails with `No space left on device` under `/dev/shm`, free it or pass `-- --sandbox_base=`.
 
@@ -243,7 +256,7 @@ dx drops command lines and never reports environment variables.
 
 ## Keeping `.dx/local` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. The sync uses the build mode and the Bazel options of the command it follows. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 

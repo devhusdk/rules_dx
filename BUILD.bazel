@@ -255,6 +255,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude astro/tests/fixtures/app
 # gazelle:exclude astro/tests/fixtures/app_config/configs
 # gazelle:exclude astro/tests/fixtures/app_config/src
+# gazelle:exclude astro/tests/fixtures/app_errors
 # gazelle:exclude astro/tests/fixtures/typecheck
 # gazelle:exclude mdx/tests/fixtures/app
 # gazelle:exclude mdx/tests/fixtures/typecheck
@@ -594,9 +595,9 @@ real_source_target(
         "//core/quality/tests/testdata/spotbugs_owned:BUILD.bazel",
         "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
         "//core/quality/tests/testdata:BUILD.bazel",
-        "//core/quality/tools/python/docstrfmt:BUILD.bazel",
+        "//core/quality/tools/python/docstrfmt_deps:BUILD.bazel",
         "//core/quality/tools/python/pytest_deps:BUILD.bazel",
-        "//core/quality/tools/python/sqlfluff:BUILD.bazel",
+        "//core/quality/tools/python/sqlfluff_deps:BUILD.bazel",
         "//cuda/private/gpu:BUILD.bazel",
         "//cuda/tests/fixtures/cublas:BUILD.bazel",
         "//cuda/tests/fixtures/executable:BUILD.bazel",

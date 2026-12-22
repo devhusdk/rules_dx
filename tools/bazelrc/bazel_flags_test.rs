@@ -3,8 +3,10 @@ mod tests {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
     use dx_nested as nested;
+    use dx_plan::resolve::selection;
     use dx_testing::env_file;
     use std::collections::BTreeSet;
+    use std::sync::OnceLock;
 
     const FLAG_INFOS: u64 = 1;
     const NAME: u64 = 1;
@@ -76,7 +78,12 @@ mod tests {
                 .is_some_and(|positive| set.contains(positive))
     }
 
-    fn bazel_flags() -> Flags {
+    fn bazel_flags() -> &'static Flags {
+        static FLAGS: OnceLock<Flags> = OnceLock::new();
+        FLAGS.get_or_init(read_bazel_flags)
+    }
+
+    fn read_bazel_flags() -> Flags {
         let case = nested::case("bazel_flags");
         case.write("MODULE.bazel", "module(name = \"bazel_flags\")\n");
         let run = case.bazel(&["help", "flags-as-proto"]);
@@ -129,29 +136,67 @@ mod tests {
             .collect()
     }
 
+    fn assert_current(source: &str, used: &BTreeSet<String>) {
+        let flags = bazel_flags();
+        let unknown: Vec<&String> = used
+            .iter()
+            .filter(|flag| !holds(&flags.names, flag))
+            .collect();
+        assert!(
+            unknown.is_empty(),
+            "{source} passes flags Bazel lacks: {unknown:?}"
+        );
+        let deprecated: Vec<&String> = used
+            .iter()
+            .filter(|flag| holds(&flags.deprecated, flag))
+            .collect();
+        assert!(
+            deprecated.is_empty(),
+            "{source} passes deprecated flags: {deprecated:?}"
+        );
+    }
+
+    fn names(list: &[&str]) -> BTreeSet<String> {
+        list.iter()
+            .map(|flag| flag.trim_start_matches("--").to_owned())
+            .collect()
+    }
+
     #[test]
     fn the_preset_and_root_bazelrc_pass_only_current_bazel_flags() {
-        let flags = bazel_flags();
         let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
         let root = dx_testing::read(&env_file("DX_ROOT_BAZELRC"));
         for (file, rc) in [(dx_preset::PRESET_FILE, preset), (".bazelrc", root)] {
-            let used = native_flags(&rc);
-            let unknown: Vec<&String> = used
-                .iter()
-                .filter(|flag| !holds(&flags.names, flag))
-                .collect();
-            assert!(
-                unknown.is_empty(),
-                "{file} passes flags Bazel lacks: {unknown:?}"
-            );
-            let deprecated: Vec<&String> = used
-                .iter()
-                .filter(|flag| holds(&flags.deprecated, flag))
-                .collect();
-            assert!(
-                deprecated.is_empty(),
-                "{file} passes deprecated flags: {deprecated:?}"
-            );
+            assert_current(file, &native_flags(&rc));
+        }
+    }
+
+    #[test]
+    fn the_flag_lists_dx_forwards_name_only_current_bazel_flags() {
+        for (list, flags) in [
+            (
+                "selection::REPOSITORY_OPTIONS",
+                selection::REPOSITORY_OPTIONS,
+            ),
+            (
+                "selection::QUERY_ONLY_OPTIONS",
+                selection::QUERY_ONLY_OPTIONS,
+            ),
+            (
+                "selection::MODULE_FETCH_OPTIONS",
+                selection::MODULE_FETCH_OPTIONS,
+            ),
+            ("dx_process::STARTUP_OPTIONS", dx_process::STARTUP_OPTIONS),
+            (
+                "dx_process::QUALIFIED_STARTUP_OPTIONS",
+                dx_process::QUALIFIED_STARTUP_OPTIONS,
+            ),
+            (
+                "dx_process::WORKFLOW_STARTUP_OPTS",
+                dx_process::WORKFLOW_STARTUP_OPTS,
+            ),
+        ] {
+            assert_current(list, &names(flags));
         }
     }
 }

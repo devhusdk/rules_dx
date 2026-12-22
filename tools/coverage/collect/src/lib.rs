@@ -137,10 +137,6 @@ impl Context {
 fn collect_all() -> Result<(), String> {
     let coverage_dir = PathBuf::from(required("COVERAGE_DIR")?);
     let execroot = PathBuf::from(required("ROOT")?);
-    // `RUNFILES_DIR` does not name the runfiles of the test here: Bazel 10
-    // collects coverage in a spawn of its own and unsets it there, and on
-    // Windows it then names the runfiles of `collect_coverage.sh`.
-    // `TEST_SRCDIR` names the runfiles of the test in every case.
     let runfiles_dir = env::var("TEST_SRCDIR").ok().map(|dir| {
         let path = PathBuf::from(dir);
         if path.is_absolute() {

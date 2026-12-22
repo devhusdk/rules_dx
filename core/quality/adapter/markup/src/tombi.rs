@@ -1,5 +1,5 @@
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, json_text, known_lexical,
+    FileFinding, ParseError, as_text, code_name, finding, json_position, json_text, known_lexical,
     require_findings, unformatted_at,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
@@ -10,27 +10,6 @@ const TOOL: &str = "tombi";
 const NOT_FORMATTED: &str = "not-formatted";
 
 const IO_ERROR: &str = "io-error";
-
-fn start(entry: &serde_json::Value) -> Result<TextPosition, ParseError> {
-    let range = entry
-        .get("range")
-        .ok_or_else(|| ParseError::shape(TOOL, "missing range"))?;
-    if range.is_null() {
-        return Ok(TextPosition { line: 1, column: 1 });
-    }
-    let field = |key: &str| {
-        range
-            .get("start")
-            .and_then(|start| start.get(key))
-            .and_then(serde_json::Value::as_u64)
-            .map(|number| number.max(1))
-            .ok_or_else(|| ParseError::shape(TOOL, format!("missing range.start.{key}")))
-    };
-    Ok(TextPosition {
-        line: field("line")?,
-        column: field("column")?,
-    })
-}
 
 #[inline]
 pub fn parse_tombi(
@@ -82,7 +61,10 @@ pub fn parse_tombi(
             rule_id.to_owned(),
             message.to_owned(),
             severity,
-            start(entry)?,
+            entry
+                .get("range")
+                .and_then(|range| range.get("start"))
+                .map_or(TextPosition::FILE, json_position),
             ColumnEncoding::Scalars,
         ));
     }

@@ -114,7 +114,7 @@ fn add_logged_errors(
             String::new(),
             message.to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }
@@ -133,7 +133,7 @@ fn taplo_location(location: &str) -> Result<(&str, u64, u64), ParseError> {
         line_text.parse::<u64>(),
         column_text.parse::<u64>(),
     ) {
-        (false, Ok(line), Ok(column)) if line >= 1 && column >= 1 => Ok((path, line, column)),
+        (false, Ok(line), Ok(column)) => Ok((path, line, column)),
         _ => Err(ParseError::Shape {
             detail: format!("malformed error location: {location}"),
             tool: TOOL,
@@ -197,7 +197,7 @@ pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
             "not validated: the #:schema {url} can't be fetched offline; declare json_schema(url = \"{url}\", src = ...) with a checked-in copy and bind it through json_schemas"
         ),
         ToolSeverity::Warning,
-        TextPosition { line: 1, column: 1 },
+        TextPosition::FILE,
         ColumnEncoding::Scalars,
     )
 }
@@ -348,7 +348,7 @@ mod tests {
                 ),
                 Some(vec![
                     BLOCK,
-                    ("/s/a.toml", 1, "stream did not contain valid UTF-8"),
+                    ("/s/a.toml", 0, "stream did not contain valid UTF-8"),
                 ]),
             ),
             (
@@ -356,7 +356,7 @@ mod tests {
                 "ERROR taplo:lint_files:lint_file: invalid schema directive error=relative URL without a base\n".to_owned(),
                 Some(vec![(
                     "/s/a.toml",
-                    1,
+                    0,
                     "invalid schema directive error=relative URL without a base",
                 )]),
             ),

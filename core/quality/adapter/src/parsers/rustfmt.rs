@@ -215,7 +215,7 @@ fn rustfmt_location(place: &str) -> Result<Location<'_>, ParseError> {
         [line] => (line, 1, UNFORMATTABLE, false),
         _ => return Err(missing(TOOL, "error location", place)),
     };
-    if path.is_empty() || line == 0 || column == 0 {
+    if path.is_empty() {
         return Err(missing(TOOL, "error location", place));
     }
     Ok(Location {

@@ -538,9 +538,9 @@ mod tests {
             write!(stream, "GET / HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
             let mut raw = String::new();
             let _unused3 = stream.read_to_string(&mut raw).expect("read");
-            assert!(raw.ends_with("<h1>home</h1>"), "{raw}");
             stop.store(true, Ordering::SeqCst);
             server.join().expect("server thread").expect("serve");
+            assert!(raw.ends_with("<h1>home</h1>"), "{raw}");
         });
     }
 
@@ -555,7 +555,7 @@ mod tests {
     fn raw(handle: &Handle, bytes: &[u8]) -> String {
         let mut stream = TcpStream::connect(handle.local_addr()).expect("connect");
         stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
+            .set_read_timeout(Some(dx_test_wait::time_left()))
             .expect("timeout");
         drop(stream.write_all(bytes));
         let mut out = Vec::new();

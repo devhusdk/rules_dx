@@ -12,7 +12,6 @@ lock_tool(
     ],
     test_files = {
         "BASE": "testdata/base.zip",
-        "BOMB_XZ": "testdata/bomb.tar.xz",
         "GOLDEN": "testdata/golden.lock.json",
         "MINI": "testdata/mini.tar.gz",
         "MINI_XZ": "testdata/mini.tar.xz",

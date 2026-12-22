@@ -1,8 +1,8 @@
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -19,19 +19,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "elixir_lock",
-    srcs = ["src/main.rs"],
-    crate_name = "hex_lock",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":hex_lock_lib"],
-)
-
-subcommand_test(
-    name = "elixir_lock_subcommand_test",
-    binary = ":elixir_lock",
-    subcommand = "elixir_lock",
+    entry = "hex_lock::run_process",
+    lib = ":hex_lock_lib",
 )
 
 dx_subcommand(

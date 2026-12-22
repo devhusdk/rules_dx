@@ -1,9 +1,9 @@
 load("@dx_crates//terraform_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -20,19 +20,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "terraform_lock",
-    srcs = ["src/main.rs"],
-    crate_name = "terraform_lock",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":terraform_lock_lib"],
-)
-
-subcommand_test(
-    name = "terraform_lock_subcommand_test",
-    binary = ":terraform_lock",
-    subcommand = "terraform_lock",
+    entry = "terraform_lock::run_process",
+    lib = ":terraform_lock_lib",
 )
 
 dx_subcommand(

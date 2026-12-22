@@ -101,9 +101,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if tests != nil {
 		if s.TestClass {
-			spec.Kinds[tests.Kind] = TestKindInfo("test_class")
+			spec.Kinds[tests.Kind] = LibraryKindInfo("test_class")
 		} else {
-			spec.Kinds[tests.Kind] = TestKindInfo()
+			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
 	}

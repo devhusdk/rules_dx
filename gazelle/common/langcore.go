@@ -23,8 +23,8 @@ type Reporter interface {
 	Failed() bool
 }
 
-func LibraryKindInfo() rule.KindInfo {
-	return rule.KindInfo{
+func LibraryKindInfo(extraMergeable ...string) rule.KindInfo {
+	info := rule.KindInfo{
 		MatchAttrs:    []string{"srcs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
@@ -33,10 +33,6 @@ func LibraryKindInfo() rule.KindInfo {
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
-}
-
-func TestKindInfo(extraMergeable ...string) rule.KindInfo {
-	info := LibraryKindInfo()
 	for _, attr := range extraMergeable {
 		info.MergeableAttrs[attr] = true
 	}

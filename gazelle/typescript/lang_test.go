@@ -247,7 +247,7 @@ func TestGenerateEntryCollision(t *testing.T) {
 }
 
 func TestBinaryKindInfo(t *testing.T) {
-	info := binaryKindInfo()
+	info := typescriptKinds[binaryKind]
 	if !slices.Contains(info.MatchAttrs, "srcs") {
 		t.Errorf("binary MatchAttrs = %v, want srcs", info.MatchAttrs)
 	}
@@ -934,7 +934,7 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 }
 
 func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
-	info := testKindInfo()
+	info := typescriptKinds[testKind]
 	if info.MergeableAttrs["package_json"] {
 		t.Fatal("package_json must not be mergeable, or Gazelle overwrites a hand-set nearest manifest")
 	}

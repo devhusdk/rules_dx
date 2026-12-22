@@ -29,8 +29,8 @@ const (
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
-	testKind:    testKindInfo(),
-	binaryKind:  binaryKindInfo(),
+	testKind:    common.LibraryKindInfo("data", "node_modules"),
+	binaryKind:  common.LibraryKindInfo(),
 	configKind:  configKindInfo(),
 	legacyConfigKind: {
 		MatchAttrs:     []string{"src"},
@@ -57,32 +57,6 @@ func libraryKindInfo() rule.KindInfo {
 			"srcs":             true,
 			"declaration_srcs": true,
 			"deps":             true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	}
-}
-
-func testKindInfo() rule.KindInfo {
-	return rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs":         true,
-			"deps":         true,
-			"data":         true,
-			"node_modules": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	}
-}
-
-func binaryKindInfo() rule.KindInfo {
-	return rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs": true,
-			"deps": true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}

@@ -1,7 +1,6 @@
 use crate::xcode::CODESIGN;
 use alloc::collections::BTreeSet;
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -178,25 +177,6 @@ impl Drop for Keychain<'_> {
 #[inline]
 pub fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-#[inline]
-pub fn caller(env: Env<'_>) -> PathBuf {
-    env("BUILD_WORKING_DIRECTORY")
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_default()
-}
-
-#[must_use]
-#[inline]
-pub fn absolute(path: &str, base: &Path) -> PathBuf {
-    let candidate = Path::new(path);
-    if candidate.is_absolute() {
-        candidate.to_path_buf()
-    } else {
-        base.join(candidate)
-    }
 }
 
 #[inline]

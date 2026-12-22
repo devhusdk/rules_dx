@@ -227,6 +227,9 @@ impl Resolver for Cabal {
                 Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
             }
         };
+        if let Some(platform) = platforms.values().next() {
+            tree.target(platform)?;
+        }
         self.run(
             scratch,
             &tree,

@@ -1,0 +1,27 @@
+Upstream: held (bazel-contrib/rules_foreign_cc)
+Why: The prebuilt CMake toolchain holds `bin` and `share/cmake-*` without `Help`, so the 7,197 manual files of the release are not targets, and not inputs of each `cmake` action
+diff --git a/toolchains/private/binary_spokes.bzl b/toolchains/private/binary_spokes.bzl
+--- a/toolchains/private/binary_spokes.bzl
++++ b/toolchains/private/binary_spokes.bzl
+@@ -56,15 +56,16 @@ filegroup(
+ 
+ filegroup(
+     name = "cmake_data",
++    # What cmake reads when it runs. The rest of the release, more than three
++    # quarters of its files, is the manual: doc, man, and the Help directory
++    # behind `cmake --help-command` and the like.
+     srcs = glob(
+         [
+-            "**",
++            "bin/**",
++            "share/cmake-*/**",
+         ],
+         exclude = [
+-            "WORKSPACE",
+-            "WORKSPACE.bazel",
+-            "BUILD",
+-            "BUILD.bazel",
++            "share/cmake-*/Help/**",
+             "**/* *",
+         ],
+     ),

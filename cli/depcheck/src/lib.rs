@@ -4,6 +4,7 @@ pub mod ecosystem;
 
 mod consistency;
 mod dep_key;
+mod mdx;
 mod missing;
 mod toml_util;
 mod types;
@@ -40,7 +41,7 @@ pub use ecosystem::swift::{parse_swift_lock, parse_swift_manifest};
 pub use ecosystem::zig::{parse_zig_lock, parse_zig_manifest};
 pub use missing::{MissingDep, find_missing, find_missing_go};
 pub use types::{DepInfo, DepcheckError, LockVersions, Usage, WorkspaceLocks, language_named};
-pub use unused::{DeclaredDep, UnusedDep, declared, find_unused};
+pub use unused::{DeclaredDep, UnusedDep, declared, declares_any, declares_unmanaged, find_unused};
 pub use usage::{cmd_usage, find_usages, is_test_file};
 pub use version::satisfies_for;
 

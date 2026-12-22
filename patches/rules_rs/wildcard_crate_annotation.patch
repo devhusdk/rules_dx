@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rs#414
+Why: A `crate.annotation` with `crate = "*"` applies to every crate of the hub, merged under the crate's own annotations, so `gen_build_script`, `rustc_flags` and build script environment set once reach every crate
 diff --git a/rs/private/annotations.bzl b/rs/private/annotations.bzl
 index 374fb01..7cc76ec 100644
 --- a/rs/private/annotations.bzl
 +++ b/rs/private/annotations.bzl
-@@ -104,10 +104,41 @@ _WINDOWS_GNULLVM_CRATES = [
+@@ -110,10 +110,41 @@ _WINDOWS_GNULLVM_CRATES = [
      "windows_x86_64_gnullvm",
  ]
  

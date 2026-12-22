@@ -1,10 +1,6 @@
 #[cfg(test)]
-#[path = "starlark_source.rs"]
-mod starlark_source;
-
-#[cfg(test)]
 mod tests {
-    use crate::starlark_source::{
+    use dx_starlark_source::{
         bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
     };
     use starlark_syntax::syntax::ast::{
@@ -16,14 +12,41 @@ mod tests {
 
     const AGGREGATE_DOC: &str = "Generated from every ";
 
+    const AGGREGATE_REPO: &str = "@dx_langs//";
+
     const PINS_DATA: &str = "core/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/pins";
 
+    const SHARED_LOAD: &str = "core/fetch.bzl";
+
     const CLOSURES: &[(&str, &[&str])] = &[
+        ("android/private/sdk/app_sdk_repo.bzl", &["core/host.bzl"]),
         (
-            "android/private/sdk/archives.bzl",
-            &["core/fetch.bzl", "core/host.bzl"],
+            "android/private/sdk/build_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
+        ),
+        (
+            "android/private/sdk/emulator_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/ndk_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
         ),
         (
             "android/private/sdk/repos.bzl",
@@ -40,111 +63,88 @@ mod tests {
             &[
                 "android/private/platforms/defs.bzl",
                 "android/private/platforms/validate.bzl",
-                "android/private/sdk/archives.bzl",
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/ndk_repo.bzl",
                 "android/private/sdk/repos.bzl",
-                "core/cell_archive.bzl",
                 "core/cells.bzl",
-                "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/modules/platforms.bzl",
                 "core/platform_table.bzl",
                 "core/pins/dx_android.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
             ],
-        ),
-        (
-            "ansible/private/lock/collections_repo.bzl",
-            &["core/fetch.bzl"],
         ),
         (
             "appimage/private/repos.bzl",
-            &[
-                "appimage/private/pins.bzl",
-                "core/fetch.bzl",
-                "core/host.bzl",
-                "core/pins/dx_appimage.bzl",
-            ],
+            &["appimage/private/pins.bzl", "core/pins/dx_appimage.bzl"],
         ),
-        ("avro/extensions.bzl", &[]),
-        ("bicep/private/registry.bzl", &["core/fetch.bzl"]),
         (
             "cc/private/toolchain/gcc_repo/archives.bzl",
-            &["core/fetch.bzl"],
+            &["core/drop.bzl"],
         ),
         (
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
                 "cc/private/toolchain/gcc_repo/archives.bzl",
-                "core/fetch.bzl",
+                "core/drop.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
             ],
         ),
-        ("cc/private/toolchain/hub_repo.bzl", &[]),
-        (
-            "cc/private/toolchain/runtime_notice.bzl",
-            &["core/fetch.bzl"],
-        ),
-        (
-            "cli/bep/proto/repo.bzl",
-            &["core/fetch.bzl", "tools/bazelisk/release.bzl"],
-        ),
-        ("cli/sbom/schema/extensions.bzl", &["core/fetch.bzl"]),
+        ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
-        ("config/rust_settings.bzl", &[]),
+        ("core/cell_archive.bzl", &["core/ghcr.bzl"]),
         (
-            "core/cell_archive.bzl",
-            &["core/fetch.bzl", "core/ghcr.bzl"],
+            "core/modules/langs_repo.bzl",
+            &["core/modules/lang_data.bzl"],
         ),
-        ("core/lock_repo.bzl", &["core/fetch.bzl"]),
-        ("core/msys2/sh/extensions.bzl", &[]),
         (
             "core/pinned_archive.bzl",
-            &["core/fetch.bzl", "core/package_metadata.bzl"],
+            &["core/drop.bzl", "core/package_metadata.bzl"],
         ),
-        ("core/quality/artifacts/tests/hub/repos.bzl", &[]),
         (
-            "core/quality/artifacts/tool_repo.bzl",
-            &["core/fetch.bzl", "core/quality/artifacts/acquire.bzl"],
-        ),
-        ("cuda/private/license.bzl", &[]),
-        (
-            "d/private/toolchain/archives.bzl",
+            "core/portable_git/repo.bzl",
             &[
-                "core/deb_closure.bzl",
-                "core/fetch.bzl",
                 "core/host.bzl",
+                "core/pins/dx_portable_git.bzl",
                 "core/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
             ],
         ),
         (
-            "deploy/private/release/inventory_texts.bzl",
-            &["core/fetch.bzl"],
+            "core/quality/artifacts/tool_repo.bzl",
+            &["core/quality/artifacts/acquire.bzl"],
         ),
-        ("elixir/private/hex.bzl", &["core/fetch.bzl"]),
-        ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
+        (
+            "d/private/toolchain/archives.bzl",
+            &[
+                "core/deb_closure.bzl",
+                "core/fetch_files.bzl",
+                "core/host.bzl",
+                "core/seven_zip.bzl",
+            ],
+        ),
+        (
+            "deploy/private/release/inventory_texts.bzl",
+            &["core/fetch_files.bzl"],
+        ),
         (
             "elixir/private/toolchain/repos.bzl",
-            &["core/fetch.bzl", "elixir/private/hex.bzl"],
+            &["elixir/private/hex.bzl"],
         ),
         (
             "erlang/private/toolchain/archives.bzl",
-            &["core/deb_closure.bzl", "core/fetch.bzl"],
+            &["core/deb_closure.bzl", "core/fetch_files.bzl"],
         ),
-        ("fortran/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
             "haskell/private/toolchain/hackage_package.bzl",
-            &["core/fetch.bzl", "haskell/private/toolchain/packages.bzl"],
+            &["core/cells.bzl", "haskell/private/toolchain/packages.bzl"],
         ),
         (
             "haskell/private/toolchain/repos.bzl",
             &[
                 "core/deb_closure.bzl",
-                "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "haskell/private/toolchain/package_db.bzl",
             ],
@@ -153,98 +153,56 @@ mod tests {
             "java/private/grpc/repo.bzl",
             &[
                 "core/deb_closure.bzl",
-                "core/fetch.bzl",
+                "core/fetch_files.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
-                "core/jammy_runtime.bzl",
             ],
-        ),
-        ("javascript/private/dev_hub.bzl", &[]),
-        ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
-        ("ocaml/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
-        ("perl/private/hub.bzl", &[]),
-        ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
-        (
-            "php/private/toolchain/archives.bzl",
-            &["core/fetch.bzl", "core/package_metadata.bzl"],
         ),
         (
             "python/private/interpreters.bzl",
             &[
-                "core/cell_archive.bzl",
-                "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
+                "core/modules/versions.bzl",
+                "core/platform_key.bzl",
                 "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/root_only.bzl",
-                "core/toolchain_hub.bzl",
                 "python/private/pbs_stripped.bzl",
             ],
         ),
-        ("python/tests/sdist_cargo_vendor.bzl", &["core/fetch.bzl"]),
         (
             "qt/private/toolchain/archives.bzl",
             &[
-                "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
-                "core/pins/dx_qt.bzl",
-                "core/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
                 "qt/private/toolchain/layout_linux.bzl",
                 "qt/private/toolchain/layout_macos.bzl",
                 "qt/private/toolchain/layout_windows.bzl",
-                "qt/private/toolchain/sdk.bzl",
+                "qt/private/toolchain/modules.bzl",
             ],
         ),
-        ("qt/private/toolchain/hub_repo.bzl", &[]),
         (
             "ruby/private/coverage/repos.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_ruby.bzl",
-                "ruby/private/coverage/pins.bzl",
-            ],
+            &["core/pins/dx_ruby.bzl", "ruby/private/coverage/pins.bzl"],
         ),
         (
             "ruby/private/gems_repo.bzl",
-            &["core/fetch.bzl", "core/pins/dx_ruby.bzl"],
+            &["core/fetch_files.bzl", "core/pins/dx_ruby.bzl"],
         ),
-        ("rust/private/crate_licenses_repo.bzl", &[]),
         (
             "scala/private/toolchain/config_extension.bzl",
-            &[
-                "core/cell_archive.bzl",
-                "core/fetch.bzl",
-                "core/ghcr.bzl",
-                "core/hub.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
-            ],
+            &["core/hub.bzl"],
         ),
-        ("swift/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
         (
             "swift/private/toolchain/repos.bzl",
             &[
-                "core/fetch.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
                 "swift/private/toolchain/archives.bzl",
             ],
         ),
-        ("terraform/private/provider_repo.bzl", &["core/fetch.bzl"]),
-        ("tools/bazelrc/repos.bzl", &[]),
-        ("tools/ci/repos.bzl", &[]),
-        ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),
-        ("tools/docs/site/browser/archives.bzl", &["core/fetch.bzl"]),
         (
             "typescript/private/playwright/archives.bzl",
-            &[
-                "core/deb_closure.bzl",
-                "core/fetch.bzl",
-                "core/jammy_runtime.bzl",
-                "typescript/private/playwright/closure.bzl",
-            ],
+            &["core/deb_closure.bzl", "core/fetch_files.bzl"],
         ),
     ];
 
@@ -265,14 +223,14 @@ mod tests {
             "reads DX_QUALITY_SET from the environment",
         ),
         (
+            "core/quality/workspace_repo.bzl",
+            "dx_workspace_repo",
+            "reads the root tool configs of the workspace, DX_FAMILIES and DX_POLICY",
+        ),
+        (
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",
-        ),
-        (
-            "tools/testing/hermetic/host_facts.bzl",
-            "dx_isolation_host",
-            "lists host directories, which are environment inputs",
         ),
         (
             "haskell/private/toolchain/hub.bzl",
@@ -290,6 +248,8 @@ mod tests {
             "fetches the 7-Zip extractor of the host",
         ),
     ];
+
+    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];
 
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
 
@@ -438,7 +398,10 @@ mod tests {
             };
             for stmt in top {
                 match stmt.node {
-                    StmtP::Load(ref load) => bzl.loads.push(load.module.node.clone()),
+                    StmtP::Load(ref load) => {
+                        bzl.aggregate |= load.module.node.starts_with(AGGREGATE_REPO);
+                        bzl.loads.push(load.module.node.clone());
+                    }
                     StmtP::Def(ref def) => {
                         let mut function = Function::default();
                         stmt_exprs(&def.body, &mut |expr| {
@@ -597,31 +560,89 @@ mod tests {
     fn closure_drift(files: &Files, expected: &[(&str, &[&str])]) -> Vec<String> {
         let mut found = Vec::new();
         for file in cached_rule_files(files) {
-            let actual = load_set(file, files);
-            let Some(pair) = expected.iter().find(|pair| pair.0 == file.as_str()) else {
-                found.push(format!(
-                    "{file} is a cached repository rule missing from CLOSURES: {actual:?}"
-                ));
-                continue;
-            };
-            let allowed: BTreeSet<String> = pair.1.iter().map(|path| (*path).to_owned()).collect();
+            let mut actual = load_set(file, files);
+            actual.retain(|load| load != SHARED_LOAD);
+            let allowed: BTreeSet<String> = expected
+                .iter()
+                .filter(|pair| pair.0 == file.as_str())
+                .flat_map(|pair| pair.1)
+                .map(|path| (*path).to_owned())
+                .collect();
             for grown in actual.difference(&allowed) {
                 found.push(format!("{file} now loads {grown}"));
             }
             for shrunk in allowed.difference(&actual) {
-                found.push(format!(
-                    "{file} no longer loads {shrunk}; remove it from CLOSURES"
-                ));
+                found.push(format!("remove {shrunk} from the CLOSURES entry of {file}"));
             }
         }
         for pair in expected {
             let rule = pair.0;
-            if !files.get(rule).is_some_and(defines_cached_repository_rule) {
-                found.push(format!(
-                    "{rule} in CLOSURES is not a cached repository rule file; remove it"
-                ));
+            if pair.1.is_empty() || !files.get(rule).is_some_and(defines_cached_repository_rule) {
+                found.push(format!("remove the CLOSURES entry of {rule}"));
             }
         }
+        found
+    }
+
+    fn language_dirs(root: &Path, files: &Files) -> BTreeSet<String> {
+        files
+            .keys()
+            .filter_map(|file| file.split_once('/'))
+            .map(|(dir, _)| dir)
+            .filter(|dir| root.join(dir).join("lang.json").is_file())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn is_test(file: &str) -> bool {
+        file.ends_with("_tests.bzl") || file.contains("/tests/")
+    }
+
+    fn core_language_loads(
+        files: &Files,
+        languages: &BTreeSet<String>,
+    ) -> BTreeSet<(String, String)> {
+        let mut found = BTreeSet::new();
+        for (file, bzl) in files {
+            if !file.starts_with("core/") || is_test(file) {
+                continue;
+            }
+            for loaded in bzl
+                .loads
+                .iter()
+                .filter_map(|label| resolve_load(label, file))
+            {
+                if loaded
+                    .split_once('/')
+                    .is_some_and(|(dir, _)| languages.contains(dir))
+                {
+                    let _new = found.insert((file.clone(), loaded));
+                }
+            }
+        }
+        found
+    }
+
+    fn language_load_drift(
+        files: &Files,
+        languages: &BTreeSet<String>,
+        pending: &[(&str, &str)],
+    ) -> Vec<String> {
+        let actual = core_language_loads(files, languages);
+        let listed: BTreeSet<(String, String)> = pending
+            .iter()
+            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
+            .collect();
+        let mut found: Vec<String> = actual
+            .difference(&listed)
+            .map(|pair| format!("{} loads {}", pair.0, pair.1))
+            .collect();
+        found.extend(listed.difference(&actual).map(|pair| {
+            format!(
+                "{} no longer loads {}; remove it from PENDING_LANGUAGE_LOADS",
+                pair.0, pair.1
+            )
+        }));
         found
     }
 
@@ -924,7 +945,7 @@ mod tests {
         let found = closure_drift(&files, CLOSURES);
         assert!(
             found.is_empty(),
-            "a cached repository rule's key covers every .bzl file it loads, so each change below re-fetches the download whenever one of them changes; load less, or pass the value the rule needs as an attribute, then update CLOSURES to the exact set:\n{}",
+            "a cached repository rule's key covers every .bzl file it loads, so each load below re-fetches the download whenever that file changes; load less, or pass the value the rule needs as an attribute, then update CLOSURES to the exact set of loads other than {SHARED_LOAD}:\n{}",
             found.join("\n")
         );
     }
@@ -936,6 +957,23 @@ mod tests {
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers the visibility line of every .bzl file it loads, so adding a consumer to one of these files re-fetches every download that loads it; use visibility(\"//...\"):\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn no_core_file_loads_a_language_file() {
+        let (root, files) = source_texts();
+        let languages = language_dirs(&root, &files);
+        assert!(
+            !languages.is_empty(),
+            "no directory under {} has a lang.json",
+            root.display()
+        );
+        let found = language_load_drift(&files, &languages, PENDING_LANGUAGE_LOADS);
+        assert!(
+            found.is_empty(),
+            "every consumer of a core .bzl file also loads what it loads, so a repo with one language would load another; move the code to the language's directory or read it from lang.json, and never add to PENDING_LANGUAGE_LOADS:\n{}",
             found.join("\n")
         );
     }
@@ -1141,24 +1179,20 @@ mod tests {
     fn an_aggregate_reached_through_a_load_chain_is_found() {
         let repos =
             format!("\"\"\"Repos.\"\"\"\n\nload(\":names.bzl\", \"NAMES\")\n\n{CACHED_RULE}");
-        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"//core/modules:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
+        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"@dx_langs//:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
         let found = offenders(&texts(&[
             ("lang/private/repos.bzl", &repos),
             ("lang/private/uncached.bzl", uncached),
             (
                 "lang/private/names.bzl",
-                "\"\"\"Names.\"\"\"\n\nload(\n    \"@rules_dx//core/modules:langs.bzl\",\n    \"LANGS\",\n)\n",
-            ),
-            (
-                "core/modules/langs.bzl",
-                "\"\"\"Generated from every <lang>/lang.json by //core/modules:lang_projections.\"\"\"\n",
+                "\"\"\"Names.\"\"\"\n\nload(\n    \"@dx_langs//:langs.bzl\",\n    \"LANGS\",\n)\n",
             ),
         ]));
         assert_eq!(
             found,
             (
                 1,
-                vec!["lang/private/repos.bzl loads core/modules/langs.bzl".to_owned()]
+                vec!["lang/private/repos.bzl loads lang/private/names.bzl".to_owned()]
             )
         );
     }
@@ -1212,7 +1246,6 @@ mod tests {
         ]);
         let exact: &[&str] = &[
             "core/deep.bzl",
-            "core/fetch.bzl",
             "core/toolchain.bzl",
             "lang/private/own.bzl",
         ];
@@ -1224,7 +1257,7 @@ mod tests {
             &files,
             &[(
                 "lang/private/repos.bzl",
-                &["core/fetch.bzl", "core/deep.bzl", "lang/private/own.bzl"],
+                &["core/deep.bzl", "lang/private/own.bzl"],
             )],
         );
         assert_eq!(
@@ -1246,23 +1279,42 @@ mod tests {
         );
         assert_eq!(
             shrunk,
-            ["lang/private/repos.bzl no longer loads core/gone.bzl; remove it from CLOSURES"]
+            [
+                "remove core/fetch.bzl from the CLOSURES entry of lang/private/repos.bzl",
+                "remove core/gone.bzl from the CLOSURES entry of lang/private/repos.bzl"
+            ]
         );
     }
 
     #[test]
-    fn a_cached_rule_missing_from_or_wrongly_listed_in_the_allowlist_is_found() {
-        let repos = format!("\"\"\"Repos.\"\"\"\n\n{CACHED_RULE}");
+    fn only_a_cached_rule_that_loads_more_than_the_shared_file_has_an_entry() {
+        let rule = |loads: &str| format!("\"\"\"Repos.\"\"\"\n\n{loads}\n\n{CACHED_RULE}");
         let files = texts(&[
-            ("lang/private/repos.bzl", &repos),
+            (
+                "lang/private/fetches.bzl",
+                &rule("load(\"//core:fetch.bzl\", \"fetch_pinned\")"),
+            ),
+            (
+                "lang/private/more.bzl",
+                &rule("load(\"//core:deep.bzl\", \"D\")"),
+            ),
             ("lang/private/plain.bzl", "\"\"\"Plain.\"\"\"\n"),
+            ("core/fetch.bzl", "\"\"\"Stable.\"\"\"\n"),
+            ("core/deep.bzl", "\"\"\"Deep.\"\"\"\n"),
         ]);
-        let found = closure_drift(&files, &[("lang/private/plain.bzl", &[])]);
+        let found = closure_drift(
+            &files,
+            &[
+                ("lang/private/fetches.bzl", &[]),
+                ("lang/private/plain.bzl", &["core/deep.bzl"]),
+            ],
+        );
         assert_eq!(
             found,
             [
-                "lang/private/repos.bzl is a cached repository rule missing from CLOSURES: {}",
-                "lang/private/plain.bzl in CLOSURES is not a cached repository rule file; remove it"
+                "lang/private/more.bzl now loads core/deep.bzl",
+                "remove the CLOSURES entry of lang/private/fetches.bzl",
+                "remove the CLOSURES entry of lang/private/plain.bzl"
             ]
         );
     }
@@ -1279,12 +1331,43 @@ mod tests {
             ])),
             ["core/fetch.bzl"]
         );
-        assert!(
+        assert_eq!(
             consumer_lists(&texts(&[
                 ("lang/private/repos.bzl", rule.as_str()),
                 ("core/fetch.bzl", "visibility(\"//...\")\n"),
-            ]))
-            .is_empty()
+            ])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_core_file_loading_a_language_file_is_found_outside_tests() {
+        let loads = "load(\"@rules_dx//lang/private:providers.bzl\", \"P\")\nload(\"//tools:shared.bzl\", \"S\")\nload(\":own.bzl\", \"O\")\n";
+        let files = texts(&[
+            ("core/family.bzl", loads),
+            ("core/family_tests.bzl", loads),
+            ("core/tests/family.bzl", loads),
+            ("lang/private/quality.bzl", loads),
+        ]);
+        let languages = BTreeSet::from(["lang".to_owned()]);
+        let kept = ("core/family.bzl", "lang/private/providers.bzl");
+        assert_eq!(
+            language_load_drift(&files, &languages, &[]),
+            ["core/family.bzl loads lang/private/providers.bzl"]
+        );
+        assert_eq!(
+            language_load_drift(&files, &languages, &[kept]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            language_load_drift(
+                &files,
+                &languages,
+                &[kept, ("core/family.bzl", "lang/defs.bzl")]
+            ),
+            [
+                "core/family.bzl no longer loads lang/defs.bzl; remove it from PENDING_LANGUAGE_LOADS"
+            ]
         );
     }
 

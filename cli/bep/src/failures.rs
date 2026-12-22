@@ -6,12 +6,14 @@ use build_event_stream_proto::failure_details_proto::failure_details::FailureDet
 use build_event_stream_proto::failure_details_proto::failure_details::failure_detail::Category;
 use build_event_stream_proto::failure_details_proto::failure_details::spawn::Code as SpawnCode;
 
+use super::ledger::{configuration_id, non_empty};
 use super::proto::aborted::AbortReason;
 use super::proto::build_event::Payload;
-use super::proto::build_event_id::{ConfigurationId, Id};
+use super::proto::build_event_id::Id;
 use super::proto::{Aborted, ActionExecuted, File, TargetComplete, TargetConfigured, TestSize};
 use super::{Events, file_uri_to_path};
 
+const CANCELLED: &str = "cancelled";
 const MESSAGE_LIMIT: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +89,16 @@ pub struct BuildFailures {
     pub problem: Option<String>,
 }
 
+impl BuildFailures {
+    #[must_use]
+    #[inline]
+    pub fn without_cancelled(mut self) -> Self {
+        self.failures
+            .retain(|failure| failure.category != CANCELLED);
+        self
+    }
+}
+
 struct ActionFailure {
     configuration: Option<String>,
     detail_stage: Option<(FailureStage, &'static str)>,
@@ -103,16 +115,6 @@ struct TargetFailure {
     label: String,
     message: Option<String>,
     stage: FailureStage,
-}
-
-fn configuration_of(configuration: Option<&ConfigurationId>) -> Option<String> {
-    configuration
-        .map(|config| config.id.clone())
-        .filter(|id| !id.is_empty())
-}
-
-fn non_empty(text: &str) -> Option<String> {
-    (!text.is_empty()).then(|| text.to_owned())
 }
 
 fn first_line(text: &str) -> Option<String> {
@@ -177,7 +179,7 @@ const fn aborted_class(reason: AbortReason) -> Option<(FailureStage, &'static st
     match reason {
         AbortReason::AnalysisFailure => Some((FailureStage::Analysis, "analysis_failed")),
         AbortReason::LoadingFailure => Some((FailureStage::Analysis, "loading_failed")),
-        AbortReason::UserInterrupted => Some((FailureStage::Unknown, "cancelled")),
+        AbortReason::UserInterrupted => Some((FailureStage::Unknown, CANCELLED)),
         AbortReason::Skipped | AbortReason::NoBuild | AbortReason::NoAnalyze => None,
         AbortReason::Unknown
         | AbortReason::TimeOut
@@ -192,13 +194,13 @@ fn target_of(id: &Id) -> Option<(&str, Option<String>)> {
     if let Id::TargetCompleted(ref target) = *id {
         return Some((
             &target.label,
-            configuration_of(target.configuration.as_ref()),
+            configuration_id(target.configuration.as_ref()),
         ));
     }
     if let Id::ConfiguredLabel(ref target) = *id {
         return Some((
             &target.label,
-            configuration_of(target.configuration.as_ref()),
+            configuration_id(target.configuration.as_ref()),
         ));
     }
     if let Id::UnconfiguredLabel(ref target) = *id {
@@ -240,7 +242,7 @@ fn record_action(id: Option<&Id>, action: &ActionExecuted, actions: &mut Vec<Act
         }
     });
     actions.push(ActionFailure {
-        configuration: identity.and_then(|entry| configuration_of(entry.configuration.as_ref())),
+        configuration: identity.and_then(|entry| configuration_id(entry.configuration.as_ref())),
         detail_stage: action.failure_detail.as_ref().and_then(detail_stage),
         exit_code: (action.exit_code != 0i32).then_some(i64::from(action.exit_code)),
         label: identity.and_then(|entry| non_empty(&entry.label)),
@@ -279,7 +281,7 @@ fn record_completed(id: &Id, completed: &TargetComplete, targets: &mut Vec<Targe
         .unwrap_or((FailureStage::Unknown, "target_not_built"));
     targets.push(TargetFailure {
         category,
-        configuration: configuration_of(target.configuration.as_ref()),
+        configuration: configuration_id(target.configuration.as_ref()),
         label: target.label.clone(),
         message: detail
             .filter(|_| stage != FailureStage::Unknown)
@@ -636,6 +638,19 @@ mod tests {
         assert_eq!(unset.failures[0].exit_code, None);
         let bad_uri = collect(&[&action_with(r#""stderr":{"uri":"https://host/x"}"#)]);
         assert_eq!(bad_uri.failures[0].stderr, StderrRef::Absent);
+    }
+
+    #[test]
+    fn a_stop_leaves_only_the_failures_bazel_found_before_it() {
+        let failed = action_line("//a:lib", "c1", "Rustc", "a/liblib.rlib");
+        let stopped = r#"{"id":{"targetCompleted":{"label":"//a:t"}},"aborted":{"reason":"USER_INTERRUPTED"}}"#;
+        let targets: Vec<Option<String>> = collect(&[&failed, stopped])
+            .without_cancelled()
+            .failures
+            .into_iter()
+            .map(|failure| failure.target)
+            .collect();
+        assert_eq!(targets, [Some("//a:lib".to_owned())]);
     }
 
     #[test]

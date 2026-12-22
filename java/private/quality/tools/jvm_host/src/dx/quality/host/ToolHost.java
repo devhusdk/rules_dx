@@ -2,6 +2,7 @@ package dx.quality.host;
 
 import dx.quality.worker.JsonText;
 import dx.quality.worker.Request;
+import dx.quality.worker.SpentException;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -15,21 +16,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.stream.Collectors;
 
-/**
- * Runs {@code quality_exec} and answers its tool calls: a hosted tool runs in this JVM, any other
- * tool is handed back for {@code quality_exec} to spawn.
- */
+/** Runs {@code quality_exec} and answers its calls to hosted tools in this JVM. */
 public final class ToolHost {
+  /** The thread a fresh JVM runs a tool's entry on, which the tool's stack traces name. */
+  private static final String TOOL_THREAD = "main";
+
   private ToolHost() {}
 
-  /**
-   * Runs one request of {@code exec=}, {@code arg=} and, per hosted tool, {@code binary=}, {@code
-   * entry=} and {@code classpath=} lines.
-   */
+  /** Runs one request, which spends this JVM when quality_exec gives up on a tool. */
   public static void run(final List<String> lines) throws IOException {
     final Request request = Request.parse(lines, "exec", "arg", "binary", "entry", "classpath");
     final String exec = request.last("exec");
@@ -40,31 +40,42 @@ public final class ToolHost {
     command.add(Path.of(exec).toAbsolutePath().toString());
     command.addAll(request.all("arg"));
     final Process child = new ProcessBuilder(command).start();
-    final FutureTask<byte[]> log = new FutureTask<>(child.getErrorStream()::readAllBytes);
-    final Thread drain = new Thread(log, "quality_exec stderr");
-    drain.setDaemon(true);
-    drain.start();
+    final Running<byte[]> log =
+        Running.start("quality_exec stderr", child.getErrorStream()::readAllBytes);
     IOException served = null;
     try (InputStream calls = child.getInputStream();
         OutputStream answers = child.getOutputStream()) {
-      serve(calls, answers, tools(request));
+      serve(calls, answers, tools(request), log.ended());
     } catch (IOException err) {
       served = err;
     }
     final int code = exited(child);
-    final byte[] stderr = collected(log);
-    if (code != 0) {
-      throw new IOException(
-          exec + " exited with " + code + ":\n" + new String(stderr, StandardCharsets.UTF_8));
-    }
+    final String stderr = new String(log.result(), StandardCharsets.UTF_8);
+    final String exit = exec + " exited with " + code + ":\n" + stderr;
     if (served != null) {
-      throw served;
+      throw failure(served, exit);
+    }
+    if (code != 0) {
+      throw new IOException(exit);
     }
   }
 
-  /** Answers the tool calls read from {@code calls} on {@code answers} until {@code calls} ends. */
+  private static IOException failure(final IOException served, final String exit) {
+    final String message = exit + served.getMessage();
+    return served instanceof SpentException
+        ? new SpentException(message)
+        : new IOException(message, served);
+  }
+
+  /**
+   * Answers the tool calls read from {@code calls} on {@code answers} until {@code calls} ends. A
+   * tool still running when {@code caller} completes has nobody left to answer.
+   */
   public static void serve(
-      final InputStream calls, final OutputStream answers, final Map<Path, HostedTool> tools)
+      final InputStream calls,
+      final OutputStream answers,
+      final Map<Path, HostedTool> tools,
+      final CompletableFuture<?> caller)
       throws IOException {
     final Reader reader = new BufferedReader(new InputStreamReader(calls, StandardCharsets.UTF_8));
     for (Object message = JsonText.read(reader); message != null; message = JsonText.read(reader)) {
@@ -73,18 +84,26 @@ public final class ToolHost {
       if (tool == null) {
         answers.write("spawn\n".getBytes(StandardCharsets.UTF_8));
       } else {
-        answer(tool, argv.subList(1, argv.size()), answers);
+        answer(tool, argv.subList(1, argv.size()), answers, caller);
       }
       answers.flush();
     }
   }
 
   private static void answer(
-      final HostedTool tool, final List<String> args, final OutputStream answers)
+      final HostedTool tool,
+      final List<String> args,
+      final OutputStream answers,
+      final CompletableFuture<?> caller)
       throws IOException {
     final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    final int code = tool.run(args, stdout, stderr);
+    final Running<Integer> run = Running.start(TOOL_THREAD, () -> tool.run(args, stdout, stderr));
+    CompletableFuture.anyOf(run.ended(), caller).join();
+    if (!run.ended().isDone()) {
+      throw new SpentException("quality_exec ended before the tool it called");
+    }
+    final int code = run.result();
     answers.write(
         ("ran " + code + " " + stdout.size() + " " + stderr.size() + "\n")
             .getBytes(StandardCharsets.UTF_8));
@@ -139,14 +158,31 @@ public final class ToolHost {
     }
   }
 
-  private static byte[] collected(final FutureTask<byte[]> log) throws IOException {
-    try {
-      return log.get();
-    } catch (ExecutionException err) {
-      throw new IOException("reading quality_exec stderr", err);
-    } catch (InterruptedException err) {
-      Thread.currentThread().interrupt();
-      throw new IOException("interrupted reading quality_exec stderr", err);
+  /** A task on a thread of its own, and the signal that it has ended. */
+  private record Running<T>(FutureTask<T> task, CompletableFuture<Void> ended) {
+    private static <T> Running<T> start(final String name, final Callable<T> body) {
+      final Running<T> running = new Running<>(new FutureTask<>(body), new CompletableFuture<>());
+      final Thread thread =
+          new Thread(
+              () -> {
+                running.task.run();
+                running.ended.complete(null);
+              },
+              name);
+      thread.setDaemon(true);
+      thread.start();
+      return running;
+    }
+
+    private T result() throws IOException {
+      try {
+        return task.get();
+      } catch (ExecutionException err) {
+        throw new IOException(String.valueOf(err.getCause()), err);
+      } catch (InterruptedException err) {
+        Thread.currentThread().interrupt();
+        throw new IOException("interrupted", err);
+      }
     }
   }
 }

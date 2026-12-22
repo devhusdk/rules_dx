@@ -9,6 +9,7 @@ package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
 rust_library(
     name = "quality_manifest_lib",
     srcs = [
+        "src/arm_template.rs",
         "src/kubernetes_preflight.rs",
         "src/lib.rs",
         "src/problem.rs",

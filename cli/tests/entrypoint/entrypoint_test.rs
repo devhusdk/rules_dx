@@ -153,7 +153,7 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
     let unselected = check(
         "tools",
         "warning",
-        "unknown: no managed environment is selected in .dx/local/setups/current",
+        "unknown: no managed environment is selected in .cache/dx/setups/current",
         "dx sync",
     );
     let missing = if cfg!(windows) {
@@ -266,9 +266,13 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                 event["message"].as_str().unwrap_or_default()
             )
         });
+        let next = run
+            .error()
+            .and_then(|event| event["next"].as_str())
+            .unwrap_or_default();
         let stderr = error
             .as_ref()
-            .map(|error| format!("dx: {error}\n"))
+            .map(|error| format!("dx: {error}\nnext: {next}\n"))
             .unwrap_or_default();
         let availability = run
             .tools_record()
@@ -329,7 +333,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
             (
                 &"offline_required".into(),
                 &format!(
-                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .cache/dx/advisory (run once without --offline to download it)"
                 )
                 .into()
             ),
@@ -345,7 +349,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
     assert_eq!(
         notices,
         ["audit_license_clean"],
-        "license passes with no packages: {license}"
+        "license passes when every package has a license: {license}"
     );
     assert_eq!(
         finished(&license),
@@ -368,13 +372,13 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         (
             "DX_SETS_EDIT_PINNED",
             "update_widen_failed",
-            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile (run `dx update gems:rack 1.0 --apply`)",
+            "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile",
             1i32,
         ),
         (
             "DX_SETS_EDIT_CARGO",
             "update_widen_failed",
-            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml (run `dx update crates:serde 2.0.0 --apply`)",
+            "update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml",
             1i32,
         ),
         (
@@ -456,14 +460,16 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
         .iter()
         .map(|path| format!("myproj/{path}"))
         .collect();
+    let (patches, scaffold): (BTreeSet<String>, BTreeSet<String>) = wrote(&dir_apply)
+        .into_iter()
+        .map(str::to_owned)
+        .partition(|path| path.starts_with("myproj/third_party/rules_dx/"));
+    assert!(
+        patches.contains("myproj/third_party/rules_dx/rules_dx.MODULE.bazel"),
+        "--no-generate still writes the patches rules_dx needs: {dir_apply}"
+    );
     assert_eq!(
-        (
-            wrote(&dir_apply)
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<BTreeSet<_>>(),
-            exits(&dir_apply)
-        ),
+        (scaffold, exits(&dir_apply)),
         (in_dir, vec!["0"]),
         "a new directory gets every planned file: {dir_apply}"
     );
@@ -477,17 +483,17 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     let kept: BTreeSet<&str> = planned
         .iter()
         .copied()
-        .filter(|path| !matches!(*path, "MODULE.bazel" | ".bazelversion"))
+        .filter(|path| *path != "MODULE.bazel")
         .collect();
     assert_eq!(
         (wrote(&apply), exits(&apply)),
         (kept, vec!["0"]),
-        "a tree with its own MODULE.bazel keeps it and its Bazel version: {apply}"
+        "a tree with its own MODULE.bazel keeps it and gets every other file: {apply}"
     );
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),
         format!(
-            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n",
             release()
         )
     );

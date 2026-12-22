@@ -1,5 +1,3 @@
-// Documentation IR schema.
-
 syntax = "proto3";
 
 package dx.documentation.v1;
@@ -98,9 +96,7 @@ message Extension {
 
 // One documented symbol.
 message Symbol {
-  // Stable identity: language:package:qualified_name plus the normalized
-  // disambiguating suffix where applicable. `@` introduces it, for example
-  // `@fn` or `@method-2` for Rust items that share a name.
+  // `language:package:qualified_name`, then `@` and a suffix such as `@fn`.
   string id = 1;
   // What kind of symbol this is.
   SymbolKind kind = 2;
@@ -122,8 +118,7 @@ message Symbol {
   Relations relations = 10;
   // Language-specific payloads, strictly increasing key order, never dropped.
   repeated Extension extensions = 11;
-  // Reader-facing title when the id cannot spell it, such as Foo#empty?.
-  // Empty means the renderer derives the title from the id.
+  // Title when the id cannot spell it, such as Foo#empty?; else empty.
   string display_name = 12;
 }
 

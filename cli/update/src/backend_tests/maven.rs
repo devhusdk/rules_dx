@@ -15,6 +15,7 @@ fn maven_set(name: &str, repository: &str) -> ResolvedSet {
         manifests: vec!["MODULE.bazel".to_owned()],
         locks: vec![format!("{repository}_install.json")],
         repository: Some(repository.to_owned()),
+        unread: None,
     }
 }
 
@@ -26,6 +27,7 @@ fn catalog_set() -> ResolvedSet {
         manifests: vec!["jvm/libs.versions.toml".to_owned()],
         locks: vec!["jvm/maven_install.json".to_owned()],
         repository: Some("maven".to_owned()),
+        unread: None,
     }
 }
 

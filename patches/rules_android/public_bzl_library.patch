@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_android#74, bazelbuild/rules_android#609
+Why: `//rules:bzl` is public and `//android` has a public `bzl` `bzl_library` for `rules.bzl`, for `starlark_doc_extract` deps
 
 diff --git a/android/BUILD b/android/BUILD
 index 4db0c10..bfdcc02 100644
@@ -21,7 +22,7 @@ diff --git a/rules/BUILD b/rules/BUILD
 index 1e2f331..5d46b4a 100644
 --- a/rules/BUILD
 +++ b/rules/BUILD
-@@ -118,12 +118,7 @@ bzl_library(
+@@ -130,12 +130,7 @@ bzl_library(
          "dex_toolchains.bzl",
          "rules.bzl",
      ],

@@ -1,11 +1,13 @@
-use crate::failure::{
-    CODE_DISK_FULL, CODE_FETCH_FAILED, CODE_LOCKFILE_DRIFT, CODE_MODULE_NOT_FOUND,
-    CODE_NO_TOOLCHAIN, CODE_PATH_TOO_LONG, CODE_STALE_GENERATED,
-};
+use dx_error::code::ErrorCode;
+use dx_error::docs_url;
+use dx_module_bazel::RULES_DX;
+use dx_process::bazel_place::{toplevel_call, without_colour};
+
+const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hint {
-    pub code: &'static str,
+    pub code: ErrorCode,
     pub next: String,
 }
 
@@ -16,6 +18,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| path_too_long(stderr))
         .or_else(|| untrusted_certificate(stderr))
         .or_else(|| module_not_found(stderr))
+        .or_else(|| starlark_fail(stderr))
         .or_else(|| lockfile_drift(stderr))
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
@@ -31,8 +34,67 @@ pub fn recorded() -> Option<Hint> {
 
 #[inline]
 #[must_use]
-pub fn refine(generic: &'static str) -> &'static str {
+pub fn refine(generic: ErrorCode) -> ErrorCode {
     recorded().map_or(generic, |hint| hint.code)
+}
+
+pub(crate) fn starlark_fail(stderr: &str) -> Option<Hint> {
+    let lines = stderr.lines().collect::<Vec<_>>();
+    let call = lines.windows(2).position(
+        |pair| matches!(pair, [call, error] if calls_fail(call) && error.starts_with("Error: ")),
+    )?;
+    let next = lines
+        .get(..call)
+        .and_then(failing_place)
+        .map_or_else(
+            || ErrorCode::StarlarkFail.next().to_owned(),
+            |place| {
+                format!(
+                    "next: fix what the `Error:` line above says, starting at {place}, and run the command again."
+                )
+            },
+        );
+    Some(Hint {
+        code: ErrorCode::StarlarkFail,
+        next,
+    })
+}
+
+fn calls_fail(line: &str) -> bool {
+    line.strip_prefix("\t\t").is_some_and(|source| {
+        source
+            .split_inclusive('(')
+            .filter_map(|part| part.strip_suffix("fail("))
+            .any(|before| {
+                !before.ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '.'))
+            })
+    })
+}
+
+fn failing_place(lines: &[&str]) -> Option<String> {
+    let trace = lines
+        .iter()
+        .rposition(|line| line.ends_with("Traceback (most recent call last):"))?;
+    let (before, calls) = lines.split_at(trace + 1);
+    before
+        .iter()
+        .nth_back(1)
+        .and_then(|line| rule_place(line))
+        .or_else(|| {
+            let line = calls.first()?;
+            toplevel_place(line)
+        })
+}
+
+fn rule_place(line: &str) -> Option<String> {
+    let (place, rule) = line.split_once("ERROR: ")?.1.split_once(": in ")?;
+    rule.contains(" rule ")
+        .then(|| without_colour(place).to_owned())
+}
+
+fn toplevel_place(line: &str) -> Option<String> {
+    let (file, at) = toplevel_call(line)?;
+    Some(format!("{file}:{}", at.replace(", column ", ":")))
 }
 
 fn lockfile_drift(stderr: &str) -> Option<Hint> {
@@ -40,7 +102,7 @@ fn lockfile_drift(stderr: &str) -> Option<Hint> {
         || stderr.contains("no longer up-to-date")
         || (stderr.contains("lockfile") && stderr.contains("out of date"));
     drifted.then(|| Hint {
-        code: CODE_LOCKFILE_DRIFT,
+        code: ErrorCode::LockfileDrift,
         next: "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again.".to_owned(),
     })
 }
@@ -56,10 +118,17 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     } else {
         format!("{name} {version}")
     };
+    let checkout = if name == RULES_DX {
+        format!(
+            ", or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
+        )
+    } else {
+        String::new()
+    };
     Some(Hint {
-        code: CODE_MODULE_NOT_FOUND,
+        code: ErrorCode::ModuleNotFound,
         next: format!(
-            "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings, then run the command again."
+            "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings{checkout}, then run the command again."
         ),
     })
 }
@@ -75,7 +144,7 @@ fn missing_package(stderr: &str) -> Option<Hint> {
     })?;
     let package = quoted_after(line, "no such package '").unwrap_or("a generated label");
     Some(Hint {
-        code: CODE_STALE_GENERATED,
+        code: ErrorCode::StaleGenerated,
         next: format!(
             "next: package {package} has no BUILD file, so generated files are missing or stale; run `dx generate --apply` and run the command again."
         ),
@@ -93,7 +162,7 @@ fn missing_dependency(stderr: &str) -> Option<Hint> {
         .or_else(|| quoted_after(line, "target '"))
         .map_or_else(|| "a dependency".to_owned(), str::to_owned);
     Some(Hint {
-        code: CODE_STALE_GENERATED,
+        code: ErrorCode::StaleGenerated,
         next: format!(
             "next: {subject} is not a declared dependency, so the BUILD files are probably stale after a new import or include; run `dx generate --apply` and run the command again."
         ),
@@ -134,7 +203,7 @@ fn no_toolchain(stderr: &str) -> Option<Hint> {
         });
     let on = platform.map_or(String::new(), |platform| format!(" on platform {platform}"));
     Some(Hint {
-        code: CODE_NO_TOOLCHAIN,
+        code: ErrorCode::NoToolchain,
         next: format!(
             "next: no matching toolchain {subject}{on}; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
         ),
@@ -143,7 +212,7 @@ fn no_toolchain(stderr: &str) -> Option<Hint> {
 
 fn shm_full(stderr: &str) -> Option<Hint> {
     (stderr.contains("No space left on device") && stderr.contains("/dev/shm")).then(|| Hint {
-        code: CODE_DISK_FULL,
+        code: ErrorCode::DiskFull,
         next: "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again.".to_owned(),
     })
 }
@@ -155,8 +224,13 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
         "exceeds MAX_PATH",
     ];
     SIGNS.iter().any(|sign| stderr.contains(sign)).then(|| Hint {
-        code: CODE_PATH_TOO_LONG,
-        next: "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see docs/cli/commands/windows.md), then run the command again.".to_owned(),
+        code: ErrorCode::PathTooLong,
+        next: concat!(
+            "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see ",
+            docs_url!("cli/commands/windows"),
+            "), then run the command again."
+        )
+        .to_owned(),
     })
 }
 
@@ -169,17 +243,7 @@ fn without_warnings(stderr: &str) -> String {
 }
 
 fn is_warning(line: &str) -> bool {
-    let mut rest = line.trim_start_matches('\r');
-    while let Some(sequence) = rest.strip_prefix("\u{1b}[") {
-        let end = sequence
-            .find(|ch: char| ('@'..='~').contains(&ch))
-            .map_or(sequence.len(), |at| at + 1);
-        rest = sequence
-            .get(end..)
-            .unwrap_or_default()
-            .trim_start_matches('\r');
-    }
-    rest.starts_with("WARNING: ")
+    without_colour(line).starts_with("WARNING: ")
 }
 
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {
@@ -194,9 +258,9 @@ fn untrusted_certificate(stderr: &str) -> Option<Hint> {
     }
     let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
     Some(Hint {
-        code: CODE_FETCH_FAILED,
+        code: ErrorCode::FetchFailed,
         next: format!(
-            "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as docs/proxy-and-ca.md shows, then run the command again."
+            "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as {PROXY_DOCS} shows, then run the command again."
         ),
     })
 }
@@ -218,7 +282,7 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
     }
     let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
     Some(Hint {
-        code: CODE_FETCH_FAILED,
+        code: ErrorCode::FetchFailed,
         next: format!(
             "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
         ),
@@ -237,12 +301,13 @@ fn first_url(stderr: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_module_bazel::ModuleFile;
 
-    fn code(stderr: &str) -> Option<&'static str> {
+    fn code(stderr: &str) -> Option<ErrorCode> {
         classify(stderr).map(|hint| hint.code)
     }
 
-    fn hint(code: &'static str, next: &str) -> Option<Hint> {
+    fn hint(code: ErrorCode, next: &str) -> Option<Hint> {
         Some(Hint {
             code,
             next: next.to_owned(),
@@ -251,7 +316,7 @@ mod tests {
 
     fn undeclared(subject: &str) -> Option<Hint> {
         hint(
-            "stale_generated",
+            ErrorCode::StaleGenerated,
             &format!(
                 "next: {subject} is not a declared dependency, so the BUILD files are probably stale after a new import or include; run `dx generate --apply` and run the command again."
             ),
@@ -260,16 +325,16 @@ mod tests {
 
     fn untrusted(named: &str) -> Option<Hint> {
         hint(
-            "fetch_failed",
+            ErrorCode::FetchFailed,
             &format!(
-                "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as docs/proxy-and-ca.md shows, then run the command again."
+                "next: Bazel does not trust the certificate for {named}; add your company CA to Bazel's Java trust store as https://devhusdk.github.io/rules_dx/docs/proxy-and-ca.html shows, then run the command again."
             ),
         )
     }
 
     fn unfetched(named: &str) -> Option<Hint> {
         hint(
-            "fetch_failed",
+            ErrorCode::FetchFailed,
             &format!(
                 "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
             ),
@@ -283,7 +348,7 @@ mod tests {
                 "ERROR: MODULE.bazel.lock is no longer up-to-date because: the root module file changed. Please run `bazel mod deps --lockfile_mode=update`",
             ),
             hint(
-                "lockfile_drift",
+                ErrorCode::LockfileDrift,
                 "next: MODULE.bazel.lock is out of date; run `dx update --apply` (or `bazel mod deps --lockfile_mode=update`) and run the command again."
             )
         );
@@ -296,7 +361,7 @@ mod tests {
                 "ERROR: no such package 'gen/app': BUILD file not found in any of the following directories. Add a BUILD file"
             ),
             hint(
-                "stale_generated",
+                ErrorCode::StaleGenerated,
                 "next: package gen/app has no BUILD file, so generated files are missing or stale; run `dx generate --apply` and run the command again."
             )
         );
@@ -379,11 +444,62 @@ mod tests {
     }
 
     #[test]
+    fn a_fail_call_gets_its_code_and_the_place_to_fix() {
+        for (stderr, place) in [
+            (
+                "ERROR: /w/a/BUILD.bazel:3:10: in dx_app rule //a:app: \nTraceback (most recent call last):\n\tFile \"/w/rules/app.bzl\", line 40, column 13, in _app_impl\n\t\t_check(ctx)\n\tFile \"/w/rules/app.bzl\", line 12, column 9, in _check\n\t\tfail(\nError: dx_app: set `main`\nERROR: /w/a/BUILD.bazel:3:10: Analysis of target '//a:app' failed",
+                Some("/w/a/BUILD.bazel:3:10"),
+            ),
+            (
+                "\r\u{1b}[1A\u{1b}[K\u{1b}[31m\u{1b}[1mERROR: \u{1b}[0mC:/w/a/BUILD.bazel:3:10: in //x:a.bzl%lint aspect on dx_app rule //a:app: \r\nTraceback (most recent call last):\r\n\tFile \"C:/w/x/a.bzl\", line 4, column 9, in _lint_impl\r\n\t\treturn x or fail(\"set `main`\")\r\nError: set `main`\r\n",
+                Some("C:/w/a/BUILD.bazel:3:10"),
+            ),
+            (
+                "ERROR: Traceback (most recent call last):\n\tFile \"/w/a/BUILD.bazel\", line 7, column 8, in <toplevel>\n\t\tdx_app(name = \"app\")\n\tFile \"/w/rules/defs.bzl\", line 5, column 13, in dx_app\n\t\tfail(\"the lockfile of //a:app is out of date\")\nError: the lockfile of //a:app is out of date\nERROR: error loading package 'a': Package 'a' contains errors",
+                Some("/w/a/BUILD.bazel:7:8"),
+            ),
+            (
+                "ERROR: /w/ext.bzl:9:13: Traceback (most recent call last):\n\tFile \"/w/ext.bzl\", line 9, column 13, in _ext_impl\n\t\tfail(\"two versions\")\nError: two versions\nERROR: error evaluating module extension //:ext.bzl%ext",
+                None,
+            ),
+            (
+                "ERROR: /w/repo.bzl:6:13: An error occurred during the fetch of repository 'tool':\n   Traceback (most recent call last):\n\tFile \"/w/repo.bzl\", line 6, column 13, in _tool_impl\n\t\tfail(\"no build for this host\")\nError: no build for this host",
+                None,
+            ),
+        ] {
+            let found = classify(stderr).expect(stderr);
+            assert_eq!(found.code, ErrorCode::StarlarkFail, "{stderr}");
+            match place {
+                Some(place) => assert!(
+                    found.next.contains(&format!(" {place}, ")),
+                    "{}\n{stderr}",
+                    found.next
+                ),
+                None => assert!(!found.next.contains(".bzl"), "{}\n{stderr}", found.next),
+            }
+        }
+    }
+
+    #[test]
+    fn a_mistake_in_starlark_code_is_not_a_fail_call() {
+        for source in [
+            "return \"a\" + 1",
+            "soft_fail(1 + \"a\")",
+            "native.fail(1 + \"a\")",
+        ] {
+            let stderr = format!(
+                "ERROR: Traceback (most recent call last):\n\tFile \"/w/a/BUILD.bazel\", line 7, column 8, in <toplevel>\n\t\t{source}\nError: unsupported binary operation: string + int"
+            );
+            assert_eq!(code(&stderr), None, "{stderr}");
+        }
+    }
+
+    #[test]
     fn a_full_dev_shm_says_how_to_move_the_sandbox() {
         assert_eq!(
             classify("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device"),
             hint(
-                "disk_full",
+                ErrorCode::DiskFull,
                 "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again."
             )
         );
@@ -401,8 +517,8 @@ mod tests {
             assert_eq!(
                 classify(stderr),
                 hint(
-                    "path_too_long",
-                    "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see docs/cli/commands/windows.md), then run the command again."
+                    ErrorCode::PathTooLong,
+                    "next: a Windows path is too long; add `startup --output_user_root=C:/b` to .bazelrc for a short output root (see https://devhusdk.github.io/rules_dx/docs/cli/commands/windows.html), then run the command again."
                 ),
                 "{stderr}"
             );
@@ -416,7 +532,7 @@ mod tests {
                 "ERROR: While resolving toolchains for target //a:b (abc): No matching toolchains found for types @@rules_cc//cc:toolchain_type. Platform @@platforms//os:windows",
             ),
             hint(
-                "no_toolchain",
+                ErrorCode::NoToolchain,
                 "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//os:windows; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
             )
         );
@@ -429,7 +545,7 @@ mod tests {
                 "ERROR: Target //a:b is incompatible and cannot be built, but was explicitly requested."
             ),
             hint(
-                "no_toolchain",
+                ErrorCode::NoToolchain,
                 "next: no matching toolchain for //a:b; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
             )
         );
@@ -442,10 +558,29 @@ mod tests {
                 "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> nonexistent_mod@1.0: module nonexistent_mod@1.0 not found in registries:\n* https://raw.githubusercontent.com/x/MODULE.bazel: not found",
             ),
             hint(
-                "module_not_found",
+                ErrorCode::ModuleNotFound,
                 "next: module nonexistent_mod 1.0 is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings, then run the command again."
             )
         );
+    }
+
+    #[test]
+    fn a_missing_rules_dx_names_the_registries_then_an_override_that_module_bazel_accepts() {
+        let hint = classify(
+            "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> rules_dx@1.2.3: module rules_dx@1.2.3 not found in registries:\n* https://bcr.bazel.build/modules/rules_dx/1.2.3/MODULE.bazel: not found",
+        )
+        .expect("a missing module has a hint");
+        assert_eq!(hint.code, ErrorCode::ModuleNotFound);
+        let (advice, rest) = hint.next.split_once('`').expect("a line to paste");
+        assert!(advice.contains("--registry"), "{advice}");
+        let (snippet, _) = rest.split_once('`').expect("the line ends");
+        let module = ModuleFile::parse(snippet).expect("the line parses");
+        let [call] = module.calls() else {
+            panic!("one call expected: {snippet}");
+        };
+        assert_eq!(call.name, "local_path_override");
+        assert_eq!(call.str("module_name"), Some(RULES_DX));
+        assert!(call.str("path").is_some(), "{snippet}");
     }
 
     #[test]

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_binary", "target_test")
 
+visibility("private")
+
 def _impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     links = [a for a in analysistest.target_actions(env) if executable in a.outputs.to_list()]
@@ -18,5 +20,5 @@ def harness_link_tests(name):
         mode = "unit",
         checks = [expect_equal("trivial", 1, 1)],
     )
-    _harness_link_test(name = name + "_test", target_under_test = ":" + name + "_subject")
+    _harness_link_test(name = name + "_test", size = "small", target_under_test = ":" + name + "_subject")
     native.test_suite(name = name, tests = [":" + name + "_test"])

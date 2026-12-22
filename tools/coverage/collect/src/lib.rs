@@ -134,11 +134,10 @@ impl Context {
     }
 }
 
-// LCOV_EXCL_START - reason: process orchestration over env and external llvm tools, covered by native_coverage_test, issue: 3460
 fn collect_all() -> Result<(), String> {
     let coverage_dir = PathBuf::from(required("COVERAGE_DIR")?);
     let execroot = PathBuf::from(required("ROOT")?);
-    let runfiles_dir = env::var("RUNFILES_DIR").ok().map(|dir| {
+    let runfiles_dir = env::var("TEST_SRCDIR").ok().map(|dir| {
         let path = PathBuf::from(dir);
         if path.is_absolute() {
             path
@@ -241,9 +240,7 @@ fn collect_all() -> Result<(), String> {
     remove_scratch(&merged);
     Ok(())
 }
-// LCOV_EXCL_STOP
 
-// LCOV_EXCL_START - reason: process orchestration over env and the gcc gcov tool, issue: 5889
 fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     let manifest = match env::var("COVERAGE_MANIFEST") {
         Ok(path) => read_text(&collect::resolve(&ctx.execroot, &path))?,
@@ -251,7 +248,7 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     };
     let notes = gcov::gcno_by_key(&manifest);
     let workspace = env::var("TEST_WORKSPACE").unwrap_or_default();
-    let gcdas = gcov::gcda_files(&ctx.coverage_dir);
+    let gcdas = gcov::gcda_files(&ctx.coverage_dir)?;
     let tool = ctx.tool(gcov);
     let mut report = gcov::Report::new();
     for gcda in gcdas {
@@ -290,8 +287,6 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     }
     Ok(gcov::render(&report))
 }
-
-// LCOV_EXCL_STOP
 
 fn export(
     ctx: &Context,
@@ -430,10 +425,9 @@ fn required(name: &str) -> Result<String, String> {
     env::var(name).map_err(|error| format!("{name} is not set: {error}"))
 }
 
-// LCOV_EXCL_START - reason: process orchestration over env and external llvm tools, covered by native_coverage_test, issue: 3460
 #[inline]
 #[must_use]
-pub fn run_process(_args: Vec<String>) -> i32 {
+pub fn run_process(_args: &[String]) -> i32 {
     match collect_all() {
         Ok(()) => 0,
         Err(message) => {
@@ -442,7 +436,6 @@ pub fn run_process(_args: Vec<String>) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP
 
 pub(crate) fn warn(message: &str) {
     writeln!(io::stderr(), "{message}").unwrap_or_default();

@@ -3,37 +3,28 @@
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "ocaml": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "ocaml",
-        "split_typecheck": True,
     },
     "zanuda": {
-        "config": real_config_flag("//config:config_zanuda"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "shard": "ocaml",
     },
     "topiary": {
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "shard": "ocaml",
     },
 }
 
 SHARD_SPECS = {
     "real_ocaml_lint": {
-        "capability": "lint",
         "doc": "Additive OCaml lint family aspect (zanuda; target-coupled via OCamlCmtInfo).",
         "extra_attrs": {
             "_ocaml_stdlib": attr.label(
@@ -42,18 +33,10 @@ SHARD_SPECS = {
                 doc = "The compiler's standard library interfaces, which zanuda type checks against.",
             ),
         },
-        "shard": "ocaml",
-    },
-    "real_ocaml_format": {
-        "capability": "format",
-        "doc": "Additive OCaml format family aspect (topiary).",
-        "shard": "ocaml",
     },
     "real_ocaml_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive OCaml typecheck family aspect (ocamlc -stop-after typing replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "ocaml",
     },
 }
 
@@ -89,6 +72,7 @@ HOOKS = {"ocaml": compile_check_hook("ocaml"), "zanuda": _zanuda_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "ocaml",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

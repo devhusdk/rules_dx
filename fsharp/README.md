@@ -1,30 +1,21 @@
 # F#
 
 This directory helps you build, run and test F# code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//fsharp:defs.bzl`.
-The tests live in `tests/`. The [F# page](https://devhusdk.github.io/rules_dx/docs/languages/fsharp.html) shows
-setup, every rule and the tools dx runs.
-
-Run the F# tests from a rules_dx checkout:
-
-```sh
-dx test //fsharp/...
-```
+The [F# page](https://devhusdk.github.io/rules_dx/docs/languages/fsharp.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Compile order
 
-F# compiles files in the order you list them. List `srcs` in that order and
-tell buildifier not to sort the list:
+F# compiles files in the order you list them. List `srcs` in that order. The
+`# do not sort` line keeps buildifier, the BUILD file formatter, from sorting
+the list:
 
 ```python
 fsharp_library(
     name = "order_lib",
+    # do not sort: F# compile order, dependencies first
     srcs = [
-        # buildifier: disable=sort
         "Helper.fs",
         "Demo.fs",
     ],
@@ -32,8 +23,9 @@ fsharp_library(
 )
 ```
 
-`dx generate` works out the order from the sources. It does not read
-`.fsproj` files. A file comes after every sibling it uses:
+`dx generate` works out the order from the sources and writes the
+`# do not sort` line for you. It does not read `.fsproj` files. A file comes
+after every sibling it uses:
 
 - a type, exception or nested module that a sibling declares, named plainly
   (`{ b: Item }`) or qualified (`Helper.suffix`);
@@ -48,20 +40,25 @@ run.
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. `dx update --apply` locks
-them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
+List your packages in a `paket.dependencies` file. Then:
 
-```python
-nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-nuget.lock(
-    name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
-)
-use_repo(nuget, "nuget")
-```
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
-moves the pins to newer versions.
+   ```starlark
+   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+   nuget.lock(
+       name = "nuget",
+       lock = "//:nuget.lock.json",
+   )
+   use_repo(nuget, "nuget")
+   ```
+
+   `@nuget` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
+   beside `paket.dependencies`.
+3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
+   adds the package whose id starts the namespace of an `open`.
 
 ## Quality
 
@@ -84,8 +81,14 @@ bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
 ```
 
 `fsc` compiles each target a second time with the pinned F# compiler and
-reports its `FS` diagnostics. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+reports its `FS` diagnostics. It checks every framework in a
+`target_frameworks` list. When `target_frameworks` is a `select()`, only the
+framework it resolves to is checked. It also turns on five warnings the
+compiler leaves off: FS1182 (unused value), FS3390 (malformed XML doc comment),
+FS3559 (type inferred as `obj`), FS3560 (copy-and-update that sets every field)
+and FS3582 (function that shadows a union case). List a code in `nowarn` to
+turn it off for one target. See the
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ## Coverage
 

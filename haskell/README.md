@@ -1,19 +1,7 @@
 # Haskell
 
 This directory helps you build, run and test Haskell code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//haskell:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Haskell tests from a rules_dx checkout:
-
-```sh
-dx test //haskell/...
-```
+The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -22,13 +10,21 @@ dx test //haskell/...
 You need a directory with `.cabal` files and a `cabal.project` that sets
 `index-state:`. Then:
 
-1. Run `dx update --apply`. It runs the pinned cabal-install 3.18.2.0 and
-   writes `cabal.project.freeze` and `cabal.lock.json`. This step needs
-   network access to Hackage.
-2. Run `dx generate --apply`. With `cabal.lock.json` beside the root
-   `cabal.project`, it adds the `cabal.lock` stanza for the `@hackage` hub
-   to `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+   cabal.lock(
+       name = "hackage",
+       lock = "//:cabal.lock.json",
+   )
+   use_repo(cabal, "hackage")
+   ```
+
+   `@hackage` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
+   `cabal.lock.json` beside `cabal.project`.
 3. Depend on `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
 
@@ -39,6 +35,13 @@ and `dx update` read `cabal.project.freeze`.
 `.cabal` revision and sha256, components and dependencies. A public
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
 `<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
+
+The lock covers every platform that rules_dx has a GHC for, and it is the same
+on every host. A package that only some platforms need lists them in
+`cabal_platforms`. Dependencies and tools that differ between platforms are in
+`cabal_platform_deps` and `cabal_platform_tools`. All platforms use one version
+of a package. If the packages cannot be resolved for a platform, `dx generate`
+prints the reason and the hub has no targets for that platform.
 
 rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
 lock is `stack.yaml.lock` tells you to resolve it first.
@@ -144,6 +147,10 @@ ship next to GHC, with their license texts in `dx_closure/licenses`:
 when it runs. Ship `libgmp.so.10` with any binary you distribute.
 `@rules_dx//haskell:licenses` has the license texts.
 
+On Linux, a program that loads the shared library of a `haskell_library`
+itself needs `@rules_dx//haskell:ghc_files` in its `data`. The library finds
+GMP and the GHC libraries there.
+
 The host needs glibc 2.28 or newer.
 
 ### Locale
@@ -168,5 +175,4 @@ string flag.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
 9.12.5 has no Windows arm64 build.
 
-On other platforms, Haskell targets fail toolchain resolution: Bazel finds
-no Haskell toolchain for that platform.
+On other platforms, Haskell targets are skipped.

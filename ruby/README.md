@@ -1,19 +1,7 @@
 # Ruby
 
 This directory helps you build, run and test Ruby code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//ruby:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Ruby tests from a rules_dx checkout:
-
-```sh
-dx test //ruby/...
-```
+The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -21,26 +9,24 @@ dx test //ruby/...
 
 List your gems in `Gemfile`. Then:
 
-1. Run `dx update --apply`. It resolves exact versions from the
-   rubygems.org API, downloads each gem and writes `ruby.lock.json` and the
-   state file `Gemfile.lock`. Gems that did not change are kept without a
-   download.
-2. Run `dx generate --apply`. With `ruby.lock.json` beside the root
-   `Gemfile`, it adds the `ruby.lock` stanza for the `@gems` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
+   ruby.lock(
+       name = "gems",
+       lock = "//:ruby.lock.json",
+   )
+   use_repo(ruby, "gems")
+   ```
+
+   `@gems` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It resolves exact versions from the
+   rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
+   `Gemfile`.
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
-
-The stanza looks like this:
-
-```python
-ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
-ruby.lock(
-    name = "gems",
-    lock = "//:ruby.lock.json",
-)
-use_repo(ruby, "gems")
-```
+   `dx generate` adds the gem that a `require` names.
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
@@ -73,6 +59,15 @@ ruby_test(
     ],
 )
 ```
+
+### Warnings
+
+`ruby_test` turns on Ruby's `deprecated`, `experimental` and `performance`
+warnings. A warning that names a `.rb` file of your repository raises, so the
+test fails at that line. Warnings from gems and from Ruby itself are only
+printed. Child Rubies follow the same rule.
+
+A test that sets `RUBYOPT` in `env` replaces this setup.
 
 ## Generate
 
@@ -146,5 +141,5 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. The
-[quality commands page](../docs/cli/commands/quality.md) lists where each
+[quality tools page](../docs/cli/commands/quality-tools.md) lists where each
 quality tool runs.

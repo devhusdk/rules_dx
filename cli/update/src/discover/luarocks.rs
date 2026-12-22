@@ -44,6 +44,7 @@ pub fn outdated(
         Ok(parsed) => parsed,
         Err(reason) => {
             found.errors.push(LookupError {
+                location: None,
                 package: MANIFEST.to_owned(),
                 reason: reason.to_string(),
                 set: set.to_owned(),
@@ -59,6 +60,7 @@ pub fn outdated(
             .and_then(Value::as_object)
         else {
             found.errors.push(LookupError {
+                location: None,
                 package: name.clone(),
                 reason: format!("{name} is not in {MANIFEST}"),
                 set: set.to_owned(),

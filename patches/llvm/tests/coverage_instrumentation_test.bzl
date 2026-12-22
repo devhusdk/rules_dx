@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 _COMPILE_FLAGS = {
     "gcc": ["-fprofile-arcs", "-ftest-coverage"],
     "llvm": ["-fprofile-instr-generate", "-fcoverage-mapping"],

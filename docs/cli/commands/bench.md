@@ -75,18 +75,14 @@ A test that passes but writes no `dx-bench.json`, or an invalid one, fails the r
 
 ### `<lang>_bench` macros
 
-Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`.
+Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
 
-- `cc_bench`, `d_bench`, `go_bench`, `haskell_bench`, `ocaml_bench`, `rust_bench`, `swift_bench` and `zig_bench` declare a private `<name>_bin` plus a `<name>` runner.
-- `java_bench`, `kotlin_bench` and `scala_bench` declare a JMH library `<name>_bin` plus a `<name>` runner.
-- `csharp_bench`, `fsharp_bench`, `dart_bench`, `elixir_bench`, `erlang_bench`, `javascript_bench`, `lua_bench`, `perl_bench`, `php_bench`, `python_bench`, `ruby_bench` and `typescript_bench` declare only the `<name>` test, which takes every attribute. They set no `size` default, so Bazel's default applies.
-
-For macros with a `<name>_bin`, test attributes such as `size` (default `small`), `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` go to `<name>`. All other attributes go to `<name>_bin`.
+Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`.
 
 ### Per language
 
 - **Go:** `go_bench(name, srcs, embed = ...)` from `//go:defs.bzl` runs the `Benchmark*` functions with `-test.bench=. -test.benchmem`. Each `ns/op`, `B/op` and `allocs/op` column becomes one result named `<Benchmark> <unit>`. The Go gazelle extension adds `<name>_bench` next to the `go_test` when a test file declares a `Benchmark*` function.
-- **Rust:** `rust_bench` from `//rust:defs.bzl` runs a criterion or `#[bench]` target with `--output-format bencher` and reports ns/iter. Gazelle turns `[[bench]]` entries with `harness = false` into `rust_bench` targets.
+- **Rust:** `rust_bench` from `//rust:defs.bzl` runs a criterion or `#[bench]` target with `--output-format bencher`. Each benchmark becomes one result named `<benchmark> ns/iter`. Gazelle turns `[[bench]]` entries with `harness = false` into `rust_bench` targets.
 - **D:** `d_bench(name, srcs)` from `//d:defs.bzl` is a `d_binary` that writes `dx-bench.json` itself, usually from `std.datetime.stopwatch.benchmark`.
 - **JavaScript and TypeScript:** `javascript_bench(name, srcs, node_modules)` from `//javascript:defs.bzl` and `typescript_bench` from `//typescript:defs.bzl` run a [tinybench](https://github.com/tinylibs/tinybench) `Bench` that the first source (or `main`) exports as its default export. Each task becomes one row, in milliseconds. List `tinybench` in `package.json` so `node_modules` links it. `typescript_bench` also takes the `typescript_test` attributes such as `deps` and `tsconfig`.
 - **Perl:** `perl_bench` from `//perl:defs.bzl` is a `perl_test` whose script calls `DxBench::run_benchmarks([name => sub { ... }, ...])`. It times each sub with the core `Benchmark` module and reports seconds per call.
@@ -97,7 +93,7 @@ For macros with a `<name>_bin`, test attributes such as `size` (default `small`)
 ## Compare with a baseline
 
 ```sh
-dx bench --compare .dx/local/bench/last.json
+dx bench --compare .cache/dx/bench/last.json
 dx bench --compare main --max-regression=20
 ```
 
@@ -113,7 +109,7 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 
 - Text prints one table per target with `name`, `mean`, `stddev` and `unit`.
 - `--output=json` prints the merged document, one entry per target.
-- Both modes write the merged document to `.dx/local/bench/last.json`.
+- Both modes write the merged document to `.cache/dx/bench/last.json`.
 - A missing or invalid `dx-bench.json` prints a line on stderr.
 - `dx bench` writes no reports.
 

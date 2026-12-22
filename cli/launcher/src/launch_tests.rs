@@ -2,6 +2,7 @@ use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
+use core::slice;
 use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
 use std::env::current_dir;
@@ -17,6 +18,11 @@ fn stub_program(dir: &Path, mode: &str) -> String {
         .expect("stub file name")
         .to_string_lossy()
         .into_owned()
+}
+
+fn launcher(app: &Path) -> Command {
+    dx_testing::copy_executable(&dx_testing::env_file("DX_EXEC_LAUNCHER"), app);
+    Command::new(app)
 }
 
 const GOOD: &str = "program=_main/bin/php\narg=-n\narg=-d\narg=memory_limit=64M\npath=_main/x.phar\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n";
@@ -200,8 +206,9 @@ fn runs_from_the_descriptor_in_the_runfiles() {
             format!("program=_main/{prog}\narg=one\n"),
         )
         .unwrap();
-        let code = run(&dir.join(name), &[OsString::from("two")]).unwrap();
-        assert_eq!(code, 6i32, "{name}");
+        let app = dir.join(dx_path::host::host_filename(name));
+        let status = launcher(&app).arg("two").run_status().unwrap();
+        assert_eq!(status.code(), Some(6i32), "{name}");
     }
 }
 
@@ -332,8 +339,44 @@ fn runs_the_program_and_passes_the_exit_code() {
         format!("program=_main/{prog}\narg=one\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &[OsString::from("two")]).unwrap();
-    assert_eq!(code, 6i32);
+    let status = launcher(&dir.join("app.exe"))
+        .arg("two")
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(6i32));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_signal_that_ends_the_program_reaches_the_caller() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let scratch = dx_test_scratch::tempdir("exec_launcher_signal_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    dx_testing::copy_executable(&dx_testing::process_probe(), &main.join("probe"));
+    fs::write(
+        dir.join("app.launch"),
+        "program=_main/probe\narg=--raise-signal=15\n",
+    )
+    .unwrap();
+    let status = launcher(&dir.join("app")).run_status().unwrap();
+    assert_eq!(status.signal(), Some(15i32), "{status}");
+}
+
+#[test]
+fn names_a_program_that_cannot_start() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_not_a_program_");
+    let dir = scratch.path();
+    let main = dir.join("app.runfiles/_main");
+    fs::create_dir_all(&main).unwrap();
+    fs::write(main.join("prog.exe"), "").unwrap();
+    fs::write(dir.join("app.launch"), "program=_main/prog.exe\n").unwrap();
+    let out = launcher(&dir.join("app.exe")).run_output().unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1i32), "{stderr}");
+    assert!(stderr.starts_with("exec_launcher: cannot run "), "{stderr}");
+    assert!(stderr.contains("prog.exe: "), "{stderr}");
 }
 
 #[test]
@@ -409,10 +452,7 @@ fn run_scrubs_unset_variables() {
         ),
     )
     .unwrap();
-    let launcher = dx_testing::env_file("DX_EXEC_LAUNCHER");
-    let app = dir.join("app.exe");
-    dx_testing::copy_executable(&launcher, &app);
-    let status = Command::new(&app)
+    let status = launcher(&dir.join("app.exe"))
         .env("EXEC_LAUNCHER_UNSET_PROBE", "1")
         .run_status()
         .unwrap();
@@ -441,25 +481,21 @@ fn command_sets_descriptor_env() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn command_forwards_non_utf8_arguments() {
-    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let plan = Plan {
         args: Vec::new(),
         program: PathBuf::from("prog"),
     };
-    let raw = OsString::from_vec(vec![0x66, 0xff, 0x6f]);
+    let raw = dx_test_scratch::non_utf8_name("f", "o");
     let built = command(
         &plan,
         &[],
         &[],
         ("RUNFILES_DIR", PathBuf::from("/r")),
-        &[raw],
+        slice::from_ref(&raw),
     );
-    let args: Vec<_> = built.get_args().collect();
-    assert_eq!(args.len(), 1);
-    assert_eq!(args[0].as_bytes(), &[0x66, 0xff, 0x6f]);
+    assert_eq!(built.get_args().collect::<Vec<_>>(), [raw.as_os_str()]);
 }
 
 #[test]
@@ -504,19 +540,17 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
     assert!(out[0].1.ends_with("bin"));
 }
 
-#[cfg(unix)]
 #[test]
-fn real_program_resolves_symlinks() {
-    use std::os::unix::fs::symlink;
+fn real_program_resolves_directory_links() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_");
     let tree = scratch.path().to_path_buf();
     fs::create_dir_all(tree.join("_main/real")).unwrap();
     fs::write(tree.join("_main/real/tool"), "").unwrap();
-    symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    dx_os_sys_core::fs::link_dir(&tree.join("_main/real"), &tree.join("_main/linked")).unwrap();
     let resolver = Resolver::for_tree(&tree).unwrap();
-    let plain = parse("program=_main/tool\n").unwrap();
+    let plain = parse("program=_main/linked/tool\n").unwrap();
     assert!(!plain.real_program);
-    let real = parse("real_program=_main/tool\n").unwrap();
+    let real = parse("real_program=_main/linked/tool\n").unwrap();
     assert!(real.real_program);
     let planned = plan(&resolver, &real, &|_| None).unwrap();
     assert!(planned.program.ends_with("_main/real/tool"));
@@ -524,6 +558,20 @@ fn real_program_resolves_symlinks() {
         parse("program=a\nreal_program=b\n").unwrap_err().kind(),
         io::ErrorKind::InvalidData
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn real_program_resolves_file_links() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_file_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/real")).unwrap();
+    fs::write(tree.join("_main/real/tool"), "").unwrap();
+    std::os::unix::fs::symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let real = parse("real_program=_main/tool\n").unwrap();
+    let planned = plan(&resolver, &real, &|_| None).unwrap();
+    assert!(planned.program.ends_with("_main/real/tool"));
 }
 
 #[test]
@@ -671,6 +719,9 @@ fn run_places_the_named_verb_before_the_listed_arguments() {
         format!("program=_main/{prog}\nverb=update\nverb=fix\narg=-c\ndefault_arg=-d\n"),
     )
     .unwrap();
-    let code = run(&dir.join("app.exe"), &os(&["fix", "x"])).unwrap();
-    assert_eq!(code, 7i32);
+    let status = launcher(&dir.join("app.exe"))
+        .args(["fix", "x"])
+        .run_status()
+        .unwrap();
+    assert_eq!(status.code(), Some(7i32));
 }

@@ -1,8 +1,12 @@
 # gazelle:ignore
 
+load("@dx_crates//haskell_extract:data.bzl", "all_crate_deps")
 load("//tools/docs/ir:extractor.bzl", "docs_extractor")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-docs_extractor(name = "dx_docs_haskell_extract")
+docs_extractor(
+    name = "dx_docs_haskell_extract",
+    all_crate_deps = all_crate_deps,
+)

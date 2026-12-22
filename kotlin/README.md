@@ -1,17 +1,7 @@
 # Kotlin
 
 This directory helps you build, run and test Kotlin code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//kotlin:defs.bzl`.
-The tests live in `tests/`. The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Kotlin tests from a rules_dx checkout:
-
-```sh
-dx test //kotlin/...
-```
+The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -30,11 +20,21 @@ kotlin_library(
 
 ### Third-party dependencies
 
-List the artifacts in a rules_jvm_external `maven_install.json` and run
-`dx generate --apply`. It writes the targets and their `deps`. Each artifact
-is the label `@maven//:<group>_<artifact>`, with dots and dashes turned into
-underscores, for example `@maven//:com_google_guava_guava`. See
-[generate](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/generate.md).
+List your Maven artifacts in `libs.versions.toml` at the root:
+
+```toml
+[libraries]
+guava = "com.google.guava:guava:33.4.0-jre"
+```
+
+Then run `dx generate --apply`. It writes `maven_install.json`, adds the
+`@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
+is one Bazel repository that holds a target for every locked artifact.
+
+Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
+turned into underscores, for example `@maven//:com_google_guava_guava`. If you
+already pin a `maven_install.json` with rules_jvm_external, `dx generate`
+reads that one.
 
 ### Writing targets
 
@@ -58,7 +58,10 @@ None of them needs a config file.
 
 | `detekt` | `kotlinc` |
 | --- | --- |
-| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
+| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings`, `-Werror` and, unless the target sets its own `kotlinc_opts`, `-Xjsr305=strict` |
+
+detekt runs without a classpath, so it skips the rules that need type
+information.
 
 ## Bench and fuzz
 

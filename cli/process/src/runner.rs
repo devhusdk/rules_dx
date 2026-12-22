@@ -21,10 +21,17 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
     Duration::from_secs(10),
 );
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InheritStdout {
+    Always,
+    AppOnly,
+    Never,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BinaryLauncher {
     cleanup: CleanupBudget,
-    inherit_stdout: bool,
+    inherit_stdout: InheritStdout,
     on_stop: fn(i32),
     stop: fn() -> Option<i32>,
 }
@@ -41,13 +48,17 @@ impl BinaryLauncher {
         }
     }
     #[inline]
-    pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
+    pub fn new(inherit_stdout: InheritStdout, on_stop: fn(i32)) -> Self {
         Self {
             cleanup: STREAM_CLEANUP,
             inherit_stdout,
             on_stop,
             stop: crate::interrupted,
         }
+    }
+
+    fn builds_inherit_stdout(&self) -> bool {
+        self.inherit_stdout == InheritStdout::Always
     }
 
     fn spawn_streamed(
@@ -62,7 +73,7 @@ impl BinaryLauncher {
             cwd,
             env,
             clear_env,
-            self.inherit_stdout,
+            self.builds_inherit_stdout(),
             Vec::new(),
             true,
         );
@@ -115,7 +126,15 @@ impl Runner for BinaryLauncher {
             .iter()
             .map(|file| file.try_clone())
             .collect::<io::Result<Vec<File>>>()?;
-        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, clones, false);
+        let mut spec = stream_spec(
+            argv,
+            cwd,
+            env,
+            false,
+            self.inherit_stdout != InheritStdout::Never,
+            clones,
+            false,
+        );
         let Some(poll) = withdraw else {
             return self.stream(spec);
         };
@@ -142,7 +161,15 @@ impl Runner for BinaryLauncher {
         env: &[(&str, &str)],
         watch: &dyn Fn(),
     ) -> io::Result<ChildStatus> {
-        let spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
+        let spec = stream_spec(
+            argv,
+            cwd,
+            env,
+            false,
+            self.builds_inherit_stdout(),
+            Vec::new(),
+            true,
+        );
         let outcome = self.stream_until(spec, &|| {
             watch();
             false
@@ -161,7 +188,15 @@ impl Runner for BinaryLauncher {
         env: &[(&str, &str)],
         withdraw: &dyn Fn() -> bool,
     ) -> io::Result<Option<ChildStatus>> {
-        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
+        let mut spec = stream_spec(
+            argv,
+            cwd,
+            env,
+            false,
+            self.builds_inherit_stdout(),
+            Vec::new(),
+            true,
+        );
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
         let outcome = self.stream_until(spec, withdraw)?;
@@ -307,7 +342,7 @@ fn stream_spec(
     } else {
         argv.to_vec()
     };
-    let (kept, stderr) = bazel_stderr(ui, capture);
+    let (kept, stderr) = bazel_stderr(ui, cwd, capture);
     let mut spec = StreamSpec::new(
         kept.iter().map(Into::into).collect(),
         cwd.to_path_buf(),
@@ -328,15 +363,18 @@ fn stream_spec(
     spec
 }
 
-fn bazel_stderr(argv: Vec<String>, capture: bool) -> (Vec<String>, StreamOutput) {
+fn bazel_stderr(argv: Vec<String>, cwd: &Path, capture: bool) -> (Vec<String>, StreamOutput) {
     let Some(program) = argv.first().map(AsRef::as_ref) else {
         return (argv, StreamOutput::Inherit);
     };
     if stderr_tail::wanted(program) {
-        stderr_tail::clear();
+        stderr_tail::start(cwd);
     }
-    if !(capture && stderr_tail::copy_wanted(program)) {
+    if !capture {
         return (argv, StreamOutput::Inherit);
+    }
+    if !stderr_tail::copy_wanted(program) {
+        return (bazel_prints::unfiltered(argv), StreamOutput::Inherit);
     }
     let (kept, stderr) = bazel_prints::print_filtered(argv, Box::new(stderr_tail::Tee));
     (kept, StreamOutput::Forward(stderr))

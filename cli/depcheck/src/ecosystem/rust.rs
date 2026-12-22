@@ -1,11 +1,11 @@
 use alloc::collections::BTreeMap;
-use std::fs;
+use core::iter;
 use std::path::Path;
 
 use toml::Value;
 use toml::map::Map;
 
-use crate::toml_util::{parse_toml_file, toml_bool, toml_string};
+use crate::toml_util::{parse_toml_file, parse_toml_lock, toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError, LockVersions};
 
 use super::{normalize_lower, put};
@@ -16,6 +16,28 @@ fn package_name(table: &Map<String, Value>) -> String {
         .and_then(toml_string)
         .unwrap_or_default()
         .to_lowercase()
+}
+
+pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
+    let data = parse_toml_file(path)?;
+    let targets = data
+        .get("target")
+        .and_then(Value::as_table)
+        .into_iter()
+        .flat_map(Map::values);
+    let is_local = |dep: &Value| {
+        dep.get("path").is_some() || dep.get("workspace").and_then(Value::as_bool) == Some(true)
+    };
+    Ok(iter::once(&data)
+        .chain(data.get("workspace"))
+        .chain(targets)
+        .flat_map(|table| {
+            ["dependencies", "dev-dependencies", "build-dependencies"]
+                .into_iter()
+                .filter_map(|key| table.get(key).and_then(Value::as_table))
+        })
+        .flat_map(Map::values)
+        .any(|dep| !is_local(dep)))
 }
 
 #[inline]
@@ -117,8 +139,7 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
 
 #[inline]
 pub fn parse_rust_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
+    let data = parse_toml_lock(path)?;
     let mut pkgs = LockVersions::new();
     if let Some(list) = data.get("package").and_then(Value::as_array) {
         for item in list {

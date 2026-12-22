@@ -1,0 +1,110 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//swift:defs.bzl", "swift_binary", "swift_library")
+load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test", "swift_target_inputs_test", "swift_tool_inputs_test")
+
+# gazelle:exclude main.swift
+# gazelle:exclude tool_inputs.swift
+
+package(default_testonly = True)
+
+[
+    swift_cross_runtime_test(
+        name = "cross_runtime_%s_%s_test" % (exec_cpu, target_cpu),
+        exec_cpu = exec_cpu,
+        target_cpu = target_cpu,
+    )
+    for exec_cpu, target_cpu in [
+        ("aarch64", "x86_64"),
+        ("x86_64", "aarch64"),
+    ]
+]
+
+swift_library(
+    name = "tool_inputs",
+    srcs = ["tool_inputs.swift"],
+    module_name = "ToolInputs",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+[
+    swift_tool_inputs_test(
+        name = "tool_inputs_%s_test" % cpu,
+        size = "small",
+        cpu = cpu,
+        target_under_test = ":tool_inputs_upstream",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+swift_binary(
+    name = "cross_link",
+    srcs = ["main.swift"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+swift_target_inputs_test(
+    name = "target_inputs_test",
+    target_under_test = ":cross_link_upstream",
+)
+
+rust_test(
+    name = "target_only_tool_test",
+    size = "small",
+    srcs = ["target_only_tool_test.rs"],
+    crate_name = "target_only_tool_test",
+    crate_root = "target_only_tool_test.rs",
+    data = ["@dx_swift_linux_aarch64//:usr/bin/swiftc"],
+    env = {"SWIFTC": "$(rootpath @dx_swift_linux_aarch64//:usr/bin/swiftc)"},
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ] + cross_tests_compatible_with(),
+    deps = ["//tools/testing:dx_testing"],
+)
+
+platform_transition_filegroup(
+    name = "arm64_tools",
+    srcs = [
+        ":cross_link",
+        "//swift/private/tools:swift",
+        "//swift/private/tools:swift_format",
+        "//swift/tests:toolchain_libs_test_aarch64",
+    ],
+    target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(),
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+build_test(
+    name = "arm64_build_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(),
+    targets = [":arm64_tools"],
+)
+
+platform_transition_filegroup(
+    name = "x86_64_binary",
+    srcs = [":cross_link"],
+    target_compatible_with = cross_tests_compatible_with(runner = "macos_arm64"),
+    target_platform = "//tools/platforms:linux_x86_64",
+)
+
+build_test(
+    name = "macos_to_x86_64_build_test",
+    size = "small",
+    target_compatible_with = cross_tests_compatible_with(runner = "macos_arm64"),
+    targets = [":x86_64_binary"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

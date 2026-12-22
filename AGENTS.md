@@ -6,7 +6,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Follow `docs/design/layout.md`. Root holds only language directories and the shared directories it lists. Never add a family module.
 - Language code goes in `<lang>/`: public API only in `defs.bzl` and `extensions.bzl`, implementation in `private/`, tests in `tests/`. No label points into `private/`.
-- `core/` never loads a language `.bzl` file, except `core/quality/tools.bzl` loading the `_tools.bzl` files.
+- `core/` never loads a language `.bzl` file. Pass the value in, or read it from `lang.json`.
 - Every fact has one source. Language facts live in `<lang>/lang.json` and `<lang>/pins.json`; code derives languages, registries, owners and patches from them. Write only the exceptions to a default.
 - Wire a new language or tool through its registry (`<lang>/lang.json`, `tool()` in `core/quality/tool_defs.bzl`). Code two families share goes in a shared crate or `.bzl` file, never a copy.
 - Rules that choose what to build for take `platforms`, a string list. `target_compatible_with` only marks compatibility.
@@ -27,7 +27,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
-- Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no network, host tools, wall-clock asserts or sleeps.
+- Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no host tools, wall-clock asserts or sleeps. No test uses the network, except the two kinds in `docs/design/tests.md`.
 - Never hide a failure with a longer timeout, a retry, `flaky`, or a skip. Fix it.
 - Goldens only for user-facing message text. One table-driven test, not near-copies. Shared helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
 - Refresh a golden with `bazel test --test_env=UPDATE_EXPECT=1 <target>`, then review the diff. `dx_testing::update_expect` is the only switch.

@@ -12,7 +12,6 @@ mod publish;
 mod spdx;
 mod tool;
 
-use core::fmt;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -74,386 +73,158 @@ pub const PROVENANCE_BUILDER_RELEASE: &str =
 
 const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum BcrError {
-    Hash {
-        path: PathBuf,
-        source: io::Error,
-    },
+    #[error("cannot hash {}: {source}", .path.display())]
+    Hash { path: PathBuf, source: io::Error },
+    #[error(
+        "bcr: candidate source.json integrity mismatch: archive sha256 {digest} wants {want:?}, metadata carries {have:?} (refusing to replace immutable version artifacts)"
+    )]
     IntegrityMismatch {
         digest: String,
         want: String,
         have: String,
     },
+    #[error("bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars")]
     InvalidDigest {
         digest: String,
         source: dx_digest::DigestError,
     },
-    InvalidModule {
-        module: String,
-    },
-    InvalidVersion {
-        version: String,
-    },
-    Io(PathIoError),
-    Render(FingerprintError),
-    SourceNotJson(serde_json::Error),
-    StripPrefixMismatch {
-        want: String,
-        have: String,
-    },
+    #[error("bcr: invalid module '{module}': want 'rules_dx'")]
+    InvalidModule { module: String },
+    #[error(
+        "bcr: invalid version '{version}': want SemVer MAJOR.MINOR.PATCH (for example '1.2.3-rc1')"
+    )]
+    InvalidVersion { version: String },
+    #[error("{0}")]
+    Io(#[source] PathIoError),
+    #[error("cannot render JSON: {0}")]
+    Render(#[source] FingerprintError),
+    #[error("bcr: candidate source.json is not JSON (interrupted publication?): {0}")]
+    SourceNotJson(#[source] serde_json::Error),
+    #[error("bcr: candidate source.json strip_prefix mismatch: want {want:?}, got {have:?}")]
+    StripPrefixMismatch { want: String, have: String },
+    #[error(
+        "bcr: this target only checks the shape (BCR_DRY_RUN=1); the bcr job in .github/workflows/release-consumer.yml submits"
+    )]
     SubmittedByWorkflow,
+    #[error(
+        "bcr: version 0.0.0 is unpublishable (shape check only); candidate source metadata needs an owner-approved SemVer release version"
+    )]
     UnpublishableVersion,
-    UrlMismatch {
-        want: String,
-        have: String,
-    },
+    #[error("bcr: candidate source.json url mismatch: want {want:?}, got {have:?}")]
+    UrlMismatch { want: String, have: String },
 }
 
-impl fmt::Display for BcrError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidDigest { digest, source: _source } => write!(
-                f,
-                "bcr: invalid sha256 digest {digest:?}: want 64 lowercase hex chars"
-            ),
-            Self::UnpublishableVersion => f.write_str(
-                "bcr: version 0.0.0 is unpublishable (shape check only); candidate source metadata needs an owner-approved SemVer release version",
-            ),
-            Self::InvalidVersion { version } => write!(
-                f,
-                "bcr: invalid version '{version}': want SemVer MAJOR.MINOR.PATCH (for example '1.2.3-rc1')"
-            ),
-            Self::InvalidModule { module } => {
-                write!(f, "bcr: invalid module '{module}': want 'rules_dx'")
-            }
-            Self::SourceNotJson(source) => write!(
-                f,
-                "bcr: candidate source.json is not JSON (interrupted publication?): {source}"
-            ),
-            Self::IntegrityMismatch { digest, want, have } => write!(
-                f,
-                "bcr: candidate source.json integrity mismatch: archive sha256 {digest} wants {want:?}, metadata carries {have:?} (refusing to replace immutable version artifacts)"
-            ),
-            Self::StripPrefixMismatch { want, have } => write!(
-                f,
-                "bcr: candidate source.json strip_prefix mismatch: want {want:?}, got {have:?}"
-            ),
-            Self::UrlMismatch { want, have } => write!(
-                f,
-                "bcr: candidate source.json url mismatch: want {want:?}, got {have:?}"
-            ),
-            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
-            Self::SubmittedByWorkflow => f.write_str(
-                "bcr: this target only checks the shape (BCR_DRY_RUN=1); the bcr job in .github/workflows/release-consumer.yml submits",
-            ),
-            Self::Hash { path, source } => write!(f, "cannot hash {}: {source}", path.display()),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for BcrError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::InvalidDigest { source, .. } => Some(source),
-            Self::SourceNotJson(source) => Some(source),
-            Self::Render(source) => Some(source),
-            Self::Hash { source, .. } => Some(source),
-            Self::Io(source) => Some(source),
-            Self::UnpublishableVersion
-            | Self::SubmittedByWorkflow
-            | Self::InvalidVersion { .. }
-            | Self::InvalidModule { .. }
-            | Self::IntegrityMismatch { .. }
-            | Self::StripPrefixMismatch { .. }
-            | Self::UrlMismatch { .. } => None,
-        }
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum TagError {
-    Candidate(CandidateError),
-    NoCommit {
-        tag: String,
-    },
+    #[error("release: {0}")]
+    Candidate(#[source] CandidateError),
+    #[error(
+        "release: live release of {tag} needs the candidate commit: release_driver {tag} <commit>"
+    )]
+    NoCommit { tag: String },
+    #[error("release: real release needs RELEASE_APPROVE=1 plus explicit owner approval")]
     NotApproved,
-    NotVPrefixed {
-        tag: String,
-    },
+    #[error("release: tag {tag} must be v<SemVer>")]
+    NotVPrefixed { tag: String },
+    #[error(
+        "release: placeholder tag v0.0.0-dryrun is dry-run only; pass a real SemVer tag already pushed to the remote"
+    )]
     PlaceholderTag,
+    #[error(
+        "release: remote tag {tag} points at {sha}, candidate is {commit} (git ls-remote --tags {remote})"
+    )]
     RemoteMismatch {
         tag: String,
         sha: String,
         commit: String,
-        remote: &'static str,
+        remote: String,
     },
+    #[error(
+        "{source} (git ls-remote --tags {remote}); push it beforehand with owner approval (this program never creates or pushes tags)"
+    )]
     RemoteTag {
-        remote: &'static str,
+        remote: String,
         source: CandidateError,
     },
+    #[error(
+        "release: cannot verify remote tag {tag} (git ls-remote --tags {remote} failed: {source}); push it beforehand with owner approval (this program never creates or pushes tags)"
+    )]
     RemoteUnreadable {
         tag: String,
-        remote: &'static str,
+        remote: String,
         source: GitError,
     },
 }
 
-impl fmt::Display for TagError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotApproved => f.write_str(
-                "release: real release needs RELEASE_APPROVE=1 plus explicit owner approval",
-            ),
-            Self::PlaceholderTag => f.write_str(
-                "release: placeholder tag v0.0.0-dryrun is dry-run only; pass a real SemVer tag already pushed to the remote",
-            ),
-            Self::NotVPrefixed { tag } => write!(f, "release: tag {tag} must be v<SemVer>"),
-            Self::NoCommit { tag } => write!(
-                f,
-                "release: live release of {tag} needs the candidate commit: release_driver {tag} <commit>"
-            ),
-            Self::Candidate(source) => write!(f, "release: {source}"),
-            Self::RemoteUnreadable {
-                tag,
-                remote,
-                source,
-            } => write!(
-                f,
-                "release: cannot verify remote tag {tag} (git ls-remote --tags {remote} failed: {source}); push it beforehand with owner approval (this program never creates or pushes tags)"
-            ),
-            Self::RemoteTag { remote, source } => write!(
-                f,
-                "{source} (git ls-remote --tags {remote}); push it beforehand with owner approval (this program never creates or pushes tags)"
-            ),
-            Self::RemoteMismatch {
-                tag,
-                sha,
-                commit,
-                remote,
-            } => write!(
-                f,
-                "release: remote tag {tag} points at {sha}, candidate is {commit} (git ls-remote --tags {remote})"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for TagError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Candidate(source) | Self::RemoteTag { source, .. } => Some(source),
-            Self::RemoteUnreadable { source, .. } => Some(source),
-            Self::NotApproved
-            | Self::PlaceholderTag
-            | Self::NotVPrefixed { .. }
-            | Self::NoCommit { .. }
-            | Self::RemoteMismatch { .. } => None,
-        }
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ReleaseError {
-    BadApprove,
-    Candidate(CandidateError),
-    Cell(CellError),
+    #[error("{0}")]
+    Candidate(#[from] CandidateError),
+    #[error("release_cell: {0}")]
+    Cell(#[from] CellError),
+    #[error("{tool}: {source}")]
     Io {
         tool: &'static str,
         source: PathIoError,
     },
-    Ledger(LedgerError),
-    MissingFlag {
-        name: &'static str,
-    },
-    NoWorkspace {
-        tool: &'static str,
-    },
-    Publish(PublishError),
-    Tag(TagError),
+    #[error("{0}")]
+    Ledger(#[from] LedgerError),
+    #[error("publish_dry_run_check: missing required {name} <path>")]
+    MissingFlag { name: &'static str },
+    #[error("{tool}: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)")]
+    NoWorkspace { tool: &'static str },
+    #[error("{0}")]
+    Publish(#[from] PublishError),
+    #[error("{0}")]
+    Tag(#[from] TagError),
 }
 
-impl fmt::Display for ReleaseError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Candidate(source) => source.fmt(f),
-            Self::Cell(source) => write!(f, "release_cell: {source}"),
-            Self::Tag(source) => source.fmt(f),
-            Self::Ledger(source) => source.fmt(f),
-            Self::Publish(source) => source.fmt(f),
-            Self::MissingFlag { name } => {
-                write!(f, "publish_dry_run_check: missing required {name} <path>")
-            }
-            Self::BadApprove => f.write_str(
-                "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)",
-            ),
-            Self::NoWorkspace { tool } => write!(
-                f,
-                "{tool}: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
-            ),
-            Self::Io { tool, source } => write!(f, "{tool}: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for ReleaseError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Candidate(source) => Some(source),
-            Self::Cell(source) => Some(source),
-            Self::Tag(source) => Some(source),
-            Self::Ledger(source) => Some(source),
-            Self::Publish(source) => Some(source),
-            Self::Io { source, .. } => Some(source),
-            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => None,
-        }
-    }
-}
-
-impl From<CandidateError> for ReleaseError {
-    #[inline]
-    fn from(source: CandidateError) -> Self {
-        Self::Candidate(source)
-    }
-}
-
-impl From<CellError> for ReleaseError {
-    #[inline]
-    fn from(source: CellError) -> Self {
-        Self::Cell(source)
-    }
-}
-
-impl From<TagError> for ReleaseError {
-    #[inline]
-    fn from(source: TagError) -> Self {
-        Self::Tag(source)
-    }
-}
-
-impl From<LedgerError> for ReleaseError {
-    #[inline]
-    fn from(source: LedgerError) -> Self {
-        Self::Ledger(source)
-    }
-}
-
-impl From<PublishError> for ReleaseError {
-    #[inline]
-    fn from(source: PublishError) -> Self {
-        Self::Publish(source)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SbomError {
+    #[error("path {} has no UTF-8 basename", .path.display())]
     Basename { path: PathBuf },
+    #[error("provenance: invalid builder '{builder}': want '{PROVENANCE_BUILDER_RELEASE}'")]
     Builder { builder: String },
+    #[error("cannot hash {}: {source}", .path.display())]
     Hash { path: PathBuf, source: io::Error },
-    Io(PathIoError),
-    Lock(DxError),
+    #[error("{0}")]
+    Io(#[from] PathIoError),
+    #[error("{0}")]
+    Lock(#[source] DxError),
+    #[error("unknown lock kind '{kind}': want npm, go, maven or pip")]
     LockKind { kind: String },
-    Manifest(DxError),
-    Provenance(ProvenanceError),
-    ProvenanceJson(serde_json::Error),
-    Render(FingerprintError),
-    Runtimes(runtimes::RuntimesError),
-    Spdx(SpdxError),
-    SpdxJson(serde_json::Error),
+    #[error("{0}")]
+    Manifest(#[source] DxError),
+    #[error("{0}")]
+    Provenance(#[source] ProvenanceError),
+    #[error("provenance is not an in-toto statement: {0}")]
+    ProvenanceJson(#[source] serde_json::Error),
+    #[error("cannot render JSON: {0}")]
+    Render(#[source] FingerprintError),
+    #[error("{0}")]
+    Runtimes(#[source] runtimes::RuntimesError),
+    #[error("{0}")]
+    Spdx(#[source] SpdxError),
+    #[error("sbom SPDX is not a document: {0}")]
+    SpdxJson(#[source] serde_json::Error),
 }
 
-impl fmt::Display for SbomError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
-            Self::Hash { path, source } => write!(f, "cannot hash {}: {source}", path.display()),
-            Self::Basename { path } => write!(f, "path {} has no UTF-8 basename", path.display()),
-            Self::LockKind { kind } => {
-                write!(f, "unknown lock kind '{kind}': want npm, go, maven or pip")
-            }
-            Self::Lock(source) | Self::Manifest(source) => write!(f, "{source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Builder { builder } => write!(
-                f,
-                "provenance: invalid builder '{builder}': want '{PROVENANCE_BUILDER_RELEASE}'"
-            ),
-            Self::SpdxJson(source) => write!(f, "sbom SPDX is not a document: {source}"),
-            Self::Spdx(source) => write!(f, "{source}"),
-            Self::ProvenanceJson(source) => {
-                write!(f, "provenance is not an in-toto statement: {source}")
-            }
-            Self::Provenance(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for SbomError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Render(source) => Some(source),
-            Self::Hash { source, .. } => Some(source),
-            Self::Lock(source) | Self::Manifest(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::SpdxJson(source) | Self::ProvenanceJson(source) => Some(source),
-            Self::Spdx(source) => Some(source),
-            Self::Provenance(source) => Some(source),
-            Self::Io(source) => Some(source),
-            Self::Basename { .. } | Self::LockKind { .. } | Self::Builder { .. } => None,
-        }
-    }
-}
-
-impl From<PathIoError> for SbomError {
-    #[inline]
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SigningError {
-    Cosign(CosignError),
+    #[error("{0}")]
+    Cosign(#[source] CosignError),
+    #[error("signing: need at least one artifact")]
     NoAssets,
+    #[error("signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)")]
     NoIdentity,
-    Outdir(PathIoError),
-    Pin(CosignError),
+    #[error("signing: {0}")]
+    Outdir(#[source] PathIoError),
+    #[error("{0}")]
+    Pin(#[source] CosignError),
+    #[error("{0}")]
     Sign(String),
-}
-
-impl fmt::Display for SigningError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoAssets => f.write_str("signing: need at least one artifact"),
-            Self::NoIdentity => f.write_str(
-                "signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)",
-            ),
-            Self::Pin(source) | Self::Cosign(source) => write!(f, "{source}"),
-            Self::Sign(message) => f.write_str(message),
-            Self::Outdir(source) => write!(f, "signing: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for SigningError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Outdir(source) => Some(source),
-            Self::Pin(source) | Self::Cosign(source) => Some(source),
-            Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -898,23 +669,26 @@ fn bcr_source_error(
 #[inline]
 pub fn release_remote_error(
     candidate: &candidate::Candidate,
+    remote: &str,
     ls_remote: Result<String, GitError>,
 ) -> Result<String, TagError> {
     let tag = candidate.tag();
-    let remote = candidate.remote();
     let output = ls_remote.map_err(|source| TagError::RemoteUnreadable {
         tag: tag.clone(),
-        remote,
+        remote: remote.to_owned(),
         source,
     })?;
-    let sha = candidate::remote_tag_commit(&output, &tag)
-        .map_err(|source| TagError::RemoteTag { remote, source })?;
+    let sha =
+        candidate::remote_tag_commit(&output, &tag).map_err(|source| TagError::RemoteTag {
+            remote: remote.to_owned(),
+            source,
+        })?;
     if sha != candidate.commit() {
         return Err(TagError::RemoteMismatch {
             tag,
             sha,
             commit: candidate.commit().to_owned(),
-            remote,
+            remote: remote.to_owned(),
         });
     }
     Ok(sha)
@@ -924,10 +698,11 @@ pub fn release_remote_error(
 #[inline]
 pub fn release_remote_record(
     candidate: &candidate::Candidate,
+    remote: &str,
     ls_remote: Result<String, GitError>,
 ) -> OpRecord {
     let tag = candidate.tag();
-    match release_remote_error(candidate, ls_remote) {
+    match release_remote_error(candidate, remote, ls_remote) {
         Ok(sha) => OpRecord::new(
             "tag-remote",
             &tag,

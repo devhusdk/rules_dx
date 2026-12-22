@@ -1,15 +1,19 @@
 """Identity tests pinning the hermetic C++ toolchain binding."""
 
+load("@llvm//constraints/libc:libc_versions.bzl", "default_libc")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_compiler_identity", "cc_toolchain_identity")
 load("//cc/private/toolchain:pins.bzl", "GCC_GLIBC", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+
+visibility("private")
 
 _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test
 field cc.abi=itanium
-field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s/include
+field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s/include
 field cc.compiler=clang
 field cc.coverage=llvm
 field cc.driver=gnu
@@ -99,17 +103,6 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 def cc_toolchain_identity_tests(name):
     """Defines the cc toolchain type and compiler identity tests."""
     starlark_test(
-        name = name + "_binding",
-        mode = "load",
-        checks = [
-            expect_equal(
-                "cc binds to the C++ toolchain type",
-                CC_TOOLCHAIN_TYPE,
-                "@bazel_tools//tools/cpp:toolchain_type",
-            ),
-        ],
-    )
-    starlark_test(
         name = name + "_contract",
         mode = "load",
         checks = [
@@ -162,6 +155,11 @@ def cc_toolchain_identity_tests(name):
                 "icx on x86_64-unknown-linux-gnu",
                 cc_compiler_identity("icx", "x86_64-unknown-linux-gnu"),
                 struct(family = "unknown", driver = "unknown", abi = "unknown", coverage = "", syntax_only = "", target = "x86_64-unknown-linux-gnu"),
+            ),
+            expect_equal(
+                "llvm builds for the glibc floor by default",
+                {cpu: default_libc("linux", cpu) for cpu in ["aarch64", "x86_64"]},
+                {cpu: "gnu." + GLIBC_FLOOR for cpu in ["aarch64", "x86_64"]},
             ),
         ],
     )

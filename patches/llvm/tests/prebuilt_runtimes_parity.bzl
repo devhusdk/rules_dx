@@ -3,6 +3,8 @@
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@llvm//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
 
+visibility("private")
+
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
 
 def _from_source_impl(settings, attr):
@@ -100,7 +102,7 @@ def prebuilt_runtimes_parity(name, platform, compilation_mode = "opt", force_pic
     _archive_tree(
         name = name + "_archive",
         archive = "@llvm//prebuilt/runtimes:" + platform,
-        **kwargs
+        **kwargs,
     )
     _source_tree(
         name = name + "_source",
@@ -109,5 +111,5 @@ def prebuilt_runtimes_parity(name, platform, compilation_mode = "opt", force_pic
         files = {entry.source: entry.path for entry in prebuilt_runtimes_entries(platform)},
         force_pic = force_pic,
         platform = "@llvm//platforms:" + platform.removesuffix("_static_crt"),
-        **kwargs
+        **kwargs,
     )

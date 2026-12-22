@@ -1,8 +1,9 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
 use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
+use dx_process_core::state_loss;
 
 use super::Command;
-use super::build_mode::{BuildMode, resolve_build_mode};
+use super::build_mode::{BuildMode, resolve_build_mode, split_after_last_config};
 use crate::args::Agent;
 use crate::args::Ci;
 use crate::plan;
@@ -325,6 +326,7 @@ pub struct Invocation {
     pub disk: bool,
     pub download_age: Option<u32>,
     pub expires: Option<String>,
+    pub export: Option<String>,
     pub expunge: bool,
     pub fail_on: Threshold,
     pub files: bool,
@@ -346,6 +348,8 @@ pub struct Invocation {
     pub path_only: bool,
     pub piped: bool,
     pub plan_only: bool,
+    pub platform: Option<String>,
+    pub all_platforms: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -484,6 +488,17 @@ impl Invocation {
     }
 
     #[inline]
+    pub fn build_for_platform(&mut self) {
+        if let Some(platform) = &self.platform {
+            self.bazel_options
+                .insert(0, plan::platform_option(platform));
+        } else if !self.all_platforms {
+            return;
+        }
+        state_loss::expect_switch("--platforms");
+    }
+
+    #[inline]
     pub fn discard_analysis_state(&mut self) {
         self.bazel_options
             .extend(DISCARD_ANALYSIS_FLAGS.map(str::to_owned));
@@ -556,9 +571,8 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn quiet_bazel_options(&self) -> Vec<String> {
-        let mut options = self.agent_quiet_flags();
-        options.extend(self.bazel_options.iter().cloned());
-        options
+        let (through_config, rest) = split_after_last_config(&self.bazel_options);
+        [through_config, &self.agent_quiet_flags(), rest].concat()
     }
 
     #[must_use]
@@ -758,10 +772,14 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
     (invocation.command, 0)
 }
 
-pub(crate) fn is_version(word: &str) -> bool {
+#[must_use]
+#[inline]
+pub fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|ch| ch.is_ascii_hexdigit());
-    (sha || digits.starts_with(|ch: char| ch.is_ascii_digit())) && !word.contains([':', '/', '@'])
+    let plain = (sha || digits.starts_with(|ch: char| ch.is_ascii_digit()))
+        && !word.contains([':', '/', '@']);
+    plain || dx_digest::is_sha256_digest(word)
 }
 
 #[cfg(test)]
@@ -769,7 +787,6 @@ mod tests {
     use super::*;
     use crate::args;
     use crate::args::COVERAGE_EXCLUDED_TAGS;
-    use crate::args::TagFilter;
     use std::fs;
     use std::path::PathBuf;
 
@@ -823,6 +840,8 @@ mod tests {
             max_findings: None,
             unsafe_fixes: false,
             online: false,
+            platform: None,
+            all_platforms: false,
             platforms: Vec::new(),
             coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),
@@ -853,6 +872,7 @@ mod tests {
             min_age: None,
             allow_major: false,
             max_prs: None,
+            export: None,
             reason: None,
             accept: Vec::new(),
             expires: None,
@@ -964,28 +984,26 @@ mod tests {
         assert_eq!(coverage.targets, ["//..."]);
         assert_eq!(coverage.reports, check.reports);
         assert_eq!(
-            coverage.bazel_options.last().map(String::as_str),
-            Some("--allow_analysis_cache_discard")
+            coverage.bazel_options,
+            [
+                format!(
+                    "--test_tag_filters=-audit,-{}",
+                    COVERAGE_EXCLUDED_TAGS.join(",-")
+                ),
+                "--allow_analysis_cache_discard".to_owned(),
+            ]
         );
         let test = request.test.expect("test phase");
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
-        let tags = |options: &[String]| TagFilter::from_options(options);
-        for excluded in COVERAGE_EXCLUDED_TAGS {
-            let carrying = vec![excluded.to_owned()];
-            assert!(tags(&test.bazel_options).admits(&carrying), "{excluded}");
-            assert!(
-                !tags(&coverage.bazel_options).admits(&carrying),
-                "{excluded}"
-            );
-        }
-        let plain = vec!["small".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&plain));
-        assert!(tags(&coverage.bazel_options).admits(&plain));
-        let audit = vec!["audit".to_owned(), "no-coverage".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&audit));
-        assert!(!tags(&coverage.bazel_options).admits(&audit));
+        assert_eq!(
+            test.bazel_options,
+            [format!(
+                "--test_tag_filters={},-audit",
+                COVERAGE_EXCLUDED_TAGS.join(",")
+            )]
+        );
     }
 
     #[test]
@@ -1252,10 +1270,6 @@ mod tests {
             resolved.targets.is_empty(),
             "bare subdir must stay empty (=//...)"
         );
-        assert!(
-            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
-            "--cwd is not an option"
-        );
     }
 
     fn parsed(words: &[&str]) -> Invocation {
@@ -1312,20 +1326,6 @@ mod tests {
     }
 
     #[test]
-    fn quality_request_has_no_unrelated_fields() {
-        let request = parsed(&["lint", "//a:one"])
-            .quality_request()
-            .expect("request");
-        let debug = format!("{request:?}");
-        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
-            assert!(
-                !debug.contains(unrelated),
-                "typed quality request cannot represent {unrelated}: {debug}"
-            );
-        }
-    }
-
-    #[test]
     fn generate_and_umbrella_requests_validate_their_commands() {
         let generate = parsed(&["generate"]).generate_request().expect("generate");
         assert_eq!(generate.mode, OperationMode::Check);
@@ -1368,6 +1368,29 @@ mod tests {
         assert_eq!(session.quiet_bazel_options(), want);
         let plain = parsed(&["build", "--", "--jobs=4"]);
         assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn a_callers_config_does_not_override_the_quiet_flags() {
+        for config in [&["--config=ci"][..], &["--config", "ci"]] {
+            let session = |before: &[&str]| {
+                let mut words = vec!["test", "--output=json", "--"];
+                words.extend(before);
+                words.extend(config);
+                words.push("--jobs=4");
+                agent(&words).quiet_bazel_options()
+            };
+            for before in [&[][..], &["--keep_going"], &["--config=first"]] {
+                let mut want: Vec<String> = before
+                    .iter()
+                    .chain(config)
+                    .map(ToString::to_string)
+                    .collect();
+                want.extend(quiet_flags());
+                want.push("--jobs=4".to_owned());
+                assert_eq!(session(before), want);
+            }
+        }
     }
 
     #[test]

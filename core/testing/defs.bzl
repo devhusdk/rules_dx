@@ -6,12 +6,22 @@ load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "w
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
+visibility(["//..."])
+
 DxConfigInfo = provider(
     doc = "Configuration observations a subject rule exposes to starlark_test.",
     fields = {
         "fields": "Configuration observations.",
     },
 )
+
+def coverage_subject_settings():
+    """Returns the settings of a `bazel coverage` run, which coverage tests share so their subjects share configurations."""
+    return {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
+    }
 
 def fake_file(**fields):
     """Builds a stand-in File with the given fields for BUILD files."""
@@ -417,7 +427,7 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def load_tests(*check_functions):
@@ -428,7 +438,7 @@ def load_tests(*check_functions):
             name = name,
             mode = "load",
             checks = [check for function in check_functions for check in function()],
-            **kwargs
+            **kwargs,
         )
 
     return tests
@@ -448,7 +458,7 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def target_test(check, **kwargs):

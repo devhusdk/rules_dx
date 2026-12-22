@@ -8,7 +8,7 @@ use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError};
 use dx_ecosystems::Language;
 
-use super::normalize_lower;
+use super::{manifest_json, normalize_lower};
 
 const CONCRETE_FIELDS: [(&str, &str, bool); 3] = [
     ("dependencies", "prod", false),
@@ -80,8 +80,7 @@ fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, Depche
 
 #[inline]
 pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
+    let data = manifest_json(path)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
     for (field, category, optional) in CONCRETE_FIELDS {
         let Some(map) = manifest_section(&data, field)? else {
@@ -271,7 +270,7 @@ fn collect_packages(
 
 #[inline]
 pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let value: Yaml = yaml_serde::from_str(&text).map_err(|err| lock_error(err.to_string()))?;
     let Some(root) = value.as_mapping() else {
         return Err(lock_error("pnpm lock must be a mapping"));
@@ -305,7 +304,7 @@ pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     Ok(lock)
 }
 
-fn is_local(text: &str) -> bool {
+pub(crate) fn is_local(text: &str) -> bool {
     LOCAL_PREFIXES.iter().any(|prefix| text.starts_with(prefix))
 }
 

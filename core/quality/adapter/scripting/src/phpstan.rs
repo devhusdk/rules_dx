@@ -1,7 +1,7 @@
-use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, ToolSeverity};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, excerpt, finding, require_findings,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, json_position, require_findings,
 };
 
 const TOOL: &str = "phpstan";
@@ -32,14 +32,14 @@ pub fn parse_phpstan(
         .get("errors")
         .and_then(serde_json::Value::as_array)
         .ok_or_else(|| ParseError::shape(TOOL, "report without errors".to_owned()))?;
-    if let Some(first) = general.first() {
+    if !general.is_empty() {
+        let texts: Vec<&str> = general
+            .iter()
+            .map(|error| error.as_str().unwrap_or("not text"))
+            .collect();
         return Err(ParseError::shape(
             TOOL,
-            format!(
-                "{} general error(s): {}",
-                general.len(),
-                first.as_str().unwrap_or("not text")
-            ),
+            format!("{} general error(s): {}", texts.len(), texts.join("; ")),
         ));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
@@ -98,11 +98,6 @@ fn one(path: &str, message: &serde_json::Value) -> Result<FileFinding, ParseErro
         .get("message")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| ParseError::shape(TOOL, format!("{path} message is not text")))?;
-    let line = message
-        .get("line")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(1)
-        .max(1);
     let rule = message
         .get("identifier")
         .and_then(serde_json::Value::as_str)
@@ -128,7 +123,7 @@ fn one(path: &str, message: &serde_json::Value) -> Result<FileFinding, ParseErro
         rule,
         full,
         severity,
-        TextPosition { line, column: 1 },
+        json_position(message),
         ColumnEncoding::Scalars,
     ))
 }
@@ -199,9 +194,11 @@ mod tests {
 
     #[test]
     fn phpstan_general_errors_fail_the_run() {
-        let out = br#"{"totals":{"errors":1,"file_errors":0},"files":[],"errors":["Path /s/x.php does not exist"]}"#;
+        let out = br#"{"totals":{"errors":2,"file_errors":0},"files":[],"errors":["Ignored error pattern #a# was not matched in reported errors.","Path /s/x.php does not exist"]}"#;
         let err = parse_phpstan(out, Some(1i32), &["/s/a.php"]).expect_err("general");
-        assert!(err.to_string().contains("does not exist"), "{err}");
+        for text in ["#a# was not matched", "/s/x.php does not exist"] {
+            assert!(err.to_string().contains(text), "{err}");
+        }
     }
 
     #[test]

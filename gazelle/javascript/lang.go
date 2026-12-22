@@ -3,6 +3,7 @@ package javascript
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -21,7 +22,6 @@ const (
 	testKind        = "javascript_test"
 	binaryKind      = "javascript_binary"
 	linkKind        = "npm_link_all_packages"
-	jsLibraryKind   = "js_library"
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
@@ -34,11 +34,8 @@ var javascriptKinds = map[string]rule.KindInfo{
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
-	jsLibraryKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
 	packageKind: {
+		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
 }
@@ -58,13 +55,10 @@ func testKindInfo() rule.KindInfo {
 
 func binaryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
-		MatchAttrs:    []string{"main"},
-		NonEmptyAttrs: map[string]bool{"data": true},
-		MergeableAttrs: map[string]bool{
-			"data":         true,
-			"node_modules": true,
-		},
-		ResolveAttrs: map[string]bool{"data": true},
+		MatchAttrs:     []string{"main"},
+		NonEmptyAttrs:  map[string]bool{"data": true},
+		MergeableAttrs: map[string]bool{"data": true, "main": true},
+		ResolveAttrs:   map[string]bool{"data": true},
 	}
 }
 
@@ -74,11 +68,10 @@ func newLang() *common.SingleLang {
 	return common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, linkKind, jsLibraryKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, linkKind, packageKind},
 		KindDefs: map[string]string{
-			linkKind:      linkDefs,
-			jsLibraryKind: "@aspect_rules_js//js:defs.bzl",
-			packageKind:   "@aspect_rules_js//npm:defs.bzl",
+			linkKind:    linkDefs,
+			packageKind: "@aspect_rules_js//npm:defs.bzl",
 		},
 		Kinds:       javascriptKinds,
 		DefsPackage: "javascript:defs.bzl",
@@ -138,7 +131,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	member := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, languageName, err)
+		return language.GenerateResult{}
+	}
 	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
 		link := rule.NewRule(linkKind, "node_modules")
 		result.Gen = append(result.Gen, link)
@@ -151,12 +148,18 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, pj)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	member = member && !hasTypeScript(args.RegularFiles)
+	if member {
+		files, ok := common.WithoutQtTranslations(args, languageName, rep)
+		if !ok {
+			return language.GenerateResult{}
+		}
+		member = !hasTypeScript(files)
+	}
 	if len(sources) == 0 {
 		if member {
 			result = addPackage(result, nil)
 		}
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 
 	type plan struct {
@@ -212,9 +215,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if jest == nil {
-				var msg string
-				if jest, msg = common.NewJestSetup(args.Config, args.Rel); jest == nil {
-					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
+					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
 					return language.GenerateResult{}
 				}
 			}
@@ -230,7 +232,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		libraries = append(libraries, ":"+p.name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) {
+		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 			bin.SetAttr("main", p.src)
 			bin.SetAttr("data", []string{":" + p.name})
@@ -241,12 +243,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if member {
 		result = addPackage(result, libraries)
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
-	return mergeStale(args.File, result)
+	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
+		return r.Kind() == linkKind
+	})...)
+	return mergeStale(args, result)
 }
 
 func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
@@ -274,19 +274,16 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, javascriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
+	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case linkKind:
+		case linkKind, packageKind:
 			return false
-		case jsLibraryKind:
-			return file.Pkg == "" && r.Name() == packageJSONName
-		case packageKind:
-			return r.Name() == packageName
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return common.GeneratedBinary(r, "data")
+			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, IsEntryFile)
 		}
 		return true
 	})

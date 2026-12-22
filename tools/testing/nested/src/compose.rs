@@ -117,12 +117,13 @@ pub fn consumer_fixtures(
         }
         for (rel, text) in fixture {
             if rel == "consumer.MODULE.bazel" {
-                let body = module_body(&text);
-                let (accepts, rest): (Vec<&str>, Vec<&str>) = body
-                    .lines()
-                    .filter(|line| *line != LICENSE_EXTENSION && *line != RULES_DX_PATCHES_INCLUDE)
-                    .partition(|line| line.starts_with(LICENSE_ACCEPT));
-                if rest.iter().any(|line| !line.trim().is_empty()) {
+                let (accepts, rest): (Vec<String>, Vec<String>) = statements(&module_body(&text))
+                    .into_iter()
+                    .filter(|statement| {
+                        statement != LICENSE_EXTENSION && statement != RULES_DX_PATCHES_INCLUDE
+                    })
+                    .partition(|statement| statement.starts_with(LICENSE_ACCEPT));
+                if !rest.is_empty() {
                     return Err(format!(
                         "{lang}/tests/consumer/consumer.MODULE.bazel has module lines; only the first language may"
                     ));
@@ -134,7 +135,7 @@ pub fn consumer_fixtures(
                         module.push('\n');
                     }
                     for accept in accepts {
-                        module.push_str(accept);
+                        module.push_str(&accept);
                         module.push('\n');
                     }
                 }
@@ -144,6 +145,20 @@ pub fn consumer_fixtures(
         }
     }
     Ok(files)
+}
+
+fn statements(body: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in body.lines().filter(|line| !line.trim().is_empty()) {
+        match found.last_mut() {
+            Some(statement) if line.starts_with([' ', ')', ']', '}']) => {
+                statement.push('\n');
+                statement.push_str(line);
+            }
+            _ => found.push(line.to_owned()),
+        }
+    }
+    found
 }
 
 #[must_use]
@@ -271,6 +286,23 @@ mod tests {
         assert_eq!(
             module_body(&files["consumer.MODULE.bazel"]),
             format!("{LICENSE_EXTENSION}\ndx_licenses.accept(ids = [\"vs\"])\n")
+        );
+    }
+
+    #[test]
+    fn consumer_fixtures_carry_a_license_accept_of_several_lines() {
+        let accept = "dx_licenses.accept(\n    ids = [\n        \"a\",\n        \"b\",\n    ],\n    terms_sha256 = {\n        \"a\": \"1\",\n        \"b\": \"2\",\n    },\n)\n";
+        let module = format!(
+            "module(name = \"m\")\n\n{RULES_DX_PATCHES_INCLUDE}\n\n{LICENSE_EXTENSION}\n{accept}"
+        );
+        let snapshot = json!({
+            "go/tests/consumer/consumer.MODULE.bazel": "module(name = \"m\")\n",
+            "cc/tests/consumer/consumer.MODULE.bazel": module,
+        });
+        let files = consumer_fixtures(&snapshot.to_string(), &["go", "cc"]).expect("composes");
+        assert_eq!(
+            module_body(&files["consumer.MODULE.bazel"]),
+            format!("{LICENSE_EXTENSION}\n{accept}")
         );
     }
 

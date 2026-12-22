@@ -6,9 +6,8 @@ use std::path::Path;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-use super::managed;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{ActionTally, Env};
-use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
 use dx_path::state;
 use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
@@ -18,7 +17,8 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
     );
-    if !builds || env.ci || invocation.quiet || invocation.here {
+    let skips = env.ci || invocation.quiet || invocation.here || invocation.platform.is_some();
+    if !builds || skips {
         return;
     }
     let workspace = env.workspace;
@@ -38,6 +38,13 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect();
+    if matches!(
+        invocation.command,
+        Command::Build | Command::Test | Command::Run
+    ) {
+        sync.bazel_options
+            .insert(0, invocation.build_mode().config_flag());
+    }
     sync.reports.clear();
     sync.quiet = true;
     sync.verbose = false;
@@ -45,7 +52,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = managed::execute_managed(
+    let code = dx_exec_sync::execute_managed(
         &sync,
         Env {
             nonce: env.nonce.wrapping_add(1),
@@ -59,7 +66,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         if setup_hex(workspace) != before {
             dx_output::write_stderr(
                 env.err,
-                format_args!("dx: synced .dx/local (codegen changed)\n"),
+                format_args!("dx: synced .cache/dx (codegen changed)\n"),
             );
         }
         return;
@@ -87,7 +94,10 @@ fn setup_hex(workspace: &Path) -> Option<String> {
 fn warn(err: &mut dyn Write, message: &str) {
     dx_output::write_stderr(
         err,
-        format_args!("dx: warning: {CODE_SYNC_FAILED}: {message}; next: dx sync\n"),
+        format_args!(
+            "dx: warning: {}: {message}; next: dx sync\n",
+            NoticeCode::SyncFailed.name()
+        ),
     );
 }
 
@@ -129,6 +139,28 @@ mod tests {
     }
 
     #[test]
+    fn the_sync_builds_in_the_mode_of_the_build_it_follows() {
+        let modes = |argv: &[String]| -> Vec<String> {
+            argv.iter()
+                .filter(|arg| arg.starts_with("--config="))
+                .cloned()
+                .collect()
+        };
+        for (words, mode) in [
+            (vec!["build"], "--config=dx_build_dev"),
+            (vec!["build", "--debug"], "--config=dx_build_debug"),
+            (vec!["build", "--release"], "--config=dx_build_release"),
+        ] {
+            let harness = synced("auto-sync-mode");
+            let (code, out, err) = harness.run(&words);
+            assert_eq!(code, 0i32, "{words:?}: {out}{err}");
+            let argv = harness.build_argv.borrow();
+            let built: Vec<Vec<String>> = argv.iter().map(|argv| modes(argv)).collect();
+            assert_eq!(built, [[mode], [mode]], "{words:?}: {argv:?}");
+        }
+    }
+
+    #[test]
     fn a_changed_setup_is_announced() {
         let harness = Harness::new("auto-sync-changed");
         drop(commit_clean_pair(&harness, 'a', 'b'));
@@ -136,7 +168,7 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert!(
-            err.contains("dx: synced .dx/local (codegen changed)"),
+            err.contains("dx: synced .cache/dx (codegen changed)"),
             "{err}"
         );
     }
@@ -148,7 +180,7 @@ mod tests {
         let (code, out, err) = harness.run(&["build", "--output=json"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
-        assert!(err.contains("dx: synced .dx/local"), "{err}");
+        assert!(err.contains("dx: synced .cache/dx"), "{err}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert_eq!(
@@ -187,13 +219,15 @@ mod tests {
     }
 
     #[test]
-    fn ci_quiet_quality_and_unsynced_workspaces_never_sync() {
+    fn ci_quiet_quality_other_platforms_and_unsynced_workspaces_never_sync() {
         let harness = Harness::new("auto-sync-ci");
         drop(commit_clean_pair(&harness, 'a', 'b'));
         let (code, _, err) = harness.run_with_ci(&["build"], true);
         assert_eq!(code, 0i32, "{err}");
         let (code_3, _, err_3) = harness.run(&["build", "--quiet"]);
         assert_eq!(code_3, 0i32, "{err_3}");
+        let (code_4, _, err_4) = harness.run(&["build", "--platform=linux_arm64"]);
+        assert_eq!(code_4, 0i32, "{err_4}");
         drop(harness.run(&["lint"]));
         assert_eq!(syncs(&harness), 0);
 

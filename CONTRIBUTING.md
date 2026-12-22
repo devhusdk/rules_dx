@@ -152,7 +152,6 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    ```sh
    ~/.cache/dx/bazelisk/*/bazel shutdown
    cd "$(dx worktree add <branch> --create=origin/main --path-only)"
-   dx --version
    ```
 
    The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.
@@ -175,7 +174,7 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. Pass `unsupported = "<lang>"` to the helper in `core/cells.bzl` or `core/platform_support.bzl` that makes the targets incompatible, and dx shows the reason.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
 
 ## Bump a Bazel module
 
@@ -193,7 +192,7 @@ Then run the check:
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a `single_version_override` differs from its `bazel_dep` version, or when a consumer `module_fragment.bazel` file pins another version than `MODULE.bazel`.
+It fails when a `single_version_override` differs from its `bazel_dep` version, or when `e2e/MODULE.bazel` pins another version than `MODULE.bazel`.
 
 ## Run the quality tests
 

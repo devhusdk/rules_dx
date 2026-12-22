@@ -87,13 +87,7 @@ def read_lock(mctx, tag, validate = None):
     return lock
 
 def create_hubs(mctx, kind, create):
-    """Creates the hubs of every `lock` tag and returns the extension metadata.
-
-    Args:
-        mctx: The module context.
-        kind: The word that names the hub in the error for a name declared twice.
-        create: Function of a tag that creates its repositories and returns the names of those the root module imports.
-    """
+    """Creates the hubs of every `lock` tag with `create`, which returns the names the root module imports, and returns the extension metadata; `kind` names the hub in errors."""
     direct = []
     dev = []
     declared = {}

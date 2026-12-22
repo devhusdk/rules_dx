@@ -143,10 +143,7 @@ fn a_full_disk_still_gets_a_nonzero_cap_and_floor() {
 #[test]
 fn a_user_floor_wins() {
     let rc_floor = on_disk(
-        &workspace(
-            "common --repo_contents_cache_gc_min_free_space=5G
-",
-        ),
+        &workspace("common --repo_contents_cache_gc_min_free_space=5G\n"),
         10,
         72,
     );

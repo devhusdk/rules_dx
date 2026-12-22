@@ -27,21 +27,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "kotlin_library",
-    "kotlin_binary",
-    "kotlin_test",
-    "kotlin_bench",
-    "kotlin_fuzz_test",
-    "kotlin_doc_shard"
-  ],
   "quality": {
     "bzl": "kotlin/private/quality:kotlin.bzl",
-    "classes": [
-      "kotlin"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "ktfmt"
       ],
@@ -57,25 +45,16 @@
       ".kt",
       ".kts"
     ],
-    "aspects": {
-      "format": [
-        "real_kotlin_format_aspect"
-      ],
-      "lint": [
-        "real_kotlin_lint_aspect"
-      ],
-      "typecheck": [
-        "real_kotlin_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/kotlin:aspect.bzl",
     "file_extensions": [
       ".kt"
-    ],
-    "aspects": [
-      "real_kotlin_docs_aspect"
     ]
   }
 }

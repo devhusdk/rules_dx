@@ -1,0 +1,21 @@
+Upstream: held (periareon/rules_cc_autoconf)
+Why: The compiler probes look up the C++ toolchain by the type that `use_cc_toolchain` of rules_cc declares, `@rules_cc//cc:toolchain_type` from Bazel 10 on, instead of always by `@bazel_tools//tools/cpp:toolchain_type` (held for periareon/rules_cc_autoconf)
+--- a/autoconf/private/autoconf_config.bzl
++++ b/autoconf/private/autoconf_config.bzl
+@@ -4,6 +4,7 @@
+ """
+ 
+ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
++load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("//autoconf/private:providers.bzl", "CcAutoconfDefaultsInfo", "CcAutoconfInfo")
+@@ -358,7 +359,7 @@
+             - cpp_link_flags: List of C++ linker flags
+             - compiler_type: The compiler type
+     """
+-    toolchain = ctx.exec_groups[AUTOCONF_EXEC_GROUP].toolchains[Label("@bazel_tools//tools/cpp:toolchain_type")]
++    toolchain = ctx.exec_groups[AUTOCONF_EXEC_GROUP].toolchains[CC_TOOLCHAIN_TYPE]
+     cc_toolchain = toolchain.cc if hasattr(toolchain, "cc_provider_in_toolchain") and hasattr(toolchain, "cc") else toolchain
+     feature_configuration = cc_common.configure_features(
+         ctx = ctx,

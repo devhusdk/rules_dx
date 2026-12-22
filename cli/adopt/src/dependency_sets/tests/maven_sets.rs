@@ -50,7 +50,7 @@ fn hub_detail(result: Result<(), DependencySetsError>) -> String {
             detail,
             name: _name,
             repository: _repository,
-        }) => detail,
+        }) => detail.to_string(),
         other => panic!("expected UnsupportedMavenHub, got {other:?}"),
     }
 }
@@ -211,4 +211,29 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
     let registry = two_uv();
     let uv = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     assert_eq!(check_lock_ready(root, &uv), Ok(()));
+}
+
+#[test]
+fn a_rules_jvm_external_lock_stays_pinned_while_it_is_broken() {
+    let (scratch, set) = maven_workspace(MAVEN_MODULE_TEXT, SIGNED_LOCK);
+    let root = scratch.path();
+    let lock = root.join("third_party/maven_install.json");
+    fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
+    let conflict = format!("<<<<<<< ours\n{SIGNED_LOCK}\n=======\n").into_bytes();
+    let latin1 = [SIGNED_LOCK.as_bytes(), b"caf\xe9"].concat();
+    for (bytes, resolver) in [
+        (SIGNED_LOCK.as_bytes().to_vec(), false),
+        (conflict, false),
+        (latin1, false),
+        (b"{\"__DX_INPUTS_SHA256\": \"00\"}".to_vec(), true),
+        (Vec::new(), true),
+    ] {
+        let shown = String::from_utf8_lossy(&bytes).into_owned();
+        fs::write(&lock, bytes).expect("lock");
+        assert_eq!(maven_resolver_set(root, &set), resolver, "{shown}");
+    }
+    fs::remove_file(&lock).expect("remove");
+    assert!(maven_resolver_set(root, &set), "absent");
+    fs::create_dir_all(&lock).expect("folder");
+    assert!(!maven_resolver_set(root, &set), "unreadable");
 }

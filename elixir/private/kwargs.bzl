@@ -1,12 +1,12 @@
 """Keyword-argument defaults shared by the elixir wrappers."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//erlang/private/toolchain:pins.bzl", OTP_CELLS = "CELLS")
 
 visibility(["//elixir/tests"])
 
-PLATFORM_SUPPORT = lang_support("elixir", OTP_CELLS, lang_cells("elixir"), "//erlang/private/toolchain")
+PLATFORM_SUPPORT = lang_support("elixir", OTP_CELLS, "//erlang/private/toolchain")
 
 ELIXIR_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

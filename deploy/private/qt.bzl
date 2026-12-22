@@ -67,7 +67,7 @@ def qt_bundle_runtime(name, bundle, qt = None, **kwargs):
         bundle = bundle,
         license_files = [qt + "//:licenses"],
         target_compatible_with = (compatible or []) + QT_BUNDLE_COMPATIBLE_WITH,
-        **kwargs
+        **kwargs,
     )
 
 def qt_consumer_archive(name, app, min_runtime = None, runtime = [], **kwargs):
@@ -78,5 +78,5 @@ def qt_consumer_archive(name, app, min_runtime = None, runtime = [], **kwargs):
         min_runtime = min_runtime or QT_CONSUMER_MIN_RUNTIME,
         runtime = QT_CONSUMER_RUNTIME + runtime,
         target_compatible_with = (kwargs.pop("target_compatible_with", None) or []) + QT_CONSUMER_COMPATIBLE_WITH,
-        **kwargs
+        **kwargs,
     )

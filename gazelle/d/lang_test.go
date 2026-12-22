@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -18,16 +20,7 @@ func generate(t *testing.T, lang language.Language, rel string, files map[string
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
+	regular := treetest.Write(t, dir, files)
 	args := language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          dir,
@@ -165,12 +158,39 @@ func TestStringImports(t *testing.T) {
 		"outside": {"enum t = import(\"../x.txt\");\n", "outside this directory"},
 		"missing": {"enum t = import(\"nope.txt\");\n", "missing from this directory"},
 		"dynamic": {"enum t = import(name);\n", "not a string literal"},
+		"binary":  {"enum t = import(\"nope.txt\");\nvoid main() {}\n", "missing from this directory"},
 	} {
 		lang := NewLanguage()
 		generate(t, lang, "pkg", map[string]string{"a.d": tc.src}, "")
 		if !failed(lang) || !strings.Contains(errorsOf(lang), tc.want) {
 			t.Errorf("%s: errors = %q, want %q", name, errorsOf(lang), tc.want)
 		}
+	}
+}
+
+func TestStringImportsFromListedTargets(t *testing.T) {
+	const selected = `select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`
+	for name, value := range map[string]string{
+		"label":                       `["//x:banner.txt"]`,
+		"label marked keep":           "[\n        \"//x:banner.txt\",  # keep\n    ]",
+		"rule of another package":     `["//banner"]`,
+		"rule here":                   `[":texts"]`,
+		"bare name of a rule here":    `["texts"]`,
+		"computed list":               selected,
+		"label beside a computed one": `["//x:banner.txt"] + ` + selected,
+		"rule beside a computed list": `["texts"] + ` + selected,
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg", map[string]string{"pkg/main.d": "enum t = import(\"banner.txt\");\nvoid main() {}\n"}, []string{"main.d"})
+			build := "filegroup(\n    name = \"texts\",\n    srcs = [\"//x:texts\"],\n)\n\nd_binary(\n    name = \"main\",\n    srcs = [\"main.d\"],\n    string_srcs = " + value + ",\n)\n"
+			want, err := rule.LoadData("BUILD.bazel", "pkg", []byte(build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := string(fixture.Merge(t, NewLanguage, args, build).Format()), string(want.Format()); got != want {
+				t.Errorf("merged\n%s\nwant\n%s", got, want)
+			}
+		})
 	}
 }
 
@@ -251,28 +271,16 @@ func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
 func dubGenerate(t *testing.T, dubJSON, rel string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
-	write := func(name, content string) {
-		file := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("dub.json", dubJSON)
-	var regular []string
-	for name, content := range files {
-		write(rel+"/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	treetest.Write(t, root, map[string]string{"dub.json": dubJSON})
+	regular := treetest.Write(t, dir, files)
 	c := config.New()
 	c.RepoRoot = root
 	lang := NewLanguage()
 	lang.Configure(c, "", nil)
 	return lang, lang.GenerateRules(language.GenerateArgs{
 		Config:       c,
-		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
+		Dir:          dir,
 		Rel:          rel,
 		RegularFiles: regular,
 	})
@@ -305,6 +313,24 @@ func TestDubRootMismatchFails(t *testing.T) {
 	}
 }
 
+func TestDubUnreadableManifest(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		wantErr bool
+	}{
+		{"D sources need it", map[string]string{"util.d": "module app.util;\n"}, true},
+		{"other files do not", map[string]string{"notes.txt": ""}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang, result := dubGenerate(t, `{"name": "app",`, "source/app", tc.files)
+			if len(result.Gen) != 0 || strings.Contains(errorsOf(lang), "dub.json") != tc.wantErr || failed(lang) != tc.wantErr {
+				t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+			}
+		})
+	}
+}
+
 func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.d")
@@ -329,4 +355,8 @@ func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	if _, err := srcs.read("missing.d"); err == nil {
 		t.Error("read of a missing file succeeded")
 	}
+}
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "util.d")
 }

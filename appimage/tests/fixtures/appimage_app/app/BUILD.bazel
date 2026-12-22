@@ -7,16 +7,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files([
-    "BUILD.bazel",
-    "NOTICE.txt",
-    "dxappimage.desktop",
-    "dxappimage.png",
-    "greeting.txt",
-    "main.c",
-    "run_test.cc",
-])
-
 cc_binary(
     name = "dxappimage",
     srcs = ["main.c"],

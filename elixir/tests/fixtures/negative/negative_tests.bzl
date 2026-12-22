@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _compile_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "ELIXIRC")
@@ -44,5 +46,5 @@ def elixir_compile_test(name, target, app = "", dep = "", dep_present = False, f
         dep = dep,
         dep_present = dep_present,
         flag = flag,
-        **kwargs
+        **kwargs,
     )

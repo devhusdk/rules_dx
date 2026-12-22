@@ -1,16 +1,14 @@
 use core::time::Duration;
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
-use std::io;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_process_core::capture::{run_captured, run_checked};
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::{Exit, run_command_streamed};
+use dx_tool_sys::fs::remove_tree;
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
@@ -119,11 +117,11 @@ impl Bazel {
     }
 
     fn run(&self, args: &[&str]) -> Result<(), String> {
-        let outcome = streamed(&self.command(args))?;
-        if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
+        let exit = streamed(&self.command(args))?;
+        if exit == Exit::Code(0) {
             Ok(())
         } else {
-            Err(format!("bazel {} failed: {outcome:?}", args.join(" ")))
+            Err(format!("bazel {} failed: {exit:?}", args.join(" ")))
         }
     }
 
@@ -168,15 +166,6 @@ fn source_file(output_base: &Path, workspace: &Path, exec_path: &str) -> Result<
         Err(format!("{exec_path} is not a source file"))
     } else {
         Ok(workspace.join(exec_path))
-    }
-}
-
-fn clear_dir(path: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(format!("remove {}: {error}", path.display()))
-        }
-        Ok(()) | Err(_) => Ok(()),
     }
 }
 
@@ -321,7 +310,7 @@ fn rebuild_cell(
     archive_name: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
     let rebuild_base = env.temp.join("rebuild-base");
-    clear_dir(&rebuild_base)?;
+    remove_tree(&rebuild_base).map_err(|error| error.to_string())?;
     let rebuild = Bazel {
         base: Some(rebuild_base),
     };
@@ -534,27 +523,16 @@ fn qualify_cell(env: &Env, out: &Path, inputs: &QualifyInputs<'_>) -> Result<(),
         .arg("--out")
         .arg(out.join(format!("{}.json", env.cell)))
         .args(inputs.qualify_symbols);
-    let outcome = streamed(&qualify)?;
-    if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
+    let exit = streamed(&qualify)?;
+    if exit == Exit::Code(0) {
         Ok(())
     } else {
-        Err(format!("release_cell qualify failed: {outcome:?}"))
+        Err(format!("release_cell qualify failed: {exit:?}"))
     }
 }
 
-fn streamed(command: &Command) -> Result<StreamOutcome, String> {
-    let argv = iter::once(command.get_program())
-        .chain(command.get_args())
-        .map(OsStr::to_owned)
-        .collect();
-    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
-    let spec = StreamSpec::new(
-        argv,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+fn streamed(command: &Command) -> Result<Exit, String> {
+    run_command_streamed(command)
         .map_err(|error| format!("spawn {}: {error}", command.get_program().to_string_lossy()))
 }
 
@@ -569,7 +547,7 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
     };
     let env = Env::read()?;
     let out = PathBuf::from(target);
-    clear_dir(&out)?;
+    remove_tree(&out).map_err(|error| error.to_string())?;
     fs::create_dir_all(&out).map_err(|error| format!("create {}: {error}", out.display()))?;
     build_cell(&env, &out)
 }
@@ -577,29 +555,10 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_TOOLS, cell_tools, clear_dir, is_macos_arm64, native_licenses, shim_asset_name,
-        source_file, symbols_name, tool_asset_name,
+        NATIVE_TOOLS, cell_tools, is_macos_arm64, native_licenses, shim_asset_name, source_file,
+        symbols_name, tool_asset_name,
     };
-    use std::fs;
     use std::path::Path;
-
-    #[test]
-    fn clear_dir_removes_a_stale_tree_and_reports_what_it_cannot_remove() {
-        let dir = dx_test_scratch::tempdir("release_cell");
-        let stale = dir.path().join("out");
-        fs::create_dir_all(stale.join("nested")).expect("stale tree");
-        fs::write(stale.join("nested/asset"), "old").expect("stale asset");
-        assert_eq!(clear_dir(&stale), Ok(()));
-        assert!(!stale.exists());
-        assert_eq!(clear_dir(&stale), Ok(()));
-        let file = dir.path().join("file");
-        fs::write(&file, "not a directory").expect("file");
-        let error = clear_dir(&file).expect_err("a file is not a directory tree");
-        assert!(
-            error.starts_with(&format!("remove {}: ", file.display())),
-            "{error}"
-        );
-    }
 
     #[test]
     fn source_files_resolve_under_the_output_base_or_the_workspace() {

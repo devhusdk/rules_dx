@@ -13,14 +13,13 @@ from the [latest release](https://github.com/devhusdk/rules_dx/releases/latest)
 and put it on your `PATH` as `dx` (`dx.exe` on Windows). It fetches the `dx`
 your project pins, checks its sha256 and caches it.
 
-In an empty directory, set the project up and run its tests:
+In an empty directory, set the project up:
 
 ```sh
 dx init --apply
-dx test //...
 ```
 
-On Windows, set it up with the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) accepted instead:
+The first run downloads Bazel and can take several minutes. On Windows, set it up with the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) accepted instead:
 
 ```sh
 dx init --apply --accept-license visual-studio-build-tools
@@ -28,12 +27,16 @@ dx init --apply --accept-license visual-studio-build-tools
 
 `dx init --apply` writes `MODULE.bazel`, which depends on `rules_dx`,
 `.bazelversion`, CI and editor files. `//...` means
-every target in the project. From now on, run `dx`:
+every target in the project. Add your code, then let `dx` write its
+`BUILD.bazel` files, build it and run its tests:
 
 ```sh
-dx --help
+dx generate --apply
 dx build //...
+dx test //...
 ```
+
+`dx --help` lists the other commands.
 
 Commit `.dx/bazelrc`, the generated flags that plain `bazel` reads, so a fresh
 clone builds with them. `dx check` fails when it is missing from git or stale.
@@ -67,7 +70,7 @@ You get:
 - One [`dx` CLI](docs/cli/commands/README.md) instead of per-language scripts.
 - Pinned toolchains, so nobody installs tools per machine.
 - Lint, format, and typecheck locally and in [CI](docs/github-ci.md).
-- Security and license audits with `dx security` and `dx license`; see [audit and update](docs/cli/commands/audit-update.md).
+- Security and license audits with `dx security` and `dx license`; see [security and license](docs/cli/commands/audit.md).
 - A CI workflow from `dx init --apply`; see [init](docs/cli/commands/init.md).
 - It replaces hand-picked rule-set versions, a Makefile or shell wrapper around Bazel, and CI config per language.
 
@@ -79,10 +82,10 @@ It costs:
 
 ## Which dx binary runs
 
-In your module, `@rules_dx//:dx` runs the `dx` binary for your platform. It
-is checked against the sha256 in `cli/prebuilt/pins.bzl`. A release pins
-binaries for linux x86_64, linux aarch64, macos aarch64, macos x86_64,
-windows x86_64 and windows aarch64.
+In your module, `@rules_dx//dx/launch:dx` runs the `dx` binary for your
+platform. It is checked against the sha256 in `cli/prebuilt/pins.bzl`. A
+release pins binaries for linux x86_64, linux aarch64, macos aarch64,
+macos x86_64, windows x86_64 and windows aarch64.
 
 - A version with no pinned sha256 builds `dx` from source, with the Rust and
   C toolchains `dx init` sets up.
@@ -128,8 +131,8 @@ fetches no Go SDK. It builds from source instead when:
 
 - `rules_dx` is the root module,
 - no gazelle binary is pinned, or
-- a module other than `rules_dx` adds a `dx_gazelle.language`, because the
-  release binary holds only the languages `rules_dx` registers.
+- a module adds a `dx_gazelle.language`, because the release binary holds only
+  the languages of `rules_dx`.
 
 The root module can override it:
 
@@ -140,7 +143,7 @@ dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64", url = "https://
 
 or build it from source with `--@rules_dx//config:prebuilt=false`.
 
-A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
+A global `dx` shim for your `PATH` is built from `//cli/shim:dx_shim_bin`. It runs the
 `rules_dx` version that `MODULE.bazel` names. See
 [Global Shim](docs/cli/commands/README.md#global-shim).
 

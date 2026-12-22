@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4653, hermeticbuild/rules_rust#210
+Why: The hash in a crate's file name and `-Cmetadata` comes from the short path of a generated crate root; source roots keep their path. With the full path, a generated root (a `rust_library` of a generated file, every `rust_prost_library`) gave the crate another name in each configuration of a platform, so it and all its dependents were compiled again (upstream: hermeticbuild/rules_rust#210, bazelbuild/rules_rust#4653; drop when a rules_rs release hashes a generated root by its short path)
 The hash in a crate's file name and in -Cmetadata is taken from the path of its crate root. For a generated root that path names the configuration, so the crate, and every crate that depends on it, is another one in each configuration of a platform and none of them shares a cache entry. The hash of a generated root now uses its short path. Source roots keep their path, so their names don't change.
 diff --git a/extensions/prost/private/prost.bzl b/extensions/prost/private/prost.bzl
 index 0973576..f51491e 100644

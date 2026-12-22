@@ -1,14 +1,13 @@
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::SourceTree;
 use alloc::collections::BTreeSet;
 use dx_generate::base_path;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use serde_json::{Value, from_str, json, to_string_pretty};
 
-pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
+pub(crate) const IDE_OUTPUT_BASE: &str = ".cache/dx/ide/rust";
 
-pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
+pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".cache/dx/ide/rust_check";
 
 const BAZEL_EDITOR_EXTENSION: &str = "bazelbuild.vscode-bazel";
 
@@ -42,11 +41,11 @@ const JS_FILES: &[&str] = &[".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".a
 
 const SHELL_FILES: &[&str] = &[".sh", ".bash"];
 
-const LOCAL_BIN: &str = ".dx/local/bin";
+const LOCAL_BIN: &str = ".cache/dx/bin";
 
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
-pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
+const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
     ("ruff", "charliermarsh.ruff", &[".py", ".pyi"]),
     ("eslint", "dbaeumer.vscode-eslint", JS_FILES),
     ("biome", "biomejs.biome", JS_FILES),
@@ -55,9 +54,12 @@ pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-pub(super) const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
+const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
 
 const DX_TOML_PATTERN: &str = "/dx\\.toml$";
+
+const DX_TOML_SCHEMA_URL: &str =
+    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
 
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
@@ -74,9 +76,7 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-            detail: error.to_string(),
-        })?;
+        let config = dx_config::load(root)?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -84,14 +84,15 @@ impl EditorTools {
                 .map(|name| (*name).to_owned())
                 .unwrap_or_default()
         };
-        let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree))
-                .map_err(|error| AdoptError::DxConfig {
-                    detail: error.to_string(),
-                })?
-                .iter()
-                .map(|tool| tool.id.to_owned())
-                .collect();
+        let families =
+            crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+        let selected = dx_generate::selected_configs(config.as_ref(), &families)
+            .map_err(|error| AdoptError::DxConfig {
+                detail: error.into(),
+            })?
+            .iter()
+            .map(|tool| tool.id.to_owned())
+            .collect();
         Ok(Self {
             biome_config: root_file(&["biome.json", "biome.jsonc"]),
             eslint_config: root_file(&[
@@ -114,10 +115,6 @@ impl EditorTools {
     fn is_selected(&self, tool: &str) -> bool {
         self.selected.as_ref().is_none_or(|ids| ids.contains(tool))
     }
-}
-
-fn dx_toml_schema_url() -> String {
-    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
 }
 
 pub(super) fn render_editor_recommendations(
@@ -163,11 +160,11 @@ fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
 }
 
 pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> Value {
-    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+    let excludes = json!({"**/bazel-*/**": true, "**/.cache/dx/ide/**": true});
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
+        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);

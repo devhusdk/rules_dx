@@ -43,23 +43,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "dart_codegen",
-    "dart_package_metadata",
-    "dart_library",
-    "dart_binary",
-    "dart_test",
-    "dart_bench",
-    "dart_config",
-    "dart_doc_shard"
-  ],
   "quality": {
     "bzl": "dart/private/quality:dart.bzl",
-    "classes": [
-      "dart"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "dart"
       ],
@@ -74,25 +60,13 @@
     "file_extensions": [
       ".dart"
     ],
-    "aspects": {
-      "format": [
-        "real_dart_format_aspect"
-      ],
-      "lint": [
-        "real_dart_lint_aspect"
-      ],
-      "typecheck": [
-        "real_dart_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/dart:aspect.bzl",
-    "file_extensions": [
-      ".dart"
-    ],
-    "aspects": [
-      "real_dart_docs_aspect"
-    ]
+    "bzl": "tools/docs/dart:aspect.bzl"
   }
 }

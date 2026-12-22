@@ -1,22 +1,14 @@
 """FlatBuffers schema ownership for dx quality."""
 
-load("//core:stage.bzl", "stage_schemas")
+load("//core:stage.bzl", "SCHEMA_INFO_FIELDS", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/testing:providers.bzl", "display_label")
 
-visibility(["//flatbuffers", "//flatbuffers/tests"])
+visibility(["//flatbuffers", "//flatbuffers/private/quality", "//flatbuffers/tests"])
 
 FlatBuffersInfo = provider(
     doc = "FlatBuffers schemas of one library and its transitive dependencies.",
-    fields = {
-        "direct_srcs": "List[File]: schemas owned by this library.",
-        "direct_staged": "List[File]: the staged copy of each of direct_srcs, in the same order.",
-        "stage_root": "string: exec path of the include root direct_staged lives under.",
-        "stage_roots": "depset[string]: include roots of this library and every dependency.",
-        "staged": "depset[File]: staged schemas under stage_roots.",
-        "transitive_srcs": "depset[File]: schemas of this library and every dependency.",
-        "transitive_imports": "depset[struct(path, file, staged)]: every schema an include can reach, with its path from the include root and its staged copy.",
-    },
+    fields = SCHEMA_INFO_FIELDS,
 )
 
 def _flatbuffers_library_impl(ctx):

@@ -43,9 +43,9 @@ fn root_labels<'value>(value: &'value Value, out: &mut BTreeSet<&'value str>) {
             }
         }
         Value::Dict(ref entries) => {
-            for &(ref key, ref entry) in entries {
-                root_labels(key, out);
-                root_labels(entry, out);
+            for entry in entries {
+                root_labels(&entry.0, out);
+                root_labels(&entry.1, out);
             }
         }
         Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {}
@@ -148,7 +148,7 @@ mod tests {
         missing.extend(missing_from_runfiles(entries));
         assert!(
             missing.is_empty(),
-            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             missing.join("\n")
         );
     }
@@ -196,7 +196,7 @@ mod tests {
         report.extend(missing);
         assert!(
             report.is_empty(),
-            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             report.join("\n")
         );
     }

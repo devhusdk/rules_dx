@@ -1,7 +1,6 @@
 use super::maven_module;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
 use crate::edit::request::WidenVersion;
 use crate::edit::request::cargo::cargo_set_version;
 use crate::edit::request::is_target_shape;
@@ -9,6 +8,7 @@ use crate::edit::request::plan_bazelversion;
 use crate::edit::request::plan_cargo_toml;
 use crate::edit::request::plan_github_workflow;
 use crate::edit::request::validate_package;
+use dx_ecosystems::UpdateSet;
 
 #[test]
 fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
@@ -137,6 +137,44 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
         ),
         (UpdateSet::Maven, vec!["bad!:artifact", "group:bad!"]),
         (UpdateSet::NuGet, vec!["bad!", ""]),
+        (
+            UpdateSet::Composer,
+            vec![
+                "", "monolog", "/monolog", "acme/", "acme/a/b", "a b/c", "a/b\"c",
+            ],
+        ),
+        (UpdateSet::Ruby, vec!["", "a b", "a\"b", "a/b"]),
+        (
+            UpdateSet::Cpan,
+            vec!["", "Mojo::", "::Base", "Mojo-Base", "a'b"],
+        ),
+        (UpdateSet::Cabal, vec!["", "a_b", "a, b"]),
+        (
+            UpdateSet::SwiftPm,
+            vec!["", "a/b", "a\"b", "a.com//b", "a.com/b/", "https://a.com/b"],
+        ),
+        (UpdateSet::Julia, vec!["", "1JSON", "JSON.jl", "a = 1"]),
+        (
+            UpdateSet::Pub,
+            vec!["", "1http", "Http", "http-parser", "a: b"],
+        ),
+        (UpdateSet::Opam, vec!["", "a.b", "a\"b"]),
+        (UpdateSet::Hex, vec!["", "_ecto", "Ecto", "ecto-sql", "a}"]),
+        (UpdateSet::Containers, vec!["", "a/b", "a\"b"]),
+        (
+            UpdateSet::Pins,
+            vec![
+                "",
+                "tools/other.json",
+                "/pins.json",
+                "../pins.json",
+                "./pins.json",
+                "tools//pins.json",
+                "a b/pins.json",
+                "pins.json#",
+                "pins.json#a/b",
+            ],
+        ),
     ] {
         for package in packages {
             assert!(
@@ -149,10 +187,49 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
             );
         }
     }
-    assert!(is_target_shape("unknown:a/b").expect("hubs"));
-    assert!(is_target_shape("//x").expect("hubs"));
-    assert!(is_target_shape("@r//:t").expect("hubs"));
-    assert!(!is_target_shape("cargo:anyhow").expect("hubs"));
+    for (set, package) in [
+        (UpdateSet::Composer, "monolog/monolog.x-1_a"),
+        (UpdateSet::Ruby, "a-b_c.d"),
+        (UpdateSet::Cpan, "Mojo::Base_1"),
+        (UpdateSet::Cabal, "unordered-containers"),
+        (UpdateSet::SwiftPm, "swift-log_1.x"),
+        (UpdateSet::SwiftPm, "github.com/apple/swift-log"),
+        (UpdateSet::Julia, "JSON_3"),
+        (UpdateSet::Pub, "http_2"),
+        (UpdateSet::Opam, "conf-g++_1"),
+        (UpdateSet::Hex, "ecto_sql3"),
+        (UpdateSet::Containers, "distroless_static-1.x"),
+        (UpdateSet::Pins, "tools/lint-1/my_pins.json#ruff.linux"),
+    ] {
+        validate_package(set, package).expect(package);
+    }
+}
+
+#[test]
+fn a_target_or_a_file_is_told_from_a_package_selector() {
+    for target in [
+        "unknown:a/b",
+        "//x",
+        "//:x",
+        "@r//:t",
+        "@repo",
+        "a/b",
+        "...",
+        "MODULE.bazel",
+        ".bazelversion",
+        "package.json",
+        "Cargo.toml",
+    ] {
+        assert!(is_target_shape(target).expect("hubs"), "{target}");
+    }
+    for package in [
+        "cargo:anyhow",
+        "go:example.com/mod",
+        "npm:@scope/name",
+        "react",
+    ] {
+        assert!(!is_target_shape(package).expect("hubs"), "{package}");
+    }
 }
 
 #[test]

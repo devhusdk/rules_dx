@@ -7,6 +7,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call"])
+
 def _clippy_out_dir_test_impl(env, target):
     actions = target.actions
     clippy = [a for a in actions if a.mnemonic == "Clippy"]
@@ -54,6 +56,28 @@ def _clippy_unsafe_code_test_impl(ctx):
 clippy_unsafe_code_test = analysistest.make(
     _clippy_unsafe_code_test_impl,
     attrs = {"allowed": attr.bool(doc = "Whether the crate under test sets allow_unsafe_code.")},
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+_LINT_FLAGS = {
+    "//rust/private/quality:shipped_clippy_flags": ["-Dclippy::panic", "-Dclippy::todo"],
+    "@rules_rust//rust/settings:clippy_flag": ["-Wclippy::exit", "-Wclippy::use_self"],
+    "@rules_rust//rust/settings:clippy_flags": ["-Dclippy::unwrap_used", "-Dclippy::try_err"],
+}
+
+def _clippy_lint_flags_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    if len(clippy) == 1:
+        given = [flag for flags in _LINT_FLAGS.values() for flag in flags]
+        asserts.equals(env, ctx.attr.flags, [arg for arg in clippy[0].argv if arg in given], "the lint flags of the Clippy action")
+    return analysistest.end(env)
+
+clippy_lint_flags_test = analysistest.make(
+    _clippy_lint_flags_test_impl,
+    attrs = {"flags": attr.string_list(doc = "The flags in _LINT_FLAGS the Clippy of the crate under test gets, in order.")},
+    config_settings = {str(Label(setting)): flags for setting, flags in _LINT_FLAGS.items()},
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 

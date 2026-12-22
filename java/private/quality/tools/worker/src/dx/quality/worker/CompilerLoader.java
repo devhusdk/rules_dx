@@ -39,19 +39,18 @@ public final class CompilerLoader {
 
   /** The loader for {@code jars}; callers must not close it. */
   public static ClassLoader get(final List<String> jars) throws IOException {
-    return get(jars, URLClassLoader::new);
+    return get(jars, CompilerLoader::open);
   }
 
-  /* default */ static ClassLoader get(final List<String> jars, final Factory factory)
-      throws IOException {
+  static ClassLoader get(final List<String> jars, final Factory factory) throws IOException {
     final List<String> wanted = new ArrayList<>();
     final List<String> paths = new ArrayList<>();
-    final URL[] urls = new URL[jars.size()];
-    for (int i = 0; i < urls.length; i++) {
-      final Path jar = Path.of(jars.get(i));
+    final List<URL> urls = new ArrayList<>();
+    for (final String path : jars) {
+      final Path jar = Path.of(path);
       paths.add(jar.toString());
       wanted.add(jar + "\0" + Files.size(jar) + "\0" + Files.getLastModifiedTime(jar).toMillis());
-      urls[i] = jar.toUri().toURL();
+      urls.add(jar.toUri().toURL());
     }
     LOCK.lock();
     try {
@@ -73,10 +72,23 @@ public final class CompilerLoader {
     }
   }
 
+  private static ClassLoader open(final List<URL> urls, final ClassLoader parent) {
+    return URLClassLoader.newInstance(urls.toArray(new URL[0]), parent);
+  }
+
   /** Runs {@code task} with the loader of {@code jars} as the thread's context class loader. */
   public static <T> T within(final List<String> jars, final LoaderTask<T> task)
       throws IOException, ReflectiveOperationException {
-    final ClassLoader loader = get(jars);
+    return within(jars, task, CompilerLoader::open);
+  }
+
+  /**
+   * Runs {@code task} like {@link #within(List, LoaderTask)}, with a loader {@code factory} opens.
+   */
+  public static <T> T within(
+      final List<String> jars, final LoaderTask<T> task, final Factory factory)
+      throws IOException, ReflectiveOperationException {
+    final ClassLoader loader = get(jars, factory);
     final Thread thread = Thread.currentThread();
     final ClassLoader previous = thread.getContextClassLoader();
     try {
@@ -95,9 +107,9 @@ public final class CompilerLoader {
   }
 
   /** Opens the loader of a toolchain. */
-  /* default */ @FunctionalInterface
-  interface Factory {
+  @FunctionalInterface
+  public interface Factory {
     /** Opens a loader over {@code urls} with {@code parent}. */
-    ClassLoader open(URL[] urls, ClassLoader parent);
+    ClassLoader open(List<URL> urls, ClassLoader parent) throws IOException;
   }
 }

@@ -8,8 +8,8 @@ package(
 
 fsharp_library(
     name = "order_lib",
+    # do not sort: F# compile order, dependencies first
     srcs = [
-        # buildifier: disable=sort
         "Helper.fs",
         "Demo.fs",
     ],

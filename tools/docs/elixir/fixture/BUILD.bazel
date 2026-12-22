@@ -37,10 +37,7 @@ beam_shard_path_test(
 no_build_paths_test(
     name = "elixir_docs_paths_test",
     size = "small",
-    output_groups = [
-        "dump_json",
-        "scratch",
-    ],
+    output_groups = ["dump_json"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
     targets = [":geometry_docs"],
 )

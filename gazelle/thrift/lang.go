@@ -15,7 +15,7 @@ const (
 
 var SupportedExts = []string{".thrift"}
 
-var include = regexp.MustCompile(`(?m)^\s*include\s+(?:"([^"\n]+)"|\'([^\'\n]+)\')`)
+var include = regexp.MustCompile(common.QuotedString + `|\binclude\s*(?:"([^"\n]+)"|'([^'\n]+)')`)
 
 func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, true)

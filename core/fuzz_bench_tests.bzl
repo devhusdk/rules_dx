@@ -27,7 +27,7 @@ def dx_sized_bench_test(name, bench, args = [], tags = [], **kwargs):
         timeout = "long",
         args = args,
         tags = tags,
-        **kwargs
+        **kwargs,
     )
     dx_runner_attr_test(
         name = name + "_attrs",

@@ -1,7 +1,9 @@
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, code_name, finding, known};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known, numbered,
+};
 
 const TOOL: &str = "perlcritic";
 
@@ -53,15 +55,9 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         return Err(bad("line outside the pinned format"));
     }
     let file = known(TOOL, files, path)?;
-    let number = |text: &str| -> Result<u64, ParseError> {
-        match text.parse::<u64>() {
-            Ok(value) if value > 0 => Ok(value),
-            _ => Err(bad("position is not a 1-based number")),
-        }
-    };
     let position = TextPosition {
-        line: number(line_text)?,
-        column: number(column_text)?,
+        line: numbered(TOOL, "line", line, Some(line_text))?,
+        column: numbered(TOOL, "column", line, Some(column_text))?,
     };
     let severity = match severity_text {
         "5" | "4" => ToolSeverity::Error,
@@ -78,7 +74,7 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         message.trim().to_owned(),
         severity,
         position,
-        ColumnEncoding::ScalarsTabs { width: 8 },
+        ColumnEncoding::Utf8,
     ))
 }
 
@@ -113,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn perlcritic_reports_a_violation_with_its_policy_and_visual_column() {
+    fn perlcritic_reports_a_violation_with_its_policy_and_byte_column() {
         let found = run(HIT, 2).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FIRST);
@@ -124,14 +120,26 @@ mod tests {
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.start.line, 4);
         assert_eq!(found[0].finding.start.column, 9);
-        assert_eq!(
-            found[0].finding.encoding,
-            ColumnEncoding::ScalarsTabs { width: 8 }
-        );
+        assert_eq!(found[0].finding.encoding, ColumnEncoding::Utf8);
         assert_eq!(
             found[0].finding.message,
             "Code before strictures are enabled"
         );
+    }
+
+    #[test]
+    fn perlcritic_shows_only_the_two_gravest_severities_as_errors() {
+        for (level, want) in [
+            ("5", ToolSeverity::Error),
+            ("4", ToolSeverity::Error),
+            ("3", ToolSeverity::Warning),
+            ("2", ToolSeverity::Warning),
+            ("1", ToolSeverity::Warning),
+        ] {
+            let line = format!("dx\t{FIRST}\t1\t1\t{level}\tP::Q\tm\n");
+            let found = run(line.as_bytes(), 2).expect("parsed");
+            assert_eq!(found[0].finding.severity, want, "severity {level}");
+        }
     }
 
     #[test]
@@ -155,7 +163,6 @@ mod tests {
         assert!(run(b"boom\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\n", 2).err().is_some());
         assert!(run(b"dx\t/s/c.pl\t1\t1\t5\tP\tm\n", 2).err().is_some());
-        assert!(run(b"dx\t/s/a.pl\t0\t1\t5\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\tx\t1\t5\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\t1\t9\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\t1\t5\t\tm\n", 2).err().is_some());

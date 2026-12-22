@@ -1,8 +1,10 @@
 """Exposes the real lint aspect results of one target under the workspace configuration."""
 
-load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
+load("//core/testing:config_subject.bzl", "config_results")
 load("//java/tests:jvm_aspects.bzl", "real_jvm_lint_aspect")
+
+visibility(["//core/quality/testdata"])
 
 SPOTBUGS_CONFIG = "workspace"
 

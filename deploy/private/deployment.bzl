@@ -1,9 +1,10 @@
 """The deployment rule that dx deploy runs."""
 
+load("//cli/launcher:defs.bzl", "DxLaunchInfo", "native_launch_descriptor_path")
 load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
-load(":config.bzl", "DxDeployConfigInfo", "DxRegistryArtifactsInfo")
+load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "DxRegistryArtifactsInfo", "deployment_budget")
 load(":sbom.bzl", "DxSbomFileInfo")
 load(":validate.bzl", "parse_size_budget", "size_budget_error")
 
@@ -33,6 +34,10 @@ def _dx_deployment_impl(ctx):
     link = ctx.actions.declare_file(ctx.label.name + "/" + exe.basename)
     ctx.actions.symlink(output = link, target_file = exe, is_executable = True)
     runfiles = ctx.runfiles(files = [link]).merge(deploy_default.default_runfiles)
+    if DxLaunchInfo in ctx.attr.deploy:
+        descriptor = ctx.actions.declare_file(ctx.label.name + "/" + native_launch_descriptor_path(exe.basename))
+        ctx.actions.symlink(output = descriptor, target_file = ctx.attr.deploy[DxLaunchInfo].descriptor)
+        runfiles = runfiles.merge(ctx.runfiles(files = [descriptor]))
     budget_error = size_budget_error(ctx.attr.size_budget)
     if budget_error:
         fail("deployment " + str(ctx.label) + ": " + budget_error)
@@ -175,3 +180,14 @@ deployment = rule(
         ),
     },
 )
+
+def tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs, **kwargs):
+    """Declares the deployment that runs the shared deploy tool on the config target `<name>_config`."""
+    deployment(
+        name = name,
+        build_mode = build_mode,
+        config = ":" + name + "_config",
+        deploy = DEPLOY_TOOL,
+        sbom = sbom,
+        **(deployment_budget(name, size_budget, artifacts) | attrs | kwargs),
+    )

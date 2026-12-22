@@ -1,6 +1,7 @@
 package julia
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -18,7 +19,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add a julia_library named after the package, or an exact # gazelle:resolve julia <Name> <label> (for example @julia_deps//:<Name>)"
+const UnresolvedHint = "run the julia_pkg_resolve target if Project.toml lists the package and Manifest.bazel.json does not, add a julia_library named after the package, or an exact # gazelle:resolve julia <Name> <label> (for example @julia//:<Name>)"
 
 var juliaKinds = map[string]rule.KindInfo{
 	LibraryKind: {
@@ -53,6 +54,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "julia:defs.bzl",
 		ImportAttr:     "srcs",
 		IsStdLib:       IsStdLib,
+		External:       "julia",
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
@@ -97,7 +99,7 @@ func checkUUIDs(path string, deps map[string]string) error {
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if !slices.Contains(args.RegularFiles, ProjectFile) {
-		return language.GenerateResult{}
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "julia: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -120,11 +122,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if len(srcs) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
 	entry := SrcDir + "/" + project.Name + ".jl"
 	if !slices.Contains(srcs, entry) {
 		return fail("%s has no %s, which the package %s needs as its entry file", ProjectFile, entry, project.Name)
+	}
+	exts, err := listSources(args, ExtDir)
+	if err != nil {
+		return fail("%v", err)
 	}
 	tests, err := listSources(args, TestDir)
 	if err != nil {
@@ -133,10 +139,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.Contains(tests, TestEntry) {
 		tests = nil
 	}
+	testPath := path(args.Rel, TestDir, ProjectFile)
 	var override *Project
 	if tests != nil {
-		if raw, err := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); err == nil {
-			p, err := ParseProject(path(args.Rel, TestDir, ProjectFile), raw)
+		switch raw, err := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return fail("read %s: %v", testPath, err)
+		default:
+			p, err := ParseProject(testPath, raw)
 			if err != nil {
 				return fail("%v", err)
 			}
@@ -144,9 +155,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	testDeps := project.TestDeps(override)
-	testPath := projectPath
-	if override != nil {
-		testPath = path(args.Rel, TestDir, ProjectFile)
+	if override == nil {
+		testPath = projectPath
 	}
 	if err := checkUUIDs(projectPath, project.Deps); err != nil {
 		return fail("%v", err)
@@ -167,7 +177,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var result language.GenerateResult
 	lib := rule.NewRule(LibraryKind, name)
-	lib.SetAttr("srcs", srcs)
+	lib.SetAttr("srcs", append(exts, srcs...))
 	lib.SetAttr("data", []string{ProjectFile})
 	common.MarkFixtureTestonly(args, lib)
 	result.Gen = append(result.Gen, lib)
@@ -182,7 +192,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, test)
 		result.Imports = append(result.Imports, common.WrapImportSet(append([]string{name}, slices.Sorted(maps.Keys(testDeps))...)))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, Owns)
 }
 
 func path(rel string, parts ...string) string {

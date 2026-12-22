@@ -51,6 +51,26 @@ func TestParseAndroidManifest(t *testing.T) {
 			want: AndroidManifest{},
 		},
 		{
+			name: "UTF-16",
+			in:   "\xff\xfe" + strings.Join(strings.Split(`<?xml version="1.0" encoding="utf-16"?><manifest package="a.b"/>`, ""), "\x00") + "\x00",
+			want: AndroidManifest{Package: "a.b"},
+		},
+		{
+			name: "windows-1252",
+			in:   `<?xml version="1.0" encoding="windows-1252"?><manifest package="a.b" label="S` + "\xf8" + `ren"/>`,
+			want: AndroidManifest{Package: "a.b"},
+		},
+		{
+			name:    "unknown encoding",
+			in:      `<?xml version="1.0" encoding="made-up"?><manifest package="a.b"/>`,
+			wantErr: "made-up",
+		},
+		{
+			name:    "UTF-8 declared as UTF-16",
+			in:      `<?xml version="1.0" encoding="utf-16"?><manifest package="a.b"/>`,
+			wantErr: `"utf-16": the content is not UTF-16`,
+		},
+		{
 			name:    "wrong root",
 			in:      `<application/>`,
 			wantErr: "want <manifest>",

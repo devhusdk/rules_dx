@@ -4,7 +4,7 @@ use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_audit::secrets::SecretFinding;
 use dx_config::conventions;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
 use dx_plan::resolve::QueryRunner;
@@ -16,7 +16,7 @@ use std::path;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(crate) type SecretsOutcome = (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>);
+pub(crate) type SecretsOutcome = (Vec<SecretFinding>, Option<DxError>, Vec<DiagnosticEvent>);
 
 fn gitleaks_path(
     runner: &dyn dx_process::Runner,
@@ -51,6 +51,15 @@ pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn ignored_paths(query_runner: &dyn QueryRunner, workspace: &Path) -> Vec<String> {
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
+    argv.extend(secrets::IGNORED_QUERY.iter().map(ToString::to_string));
+    match query_runner.run_query(&argv, workspace) {
+        Ok(result) if result.code == Some(0i32) => secrets::parse_ignored(&result.stdout),
+        _ => Vec::new(),
+    }
+}
+
 fn scoped_secrets_config(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
@@ -58,25 +67,26 @@ fn scoped_secrets_config(
     pid: u32,
     nonce: u64,
 ) -> Result<String, DxError> {
-    use dx_audit::secrets::{IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config};
-    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
-    argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
-    let mut ignored = match query_runner.run_query(&argv, workspace) {
-        Ok(result) if result.code == Some(0i32) => parse_ignored(&result.stdout),
-        _ => Vec::new(),
-    };
-    let excludes = exclude::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
+    use dx_audit::secrets::{ignored_path_patterns, scoped_config};
+    let mut ignored = ignored_paths(query_runner, workspace);
+    let excludes = exclude::load(workspace).map_err(|error| {
+        DxError::failure(error.to_string()).with_location(error.location().cloned())
+    })?;
     ignored.extend(excluded_dirs(&excludes));
     let patterns = ignored_path_patterns(&ignored);
+    let in_config = |error: DxError| error.with_location(Some(Location::new(CONFIG_FILE_NAME)));
     let user_path = workspace.join(CONFIG_FILE_NAME);
     let user = if user_path.is_file() {
         Some(fs::read_to_string(&user_path).map_err(|error| {
-            DxError::from_io(format!("cannot read {CONFIG_FILE_NAME}: {error}"), &error)
+            in_config(DxError::from_io(
+                format!("cannot read {CONFIG_FILE_NAME}: {error}"),
+                &error,
+            ))
         })?)
     } else {
         None
     };
-    let text = scoped_config(user.as_deref(), &patterns)?;
+    let text = scoped_config(user.as_deref(), &patterns).map_err(in_config)?;
     let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
     dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {
         DxError::from_io(
@@ -114,7 +124,7 @@ impl core::fmt::Debug for SecretsScan<'_> {
 #[inline]
 pub fn run_secrets(
     scan: &SecretsScan<'_>,
-) -> (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>) {
+) -> (Vec<SecretFinding>, Option<DxError>, Vec<DiagnosticEvent>) {
     let SecretsScan {
         bazel,
         nonce,
@@ -142,11 +152,11 @@ pub fn run_secrets(
         });
     let tool_path = match gitleaks_path(runner, bazel, offline) {
         Ok(path) => path.to_string_lossy().into_owned(),
-        Err(error) => return (Vec::new(), Some(error.message().to_owned()), Vec::new()),
+        Err(error) => return (Vec::new(), Some(error), Vec::new()),
     };
     let scoped = match scoped_secrets_config(workspace, query_runner, temp_dir, pid, nonce) {
         Ok(scoped) => scoped,
-        Err(error) => return (Vec::new(), Some(error.message().to_owned()), Vec::new()),
+        Err(error) => return (Vec::new(), Some(error), Vec::new()),
     };
     let config = Some(scoped.as_str());
     let temp_arg = temp_dir.to_string_lossy().into_owned();
@@ -155,7 +165,9 @@ pub fn run_secrets(
         Err(error) => {
             return (
                 Vec::new(),
-                Some(format!("failed to plan secrets audit: {error}")),
+                Some(DxError::failure(format!(
+                    "failed to plan secrets audit: {error}"
+                ))),
                 Vec::new(),
             );
         }
@@ -169,7 +181,9 @@ pub fn run_secrets(
         Err(error) => {
             return (
                 Vec::new(),
-                Some(format!("failed to launch secrets auditor: {error}")),
+                Some(DxError::infra(format!(
+                    "failed to launch secrets auditor: {error}"
+                ))),
                 Vec::new(),
             );
         }
@@ -205,8 +219,9 @@ fn secrets_outcome(
     sarif: io::Result<String>,
     trust_warning: Vec<DiagnosticEvent>,
 ) -> SecretsOutcome {
-    let incomplete =
-        |message: String| -> SecretsOutcome { (Vec::new(), Some(message), Vec::new()) };
+    let incomplete = |message: String| -> SecretsOutcome {
+        (Vec::new(), Some(DxError::failure(message)), Vec::new())
+    };
     let status = match code {
         Some(status @ 0..=2) => status,
         Some(other) => return incomplete(format!("secrets auditor exited {other}")),
@@ -232,8 +247,11 @@ fn secrets_outcome(
         Err(detail) => return incomplete(format!("invalid gitleaks SARIF: {detail}")),
     };
     if findings.is_empty() {
-        let message = (status != 0i32)
-            .then(|| format!("secrets auditor exited {status} with no SARIF results"));
+        let message = (status != 0i32).then(|| {
+            DxError::failure(format!(
+                "secrets auditor exited {status} with no SARIF results"
+            ))
+        });
         return (Vec::new(), message, trust_warning);
     }
     let diagnostics = finding_diagnostics(&findings, trust_warning);

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -16,43 +15,59 @@ import (
 
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
 	for dir := range Parents(rel) {
-		for _, claim := range pathClaims(c, dir) {
-			if strings.HasPrefix(claim.path, rel+"/") {
-				return fmt.Sprintf("//%s:%s", dir, claim.rule), true
-			}
+		if name, ok := claimedDirs(c, dir)[rel]; ok {
+			return fmt.Sprintf("//%s:%s", dir, name), true
 		}
 	}
 	return "", false
 }
 
-type pathClaim struct {
-	path string
-	rule string
+func claimedDirs(c *config.Config, dir string) map[string]string {
+	return Cached(c, "claims", dir, func() map[string]string { return loadClaimedDirs(c, dir) })
 }
 
-func pathClaims(c *config.Config, dir string) []pathClaim {
-	return Cached(c, "claims", dir, func() []pathClaim { return loadPathClaims(c, dir) })
-}
-
-func loadPathClaims(c *config.Config, dir string) []pathClaim {
+func BuildFile(c *config.Config, dir string) *rule.File {
 	for _, name := range c.ValidBuildFileNames {
-		file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir)
-		if err != nil {
-			continue
+		if file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir); err == nil {
+			return file
 		}
-		var claims []pathClaim
-		for _, r := range file.Rules {
-			for _, key := range r.AttrKeys() {
-				build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
-					if str, ok := x.(*build.StringExpr); ok && strings.Contains(str.Value, "/") {
-						claims = append(claims, pathClaim{path: path.Join(dir, str.Value), rule: r.Name()})
-					}
-				})
-			}
-		}
-		return claims
 	}
 	return nil
+}
+
+func loadClaimedDirs(c *config.Config, dir string) map[string]string {
+	file := BuildFile(c, dir)
+	if file == nil {
+		return nil
+	}
+	claimed := make(map[string]string)
+	for _, r := range file.Rules {
+		claim := func(src string) {
+			name, local := LocalSource(dir, src)
+			if !local || path.IsAbs(name) {
+				return
+			}
+			for parent := range Parents(path.Clean(name)) {
+				owned := path.Join(dir, parent)
+				if _, ok := claimed[owned]; !ok && parent != "" {
+					claimed[owned] = r.Name()
+				}
+			}
+		}
+		for _, key := range r.AttrKeys() {
+			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
+				switch x := x.(type) {
+				case *build.StringExpr:
+					claim(x.Value)
+				case *build.CallExpr:
+					for _, src := range globbedByDir(file, x) {
+						claim(src)
+					}
+				}
+			})
+		}
+	}
+	return claimed
 }
 
 type AncestorOwnedNotice struct {

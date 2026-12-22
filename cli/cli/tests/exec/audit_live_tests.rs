@@ -1,5 +1,5 @@
 use super::test_support::{
-    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events,
+    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events, runs_git,
 };
 use alloc::rc::Rc;
 use core::cell::RefCell;
@@ -7,14 +7,13 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
-use dx_exec_audit::AuditError;
-use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, CODE_OFFLINE_REQUIRED};
-use dx_exec_core::notice_codes::audit_clean_code;
+use dx_error::code::ErrorCode;
+use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
 use dx_plan::resolve::QueryRunner;
@@ -52,25 +51,25 @@ impl Reported {
             diagnostics: Vec::new(),
             errors: Vec::new(),
             exit: 0,
-            notices: vec![audit_clean_code(family).to_owned()],
+            notices: vec![audit_clean_code(family).name().to_owned()],
         }
     }
 
     pub(super) fn findings(message: &str, diagnostics: &[(&str, &str)]) -> Self {
         Self {
             complete: true,
-            ..Self::failed(CODE_AUDIT_FAILED, message, diagnostics)
+            ..Self::failed(ErrorCode::AuditFailed, message, diagnostics)
         }
     }
 
-    pub(super) fn failed(code: &str, message: &str, diagnostics: &[(&str, &str)]) -> Self {
+    pub(super) fn failed(code: ErrorCode, message: &str, diagnostics: &[(&str, &str)]) -> Self {
         Self {
             complete: false,
             diagnostics: diagnostics
                 .iter()
                 .map(|&(rule, text)| (Some(rule.to_owned()), text.to_owned()))
                 .collect(),
-            errors: vec![(code.to_owned(), message.to_owned())],
+            errors: vec![(code.name().to_owned(), message.to_owned())],
             exit: 1,
             notices: Vec::new(),
         }
@@ -297,7 +296,8 @@ impl Runner for RealGitleaks {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        dx_process::runner::BinaryLauncher::new(false, |_| {}).run_hermetic(argv, cwd, env)
+        dx_process::runner::BinaryLauncher::new(dx_process::runner::InheritStdout::Never, |_| {})
+            .run_hermetic(argv, cwd, env)
     }
 }
 
@@ -305,7 +305,7 @@ struct RealGit;
 
 impl QueryRunner for RealGit {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) != Some("git") {
+        if !runs_git(argv) {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
         let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)
@@ -523,12 +523,12 @@ pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
 }
 
 pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
-    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+    harness.write_source(&format!(".cache/dx/advisory/{date}/{family}.json"), json);
 }
 
 fn yanked_rel(key: &str) -> String {
     let family = advisory::yanked_family(key).expect("a set with yanked versions");
-    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+    format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
 fn edit_yanked(
@@ -600,10 +600,10 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
     };
     assert_eq!(
         run(&[]).without_error_messages(),
-        Reported::failed(CODE_ADVISORY_REFRESH_FAILED, "", &[])
+        Reported::failed(ErrorCode::AdvisoryRefreshFailed, "", &[])
     );
     let offline = run(&["--offline"]);
-    let missing = AuditError::OfflineRequired {
+    let missing = AdvisoryLoadError::OfflineRequired {
         set: "cargo".to_owned(),
         detail: format!(
             "{} has no yanked-version data for serde",
@@ -618,7 +618,7 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
     assert_eq!(
         offline,
         Reported::failed(
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             &format!("audit security: failed to assess cargo: {missing}"),
             &[]
         )
@@ -684,7 +684,12 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
         (
             1i32,
             format!("Running audit security for //...\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
-            format!("dx: {CODE_AUDIT_FAILED}: {summary}\n").as_str()
+            format!(
+                "dx: {}: {summary}\n{}\n",
+                ErrorCode::AuditFailed.name(),
+                ErrorCode::AuditFailed.next()
+            )
+            .as_str()
         )
     );
     let json_runner = AuditRunner::with_sarif(Some(1i32), &sarif);
@@ -738,7 +743,7 @@ fn run_unpinned(
 
 fn unresolved_gitleaks(detail: &str) -> Reported {
     Reported::failed(
-        CODE_AUDIT_FAILED,
+        ErrorCode::AuditFailed,
         &format!(
             "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
             secrets::resolve_command()
@@ -762,7 +767,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
     assert_eq!(
         reported,
         Reported::failed(
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             &format!(
                 "audit security: secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
                 secrets::resolve_command()
@@ -853,7 +858,7 @@ pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
     assert_eq!(
         reported,
         Reported::failed(
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             "audit security: incomplete assessment: git-dep in cargo (unsupported git revision)",
             &[]
         )
@@ -877,7 +882,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
     assert_eq!(
         reported,
         Reported::failed(
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             "audit security: incomplete assessment: git-dep in npm (unsupported git revision)",
             &[]
         )
@@ -1030,7 +1035,7 @@ pub(super) fn audit_live_security_toml_exempts_only_a_matching_live_finding() {
             "wrong-package",
             security_exception("go", "other/module", ">=v0.6.0", "2999-01-01"),
             Reported::failed(
-                CODE_AUDIT_FAILED,
+                ErrorCode::AuditFailed,
                 &format!("audit security: failed to assess go: {obsolete}"),
                 &[(GO_RULE, GO_FINDING)],
             ),
@@ -1039,7 +1044,7 @@ pub(super) fn audit_live_security_toml_exempts_only_a_matching_live_finding() {
             "expired",
             go_exception(">=v0.6.0, <v0.7.0", "2000-01-01"),
             Reported::failed(
-                CODE_AUDIT_FAILED,
+                ErrorCode::AuditFailed,
                 &format!(
                     "audit security: security.toml:1: GHSA-go-test-0001 on {GO_PACKAGE}: {expired}"
                 ),
@@ -1079,7 +1084,7 @@ pub(super) fn audit_live_invalid_security_toml_fails_without_assessing() {
         Reported {
             diagnostics: vec![(None, problem.clone())],
             ..Reported::failed(
-                CODE_AUDIT_FAILED,
+                ErrorCode::AuditFailed,
                 &format!("audit security: {problem}"),
                 &[]
             )
@@ -1097,7 +1102,7 @@ pub(super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
     assert_eq!(
         security_with_go_advisory(&obsolete),
         Reported::failed(
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             &format!("audit security: failed to assess go: {problem}"),
             &[(GO_RULE, GO_FINDING)]
         )
@@ -1119,7 +1124,7 @@ pub(super) fn audit_live_missing_or_unreadable_advisory_fails_never_empty_clean(
         );
         assert_eq!(
             reported.without_error_messages(),
-            Reported::failed(CODE_ADVISORY_REFRESH_FAILED, "", &[]),
+            Reported::failed(ErrorCode::AdvisoryRefreshFailed, "", &[]),
             "{name}"
         );
     }
@@ -1154,7 +1159,7 @@ pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
             &setup,
         )
         .without_error_messages(),
-        Reported::failed(CODE_ADVISORY_REFRESH_FAILED, "", &[])
+        Reported::failed(ErrorCode::AdvisoryRefreshFailed, "", &[])
     );
 }
 
@@ -1216,7 +1221,7 @@ pub(super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
             &write_junit_exception,
         ),
         Reported::failed(
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             &format!(
                 "audit license: license.toml:6: EPL-1.0 for junit:junit in maven: license exception invalid: {expired}"
             ),
@@ -1360,7 +1365,7 @@ pub(super) fn audit_live_target_scopes_to_owning_set_only() {
     assert_eq!(runner.calls.borrow().len(), 0);
 }
 
-fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
+fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<dx_error::DxError>) {
     let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
     let tool_2 = std::path::absolute(tool).expect("absolute gitleaks path");
     let runner = RealGitleaks { tool: tool_2 };
@@ -1425,7 +1430,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
 }
 
 #[test]
-pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
+pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input_error() {
     let runner = AuditRunner::clean();
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
@@ -1433,6 +1438,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         "module(name = \"app\")\n",
     )
     .expect("write MODULE.bazel");
+    write_cargo_lock(&harness);
     let invocation =
         args::parse(&["security".to_owned(), "--output=json".to_owned()]).expect("parse");
     let (code, out, _err) = harness.execute_with(&invocation, &runner);
@@ -1440,7 +1446,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         reported(code, &out).without_error_messages(),
         Reported {
             exit: 2,
-            ..Reported::failed(CODE_INVALID_ARGUMENTS, "", &[])
+            ..Reported::failed(ErrorCode::InvalidArguments, "", &[])
         }
     );
     assert!(runner.calls.borrow().is_empty());

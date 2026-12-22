@@ -1,4 +1,5 @@
 Upstream: rhysd/actionlint#783
+Why: Lets actionlint v1.7.13-0.20260419144658-011a6d15e749 compile against `go.yaml.in/yaml/v4` v4.0.0, which the shared go_deps hub resolves (rhysd/actionlint#783). It is applied to rules_dx's own build and needs nothing from consumers. Remove it once an actionlint release requires yaml v4.0.0.
 diff --git a/action_metadata.go b/action_metadata.go
 index 9f211209cf..2105235229 100644
 --- a/action_metadata.go

@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-// Reads PHP sources with the pinned phpDocumentor and writes their API as versioned JSON.
-//
-// Usage: php_dump.php --phar FILE --tool-version V --own FILE --scratch DIR --out FILE
-
 use phpDocumentor\Reflection\DocBlock;
 use phpDocumentor\Reflection\DocBlock\Tags\BaseTag;
 use phpDocumentor\Reflection\File\LocalFile;
@@ -68,6 +64,26 @@ function read_rows(string $path): array
         $rows[] = [$row[0], $row[1], $row[2] === '1'];
     }
     return $rows;
+}
+
+function remove_tree(string $directory): void
+{
+    if (!is_dir($directory)) {
+        return;
+    }
+    $entries = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST,
+    );
+    foreach ($entries as $entry) {
+        if ($entry->isDir() && !$entry->isLink()) {
+            rmdir($entry->getPathname());
+        } else {
+            unlink($entry->getPathname());
+        }
+    }
+    unset($entries);
+    rmdir($directory);
 }
 
 function text(mixed $value): string
@@ -137,12 +153,17 @@ if ($rows === []) {
     fail_with('--own lists no source file');
 }
 $scratch = $options['--scratch'];
-if (!is_dir($scratch) && !mkdir($scratch, 0777, true)) {
+remove_tree($scratch);
+if (!mkdir($scratch, 0777, true)) {
     fail_with("cannot create $scratch");
 }
 $scratch = realpath($scratch);
 $out = $options['--out'];
 $root = getcwd();
+register_shutdown_function(static function () use ($root, $scratch): void {
+    chdir($root);
+    remove_tree($scratch);
+});
 putenv('HOME=' . $scratch);
 chdir($scratch);
 

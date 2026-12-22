@@ -13,30 +13,18 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
+    "windows_arm64",
     "windows_x86_64"
   ],
-  "unsupported": {
-    "windows_arm64": "unknown"
-  },
   "pins": [],
-  "entry_points": [
-    "sql_library"
-  ],
   "quality": {
     "bzl": "sql/private/quality:sql.bzl",
-    "classes": [
-      "sql"
-    ],
     "file_extensions": [
       ".sql"
     ],
-    "aspects": {
-      "format": [
-        "real_sql_format_aspect"
-      ],
-      "lint": [
-        "real_sql_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   }
 }

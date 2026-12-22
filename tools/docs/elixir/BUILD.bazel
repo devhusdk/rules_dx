@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
-load("//tools/docs/elixir:tool.bzl", "elixir_dump_tool")
+load("//elixir/private/tools:driver.bzl", "elixir_driver")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -16,7 +16,7 @@ exports_files(
 
 # gazelle:exclude elixir_dump.exs
 
-elixir_dump_tool(
+elixir_driver(
     name = "elixir_dump",
     driver = "elixir_dump.exs",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
@@ -27,7 +27,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "tool.bzl",
     ],
     tags = ["corpus"],
 )

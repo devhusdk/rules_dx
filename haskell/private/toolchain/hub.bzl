@@ -1,8 +1,9 @@
 """The GHC toolchain hub: library aliases that select the cell or cross cell running on the host."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
-load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host")
+load("//core:cells.bzl", "compat_cases", "unsupported")
+load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "qualified_cells")
+load(":repos.bzl", "cell_matches_host")
 
 visibility(["//haskell/tests"])
 
@@ -12,7 +13,7 @@ LIBRARIES_PACKAGE = "lib"
 
 _HUB_UNAVAILABLE = """filegroup(
     name = "unavailable",
-    target_compatible_with = ["{incompatible}"],
+    target_compatible_with = {incompatible},
 )
 """
 
@@ -27,9 +28,7 @@ _HUB_ALIAS = """alias(
 
 _LIBRARY = """haskell_toolchain_library(
     name = "{name}",
-    target_compatible_with = select({{
-{arms}        "//conditions:default": ["{incompatible}"],
-    }}),
+    target_compatible_with = select({compatible}),
 )
 """
 
@@ -48,21 +47,22 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     arms = []
     all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
     for cell in all_cells:
-        info = musl_cells[cell] if cell in musl_cells else cells[cell]
+        info = (musl_cells | cells)[cell]
         target = getattr(info, "target_compatible_with", info.exec_compatible_with)
         content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
             cell,
             repr(target),
         ))
         arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
-    content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
+    content.append(_HUB_UNAVAILABLE.format(incompatible = unsupported("haskell")))
     for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    libraries = {name: all_cells for name in COMMON_LIBRARIES}
-    for name in OS_LIBRARY_CELLS:
-        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-    for name, compatible in libraries.items():
-        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
+    libraries = {}
+    for cell in all_cells:
+        for name in (musl_cells | cells)[cell].boot_packages:
+            libraries.setdefault(name, []).append(cell)
+    for name, compatible in sorted(libraries.items()):
+        content.append(_LIBRARY.format(name = name, compatible = repr(compat_cases([":{}_platform".format(cell) for cell in compatible], "haskell"))))
     return {
         "BUILD.bazel": "",
         LIBRARIES_PACKAGE + "/BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),

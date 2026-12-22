@@ -1,6 +1,6 @@
 """Explicit tool support records."""
 
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -24,24 +24,27 @@ SUPPORT_PLATFORMS = TOOL_PLATFORMS + sorted(PLATFORM_FALLBACKS.keys())
 def _pinned_platforms():
     """Maps each tool to the platforms of its pinned artifacts."""
     pinned = {}
-    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
         pinned.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return pinned
 
 _PINNED_PLATFORMS = _pinned_platforms()
 
-def _with_platforms(record):
-    """Fills in the platforms of a record from the tool artifact table."""
-    if "platforms" in record:
-        return record
-    tool = record["tool"]
+def tool_platforms(tool):
+    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
     pinned = _PINNED_PLATFORMS.get(tool, [])
     platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
     for platform, source in PLATFORM_FALLBACKS.items():
         if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
             platforms.append(platform)
+    return sorted(platforms)
+
+def _with_platforms(record):
+    """Fills in the platforms of a record from the tool artifact table."""
+    if "platforms" in record:
+        return record
     unsupported = record.get("unsupported", {}).keys()
-    return dict(record, platforms = sorted([p for p in platforms if p not in unsupported]))
+    return dict(record, platforms = [p for p in tool_platforms(record["tool"]) if p not in unsupported])
 
 SUPPORT_RECORDS = [_with_platforms(record) for record in _RAW_RECORDS]
 
@@ -82,7 +85,7 @@ def support_record_error(record):
     family = record["family"]
     if not is_canonical_token(tool):
         return "support: non-canonical tool '" + str(tool) + "'"
-    if capability not in ["audit", "format", "lint", "typecheck"]:
+    if capability not in ["format", "lint", "typecheck"]:
         return "support: unknown capability '" + str(capability) + "' for tool '" + tool + "'"
     if not is_canonical_token(family):
         return "support: non-canonical family '" + str(family) + "'"

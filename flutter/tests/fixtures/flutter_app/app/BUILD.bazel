@@ -14,21 +14,7 @@ dart_package_metadata(
     package_name = "flutter_app",
 )
 
-exports_files(
-    glob([
-        "lib/**",
-        "test/**",
-    ]) + [
-        "BUILD.bazel",
-        "assets/fonts/DxSquare.ttf",
-        "assets/items.json",
-        "tips.txt",
-    ],
-    visibility = [
-        "//flutter/tests/fixtures/flutter_app/failures:__pkg__",
-        "//tools/testing/hermetic:__pkg__",
-    ],
-)
+exports_files(["assets/fonts/DxSquare.ttf"])
 
 _PUB = [
     "@dx_flutter_app_deps//:collection",
@@ -116,9 +102,6 @@ write_file(
     ],
 )
 
-# Firefox cannot run the default dart2wasm and skwasm output, so this bundle
-# uses dart2js and canvaskit served from the bundle itself. The bootstrap
-# sends fallback font requests to the same server instead of gstatic.
 flutter_web_bundle(
     name = "web_canvaskit",
     application = ":native",

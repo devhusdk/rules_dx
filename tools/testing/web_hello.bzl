@@ -6,6 +6,8 @@ load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
+visibility(["//astro/tests/fixtures/app", "//mdx/tests/fixtures/app", "//svelte/tests/fixtures/app", "//vue/tests/fixtures/app"])
+
 def dx_web_app_logo(name = "logo"):
     """Places the shared web app logo at src/assets/logo.png in the calling package."""
     copy_file(
@@ -38,7 +40,7 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         name = "site",
         srcs = srcs + [":logo"],
         node_modules = "//:node_modules",
-        **kwargs
+        **kwargs,
     )
     for built in ["site", "site_ssr"] if kwargs.get("ssr_entry") else ["site"]:
         rebuilt_identical_test(

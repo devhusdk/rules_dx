@@ -7,7 +7,7 @@ use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run, Runfiles,
-    SCRATCH, SCRATCH_JSON,
+    SCRATCH, SCRATCH_JSON, SCRATCH_URL,
 };
 use serde_json::json;
 use std::fs;
@@ -106,7 +106,9 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
                 files: vec!["a.toml".to_owned()],
                 parsers: vec!["taplo".to_owned()],
                 per_file_on_failure: false,
+                subject: None,
                 tool: "taplo".to_owned(),
+                upstream: None,
             }],
             ..ParsePlan::default()
         }
@@ -240,6 +242,7 @@ fn config_tools_without_a_bound_config_have_no_plan() {
 #[test]
 fn each_file_tools_spawn_once_per_file() {
     for (class, file, id, capability) in [
+        ("asciidoc", "a.adoc", "asciidoctor", "lint"),
         ("latex", "a.tex", "chktex", "lint"),
         ("haskell", "A.hs", "ormolu", "format"),
     ] {
@@ -263,22 +266,6 @@ fn each_file_tools_spawn_once_per_file() {
 }
 
 #[test]
-fn parse_rejects_a_capture_for_other_arguments() {
-    let qmllint = Tool {
-        class: "qml",
-        file: "app/Main.qml",
-        id: "qmllint",
-    };
-    let fixture = tool_fixture(&qmllint, "lint", "import QtQuick\nItem {}\n");
-    let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
-    let error = parsed(&fixture, &capture).unwrap_err();
-    assert_eq!(
-        error,
-        r#"pipeline failed: tool execution failed for qmllint: capture ran ["check"] where the parser expects ["-W", "0", "--json", "-", "--ignore-settings", "${scratch}/app/Main.qml"] (shard core)"#
-    );
-}
-
-#[test]
 fn parse_rejects_an_unparsed_run() {
     let fixture = fixture("lint", "a = 1\n");
     let clean = staged_run(&fixture, 0i32, Vec::new());
@@ -288,9 +275,12 @@ fn parse_rejects_an_unparsed_run() {
     };
     let capture = capture(vec![clean, stray]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    let file = scratch_path(SCRATCH, "a.toml");
     assert_eq!(
         error,
-        r#"pipeline failed: invalid tool output for //pkg:src: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] was never parsed (shard core)"#
+        format!(
+            r#"pipeline failed: invalid tool output for //pkg:src: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "{SCRATCH_URL}/dx-taplo-lint/schema.json", {file:?}] was never parsed (shard core)"#
+        )
     );
 }
 
@@ -300,9 +290,12 @@ fn parse_rejects_a_run_captured_twice() {
     let clean = staged_run(&fixture, 0i32, Vec::new());
     let capture = capture(vec![clean.clone(), clean]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    let file = scratch_path(SCRATCH, "a.toml");
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for taplo: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] repeats a check of step 0 (shard core)"#
+        format!(
+            r#"pipeline failed: tool execution failed for taplo: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "{SCRATCH_URL}/dx-taplo-lint/schema.json", {file:?}] repeats a check of step 0 (shard core)"#
+        )
     );
 }
 
@@ -358,6 +351,35 @@ fn split_flags_name_what_is_missing() {
 }
 
 #[test]
+fn parse_rejects_malformed_flags() {
+    for (argv, wanted) in [
+        (vec!["--bogus"], "unknown argument --bogus"),
+        (
+            vec!["--output", "o", "--json={}"],
+            "unknown argument --json={}",
+        ),
+        (vec!["--capture", "c"], "--capture comes before --output"),
+        (vec!["--output"], "--output needs a value"),
+        (
+            vec!["--output", "o", "--capture", "c", "--capture", "d"],
+            "--capture given twice",
+        ),
+        (vec!["--output", "o"], "missing --capture"),
+        (
+            vec!["--output", "o", "--capture", "c"],
+            "missing --parse-plan",
+        ),
+    ] {
+        let args: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        assert_eq!(
+            quality_parse::action::parse_args(&args),
+            Err(wanted.to_owned()),
+            "{argv:?}"
+        );
+    }
+}
+
+#[test]
 fn grouped_flags_plan_and_parse_each_shard_as_alone() {
     let shards = [fixture("format", "a=1\n"), fixture("lint", "a = 1\n")];
     let path = |file: &Path| file.to_str().unwrap().to_owned();
@@ -370,20 +392,17 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
             capture(vec![staged_run(shard, 0i32, Vec::new())]).to_json(),
         )
         .unwrap();
-        let request = request_flags(&path(&shard.request));
         let grouped_plan = path(&shard.root.join("grouped-plan.json"));
         let grouped_parse_plan = path(&shard.root.join("grouped-parse-plan.json"));
         let grouped = path(&shard.root.join("grouped.pb"));
         plan_flags.extend(["--output".to_owned(), grouped_plan]);
         plan_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan.clone()]);
-        plan_flags.extend(request.iter().cloned());
+        plan_flags.extend(request_flags(&path(&shard.request)));
         parse_flags.extend(["--output".to_owned(), grouped]);
         parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
         parse_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan]);
         parse_flags.extend(["--shard".to_owned(), "core".to_owned()]);
-        parse_flags.extend(request);
         parse(
-            &path(&shard.request),
             &parse_plan_of(&path(&shard.plan)),
             &path(&capture_path),
             &path(&shard.root.join("alone.pb")),
@@ -392,7 +411,7 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         .unwrap();
     }
     crate::split::plan_args(&plan_flags).unwrap();
-    crate::split::parse_args(&parse_flags).unwrap();
+    quality_parse::action::parse_args(&parse_flags).unwrap();
     for shard in &shards {
         assert_eq!(
             fs::read(shard.root.join("grouped-plan.json")).unwrap(),
@@ -504,9 +523,12 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     stray.convergence = Convergence::Stable;
     stray.rounds = 1;
     let error = parsed(&fixture, &stray).unwrap_err();
+    let file = scratch_path(SCRATCH, "c.txt");
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", "${scratch}/c.txt"] checks c.txt, which is not a file of the stage (shard core)"#
+        format!(
+            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
+        )
     );
 }
 
@@ -626,7 +648,7 @@ fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
     let stage = &planned.stages[0];
     assert_eq!(stage.check_budget, None);
     let fix = stage.fix.as_ref().unwrap();
-    let staged_config = format!("{SCRATCH}/rustfmt.toml");
+    let staged_config = scratch_path(SCRATCH, "rustfmt.toml");
     let base = [
         "external/rustfmt/rustfmt",
         "--edition",

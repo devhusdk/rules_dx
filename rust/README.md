@@ -1,19 +1,7 @@
 # Rust
 
 This directory helps you build, run and test Rust code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//rust:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Rust page](https://devhusdk.github.io/rules_dx/docs/languages/rust.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Rust tests from a rules_dx checkout:
-
-```sh
-dx test //rust/...
-```
+The [Rust page](https://devhusdk.github.io/rules_dx/docs/languages/rust.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -149,7 +137,7 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
-[quality](../docs/cli/commands/quality.md) for every lint.
+[Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
 ## Bench and fuzz
 
@@ -267,7 +255,8 @@ use_repo(rules_rust, "rules_rust")
 ### Edition
 
 Targets build with Rust edition 2024. To use another edition, set `edition`
-on the target, for example `edition = "2021"`.
+on the target, for example `edition = "2021"`. In a package with a
+`Cargo.toml`, `dx generate` copies its `edition` to the targets.
 
 ### WebAssembly
 
@@ -325,6 +314,39 @@ host building for Linux, the linker can take the library's `.so` instead, and
 the binary fails with `cannot open shared object file`. If the sandbox is off,
 set `linkstatic = True` on those `cc_library` targets.
 
+To pass options to the linker, set `linkopts`. `platform_select` picks them per
+platform:
+
+```python
+load("@rules_dx//platforms:defs.bzl", "platform_select")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "agent",
+    srcs = ["main.rs"],
+    linkopts = platform_select({
+        "android": ["-llog"],
+        "windows": ["/STACK:4194304"],
+        "default": [],
+    }),
+)
+```
+
+`linkopts` on a `rust_library` or `rust_static_library` reach every program that
+links it.
+
+To name a file in `linkopts`, such as a linker script, list it in
+`additional_linker_inputs` too:
+
+```python
+rust_binary(
+    name = "firmware",
+    srcs = ["main.rs"],
+    additional_linker_inputs = ["app.lds"],
+    linkopts = ["-Wl,-T,$(execpath app.lds)"],
+)
+```
+
 ### Browser
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
@@ -367,13 +389,13 @@ for `wasm32-wasip1`. Building it fetches no runtime. To build a plain
 `rust_binary` for WASI:
 
 ```sh
-bazel build --platforms=@rules_rust//rust/platform:wasip1 //pkg:tool
+dx build --platform wasip1_wasm32 //pkg:tool
 ```
 
 `rust_test` with the same `platforms` runs the test crate under Wasmtime.
 `srcs` or `crate` must build one test module. The guest sees only the `args`,
-`env` entries and `data` files you declare, and `--test_filter` reaches its
-test harness. Read a data file at `/` plus its `$(rlocationpath)`:
+`env` entries, `env_inherit` variables and `data` files you declare, and
+`--test_filter` reaches its test harness. Read a data file at `/` plus its `$(rlocationpath)`:
 
 ```rust
 let path = std::env::var("TOOL_INPUT").unwrap();

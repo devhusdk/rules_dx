@@ -6,10 +6,8 @@ mod tests {
     use core::cmp::Ordering;
 
     use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
-    use std::fs;
-    use std::path::Path;
 
-    const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
+    const UNPINNED: &[&str] = &["tar.bzl", "rules_batch"];
 
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];
@@ -33,10 +31,9 @@ mod tests {
             module.bazel_dep_version(name),
             module.override_version(name),
         ) {
-            (Err(error), _) => problems.push(error.to_string()),
             (Ok(_), Err(_)) if archived => {}
             (Ok(_), Err(ModuleError::OverrideNotFound { .. })) => {}
-            (Ok(_), Err(error)) => problems.push(error.to_string()),
+            (Err(error), _) | (Ok(_), Err(error)) => problems.push(error.to_string()),
             (Ok(floor), Ok(tested)) if floor.value == tested.value => {}
             (Ok(floor), Ok(tested)) => problems.push(format!(
                 "single_version_override {name:?} is {} but its bazel_dep is {}",
@@ -84,7 +81,7 @@ mod tests {
         problems
     }
 
-    fn fragment_violations(
+    fn consumer_violations(
         source: &str,
         label: &str,
         floors: &BTreeMap<&str, &str>,
@@ -110,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn consumer_fragments_pin_consumer_deps_at_their_floors() {
+    fn the_e2e_consumers_pin_consumer_deps_at_their_floors() {
         let root = ModuleFile::parse(&dx_testing::read_runfiles("MODULE.bazel"))
             .expect("parse MODULE.bazel");
         let floors: BTreeMap<&str, &str> = consumer_deps(&root)
@@ -120,45 +117,30 @@ mod tests {
             })
             .collect();
         assert!(!floors.is_empty(), "MODULE.bazel has no consumer bazel_dep");
-        let probe = dx_testing::resolve_runfiles(
-            "tools/testing/hermetic/consumers/cpp_rust/module_fragment.bazel",
-        );
-        let consumers = probe
-            .parent()
-            .and_then(Path::parent)
-            .expect("consumers directory");
-        let mut problems = Vec::new();
-        let mut seen = 0usize;
-        for entry in fs::read_dir(consumers).expect("read consumers") {
-            let path = entry
-                .expect("consumer entry")
-                .path()
-                .join("module_fragment.bazel");
-            if let Ok(source) = fs::read_to_string(&path) {
-                seen += 1;
-                let label = path
-                    .parent()
-                    .and_then(|dir| dir.file_name())
-                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                problems.extend(fragment_violations(&source, &label, &floors));
-            }
-        }
+        let snapshot = dx_testing::read(&dx_testing::env_rlocation("DX_E2E_JSON"));
+        let files: BTreeMap<String, String> =
+            serde_json::from_str(&snapshot).expect("e2e.json maps a path to its text");
         assert!(
-            seen >= 10,
-            "found only {seen} module fragments under {consumers:?}"
+            files.contains_key("MODULE.bazel"),
+            "e2e.json has no root MODULE.bazel"
         );
+        let problems: Vec<String> = files
+            .iter()
+            .filter(|(path, _)| path.rsplit('/').next() == Some("MODULE.bazel"))
+            .flat_map(|(path, source)| consumer_violations(source, path, &floors))
+            .collect();
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
     #[test]
-    fn a_fragment_above_its_floor_fails() {
+    fn a_consumer_pin_other_than_its_floor_fails() {
         let floors = BTreeMap::from([("demo", "1.2.0")]);
         let at_floor = "bazel_dep(name = \"demo\", version = \"1.2.0\")\nbazel_dep(name = \"other\", version = \"9\")\n";
         assert_eq!(
-            fragment_violations(at_floor, "f", &floors),
+            consumer_violations(at_floor, "f", &floors),
             Vec::<String>::new()
         );
-        let problems = fragment_violations(&at_floor.replace("1.2.0", "1.4.0"), "f", &floors);
+        let problems = consumer_violations(&at_floor.replace("1.2.0", "1.4.0"), "f", &floors);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
             problems[0].contains("is 1.4.0 but its floor is 1.2.0"),

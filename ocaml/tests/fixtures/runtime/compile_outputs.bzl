@@ -2,6 +2,8 @@
 
 load("//ocaml:defs.bzl", "OCamlCmtInfo")
 
+visibility("private")
+
 _EMITTER = "//ocaml/private/toolchain:emitter"
 
 def _emitter_impl(_settings, attr):
@@ -13,7 +15,8 @@ def _impl(ctx):
     target = ctx.attr.target[0]
     owned = target[OCamlCmtInfo].owned if OCamlCmtInfo in target else []
     typed = [f for e in owned for f in (e.cmt, e.cmti) if f]
-    objects = target[OutputGroupInfo].ofiles if hasattr(target[OutputGroupInfo], "ofiles") else depset()
+    groups = target[OutputGroupInfo] if OutputGroupInfo in target else None
+    objects = groups.ofiles if hasattr(groups, "ofiles") else depset()
     return [
         DefaultInfo(files = depset(typed, transitive = [target[DefaultInfo].files])),
         OutputGroupInfo(ofiles = objects),

@@ -39,7 +39,6 @@ struct Link {
 #[non_exhaustive]
 pub struct Options {
     pub language_id: String,
-    pub quiet: Duration,
     pub timeout: Duration,
 }
 
@@ -59,18 +58,16 @@ impl Diagnostic {
 }
 
 impl Link {
-    fn recv(&self, wait: Duration) -> Result<Option<Value>, String> {
-        let left = self.timeout.saturating_sub(self.started.elapsed());
-        match self.receiver.recv_timeout(wait.min(left)) {
+    fn recv(&self) -> Result<Option<Value>, String> {
+        let Some(left) = self.timeout.checked_sub(self.started.elapsed()) else {
+            return Ok(None);
+        };
+        match self.receiver.recv_timeout(left) {
             Ok(Ok(message)) => Ok(Some(message)),
             Ok(Err(error)) => Err(format!("read from server: {error}")),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_owned()),
         }
-    }
-
-    fn timed_out(&self) -> bool {
-        self.started.elapsed() >= self.timeout
     }
 }
 
@@ -105,8 +102,8 @@ where
         timeout: options.timeout,
     };
     handshake(&link, &mut server_in)?;
-    let by_uri = open_files(&mut server_in, files, &options.language_id)?;
-    let latest = collect(&link, &mut server_in, &by_uri, options.quiet)?;
+    let opened = open_files(&mut server_in, files, &options.language_id)?;
+    let latest = collect(&link, &mut server_in, &opened)?;
     drop(send(
         &mut server_in,
         &json!({"jsonrpc": "2.0", "id": 2i32, "method": "shutdown"}),
@@ -121,35 +118,27 @@ where
 fn collect<W>(
     link: &Link,
     server_in: &mut W,
-    by_uri: &BTreeMap<String, PathBuf>,
-    quiet: Duration,
-) -> Result<BTreeMap<String, Vec<Diagnostic>>, String>
+    opened: &BTreeMap<PathBuf, PathBuf>,
+) -> Result<BTreeMap<PathBuf, Vec<Diagnostic>>, String>
 where
     W: Write,
 {
-    let mut latest: BTreeMap<String, Vec<Diagnostic>> = BTreeMap::new();
-    let mut last_publish = Instant::now();
-    loop {
-        let all_published = latest.len() == by_uri.len();
-        if all_published && last_publish.elapsed() >= quiet {
-            break;
-        }
-        if link.timed_out() {
+    let mut latest: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
+    while latest.len() < opened.len() {
+        let Some(message) = link.recv()? else {
             return Err(format!(
                 "timed out: diagnostics published for {} of {} files",
                 latest.len(),
-                by_uri.len()
+                opened.len()
             ));
-        }
-        let Some(message) = link.recv(Duration::from_millis(50u64))? else {
-            continue;
         };
         if message.get("method") == Some(&json!("textDocument/publishDiagnostics")) {
             let params = message.get("params").unwrap_or(&Value::Null);
             let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-            if let Some(file) = by_uri.get(uri) {
-                drop(latest.insert(uri.to_owned(), diagnostics_from(file, params)));
-                last_publish = Instant::now();
+            if let Ok(path) = dx_path_core::uri_to_path(uri)
+                && let Some(file) = opened.get(&path)
+            {
+                drop(latest.insert(path, diagnostics_from(file, params)));
             }
         } else {
             answer_request(server_in, &message)?;
@@ -214,40 +203,6 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
     headers
 }
 
-#[inline]
-#[must_use]
-pub fn file_uri(path: &Path) -> String {
-    let text = dx_path_core::without_verbatim(path)
-        .to_string_lossy()
-        .replace('\\', "/");
-    let mut uri = String::from("file:");
-    if !text.starts_with("//") {
-        uri.push_str("//");
-    }
-    if !text.starts_with('/') {
-        uri.push('/');
-    }
-    let drive = text.as_bytes().get(1usize) == Some(&b':');
-    for (index, byte) in text.bytes().enumerate() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
-                uri.push(char::from(byte));
-            }
-            b':' if drive && index == 1usize => uri.push(':'),
-            _ => {
-                uri.push('%');
-                uri.extend(
-                    [byte >> 4u8, byte & 0x0F]
-                        .into_iter()
-                        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-                        .map(|digit| digit.to_ascii_uppercase()),
-                );
-            }
-        }
-    }
-    uri
-}
-
 fn handshake<W>(link: &Link, server_in: &mut W) -> Result<(), String>
 where
     W: Write,
@@ -264,7 +219,7 @@ where
         }}),
     )?;
     loop {
-        match link.recv(Duration::from_millis(100u64))? {
+        match link.recv()? {
             Some(message)
                 if message.get("id") == Some(&json!(1i32)) && message.get("method").is_none() =>
             {
@@ -277,10 +232,7 @@ where
                 break;
             }
             Some(message) => answer_request(server_in, &message)?,
-            None if link.timed_out() => {
-                return Err("timed out waiting for initialize".to_owned());
-            }
-            None => {}
+            None => return Err("timed out waiting for initialize".to_owned()),
         }
     }
     send(
@@ -293,16 +245,17 @@ fn open_files<W>(
     server_in: &mut W,
     files: &[PathBuf],
     language_id: &str,
-) -> Result<BTreeMap<String, PathBuf>, String>
+) -> Result<BTreeMap<PathBuf, PathBuf>, String>
 where
     W: Write,
 {
-    let mut by_uri = BTreeMap::new();
+    let mut opened = BTreeMap::new();
     for file in files {
         let text = fs::read_to_string(file)
             .map_err(|error| format!("read {}: {error}", file.display()))?;
-        let uri = file_uri(file);
-        drop(by_uri.insert(uri.clone(), file.clone()));
+        let uri = dx_path_core::uri(file).map_err(|error| error.to_string())?;
+        let path = dx_path_core::uri_to_path(&uri).map_err(|error| error.to_string())?;
+        drop(opened.insert(path, file.clone()));
         send(
             server_in,
             &json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
@@ -315,7 +268,7 @@ where
             }}),
         )?;
     }
-    Ok(by_uri)
+    Ok(opened)
 }
 
 #[inline]

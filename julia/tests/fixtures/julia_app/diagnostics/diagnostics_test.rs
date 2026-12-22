@@ -82,6 +82,25 @@ mod tests {
     }
 
     #[test]
+    fn a_deprecated_call_and_an_overwritten_method_fail_the_run() {
+        for (var, message) in [
+            (
+                "DX_DEPRECATED_CALL",
+                "`hello(name)` is deprecated, use `greet(name)` instead.",
+            ),
+            (
+                "DX_OVERWRITTEN_METHOD",
+                "ERROR: Method overwritten: greet(name) @ Main",
+            ),
+        ] {
+            let run = dx_testing::run(&dx_testing::env_file(var), &[], &[])
+                .unwrap_or_else(|error| panic!("{var}: {error}"));
+            assert_exit_code(&run, 1);
+            assert!(run.stderr.contains(message), "{var}: {}", run.stderr);
+        }
+    }
+
+    #[test]
     fn unformatted_source_fails_the_format_check() {
         let path = dx_testing::env_file("DX_UNFORMATTED")
             .to_string_lossy()

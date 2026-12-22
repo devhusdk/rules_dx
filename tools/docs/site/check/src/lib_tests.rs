@@ -112,6 +112,7 @@ fn routes_resolve_against_the_directory_of_the_page() {
     );
     assert_eq!(resolve_route("a.md", "../b.md"), None);
     assert_eq!(resolve_route("cli/a.md", "../../b.md"), None);
+    assert_eq!(resolve_route("a.md", "/b.md"), None);
 }
 
 #[test]
@@ -321,8 +322,9 @@ fn every_link_form_a_real_site_uses_resolves() {
 
 #[test]
 fn a_broken_site_is_refused_with_the_part_named() {
+    type Files<'text> = &'text [(&'text str, &'text str)];
     let guide_only: &[&str] = &["guide.md"];
-    let cases: &[(&[&str], &[(&str, &str)], &str)] = &[
+    let cases: &[(&[&str], Files<'_>, &str)] = &[
         (
             guide_only,
             &[("guide.md", "# Guide\n\nSee [gone](missing.md).\n")],

@@ -3,7 +3,7 @@
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
-load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_root_path", "erl_libs_roots")
+load("//erlang/private:erl_libs.bzl", "app_providers", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//elixir/private/tools"])
@@ -61,23 +61,7 @@ def _elixir_stdlib_impl(ctx):
     home, runfiles = elixir_dirs(ctx)
     ebin = home + "/lib/elixir/ebin"
     coreutils_copy_tree(ctx, ebin, [f for f in runfiles.files.to_list() if f.dirname == ebin], out, "DxElixirStdlib")
-    lib = app_lib(ctx, "elixir", [], [out], [])
-    return [
-        DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out])),
-        ErlangAppInfo(
-            app_name = "elixir",
-            extra_apps = [],
-            include = [],
-            beam = [out],
-            priv = [],
-            license_files = [],
-            srcs = [],
-            deps = [],
-            lib_root = lib.lib_root,
-            lib_runfiles_root = lib.lib_runfiles_root,
-            lib = lib.lib,
-        ),
-    ]
+    return app_providers(ctx, "elixir", [out])
 
 elixir_stdlib = rule(
     implementation = _elixir_stdlib_impl,
@@ -87,24 +71,16 @@ elixir_stdlib = rule(
 )
 
 def _elixir_app_info_impl(ctx):
-    runfiles = ctx.runfiles(ctx.files.beam + ctx.files.priv).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.deps])
-    lib = app_lib(ctx, ctx.attr.app_name, [], ctx.files.beam, ctx.files.priv)
-    return [
-        ErlangAppInfo(
-            app_name = ctx.attr.app_name,
-            extra_apps = ctx.attr.extra_apps,
-            include = [],
-            beam = ctx.files.beam,
-            priv = ctx.files.priv,
-            license_files = ctx.files.license_files,
-            srcs = ctx.files.srcs,
-            deps = flat_deps(ctx.attr.deps),
-            lib_root = lib.lib_root,
-            lib_runfiles_root = lib.lib_runfiles_root,
-            lib = lib.lib,
-        ),
-        DefaultInfo(files = depset(ctx.files.beam), runfiles = runfiles),
-    ]
+    return app_providers(
+        ctx,
+        ctx.attr.app_name,
+        ctx.files.beam,
+        priv = ctx.files.priv,
+        extra_apps = ctx.attr.extra_apps,
+        license_files = ctx.files.license_files,
+        srcs = ctx.files.srcs,
+        deps = ctx.attr.deps,
+    )
 
 elixir_app_info = rule(
     implementation = _elixir_app_info_impl,
@@ -131,7 +107,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         extra_apps = ["elixir"] + extra_apps,
         modules_from_compile = True,
         deps = deps,
-        **(common | kwargs)
+        **(common | kwargs),
     )
     elixir_bytecode(
         name = name + "_beam_files",
@@ -141,7 +117,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         dest = name + "/ebin",
         elixirc_opts = elixirc_opts,
         deps = deps,
-        **common
+        **common,
     )
     elixir_app_info(
         name = name,
@@ -152,5 +128,5 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         license_files = native.glob(["LICENSE*"], allow_empty = True),
         priv = priv,
         deps = [_STDLIB] + deps,
-        **common
+        **common,
     )

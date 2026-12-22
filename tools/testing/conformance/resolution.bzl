@@ -2,6 +2,8 @@
 
 load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build")
 
+visibility(["//d/tests", "//perl/tests", "//swift/tests", "//zig/tests"])
+
 _EXEC_OPTION = "//command_line_option:extra_execution_platforms"
 _PLATFORMS_OPTION = "//command_line_option:platforms"
 _TOOLCHAINS_FLAG = str(Label("//config:toolchains"))
@@ -52,14 +54,14 @@ def resolution_suite(name, resolved, forward, test, cases, size):
             resolved = ":" + name + "_resolved",
             tags = ["manual"],
             testonly = True,
-            **case["subject"]
+            **case["subject"],
         )
         test(
             name = label + "_test",
             size = size,
             target_compatible_with = case.get("compatible_with", []),
             target_under_test = ":" + label + "_subject",
-            **case["test"]
+            **case["test"],
         )
         tests.append(":" + label + "_test")
     native.test_suite(name = name, tests = tests)

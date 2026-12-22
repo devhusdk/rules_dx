@@ -62,7 +62,7 @@ type SingleLangSpec struct {
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
-	QualifiedIDs        func(path string) []string
+	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	Fallback            []string
 	ImplicitDeps        []string
@@ -76,7 +76,7 @@ type SingleLangSpec struct {
 	IsIndexSource func(name string) bool
 	Directives    []string
 	External      string
-	Source        func(path string) ([]string, SourceAPI)
+	Source        func(path string) ([]string, SourceAPI, error)
 	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
@@ -119,6 +119,7 @@ func (l *SingleLang) KnownDirectives() []string {
 }
 
 func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
+	ConfigureExcludes(c, rel, f)
 	declared, errs := DeclaredIgnores(l.spec.LanguageName, rel, f)
 	for _, msg := range errs {
 		l.fail(InPackage(rel), "%s", msg)
@@ -150,7 +151,9 @@ func (l *SingleLang) Fallback() []string { return l.spec.Fallback }
 
 func (l *SingleLang) Kinds() map[string]rule.KindInfo { return l.spec.Kinds }
 
-func (l *SingleLang) Loads() []rule.LoadInfo { return l.loads(func(module string) string { return module }) }
+func (l *SingleLang) Loads() []rule.LoadInfo {
+	return l.loads(func(module string) string { return module })
+}
 
 func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []rule.LoadInfo {
 	return l.loads(func(module string) string {
@@ -210,7 +213,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			specs = append(specs, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: imp})
 		}
 	}
-	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
+	for _, src := range LocalSources(f, r, l.spec.ImportAttr) {
 		if !isSource(src) {
 			continue
 		}
@@ -227,15 +230,19 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		if f == nil {
 			continue
 		}
-		path := filepath.Join(filepath.Dir(f.Path), src)
+		index := l.spec.QualifiedIDs
 		if l.spec.Source != nil {
-			for _, id := range l.indexSource(path) {
-				add(id)
-			}
-		} else if l.spec.QualifiedIDs != nil {
-			for _, id := range l.spec.QualifiedIDs(path) {
-				add(id)
-			}
+			index = l.indexSource
+		}
+		if index == nil {
+			continue
+		}
+		ids, err := index(filepath.Join(filepath.Dir(f.Path), src))
+		if err != nil {
+			l.FailRead(f.Pkg, src, err)
+		}
+		for _, id := range ids {
+			add(id)
 		}
 	}
 	return specs
@@ -245,13 +252,20 @@ func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
-	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
-	if args.File == nil && len(result.Gen) > 0 {
+	defer OriginalKinds(args, l.spec.Kinds)()
+	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
-			NoticeAncestorOwned(args.Rel, owner)
+			var unreported discardReporter
+			if len(l.spec.Generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
+				NoticeAncestorOwned(args.Rel, owner)
+			}
 			return language.GenerateResult{}
 		}
 	}
+	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
+	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
+	keepWrittenDeps(args, result.Gen)
+	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
 			if (r.Kind() == l.spec.LibraryKind || slices.Contains(l.spec.IndexKinds, r.Kind())) && r.Attr("visibility") == nil {
@@ -261,6 +275,12 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 	}
 	return result
 }
+
+type discardReporter struct{ failed bool }
+
+func (d *discardReporter) Fail(PackageRef, string, ...interface{}) { d.failed = true }
+
+func (d *discardReporter) Failed() bool { return d.failed }
 
 func ShouldSetVisibility(args language.GenerateArgs) bool {
 	if args.File != nil && args.File.HasDefaultVisibility() {
@@ -276,6 +296,10 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 
 func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
 	l.fail(pkg, format, args...)
+}
+
+func (l *SingleLang) FailRead(pkg, file string, err error) {
+	FailRead(l.fail, l.spec.LanguageName, pkg, file, err)
 }
 
 func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }
@@ -372,8 +396,8 @@ func dropKept(file *rule.File, result language.GenerateResult) language.Generate
 	kept := make(map[string]bool)
 	for _, r := range file.Rules {
 		if r.ShouldKeep() {
-			for _, src := range r.AttrStrings("srcs") {
-				kept[strings.TrimPrefix(src, ":")] = true
+			for _, src := range LocalSources(file, r, "srcs") {
+				kept[src] = true
 			}
 		}
 	}

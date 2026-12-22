@@ -1,16 +1,14 @@
 """Android SDK pins, request selection and hub repositories."""
 
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 load("//core:host.bzl", "host_cell")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("//core/pins:dx_android.bzl", "DATA")
 
-visibility(["//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
 ANDROID_NDK_RELEASE = "r27"
-
-ANDROID_API_LEVEL = 31
 
 DEFAULT_PLATFORM_LEVEL = 34
 
@@ -189,8 +187,6 @@ SDK_HOSTS = {
 PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
 
 SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
-
-_NO_SDK_HOST_COMPATIBLE_WITH = [str(Label("@platforms//:incompatible")), str(unsupported_constraint("android"))]
 
 HUB_NAME = "dx_android_sdk"
 
@@ -386,9 +382,7 @@ def request_errors(request):
     errors = []
     if not request.enabled:
         return errors
-    if request.api_level != 0 and request.api_level < ANDROID_API_LEVEL:
-        errors.append("android: api_level " + str(request.api_level) + " is below " + str(ANDROID_API_LEVEL))
-    elif request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
+    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
         errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []
@@ -575,7 +569,7 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     lines.append("filegroup(")
     lines.append('    name = "no_sdk_host",')
     lines.append("    srcs = [],")
-    lines.append("    target_compatible_with = [%s]," % ", ".join(['"%s"' % label for label in _NO_SDK_HOST_COMPATIBLE_WITH]))
+    lines.append("    target_compatible_with = %s," % unsupported("android"))
     lines.append(")")
     lines.append("")
     _hub_target(lines, "ndk", ndk_repos, "ndk_anchor", no_match_error())

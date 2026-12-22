@@ -1,8 +1,8 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
-load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
 
@@ -51,8 +51,8 @@ PYTHON_BUNDLE_TOOLS = {
 }
 
 def _python(name, tool):
-    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS only; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
+    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",
@@ -88,7 +88,7 @@ _DOCS_SUBCOMMANDS = {
 _LOCK_SUBCOMMANDS = {
     name: "{}:{}".format(package, name)
     for name, package in LOCK_TOOLS.items()
-} | {"java_lock": "@rules_dx//java/private/tools/lock/src:java_lock"}
+}
 
 DX_SUBCOMMANDS = {
     "android_ops": "@rules_dx//android/private/packaging/ops:android_ops",
@@ -101,13 +101,25 @@ DX_SUBCOMMANDS = {
     "capnpc_rust_dx": "@rules_dx//capnproto/private/tools/capnpc_rust_dx:capnpc_rust_dx_subcommand",
     "capture": "@rules_dx//core/quality/capture:capture",
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
+    "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
+    "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
+    "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
+    "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",
+    "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
     "ocaml_dune": "@rules_dx//cli/ocaml_cc_driver:ocaml_dune",
     "qt_rust_bridge": "@rules_dx//qt/private/tools/rust:qt_rust_bridge_subcommand",
+    "quality_exec": "@rules_dx//core/quality/exec:quality_exec",
+    "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
+    "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
+    "quality_parse": "@rules_dx//core/quality/parse:quality_parse",
+    "quality_plan": "@rules_dx//core/quality/plan:quality_plan",
+    "quality_runner": "@rules_dx//core/quality/runner:quality_runner",
+    "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
     "release_tool": "@rules_dx//deploy/private/release:release_tool_subcommand",
     "release_tree": "@rules_dx//cli/release_tree:release_tree_subcommand",
     "size_checker": "@rules_dx//deploy/private:size_checker",
@@ -143,7 +155,7 @@ TOOLS = {
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.DokkaExtract"),
     "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.JavacMain", JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS),
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.JavadocExtract"),
-    "jvm_host": _jar("jvm_host", "@rules_dx//java/private/quality/tools/jvm_host", "dx.quality.host.HostMain", JVM_CHECK_HEAP_FLAGS),
+    "jvm_host": _jar("jvm_host", "@rules_dx//java/private/quality/tools/jvm_host", "dx.quality.host.HostMain", JVM_HOST_FLAGS),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain", prebuilt = True),
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
@@ -202,7 +214,7 @@ def target_tools():
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])
 
 def _runtimes_platforms():
-    """The llvm names of the hosts, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
+    """The llvm names of the hosts: Linux with the glibc floor, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
     names = []
     for key in HOST_PLATFORMS:
         row = PLATFORMS[key]
@@ -210,7 +222,7 @@ def _runtimes_platforms():
             names.append(row["names"]["release"] + "_msvc")
             names.append(row["names"]["release"] + "_msvc_static_crt")
             continue
-        names.append(row["names"].get("llvm", row["names"]["release"]))
+        names.append(row["names"]["release"] + ("_gnu." + GLIBC_FLOOR if row["os"] == "linux" else ""))
         if "musl" in row["libc"]:
             names.append(row["names"]["release"] + "_musl")
     return sorted(names)

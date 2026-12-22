@@ -75,7 +75,7 @@ func testOwners(file *rule.File, other []*rule.Rule, t *TestSpec, tests []string
 		if !isTestKind(t, r.Kind()) || t.generatedTest(r) {
 			continue
 		}
-		srcs := r.AttrStrings("srcs")
+		srcs := LocalSources(file, r, "srcs")
 		if r.Kind() == t.Kind && r.Attr("srcs") != nil && len(srcs) == 0 {
 			for _, src := range tests {
 				owned[src] = true
@@ -83,7 +83,6 @@ func testOwners(file *rule.File, other []*rule.Rule, t *TestSpec, tests []string
 			continue
 		}
 		for _, src := range srcs {
-			src = strings.TrimPrefix(src, ":")
 			if isTest[src] {
 				owned[src] = true
 			}
@@ -101,8 +100,8 @@ func handwrittenTestSources(file *rule.File, t *TestSpec) map[string]bool {
 		if !t.generatedKind(r.Kind()) || t.generatedTest(r) {
 			continue
 		}
-		for _, src := range r.AttrStrings("srcs") {
-			named[strings.TrimPrefix(src, ":")] = true
+		for _, src := range LocalSources(file, r, "srcs") {
+			named[src] = true
 		}
 	}
 	return named

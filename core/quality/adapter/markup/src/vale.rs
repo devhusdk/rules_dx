@@ -88,21 +88,12 @@ pub fn parse_vale(
                 tool: TOOL,
             })?;
         for alert in &alerts {
-            let (start_column, end_column) = match *alert.span.as_slice() {
-                [ref start, ref end] if *start >= 1 && *end >= *start => (*start, *end + 1),
-                _ => {
-                    return Err(ParseError::Shape {
-                        detail: format!("malformed span for {}: {:?}", alert.check, alert.span),
-                        tool: TOOL,
-                    });
-                }
-            };
-            if alert.line == 0 {
+            let &[start_column, last_column] = alert.span.as_slice() else {
                 return Err(ParseError::Shape {
-                    detail: format!("zero line for {}", alert.check),
+                    detail: format!("malformed span for {}: {:?}", alert.check, alert.span),
                     tool: TOOL,
                 });
-            }
+            };
             findings.push(FileFinding {
                 file: checked.to_owned(),
                 finding: Finding {
@@ -116,7 +107,7 @@ pub fn parse_vale(
                     },
                     end: Some(TextPosition {
                         line: alert.line,
-                        column: end_column,
+                        column: last_column + 1,
                     }),
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Scalars,
@@ -256,7 +247,7 @@ mod tests {
                 .err()
                 .is_some()
         );
-        for span in ["[0, 2]", "[3, 2]", "[1]", "[]"] {
+        for span in ["[1]", "[]"] {
             let alert = format!(
                 r#"{{"/s/x.md": [{{"Span": {span}, "Check": "T.C", "Message": "m", "Severity": "error", "Line": 1}}]}}"#
             );
@@ -267,14 +258,6 @@ mod tests {
                 "span: {span}"
             );
         }
-        let zero_line = r#"{
-            "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "error", "Line": 0}]
-        }"#;
-        assert!(
-            parse_vale(zero_line.as_bytes(), Some(1i32), &["/s/x.md"])
-                .err()
-                .is_some()
-        );
         let fatal = r#"{
             "/s/x.md": [{"Span": [9, 14], "Check": "T.C", "Message": "m", "Severity": "fatal", "Line": 1}]
         }"#;

@@ -1,25 +1,28 @@
 use crate::WorktreeError;
 
+use crate::cache::slot_caches;
 use crate::configs::base_of;
 use crate::host::{
     Download, Host, OutputBase, Snapshot, download_used, scan_downloads, scan_output_bases,
 };
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
-use dx_os_sys::fs::remove_install_base;
 use std::path::PathBuf;
 
 use super::list::stop_check;
 use super::plan::{
-    drop_binary, drop_config, idle_releasable, unpinned_bazel, unused_install_bases,
+    drop_binary, drop_config, drop_source_build, idle_releasable, is_source_build, orphaned,
+    unpinned_bazel, unused_install_bases,
 };
+use super::reclaim::{drop_base, drop_install_base};
 use super::release::{
-    external_checkout, external_keep_reason, free_held, remove_external, same_lease, stop_server,
+    clean_up, external_checkout, external_keep_reason, free_held, remove_external, same_lease,
+    stop_server,
 };
 use super::slot::delete_slot;
 use super::{
-    Applied, BaseOwner, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase, PrunePlan,
-    PruneRelease, PruneSkippedCache, PruneSkippedSlot,
+    Applied, BaseOwner, DAY_SECS, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase,
+    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedSlot,
 };
 
 pub(super) fn apply_releases(
@@ -60,7 +63,8 @@ pub(super) fn release_idle(
     if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
         return Ok(Some(IN_USE));
     }
-    free_held(pool, host, &record)?;
+    clean_up(host, &pool.slot_path(record.slot))?;
+    free_held(pool, host, &record, None)?;
     Ok(None)
 }
 
@@ -83,7 +87,7 @@ pub(super) fn apply_slots(
                 slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, bases, None)?
+            delete_slot(pool, host, slot.slot, bases, None, Some(&record))?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {
@@ -152,6 +156,11 @@ pub(super) fn apply_bases(
             skipped.extend(reason.map(skip));
             continue;
         }
+        let owned = OutputBase {
+            dir: base.dir.clone(),
+            workspace: base.workspace.clone(),
+        };
+        let drop_output_base = || drop_base(host, &owned, None);
         if let Some(slot) = base.owner.slot() {
             let reason = if leased_or_gone(pool, slot) {
                 Some("held")
@@ -162,7 +171,7 @@ pub(super) fn apply_bases(
                     } else if stop_server(host, &pool.slot_path(slot)) {
                         Some("server")
                     } else {
-                        (!host.remove_tree(&base.dir)).then_some("busy")
+                        (!drop_output_base()).then_some("busy")
                     }
                 })
                 .unwrap_or_else(|| Some(gate_busy_reason(pool, slot)))
@@ -179,16 +188,19 @@ pub(super) fn apply_bases(
             continue;
         }
         if base.owner == BaseOwner::Install
-            && !unused_install_bases(&host.servers(), &host.output_roots(&host.servers()))
+            && !unused_install_bases(host, &host.servers(), &host.output_roots(&host.servers()))
                 .contains(&base.dir)
         {
             skipped.push(skip("server"));
             continue;
         }
         let removed = if base.owner == BaseOwner::Install {
-            remove_install_base(&base.dir, |dir| host.remove_tree(dir))
+            drop_install_base(host, &base.dir)
+        } else if is_source_build(pool, &base.dir) {
+            drop_source_build(host, &base.dir)
         } else {
-            host.remove_tree(&base.dir)
+            (base.owner != BaseOwner::Orphan || orphaned(host, &owned, DAY_SECS))
+                && drop_output_base()
         };
         if !removed {
             skipped.push(skip("busy"));
@@ -224,7 +236,9 @@ pub(super) fn apply_caches(
                 if leased_or_gone(pool, cache.slot) {
                     Some("held")
                 } else {
-                    (!host.remove_tree(&cache.path)).then_some("busy")
+                    let still_there =
+                        slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path);
+                    (!still_there || !host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
             .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))

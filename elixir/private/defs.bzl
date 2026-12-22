@@ -1,8 +1,8 @@
 """Elixir rules: applications, tests, benchmarks and escripts."""
 
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
@@ -124,13 +124,14 @@ def elixir_app(name, visibility = None, testonly = False, **kwargs):
         kwargs["priv"] = nif_priv(kwargs, nifs)
         kwargs.pop("extra_priv", None)
     owned = app_sources(kwargs)
-    _elixir_app(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **elixir_app_kwargs(kwargs, owned))
-    _elixir_app_forward(
+    _elixir_app(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **elixir_app_kwargs(dx_without_platform_kwargs(kwargs), owned))
+    dx_declare_library(
+        _elixir_app_forward,
         name = name,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
+        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs),
     )
 
 def helper_first(srcs):
@@ -157,16 +158,4 @@ _elixir_benchmark_lib = dx_private_dep_rule(
 
 def elixir_bench(name, *, srcs, tags = None, deps = None, **kwargs):
     """elixir_test run by dx bench: DxBench.run in srcs runs Benchee and writes dx-bench.json."""
-    _elixir_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    elixir_test(
-        name = name,
-        srcs = srcs,
-        tags = merge_tags(tags, "dx-bench"),
-        deps = (deps or []) + [":" + name + "_dx_bench"],
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _elixir_benchmark_lib, elixir_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)

@@ -35,6 +35,7 @@ alias(
     actual = on_os(
         "//tools/coverage/kcov:none",
         macos = "@dx_prebuilt//:runtime",
+        windows = "@dx_prebuilt//:runtime",
     ),
     visibility = VIS_TOOLS_PUBLIC,
 )

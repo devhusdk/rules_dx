@@ -1,0 +1,18 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: The `rust_generated_srcs` output group of `rust_analyzer_aspect` holds the generated files among a crate's own sources, so project discovery builds them. Without it a module written by a `genrule`, and the symlinks to the crate's other sources beside it, are named in `rust-project.json` but missing on disk until something else builds the crate (held for hermeticbuild/rules_rust)
+diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
+index 9cda327..f2555c5 100644
+--- a/rust/private/rust_analyzer.bzl
++++ b/rust/private/rust_analyzer.bzl
+@@ -189,7 +189,10 @@ def _rust_analyzer_aspect_impl(target, ctx):
+             rust_analyzer_crate_spec = rust_analyzer_info.crate_specs,
+             rust_analyzer_proc_macro_dylib = rust_analyzer_info.proc_macro_dylibs,
+             rust_analyzer_src = rust_analyzer_info.build_info_out_dirs,
+-            rust_generated_srcs = depset(transitive = rust_generated_srcs),
++            rust_generated_srcs = depset(
++                [src for src in crate_info.srcs.to_list() if not src.is_source],
++                transitive = rust_generated_srcs,
++            ),
+         ),
+     ]
+ 

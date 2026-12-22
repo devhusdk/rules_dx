@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//tools/docs/elixir/fixture", "//tools/docs/erlang/fixture"])
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
@@ -25,5 +27,5 @@ def beam_shard_path_test(name, target, language, **kwargs):
         name = name,
         target_under_test = target,
         mnemonic = "DxDocs" + language.capitalize(),
-        **kwargs
+        **kwargs,
     )

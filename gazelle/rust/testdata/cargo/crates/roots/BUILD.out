@@ -1,0 +1,75 @@
+load("@crates//roots:data.bzl", "all_crate_deps")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_binary(
+    name = "report",
+    srcs = [
+        "src/bin/report.rs",
+        "src/bin/shared/mod.rs",
+    ],
+    crate_name = "report",
+    crate_root = "src/bin/report.rs",
+    deps = all_crate_deps(normal = True) + [":roots_lib"],
+)
+
+rust_library(
+    name = "roots_lib",
+    srcs = ["src/lib.rs"],
+    crate_name = "roots",
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+rust_binary(
+    name = "roots",
+    srcs = ["src/main.rs"],
+    crate_name = "roots",
+    crate_root = "src/main.rs",
+    deps = [":roots_lib"],
+)
+
+rust_binary(
+    name = "check",
+    srcs = [
+        "src/bin/check.rs",
+        "src/bin/shared/mod.rs",
+    ],
+    crate_name = "check",
+    crate_root = "src/bin/check.rs",
+    deps = [],
+)
+
+rust_binary(
+    name = "serve",
+    srcs = [
+        "src/bin/serve/main.rs",
+        "src/bin/serve/routes.rs",
+    ],
+    crate_name = "serve",
+    crate_root = "src/bin/serve/main.rs",
+    deps = [],
+)
+
+rust_test(
+    name = "api_test",
+    size = "small",
+    srcs = [
+        "tests/api/client.rs",
+        "tests/api/main.rs",
+    ],
+    crate_name = "api_test",
+    crate_root = "tests/api/main.rs",
+    deps = [":roots_lib"],
+)
+
+rust_binary(
+    name = "show_example",
+    srcs = ["examples/show.rs"],
+    crate_name = "show",
+    crate_root = "examples/show.rs",
+    deps = [
+        ":roots_lib",
+        "@crates//toml",
+    ],
+)

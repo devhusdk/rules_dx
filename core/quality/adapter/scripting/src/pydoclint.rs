@@ -1,5 +1,7 @@
-use quality_finding::common::{FileFinding, ParseError, code_name, known_spelled, missing, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{
+    FileFinding, ParseError, code_name, finding, known_spelled, missing,
+};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
     const TOOL: &str = "pydoclint";
@@ -57,21 +59,18 @@ pub fn parse_pydoclint(
                 tool: TOOL,
             })?;
             let checked = known_spelled(TOOL, files, header)?;
-            let (start, end) = point(number.max(1), 1);
-            findings.push(FileFinding {
-                file: checked.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: rule.to_owned(),
-                    message,
-                    severity: ToolSeverity::Error,
-                    start,
-                    end,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
-                    related: Vec::new(),
+            findings.push(finding(
+                TOOL,
+                checked,
+                rule.to_owned(),
+                message,
+                ToolSeverity::Error,
+                TextPosition {
+                    line: number,
+                    column: 1,
                 },
-            });
+                ColumnEncoding::Scalars,
+            ));
         } else {
             let header = raw.trim_end();
             let _unused = known_spelled(TOOL, files, header)?;
@@ -89,8 +88,9 @@ pub fn parse_pydoclint(
 
 #[cfg(test)]
 mod tests {
+    use quality_finding::Place;
+
     use super::*;
-    use quality_finding::TextPosition;
 
     #[test]
     fn pydoclint_reports_violations_per_header() {
@@ -131,16 +131,13 @@ mod tests {
     }
 
     #[test]
-    fn pydoclint_syntax_error_points_at_file_top() {
+    fn pydoclint_syntax_error_is_shown_on_the_file() {
         let stderr = "/s/broken.py\n    0: DOC002: Syntax errors; cannot parse this Python file.\n";
         let findings =
             parse_pydoclint(stderr.as_bytes(), Some(1i32), &["/s/broken.py"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "DOC002");
-        assert_eq!(
-            (findings[0].finding.start, findings[0].finding.end),
-            (TextPosition { line: 1, column: 1 }, None)
-        );
+        assert_eq!(findings[0].finding.place(), Place::File);
     }
 
     #[test]

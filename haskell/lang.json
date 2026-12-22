@@ -17,6 +17,9 @@
   "unmanaged_lockfiles": {
     "stack.yaml.lock": "hackage"
   },
+  "unmanaged_manifests": {
+    "*.cabal": "hackage"
+  },
   "setup": {
     "cc_toolchains": true,
     "hubs": [
@@ -90,20 +93,9 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "haskell_library",
-    "haskell_binary",
-    "haskell_test",
-    "haskell_bench",
-    "haskell_doc_shard"
-  ],
   "quality": {
     "bzl": "haskell/private/quality:haskell.bzl",
-    "classes": [
-      "haskell"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "typos"
@@ -113,25 +105,13 @@
     "file_extensions": [
       ".hs"
     ],
-    "aspects": {
-      "format": [
-        "real_haskell_format_aspect"
-      ],
-      "lint": [
-        "real_haskell_lint_aspect"
-      ],
-      "typecheck": [
-        "real_haskell_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/haskell:aspect.bzl",
-    "file_extensions": [
-      ".hs"
-    ],
-    "aspects": [
-      "real_haskell_docs_aspect"
-    ]
+    "bzl": "tools/docs/haskell:aspect.bzl"
   }
 }

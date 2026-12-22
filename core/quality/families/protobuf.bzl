@@ -2,18 +2,14 @@
 
 load("//core/proto:proto_info.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility("public")
 
 TOOLS = {
     "buf": {
-        "config": real_config_flag("//config:config_buf"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "protobuf",
-        "split_typecheck": True,
     },
 }
 
@@ -23,20 +19,7 @@ _BUF_FORMAT_ATTRS = {
 
 SHARD_SPECS = {
     "real_protobuf_format": {
-        "capability": "format",
-        "doc": "Additive Protocol Buffers format family aspect (buf format).",
         "extra_attrs": _BUF_FORMAT_ATTRS,
-        "shard": "protobuf",
-    },
-    "real_protobuf_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Protocol Buffers typecheck family aspect (buf build).",
-        "shard": "protobuf",
-    },
-    "real_protobuf_lint": {
-        "capability": "lint",
-        "doc": "Additive Protocol Buffers lint family aspect (buf lint).",
-        "shard": "protobuf",
     },
 }
 
@@ -69,6 +52,7 @@ RECOGNIZERS = [_proto_sources]
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "protobuf",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = RECOGNIZERS,

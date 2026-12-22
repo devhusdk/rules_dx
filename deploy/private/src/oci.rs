@@ -3,7 +3,7 @@ use crate::archive::{OciCompression, oci_compression, zstd_multi_frame_reader};
 use crate::http;
 use crate::oci_scan::{OciChecks, ScanMode, run_trivy, scan_and_report};
 use crate::registry;
-use crate::run::{DeployRun, OwnerGate, deploy_build_mode, placeholder_refusal, tree_bytes};
+use crate::run::{DeployRun, OwnerGate, deploy_build_mode, tree_bytes};
 use crate::signing::{
     CosignError, CosignPin, SignIdentity, SignMode, image_steps, plan_identity, sign_image,
     write_docker_config,
@@ -279,9 +279,7 @@ pub(crate) fn oci_build_layout(
     };
     commit::recover_tree_swap(&swap).map_err(io::Error::other)?;
     for stale in [&staging, &prev] {
-        if stale.exists() {
-            fs::remove_dir_all(stale)?;
-        }
+        dx_tool_sys::fs::remove_tree(stale)?;
     }
     let reference = format!("{registry}/{repository}:{tag}");
     let staged = oci_stage_layout(image_tar_src, &staging, &reference, os, architecture)
@@ -526,23 +524,7 @@ fn oci_each_member(
 }
 
 fn oci_member_path(base: &str, path: &str) -> Option<String> {
-    if path.starts_with('/') {
-        return None;
-    }
-    let mut parts: Vec<&str> = Vec::new();
-    for segment in base.split('/').chain(path.split('/')) {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                let _unused534 = parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    if parts.is_empty() {
-        return None;
-    }
-    Some(parts.join("/"))
+    dx_path_core::join_relative(base, path).filter(|member| !member.is_empty())
 }
 
 fn oci_resolve(links: &OciLinks, name: &str) -> io::Result<String> {
@@ -1270,16 +1252,8 @@ fn oci_main_live(
 ) -> i32 {
     let outdir = run.outdir();
     let signing = &checks.signing;
-    if let Some(error) = placeholder_refusal("oci_deploy", tag) {
-        drop(writeln!(io::stderr(), "{error}"));
+    let Some(secrets) = OCI_GATE.live_secrets(|key: &str| env.or_empty(key), Some(tag)) else {
         return 1;
-    }
-    let secrets = match OCI_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
     };
     if checks.scan != ScanMode::Off {
         let staged = match oci_build_layout(image, outdir, registry, repository, tag, platform) {

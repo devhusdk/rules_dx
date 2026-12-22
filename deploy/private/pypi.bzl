@@ -4,8 +4,8 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
 
 visibility(["//deploy/private/sbom_demo"])
@@ -118,9 +118,8 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
     if registry_error != "":
         fail(registry_error + " (in " + native.package_name() + ":" + name + ")")
 
-    config_target = name + "_config"
     _pypi_config(
-        name = config_target,
+        name = name + "_config",
         dist_name = name,
         api_baseline = api_baseline,
         api_compat = api_compat,
@@ -129,14 +128,7 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
         registry_url = registry_url,
         sdist = sdist,
         wheel = wheel,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [wheel] + ([sdist] if sdist else [])) | attrs)
-    )
+    tool_deployment(name, [wheel] + ([sdist] if sdist else []), build_mode, sbom, size_budget, attrs)

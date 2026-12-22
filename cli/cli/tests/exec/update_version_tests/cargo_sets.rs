@@ -5,6 +5,7 @@ use crate::test_support::event_codes;
 use crate::test_support::event_kinds;
 use crate::test_support::events_of_kind;
 use crate::test_support::json_events;
+use crate::test_support::next_steps;
 
 const CARGO_A: &str =
     "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
@@ -260,9 +261,14 @@ fn consumer_cargo_set_launch_failure_keeps_the_widen() {
     harness.io_error = true;
     seed_cargo_set(&harness);
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 1i32, "{err}");
+    assert_eq!(code, dx_error::EXIT_INFRA, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(err.contains("widen kept"), "{err}");
+    assert_eq!(
+        next_steps(&err),
+        ["fix the error above and run `dx update --apply crates`."],
+        "{err}"
+    );
     assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
 }

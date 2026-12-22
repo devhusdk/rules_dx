@@ -8,22 +8,13 @@ pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
 const TAG_FILTERS: &str = "--test_tag_filters";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TagFilter {
+struct TagFilter {
     excluded: Vec<String>,
     included: Vec<String>,
 }
 
 impl TagFilter {
-    #[must_use]
-    #[inline]
-    pub fn admits(&self, tags: &[String]) -> bool {
-        let has = |wanted: &String| tags.iter().any(|tag| tag == wanted);
-        (self.included.is_empty() || self.included.iter().any(has))
-            && !self.excluded.iter().any(has)
-    }
-    #[must_use]
-    #[inline]
-    pub fn from_options(options: &[String]) -> Self {
+    fn from_options(options: &[String]) -> Self {
         let mut value: Option<&str> = None;
         let mut tokens = options.iter();
         while let Some(token) = tokens.next() {
@@ -63,14 +54,6 @@ impl TagFilter {
             .collect::<Vec<_>>()
             .join(",")
     }
-}
-
-#[must_use]
-#[inline]
-pub fn takes_coverage(tags: &[String]) -> bool {
-    !tags
-        .iter()
-        .any(|tag| COVERAGE_EXCLUDED_TAGS.contains(&tag.as_str()))
 }
 
 #[must_use]
@@ -122,15 +105,6 @@ mod tests {
     use dx_testing::cli::strings;
 
     #[test]
-    fn coverage_skips_tests_with_an_excluded_tag() {
-        assert!(takes_coverage(&strings(&["small", "network"])));
-        for tag in COVERAGE_EXCLUDED_TAGS {
-            assert!(!takes_coverage(&strings(&["a", tag])), "{tag}");
-        }
-        assert!(takes_coverage(&strings(&["no-coverage-please"])));
-    }
-
-    #[test]
     fn the_last_tag_filter_wins() {
         let filter = TagFilter::from_options(&strings(&[
             "--keep_going",
@@ -138,10 +112,14 @@ mod tests {
             "--test_tag_filters",
             "b,-c",
         ]));
-        assert!(filter.admits(&strings(&["b"])));
-        assert!(!filter.admits(&strings(&["b", "c"])));
-        assert!(!filter.admits(&strings(&["a"])));
-        assert!(TagFilter::from_options(&[]).admits(&[]));
+        assert_eq!(
+            filter,
+            TagFilter {
+                excluded: strings(&["c"]),
+                included: strings(&["b"]),
+            }
+        );
+        assert_eq!(TagFilter::from_options(&[]), TagFilter::default());
     }
 
     #[test]

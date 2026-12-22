@@ -1,6 +1,6 @@
 """Builds deb, rpm and apk packages with nfpm and attaches them to a GitHub release."""
 
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name")
 load(":config.bzl", "deploy_attrs", "deploy_identity")
 load(":github.bzl", "github_deploy")
@@ -103,6 +103,7 @@ def _linux_package_impl(ctx):
 linux_package = rule(
     doc = "Builds one deb, rpm or apk package from files with nfpm.",
     implementation = _linux_package_impl,
+    cfg = platforms_transition(single = "linux_package_deploy"),
     attrs = {
         "contents": attr.label_keyed_string_dict(
             allow_files = True,
@@ -125,7 +126,7 @@ linux_package = rule(
             executable = True,
             cfg = "exec",
         ),
-    } | PLATFORM_ATTRS,
+    } | single_platform_attrs("linux_package_deploy"),
 )
 
 def linux_package_deploy(
@@ -134,7 +135,7 @@ def linux_package_deploy(
         version,
         package = "",
         formats = ["deb", "rpm"],
-        platform = None,
+        platforms = [],
         maintainer = "unknown <unknown@example.com>",
         description = "",
         install_path = None,
@@ -168,14 +169,14 @@ def linux_package_deploy(
         target = name + "_" + fmt
         linux_package(
             name = target,
-            platform = platform,
+            platforms = [str(label) for label in platform_labels(platforms)],
             contents = contents,
             description = description or pkg,
             format = fmt,
             maintainer = maintainer,
             package = pkg,
             version = version,
-            **attrs
+            **attrs,
         )
         artifacts.append(":" + target)
 
@@ -188,5 +189,5 @@ def linux_package_deploy(
         notes_file = notes_file,
         build_mode = build_mode,
         sbom = sbom,
-        **attrs
+        **attrs,
     )

@@ -8,7 +8,8 @@
   "lockfiles": [],
   "tools": [
     "hadolint",
-    "prettier"
+    "prettier",
+    "trivy_config"
   ],
   "platforms": [
     "linux_arm64",
@@ -18,19 +19,13 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "dockerfile_library"
-  ],
   "quality": {
     "bzl": "dockerfile/private/quality:dockerfile.bzl",
-    "classes": [
-      "dockerfile"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "hadolint",
+        "trivy_config",
         "typos"
       ],
       "typecheck": []
@@ -43,10 +38,8 @@
       "Containerfile",
       "Dockerfile"
     ],
-    "aspects": {
-      "lint": [
-        "real_dockerfile_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint"
+    ]
   }
 }

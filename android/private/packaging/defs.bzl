@@ -5,14 +5,14 @@ load("@rules_android//rules:rules.bzl", "android_binary")
 load("@rules_android//rules/android_application:android_application_rule.bzl", "android_application")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
-load("//android/private/platforms:defs.bzl", "api_floor", "min_os_level")
+load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
 load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:sources.bzl", "single_target")
+load("//platforms/private:min_os.bzl", "min_os_value")
 load(":repos.bzl", "ABI_PLATFORMS", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load(":validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 
@@ -30,17 +30,9 @@ _BUNDLETOOL = Label("//android/private/packaging:bundletool")
 
 _DEBUG_KEYSTORE = Label("@rules_android//tools/android:debug_keystore")
 
-_RUNTIME = Label("@dx_prebuilt//:runtime")
-
 _DX = Label("@dx_prebuilt//dx:android_ops")
 
 _ADB = Label("@dx_android_sdk//:adb")
-
-def _ops_launcher(ctx, lines, runfiles):
-    text = "\n".join(["program=" + runfiles_path(ctx.workspace_name, ctx.executable._runtime.short_path), "env=DX_RUNTIME_TOOL\tandroid_ops"] + lines) + "\n"
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, text)
-    merged = launcher_runfiles.merge_all([ctx.attr._runtime[0][DefaultInfo].default_runfiles] + runfiles)
-    return DefaultInfo(executable = launcher, runfiles = merged)
 
 def _xml_attr(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
@@ -121,7 +113,7 @@ def _apk_manifest_impl(ctx):
     content = apk_manifest_text(
         ctx.attr.app_id,
         ctx.attr.activity,
-        min_os_level(ctx.attr.min_os) or api_floor(),
+        int(ctx.attr.min_os.get("android", api_floor())),
         ctx.attr.library,
         ctx.attr.permissions,
         ctx.attr.version_code,
@@ -268,7 +260,7 @@ def android_apk(
         tags = tags,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
     _android_apk(
         name = name,
@@ -291,7 +283,7 @@ def _has_select(values):
 _NATIVE_PLATFORMS = "//command_line_option:android_platforms"
 _STARLARK_PLATFORMS = "@rules_android//flags:android_platforms"
 
-_API_LEVEL = str(Label("//android:api_level"))
+_API_LEVEL = str(Label("//platforms:android_api_level"))
 
 def abi_transition_settings(abis, min_os, settings):
     """Returns the platform and API level settings the ABI transition writes (pure, for tests)."""
@@ -300,7 +292,7 @@ def abi_transition_settings(abis, min_os, settings):
         fail("; ".join(errors))
     platforms = abi_platforms(abis)
     return {
-        _API_LEVEL: min_os_level(min_os),
+        _API_LEVEL: min_os_value("android", min_os.get("android", str(api_floor()))),
         _NATIVE_PLATFORMS: platforms or settings[_NATIVE_PLATFORMS],
         _STARLARK_PLATFORMS: platforms or settings[_STARLARK_PLATFORMS],
     }
@@ -475,7 +467,7 @@ def _adb_launcher_impl(ctx):
     for flag, value in [("--op=", ctx.attr.op), ("--serial=", ctx.attr.serial), ("--app=", ctx.attr.app_id), ("--activity=", ctx.attr.activity)]:
         if value != "":
             lines.append("arg=" + flag + value)
-    return [_ops_launcher(ctx, lines, [ctx.runfiles(files = files)])]
+    return [runtime_launcher(ctx, "android_ops", lines, [ctx.runfiles(files = files)])]
 
 _adb_launcher = rule(
     implementation = _adb_launcher_impl,
@@ -490,8 +482,7 @@ _adb_launcher = rule(
         "selection": attr.label(doc = "Selection target that fails analysis on a rejected declaration."),
         "serial": attr.string(default = "", doc = "Device or emulator serial the operation targets."),
         "_adb": attr.label(default = _ADB, cfg = "exec", allow_files = True, doc = "Pinned adb; empty without the platform-tools package."),
-        "_runtime": attr.label(default = _RUNTIME, cfg = no_coverage_transition, executable = True, doc = "dx-runtime, whose android_ops helper runs the operation."),
-    } | NATIVE_LAUNCHER_ATTRS,
+    } | RUNTIME_LAUNCHER_ATTRS,
 )
 
 def android_adb_install(name, apk = None, serial = "", apk_set = None, visibility = None):
@@ -643,7 +634,7 @@ def _sign_launcher_impl(ctx):
         lines.append(_tool_line(ctx, "--bundletool=", ctx.executable._bundletool.short_path))
         runfiles.append(ctx.attr._bundletool[DefaultInfo].default_runfiles)
         runfiles.append(ctx.runfiles(files = [ctx.executable._bundletool]))
-    return [_ops_launcher(ctx, lines, runfiles)]
+    return [runtime_launcher(ctx, "android_ops", lines, runfiles)]
 
 _sign_launcher = rule(
     implementation = _sign_launcher_impl,
@@ -657,9 +648,8 @@ _sign_launcher = rule(
         "_apksigner_jar": attr.label(default = _APKSIGNER_JAR, cfg = "exec", allow_single_file = True),
         "_bundletool": attr.label(default = _BUNDLETOOL, cfg = "exec", executable = True),
         "_java_runtime": attr.label(default = _JAVA_RUNTIME, cfg = "exec", providers = [java_common.JavaRuntimeInfo]),
-        "_runtime": attr.label(default = _RUNTIME, cfg = no_coverage_transition, executable = True, doc = "dx-runtime, whose android_ops helper runs the operation."),
         "_zipalign": attr.label(default = _ZIPALIGN, cfg = "exec", allow_single_file = True),
-    } | NATIVE_LAUNCHER_ATTRS,
+    } | RUNTIME_LAUNCHER_ATTRS,
 )
 
 def android_sign(name, package, schemes = None, min_sdk = 0, testonly = None, visibility = None):
@@ -734,7 +724,7 @@ def _package_check_test_impl(ctx):
         ctx.runfiles(files = [packages[0], ctx.executable._bundletool]),
         ctx.attr._bundletool[DefaultInfo].default_runfiles,
     ]
-    return [_ops_launcher(ctx, lines, runfiles)]
+    return [runtime_launcher(ctx, "android_ops", lines, runfiles)]
 
 _package_check_test = rule(
     implementation = _package_check_test_impl,
@@ -746,8 +736,7 @@ _package_check_test = rule(
         "resources": attr.string_list(default = [], doc = "type/name resources the bundle must resolve."),
         "selection": attr.label(doc = "Selection target that fails analysis on a rejected declaration."),
         "_bundletool": attr.label(default = _BUNDLETOOL, cfg = "target", executable = True, doc = "Pinned bundletool."),
-        "_runtime": attr.label(default = _RUNTIME, cfg = no_coverage_transition, executable = True, doc = "dx-runtime, whose android_ops helper runs the operation."),
-    } | NATIVE_LAUNCHER_ATTRS,
+    } | RUNTIME_LAUNCHER_ATTRS,
 )
 
 def android_check(name, package, platforms = [], resources = [], size = "small", tags = None, target_compatible_with = None, visibility = None):

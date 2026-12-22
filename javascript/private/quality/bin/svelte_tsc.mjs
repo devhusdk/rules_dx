@@ -11,7 +11,7 @@ const cli = join(dirname(require.resolve("svelte-check/package.json")), "bin", "
 const run = spawnSync(
   process.execPath,
   [cli, "--workspace", ".", "--tsconfig", project, "--output", "machine-verbose", "--threshold", "error"],
-  { encoding: "utf8", maxBuffer: 1 << 28 },
+  { encoding: "utf8", maxBuffer: 2 ** 28 },
 );
 if (run.error) {
   fail("svelte_tsc", run.error.message);
@@ -20,9 +20,10 @@ if (run.error) {
 const lines = [];
 let completed = false;
 for (const row of run.stdout.split(/\r?\n/)) {
-  if (row === "") continue;
   const body = row.replace(/^\d+ /, "");
-  if (body.startsWith("START ")) continue;
+  if (row === "" || body.startsWith("START ")) {
+    continue;
+  }
   if (body.startsWith("COMPLETED ")) {
     completed = true;
     continue;
@@ -47,7 +48,7 @@ for (const row of run.stdout.split(/\r?\n/)) {
 }
 
 if (!completed) {
-  fail("svelte_tsc", `svelte-check did not complete (exit ${run.status}): ${run.stderr.trim().slice(0, 500)}`);
+  fail("svelte_tsc", `svelte-check did not complete (${run.signal ?? `exit ${run.status}`}): ${run.stderr.trim().slice(0, 500)}`);
 }
 if (lines.length === 0 && run.status !== 0) {
   fail("svelte_tsc", `svelte-check exited ${run.status} without diagnostics`);

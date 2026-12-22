@@ -1,4 +1,7 @@
 use super::Server;
+use super::output_bases::link_targets;
+use super::paths::resolved;
+use dx_atomic_fs::path_io::if_exists;
 use dx_path::host::Os;
 use dx_process::rc;
 use std::fs;
@@ -10,18 +13,34 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
         .unwrap_or_default()
 }
 
+// Why: a remembered root can be the parent of an `--output_base`, such as a project with an `install` directory of its own.
+pub(super) fn install_roots(configured: Vec<PathBuf>, servers: &[Server]) -> Vec<PathBuf> {
+    let mut roots = configured;
+    for root in servers
+        .iter()
+        .filter_map(|server| server.output_user_root.as_ref())
+    {
+        if !roots.contains(root) {
+            roots.push(root.clone());
+        }
+    }
+    roots
+}
+
 pub(super) fn remember_roots(
     file: &Path,
     known: &[PathBuf],
     servers: &[Server],
     skip: Option<&Path>,
 ) -> Vec<PathBuf> {
+    let linked = link_targets(known);
     let seen: Vec<PathBuf> = servers
         .iter()
         .flat_map(|server| {
             let parent = server
                 .output_base
                 .as_deref()
+                .filter(|base| !linked.contains(&resolved(base)))
                 .and_then(Path::parent)
                 .map(Path::to_path_buf);
             server.output_user_root.clone().into_iter().chain(parent)
@@ -37,15 +56,20 @@ pub(super) fn remember_roots(
 }
 
 pub(super) fn remember_dirs(file: &Path, found: &[PathBuf]) -> Vec<PathBuf> {
-    let text = fs::read_to_string(file).unwrap_or_default();
-    let listed: Vec<PathBuf> = text.lines().map(PathBuf::from).collect();
+    let stored = if_exists(fs::read_to_string(file));
+    let listed: Vec<PathBuf> = stored
+        .iter()
+        .flatten()
+        .flat_map(|text| text.lines())
+        .map(PathBuf::from)
+        .collect();
     let mut remembered: Vec<PathBuf> = listed.iter().filter(|dir| dir.is_dir()).cloned().collect();
     for dir in found {
         if !remembered.contains(dir) && dir.is_dir() {
             remembered.push(dir.clone());
         }
     }
-    if remembered != listed {
+    if stored.is_ok() && remembered != listed {
         let mut lines = String::new();
         for dir in &remembered {
             lines.push_str(&dir.to_string_lossy());

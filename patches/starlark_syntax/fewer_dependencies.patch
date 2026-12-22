@@ -1,0 +1,374 @@
+Upstream: none (rules_dx only: drops public items of the crate, such as the lsp-types conversion and the Allocative and Pagable impls, that the starlark crate needs)
+Why: Removes `allocative`, `derivative`, `derive_more`, `lsp-types`, `pagable` and `starlark_map`. The Starlark interpreter needs them; `dx` only parses files, and they brought 55 of the crates it compiled. `patched_out_dependencies.patch` of rules_rs is what drops them from the build. They stay in `Cargo.lock`, because Cargo does not see the patch.
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -45,9 +45,6 @@ resolver = "2"
+ name = "starlark_syntax"
+ path = "src/lib.rs"
+ 
+-[dependencies.allocative]
+-version = "0.3.6"
+-
+ [dependencies.annotate-snippets]
+ version = "0.9.0"
+ features = []
+@@ -55,22 +52,12 @@ features = []
+ [dependencies.anyhow]
+ version = "1.0.102"
+ 
+-[dependencies.derivative]
+-version = "2.2"
+-
+-[dependencies.derive_more]
+-version = "1.0.0"
+-features = ["full"]
+-
+ [dependencies.dupe]
+ version = "0.9.1"
+ 
+ [dependencies.logos]
+ version = "0.15"
+ 
+-[dependencies.lsp-types]
+-version = "0.97.0"
+-
+ [dependencies.memchr]
+ version = "2.8.0"
+ 
+@@ -84,12 +71,6 @@ version = "0.2"
+ [dependencies.once_cell]
+ version = "1.21.4"
+ 
+-[dependencies.pagable]
+-version = "0.4.1"
+-
+-[dependencies.starlark_map]
+-version = "0.14.2"
+-
+ [dependencies.thiserror]
+ version = "2.0.18"
+ 
+diff --git a/src/codemap.rs b/src/codemap.rs
+--- a/src/codemap.rs
++++ b/src/codemap.rs
+@@ -38,18 +38,13 @@ use std::ops::Sub;
+ use std::ptr;
+ use std::sync::Arc;
+ 
+-use allocative::Allocative;
+ use dupe::Dupe;
+ use once_cell::sync::Lazy;
+-use pagable::Pagable;
+-use pagable::StaticValue;
+ 
+ use crate::fast_string;
+ 
+ /// A small, `Copy`, value representing a position in a `CodeMap`'s file.
+-#[derive(
+-    Copy, Clone, Dupe, Hash, Eq, PartialEq, PartialOrd, Ord, Debug, Default, Allocative, Pagable
+-)]
++#[derive(Copy, Clone, Dupe, Hash, Eq, PartialEq, PartialOrd, Ord, Debug, Default)]
+ pub struct Pos(u32);
+ 
+ impl Pos {
+@@ -85,9 +80,7 @@ impl AddAssign<u32> for Pos {
+ }
+ 
+ /// A range of text within a CodeMap.
+-#[derive(
+-    Copy, Dupe, Clone, Hash, Eq, PartialEq, Ord, PartialOrd, Debug, Default, Allocative, Pagable
+-)]
++#[derive(Copy, Dupe, Clone, Hash, Eq, PartialEq, Ord, PartialOrd, Debug, Default)]
+ pub struct Span {
+     /// The position in the codemap representing the first byte of the span.
+     begin: Pos,
+@@ -193,8 +186,8 @@ impl<T> DerefMut for Spanned<T> {
+ // A cheap unowned unique identifier per file/CodeMap,
+ // somewhat delving into internal details.
+ // Remains unique because we take a reference to the CodeMap.
+-#[derive(Debug, Hash, PartialEq, Eq, Clone, Copy, Dupe, Allocative)]
+-pub struct CodeMapId(#[allocative(skip)] *const ());
++#[derive(Debug, Hash, PartialEq, Eq, Clone, Copy, Dupe)]
++pub struct CodeMapId(*const ());
+ 
+ unsafe impl Send for CodeMapId {}
+ unsafe impl Sync for CodeMapId {}
+@@ -203,19 +196,18 @@ impl CodeMapId {
+     pub const EMPTY: CodeMapId = CodeMapId(ptr::null());
+ }
+ 
+-#[derive(Clone, Dupe, Allocative, Pagable)]
++#[derive(Clone, Dupe)]
+ enum CodeMapImpl {
+     Real(Arc<CodeMapData>),
+-    #[allocative(skip)]
+-    Native(StaticValue<NativeCodeMap>),
++    Native(&'static NativeCodeMap),
+ }
+ 
+ /// A data structure recording a source code file for position lookup.
+-#[derive(Clone, Dupe, Allocative, Pagable)]
++#[derive(Clone, Dupe)]
+ pub struct CodeMap(CodeMapImpl);
+ 
+ /// Multiple [`CodeMap`].
+-#[derive(Clone, Default, Debug, PartialEq, Allocative)]
++#[derive(Clone, Default, Debug, PartialEq)]
+ pub struct CodeMaps {
+     codemaps: HashMap<CodeMapId, CodeMap>,
+ }
+@@ -245,7 +237,6 @@ impl CodeMaps {
+ }
+ 
+ /// A `CodeMap`'s record of a source file.
+-#[derive(Allocative, Pagable)]
+ struct CodeMapData {
+     /// The filename as it would be displayed in an error message.
+     filename: String,
+@@ -280,13 +271,11 @@ impl NativeCodeMap {
+         }
+     }
+ 
+-    pub const fn to_codemap(self_: StaticValue<NativeCodeMap>) -> CodeMap {
++    pub const fn to_codemap(self_: &'static NativeCodeMap) -> CodeMap {
+         CodeMap(CodeMapImpl::Native(self_))
+     }
+ }
+ 
+-pagable::declare_static_value_type!(NativeCodeMap, NativeCodeMapStaticEntry);
+-
+ impl Default for CodeMap {
+     fn default() -> Self {
+         Self::new("".to_owned(), "".to_owned())
+@@ -337,7 +326,7 @@ impl CodeMap {
+         match &self.0 {
+             CodeMapImpl::Real(data) => CodeMapId(Arc::as_ptr(data) as *const ()),
+             CodeMapImpl::Native(data) => {
+-                CodeMapId(data.value() as *const NativeCodeMap as *const ())
++                CodeMapId(*data as *const NativeCodeMap as *const ())
+             }
+         }
+     }
+@@ -518,7 +507,7 @@ pub struct FileSpanRef<'a> {
+ }
+ 
+ /// A file, and a line and column range within it.
+-#[derive(Clone, Dupe, Eq, PartialEq, Debug, Hash, Allocative, Pagable)]
++#[derive(Clone, Dupe, Eq, PartialEq, Debug, Hash)]
+ pub struct FileSpan {
+     pub file: CodeMap,
+     pub span: Span,
+@@ -647,15 +636,6 @@ impl Display for ResolvedSpan {
+     }
+ }
+ 
+-impl From<ResolvedSpan> for lsp_types::Range {
+-    fn from(span: ResolvedSpan) -> Self {
+-        lsp_types::Range::new(
+-            lsp_types::Position::new(span.begin.line as u32, span.begin.column as u32),
+-            lsp_types::Position::new(span.end.line as u32, span.end.column as u32),
+-        )
+-    }
+-}
+-
+ impl ResolvedSpan {
+     /// Check that the given position is contained within this span.
+     /// Includes positions both at the beginning and the end of the range.
+@@ -697,8 +677,7 @@ impl ResolvedSpan {
+ }
+ 
+ /// File and line number.
+-#[derive(Debug, PartialEq, Eq, Hash, Clone, derive_more::Display)]
+-#[display("{}:{}", file, line + 1)]
++#[derive(Debug, PartialEq, Eq, Hash, Clone)]
+ pub struct ResolvedFileLine {
+     /// File name.
+     pub file: String,
+@@ -706,6 +685,12 @@ pub struct ResolvedFileLine {
+     pub line: usize,
+ }
+ 
++impl Display for ResolvedFileLine {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "{}:{}", self.file, self.line + 1)
++    }
++}
++
+ /// File name and line and column pairs for a span.
+ #[derive(Debug, PartialEq, Eq, Ord, PartialOrd, Hash, Clone)]
+ pub struct ResolvedFileSpan {
+@@ -863,8 +848,7 @@ mod tests {
+     #[test]
+     fn test_native_code_map() {
+         static NATIVE_CODEMAP: NativeCodeMap = NativeCodeMap::new("test.rs", 100, 200);
+-        pagable::static_value!(NATIVE_CODEMAP_STATIC: NativeCodeMap = &NATIVE_CODEMAP, NativeCodeMapStaticEntry);
+-        static CODEMAP: CodeMap = NativeCodeMap::to_codemap(NATIVE_CODEMAP_STATIC);
++        static CODEMAP: CodeMap = NativeCodeMap::to_codemap(&NATIVE_CODEMAP);
+         assert_eq!(NativeCodeMap::SOURCE, CODEMAP.source());
+         assert_eq!(NativeCodeMap::SOURCE, CODEMAP.source_line(100));
+         assert_eq!(
+diff --git a/src/eval_exception.rs b/src/eval_exception.rs
+--- a/src/eval_exception.rs
++++ b/src/eval_exception.rs
+@@ -24,12 +24,18 @@ use crate::diagnostic::WithDiagnostic;
+ use crate::internal_error;
+ 
+ /// Error with location.
+-#[derive(Debug, derive_more::Display)]
++#[derive(Debug)]
+ pub struct EvalException(
+     /// Error is guaranteed to have a diagnostic
+     crate::Error,
+ );
+ 
++impl Display for EvalException {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        Display::fmt(&self.0, f)
++    }
++}
++
+ impl EvalException {
+     #[cold]
+     pub fn into_error(self) -> crate::Error {
+diff --git a/src/lexer.rs b/src/lexer.rs
+--- a/src/lexer.rs
++++ b/src/lexer.rs
+@@ -1149,13 +1149,22 @@ impl<'a> Lexer<'a> {
+     }
+ }
+ 
+-#[derive(Debug, Clone, Eq, PartialEq, derive_more::Display)]
++#[derive(Debug, Clone, Eq, PartialEq)]
+ pub enum TokenInt {
+     I32(i32),
+     /// Only if larger than `i32`.
+     BigInt(BigInt),
+ }
+ 
++impl Display for TokenInt {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            TokenInt::I32(i) => Display::fmt(i, f),
++            TokenInt::BigInt(i) => Display::fmt(i, f),
++        }
++    }
++}
++
+ impl TokenInt {
+     pub fn from_str_radix(s: &str, base: u32) -> crate::Result<TokenInt> {
+         if let Ok(i) = i32::from_str_radix(s, base) {
+diff --git a/src/syntax/ast.rs b/src/syntax/ast.rs
+--- a/src/syntax/ast.rs
++++ b/src/syntax/ast.rs
+@@ -23,7 +23,6 @@ use std::fmt::Display;
+ use std::fmt::Formatter;
+ use std::fmt::Write;
+ 
+-use allocative::Allocative;
+ use dupe::Dupe;
+ 
+ use crate::codemap::Pos;
+@@ -325,7 +324,7 @@ pub enum BinOp {
+     RightShift,
+ }
+ 
+-#[derive(Debug, Clone, Copy, Dupe, PartialEq, Eq, pagable::Pagable)]
++#[derive(Debug, Clone, Copy, Dupe, PartialEq, Eq)]
+ pub enum AssignOp {
+     Add,         // +=
+     Subtract,    // -=
+@@ -340,7 +339,7 @@ pub enum AssignOp {
+     RightShift,  // >>=
+ }
+ 
+-#[derive(Debug, Copy, Clone, Dupe, Eq, PartialEq, Allocative, pagable::Pagable)]
++#[derive(Debug, Copy, Clone, Dupe, Eq, PartialEq)]
+ pub enum Visibility {
+     Private,
+     Public,
+diff --git a/src/syntax/ast_load.rs b/src/syntax/ast_load.rs
+--- a/src/syntax/ast_load.rs
++++ b/src/syntax/ast_load.rs
+@@ -15,7 +15,7 @@
+  * limitations under the License.
+  */
+ 
+-use starlark_map::small_map::SmallMap;
++use std::collections::BTreeMap;
+ 
+ use crate::codemap::FileSpan;
+ 
+@@ -27,5 +27,5 @@ pub struct AstLoad<'a> {
+     /// Module being loaded
+     pub module_id: &'a str,
+     /// Symbols loaded from that module (local ident -> source ident)
+-    pub symbols: SmallMap<&'a str, &'a str>,
++    pub symbols: BTreeMap<&'a str, &'a str>,
+ }
+diff --git a/src/syntax/def.rs b/src/syntax/def.rs
+--- a/src/syntax/def.rs
++++ b/src/syntax/def.rs
+@@ -18,9 +18,7 @@
+ use std::collections::HashSet;
+ use std::ops::Range;
+ 
+-use allocative::Allocative;
+ use dupe::Dupe;
+-use pagable::Pagable;
+ 
+ use crate::codemap::CodeMap;
+ use crate::codemap::Span;
+@@ -64,9 +62,7 @@ pub struct DefParam<'a, P: AstPayload> {
+ /// Parameters internally in starlark-rust are commonly represented as a flat list of parameters,
+ /// with markers `/` and `*` omitted.
+ /// This struct contains sizes and indices to split the list into parts.
+-#[derive(
+-    Copy, Clone, Dupe, Debug, Eq, PartialEq, Hash, Ord, PartialOrd, Allocative, Pagable
+-)]
++#[derive(Copy, Clone, Dupe, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+ pub struct DefParamIndices {
+     /// Number of parameters which can be filled positionally.
+     /// That is, number of parameters before first `*`, `*args` or `**kwargs`.
+diff --git a/src/syntax/module.rs b/src/syntax/module.rs
+--- a/src/syntax/module.rs
++++ b/src/syntax/module.rs
+@@ -20,7 +20,6 @@ use std::fs;
+ use std::mem;
+ use std::path::Path;
+ 
+-use derivative::Derivative;
+ use dupe::Dupe;
+ 
+ use crate::codemap::CodeMap;
+@@ -53,10 +52,8 @@ use crate::syntax::validate::validate_module;
+ ///
+ /// The internal details (statements/expressions) are deliberately omitted, as they change
+ /// more regularly. A few methods to obtain information about the AST are provided.
+-#[derive(Derivative)]
+-#[derivative(Debug, Clone)]
++#[derive(Clone)]
+ pub struct AstModule {
+-    #[derivative(Debug = "ignore")]
+     pub(crate) codemap: CodeMap,
+     pub(crate) statement: AstStmt,
+     pub(crate) dialect: Dialect,
+@@ -71,6 +68,18 @@ pub struct AstModule {
+     comment_spans: Vec<Span>,
+ }
+ 
++impl std::fmt::Debug for AstModule {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("AstModule")
++            .field("statement", &self.statement)
++            .field("dialect", &self.dialect)
++            .field("typecheck", &self.typecheck)
++            .field("lint_suppressions", &self.lint_suppressions)
++            .field("comment_spans", &self.comment_spans)
++            .finish()
++    }
++}
++
+ /// This trait is not exported as public API of starlark.
+ pub trait AstModuleFields: Sized {
+     fn codemap(&self) -> &CodeMap;

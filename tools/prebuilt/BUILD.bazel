@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":recipe.bzl", "prebuilt_recipes")
@@ -22,6 +23,7 @@ rust_binary(
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
         "//cli/digest:dx_digest",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -53,7 +55,32 @@ rust_test(
     name = "release_test",
     size = "small",
     crate = ":release",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+rust_test(
+    name = "release_cli_test",
+    size = "small",
+    srcs = ["release_cli_test.rs"],
+    crate_name = "release_cli_test",
+    crate_root = "release_cli_test.rs",
+    data = [
+        ":release",
+        "//cli/prebuilt:prebuilt_registry",
+    ],
+    env = {
+        "DX_PREBUILT_REGISTRY": "$(rootpath //cli/prebuilt:prebuilt_registry)",
+        "DX_PREBUILT_RELEASE": "$(rootpath :release)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_binary(
@@ -90,6 +117,7 @@ recipe_config_tests(
 
 source_mode_tests(
     name = "source_mode_tests",
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
     tools = {
         "//ocaml/private/quality:zanuda_tool": "//ocaml/private/quality:zanuda",
         "//tools/docs/ocaml:odoc_tool": "//tools/docs/ocaml:odoc",

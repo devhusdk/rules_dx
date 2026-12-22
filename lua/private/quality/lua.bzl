@@ -1,55 +1,32 @@
 """Lua real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//lua/private:providers.bzl", "LuaInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "luals": {
-        "config": real_config_flag("//config:config_luals"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_luals_default",
         "kind": "setting",
-        "resources": "heavy",
-        "shard": "lua",
-        "split_typecheck": True,
+        "resources": "medium",
     },
     "selene": {
-        "config": real_config_flag("//config:config_selene"),
-        "engine": "split",
         "kind": "executable",
         "resources": "tiny",
-        "shard": "lua",
     },
     "stylua": {
-        "config": real_config_flag("//config:config_stylua"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "lua",
     },
 }
 
 SHARD_SPECS = {
-    "real_lua_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Lua typecheck family aspect (lua-language-server).",
-        "shard": "lua",
-    },
     "real_lua_lint": {
-        "capability": "lint",
-        "doc": "Additive Lua lint family aspect (selene).",
         "extra_attrs": {
             "_selene_std": attr.label(default = "//lua/private/quality:lua54.yml", allow_single_file = True, doc = "The Lua 5.4 std selene reads unless the user ships one."),
         },
-        "shard": "lua",
-    },
-    "real_lua_format": {
-        "capability": "format",
-        "doc": "Additive Lua format family aspect (stylua).",
-        "shard": "lua",
     },
 }
 
@@ -79,6 +56,7 @@ HOOKS = {"luals": _luals_hook, "selene": _selene_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "lua",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

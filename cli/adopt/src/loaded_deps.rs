@@ -3,6 +3,7 @@ use core::fmt::Display;
 use std::fs::read_to_string;
 use std::path::Path;
 
+use dx_error::{DxError, ErrorKind, Location};
 use dx_module_bazel::{Arg, ModuleFile, NewTag, include_rel, load_with_includes};
 use dx_path::label::repo_of;
 
@@ -10,12 +11,11 @@ use crate::AdoptError;
 use crate::load_graph::build_file_labels;
 use crate::lock_hubs::LockHubs;
 use crate::module_deps::{is_rules_dx_root, module_deps};
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
 use crate::preflight::RULES_DX_DEPS;
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
-const RULES_DX: &str = "rules_dx";
 const JS_MODULE: &str = "aspect_rules_js";
 const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
@@ -25,8 +25,12 @@ const RS_MODULE: &str = "rules_rs";
 const PROST_REPO: &str = "rules_rust_prost";
 
 fn refuse(detail: impl Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
-        detail: detail.to_string(),
+        detail,
         path: MODULE_FILE.to_owned(),
     }
 }
@@ -34,11 +38,11 @@ fn refuse(detail: impl Display) -> AdoptError {
 #[inline]
 pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);
-    let labels = build_file_labels(tree).map_err(refuse)?;
+    let labels = build_file_labels(tree).map_err(refuse_at)?;
     let loaded: BTreeSet<&str> = labels.iter().filter_map(|label| repo_of(label)).collect();
     let modules = included_modules(root, &text)?;
     let links_npm = modules.iter().any(|module| {
@@ -48,12 +52,16 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .iter()
             .any(|lock| loaded.contains(lock.name))
     });
+    let defined = |repo: &str| modules.iter().any(|module| module.defines_repo(repo));
+    let needs_prost = loaded.contains(PROST_REPO) && !defined(PROST_REPO);
+    let needs_ts_compiler =
+        loaded.contains(TS_MODULE) && !is_rules_dx_root(root) && !defined(TS_COMPILER);
     let mut new = text.clone();
     let mut notes = Vec::new();
     for &(name, version) in RULES_DX_DEPS {
         let needed = loaded.contains(name)
             || (name == JS_MODULE && links_npm)
-            || (name == RS_MODULE && loaded.contains(PROST_REPO));
+            || (name == RS_MODULE && needs_prost);
         if !needed || declared.contains(name) {
             continue;
         }
@@ -64,7 +72,7 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             "BUILD files load from {name}; {MODULE_FILE} needs bazel_dep {name} {version}"
         ));
     }
-    if loaded.contains(TS_MODULE) && !is_rules_dx_root(root) && !imports_ts_compiler(&modules) {
+    if needs_ts_compiler {
         let ts_repo = ModuleFile::parse(&new)
             .map_err(refuse)?
             .repo_name(TS_MODULE)
@@ -98,13 +106,13 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             "BUILD files load TypeScript rules; {MODULE_FILE} needs use_repo {TS_COMPILER} from the {TS_MODULE} {TS_EXTENSION} extension"
         ));
     }
-    if loaded.contains(PROST_REPO) && !imports_prost(&modules) {
+    if needs_prost {
         new = ModuleFile::parse(&new)
             .and_then(|file| {
                 let rs_repo = file.repo_name(RS_MODULE).unwrap_or(RS_MODULE).to_owned();
                 file.insert_extension_block(
                     PROST_REPO,
-                    &prost_extension(&rs_repo),
+                    &format!("@{rs_repo}//rs:{PROST_REPO}.bzl"),
                     PROST_REPO,
                     &[],
                     &[PROST_REPO],
@@ -123,47 +131,22 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     Ok(LockHubs { edit, notes })
 }
 
-fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
+#[inline]
+pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| -> Result<String, AdoptError> {
         let rel = include_rel("", label).map_err(refuse)?;
-        read_to_string(root.join(rel))
-            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
+        read_to_string(root.join(&rel)).map_err(|error| {
+            if ErrorKind::of_io(&error) == ErrorKind::Infra {
+                read_error(&rel)(error)
+            } else {
+                refuse_at(
+                    DxError::failure(format!("cannot read included {label}: {error}"))
+                        .with_location(Some(Location::new(rel.as_str()))),
+                )
+            }
+        })
     };
-    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
-}
-
-fn imports_ts_compiler(modules: &[ModuleFile]) -> bool {
-    let extension = format!("@{RULES_DX}//{TS_EXTENSION}:extensions.bzl");
-    modules.iter().any(|module| {
-        module
-            .hub_bindings(&extension, TS_EXTENSION)
-            .iter()
-            .any(|&(binding, _)| {
-                module
-                    .use_repos(binding)
-                    .iter()
-                    .any(|&(repo, _)| repo == TS_COMPILER)
-            })
-    })
-}
-
-fn prost_extension(rs_repo: &str) -> String {
-    format!("@{rs_repo}//rs:{PROST_REPO}.bzl")
-}
-
-fn imports_prost(modules: &[ModuleFile]) -> bool {
-    modules.iter().any(|module| {
-        let extension = prost_extension(module.repo_name(RS_MODULE).unwrap_or(RS_MODULE));
-        module
-            .extension_bindings(&extension, PROST_REPO)
-            .iter()
-            .any(|&(binding, _)| {
-                module
-                    .use_repos(binding)
-                    .iter()
-                    .any(|&(repo, _)| repo == PROST_REPO)
-            })
-    })
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse_at))
 }
 
 #[cfg(test)]
@@ -396,6 +379,29 @@ mod tests {
         ]);
         assert_eq!(hubs.edit, None);
         assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
+    }
+
+    #[test]
+    fn a_repository_name_another_owner_defines_is_not_imported_again() {
+        for (define, load) in [
+            (
+                "bazel_dep(name = \"rules_rust_prost\", version = \"0.70.0\")\n".to_owned(),
+                PROST_LOAD,
+            ),
+            (
+                format!(
+                    "bazel_dep(name = \"aspect_rules_ts\", version = \"{}\")\next = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"ext\")\nuse_repo(ext, \"npm_typescript\")\n",
+                    version("aspect_rules_ts")
+                ),
+                "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n",
+            ),
+        ] {
+            let module = format!("{MODULE}{define}");
+            assert_eq!(
+                plan(&[("MODULE.bazel", module.as_str()), ("api/BUILD.bazel", load)]),
+                LockHubs::default()
+            );
+        }
     }
 
     #[test]

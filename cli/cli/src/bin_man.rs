@@ -5,10 +5,10 @@ use std::process::ExitCode;
 use dx_error::DxError;
 use dx_plan::args;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 
-// LCOV_EXCL_START - reason: thin man shim, issue: 1055
 fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     match run(env::args_os().nth(1).map(PathBuf::from)) {
@@ -19,12 +19,15 @@ fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin man shim, issue: 1055
 
 fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
     let out = requested.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
-    let buffer = args::man_page()
-        .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?;
+    let buffer = match out.file_name().and_then(OsStr::to_str) {
+        Some("command-flags.md") => args::command_reference().into_bytes(),
+        Some("error-codes.md") => args::error_code_reference().into_bytes(),
+        _ => args::man_page()
+            .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?,
+    };
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -58,6 +61,30 @@ mod tests {
     fn missing_output_is_usage() {
         let error = run(None).expect_err("usage");
         assert_eq!(error.kind(), ErrorKind::Usage);
+    }
+
+    #[test]
+    fn the_page_lands_in_a_new_directory() {
+        let dir = dx_test_scratch::tempdir("dx_man");
+        let out = dir.path().join("man").join("dx.1");
+        run(Some(out.clone())).expect("write the page");
+        assert_eq!(
+            fs::read(&out).expect("read the page"),
+            args::man_page().expect("render the page")
+        );
+    }
+
+    #[test]
+    fn the_output_name_selects_the_markdown_page() {
+        let dir = dx_test_scratch::tempdir("dx_man");
+        for (name, page) in [
+            ("command-flags.md", args::command_reference()),
+            ("error-codes.md", args::error_code_reference()),
+        ] {
+            let out = dir.path().join(name);
+            run(Some(out.clone())).expect("write the page");
+            assert_eq!(fs::read_to_string(&out).expect("read the page"), page);
+        }
     }
 
     #[test]

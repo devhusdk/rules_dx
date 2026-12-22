@@ -241,3 +241,50 @@ fn a_recorded_set_grows_by_the_sources_a_target_reads_from_another_package() {
         );
     }
 }
+
+fn dirty_build_output(name: &str) -> Harness {
+    let harness = Harness::umbrella_clean(name);
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
+    harness.write_source("cli/target/debug/dx", "binary");
+    harness
+}
+
+#[test]
+fn lint_check_rejects_build_output_without_launching_bazel() {
+    let harness = dirty_build_output("lint-build-output");
+    let (code, out, err) = harness.run(&["lint", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "build_output_in_change",
+            "build output in change: cli/target/debug/dx: build output under cli/target/",
+        )],
+        "{err}"
+    );
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn lint_json_names_build_output_in_change() {
+    let harness = dirty_build_output("lint-json-build-output");
+    let (code, out, err) = harness.run(&["lint", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        json_events(&out)
+            .iter()
+            .any(|event| event["code"] == "build_output_in_change"),
+        "{out}"
+    );
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn lint_apply_is_not_refused_for_build_output() {
+    let harness = dirty_build_output("lint-apply-build-output");
+    let (_, out, err) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert!(
+        !event_codes(&json_events(&out)).contains(&"build_output_in_change"),
+        "{out}{err}"
+    );
+}

@@ -1,19 +1,7 @@
 # AppImage
 
 This directory helps you package a Linux binary as an AppImage with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//appimage:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [AppImage page](https://devhusdk.github.io/rules_dx/docs/languages/appimage.html) shows
-setup, every rule and the tools dx runs.
-
-Run the AppImage tests from a rules_dx checkout:
-
-```sh
-dx test //appimage/...
-```
+The [AppImage page](https://devhusdk.github.io/rules_dx/docs/languages/appimage.html) shows setup, every rule and the tools dx runs.
 
 ## Packaging
 
@@ -60,8 +48,8 @@ anything. The same file listed twice is packaged once.
 Outputs:
 
 - `<name>.AppImage`
-- `<name>.AppImage.identity.json`: app name and version, tool and runtime
-  versions, arch (`x86_64` or `aarch64`), runtime digest, interpreter, minimum
+- `<name>.AppImage.identity.json`: app name and version, arch
+  (`x86_64` or `aarch64`), runtime version and digest, interpreter, minimum
   glibc, image digest and a digest for every packaged file.
 
 Inside the image, `AppRun` is a link to `usr/bin/<app_name>`. The
@@ -98,17 +86,16 @@ APPDIR="$PWD/squashfs-root" squashfs-root/AppRun
 
 | Build host | Target platform | Run host |
 | --- | --- | --- |
-| Linux x86_64 or arm64 | `linux_x86_64` | Linux x86_64 |
-| Linux x86_64 or arm64 | `linux_arm64` | Linux arm64 |
+| Linux, macOS or Windows | `linux_x86_64` | Linux x86_64 |
+| Linux, macOS or Windows | `linux_arm64` | Linux arm64 |
 
 The run host needs at least the glibc in `min_glibc` of the identity file.
-Images are unsigned. On macOS and Windows the targets are incompatible, so
-`bazel build //...` skips them.
-
-Build for arm64 from any Linux host:
+Images are unsigned. On macOS and Windows `bazel build //...` skips the
+targets, because it builds for the host. Name the platform to build one from
+any host:
 
 ```sh
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:linux_arm64
+dx build --platform linux_arm64 //pkg:app
 ```
 
 Or set `platforms = ["linux_arm64"]` on the target.
@@ -121,13 +108,11 @@ two-package C app and runs it without FUSE.
 
 ## Toolchain
 
-Bazel downloads these tools on first use:
+Bazel downloads this tool on first use:
 
 | Tool | License |
 | --- | --- |
-| appimagetool | MIT |
 | type 2 runtime (x86_64, aarch64) | MIT |
-| mksquashfs | GPL-2.0-or-later |
 
 ## Platforms
 

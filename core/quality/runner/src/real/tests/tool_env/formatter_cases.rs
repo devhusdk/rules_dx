@@ -1,6 +1,6 @@
 use super::clean_runs::{
-    ansible_lint_clean, bicep_clean, biome_clean, dart_clean, nothing, pmd_clean, qmllint_clean,
-    rubocop_clean,
+    ansible_lint_clean, bicep_clean, biome_clean, dart_clean, fantomas_clean, no_findings, nothing,
+    pmd_clean, qmllint_clean, rubocop_clean,
 };
 use super::{Case, RUNFILES_DIR};
 
@@ -27,7 +27,7 @@ pub(super) const FORMATTER_CASES: &[Case] = &[
     },
     Case {
         capability: "format",
-        clean_run: nothing,
+        clean_run: fantomas_clean,
         config: None,
         edition: None,
         file: "a/A.fs",
@@ -253,6 +253,16 @@ pub(super) const FORMATTER_CASES: &[Case] = &[
         file: "a/a.swift",
         key: "TMPDIR",
         tool_id: "swift_lint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: no_findings,
+        config: Some("swiftlint.yml"),
+        edition: None,
+        file: "a/a.swift",
+        key: "TMPDIR",
+        tool_id: "swiftlint",
         path_tools: &[],
     },
     Case {

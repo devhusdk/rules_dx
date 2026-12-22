@@ -7,7 +7,24 @@ use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-const NOT_SHIPPED_DIRS: [&str; 3] = [".github/", "docs/", "examples/"];
+const CONFIGS_DIR: &str = "core/quality/configs/";
+
+const NOT_SHIPPED_DIRS: [&str; 6] = [
+    ".bcr/",
+    ".dx/",
+    ".github/",
+    "docs/",
+    "examples/",
+    "tools/prebuilt/",
+];
+
+const TEST_DIRS: [&str; 3] = ["fixtures", "testdata", "tests"];
+
+const TEST_DIR_SUFFIXES: [&str; 2] = ["_test", "fixture"];
+
+const WORKSPACE_MANIFEST: &str = "Cargo.toml";
+
+const PACKAGE_FILES: [&str; 2] = ["BUILD", "BUILD.bazel"];
 
 pub(super) const E2E_DIR: &str = "e2e/";
 
@@ -34,13 +51,43 @@ fn e2e_generated(path: &str) -> bool {
         .is_some_and(|rel| E2E_GENERATED.iter().any(|dir| rel.starts_with(dir)))
 }
 
+fn package_dirs(tracked: &[(String, u32)]) -> BTreeSet<&Path> {
+    tracked
+        .iter()
+        .map(|(path, _)| Path::new(path))
+        .filter(|path| PACKAGE_FILES.iter().any(|name| path.ends_with(name)))
+        .filter_map(Path::parent)
+        .collect()
+}
+
+fn is_test_dir(name: &str) -> bool {
+    TEST_DIRS.contains(&name)
+        || TEST_DIR_SUFFIXES
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
 #[must_use]
-fn is_shipped(path: &str) -> bool {
+#[inline]
+pub fn ships(package: &Path, path: &str) -> bool {
     path != "MODULE.bazel.lock"
         && !NOT_SHIPPED_DIRS
             .iter()
             .any(|prefix| path.starts_with(prefix))
-        && !path.split('/').any(|part| part == "testdata")
+        && (Path::new(path).ends_with(WORKSPACE_MANIFEST)
+            || !package
+                .iter()
+                .any(|part| part.to_str().is_some_and(is_test_dir)))
+}
+
+#[must_use]
+fn is_shipped(path: &str, packages: &BTreeSet<&Path>) -> bool {
+    let package = Path::new(path)
+        .ancestors()
+        .skip(1)
+        .find(|dir| packages.contains(dir))
+        .unwrap_or_else(|| Path::new(""));
+    ships(package, path)
 }
 
 pub(super) fn commit_tree(
@@ -74,7 +121,7 @@ pub(super) fn commit_tree(
     let malformed = |record: &str| CandidateError::MalformedTreeRecord {
         record: record.to_owned(),
     };
-    let mut entries: Vec<(String, u32)> = Vec::new();
+    let mut tracked: Vec<(String, u32)> = Vec::new();
     for record in listing.split('\0').filter(|record| !record.is_empty()) {
         let (meta, path) = record.split_once('\t').ok_or_else(|| malformed(record))?;
         let mode = match *meta.split(' ').collect::<Vec<_>>().as_slice() {
@@ -99,10 +146,14 @@ pub(super) fn commit_tree(
                 path: path.to_owned(),
             });
         }
-        if is_shipped(path) {
-            entries.push((path.to_owned(), mode));
-        }
+        tracked.push((path.to_owned(), mode));
     }
+    let packages = package_dirs(&tracked);
+    let entries: Vec<(String, u32)> = tracked
+        .iter()
+        .filter(|(path, _)| is_shipped(path, &packages))
+        .cloned()
+        .collect();
     if entries.is_empty() {
         return Err(CandidateError::EmptyTree {
             commit: commit.to_owned(),
@@ -138,8 +189,15 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         }
         fs::write(&path, &file.data).map_err(|source| PathIoError::Write { path, source })?;
     }
+    let configs: Vec<(&str, &str)> = files
+        .iter()
+        .filter_map(|file| {
+            let path = file.path.strip_prefix(CONFIGS_DIR)?;
+            Some((path, core::str::from_utf8(&file.data).ok()?))
+        })
+        .collect();
     let not_wired = |detail: String| CandidateError::ConsumerNotWired { detail };
-    let planned = dx_generate::plan(&scratch.0, &mut || {
+    let planned = dx_generate::plan(&scratch.0, &configs, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&scratch.0))
     })
     .map_err(|error| not_wired(error.to_string()))?;

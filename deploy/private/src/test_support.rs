@@ -244,6 +244,24 @@ pub(crate) fn script_calls(path: &Path) -> Vec<String> {
     }
 }
 
+#[cfg(unix)]
+pub(crate) fn calls_once_approved(
+    tool: &Path,
+    runfiles: &Path,
+    approved: &[(&str, &str)],
+    launch: impl Fn(&Env) -> i32,
+) -> Vec<String> {
+    let bin = tool.parent().expect("tool dir");
+    for missing in 0..approved.len() {
+        let mut vars = approved.to_vec();
+        let (name, _) = vars.remove(missing);
+        let code = launch(&live_env(runfiles, bin, &vars));
+        assert_eq!((code, script_calls(tool)), (1, vec![]), "without {name}");
+    }
+    assert_eq!(launch(&live_env(runfiles, bin, approved)), 0);
+    script_calls(tool)
+}
+
 pub(crate) fn runfiles_env(vars: &[(&str, Option<&str>)]) -> Env {
     let process = Env::process();
     let runfiles = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR"]

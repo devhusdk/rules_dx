@@ -823,14 +823,9 @@ pub(crate) fn nuget_main_checked(
         }
     }
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if package_version == "0.0.0" {
-            drop(writeln!(
-                io::stderr(),
-                "nuget_deploy: live push refuses {package_id} version {package_version}; set a real version in the nuspec"
-            ));
-            return 1;
-        }
-        let Some(secrets) = NUGET_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        let Some(secrets) =
+            NUGET_GATE.live_secrets(|key: &str| env.or_empty(key), Some(package_version))
+        else {
             return 1;
         };
         if api.dotnet_rloc.is_empty() {
@@ -889,18 +884,6 @@ CP0002: Member 'int Demo.Api.Count(string)' exists on [Baseline] lib/net10.0/Dem
 CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Demo.dll because it does not exist on [Baseline] lib/net10.0/Demo.dll
 API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
 ";
-
-    fn deploy_env(live: bool) -> Env {
-        if live {
-            Env::from([
-                ("NUGET_API_TOKEN", "secret-token"),
-                ("NUGET_PUBLISH_APPROVED", "1"),
-                ("DX_DEPLOY_LIVE", "1"),
-            ])
-        } else {
-            Env::default()
-        }
-    }
 
     #[test]
     fn apicompat_output_counts_one_change_per_diagnostic() {
@@ -1141,7 +1124,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let outdir = scratch.path().join("out");
         let argv = vec!["launcher".to_owned(), outdir.display().to_string()];
         let rloc = nupkg.display().to_string();
-        let env = deploy_env(false);
+        let env = Env::default();
         assert_eq!(
             nuget_main(
                 &env,
@@ -1195,36 +1178,6 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert_eq!(
             fs::read(staged).expect("staged"),
             fs::read(&nupkg).expect("src")
-        );
-    }
-
-    #[test]
-    fn nuget_live_push_checks_the_actual_package_version() {
-        let scratch = scratch_dir();
-        let nupkg = scratch.path().join("placeholder.nupkg");
-        write_nupkg(&nupkg, &[("P.nuspec", &nuspec("P", "0.0.0"))]);
-        let argv = vec![
-            "launcher".to_owned(),
-            scratch.path().join("out").display().to_string(),
-        ];
-        let rloc = nupkg.display().to_string();
-        let env = deploy_env(true);
-        assert_eq!(
-            nuget_main(
-                &env,
-                &rloc,
-                "p",
-                "",
-                "1.0.0",
-                "https://nuget.invalid",
-                &argv
-            ),
-            1i32,
-            "a configured version cannot hide the packaged version"
-        );
-        assert_eq!(
-            nuget_main(&env, &rloc, "p", "", "", "https://nuget.invalid", &argv),
-            1i32
         );
     }
 
@@ -1326,5 +1279,57 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         ));
         assert!(!nuget_reads_api_key_env(""));
         assert!(!nuget_reads_api_key_env("garbage"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_pushes_the_pinned_package_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let dotnet = dir.join("dotnet");
+        logging_script(&dotnet, "echo 7.6.0");
+        let approved = [("NUGET_PUBLISH_APPROVED", "1"), ("NUGET_API_TOKEN", "fake")];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, dotnet_rloc: &str, env: &Env| {
+            let name = format!("P.{version}.nupkg");
+            write_nupkg(&dir.join(&name), &[("P.nuspec", &nuspec("P", version))]);
+            let package = NugetPackage {
+                deploy_name: "p",
+                id: "P",
+                rloc: &name,
+                version,
+            };
+            let api = NugetApiCheck {
+                apicompat_rloc: "",
+                baseline: "registry",
+                dotnet_rloc,
+                mode: "off",
+            };
+            nuget_main_checked(env, &package, "https://nuget.invalid", &api, &argv)
+        };
+        let calls = calls_once_approved(&dotnet, dir, &approved, |env| {
+            launch("1.2.0", "dotnet", env)
+        });
+        let nupkg = dx_testing::path_text(&dir.join("P.1.2.0.nupkg"));
+        assert_eq!(
+            calls,
+            [
+                "nuget --version".to_owned(),
+                format!("nuget push {nupkg} --source https://nuget.invalid --skip-duplicate"),
+            ]
+        );
+        let env = live_env(dir, dir, &approved);
+        for (version, dotnet_rloc) in [
+            ("0.0.0", "dotnet"),
+            ("0.0.0-dryrun", "dotnet"),
+            ("1.2.0", ""),
+        ] {
+            assert_eq!(
+                launch(version, dotnet_rloc, &env),
+                1,
+                "{version} {dotnet_rloc}"
+            );
+            assert_eq!(script_calls(&dotnet), calls, "{version} {dotnet_rloc}");
+        }
     }
 }

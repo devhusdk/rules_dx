@@ -200,7 +200,6 @@ LANGS = json.decode("""{
       "apple_ios_app",
       "apple_ios_app_test",
       "apple_ios_xcframework",
-      "apple_ios_lib",
       "apple_ios_export",
       "apple_macos_app",
       "apple_macos_sign",

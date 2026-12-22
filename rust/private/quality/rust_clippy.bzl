@@ -11,7 +11,7 @@ load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
-visibility(["//apple/private/ios", "//core/quality", "//rust/private", "//rust/tests"])
+visibility(["//core/quality", "//rust/private", "//rust/tests"])
 
 DxClippyInfo = provider(
     doc = "The JSON clippy diagnostics dx lint reads for a crate, and the crate as the Clippy of its dependents reads it.",

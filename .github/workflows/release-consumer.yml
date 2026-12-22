@@ -18,22 +18,19 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 
-jobs:
-  hosts:
-    name: hosts
-    if: startsWith(inputs.tag || github.event.release.tag_name, 'v')
-    uses: ./.github/workflows/hosts.yml
-    permissions:
-      contents: read
+concurrency:
+  group: release-consumer-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
 
+jobs:
   consumer:
     name: consumer (${{ matrix.platform }})
-    needs: [hosts]
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'v')
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     timeout-minutes: 45
     defaults:
       run:
@@ -82,6 +79,7 @@ jobs:
       publish_token: ${{ secrets.BCR_PUBLISH_TOKEN }}
 
   bcr-ledger:
+    name: bcr-ledger
     needs: [consumer, bcr]
     if: always() && needs.consumer.result == 'success'
     runs-on: ubuntu-latest

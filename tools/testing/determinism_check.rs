@@ -59,11 +59,7 @@ fn build(
         ],
         workspace,
     )?;
-    if dx_process::remove_tree(&base) {
-        Ok(())
-    } else {
-        Err(format!("cannot remove {}", base.display()))
-    }
+    dx_tool_sys::fs::remove_tree(&base).map_err(|error| error.to_string())
 }
 
 fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {

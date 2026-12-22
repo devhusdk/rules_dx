@@ -13,7 +13,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::LazyCell;
 use dx_error::DxError;
 
-use dx_path::state::DX_DIR;
+use dx_path::state::in_dx_dirs;
+use std::path::Path;
+
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
 
 pub const SOURCES_OUTPUT_GROUP: &str = "dx_coverage_sources";
@@ -141,7 +143,7 @@ pub fn orphan_candidates(tracked: &[String], ignored_prefixes: &[String]) -> Vec
     let mut out: Vec<String> = tracked
         .iter()
         .filter(|path| is_covered_language(path))
-        .filter(|path| *path != DX_DIR && !path.starts_with(".dx/"))
+        .filter(|path| !in_dx_dirs(Path::new(path)))
         .filter(|path| {
             !ignored_prefixes.iter().any(|prefix| {
                 let prefix = prefix.trim_start_matches("./").trim_end_matches('/');

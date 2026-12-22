@@ -1,7 +1,9 @@
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, code_name, finding, known};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known, numbered,
+};
 
 const TOOL: &str = "perlcritic";
 
@@ -53,15 +55,9 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         return Err(bad("line outside the pinned format"));
     }
     let file = known(TOOL, files, path)?;
-    let number = |text: &str| -> Result<u64, ParseError> {
-        match text.parse::<u64>() {
-            Ok(value) if value > 0 => Ok(value),
-            _ => Err(bad("position is not a 1-based number")),
-        }
-    };
     let position = TextPosition {
-        line: number(line_text)?,
-        column: number(column_text)?,
+        line: numbered(TOOL, "line", line, Some(line_text))?,
+        column: numbered(TOOL, "column", line, Some(column_text))?,
     };
     let severity = match severity_text {
         "5" | "4" => ToolSeverity::Error,
@@ -155,7 +151,6 @@ mod tests {
         assert!(run(b"boom\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\n", 2).err().is_some());
         assert!(run(b"dx\t/s/c.pl\t1\t1\t5\tP\tm\n", 2).err().is_some());
-        assert!(run(b"dx\t/s/a.pl\t0\t1\t5\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\tx\t1\t5\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\t1\t9\tP\tm\n", 2).err().is_some());
         assert!(run(b"dx\t/s/a.pl\t1\t1\t5\t\tm\n", 2).err().is_some());

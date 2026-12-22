@@ -6,12 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files([
-    "BUILD.bazel",
-    "main.cc",
-    "output_test.cc",
-])
-
 cuda_binary(
     name = "cuda_app",
     srcs = ["main.cc"],

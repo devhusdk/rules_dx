@@ -23,17 +23,17 @@ struct Library<'a> {
     binary: PathBuf,
     code: &'static str,
     entry: String,
-    environment: &'static str,
     identifier: &'a str,
     index_plist: PathBuf,
+    platform_prefix: &'static str,
     sdk: &'static str,
     what: String,
 }
 
 struct Check<'a> {
     bundle_id: &'a str,
-    deployment: &'a str,
     headers: &'a [String],
+    min_os: &'a str,
     name: &'a str,
     resources: &'a [&'a str],
     tools: &'a Tools<'a>,
@@ -114,9 +114,9 @@ impl Check<'_> {
             &index_plist,
         )
         .unwrap_or_default();
-        let (environment, sdk, code, supported) = match variant.as_str() {
-            "" => ("device", "iphoneos", "2", "iPhoneOS"),
-            "simulator" => ("simulator", "iphonesimulator", "7", "iPhoneSimulator"),
+        let (platform_prefix, sdk, code, supported) = match variant.as_str() {
+            "" => ("ios", "iphoneos", "2", "iPhoneOS"),
+            "simulator" => ("ios_sim", "iphonesimulator", "7", "iPhoneSimulator"),
             _ => {
                 return Err(reject(format!(
                     "library {identifier} has variant '{variant}', want device or simulator"
@@ -157,7 +157,7 @@ impl Check<'_> {
         self.expect("CFBundleExecutable", &plist, name, &what)?;
         self.expect("CFBundlePackageType", &plist, "FMWK", &what)?;
         self.expect("CFBundleShortVersionString", &plist, self.version, &what)?;
-        self.expect("MinimumOSVersion", &plist, self.deployment, &what)?;
+        self.expect("MinimumOSVersion", &plist, self.min_os, &what)?;
         self.expect("CFBundleSupportedPlatforms.0", &plist, supported, &what)?;
         self.layout(&framework, &path, identifier)?;
         let lib = Library {
@@ -165,9 +165,9 @@ impl Check<'_> {
             binary,
             code,
             entry,
-            environment,
             identifier,
             index_plist,
+            platform_prefix,
             sdk,
             what,
         };
@@ -202,10 +202,10 @@ impl Check<'_> {
                 "slice {cell} declares no minimum iOS version"
             )));
         }
-        if components(&slice.minos) > components(self.deployment) {
+        if components(&slice.minos) > components(self.min_os) {
             return Err(reject(format!(
-                "slice {cell} needs iOS {}, above the framework deployment {}",
-                slice.minos, self.deployment
+                "slice {cell} needs iOS {}, above the framework min_os {}",
+                slice.minos, self.min_os
             )));
         }
         let want = format!("@rpath/{0}.framework/{0}", self.name);
@@ -231,7 +231,7 @@ impl Check<'_> {
             &format!("{}.SupportedArchitectures.{position}", lib.entry),
             &lib.index_plist,
         ) {
-            let cell = format!("{}/{arch}", lib.environment);
+            let cell = format!("{}_{arch}", lib.platform_prefix);
             if found.contains(&cell) {
                 return Err(reject(format!(
                     "slice {cell} appears in more than one library"
@@ -315,7 +315,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
         ref name,
         ref bundle_id,
         ref version,
-        ref deployment,
+        ref min_os,
         ref xcode,
         ref slices,
         ref resources,
@@ -323,7 +323,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     ] = args
     else {
         return Err(usage(
-            "usage: apple_ops xcframework-check <report> <out> <archive> <name> <bundle-id> <version> <deployment> <xcode> <slices> <resources> <header>...",
+            "usage: apple_ops xcframework-check <report> <out> <archive> <name> <bundle-id> <version> <min-os> <xcode> <slices> <resources> <header>...",
         ));
     };
     let archive_path = Path::new(archive);
@@ -345,15 +345,15 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     let resource_names: Vec<&str> = resources.split('\n').collect();
     let check = Check {
         bundle_id,
-        deployment,
         headers,
+        min_os,
         name,
         resources: &resource_names,
         tools,
         version,
     };
     let mut text = format!(
-        "xcframework={name}\nbundle_id={bundle_id}\nversion={version}\ndeployment={deployment}\nxcode={xcode}\nresources={}\n",
+        "xcframework={name}\nbundle_id={bundle_id}\nversion={version}\nmin_os={min_os}\nxcode={xcode}\nresources={}\n",
         resource_names.join(",")
     );
     let mut found: Vec<String> = Vec::new();

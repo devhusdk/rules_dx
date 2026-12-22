@@ -1,19 +1,17 @@
-use quality_adapter::parsers::bicep::bicep_build_compile_error;
-use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
-use quality_adapter::parsers::opa::parse_opa_check;
-use quality_adapter::parsers::trivy_config::parse_trivy_config;
-use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
+use alloc::collections::BTreeSet;
 use quality_commands::commands;
+use quality_exec_schema::schema::Step;
 use quality_finding::common::FileFinding;
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::arm_template::resource_list;
+use quality_parse::OCI_LAYOUT_DIR_REL;
 use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent};
 use super::split::SplitCheck;
 use super::{
-    Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
-    dependency_failure, execution, lines_of, lychee_online, parse_child, parse_child_in, parsed,
-    yamlfmt_document_start,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, StagedPair, config_lines, deadnix_reports,
+    execution, lines_of, lychee_online, owned_findings, parse_child, parse_child_in, parse_known,
+    parse_staged, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -27,7 +25,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
             if call.capability == "typecheck" {
-                return backend.check_cue_vet(call.tool_id, call.tool, call.staged);
+                return backend.check_cue_vet(call);
             }
             let invocation = commands::cue_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -70,8 +68,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let resolve_pairs = &call.staged.resolve_pairs;
             let scratch = &call.staged.scratch;
-            let (refs, names) = super::single_run::paths(call);
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let (refs, _) = super::single_run::paths(call);
             if capability == "format" {
                 let mut findings = Vec::new();
                 for pair in pairs {
@@ -89,9 +86,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
                             around: &[],
                             config: None,
                             cwd: scratch.root(),
+                            docs: &[],
                             names: &[file.as_ref()],
                             rels: &[workspace.as_str()],
                             staged: &[file.as_ref()],
+                            subject: None,
                             texts: &[&input],
                         },
                     )?);
@@ -107,26 +106,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 let invocation = commands::opa_check(&tool.binary, &all);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let owned_known: Vec<String> = all
-                    .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .collect();
-                let known: Vec<&str> = owned_known.iter().map(String::as_str).collect();
-                let mut findings = parsed(
-                    tool_id,
-                    parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
-                )?;
-                let reported: Vec<String> = findings.iter().map(|item| item.file.clone()).collect();
-                findings.retain(|found| strs.contains(&found.file.as_str()));
-                if findings.is_empty() && !reported.is_empty() {
-                    return Err(dependency_failure(
-                        tool_id,
-                        "opa check failed in dependencies before the owned files were type checked",
-                        resolve_pairs,
-                        &reported,
-                    ));
-                }
-                Ok(findings)
+                let checked: Vec<_> = pairs.iter().collect();
+                owned_findings(call, parse_known(call, "opa_check", out, &checked)?)
             }
         },
     },
@@ -139,7 +120,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             if call.capability == "typecheck" {
-                return backend.check_pkl_eval(call.tool_id, call.tool, call.staged);
+                return backend.check_pkl_eval(call);
             }
             let invocation = commands::pkl_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -193,7 +174,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
             if call.capability == "typecheck" {
-                return backend.check_terraform_validate(call.tool_id, call.tool, call.staged);
+                return backend.check_terraform_validate(call);
             }
             let invocation = commands::terraform_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -261,35 +242,21 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let cache = scratch.root().join("dx-trivy-cache");
             let owned_severities = trivy_severities(tool_id, tool, call.config)?;
             let severities: Vec<&str> = owned_severities.iter().map(String::as_str).collect();
-            if let Some(chart_root) = helm_chart_root(tool) {
-                return scan_chart(backend, call, &cache, &severities, &chart_root);
+            if helm_chart_root(tool).is_some() {
+                return scan_chart(backend, call, &cache, &severities);
             }
             if let Some(bicep) = tool.path_tools.iter().find(|helper| helper.name == "bicep") {
                 return scan_bicep(backend, call, &cache, &severities, &bicep.binary);
             }
-            let (_, names) = super::single_run::paths(call);
-            let mut findings = Vec::new();
-            for name in &names {
-                if let Some(problem) = terraform_module_problem(backend, call, name)? {
-                    findings.push(problem);
+            let mut findings = scan_terraform(backend, call, &cache, &severities)?;
+            for row in &call.staged.pairs {
+                if terraform_preflight::is_terraform(&row.1) {
                     continue;
                 }
-                let invocation = commands::trivy_config_check(
-                    &tool.binary,
-                    Path::new(name),
-                    &cache,
-                    &severities,
-                );
+                let invocation =
+                    commands::trivy_config_check(&tool.binary, &row.1, &cache, &severities);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let base = Path::new(name)
-                    .file_name()
-                    .map_or(name.as_str(), |base| base.to_str().unwrap_or(name));
-                let report =
-                    parse_trivy_config(&out.stdout, &out.stderr, out.code, &[name.as_str(), base]);
-                for mut found in parsed(tool_id, report)? {
-                    found.file.clone_from(name);
-                    findings.push(found);
-                }
+                findings.extend(parse_known(call, "trivy_config", out, &[row])?);
             }
             Ok(findings)
         },
@@ -308,37 +275,18 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 ));
             };
             let source = Path::new(layout);
-            if backend.replay.is_none() {
-                let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
-                let from = std::env::current_dir()
-                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
-                    .join(source);
-                copy_layout(&from, &layout_dir)
-                    .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
-                write_image_ignore(scratch.root())
-                    .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
-            }
-            let (_, names) = super::single_run::paths(call);
-            let Some(file) = names.first() else {
-                return Ok(Vec::new());
-            };
-            let name = source
-                .file_name()
-                .map_or("image", |base| base.to_str().unwrap_or("image"));
+            let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
+            let from = std::env::current_dir()
+                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
+                .join(source);
+            dx_tool_sys::tree::copy(&from, &layout_dir)
+                .map_err(|err| execution(tool_id, err.to_string()))?;
+            write_image_ignore(scratch.root())
+                .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
             let relative = Path::new(OCI_LAYOUT_DIR_REL);
             let invocation = commands::trivy_image_config_check(&tool.binary, relative, &cache);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_trivy_image_config(
-                    &out.stdout,
-                    &out.stderr,
-                    out.code,
-                    OCI_LAYOUT_DIR_REL,
-                    name,
-                    file,
-                ),
-            )
+            parse_staged(call, "trivy_image_config", out, false)
         },
     },
     ToolDef {
@@ -359,38 +307,25 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let source = Path::new(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
             let staged = structure_test_configs(scratch.root(), configs);
-            if backend.replay.is_none() {
-                let cwd = std::env::current_dir()
-                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
-                quality_exec_schema::oci::docker_archive(&cwd.join(source), &archive).map_err(
-                    |err| execution(tool_id, format!("archive {}: {err}", source.display())),
-                )?;
-                for (config, target) in configs.iter().zip(&staged) {
-                    let from = cwd.join(config);
-                    let copied = target
-                        .parent()
-                        .map_or(Ok(()), std::fs::create_dir_all)
-                        .and_then(|()| std::fs::copy(&from, target).map(|_bytes| ()));
-                    copied.map_err(|err| {
-                        execution(tool_id, format!("copy {}: {err}", from.display()))
-                    })?;
-                }
+            let cwd = std::env::current_dir()
+                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
+            quality_exec_schema::oci::docker_archive(&cwd.join(source), &archive).map_err(
+                |err| execution(tool_id, format!("archive {}: {err}", source.display())),
+            )?;
+            for (config, target) in configs.iter().zip(&staged) {
+                let from = cwd.join(config);
+                let copied = target
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::copy(&from, target).map(|_bytes| ()));
+                copied
+                    .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
             }
-            let (_, names) = super::single_run::paths(call);
-            let Some(file) = names.first() else {
-                return Ok(Vec::new());
-            };
-            let name = source
-                .file_name()
-                .map_or("image", |base| base.to_str().unwrap_or("image"));
             let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
             let invocation =
                 commands::container_structure_test_check(&tool.binary, &archive, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(
-                tool_id,
-                parse_container_structure_test(&out.stdout, &out.stderr, out.code, name, file),
-            )
+            parse_staged(call, "container_structure_test", out, false)
         },
     },
     ToolDef {
@@ -401,7 +336,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let scratch = &call.staged.scratch;
             if !tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_file_family_delegated(tool_id, tool, pairs);
+                return super::delegated::findings(backend, call);
             }
             let (lambda_arg, lambda_pattern_names) = deadnix_reports(tool)?;
             backend.check_files(
@@ -587,7 +522,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     },
                 )
             } else {
-                RealBackend::check_file_family_delegated(tool_id, tool, pairs)
+                super::delegated::findings(backend, call)
             }
         },
     },
@@ -627,8 +562,6 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
         _ => PARSED.iter().copied().find(|id| *id == tool_id),
     }
 }
-
-pub(super) const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
@@ -842,66 +775,122 @@ fn scan_chart(
     call: &super::check::CheckCall<'_>,
     cache: &Path,
     severities: &[&str],
-    chart_root: &str,
 ) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
-    let chart_abs = if chart_root.is_empty() {
-        scratch.root().to_path_buf()
-    } else {
-        scratch
-            .resolve(Path::new(chart_root))
-            .map_err(|err| execution(tool_id, format!("chart root: {err}")))?
-    };
-    let staged: Vec<(String, &Path)> = call
-        .staged
-        .pairs
-        .iter()
-        .filter_map(|pair| {
-            let rel = pair.1.strip_prefix(&chart_abs).ok()?;
-            Some((rel.to_string_lossy().replace('\\', "/"), pair.1.as_path()))
-        })
-        .collect();
-    let relative: Vec<&str> = staged.iter().map(|entry| entry.0.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
-        }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
-    }
-    Ok(findings)
+    let chart = scratch
+        .root()
+        .join(helm_chart_root(call.tool).unwrap_or_default());
+    let invocation = commands::trivy_config_check(&call.tool.binary, &chart, cache, severities);
+    let out = backend.run(call.tool_id, call.tool, &invocation, scratch)?;
+    parse_staged(call, "trivy_config_chart", out, false)
 }
+
+pub(super) struct TerraformScan {
+    pub dir: PathBuf,
+    pub files: Vec<PathBuf>,
+}
+
+pub(super) fn terraform_scans(owned: &[PathBuf], around: &[PathBuf]) -> Vec<TerraformScan> {
+    let terraform = |path: &&PathBuf| terraform_preflight::is_terraform(path);
+    let dirs: BTreeSet<&Path> = owned
+        .iter()
+        .filter(terraform)
+        .filter_map(|path| path.parent())
+        .collect();
+    let mut scans: Vec<TerraformScan> = Vec::new();
+    for dir in dirs {
+        if scans.iter().any(|scan| dir.starts_with(&scan.dir)) {
+            continue;
+        }
+        let files: BTreeSet<&PathBuf> = owned
+            .iter()
+            .chain(around)
+            .filter(terraform)
+            .filter(|path| path.starts_with(dir))
+            .collect();
+        scans.push(TerraformScan {
+            dir: dir.to_path_buf(),
+            files: files.into_iter().cloned().collect(),
+        });
+    }
+    scans
+}
+
+fn scan_terraform(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
+    cache: &Path,
+    severities: &[&str],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let paths = |pairs: &[StagedPair]| -> Vec<PathBuf> {
+        pairs.iter().map(|pair| pair.1.clone()).collect()
+    };
+    let mut around = paths(&call.staged.sibling_pairs);
+    around.extend(paths(&call.staged.resolve_pairs));
+    let mut findings: Vec<FileFinding> = Vec::new();
+    for scan in terraform_scans(&paths(&call.staged.pairs), &around) {
+        let files: Vec<&Path> = scan.files.iter().map(PathBuf::as_path).collect();
+        let checked: Vec<&StagedPair> = call
+            .staged
+            .pairs
+            .iter()
+            .filter(|pair| scan.files.contains(&pair.1))
+            .collect();
+        let mode = terraform_preflight::MODE_FILE;
+        let problems = terraform_preflight_problems(backend, call, mode, &files, &checked)?;
+        if !problems.is_empty() {
+            findings.extend(problems);
+            continue;
+        }
+        let invocation =
+            commands::trivy_config_check(&call.tool.binary, &scan.dir, cache, severities);
+        let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
+        findings.extend(parse_known(call, "trivy_config_terraform", out, &checked)?);
+    }
+    owned_findings(call, findings)
+}
+
 pub(super) fn terraform_preflight_problems(
     backend: &RealBackend,
-    tool_id: &str,
-    tool: &RealTool,
-    scratch: &Scratch,
+    call: &super::check::CheckCall<'_>,
     mode: &str,
     paths: &[&Path],
-) -> Result<Vec<(PathBuf, terraform_preflight::Problem)>, RunnerError> {
-    let binary = preflight_binary(tool_id, tool)?;
+    checked: &[&(String, PathBuf)],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let scratch = &call.staged.scratch;
+    let binary = preflight_binary(call.tool_id, call.tool)?;
     let invocation = preflight_invocation(binary, mode, scratch.root(), paths);
-    let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    match out.code {
-        Some(0) => Ok(Vec::new()),
-        Some(terraform_preflight::EXIT_PROBLEMS) => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            terraform_preflight::parse_report(&text).map_err(|err| execution(tool_id, err))
-        }
-        code => Err(execution(
-            tool_id,
-            format!(
-                "{} exited {code:?}: {}",
-                terraform_preflight::SUBCOMMAND,
-                String::from_utf8_lossy(&out.stderr).trim()
-            ),
-        )),
-    }
+    let out = backend.run(call.tool_id, call.tool, &invocation, scratch)?;
+    parse_known(call, terraform_preflight::SUBCOMMAND, out, checked)
+}
+
+pub(super) fn trivy_config_parsers(tool: &RealTool, steps: &[Step]) -> Vec<String> {
+    let bicep = tool.path_tools.iter().any(|helper| helper.name == "bicep");
+    let chart = helm_chart_root(tool).is_some();
+    steps
+        .iter()
+        .map(|step| {
+            let preflight = step
+                .command
+                .argv
+                .iter()
+                .any(|arg| arg == terraform_preflight::SUBCOMMAND);
+            if step.stdout_to.is_some() {
+                "bicep_build"
+            } else if bicep {
+                "trivy_config_arm"
+            } else if chart {
+                "trivy_config_chart"
+            } else if preflight {
+                terraform_preflight::SUBCOMMAND
+            } else if step.if_ok {
+                "trivy_config_terraform"
+            } else {
+                "trivy_config"
+            }
+            .to_owned()
+        })
+        .collect()
 }
 
 pub(super) fn preflight_binary<'tool>(
@@ -939,84 +928,6 @@ pub(super) fn preflight_invocation(
     commands::Invocation {
         argv,
         cwd_rel: String::new(),
-    }
-}
-
-fn terraform_module_problem(
-    backend: &RealBackend,
-    call: &super::check::CheckCall<'_>,
-    name: &str,
-) -> Result<Option<FileFinding>, RunnerError> {
-    let path = Path::new(name);
-    if !terraform_preflight::is_terraform(path) {
-        return Ok(None);
-    }
-    let scratch = &call.staged.scratch;
-    let mode = terraform_preflight::MODE_FILE;
-    let problems =
-        terraform_preflight_problems(backend, call.tool_id, call.tool, scratch, mode, &[path])?;
-    Ok(problems
-        .into_iter()
-        .next()
-        .map(|(_, found)| module_source_finding(call.tool_id, name, found)))
-}
-
-pub(super) fn terraform_init_problems(
-    backend: &RealBackend,
-    tool_id: &str,
-    tool: &RealTool,
-    scratch: &Scratch,
-    dir: &Path,
-    owned: &[String],
-    fallback: &str,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let root = scratch.root();
-    let mode = terraform_preflight::MODE_INIT;
-    let problems = terraform_preflight_problems(backend, tool_id, tool, scratch, mode, &[dir])?;
-    let mut findings = Vec::new();
-    for (file, problem) in problems {
-        let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)
-        {
-            module_source_finding(tool_id, name, problem)
-        } else {
-            let shown = dx_path_core::posix(file.strip_prefix(root).unwrap_or(&file));
-            let message = format!("{shown}:{}: {}", problem.line, problem.message);
-            module_source_finding(
-                tool_id,
-                fallback,
-                terraform_preflight::Problem {
-                    line: 1,
-                    column: 1,
-                    message,
-                },
-            )
-        };
-        findings.push(finding);
-    }
-    Ok(findings)
-}
-
-fn module_source_finding(
-    tool_id: &str,
-    name: &str,
-    problem: terraform_preflight::Problem,
-) -> FileFinding {
-    FileFinding {
-        file: name.to_owned(),
-        finding: Finding {
-            tool_id: tool_id.to_owned(),
-            rule_id: terraform_preflight::RULE_MODULE_SOURCE.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
     }
 }
 
@@ -1062,21 +973,6 @@ fn write_image_ignore(scratch_root: &Path) -> Result<(), String> {
     .map_err(|err| err.to_string())
 }
 
-fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::fs;
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if fs::metadata(entry.path())?.is_dir() {
-            copy_layout(&entry.path(), &target)?;
-        } else {
-            let _unused = fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
 fn scan_bicep(
     backend: &RealBackend,
     call: &super::check::CheckCall<'_>,
@@ -1089,42 +985,23 @@ fn scan_bicep(
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
     fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
-    let mut built: Vec<(String, &Path)> = Vec::new();
-    for (index, pair) in call.staged.pairs.iter().enumerate() {
-        let (workspace, absolute) = (&pair.0, &pair.1);
-        let invocation = commands::bicep_build_stdout(bicep, absolute);
+    let mut findings = Vec::new();
+    for (index, row) in call.staged.pairs.iter().enumerate() {
+        let invocation = commands::bicep_build_stdout(bicep, &row.1);
         let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0i32) && bicep_build_compile_error(&out.stderr) {
+        if out.code != Some(0i32) {
+            findings.extend(parse_known(call, "bicep_build", out, &[row])?);
             continue;
         }
-        if out.code != Some(0i32) {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "bicep build {workspace} failed: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
-            ));
-        }
         let name = format!("{index}.json");
-        fs::write(arm_dir.join(&name), &out.stdout)
+        let built = resource_list(&out.stdout)
+            .map_err(|err| execution(tool_id, format!("ARM template of {}: {err}", row.0)))?;
+        let template = arm_dir.join(&name);
+        fs::write(&template, built)
             .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
-        built.push((name, absolute.as_path()));
-    }
-    if built.is_empty() {
-        return Ok(Vec::new());
-    }
-    let names: Vec<&str> = built.iter().map(|entry| entry.0.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
-        }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
+        let scan = commands::trivy_config_check(&call.tool.binary, &template, cache, severities);
+        let scanned = backend.run(tool_id, call.tool, &scan, scratch)?;
+        findings.extend(parse_known(call, "trivy_config_arm", scanned, &[row])?);
     }
     Ok(findings)
 }

@@ -127,10 +127,7 @@ pub fn start_time(pid: u32) -> Option<String> {
 #[inline]
 #[must_use]
 pub fn zombie(pid: u32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit_once(')')
-            .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'))
-    })
+    process::zombie(pid)
 }
 
 #[cfg(target_os = "macos")]

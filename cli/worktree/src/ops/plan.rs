@@ -9,10 +9,12 @@ use crate::host::{
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
+use dx_atomic_fs::lease::try_lock_file;
+use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
-use std::fs::File;
-use std::io::ErrorKind;
+use std::fs::{DirEntry, File};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
@@ -356,7 +358,11 @@ pub(super) fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>,
     for binary in unpinned_bazel(pool, host) {
         rows.push(PruneBase {
             bytes: measure(host, &binary.dir)?,
-            workspace: binary.metadata.first().cloned().unwrap_or_default(),
+            workspace: binary
+                .metadata
+                .first()
+                .map(|entry| entry.0.clone())
+                .unwrap_or_default(),
             dir: binary.dir,
             owner: BaseOwner::Bazel,
         });
@@ -399,13 +405,17 @@ pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
     if let Some(value) = pinned {
         pins.add(bazelisk::pin(value), || "USE_BAZEL_VERSION".to_owned());
     }
-    for each in pool.pools() {
-        let Ok(checkouts) = each.checkouts() else {
-            pins.add(None, || each.main.display().to_string());
-            continue;
+    for found in pool.pools() {
+        let listed = found.and_then(|each| each.checkouts().map_err(|_error| each.main));
+        let checkouts = match listed {
+            Ok(checkouts) => checkouts,
+            Err(unread) => {
+                pins.add(None, || unread.display().to_string());
+                continue;
+            }
         };
         for checkout in checkouts {
-            if !checkout.bare && checkout.path.is_dir() {
+            if !checkout.bare && !is_gone(&checkout.path) {
                 pins.add(bazelisk::checkout_pin(&checkout.path), || {
                     checkout.path.display().to_string()
                 });
@@ -416,7 +426,10 @@ pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
 }
 
 pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
-    for file in &binary.metadata {
+    if !binary.unchanged() {
+        return false;
+    }
+    for (file, _) in &binary.metadata {
         if fs::remove_file(file).is_err() && file.exists() {
             return false;
         }
@@ -433,8 +446,17 @@ pub(super) fn plan_sources(
 ) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut rows = Vec::new();
     let mut kept = Vec::new();
-    for (dir, checkout) in source_builds(pool) {
-        let live = checkout.is_absolute() && !is_gone(&checkout.join(".git"));
+    for (dir, read) in source_builds(pool) {
+        let Some(checkout) = read else {
+            kept.push(PruneKeptBase {
+                workspace: dir.join(SOURCE_CHECKOUT_FILE),
+                dir,
+                owner: BaseOwner::Source,
+                reason: "unreadable",
+            });
+            continue;
+        };
+        let live = checkout_live(&checkout);
         if live && trigger == Trigger::LowDisk {
             continue;
         }
@@ -500,21 +522,23 @@ pub(super) fn is_source_build(pool: &Pool, dir: &Path) -> bool {
     dir.parent() == source_root(pool).as_deref()
 }
 
-pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
+pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
     let Some(root) = source_root(pool) else {
         return Vec::new();
     };
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
-    let mut builds: Vec<(PathBuf, PathBuf)> = entries
+    let mut builds: Vec<(PathBuf, Option<PathBuf>)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|dir| dir.is_dir() && !source_build_running(dir))
+        .filter(|dir| {
+            dir.is_dir()
+                && !source_build_running(dir)
+                && source_entries(dir).map_or(true, |found| !found.is_empty())
+        })
         .map(|dir| {
-            let checkout = fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE))
-                .map(PathBuf::from)
-                .unwrap_or_default();
+            let checkout = source_checkout(&dir);
             (dir, checkout)
         })
         .collect();
@@ -522,9 +546,54 @@ pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
     builds
 }
 
+fn source_checkout(dir: &Path) -> Option<PathBuf> {
+    if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
+        .ok()
+        .map(|path| path.map(PathBuf::from).unwrap_or_default())
+}
+
+fn checkout_live(checkout: &Path) -> bool {
+    checkout.is_absolute() && !is_gone(&checkout.join(".git"))
+}
+
+fn source_entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
+    let mut entries = fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
+    entries.retain(|entry| entry.file_name() != SOURCE_LOCK_FILE);
+    Ok(entries)
+}
+
+pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> bool {
+    let Ok(Some(lock)) = try_lock_file(&dir.join(SOURCE_LOCK_FILE), true) else {
+        return false;
+    };
+    let emptied = empty_source_build(host, dir);
+    let _released = lock.unlock();
+    emptied
+}
+
+fn empty_source_build(host: &dyn Host, dir: &Path) -> bool {
+    if source_checkout(dir).is_none_or(|checkout| checkout_live(&checkout)) {
+        return false;
+    }
+    let Ok(entries) = source_entries(dir) else {
+        return false;
+    };
+    let mut emptied = true;
+    for entry in entries {
+        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            host.remove_tree(&entry.path())
+        } else {
+            fs::remove_file(entry.path()).is_ok()
+        };
+    }
+    emptied
+}
+
 pub(super) fn source_build_running(dir: &Path) -> bool {
-    File::open(dir.join(SOURCE_LOCK_FILE))
-        .is_ok_and(|lock| matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)))
+    File::open(dir.join(SOURCE_LOCK_FILE)).is_ok_and(|lock| match lock.try_lock() {
+        Ok(()) => lock.unlock().is_err(),
+        Err(error) => matches!(error, fs::TryLockError::WouldBlock),
+    })
 }
 
 pub(super) fn plan_listed(
@@ -790,7 +859,7 @@ pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> b
 }
 
 // Why: a workspace that is gone here can be a path inside a container.
-fn orphan_kept_because(host: &dyn Host, base: &OutputBase) -> Option<&'static str> {
+pub(super) fn orphan_kept_because(host: &dyn Host, base: &OutputBase) -> Option<&'static str> {
     base.kept_because().or_else(|| {
         let contained =
             host.unseen_servers() != UnseenServers::None && named_server(base).is_some();

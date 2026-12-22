@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
+load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "packages_with_exposed_files")
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
 load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIES", "SDK_DIRECTORIES", "UNACCEPTED", "VCRUNTIME_NOTICE_FILE", "cell_files", "hub_build", "vcruntime_notice")
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
@@ -16,10 +17,44 @@ _VC = "windows_support++msvc_runtime+msvc_runtime"
 _SDK = "windows_support++windows_sdk+windows_sdk"
 _CELLS = ["x64_x64", "x64_arm64", "arm64_arm64", "arm64_x64"]
 
+def _downloaded(names, architectures, host_tools):
+    return packages_with_exposed_files({name: {} for name in names}, architectures, host_tools).keys()
+
+_HOST_PACKAGES = [
+    "Microsoft.VC.14.50.18.0.Tools.HostARM64.TargetX64.base",
+    "Microsoft.VC.14.50.18.0.Tools.HostX64.TargetARM64.Res.base",
+    "Microsoft.VC.14.50.18.0.Tools.HostX64.TargetX64.base",
+]
+
+_LIBRARY_PACKAGES = [
+    "Microsoft.VC.14.50.18.0.CRT.ARM64.Desktop.base",
+    "Microsoft.VC.14.50.18.0.CRT.Headers.base",
+    "Microsoft.VC.14.50.18.0.CRT.Redist.X64.base",
+    "Microsoft.VC.14.50.18.0.CRT.x64.Store.base",
+]
+
+_UNUSED_PACKAGES = [
+    "Microsoft.VC.14.50.18.0.CRT.ARM64EC.Store.base",
+    "Microsoft.VC.14.50.18.0.CRT.x64.OneCore.Desktop.base",
+    "Microsoft.VC.14.50.18.0.CRT.x86.Desktop.base",
+    "Microsoft.VC.14.50.18.0.Tools.HostX64.TargetX86.base",
+    "Microsoft.VC.14.50.18.0.Tools.HostX86.TargetX64.base",
+    "Microsoft.VisualCpp.CRT.Redist.X64",
+]
+
 def _checks():
     accepted_hub = hub_build(True, _VC, _SDK, "14.44.35207", "10.0.26100.0", "14.50.35710")
     unaccepted_hub = hub_build(False)
+    packages = _HOST_PACKAGES + _LIBRARY_PACKAGES + _UNUSED_PACKAGES
     return [
+        expect_equal("packages of both hosts and targets", _downloaded(packages, ["x64", "arm64"], ["arm64", "x64"]), _HOST_PACKAGES + _LIBRARY_PACKAGES),
+        expect_equal("packages without host tools", _downloaded(packages, ["x64", "arm64"], []), _LIBRARY_PACKAGES),
+        expect_equal("packages of one host and target", _downloaded(packages, ["x64"], ["x64"]), [
+            "Microsoft.VC.14.50.18.0.Tools.HostX64.TargetX64.base",
+            "Microsoft.VC.14.50.18.0.CRT.Headers.base",
+            "Microsoft.VC.14.50.18.0.CRT.Redist.X64.base",
+            "Microsoft.VC.14.50.18.0.CRT.x64.Store.base",
+        ]),
         expect_equal("cross cell files", cell_files(_VC, _SDK, "x64", "arm64"), [
             "@@" + _VC + "//:msvc_include_files",
             "@@" + _VC + "//:msvc_lib_arm64_files",

@@ -70,7 +70,7 @@ With no scope, `dx docs` builds every docs target in the repository (`//...`). `
 
 A scope with no docs targets builds nothing and exits `0`.
 
-When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.dx/local/docs/index` and prints `Docs index: <path>/index.html`.
+When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
 
 Rustdoc lints from a crate's `lint_config` apply to its docs.
 
@@ -89,6 +89,7 @@ Reports: none.
 | `0` | Success. |
 | `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
 | `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
+| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. `36` with a `disk_full` error means a disk has under 1 GiB free. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 

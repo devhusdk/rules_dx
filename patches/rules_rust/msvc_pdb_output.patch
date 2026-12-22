@@ -3,7 +3,7 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 82bc794..32b39f4 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -2461,9 +2461,6 @@ def rustc_compile(
+@@ -2489,9 +2489,6 @@ def rustc_compile(
      if profiling_dir:
          action_outputs.append(profiling_dir)
  
@@ -13,7 +13,7 @@ index 82bc794..32b39f4 100644
      # Rustc generates a pdb file (on Windows) or a dsym folder (on Apple platforms) so provide it in an output group
      # for crate types that benefit from having debug information in a separate file.
      pdb_file = None
-@@ -2479,7 +2476,8 @@ def rustc_compile(
+@@ -2507,7 +2504,8 @@ def rustc_compile(
          dsym_folder = ctx.actions.declare_directory(crate_info.output.basename + ".dSYM", sibling = crate_info.output)
  
      if crate_info.type in ("cdylib", "bin") and not use_cc_common_link:

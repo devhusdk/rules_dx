@@ -131,15 +131,12 @@ mod tests {
         assert_eq!(diagnostics(&unlisted), Vec::<serde_json::Value>::new());
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlinked_scratch_reports_canonical_paths() {
-        use std::os::unix::fs::symlink;
-
         let project = Project::new("link", "");
         let bad = project.write("lib/e.dart", ERROR);
         let link = project.root.join("link");
-        symlink(&project.root, &link).expect("symlink");
+        dx_os_sys_core::fs::link_dir(&project.root, &link).expect("link");
         let out = project.analyze(&[&link.join("lib/e.dart")]);
         let found = diagnostics(&out);
         assert_eq!(found[0]["location"]["file"], bad.to_str().unwrap());

@@ -1,11 +1,18 @@
 ---
+import Badge from "astro-shared-fixture";
+import { fieldNames } from "astro-shared-fixture/fields";
+import { typedLabel } from "astro-shared-fixture/label";
+import Notice from "../../../shared/Notice.astro";
+import { locales } from "../../../shared_sources/locales";
+import "../../../shared_sources/register";
 import logo from "../assets/logo.png";
 import Card from "../components/Card.astro";
 import Counter from "../components/Counter";
 import Header from "../components/Header.astro";
+import "../styles/site.css";
 ---
 
-<html lang="en">
+<html class="uppercase" lang="en">
   <head>
     <meta charset="utf-8" />
     <title>Astro app</title>
@@ -16,5 +23,10 @@ import Header from "../components/Header.astro";
     <Card count={2} heading="Counter">
       <Counter client:load start={2} />
     </Card>
+    <Badge label="Linked package" />
+    <Badge label={typedLabel.text} />
+    <p id="locales">{locales.join()}</p>
+    <p id="fields">{fieldNames.join()}</p>
+    <Notice text="Relative import" />
   </body>
 </html>

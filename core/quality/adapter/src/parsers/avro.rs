@@ -1,5 +1,5 @@
 use super::common::{FileFinding, ParseError, code_name, excerpt, finding, missing};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "avro_tools";
 const EXCEPTION: &str = "Exception in thread \"main\" ";
@@ -32,7 +32,7 @@ fn jackson_position(line: &str) -> Option<(u64, u64)> {
     let column = rest
         .split_once("column: ")
         .and_then(|(_, tail)| number(tail));
-    Some((row, column.unwrap_or(1)))
+    Some((row, column.unwrap_or(0)))
 }
 
 fn idl_position(message: &str) -> Option<(u64, u64)> {
@@ -99,7 +99,7 @@ pub fn parse_avro(
         if position.is_none() {
             position = lines.next().and_then(jackson_position);
         }
-        let (row, column) = position.unwrap_or((1, 1));
+        let (row, column) = position.unwrap_or((0, 0));
         found = Some((message.to_owned(), row, column));
         break;
     }
@@ -117,23 +117,15 @@ pub fn parse_avro(
                     "exception without a message".to_owned(),
                 ));
             }
-            findings.push(FileFinding {
-                file: (*first).to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: "error".to_owned(),
-                    message,
-                    severity: ToolSeverity::Error,
-                    start: TextPosition {
-                        line: row.max(1),
-                        column: column.max(1),
-                    },
-                    end: None,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Utf8,
-                    related: Vec::new(),
-                },
-            });
+            findings.push(finding(
+                TOOL,
+                first,
+                "error".to_owned(),
+                message,
+                ToolSeverity::Error,
+                TextPosition { line: row, column },
+                ColumnEncoding::Utf8,
+            ));
             Ok(findings)
         }
     }
@@ -192,7 +184,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.message, "Undefined schema: x.Nope");
-        assert_eq!(found[0].finding.start.line, 1);
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
     }
 
     #[test]
@@ -241,8 +233,8 @@ mod tests {
                 "Error: the IDL file does not contain a schema nor a protocol.\n",
                 Some((
                     ToolSeverity::Error,
-                    1,
-                    1,
+                    0,
+                    0,
                     "the IDL file does not contain a schema nor a protocol.",
                 )),
             ),

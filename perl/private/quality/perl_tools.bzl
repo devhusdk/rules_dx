@@ -9,7 +9,7 @@ TOOLS = [
         id = "perlcritic",
         adapters = {"lint": ["perl"]},
         config = config(suffixes = [".perlcriticrc", "perlcriticrc"], ships_config = True),
-        severity = severity(default = "warning"),
+        severity = severity(default = "warning", categories = {"guard/": "error"}),
         support = [
             row(
                 capability = "lint",

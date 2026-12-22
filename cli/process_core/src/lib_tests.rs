@@ -44,18 +44,21 @@ fn bazel_env_changes_reach_only_bazel_and_yield_to_the_caller() {
             .map(|(key, value)| (key.to_owned(), value.map(OsStr::to_owned)))
             .collect()
     };
-    let mut bazel = Command::new(launcher_argv0());
-    apply_env_changes(&mut bazel, &changes);
-    assert_eq!(
-        envs(&bazel),
-        [
-            (OsString::from("BAZEL_SH"), None),
-            (
-                OsString::from("MALLOC_ARENA_MAX"),
-                Some(OsString::from("2"))
-            ),
-        ]
-    );
+    for program in [launcher_argv0(), "/opt/bin/bazelisk"] {
+        let mut bazel = Command::new(program);
+        apply_env_changes(&mut bazel, &changes);
+        assert_eq!(
+            envs(&bazel),
+            [
+                (OsString::from("BAZEL_SH"), None),
+                (
+                    OsString::from("MALLOC_ARENA_MAX"),
+                    Some(OsString::from("2"))
+                ),
+            ],
+            "{program}"
+        );
+    }
     let mut chosen = Command::new(launcher_argv0());
     let _: &mut Command = chosen.env("MALLOC_ARENA_MAX", "8");
     apply_env_changes(&mut chosen, &changes);

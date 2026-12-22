@@ -1,5 +1,6 @@
 use crate::WorktreeError;
 
+use crate::cache::slot_caches;
 use crate::configs::base_of;
 use crate::host::{
     Download, Host, OutputBase, Snapshot, download_used, scan_downloads, scan_output_bases,
@@ -10,8 +11,8 @@ use std::path::PathBuf;
 
 use super::list::stop_check;
 use super::plan::{
-    drop_binary, drop_config, idle_releasable, is_source_build, orphaned, unpinned_bazel,
-    unused_install_bases,
+    drop_binary, drop_config, drop_source_build, idle_releasable, is_source_build, orphaned,
+    unpinned_bazel, unused_install_bases,
 };
 use super::reclaim::{drop_base, drop_install_base};
 use super::release::{
@@ -194,7 +195,7 @@ pub(super) fn apply_bases(
         let removed = if base.owner == BaseOwner::Install {
             drop_install_base(host, &base.dir)
         } else if is_source_build(pool, &base.dir) {
-            host.remove_tree(&base.dir)
+            drop_source_build(host, &base.dir)
         } else {
             (base.owner != BaseOwner::Orphan || orphaned(host, &owned, DAY_SECS))
                 && drop_output_base()
@@ -233,7 +234,9 @@ pub(super) fn apply_caches(
                 if leased_or_gone(pool, cache.slot) {
                     Some("held")
                 } else {
-                    (!host.remove_tree(&cache.path)).then_some("busy")
+                    let still_there =
+                        slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path);
+                    (!still_there || !host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
             .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))

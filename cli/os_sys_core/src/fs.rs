@@ -267,7 +267,8 @@ const SET_LOCK: libc::c_int = libc::F_OFD_SETLK;
 const SET_LOCK: libc::c_int = libc::F_SETLK;
 
 #[cfg(unix)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
     let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_type = short(libc::F_WRLCK)?;
@@ -285,38 +286,12 @@ pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
 }
 
 #[cfg(windows)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),
         Err(std::fs::TryLockError::WouldBlock) => Ok(false),
         Err(std::fs::TryLockError::Error(error)) => Err(error),
-    }
-}
-
-#[inline]
-pub fn make_writable(path: &Path) {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_symlink() {
-        return;
-    }
-    #[cfg(unix)]
-    let applied = {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mut permissions = metadata.permissions();
-        permissions.set_mode(permissions.mode() | 0o700);
-        std::fs::set_permissions(path, permissions).is_ok()
-    };
-    #[cfg(windows)]
-    let applied = clear_readonly(path);
-    if !applied && !metadata.is_dir() {
-        return;
-    }
-    if metadata.is_dir() {
-        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-            make_writable(&entry.path());
-        }
     }
 }
 
@@ -578,23 +553,6 @@ mod junction {
         }
         Ok(())
     }
-}
-
-#[cfg(windows)]
-fn clear_readonly(path: &Path) -> bool {
-    use std::os::windows::ffi::OsStrExt as _;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_READONLY, GetFileAttributesW, INVALID_FILE_ATTRIBUTES, SetFileAttributesW,
-    };
-
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: wide is NUL-terminated and outlives the call.
-    let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
-    if attributes == INVALID_FILE_ATTRIBUTES {
-        return false;
-    }
-    // SAFETY: wide is NUL-terminated and outlives the call.
-    unsafe { SetFileAttributesW(wide.as_ptr(), attributes & !FILE_ATTRIBUTE_READONLY) != 0i32 }
 }
 
 #[cfg(unix)]

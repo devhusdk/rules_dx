@@ -22,6 +22,7 @@ fn npm_set(name: &str, dir: &str) -> ResolvedSet {
         manifests: vec![format!("{dir}/package.json")],
         locks: vec![format!("{dir}/pnpm-lock.yaml")],
         repository: None,
+        unread: None,
     }
 }
 
@@ -276,6 +277,7 @@ pub(super) fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet 
         manifests: vec![at("Cargo.toml")],
         locks: vec![at("Cargo.lock")],
         repository: Some(repository.to_owned()),
+        unread: None,
     }
 }
 

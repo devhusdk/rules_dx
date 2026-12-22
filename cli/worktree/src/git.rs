@@ -1,4 +1,5 @@
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -52,6 +53,8 @@ fn isolate(command: &mut Command) {
 }
 
 fn command(cwd: &Path) -> Command {
+    #[cfg(test)]
+    dx_test_git::pin_git();
     let mut command = capture::git_isolated(cwd);
     let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -301,7 +304,7 @@ fn dx_rendered(line: &str) -> bool {
     !entry.contains(" -> ")
         && path.starts_with(state::DX_DIR)
         && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::LOCAL_DIR)
+        && !path.starts_with(state::KEPT_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
@@ -447,7 +450,7 @@ pub(super) fn default_base(repo: &Path) -> Result<Base, WorktreeError> {
         .find_map(|name| base(repo, name))
         .ok_or_else(|| {
             WorktreeError::refused(
-                "no_default_branch",
+                ErrorCode::NoDefaultBranch,
                 "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
             )
         })

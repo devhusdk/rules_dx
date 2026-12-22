@@ -41,6 +41,49 @@ fn context_and_tool_files_are_staged() {
 }
 
 #[test]
+fn a_tool_directory_is_staged_with_its_nested_files() {
+    let root = temp("tool_dir");
+    let nested = root.join("rules").join("nested");
+    fs::create_dir_all(&nested).expect("rules");
+    fs::write(nested.join("one.toml"), "cfg").expect("rule");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "check".to_owned(),
+        "${scratch}/cfg/nested/one.toml".to_owned(),
+    ]))];
+    only.tool_files = vec![(
+        "cfg".to_owned(),
+        root.join("rules").to_str().expect("utf8").to_owned(),
+    )];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    assert_eq!(
+        capture.runs[0].code,
+        Some(1i32),
+        "the staged file holds lowercase text"
+    );
+}
+
+#[test]
+fn a_missing_tool_file_names_the_tool_and_the_file() {
+    let root = temp("missing_tool_file");
+    let mut only = stage(&["a.toml"], None);
+    only.tool_files = vec![(
+        "cfg/gone.toml".to_owned(),
+        root.join("gone").to_str().expect("utf8").to_owned(),
+    )];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err =
+        { execute(&planned, &root, &root, dx_test_wait::time_left(), None).expect_err("missing") };
+    assert!(
+        err.0
+            .starts_with("fake: cannot stage tool file \"cfg/gone.toml\": "),
+        "{}",
+        err.0
+    );
+}
+
+#[test]
 fn a_missing_source_is_an_error() {
     let root = temp("missing");
     let mut planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);

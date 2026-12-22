@@ -93,7 +93,7 @@ Some macros build your code as a separate private target, `<name>_bin`. They pas
 ## Compare with a baseline
 
 ```sh
-dx bench --compare .dx/local/bench/last.json
+dx bench --compare .cache/dx/bench/last.json
 dx bench --compare main --max-regression=20
 ```
 
@@ -109,7 +109,7 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 
 - Text prints one table per target with `name`, `mean`, `stddev` and `unit`.
 - `--output=json` prints the merged document, one entry per target.
-- Both modes write the merged document to `.dx/local/bench/last.json`.
+- Both modes write the merged document to `.cache/dx/bench/last.json`.
 - A missing or invalid `dx-bench.json` prints a line on stderr.
 - `dx bench` writes no reports.
 

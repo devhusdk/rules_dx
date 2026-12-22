@@ -38,13 +38,7 @@ pub fn parse_julialint(
                 .and_then(serde_json::Value::as_str)
                 .ok_or_else(|| ParseError::shape(TOOL, format!("report line {at} has no {key}")))
         };
-        let number_of = |key: &str| {
-            entry
-                .get(key)
-                .and_then(serde_json::Value::as_u64)
-                .filter(|value| *value >= 1)
-                .ok_or_else(|| ParseError::shape(TOOL, format!("report line {at} has no {key}")))
-        };
+        let number_of = |key: &str| entry.get(key).and_then(serde_json::Value::as_u64);
         let file = text_of("file")?;
         if !files.contains(&file) {
             return Err(ParseError::shape(
@@ -69,10 +63,7 @@ pub fn parse_julialint(
             format!("julialint/{}", text_of("rule")?),
             text_of("message")?.to_owned(),
             severity,
-            TextPosition {
-                line: number_of("line")?,
-                column: number_of("col")?,
-            },
+            TextPosition::reported(number_of("line"), number_of("col")),
             ColumnEncoding::Scalars,
         ));
     }
@@ -146,8 +137,6 @@ mod tests {
         for line in [
             r#"{"v":2,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
             r#"{"v":1,"line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
-            r#"{"v":1,"file":"a.jl","line":0,"col":1,"severity":"error","rule":"r","message":"m"}"#,
-            r#"{"v":1,"file":"a.jl","line":1,"severity":"error","rule":"r","message":"m"}"#,
             r#"{"v":1,"file":"a.jl","line":1,"col":1,"severity":"fatal","rule":"r","message":"m"}"#,
             r#"{"v":1,"file":"a.jl","line":1,"col":1,"severity":"error","message":"m"}"#,
             r#"{"v":1,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r"}"#,

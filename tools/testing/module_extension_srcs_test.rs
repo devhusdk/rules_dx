@@ -148,7 +148,7 @@ mod tests {
         missing.extend(missing_from_runfiles(entries));
         assert!(
             missing.is_empty(),
-            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             missing.join("\n")
         );
     }
@@ -196,7 +196,7 @@ mod tests {
         report.extend(missing);
         assert!(
             report.is_empty(),
-            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             report.join("\n")
         );
     }

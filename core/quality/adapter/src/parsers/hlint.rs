@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native_for};
@@ -97,10 +97,6 @@ pub fn parse_hlint_for(
             return Err(ParseError::shape(TOOL, "zero start position".to_owned()));
         }
         let checked = known_native_for(TOOL, files, &hint.file, os)?;
-        let end = (hint.end_line != 0 && hint.end_column != 0).then_some(TextPosition {
-            line: hint.end_line,
-            column: hint.end_column,
-        });
         let rule_id = if hint.message.starts_with(PARSE_ERROR) {
             PARSE_ERROR.to_owned()
         } else {
@@ -117,7 +113,10 @@ pub fn parse_hlint_for(
                     line: hint.start_line,
                     column: hint.start_column,
                 },
-                end,
+                end: Some(TextPosition {
+                    line: hint.end_line,
+                    column: hint.end_column,
+                }),
                 suggestions: Vec::new(),
                 encoding: ColumnEncoding::ScalarsTabs { width: 8 },
                 related: Vec::new(),

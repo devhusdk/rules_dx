@@ -92,6 +92,7 @@ pub(super) fn render_release(words: &[&str]) -> String {
 
 #[test]
 fn release_pool_of_a_gone_workspace_comes_from_the_marker() {
+    dx_test_git::pin_git();
     let dir = dx_test_scratch::tempdir("dx-exec-worktree-");
     let root = fs::canonicalize(dir.path()).expect("canonical");
     let main = root.join("repo");

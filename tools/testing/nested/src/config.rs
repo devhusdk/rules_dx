@@ -3,6 +3,7 @@ use crate::shared;
 use dx_path::host::Os;
 use std::env;
 use std::ffi::OsString;
+use std::fs;
 use std::path;
 use std::path::PathBuf;
 
@@ -127,7 +128,9 @@ impl Config {
             ),
             _ => None,
         };
-        let root = nested_root(Os::host(), &tmpdir, shared.as_deref());
+        let root = nested_root(Os::host(), &tmpdir, shared.as_deref(), &|dir| {
+            fs::create_dir_all(dir).is_ok()
+        });
         let limit = match text(SHARED_LIMIT_ENV).filter(|limit| !limit.is_empty()) {
             Some(limit) => limit
                 .parse()

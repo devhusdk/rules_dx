@@ -12,6 +12,11 @@ LINT_JVM_FLAGS = [
     "-XX:+UseSerialGC",
 ]
 
+SHORT_RUN_JVM_FLAGS = [
+    "-XX:+UseSerialGC",
+    "-XX:TieredStopAtLevel=1",
+]
+
 java_import(
     name = "google_java_format_import",
     jars = ["@jvm_google_java_format//file"],
@@ -19,7 +24,7 @@ java_import(
 
 java_binary(
     name = "google_java_format",
-    jvm_flags = [
+    jvm_flags = SHORT_RUN_JVM_FLAGS + [
         "-Xmx384m",
         "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
         "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
@@ -39,6 +44,7 @@ java_import(
 
 java_binary(
     name = "avro_tools",
+    jvm_flags = SHORT_RUN_JVM_FLAGS,
     main_class = "org.apache.avro.tool.Main",
     runtime_deps = [":avro_tools_import"],
 )
@@ -55,7 +61,7 @@ java_binary(
 
 java_binary(
     name = "scalafix",
-    jvm_flags = [
+    jvm_flags = SHORT_RUN_JVM_FLAGS + [
         "-Xmx384m",
         "--sun-misc-unsafe-memory-access=allow",
     ],
@@ -77,7 +83,7 @@ java_import(
 
 java_binary(
     name = "ktfmt",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + ["-Xmx384m"],
     main_class = "com.facebook.ktfmt.cli.Main",
     runtime_deps = [":ktfmt_import"],
 )
@@ -89,7 +95,7 @@ java_import(
 
 java_binary(
     name = "detekt",
-    jvm_flags = [
+    jvm_flags = SHORT_RUN_JVM_FLAGS + [
         "-Xmx384m",
         "--sun-misc-unsafe-memory-access=allow",
     ],

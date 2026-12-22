@@ -257,6 +257,8 @@ pub(super) fn files(
             "--porcelain",
             "--ignored",
             "--untracked-files=normal",
+            // Why: a submodule can be configured to hide its edits and commits.
+            "--ignore-submodules=none",
         ],
         READ_TIMEOUT,
         stop,
@@ -306,6 +308,34 @@ pub(super) fn tracked(
         .filter(|name| !name.is_empty())
         .map(|name| checkout.join(name))
         .collect())
+}
+
+pub(super) fn submodules(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Vec<PathBuf>, WorktreeError> {
+    if !may_have_submodules(checkout) {
+        return Ok(Vec::new());
+    }
+    let listing = run_until(checkout, &["ls-files", "-z", "--stage"], READ_TIMEOUT, stop)?;
+    Ok(listing
+        .split('\0')
+        .filter_map(|entry| entry.strip_prefix("160000 ")?.split_once('\t'))
+        .map(|(_, name)| checkout.join(name))
+        .collect())
+}
+
+// Why: this saves the `ls-files` start in the many checkouts without a submodule. Every index version stores a
+// submodule's mode as these four bytes, and a split index, which keeps its entries in another file, has a "link"
+// extension. A chance match only costs the start.
+fn may_have_submodules(checkout: &Path) -> bool {
+    let Some(index) = git_dir(checkout).and_then(|dir| fs::read(dir.join("index")).ok()) else {
+        return true;
+    };
+    let mode = 0o160_000u32.to_be_bytes();
+    index
+        .windows(mode.len())
+        .any(|bytes| bytes == mode || bytes == b"link")
 }
 
 pub(super) fn head_committed(checkout: &Path) -> Option<u64> {

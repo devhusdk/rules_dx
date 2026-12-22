@@ -248,25 +248,39 @@ fn lease_retrying(
     mut lock: ExclusiveLease,
 ) -> Result<Added, WorktreeError> {
     let mut skip = skipped.to_vec();
+    let mut stuck_before = false;
     loop {
         match lease_once(pool, host, who, request, &skip, warnings, lock) {
             Ok(added) => return Ok(added),
             Err(Missed::Failed(error)) => return Err(error),
             Err(Missed::Unclean {
-                slot,
                 error,
+                slot,
+                stuck,
                 warnings: kept,
             }) => {
+                // Why: a commit that git cannot check out fails in every slot and leaves each of them half
+                // switched, so only one more slot is tried.
+                if stuck && mem::replace(&mut stuck_before, true) {
+                    return Err(error);
+                }
+                let advice = if stuck {
+                    "fix what git names there"
+                } else {
+                    "fix its permissions or run `dx worktree prune --apply`"
+                };
                 warnings = kept;
                 warnings.push(Warning {
                     code: "slot_skipped",
-                    message: format!(
-                        "skipped free slot {slot}: {}; fix its permissions or run `dx worktree prune --apply`",
-                        error.message
-                    ),
+                    message: format!("skipped free slot {slot}: {}; {advice}", error.message),
                 });
                 skip.push(slot);
                 lock = pool.lock()?;
+                let records = pool.records();
+                // Why: a new slot has no state of its own, so it works whenever the commit does.
+                if stuck && matches!(pool_room(host, who, &records), Ok(None)) {
+                    skip.extend(records.iter().map(|record| record.slot));
+                }
             }
         }
     }
@@ -623,18 +637,25 @@ pub(super) fn lease_once(
     }
     pool.write(&placeholder)?;
     drop(lock);
-    let outcome = switch_slot(
-        pool,
-        host,
-        &SlotSwitch {
-            branch,
-            fresh,
-            reclaimed,
-            slot,
-            start: &start,
-        },
-    );
     let path = pool.slot_path(slot);
+    let detached = if fresh {
+        Ok(())
+    } else {
+        detach_slot(host, &path, reclaimed, start.commit())
+    };
+    let stuck = detached.is_err();
+    let outcome = detached.and_then(|()| {
+        switch_slot(
+            pool,
+            host,
+            &SlotSwitch {
+                branch,
+                fresh,
+                slot,
+                start: &start,
+            },
+        )
+    });
     if let Err(error) = outcome {
         if fresh {
             remove_fresh_slot(pool, host, slot);
@@ -644,6 +665,7 @@ pub(super) fn lease_once(
                 return Err(Missed::Unclean {
                     error,
                     slot,
+                    stuck,
                     warnings,
                 });
             }
@@ -740,9 +762,32 @@ pub(super) fn make_room(
 pub(super) struct SlotSwitch<'input> {
     branch: &'input str,
     fresh: bool,
-    reclaimed: bool,
     slot: u32,
     start: &'input Start,
+}
+
+/// Moves a reused slot to `commit` without a branch. Git takes the index lock before it changes a file, and
+/// `clean_slot` runs only after this, so a slot that cannot move keeps its files.
+fn detach_slot(
+    host: &dyn Host,
+    path: &Path,
+    reclaimed: bool,
+    commit: &str,
+) -> Result<(), WorktreeError> {
+    stop_check(host)?;
+    if reclaimed {
+        let _unused5 = stop_server(host, path);
+        stop_check(host)?;
+    }
+    git::unlock_worktree(path);
+    git::run(path, &["switch", "--quiet", "--force", "--detach", commit])
+        .map(drop)
+        .map_err(|error| {
+            WorktreeError::refused(
+                SLOT_UNCLEAN,
+                &format!("cannot switch {}: {}", path.display(), error.message),
+            )
+        })
 }
 
 pub(super) fn switch_slot(
@@ -750,9 +795,15 @@ pub(super) fn switch_slot(
     host: &dyn Host,
     switch: &SlotSwitch<'_>,
 ) -> Result<(), WorktreeError> {
-    let path = pool.slot_path(switch.slot);
+    let SlotSwitch {
+        branch,
+        fresh,
+        slot,
+        start,
+    } = *switch;
+    let path = pool.slot_path(slot);
     stop_check(host)?;
-    if switch.fresh {
+    if fresh {
         fs::create_dir_all(&pool.base).map_err(WorktreeError::from)?;
         let _unused4 = git::run(
             &pool.main,
@@ -762,57 +813,39 @@ pub(super) fn switch_slot(
                 OsStr::new("--detach"),
                 OsStr::new("--quiet"),
                 path.as_os_str(),
-                OsStr::new(switch.start.commit()),
+                OsStr::new(start.commit()),
             ],
         )?;
     } else {
-        if switch.reclaimed {
-            let _unused5 = stop_server(host, &path);
-            stop_check(host)?;
-        }
-        git::unlock_worktree(&path);
+        clean_slot(host, &path)?;
     }
-    if let Err(error) = enter_branch(host, &path, switch) {
-        leave_branch(&path, switch);
-        return Err(error);
+    let _unused7 = match start {
+        Start::Local(_) => git::run(&path, &["switch", "--quiet", branch])?,
+        Start::Create(_) | Start::Remote(_) => git::run(
+            &path,
+            &[
+                "switch",
+                "--quiet",
+                "-c",
+                branch,
+                "--no-track",
+                start.commit(),
+            ],
+        )?,
+    };
+    if matches!(start, Start::Remote(_)) {
+        track_origin(&path, branch)?;
     }
     let _unused8 = copy_includes(host, &pool.main, &path)?;
     Ok(())
 }
 
-fn enter_branch(
-    host: &dyn Host,
-    path: &Path,
-    switch: &SlotSwitch<'_>,
-) -> Result<(), WorktreeError> {
-    let branch = switch.branch;
-    let mut args = vec!["switch", "--quiet"];
-    if !switch.fresh {
-        args.push("--force");
+fn track_origin(path: &Path, branch: &str) -> Result<(), WorktreeError> {
+    let upstream = format!("--set-upstream-to=origin/{branch}");
+    let tracked = git::run(path, &["branch", "--quiet", &upstream, branch]);
+    if tracked.is_err() {
+        drop(git::run(path, &["switch", "--quiet", "--detach"]));
+        drop(git::run(path, &["branch", "--quiet", "-d", branch]));
     }
-    match switch.start {
-        Start::Local(_) => args.push(branch),
-        Start::Create(_) | Start::Remote(_) => {
-            args.extend(["-c", branch, "--no-track", switch.start.commit()]);
-        }
-    }
-    let _unused6 = git::run(path, &args)?;
-    if matches!(switch.start, Start::Remote(_)) {
-        let upstream = format!("--set-upstream-to=origin/{branch}");
-        let _unused7 = git::run(path, &["branch", "--quiet", &upstream, branch])?;
-    }
-    if switch.fresh {
-        return Ok(());
-    }
-    clean_slot(host, path)
-}
-
-fn leave_branch(path: &Path, switch: &SlotSwitch<'_>) {
-    if git::current_branch(path).as_deref() != Some(switch.branch) {
-        return;
-    }
-    drop(git::run(path, &["switch", "--quiet", "--detach"]));
-    if !matches!(switch.start, Start::Local(_)) {
-        drop(git::run(path, &["branch", "--quiet", "-d", switch.branch]));
-    }
+    tracked.map(drop)
 }

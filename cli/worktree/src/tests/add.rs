@@ -1,5 +1,5 @@
 use crate::git;
-use crate::keep::keep;
+use crate::keep::{Keep, keep, keep_on_reuse};
 use crate::ops::{self, AddRequest};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
@@ -92,12 +92,9 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     let _unused53 = ops::release(&pool, &host, &me, &first.path, true).expect("release a");
     host.advance(31 * DAY);
     let _unused54 = ops::release(&pool, &host, &me, &second.path, true).expect("release b");
-    let admin = dx_test_git::git_ok(
-        &second.path,
-        &second.path,
-        &["rev-parse", "--absolute-git-dir"],
-    );
-    fs::write(PathBuf::from(admin.trim()).join("index.lock"), "").expect("break slot 2");
+    let heads = fixture.main.join(".git/refs/heads/feature");
+    fs::create_dir_all(&heads).expect("heads");
+    fs::write(heads.join("c.lock"), "").expect("lock the new branch");
     let broken = ops::add(&pool, &host, &me, &create("feature/c"));
     let error = broken.expect_err("switch fails");
     assert_eq!(error.code, "git_failed");
@@ -537,39 +534,158 @@ fn a_reused_slot_drops_dx_drift_when_it_stays_on_the_same_commit() {
     assert!(!added.path.join(".dx/BUILD.bazel").exists());
 }
 
+fn skipped(added: &ops::Added) -> Vec<&str> {
+    added
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == "slot_skipped")
+        .map(|warning| warning.message.as_str())
+        .collect()
+}
+
 #[test]
-fn a_reused_slot_loses_its_leftovers_only_once_the_switch_goes_ahead() {
-    let fixture = Fixture::new();
-    ignore_dx_local(&fixture);
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    fs::create_dir_all(fixture.main.join(".dx")).expect("dx dir");
-    commit_in(&fixture.main, ".dx/config");
-    let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
-    let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
-    let ignored = rebuilt_state(&old.path).join("junk.txt");
-    let untracked = old.path.join(".dx/BUILD.bazel");
-    for file in [&ignored, &untracked] {
-        dx_testing::write(file, "left\n");
-    }
-    commit_in(&fixture.main, ".dx/BUILD.bazel");
-    let lock = git::admin_dir(&old.path)
-        .expect("git dir")
-        .join("index.lock");
-    fs::write(&lock, "").expect("lock");
+fn add_leaves_a_slot_that_cannot_switch_as_it_is_and_takes_another() {
+    for blocker in ["index lock", "hidden edit"] {
+        let fixture = Fixture::new();
+        ignore_dx_local(&fixture);
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
+        let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
+        let in_slot = |args: &[&str]| dx_test_git::git_ok(&old.path, &old.path, args);
+        let left = rebuilt_state(&old.path).join("junk.txt");
+        dx_testing::write(&left, "left\n");
+        let lock = git::admin_dir(&old.path)
+            .expect("git dir")
+            .join("index.lock");
+        let edited = old.path.join("a.txt");
+        if blocker == "index lock" {
+            fs::write(&lock, "").expect("lock");
+        } else {
+            drop(in_slot(&["update-index", "--assume-unchanged", "a.txt"]));
+            fs::write(&edited, "mine\n").expect("edit");
+        }
+        let before = fs::read_to_string(&edited).expect("before");
+        commit_in(&fixture.main, "a.txt");
 
-    let refused = ops::add(&pool, &host, &me, &from_head("feature/a")).expect_err("index locked");
+        let other = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("another slot");
 
-    assert_eq!(refused.code, "git_failed");
-    for file in [&ignored, &untracked] {
-        assert_eq!(fs::read_to_string(file).expect("kept"), "left\n");
+        assert_ne!(other.path, old.path, "{blocker}");
+        let messages = skipped(&other);
+        assert_eq!(messages.len(), 1, "{blocker}: {messages:?}");
+        assert!(messages[0].contains("cannot switch"), "{messages:?}");
+        assert_eq!(fs::read_to_string(&left).expect("kept"), "left\n");
+        assert_eq!(fs::read_to_string(&edited).expect("after"), before);
+        assert!(!pool.record(old.slot).expect("record").held, "{blocker}");
+
+        if blocker == "index lock" {
+            fs::remove_file(&lock).expect("unlock");
+        } else {
+            drop(in_slot(&["update-index", "--no-assume-unchanged", "a.txt"]));
+            drop(in_slot(&["restore", "a.txt"]));
+        }
+        let again = ops::add(&pool, &host, &me, &from_head("feature/b")).expect("reuse");
+        assert_eq!(again.path, old.path, "{blocker}");
+        assert!(!left.exists(), "{blocker}");
+        assert_eq!(fs::read_to_string(&edited).expect("switched"), "n\n");
     }
-    fs::remove_file(&lock).expect("unlock");
-    let added = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("add");
-    assert_eq!(added.path, old.path);
-    assert!(!ignored.exists());
-    assert_eq!(fs::read_to_string(&untracked).expect("tracked"), "n\n");
+}
+
+#[test]
+fn a_commit_no_slot_can_check_out_stops_add_after_a_second_slot() {
+    for (max, code) in [(0, "git_failed"), (3, "slot_unclean")] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let slots = three_free_slots(&pool, &host, &me);
+        host.max_slots.store(max, Ordering::SeqCst);
+        fs::write(
+            fixture.main.join(".gitattributes"),
+            "broken.txt filter=broken\n",
+        )
+        .expect("attributes");
+        fs::write(fixture.main.join("broken.txt"), "b\n").expect("file");
+        dx_test_git::commit_all(&fixture.main, &fixture.main, "broken");
+        for (key, value) in [("smudge", "false"), ("required", "true")] {
+            let name = format!("filter.broken.{key}");
+            let args = ["config", name.as_str(), value];
+            drop(dx_test_git::git_ok(&fixture.main, &fixture.main, &args));
+        }
+
+        let refused = ops::add(&pool, &host, &me, &from_head("feature/x")).expect_err("no slot");
+
+        assert_eq!(refused.code, code, "{}", refused.message);
+        let touched = slots
+            .iter()
+            .filter(|slot| keep(&host, &pool.main, &slot.path).is_some())
+            .count();
+        assert!(touched < slots.len(), "{max}: every slot is half switched");
+    }
+}
+
+#[test]
+fn add_keeps_a_free_slot_with_files_that_git_status_hides_in_a_submodule() {
+    for (name, checked_out, file, reason) in [
+        ("ignored", true, "k.env", Some(Keep::Ignored)),
+        ("edited", true, "lib.txt", Some(Keep::Dirty)),
+        ("not checked out", false, "note.txt", Some(Keep::Ignored)),
+        ("clean", true, "", None),
+    ] {
+        let fixture = Fixture::new();
+        let library = fixture.cache.parent().expect("root").join("library");
+        fs::create_dir_all(&library).expect("library");
+        dx_test_git::init_main(&library, &library);
+        fs::write(library.join(".gitignore"), "*.env\n").expect("ignore");
+        fs::write(library.join("lib.txt"), "l\n").expect("lib");
+        dx_test_git::commit_all(&library, &library, "library");
+        let in_main = |args: &[&str]| dx_test_git::git_ok(&fixture.main, &fixture.main, args);
+        let submodule = |dir: &Path, args: &[&str]| {
+            let mut all = vec!["-c", "protocol.file.allow=always", "submodule", "--quiet"];
+            all.extend(args);
+            drop(dx_test_git::git_ok(dir, dir, &all));
+        };
+        submodule(&fixture.main, &["add", &library.to_string_lossy(), "sub"]);
+        drop(in_main(&["config", "submodule.sub.ignore", "dirty"]));
+        dx_test_git::commit_all(&fixture.main, &fixture.main, "add sub");
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
+        if checked_out {
+            submodule(&old.path, &["update", "--init"]);
+        }
+        let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
+        let hidden = old.path.join("sub").join(file);
+        if reason.is_some() {
+            fs::write(&hidden, "mine\n").expect("hidden file");
+        }
+        assert_eq!(
+            dx_test_git::git_ok(
+                &old.path,
+                &old.path,
+                &["status", "--porcelain", "--ignored"]
+            ),
+            "",
+            "{name}"
+        );
+        drop(in_main(&["rm", "--quiet", "-f", "sub"]));
+        drop(in_main(&["commit", "--quiet", "-m", "drop sub"]));
+
+        let next = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("add");
+
+        assert_eq!(
+            keep_on_reuse(&host, &pool.main, &old.path),
+            reason,
+            "{name}"
+        );
+        assert_eq!(next.path == old.path, reason.is_none(), "{name}");
+        if reason.is_some() {
+            assert_eq!(fs::read_to_string(&hidden).expect(name), "mine\n");
+        }
+    }
 }
 
 #[test]
@@ -1389,6 +1505,53 @@ mod unix {
             fs::set_permissions(&tree, Permissions::from_mode(0o755))
                 .expect("make tree writable for cleanup");
         }
+    }
+
+    #[test]
+    fn reuse_skips_a_free_slot_with_a_read_only_directory_the_switch_must_change() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if dx_test_scratch::running_as_root() {
+            return;
+        }
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        fs::create_dir_all(fixture.main.join(".dx")).expect("dx dir");
+        commit_in(&fixture.main, ".dx/bazelrc");
+        let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
+        let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
+        let dx = state::dx_dir(&old.path);
+        dx_testing::write(&dx.join("BUILD.bazel"), "left\n");
+        fs::set_permissions(&dx, Permissions::from_mode(0o555)).expect("read-only");
+        commit_in(&fixture.main, ".dx/BUILD.bazel");
+        let other = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("another slot");
+        fs::set_permissions(&dx, Permissions::from_mode(0o755)).expect("writable");
+        assert_ne!(other.path, old.path);
+        assert_eq!(skipped(&other).len(), 1, "{:?}", other.warnings);
+    }
+
+    #[test]
+    fn files_of_a_post_checkout_hook_stay_in_new_and_reused_slots() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = Fixture::new();
+        let hook = fixture.main.join(".git/hooks/post-checkout");
+        dx_testing::write(&hook, "#!/bin/sh\necho made > hooked.txt\n");
+        fs::set_permissions(&hook, Permissions::from_mode(0o755)).expect("executable");
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let fresh = ops::add(&pool, &host, &me, &create("feature/a")).expect("fresh");
+        let made = fresh.path.join("hooked.txt");
+        assert!(made.exists(), "new slot");
+        let hooks_off = fixture.main.join(".git/hooks/off");
+        fs::rename(&hook, &hooks_off).expect("hook off");
+        fs::remove_file(&made).expect("clean slot");
+        let _released = ops::release(&pool, &host, &me, &fresh.path, true).expect("release");
+        fs::rename(&hooks_off, &hook).expect("hook on");
+        let reused = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+        assert_eq!(reused.path, fresh.path);
+        assert!(made.exists(), "reused slot");
     }
 
     #[test]

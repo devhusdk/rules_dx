@@ -52,9 +52,11 @@ impl Keep {
             Self::Operation => {
                 "has a rebase, merge, cherry-pick, revert or bisect in progress; finish or abort it, or pass --force"
             }
-            Self::Dirty => "has uncommitted changes; commit them or pass --force",
+            Self::Dirty => {
+                "has uncommitted changes, here or in a submodule; commit them or pass --force"
+            }
             Self::Ignored => {
-                "has ignored files that would be deleted; move them out or pass --force"
+                "has ignored files, here or in a submodule, that would be deleted; move them out or pass --force"
             }
             Self::Unpushed => "has commits on no remote; push them or pass --force",
         }
@@ -101,10 +103,39 @@ fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Op
         }
         Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
     }
+    if let Some(found) = kept_in_submodules(checkout, &stop) {
+        return Some(found);
+    }
     if !matches!(unpushed(checkout, &stop), Ok(0)) {
         return Some(Keep::Unpushed);
     }
     None
+}
+
+// Why: `git status` shows neither a submodule's ignored files nor any file in a submodule directory that is not
+// checked out. Once a commit without the submodule is checked out, `git clean` deletes all of them.
+fn kept_in_submodules(checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {
+    let Ok(submodules) = git::submodules(checkout, stop) else {
+        return Some(Keep::Dirty);
+    };
+    submodules.iter().find_map(|path| {
+        if path.join(".git").is_file() {
+            return match git::files(path, stop) {
+                Ok(Files::Clean) => kept_in_submodules(path, stop),
+                Ok(Files::Ignored(_)) => Some(Keep::Ignored),
+                Ok(Files::Dirty) | Err(_) => Some(Keep::Dirty),
+            };
+        }
+        // A `.git` directory here is a whole repository, whose branches would be deleted too.
+        (!is_empty_or_gone(path)).then_some(Keep::Ignored)
+    })
+}
+
+fn is_empty_or_gone(dir: &Path) -> bool {
+    match fs::read_dir(dir) {
+        Ok(mut children) => children.next().is_none(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
 }
 
 fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {

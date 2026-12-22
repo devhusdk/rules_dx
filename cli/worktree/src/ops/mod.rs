@@ -568,6 +568,7 @@ enum Missed {
     Unclean {
         error: WorktreeError,
         slot: u32,
+        stuck: bool,
         warnings: Vec<Warning>,
     },
 }

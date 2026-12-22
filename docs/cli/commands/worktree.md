@@ -181,9 +181,9 @@ each item again right before it deletes it. A kept item prints its reason:
 
 | Code | The checkout |
 | --- | --- |
-| `dirty_slot` | has uncommitted changes. |
+| `dirty_slot` | has uncommitted changes, here or in a submodule. |
 | `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`. |
-| `ignored_files` | has ignored files that dx cannot restore. |
+| `ignored_files` | has ignored files that dx cannot restore, any ignored file in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
 | `not_a_checkout` | has no `.git`. |
 

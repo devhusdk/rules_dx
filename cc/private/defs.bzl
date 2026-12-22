@@ -262,27 +262,9 @@ def _cc_warnings_as_errors(kwargs):
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
 
-_PARAM_FILE_ATTRS = ["textual_hdrs", "includes", "copts", "conlyopts", "cxxopts", "defines", "local_defines"]
-
-def _needs_quoting(value):
-    return type(value) == "string" and any([c in value for c in [" ", "\t", "\"", "'"]])
-
-def cc_param_file_features(kwargs, srcs, hdrs):
-    """Returns ["-compiler_param_file"] when the target's own sources or flags hold a space, quote or tab, else []."""
-    values = [srcs, hdrs] + [kwargs.get(attr) for attr in _PARAM_FILE_ATTRS]
-    for value in values:
-        if type(value) in ("list", "tuple") and any([_needs_quoting(v) for v in value]):
-            return ["-compiler_param_file"]
-    return []
-
-def _cc_kwargs(kwargs, srcs, hdrs = None):
-    features = cc_param_file_features(kwargs, srcs, hdrs)
-    kwargs = _cc_warnings_as_errors(kwargs)
-    return dx_append_flags(kwargs, "features", features) if features else kwargs
-
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_library."""
-    kwargs = _cc_kwargs(kwargs, srcs, hdrs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
     dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, **kwargs)
@@ -294,14 +276,14 @@ def cc_objc_library(name, visibility = None, **kwargs):
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""
-    kwargs = _cc_kwargs(kwargs, srcs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
     dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, linkopts = build_id + linkopts, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""
-    kwargs = _cc_kwargs(kwargs, srcs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
         dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)

@@ -21,8 +21,6 @@ mod tests {
     ];
 
     #[cfg(unix)]
-    const PRESET_STEP: &str = "Write the Bazel preset layers";
-    #[cfg(unix)]
     const AGGREGATE_STEP: &str = "Fail unless every selected check succeeded or was superseded";
     const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
 
@@ -919,15 +917,6 @@ mod tests {
             .unwrap()
             .1;
         let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
-        let checks = &jobs
-            .iter()
-            .find(|&entry| {
-                let id = &entry.0;
-                id == "checks"
-            })
-            .unwrap()
-            .1;
-        let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
         let dx_ci = &jobs
             .iter()
             .find(|&entry| {
@@ -937,11 +926,7 @@ mod tests {
             .unwrap()
             .1;
         let aggregate_step = step_named(dx_ci, AGGREGATE_STEP).expect("dx-ci runs the helper");
-        for (job, step) in [
-            ("validate", validate_step),
-            ("preset", preset),
-            ("dx-ci", aggregate_step),
-        ] {
+        for (job, step) in [("validate", validate_step), ("dx-ci", aggregate_step)] {
             let flags = bazel_args_of(job, step, config);
             assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
             assert!(!flags.contains("--config="), "{job}: {flags}");

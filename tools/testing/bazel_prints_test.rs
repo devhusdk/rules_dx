@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested as nested;
+    use dx_nested_core as nested;
+    use dx_testing::cli::{events_of_kind, json_events};
 
     const WARNING: &str = "WARNING: dx_prints: module 'dep' sets dx_prints.tag(...), which only the root module may set";
 
@@ -42,5 +43,115 @@ mod tests {
         assert!(run.status.success(), "{output}");
         assert_eq!(prints(&run.stderr), [WARNING], "{output}");
         assert!(!run.stdout.contains(TRACE), "{output}");
+    }
+
+    #[test]
+    fn a_piped_dx_generate_shows_a_module_extension_warning_once() {
+        let case = nested::case("extension_prints");
+        case.write(
+            "MODULE.bazel",
+            "module(name = \"rules_dx\")\n\ndx_prints = use_extension(\"//dx:extensions.bzl\", \"dx_prints\")\nuse_repo(dx_prints, \"dx_prints_hub\")\n",
+        );
+        case.write("BUILD.bazel", "");
+        case.write(
+            ".bazelrc",
+            "build:dx_build_dev --compilation_mode=fastbuild\n",
+        );
+        case.write(
+            "dx/extensions.bzl",
+            &format!(
+                "def _hub(rctx):\n    rctx.file(\"BUILD.bazel\")\n    rctx.file(\"defs.bzl\", \"NAME = 'generate'\\n\")\n\nhub = repository_rule(implementation = _hub)\n\ndef _dx_prints(mctx):\n    print(\"{WARNING}\")\n    print(\"{TRACE}\")\n    hub(name = \"dx_prints_hub\")\n\ndx_prints = module_extension(implementation = _dx_prints)\n"
+            ),
+        );
+        let (script, text) = if cfg!(windows) {
+            (
+                "generate.bat",
+                r#"@echo {"mode":"default","result":"clean","scopes":[{"value":"//...","results_complete":true}]}>"%DX_GENERATE_INTENDED%"\r\n"#,
+            )
+        } else {
+            (
+                "generate.sh",
+                r#"#!/bin/sh\necho '{"mode":"default","result":"clean","scopes":[{"value":"//...","results_complete":true}]}' >"$DX_GENERATE_INTENDED"\n"#,
+            )
+        };
+        case.write(
+            "dx/defs.bzl",
+            &format!(
+                "def _generate(ctx):\n    out = ctx.actions.declare_file(ctx.label.name + \"/{script}\")\n    ctx.actions.write(out, '''{text}''', is_executable = True)\n    return [DefaultInfo(executable = out)]\n\ngenerate = rule(implementation = _generate, executable = True)\n"
+            ),
+        );
+        case.write(
+            "dx/BUILD.bazel",
+            "load(\"@dx_prints_hub//:defs.bzl\", \"NAME\")\nload(\":defs.bzl\", \"generate\")\n\ngenerate(name = NAME, visibility = [\"//visibility:public\"])\n",
+        );
+        let root = case.root().display().to_string();
+
+        let run = case.run(
+            &dx_testing::dx_binary(),
+            &["generate", "--apply", "--workspace", &root, "--output=json"],
+            &[],
+        );
+        let output = run.combined();
+        assert!(run.status.success(), "{output}");
+        let shown = prints(&run.stderr);
+        let warnings = shown.iter().filter(|message| **message == WARNING);
+        assert_eq!(warnings.count(), 1, "{output}");
+        assert!(!output.contains(TRACE), "{output}");
+    }
+
+    #[test]
+    fn a_fail_call_in_a_rule_or_macro_gives_its_code_and_the_place_to_fix() {
+        let case = nested::case("fails");
+        case.write("MODULE.bazel", "module(name = \"fails\")\n");
+        case.write(
+            "defs.bzl",
+            r#"def _stops_impl(ctx):
+    fail("{}: set `main`".format(ctx.label))
+
+stops = rule(implementation = _stops_impl)
+
+def stopping_macro(name):
+    fail("{}: set `main`".format(name))
+"#,
+        );
+        case.write("BUILD.bazel", "");
+        case.write(
+            "rule/BUILD.bazel",
+            "load(\"//:defs.bzl\", \"stops\")\n\nstops(name = \"a\")\n",
+        );
+        case.write(
+            "macro/BUILD.bazel",
+            "load(\"//:defs.bzl\", \"stopping_macro\")\n\nstopping_macro(name = \"a\")\n",
+        );
+        case.write(
+            ".bazelrc",
+            "build:dx_build_dev --compilation_mode=fastbuild\n",
+        );
+        let root = case.root().display().to_string();
+        for package in ["rule", "macro"] {
+            let run = case.run(
+                &dx_testing::dx_binary(),
+                &[
+                    "build",
+                    "--workspace",
+                    &root,
+                    "--output=json",
+                    &format!("//{package}:a"),
+                ],
+                &[],
+            );
+            let output = run.combined();
+            assert!(!run.status.success(), "{output}");
+            let events = json_events(&run.stdout);
+            let error = events_of_kind(&events, "error")
+                .into_iter()
+                .find(|event| event["code"] == "starlark_fail")
+                .unwrap_or_else(|| panic!("{output}"));
+            let next = error["next"].as_str().unwrap_or_default();
+            assert!(
+                next.contains(&format!("{package}/BUILD.bazel:3:")),
+                "{output}"
+            );
+        }
     }
 }

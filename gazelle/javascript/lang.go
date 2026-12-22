@@ -3,6 +3,7 @@ package javascript
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -21,7 +22,6 @@ const (
 	testKind        = "javascript_test"
 	binaryKind      = "javascript_binary"
 	linkKind        = "npm_link_all_packages"
-	jsLibraryKind   = "js_library"
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
@@ -34,10 +34,6 @@ var javascriptKinds = map[string]rule.KindInfo{
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
-	jsLibraryKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
@@ -74,11 +70,10 @@ func newLang() *common.SingleLang {
 	return common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, linkKind, jsLibraryKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, linkKind, packageKind},
 		KindDefs: map[string]string{
-			linkKind:      linkDefs,
-			jsLibraryKind: "@aspect_rules_js//js:defs.bzl",
-			packageKind:   "@aspect_rules_js//npm:defs.bzl",
+			linkKind:    linkDefs,
+			packageKind: "@aspect_rules_js//npm:defs.bzl",
 		},
 		Kinds:       javascriptKinds,
 		DefsPackage: "javascript:defs.bzl",
@@ -156,7 +151,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if member {
 			result = addPackage(result, nil)
 		}
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 
 	type plan struct {
@@ -241,12 +236,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if member {
 		result = addPackage(result, libraries)
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
-	return mergeStale(args.File, result)
+	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
+		return r.Kind() == linkKind
+	})...)
+	return mergeStale(args, result)
 }
 
 func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
@@ -274,13 +267,11 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, javascriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return false
-		case jsLibraryKind:
-			return file.Pkg == "" && r.Name() == packageJSONName
 		case packageKind:
 			return r.Name() == packageName
 		case testKind:

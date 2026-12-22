@@ -2,6 +2,7 @@ use super::super::command::owners::BUILD_MODE_OWNERS;
 use super::super::scope_error;
 use super::super::{ArgsError, Command, OperationMode, assert_usage};
 use super::parse;
+use crate::plan::rules_dx_label;
 use clap::ValueEnum as _;
 use core::iter;
 use dx_output::{OutputMode, Threshold};
@@ -20,7 +21,8 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 9] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 11] = [
+    ("--all-platforms", &["--all-platforms"], &["build"]),
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--plan-only",
@@ -28,6 +30,11 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 9] = [
         &["build", "test", "coverage"],
     ),
     ("--online", &["--online"], &["lint"]),
+    (
+        "--platform",
+        &["--platform=linux_x86_64"],
+        &["build", "test", "coverage", "run"],
+    ),
     ("--platforms", &["--platforms=linux_x86_64"], &["lint"]),
     (
         "--include-edits",
@@ -1581,6 +1588,95 @@ fn platforms_lists_hosts_once_each_and_only_for_lint() {
     assert_eq!(request.platforms, invocation.platforms);
     let plain = parse(&strings(&["lint"])).expect("plain lint");
     assert_eq!(plain.platforms, Vec::<String>::new());
+}
+
+#[test]
+fn platform_becomes_the_bazel_platforms_option() {
+    for (platform, label) in [
+        ("linux_arm64", rules_dx_label("platforms:linux_arm64")),
+        ("android_arm64", rules_dx_label("platforms:android_arm64")),
+        ("//tools:board", "//tools:board".to_owned()),
+    ] {
+        for command in ["build", "test", "coverage", "run"] {
+            let mut invocation =
+                parse(&strings(&[command, "//app", "--platform", platform])).expect(command);
+            invocation.build_for_platform();
+            assert_eq!(
+                invocation.raw_bazel_options(),
+                [format!("--platforms={label}")],
+                "dx {command}"
+            );
+        }
+    }
+    let mut last_wins = parse(&strings(&[
+        "build",
+        "--platform=linux_arm64",
+        "--platform=windows_x86_64",
+        "--",
+        "--jobs=4",
+    ]))
+    .expect("repeated");
+    last_wins.build_for_platform();
+    assert_eq!(
+        last_wins.raw_bazel_options(),
+        [
+            format!("--platforms={}", rules_dx_label("platforms:windows_x86_64")),
+            "--jobs=4".to_owned()
+        ]
+    );
+    let mut plain = parse(&strings(&["build"])).expect("no platform");
+    plain.build_for_platform();
+    assert_eq!(plain.raw_bazel_options(), Vec::<String>::new());
+}
+
+#[test]
+fn all_platforms_takes_no_other_platform_and_no_timings() {
+    let mut plain = parse(&strings(&["build", "--all-platforms", "--", "--jobs=4"]))
+        .expect("all platforms alone");
+    assert!(plain.all_platforms);
+    plain.build_for_platform();
+    assert_eq!(plain.raw_bazel_options(), ["--jobs=4"]);
+    for (words, named) in [
+        (
+            ["build", "--all-platforms", "--platform=linux_arm64"].as_slice(),
+            "--platform",
+        ),
+        (&["build", "--all-platforms", "--timings"], "--timings"),
+        (
+            &[
+                "build",
+                "--all-platforms",
+                "--",
+                "--platforms=//tools:board",
+            ],
+            "--platforms",
+        ),
+        (
+            &[
+                "build",
+                "--all-platforms",
+                "--",
+                "--platforms",
+                "//tools:board",
+            ],
+            "--platforms",
+        ),
+    ] {
+        let text = parse(&strings(words)).expect_err(named).to_string();
+        assert!(
+            text.contains("--all-platforms") && text.contains(named),
+            "{words:?}: {text}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_platform_name_lists_the_known_ones() {
+    assert_usage(
+        "build --platform=plan9",
+        parse(&strings(&["build", "--platform=plan9"])).expect_err("unknown platform"),
+        &["unknown platform", "plan9", "linux_x86_64", "ios_arm64"],
+    );
 }
 
 #[test]

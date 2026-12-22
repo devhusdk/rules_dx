@@ -4,6 +4,8 @@ load("//core:native_test.bzl", "native_test")
 load("//dx:generate.bzl", "GENERATE_EXCLUDES")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 
+visibility("private")
+
 CONSUMER_FIXTURES = [
     "ansible",
     "android",
@@ -114,6 +116,18 @@ CONSUMER_ROWS = [
     "zig",
 ]
 
+FAKE_GENERATE_DATA = [
+    "//cli/cli:dx",
+    "//cli/cli/tests/fake_generate",
+    "@dx_gazelle//:gazelle",
+]
+
+FAKE_GENERATE_ENV = {
+    "DX_FAKE_GAZELLE_ARGS": " ".join(GENERATE_EXCLUDES),
+    "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
+    "DX_GAZELLE_BIN": "$(rootpath @dx_gazelle//:gazelle)",
+}
+
 def consumer_fixture_tests(name, size):
     """Declares one native_test per consumer fixture over the shared :runner, and a suite of them."""
     tests = []
@@ -125,20 +139,12 @@ def consumer_fixture_tests(name, size):
             size = size,
             src = ":runner",
             args = ["--ignored", "--exact", CASE_FILTER],
-            data = [
-                "pending.txt",
-                "//cli/cli:dx",
-                "//cli/cli/tests/fake_generate",
-                "@dx_gazelle//:gazelle",
+            data = FAKE_GENERATE_DATA + [
                 "@dx_consumer_fixtures//:%s.json" % lang,
             ],
-            env = {
-                "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
-                "DX_GAZELLE_BIN": "$(rootpath @dx_gazelle//:gazelle)",
-                "DX_FAKE_GAZELLE_ARGS": " ".join(GENERATE_EXCLUDES),
+            env = FAKE_GENERATE_ENV | {
                 "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:%s.json)" % lang,
                 "DX_CONSUMER_LANG": lang,
-                "DX_CONSUMER_PENDING": "$(rootpath pending.txt)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
         )

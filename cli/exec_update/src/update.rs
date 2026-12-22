@@ -1,9 +1,11 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
+use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
     CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
@@ -78,10 +80,10 @@ impl RunMode {
 
 struct FinishUpdate<'input> {
     attempted: Vec<SetOutcome>,
+    changed: BTreeMap<String, Vec<String>>,
     details: BTreeMap<String, SetDetail>,
     err: &'input mut dyn Write,
     invocation: &'input Invocation,
-    locks: BTreeMap<String, Vec<String>>,
     mode: RunMode,
     out: &'input mut dyn Write,
     packages: BTreeMap<String, Vec<String>>,
@@ -112,57 +114,73 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         Err(error) => return pre_exec(invocation.output, env.out, env.err, &error.to_string()),
     }
     let verbose = invocation.chatty();
-    let mode = RunMode::of(invocation);
-    if let Some(registry) = match dependency_sets::load(env.workspace) {
-        Ok(registry) => registry,
+    let registry = match dependency_sets::load(env.workspace) {
+        Ok(Some(registry)) => registry,
+        Ok(None) => {
+            let message = no_sets_message(env.workspace);
+            return pre_exec(invocation.output, env.out, env.err, &message);
+        }
         Err(error) => {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
         }
-    } {
-        if invocation.prune
-            && let Err(code) = prune_unused(
-                invocation,
-                env.workspace,
-                env.query_runner,
-                &registry,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        let fetch = update_outdated::registry_fetch(env.workspace, &invocation.bazel_head());
-        if invocation.add_missing
-            && let Err(code) = add_missing(
-                invocation,
-                env.workspace,
-                env.query_runner,
-                &registry,
-                &fetch,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        if invocation.applies()
-            && !invocation.offline
-            && !invocation.frozen
-            && let Err(code) = add_named(
-                invocation,
-                env.workspace,
-                &registry,
-                &fetch,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        return update_consumer::execute_configured(invocation, env, &registry, verbose, mode);
+    };
+    if !invocation.applies() {
+        return update_consumer::execute_configured(invocation, env, &registry, None, verbose);
     }
-    let message = no_sets_message(env.workspace);
-    pre_exec(invocation.output, env.out, env.err, &message)
+    let guard = match dependency_sets::resolve(&registry, &invocation.targets) {
+        Ok(resolved) => ApplyGuard::take(env.workspace, &resolved),
+        Err(error) => {
+            return dependency_sets_failed(invocation.output, env.out, env.err, &error);
+        }
+    };
+    let edited = edit_manifests(
+        invocation,
+        env.workspace,
+        env.query_runner,
+        &registry,
+        env.out,
+        env.err,
+    );
+    if let Err(code) = edited {
+        report_restored(env.err, &guard.restore_all(env.workspace));
+        return code;
+    }
+    update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
+}
+
+fn edit_manifests(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    registry: &Registry,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    if invocation.prune {
+        prune_unused(invocation, workspace, query_runner, registry, out, err)?;
+    }
+    let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
+    if invocation.add_missing {
+        add_missing(
+            invocation,
+            workspace,
+            query_runner,
+            registry,
+            &fetch,
+            out,
+            err,
+        )?;
+    }
+    if !invocation.offline && !invocation.frozen {
+        add_named(invocation, workspace, registry, &fetch, out, err)?;
+    }
+    Ok(())
+}
+
+fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
+    if let Some(summary) = rollback.summary() {
+        dx_output::write_stderr(err, format_args!("dx: update_restored: {summary}\n"));
+    }
 }
 
 pub(super) fn no_sets_message(workspace: &Path) -> String {
@@ -218,7 +236,7 @@ fn prune_unused(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -294,7 +312,7 @@ fn report_added(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -310,7 +328,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         mut details,
         verbose,
         mode,
-        locks,
+        changed,
         packages,
         refresh_failure,
     } = finish;
@@ -322,12 +340,12 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_FAILED,
+                ErrorCode::UpdateFailed,
                 &dx_error::DxError::failure(error.to_string()),
             );
         }
     };
-    let recovery = recovery::plan(&report, mode.retry_mode(), &locks, &packages);
+    let recovery = recovery::plan(&report, mode.retry_mode(), &changed, &packages);
     if let Some(message) = refresh_failure {
         let set = root_lock::ROOT_LOCK.to_owned();
         report.outcomes.push(ReportedOutcome {
@@ -496,7 +514,7 @@ fn emit_outcome_json(
             emit_built(
                 out,
                 error_event(
-                    "update_set_unsupported",
+                    ErrorCode::UpdateSetUnsupported.name(),
                     &message,
                     None,
                     None,
@@ -504,7 +522,13 @@ fn emit_outcome_json(
                 )
                 .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
-            dx_output::write_stderr(err, format_args!("dx: update_set_unsupported: {message}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: {}: {message}\n",
+                    ErrorCode::UpdateSetUnsupported.name()
+                ),
+            );
         }
         ReportedStatus::Failed => {
             let message = details.get(set_name).map_or_else(
@@ -609,7 +633,10 @@ fn emit_update_text(
                     let message = &detail.message;
                     dx_output::write_stderr(
                         err,
-                        format_args!("dx: update_set_unsupported: {message}\n"),
+                        format_args!(
+                            "dx: {}: {message}\n",
+                            ErrorCode::UpdateSetUnsupported.name()
+                        ),
                     );
                 }
             }
@@ -773,9 +800,7 @@ mod tests {
             .join(format!("web/{}", Ecosystem::Npm.manifest_name()));
         let parent = manifest.parent().expect("manifest dir");
         fs::set_permissions(parent, Permissions::from_mode(0o555)).unwrap();
-        if fs::write(parent.join("probe"), b"").is_ok() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = prune_unused(
             &json_invocation("--prune"),

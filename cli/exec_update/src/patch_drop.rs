@@ -23,8 +23,6 @@ impl PatchDrops {
                 DxError::from_io(format!("cannot delete {}", patch.path), &error)
             })?;
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
-            let build = format!("{}/BUILD.bazel", patch.package());
-            edit(root, &build, |text| patch_fix::drop_export(text, patch))?;
             edit(root, patch_fix::README, |text| {
                 Ok(patch_fix::drop_readme_row(text, patch))
             })?;
@@ -73,6 +71,7 @@ fn parse(text: &str) -> Result<ModuleFile, DxError> {
 
 pub(crate) fn find(
     runner: &dyn Runner,
+    startup: &[String],
     workspace: &Path,
     temp: &Path,
     candidates: &[&Candidate],
@@ -105,7 +104,7 @@ pub(crate) fn find(
     if paths.is_empty() {
         return (drops, Ok(()));
     }
-    let released = match released_patches(runner, workspace, temp, &paths) {
+    let released = match released_patches(runner, startup, workspace, temp, &paths) {
         Ok(released) => released,
         Err(error) => return (drops, Err(error)),
     };
@@ -129,6 +128,7 @@ pub(crate) fn find(
 #[inline]
 pub fn released_in_bumps(
     runner: &dyn Runner,
+    startup: &[String],
     workspace: &Path,
     temp: &Path,
     base_module: &str,
@@ -161,7 +161,7 @@ pub fn released_in_bumps(
             patch.path.clone()
         })
         .collect();
-    let released = released_patches(runner, workspace, temp, &paths)?;
+    let released = released_patches(runner, startup, workspace, temp, &paths)?;
     Ok(bumped
         .into_iter()
         .filter(|patch_row| {
@@ -175,6 +175,7 @@ pub fn released_in_bumps(
 
 fn released_patches(
     runner: &dyn Runner,
+    startup: &[String],
     workspace: &Path,
     temp: &Path,
     paths: &[String],
@@ -187,7 +188,9 @@ fn released_patches(
             DxError::from_io(format!("cannot make a directory for {target}"), &error)
         })?;
     let file = dir.path().join("released.json");
-    let mut argv = dx_process::BazelHead::default().argv("run");
+    let mut argv = dx_process::BazelHead::default()
+        .with_startup(startup.to_vec())
+        .argv("run");
     argv.extend(["--noshow_progress", target, "--", "--released"].map(str::to_owned));
     argv.push(file.display().to_string());
     argv.extend(paths.iter().cloned());

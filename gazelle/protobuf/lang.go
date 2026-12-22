@@ -159,6 +159,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	if !ok {
 		return
 	}
+	defer common.KeepComputed(r, from.Pkg)
 	spec := l.ResolveSpecFor(c, r, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
@@ -336,7 +337,7 @@ func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 		if ":"+lib.Name() != r.AttrString("proto") || lib.Kind() != LibraryKind {
 			continue
 		}
-		for _, src := range lib.AttrStrings("srcs") {
+		for _, src := range common.LocalSources(f, lib, "srcs") {
 			stem := strings.TrimSuffix(src, ".proto")
 			specs = append(specs, resolve.ImportSpec{Lang: "typescript", Imp: path.Join(f.Pkg, stem+"_pb")})
 		}
@@ -355,7 +356,7 @@ func csImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyCSProto, protoLabel(c, f.Pkg, lib.Name()))})
-		for _, src := range lib.AttrStrings("srcs") {
+		for _, src := range common.LocalSources(f, lib, "srcs") {
 			if ns := files.get(filepath.Join(c.RepoRoot, f.Pkg, src)).CSharpNamespace; ns != "" && !seen[ns] {
 				seen[ns] = true
 				specs = append(specs, resolve.ImportSpec{Lang: "csharp", Imp: ns})

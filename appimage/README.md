@@ -1,19 +1,7 @@
 # AppImage
 
 This directory helps you package a Linux binary as an AppImage with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//appimage:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [AppImage page](https://devhusdk.github.io/rules_dx/docs/languages/appimage.html) shows
-setup, every rule and the tools dx runs.
-
-Run the AppImage tests from a rules_dx checkout:
-
-```sh
-dx test //appimage/...
-```
+The [AppImage page](https://devhusdk.github.io/rules_dx/docs/languages/appimage.html) shows setup, every rule and the tools dx runs.
 
 ## Packaging
 
@@ -108,7 +96,7 @@ Images are unsigned. On macOS and Windows the targets are incompatible, so
 Build for arm64 from any Linux host:
 
 ```sh
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:linux_arm64
+dx build --platform linux_arm64 //pkg:app
 ```
 
 Or set `platforms = ["linux_arm64"]` on the target.

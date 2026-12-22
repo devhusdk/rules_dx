@@ -7,7 +7,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
 exports_files(["consumer_module.tmpl"])
 
@@ -27,6 +27,29 @@ rust_test(
 consumer_fixture_tests(
     name = "fixture_tests",
     size = "small",
+)
+
+rust_test(
+    name = "tutorial_test",
+    size = "small",
+    srcs = ["tutorial_test.rs"],
+    data = FAKE_GENERATE_DATA + [
+        "//core/quality/configs/ruff:config.toml",
+        "//docs:tutorial.md",
+        "@dx_tools//:ruff",
+    ],
+    env = FAKE_GENERATE_ENV | {
+        "DX_RUFF": "$(rootpath @dx_tools//:ruff)",
+        "DX_RUFF_CONFIG": "$(rootpath //core/quality/configs/ruff:config.toml)",
+        "DX_TUTORIAL": "$(rootpath //docs:tutorial.md)",
+    },
+    deps = [
+        "//cli/plan:dx_plan",
+        "//cli/rc:dx_rc",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_library(
@@ -107,6 +130,31 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+ANALYSIS_TEST_PACKAGES = [
+    "//tools/bazelrc:__pkg__",
+    "//tools/ci:__pkg__",
+    "//tools/testing:__pkg__",
+]
+
+rust_library(
+    name = "repo_owners",
+    testonly = True,
+    srcs = ["repo_owners.rs"],
+    crate_name = "repo_owners",
+    crate_root = "repo_owners.rs",
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "repo_owners_lib_test",
+    size = "small",
+    crate = ":repo_owners",
+)
+
 rust_library(
     name = "consumer_network",
     testonly = True,
@@ -116,7 +164,7 @@ rust_library(
     ],
     crate_name = "consumer_network",
     crate_root = "consumer_network.rs",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
         "//tools/testing:dx_testing",
@@ -141,21 +189,33 @@ rust_test(
     name = "cold_start_test",
     size = "small",
     srcs = ["cold_start_test.rs"],
-    data = COLD_START_LISTS,
+    data = COLD_START_LISTS + [
+        "cold_start/limits.txt",
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
     env = {
+        "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
+        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        ":prebuilt_guard",
+        ":repo_owners",
+        "//cli/families:dx_families",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
     srcs = ["//:module_srcs"],
-    visibility = [
-        "//patches/llvm/tests:__pkg__",
-        "//tools/ci:__pkg__",
-    ],
+    visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
 )
 
 filegroup(
@@ -163,7 +223,7 @@ filegroup(
     testonly = True,
     srcs = [":guard_module_srcs"],
     output_group = "placeholder",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
 )
 
 PREBUILT_GUARD_DATA = [
@@ -245,6 +305,7 @@ write_file(
 
 diff_test(
     name = "prebuilt_guard_crate_deps_test",
+    size = "small",
     file1 = ":prebuilt_guard_crate_deps",
     file2 = ":no_guard_crate_deps",
 )

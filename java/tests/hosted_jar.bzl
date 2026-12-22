@@ -3,6 +3,8 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 
+visibility("private")
+
 def _hosted_jar_impl(ctx):
     return [DefaultInfo(files = depset(ctx.attr.tool[0][JavaInfo].runtime_output_jars))]
 

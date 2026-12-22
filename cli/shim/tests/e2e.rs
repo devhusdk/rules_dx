@@ -272,7 +272,10 @@ mod tests {
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[b]\n");
         let calls = fs::read_to_string(log).expect("log");
-        assert_eq!(calls, "run @rules_dx//:dx -- a\nbuild //cli/cli:dx\n");
+        assert_eq!(
+            calls,
+            "run @rules_dx//dx/launch:dx -- a\nbuild //cli/cli:dx\n"
+        );
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
@@ -466,6 +469,23 @@ mod tests {
                 format!("shim=1 cwd={} {}\n", cwd.display(), args.join(" "))
             );
         }
+
+        fn slot(&self, slots: &dx_test_scratch::TempDir) -> PathBuf {
+            let slot = fs::canonicalize(slots.path()).expect("slots").join("1");
+            drop(dx_test_git::git_ok(
+                self.root(),
+                self.root(),
+                &[
+                    "worktree",
+                    "add",
+                    "--quiet",
+                    "-b",
+                    "topic",
+                    &slot.to_string_lossy(),
+                ],
+            ));
+            slot
+        }
     }
 
     #[cfg(unix)]
@@ -517,19 +537,7 @@ mod tests {
     fn worktree_in_a_slot_runs_the_last_build_of_the_main_checkout() {
         let repo = SourceRepo::new();
         let slots = dx_test_scratch::tempdir("dx-shim-");
-        let slot = fs::canonicalize(slots.path()).expect("slots").join("1");
-        drop(dx_test_git::git_ok(
-            repo.root(),
-            repo.root(),
-            &[
-                "worktree",
-                "add",
-                "--quiet",
-                "-b",
-                "topic",
-                &slot.to_string_lossy(),
-            ],
-        ));
+        let slot = repo.slot(&slots);
         fs::write(slot.join("marker"), "changed in the slot").expect("marker");
 
         repo.runs(&slot, &["worktree", "release"]);
@@ -549,6 +557,7 @@ mod tests {
             ["worktree", "release"].as_slice(),
             &["worktree", "--help"],
             &["worktree", "release", "--help"],
+            &["--verbose", "worktree", "list"],
         ] {
             repo.runs(&slot, args);
         }
@@ -576,6 +585,42 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn version_builds_dx_in_the_main_checkout_and_reads_the_module_in_a_slot() {
+        let repo = SourceRepo::new();
+        let slots = dx_test_scratch::tempdir("dx-shim-");
+        let slot = repo.slot(&slots);
+        fs::write(
+            slot.join("MODULE.bazel"),
+            "module(\n    name = \"rules_dx\",\n    version = \"9.8.7\",\n)\n",
+        )
+        .expect("module");
+        for flag in ["--version", "-V"] {
+            let output = repo.output(&slot, &[flag]);
+            dx_testing::assert_success(&output);
+            assert_eq!(stdout(&output), "dx 9.8.7\n");
+        }
+        assert!(!repo.bin.path().join("calls").exists(), "bazel ran");
+
+        let here = fs::canonicalize(repo.root()).expect("canonical");
+        repo.runs(&here, &["--version"]);
+        assert_eq!(
+            repo.builds(),
+            format!("{} build //cli/cli:dx\n", here.display())
+        );
+
+        repo.runs(&slot, &["--help"]);
+        assert_eq!(
+            repo.builds(),
+            format!(
+                "{} build //cli/cli:dx\n{} build //cli/cli:dx\n",
+                here.display(),
+                slot.display()
+            )
+        );
+    }
+
     #[test]
     fn a_multi_line_dep_runs_bazel() {
         let fixture = Fixture::new();
@@ -590,7 +635,7 @@ mod tests {
         assert_eq!(stderr(&output), "");
         assert_eq!(
             fs::read_to_string(log).expect("log"),
-            "run @rules_dx//:dx -- m\n"
+            "run @rules_dx//dx/launch:dx -- m\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }
@@ -628,7 +673,7 @@ mod tests {
         let prefix = format!("dx: SSL_CERT_FILE={}: ", missing.display());
         let message = stderr(&output);
         assert!(message.starts_with(&prefix), "{message}");
-        assert!(message.contains("docs/proxy-and-ca.md"), "{message}");
+        assert!(message.contains("docs/proxy-and-ca.html"), "{message}");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 

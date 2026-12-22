@@ -4,6 +4,7 @@ use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_output::{
     ConfigFileEvent, FinishedCounts, OutputMode, command_finished, command_started,
@@ -17,7 +18,6 @@ use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 
-const CODE_CONFIG_FAILED: &str = "config_failed";
 const DX_BASE: &str = "dx base";
 
 struct Entry {
@@ -223,7 +223,13 @@ pub(super) fn execute_config(
     let words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
     let json = invocation.output == OutputMode::Json;
     let fail = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
-        report_dx_error(invocation.output, stdout, stderr, CODE_CONFIG_FAILED, error)
+        report_dx_error(
+            invocation.output,
+            stdout,
+            stderr,
+            ErrorCode::ConfigFailed,
+            error,
+        )
     };
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;
@@ -313,7 +319,7 @@ mod tests {
         ("ruff.toml", "[lint]\nignore = [\"E501\"]\n"),
         (".dx/local/config/ruff/base.toml", "[lint]\n"),
         (".dx/local/config/hlint/base.yaml", "- warn: {name: x}\n"),
-        (".dx/local/config/biome/base.json", "{}\n"),
+        (".dx/local/config/stylelint/base.json", "{}\n"),
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
@@ -509,7 +515,7 @@ mod tests {
     #[test]
     fn override_of_a_format_without_comments_is_the_bare_base() {
         let scratch = workspace(FILES);
-        let (code, out) = run(scratch.path(), &["config", "override", "biome"]);
+        let (code, out) = run(scratch.path(), &["config", "override", "stylelint"]);
         assert_eq!(code, 0i32, "{out}");
         let root = scratch.path().join(out.trim());
         assert_eq!(fs::read_to_string(root).expect("root"), "{}\n");

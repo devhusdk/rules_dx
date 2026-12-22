@@ -22,6 +22,7 @@ use super::{from_adopt, pre_exec, summaries_suppressed};
 use crate::exec;
 use dx_adopt::watch::WatchSession;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports;
 use dx_plan::resolve::QueryRunner;
@@ -161,7 +162,7 @@ fn watch_failed(
         invocation.output,
         out,
         err,
-        "watch_failed",
+        ErrorCode::WatchFailed,
         &DxError::infra(message),
     )
 }
@@ -1072,7 +1073,7 @@ mod tests {
             |session, _| {
                 *first.borrow_mut() = Some(session.wait(Duration::from_millis(200))?);
                 fs::write(workspace.join("src/main.rs"), "fn main() {}").expect("write src");
-                session.wait(Duration::from_secs(10))
+                session.wait(dx_test_wait::time_left())
             },
         );
         assert_eq!(code, 0i32, "{}", String::from_utf8_lossy(&err));
@@ -1139,7 +1140,7 @@ mod tests {
             },
             Some(2),
             &|| None,
-            |session, _| session.wait(Duration::from_secs(10)),
+            |session, _| session.wait(dx_test_wait::time_left()),
         );
         assert_eq!(
             code,
@@ -1289,7 +1290,8 @@ mod tests {
 
     #[test]
     fn watch_reports_a_session_start_failure_without_running() {
-        let missing = PathBuf::from("/tmp/dx-watch-missing-root-does-not-exist");
+        let scratch = dx_test_scratch::tempdir("dx-watch-missing-");
+        let missing = scratch.path().join("missing");
         let temp_dir = missing.join(".tmp");
         let query = NullQuery;
         let runner = CountingRunner {

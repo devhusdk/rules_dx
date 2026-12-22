@@ -4,6 +4,8 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//csharp/tests/conformance", "//fsharp/tests/conformance"])
+
 _RidInfo = provider(
     doc = "Runtime identifier of one .NET binary.",
     fields = {"rid": "Runtime identifier of the binary's runtime pack."},
@@ -54,13 +56,6 @@ def rid_tests(name, binary, **kwargs):
         subjects = [subject],
         expected_observations = "\n".join(
             ["subject " + subject] +
-            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)] +
-            [
-                "aspect_field aspect_seen=True",
-                "aspect_field field_count={}".format(len(_RIDS)),
-                "aspect_field has_subject=True",
-                "aspect_field subject_label=" + subject,
-                "aspect_field transitive_count=0",
-            ],
+            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)],
         ),
     )

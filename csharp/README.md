@@ -1,19 +1,7 @@
 # C#
 
 This directory helps you build, run and test C# code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//csharp:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows
-setup, every rule and the tools dx runs.
-
-Run the C# tests from a rules_dx checkout:
-
-```sh
-dx test //csharp/...
-```
+The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -56,7 +44,7 @@ To turn this off for one target, set `nullable = "disable"` on it.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A `using` of a
 namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `paket.lock` named after it, so
+namespace resolves to the package in `nuget.lock.json` named after it, so
 `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.

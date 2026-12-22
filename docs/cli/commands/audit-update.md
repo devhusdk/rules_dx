@@ -347,6 +347,10 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel (`npm`, `cargo`, `maven`) restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
+- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.
+- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` or `--add-missing` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
+- When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
+- If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
 - A check with `--offline` adds `--repository_disable_download` for Bazel sets, or the tool's offline flag.
 - For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](#dependency-sets) says otherwise.
 
@@ -366,7 +370,7 @@ dx: update_added: <set>: <name> <version> (added to <manifest>)
 
 JSON emits `command_started`, then per set one `notice` (`update_set_success`, `update_set_current`, `update_set_pinned`, `update_set_blocked`) or one `error` (`update_failed`, `update_set_unsupported`, `offline_required`, `frozen_locked`, `backend_unavailable`). An applied set emits one `change` event per edited file before its success notice. A failed run emits an `update_recovery` notice. Every run ends with `command_finished`.
 
-Text prints `dx: <code>: <message>` on stderr per failure, then a count of updated, current, pinned, unsupported, failed and blocked sets. A failed run prints the rerun command: `dx update --apply <sets>` plus `git checkout -- <locks>` after `--apply`, or `dx update <sets>` after a check. When a check finds a missing lock, or its check tool exits nonzero, the set's failure line also names `dx update --apply <set>`, which creates or refreshes the lock; after `--offline` it also suggests rerunning the check online, since a stale lock and an uncached input fail the same way. A failed `set:package` selection reruns with the same selection; an unsupported one reruns the whole set.
+Text prints `dx: <code>: <message>` on stderr per failure, then a count of updated, current, pinned, unsupported, failed and blocked sets. A failed run prints the rerun command: `dx update --apply <sets>` after `--apply`, or `dx update <sets>` after a check. If other sets were updated, it also prints `git checkout -- <paths>` with the files they changed, in case you want to discard them. When a check finds a missing lock, or its check tool exits nonzero, the set's failure line also names `dx update --apply <set>`, which creates or refreshes the lock; after `--offline` it also suggests rerunning the check online, since a stale lock and an uncached input fail the same way. A failed `set:package` selection reruns with the same selection; an unsupported one reruns the whole set.
 
 ### Exit codes
 
@@ -391,7 +395,7 @@ dx update --outdated github-actions bazel:.bazelversion
 
 | Set | Source |
 | --- | --- |
-| Bazel modules | `bazel_dep` against the Bazel Central Registry. |
+| `bazel` | Each `bazel_dep` in `MODULE.bazel` against the Bazel Central Registry. Skips modules with a path, git or archive override, and modules that an included file overrides. Skips `rules_dx`: run `dx upgrade`. |
 | `cabal` | `build-depends` of the `.cabal` file next to `cabal.project`, at their `cabal.project.freeze` pin, against the newest non-deprecated version on `hackage.haskell.org/package/<name>/preferred`. |
 | `cargo` | crates.io. |
 | `composer` | Direct `require` and `require-dev` of `composer.json`, at their `composer.lock` version, against `repo.packagist.org/p2/<vendor>/<name>.json`. Skips `php`, `ext-*` and packages missing from the lock. |
@@ -412,11 +416,11 @@ Other sets print an `update_outdated_unsupported` warning. A `set:package` selec
 Built-in selectors also run with no selector, except `bcr:newest`:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
-- `bazel:.bazelversion` checks `.bazelversion`.
+- `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
-- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped.
+- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`.
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
-- Pins with no readable version, and repos with no release, print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
+- Pins with no readable version, repos with no release, and modules that are not in the Bazel Central Registry print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
 Text prints one line per package: declared version, newest version, publish time and the apply command. Ruby lines say `edit Gemfile, then bundle lock`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for Ruby), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
@@ -455,7 +459,7 @@ dx update --pr
 dx update --pr --automerge=none --max-prs=2
 ```
 
-`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`.
+`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`. Bazel modules are the exception: name them, as in `dx update --pr bazel` or `dx update --pr bazel:rules_php`.
 
 Each dependency set gets one pull request on `dx-update/<set>`, such as `dx-update/github-actions`. Characters other than letters, digits, `.`, `_` and `-` become `-` in branch names.
 
@@ -469,7 +473,7 @@ For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-3. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
+3. Widens each package, then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
 4. Runs `dx check`, which also runs the tests.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
@@ -487,7 +491,7 @@ Auto-merge:
 
 The body lists each package as `old -> new` with:
 
-- its registry link;
+- its registry link, except for container images;
 - compare and release links when the registry names a GitHub repository (cargo and ruby read it from the crates.io and rubygems.org metadata). Tag names come from `git ls-remote --tags`, matching `v`, `<package>@v`, `<package>-v` and `<package>-` forms. With no match, the body links the releases page only. A failed metadata fetch leaves only the registry link;
 - a `prerelease` mark;
 - the changed lock files with line counts.
@@ -515,7 +519,6 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 
 - deletes the patch file;
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
-- removes it from `exports_files` in the patch's `BUILD.bazel`;
 - removes its row from `patches/README.md`.
 
 Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.
@@ -542,7 +545,7 @@ One `set:package` and one version widen that requirement, or declare the package
 | `bazel` | The `bazel_dep` version and the `version` of its `single_version_override`, keeping patches and the `# floor:` lines. |
 | `containers` | The `oci.pull` digest. |
 | `github-actions` | A tag resolves to its commit SHA through `api.github.com` (`GH_TOKEN` or `GITHUB_TOKEN` when set). The SHA is written in every workflow that uses the action; a `# v4` comment becomes the tag. A step reused through a YAML anchor is edited once, at the anchor. A workflow that reaches the action through an alias of its `uses:` value, a merge key, or a `uses:` anchored outside a job or step is refused. `--offline` fails a tag with `offline_required`; pass a SHA. |
-| `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. |
+| `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. In a file with a `suite`, the version is a snapshot such as `20261221T191031Z`, and every package moves to its file and sha256 in that snapshot. |
 | `cabal` | Bound in `build-depends`, then resolves again. |
 | `cargo` | Crate in every manifest that declares it, then `dx update --apply <set>`. |
 | `composer` | Constraint in `require` or `require-dev` of `composer.json`, keeping the operator, then `composer update <package> --with-all-dependencies --no-install` and the digest refresh. |
@@ -564,8 +567,8 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 Refresh:
 
-- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, names the command that failed and the one to run next, and exits `1`.
-- A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen and exits `1`.
+- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`.
+- A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
 - `bazel`, `containers`, `github-actions` and `pins` refresh nothing. Review the diff and run `bazel build //...`.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
 

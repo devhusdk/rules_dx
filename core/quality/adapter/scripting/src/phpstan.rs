@@ -32,14 +32,14 @@ pub fn parse_phpstan(
         .get("errors")
         .and_then(serde_json::Value::as_array)
         .ok_or_else(|| ParseError::shape(TOOL, "report without errors".to_owned()))?;
-    if let Some(first) = general.first() {
+    if !general.is_empty() {
+        let texts: Vec<&str> = general
+            .iter()
+            .map(|error| error.as_str().unwrap_or("not text"))
+            .collect();
         return Err(ParseError::shape(
             TOOL,
-            format!(
-                "{} general error(s): {}",
-                general.len(),
-                first.as_str().unwrap_or("not text")
-            ),
+            format!("{} general error(s): {}", texts.len(), texts.join("; ")),
         ));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
@@ -199,9 +199,11 @@ mod tests {
 
     #[test]
     fn phpstan_general_errors_fail_the_run() {
-        let out = br#"{"totals":{"errors":1,"file_errors":0},"files":[],"errors":["Path /s/x.php does not exist"]}"#;
+        let out = br#"{"totals":{"errors":2,"file_errors":0},"files":[],"errors":["Ignored error pattern #a# was not matched in reported errors.","Path /s/x.php does not exist"]}"#;
         let err = parse_phpstan(out, Some(1i32), &["/s/a.php"]).expect_err("general");
-        assert!(err.to_string().contains("does not exist"), "{err}");
+        for text in ["#a# was not matched", "/s/x.php does not exist"] {
+            assert!(err.to_string().contains(text), "{err}");
+        }
     }
 
     #[test]

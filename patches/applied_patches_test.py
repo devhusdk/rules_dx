@@ -1,10 +1,12 @@
-"""Tests that MODULE.bazel applies every patch and consumers can use their copies."""
+"""Tests that every patch is applied and consumers can use their copies."""
 
 import json
 import os
 import re
+from collections.abc import Mapping
 from itertools import pairwise
 from pathlib import Path
+from typing import cast
 
 RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
 RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
@@ -23,6 +25,29 @@ def rules_dx_dependencies(patch_text: str) -> list[str]:
         found += [line for line in added if RULES_DX_LABEL.search(line)]
         found += [match.group(0) for match in RULES_DX_DEP.finditer("\n".join(added))]
     return found
+
+
+def pinned_patches(
+    pins: Mapping[str, Mapping[str, Mapping[str, object]]],
+) -> list[str]:
+    """Return the path in patches/ of each patch that a pinned source names."""
+    found: list[str] = []
+    for source in pins["sources"].values():
+        labels = source.get("patches", [])
+        assert isinstance(labels, list)
+        found += [
+            label.removeprefix("//patches/").replace(":", "/")
+            for label in labels
+            if label.startswith("//patches/")
+        ]
+    return found
+
+
+def applied_patches() -> list[str]:
+    """Return the path in patches/ of each patch MODULE.bazel or a pinned source applies."""
+    module = json.loads(Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8"))
+    pins = json.loads(Path(os.environ["PINS"]).read_text(encoding="utf-8"))
+    return cast("list[str]", module["applied"]) + pinned_patches(pins)
 
 
 def file_changes(patch_text: str) -> list[tuple[str, str]]:
@@ -61,22 +86,25 @@ def missing_files(
 
 
 class TestAppliedPatches:
-    """Tests for the patches MODULE.bazel applies."""
+    """Tests for the patches MODULE.bazel and the pinned sources apply."""
 
     def test_every_patch_directory_is_applied(self) -> None:
         """Check every patch directory is applied."""
-        found = json.loads(
-            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
-        )
         directories = set(os.environ["PATCH_DIRS"].split())
         assert directories, "PATCH_DIRS names no patch directory"
-        used = {path.rpartition("/")[0] for path in found["applied"]}
+        used = {path.rpartition("/")[0] for path in applied_patches()}
         assert sorted(directories - used) == [], (
-            "patches/ directories no MODULE.bazel label applies"
+            "patches/ directories no MODULE.bazel or pins.json label applies"
         )
         assert sorted(used - directories) == [], (
             "labels into patches/ directories without a BUILD.bazel"
         )
+
+    def test_pinned_patches(self) -> None:
+        """Check only the patches in patches/ of a pinned source are found."""
+        labels = ["//patches/x:a.patch", "//java/private:b.patch"]
+        pins = {"sources": {"x": {"patches": labels}, "y": {"kind": "archive"}}}
+        assert pinned_patches(pins) == ["x/a.patch"]
 
     def test_no_patch_edits_a_dropped_file(self) -> None:
         """Check no patch edits a file its archive drops."""
@@ -135,12 +163,9 @@ class TestAppliedPatches:
         assert missing_files([edit, create], ["docs"], []) == [(0, "docs/y.md")]
 
     def test_every_applied_patch_is_test_data(self) -> None:
-        """Check module_srcs holds every patch MODULE.bazel applies."""
-        found = json.loads(
-            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
-        )
+        """Check module_srcs holds every applied patch."""
         patches = Path(os.environ["PATCHES_README"]).parent
-        missing = [path for path in found["applied"] if not (patches / path).is_file()]
+        missing = [path for path in applied_patches() if not (patches / path).is_file()]
         assert missing == [], f"module_srcs lacks {missing}"
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:

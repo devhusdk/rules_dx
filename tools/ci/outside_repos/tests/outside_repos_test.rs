@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use core::time::Duration;
     use dx_testing::{read_json, shell_script, write};
     use outside_repos::{Repo, Runner, parse_list, select};
     use serde_json::{Value, json};
@@ -65,7 +66,9 @@ esac
                 rules_dx: checkout,
                 out,
                 path: dx_testing::path_with_system_tools(&tools),
-                scratch: work,
+                runner_environment: Some("github-hosted".into()),
+                scratch: None,
+                step_timeout: outside_repos::STEP_TIMEOUT,
             },
             _scratch: scratch,
         }
@@ -148,7 +151,7 @@ esac
         let cases = [
             (
                 "init",
-                "echo 'dx: init_failed: no license' >&2; exit 1".to_owned(),
+                "printf '%s\\n' 'dx: disk_low: 1 GB left' 'dx: init_failed: no license' 'next: dx init --accept-license' >&2; exit 1".to_owned(),
                 vec![
                     step("clone"),
                     failed_step("init", "dx: init_failed: no license"),
@@ -259,11 +262,71 @@ esac
     }
 
     #[test]
-    fn the_scratch_directory_is_removed() {
-        let fixture = fixture("outside-clean", "pwd >&2\n");
-        let _report = report_of(&fixture);
-        let log = fixture.runner.out.join("logs/greeter/test.stderr");
-        let repo = dx_testing::read(&log);
-        assert!(!Path::new(repo.trim()).exists(), "{repo}");
+    fn nothing_runs_outside_a_disposable_machine() {
+        for environment in [None, Some("self-hosted")] {
+            let mut fixture = fixture("outside-guard", "");
+            fixture.runner.runner_environment = environment.map(Into::into);
+            let error = fixture
+                .runner
+                .run(core::slice::from_ref(&fixture.repo))
+                .expect_err("the runner refuses");
+            assert!(error.contains("refusing to run"), "{error}");
+            let written = fs::read_dir(&fixture.runner.out).expect("the report directory");
+            assert_eq!(written.count(), 0, "{environment:?}");
+        }
+    }
+
+    #[test]
+    fn a_late_failure_keeps_the_earlier_results() {
+        let fixture = fixture(
+            "outside-late",
+            r#"[ "$1" != init ] || ! grep -q '"name": "greeter"' "${0%/*}/../out/report.json" || rm MODULE.bazel
+"#,
+        );
+        let error = fixture
+            .runner
+            .run(&[fixture.repo.clone(), fixture.repo.clone()])
+            .expect_err("the second repo stops the runner");
+        assert!(error.contains("MODULE.bazel"), "{error}");
+        let report = read_json(&fixture.runner.out.join("report.json")).expect("report.json");
+        assert_eq!(report["repos"].as_array().map(Vec::len), Some(1));
+        assert_eq!(report["repos"][0]["passed"], json!(true));
+        let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
+        assert!(summary.contains("| python | 1 of 1 |"), "{summary}");
+    }
+
+    #[test]
+    fn a_step_that_hits_the_time_limit_keeps_its_log() {
+        let mut fixture = fixture(
+            "outside-timeout",
+            "[ \"$1\" != generate ] || { echo loading; echo fetching >&2; exec sleep 600; }\n",
+        );
+        fixture.runner.step_timeout = Duration::from_secs(5);
+        let report = report_of(&fixture);
+        let failed = failed_step("generate", "timed out after 5s");
+        assert_eq!(report["repos"][0]["steps"][2], failed);
+        let logs = fixture.runner.out.join("logs/greeter");
+        assert_eq!(dx_testing::read(&logs.join("generate.stdout")), "loading\n");
+        assert_eq!(
+            dx_testing::read(&logs.join("generate.stderr")),
+            "fetching\n"
+        );
+    }
+
+    #[test]
+    fn the_scratch_directory_is_below_out_and_removed() {
+        let mut fixture = fixture("outside-clean", "pwd >&2\n");
+        let other = fixture.runner.rules_dx.with_file_name("other");
+        for scratch in [None, Some(other)] {
+            let want = scratch
+                .clone()
+                .unwrap_or_else(|| fixture.runner.out.join("scratch"));
+            fixture.runner.scratch = scratch;
+            let _report = report_of(&fixture);
+            let log = fixture.runner.out.join("logs/greeter/test.stderr");
+            let repo = dx_testing::read(&log);
+            assert!(Path::new(repo.trim()).starts_with(&want), "{repo}");
+            assert!(!Path::new(repo.trim()).exists(), "{repo}");
+        }
     }
 }

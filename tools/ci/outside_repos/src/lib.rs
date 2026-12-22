@@ -2,20 +2,23 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
-use std::ffi::OsString;
-use std::fs;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, run_captured, run_checked};
+use dx_process_core::capture::{DEFAULT_TIMEOUT, format_duration, run_checked};
+use dx_process_core::lifecycle::{Descendants, ProcessTree};
 use serde::{Deserialize, Serialize};
 
 pub const REPORT_SCHEMA: u32 = 1;
 
+pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
+
 const COMMIT_LENGTH: usize = 40;
-const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
+const DISPOSABLE: &str = "github-hosted";
 const BYTES_PER_MB: u64 = 1_000_000;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -106,7 +109,9 @@ pub struct Runner {
     pub rules_dx: PathBuf,
     pub out: PathBuf,
     pub path: OsString,
-    pub scratch: PathBuf,
+    pub runner_environment: Option<OsString>,
+    pub scratch: Option<PathBuf>,
+    pub step_timeout: Duration,
 }
 
 #[derive(Default, Deserialize)]
@@ -120,11 +125,16 @@ struct Event {
     message: Option<String>,
 }
 
-struct Sandbox {
+struct Log {
+    stderr: PathBuf,
+    stdout: PathBuf,
+}
+
+struct Workspace {
     root: PathBuf,
 }
 
-impl Sandbox {
+impl Workspace {
     fn repo(&self) -> PathBuf {
         self.root.join("repo")
     }
@@ -189,22 +199,28 @@ pub fn select(repos: Vec<Repo>, only: &[String]) -> Result<Vec<Repo>, String> {
 }
 
 impl Report {
-    #[inline]
-    #[must_use]
-    pub fn new(repos: Vec<RepoResult>) -> Self {
-        let mut languages: BTreeMap<String, LanguageResult> = BTreeMap::new();
-        for repo in &repos {
-            for language in &repo.languages {
-                let row = languages.entry(language.clone()).or_default();
-                row.repos = row.repos.saturating_add(1);
-                row.passed = row.passed.saturating_add(u64::from(repo.passed));
-            }
-        }
+    const fn new() -> Self {
         Self {
             schema: REPORT_SCHEMA,
-            repos,
-            languages,
+            repos: Vec::new(),
+            languages: BTreeMap::new(),
         }
+    }
+
+    fn add(&mut self, repo: RepoResult) {
+        for language in &repo.languages {
+            let row = self.languages.entry(language.clone()).or_default();
+            row.repos = row.repos.saturating_add(1);
+            row.passed = row.passed.saturating_add(u64::from(repo.passed));
+        }
+        self.repos.push(repo);
+    }
+
+    fn save(&self, out: &Path) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|error| format!("cannot write the report as JSON: {error}"))?;
+        write(&out.join("report.json"), format!("{json}\n").as_bytes())?;
+        write(&out.join("report.md"), self.markdown().as_bytes())
     }
 
     #[inline]
@@ -267,62 +283,66 @@ fn seconds(millis: u64) -> String {
 impl Runner {
     #[inline]
     pub fn run(&self, repos: &[Repo]) -> Result<Report, String> {
-        let mut results = Vec::new();
+        if self.runner_environment.as_deref() != Some(OsStr::new(DISPOSABLE)) {
+            return Err(format!(
+                "refusing to run: code from outside repos can read every file and login of the user that runs it; use a GitHub-hosted runner, in a job without secrets (RUNNER_ENVIRONMENT is not {DISPOSABLE})"
+            ));
+        }
+        let scratch = self
+            .scratch
+            .clone()
+            .unwrap_or_else(|| self.out.join("scratch"));
+        create_dir(&scratch)?;
+        let mut report = Report::new();
+        report.save(&self.out)?;
         for repo in repos {
-            let result = self.run_repo(repo)?;
+            let result = self.run_repo(repo, &scratch)?;
             drop(writeln!(
                 io::stderr(),
                 "{}: {}",
                 result.name,
                 outcome(&result)
             ));
-            results.push(result);
+            report.add(result);
+            report.save(&self.out)?;
         }
-        let report = Report::new(results);
-        let json = serde_json::to_string_pretty(&report)
-            .map_err(|error| format!("cannot write the report as JSON: {error}"))?;
-        write(
-            &self.out.join("report.json"),
-            format!("{json}\n").as_bytes(),
-        )?;
-        write(&self.out.join("report.md"), report.markdown().as_bytes())?;
         Ok(report)
     }
 
-    fn run_repo(&self, repo: &Repo) -> Result<RepoResult, String> {
+    fn run_repo(&self, repo: &Repo, scratch: &Path) -> Result<RepoResult, String> {
         let root = tempfile::Builder::new()
             .prefix("dx-outside-repo-")
-            .tempdir_in(&self.scratch)
+            .tempdir_in(scratch)
             .map_err(|error| format!("create a scratch directory: {error}"))?
             .keep();
-        let sandbox = Sandbox { root };
-        let result = self.run_in(repo, &sandbox);
-        if dx_process::remove_tree(&sandbox.root) {
+        let workspace = Workspace { root };
+        let result = self.run_in(repo, &workspace);
+        if dx_process::remove_tree(&workspace.root) {
             result
         } else {
-            Err(format!("cannot remove {}", sandbox.root.display()))
+            Err(format!("cannot remove {}", workspace.root.display()))
         }
     }
 
-    fn run_in(&self, repo: &Repo, sandbox: &Sandbox) -> Result<RepoResult, String> {
-        for dir in [sandbox.repo(), sandbox.home(), sandbox.tmp()] {
+    fn run_in(&self, repo: &Repo, workspace: &Workspace) -> Result<RepoResult, String> {
+        for dir in [workspace.repo(), workspace.home(), workspace.tmp()] {
             create_dir(&dir)?;
         }
-        let mut steps = vec![self.clone_repo(repo, sandbox)];
+        let mut steps = vec![self.clone_repo(repo, workspace)?];
         if passed(&steps) {
             steps.push(self.dx(
                 repo,
-                sandbox,
+                workspace,
                 Step::Init,
                 &["init", "--apply", "--no-generate"],
             )?);
         }
         let mut fetched = None;
         if passed(&steps) {
-            self.use_checkout(sandbox)?;
+            self.use_checkout(workspace)?;
             steps.push(self.dx(
                 repo,
-                sandbox,
+                workspace,
                 Step::Generate,
                 &["generate", "--apply", "--output=json"],
             )?);
@@ -334,9 +354,9 @@ impl Runner {
                     ),
                     (Step::Test, ["test", "--output=json"].as_slice()),
                 ] {
-                    let cold = self.dx(repo, sandbox, step, args)?;
+                    let cold = self.dx(repo, workspace, step, args)?;
                     steps.push(if cold.passed {
-                        let warm = self.dx(repo, sandbox, step, args)?;
+                        let warm = self.dx(repo, workspace, step, args)?;
                         StepResult {
                             passed: warm.passed,
                             warm_ms: Some(warm.cold_ms),
@@ -348,9 +368,9 @@ impl Runner {
                     });
                 }
             }
-            fetched = self.fetched(sandbox);
+            fetched = self.fetched(workspace);
             drop(run_checked(
-                self.command("bazel", sandbox).arg("shutdown"),
+                self.command("bazel", workspace).arg("shutdown"),
                 DEFAULT_TIMEOUT,
             ));
         }
@@ -366,75 +386,108 @@ impl Runner {
         })
     }
 
-    fn command(&self, program: impl AsRef<std::ffi::OsStr>, sandbox: &Sandbox) -> Command {
+    fn command(&self, program: impl AsRef<OsStr>, workspace: &Workspace) -> Command {
         let mut command = Command::new(program);
         let _configured: &mut Command = command
-            .current_dir(sandbox.repo())
+            .current_dir(workspace.repo())
             .env_clear()
             .env("PATH", &self.path)
-            .env("HOME", sandbox.home())
-            .env("TMPDIR", sandbox.tmp())
+            .env("HOME", workspace.home())
+            .env("TMPDIR", workspace.tmp())
             .env("GIT_TERMINAL_PROMPT", "0");
         command
     }
 
-    fn clone_repo(&self, repo: &Repo, sandbox: &Sandbox) -> StepResult {
-        let start = Instant::now();
-        let failure = [
-            ["init", "--quiet"].as_slice(),
-            ["fetch", "--quiet", "--depth=1", &repo.url, &repo.commit].as_slice(),
-            ["checkout", "--quiet", "--detach", &repo.commit].as_slice(),
-        ]
-        .into_iter()
-        .find_map(|args| {
-            run_checked(self.command("git", sandbox).args(args), STEP_TIMEOUT)
-                .err()
-                .map(|error| error.to_string())
-        });
-        StepResult {
-            step: Step::Clone,
-            passed: failure.is_none(),
-            cold_ms: elapsed(start),
-            warm_ms: None,
-            failure,
-        }
+    fn clone_repo(&self, repo: &Repo, workspace: &Workspace) -> Result<StepResult, String> {
+        self.step(
+            repo,
+            Step::Clone,
+            [
+                ["init", "--quiet"].as_slice(),
+                ["fetch", "--quiet", "--depth=1", &repo.url, &repo.commit].as_slice(),
+                ["checkout", "--quiet", "--detach", &repo.commit].as_slice(),
+            ]
+            .map(|args| {
+                let mut command = self.command("git", workspace);
+                let _configured: &mut Command = command.args(args);
+                command
+            }),
+        )
     }
 
     fn dx(
         &self,
         repo: &Repo,
-        sandbox: &Sandbox,
+        workspace: &Workspace,
         step: Step,
         args: &[&str],
     ) -> Result<StepResult, String> {
-        let start = Instant::now();
-        let ran = run_captured(self.command(&self.dx, sandbox).args(args), STEP_TIMEOUT);
-        let cold_ms = elapsed(start);
-        let failure = match ran {
-            Ok(done) => {
-                self.log(repo, step, &done)?;
-                (!done.success()).then(|| failure(&done))
-            }
-            Err(error) => Some(error.to_string()),
+        let mut command = self.command(&self.dx, workspace);
+        let _configured: &mut Command = command.args(args);
+        self.step(repo, step, [command])
+    }
+
+    fn step<const N: usize>(
+        &self,
+        repo: &Repo,
+        step: Step,
+        commands: [Command; N],
+    ) -> Result<StepResult, String> {
+        let dir = self.out.join("logs").join(repo.name());
+        create_dir(&dir)?;
+        let log = Log {
+            stderr: dir.join(format!("{}.stderr", step.name())),
+            stdout: dir.join(format!("{}.stdout", step.name())),
         };
+        write(&log.stderr, b"")?;
+        write(&log.stdout, b"")?;
+        let start = Instant::now();
+        let mut failure = None;
+        for mut command in commands {
+            failure = self.run_logged(&mut command, &log)?;
+            if failure.is_some() {
+                break;
+            }
+        }
         Ok(StepResult {
             step,
             passed: failure.is_none(),
-            cold_ms,
+            cold_ms: elapsed(start),
             warm_ms: None,
             failure,
         })
     }
 
-    fn log(&self, repo: &Repo, step: Step, done: &Captured) -> Result<(), String> {
-        let dir = self.out.join("logs").join(repo.name());
-        create_dir(&dir)?;
-        write(&dir.join(format!("{}.stdout", step.name())), &done.stdout)?;
-        write(&dir.join(format!("{}.stderr", step.name())), &done.stderr)
+    fn run_logged(&self, command: &mut Command, log: &Log) -> Result<Option<String>, String> {
+        let program = command.get_program().display().to_string();
+        let _configured: &mut Command = command
+            .stdin(Stdio::null())
+            .stdout(append(&log.stdout)?)
+            .stderr(append(&log.stderr)?);
+        let mut tree = match ProcessTree::spawn(command, Descendants::Owned) {
+            Ok(tree) => tree,
+            Err(error) => return Ok(Some(format!("cannot run {program}: {error}"))),
+        };
+        let status = tree.wait_within(self.step_timeout);
+        tree.kill();
+        match status {
+            Some(status) if status.success() => Ok(None),
+            Some(status) => Ok(Some(failure(
+                &read(&log.stdout)?,
+                &read(&log.stderr)?,
+                &status
+                    .code()
+                    .map_or_else(|| status.to_string(), |code| format!("exit code {code}")),
+            ))),
+            None => Ok(Some(format!(
+                "timed out after {}",
+                format_duration(&self.step_timeout)
+            ))),
+        }
     }
 
-    fn use_checkout(&self, sandbox: &Sandbox) -> Result<(), String> {
-        let module = sandbox.repo().join("MODULE.bazel");
+    fn use_checkout(&self, workspace: &Workspace) -> Result<(), String> {
+        let module = workspace.repo().join("MODULE.bazel");
         let text = fs::read_to_string(&module)
             .map_err(|error| format!("read {}: {error}", module.display()))?;
         let checkout = self.rules_dx.display().to_string();
@@ -447,8 +500,8 @@ impl Runner {
         )
     }
 
-    fn fetched(&self, sandbox: &Sandbox) -> Option<Fetched> {
-        let mut command = self.command("bazel", sandbox);
+    fn fetched(&self, workspace: &Workspace) -> Option<Fetched> {
+        let mut command = self.command("bazel", workspace);
         let _configured: &mut Command = command.args(["info", "output_base", "repository_cache"]);
         let info = run_checked(&mut command, DEFAULT_TIMEOUT)
             .ok()?
@@ -473,8 +526,7 @@ fn elapsed(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn failure(done: &Captured) -> String {
-    let stdout = done.stdout_text();
+fn failure(stdout: &str, stderr: &str, status: &str) -> String {
     let events: Vec<Event> = stdout
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
@@ -492,12 +544,14 @@ fn failure(done: &Captured) -> String {
             Some(format!("{source}: {}", event.message.as_ref()?))
         })
         .or_else(|| {
-            done.stderr_text()
+            let (cause, _hint) = stderr.rsplit_once("\nnext: ").unwrap_or((stderr, ""));
+            cause
                 .lines()
-                .rfind(|line| !line.trim().is_empty())
+                .rfind(|line| line.starts_with("dx: ") || line.starts_with("fatal: "))
+                .or_else(|| cause.lines().rfind(|line| !line.trim().is_empty()))
                 .map(str::to_owned)
         })
-        .unwrap_or_else(|| format!("exit code {}", done.shell_code()))
+        .unwrap_or_else(|| status.to_owned())
 }
 
 fn count_repos(external: &Path) -> u64 {
@@ -532,4 +586,17 @@ fn create_dir(dir: &Path) -> Result<(), String> {
 
 fn write(path: &Path, content: &[u8]) -> Result<(), String> {
     fs::write(path, content).map_err(|error| format!("write {}: {error}", path.display()))
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    fs::read(path)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|error| format!("read {}: {error}", path.display()))
+}
+
+fn append(path: &Path) -> Result<File, String> {
+    File::options()
+        .append(true)
+        .open(path)
+        .map_err(|error| format!("open {}: {error}", path.display()))
 }

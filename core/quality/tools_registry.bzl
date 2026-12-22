@@ -5782,13 +5782,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "julia",
           "fix": "supported",
-          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
           "state": "supported",
           "tool": "julia_format",
-          "transport": "single",
-          "unsupported": {
-            "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
-          }
+          "transport": "single"
         }
       ]
     },
@@ -5840,13 +5837,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "julia",
           "fix": "check_only",
-          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
           "state": "supported",
           "tool": "julialint",
-          "transport": "single",
-          "unsupported": {
-            "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
-          }
+          "transport": "single"
         }
       ]
     }

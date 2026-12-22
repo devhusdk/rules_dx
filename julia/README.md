@@ -94,8 +94,8 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There is
-no Julia build for `windows_arm64`.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
+`windows_arm64`, the x64 Julia runs under emulation.
 
 On Linux x86_64, Julia runs on a source-built `libjulia-internal` that
 consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`

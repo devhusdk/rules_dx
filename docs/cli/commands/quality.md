@@ -368,8 +368,8 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `stylua` | Format Lua | |
 | `selene` | Lint Lua | `windows_arm64` |
 | `luals` | Typecheck Lua | |
-| `julia_format` | Format Julia | `windows_arm64` |
-| `julialint` | Lint Julia | `windows_arm64` |
+| `julia_format` | Format Julia | |
+| `julialint` | Lint Julia | |
 | `jet` | Typecheck Julia | |
 | `mix_format` | Format Elixir | |
 | `credo` | Lint Elixir | |

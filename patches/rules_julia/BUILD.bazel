@@ -11,6 +11,7 @@ exports_files([
     "sysimage_memory.patch",
     "toolchain_type_alias.patch",
     "version_alias.patch",
+    "windows_arm64_artifacts.patch",
 ])
 
 real_source_target(

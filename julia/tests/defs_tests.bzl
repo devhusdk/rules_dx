@@ -2,8 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "expect_equal")
-load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 def _config_content(env):
@@ -71,12 +69,5 @@ def julia_wrapper_contract_tests(name):
     dx_wrapper_contract_tests(
         name = name,
         size = "small",
-        extra_checks = [
-            expect_equal(
-                "windows arm64 has no Julia build",
-                [name for name, (os, cpu) in JULIA_PLATFORMS.items() if os == "windows" and cpu == "arm64"],
-                [],
-            ),
-        ],
         file_classes = ["julia"],
     )

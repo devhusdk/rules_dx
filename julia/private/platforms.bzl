@@ -2,7 +2,7 @@
 
 load("//core:platform_support.bzl", "lang_platforms", "os_cpu_support")
 
-visibility(["//core/quality", "//julia/tests"])
+visibility(["//core/quality"])
 
 JULIA_PLATFORMS = lang_platforms("julia")
 

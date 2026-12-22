@@ -54,5 +54,5 @@ def dx_bench_output_test(name, command, names, data, native = False, env = {}, s
         env = bench_env,
         size = size,
         timeout = timeout,
-        **kwargs
+        **kwargs,
     )

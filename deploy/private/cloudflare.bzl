@@ -78,7 +78,7 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
             "$(execpath " + site + ")",
             "$@",
         ]),
-        **attrs
+        **attrs,
     )
 
     _cloudflare_config(
@@ -90,7 +90,7 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         project = project,
         site = site,
         wrangler = wrangler,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(

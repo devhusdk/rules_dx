@@ -60,5 +60,5 @@ def dx_lock_check(name, set, ecosystem, dir = "", **kwargs):
         ecosystem = ecosystem,
         inputs = native.glob([prefix + pattern for pattern in patterns], allow_empty = True) + [Label(label) for label in entry.get("toolchain_inputs", [])],
         lock = locks[0] if locks else None,
-        **kwargs
+        **kwargs,
     )

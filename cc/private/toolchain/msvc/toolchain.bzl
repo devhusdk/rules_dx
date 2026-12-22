@@ -81,5 +81,5 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
         objcopy_files = ":" + name + "_files",
         strip_files = ":" + name + "_files",
         supports_param_files = 1,
-        **kwargs
+        **kwargs,
     )

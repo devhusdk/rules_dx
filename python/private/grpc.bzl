@@ -75,5 +75,5 @@ def python_grpc_library(name, proto, py_proto, grpc = "@pypi//grpcio", **kwargs)
         name = name,
         srcs = [":" + name + "_srcs"],
         deps = [py_proto, grpc],
-        **kwargs
+        **kwargs,
     )

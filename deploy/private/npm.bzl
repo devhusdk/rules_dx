@@ -92,7 +92,7 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
         outs = [tarball, feed],
         tools = [_DX],
         cmd = "$(execpath " + str(_DX) + ") npm_packer " + shell.quote(package) + " " + shell.quote(dist_tag) + " " + shell.quote(registry_url) + " " + shell.quote(access) + " " + shell.quote(provenance) + " $(OUTS) $(SRCS)",
-        **attrs
+        **attrs,
     )
 
     _npm_config(
@@ -101,7 +101,7 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
         tarball = ":" + tarball,
         api_compat = api_compat,
         api_baseline = api_baseline,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [":" + tarball], build_mode, sbom, size_budget, attrs)

@@ -372,7 +372,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
-        **dx_without_platform_kwargs(kwargs)
+        **dx_without_platform_kwargs(kwargs),
     )
     _qt_library_forward(
         name = name,
@@ -384,7 +384,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags))
+        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags)),
     )
 
 def qt_cc_library(
@@ -494,7 +494,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platforms": platforms,
         },
         quality_srcs = srcs,
-        **kwargs
+        **kwargs,
     )
 
 def qt_cc_binary(
@@ -573,7 +573,7 @@ def qt_rust_runtime(name, core, **kwargs):
         alwayslink = True,
         linkstatic = True,
         linkopts = kwargs.pop("linkopts", []),
-        **kwargs
+        **kwargs,
     )
 
 def qt_rust_cc_library(
@@ -602,14 +602,14 @@ def qt_rust_cc_library(
         generator = generator,
         tags = (kwargs.get("tags", None) or []) + ["manual"],
         visibility = visibility,
-        **shared
+        **shared,
     )
     _qt_rust_crate(
         name = name + "_crate",
         crate = rust,
         tags = kwargs.get("tags", None),
         visibility = visibility,
-        **shared
+        **shared,
     )
     _output_group(name + "_bridge_hdrs", ":" + name + "_bridge", "qt_rust_hdrs", testonly)
     _output_group(name + "_bridge_moc", ":" + name + "_bridge", "qt_rust_moc_hdrs", testonly)

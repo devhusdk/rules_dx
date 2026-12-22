@@ -117,7 +117,7 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
         visibility = visibility,
         upstream_kwargs = dict(kwargs, main = main),
         quality_srcs = dx_entry_quality_srcs(main, srcs),
-        **kwargs
+        **kwargs,
     )
 
 def flutter_web_app(name, *, application, visibility = None, **kwargs):
@@ -143,7 +143,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         application = application,
         application_id = application_id,
         visibility = ["//visibility:private"],
-        **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"])
+        **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )
     _flutter_android_build(
         name = name,
@@ -152,7 +152,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         tags = tags,
         testonly = app_kwargs.get("testonly"),
         visibility = visibility,
-        **dx_platform_kwargs(app_kwargs)
+        **dx_platform_kwargs(app_kwargs),
     )
 
 def _flutter_ios_simulator_app_impl(ctx):
@@ -185,7 +185,7 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         application = application,
         bundle_id = bundle_id,
         visibility = ["//visibility:private"],
-        **dx_language_kwargs(dict(dx_without_platform_kwargs(kwargs), tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST)
+        **dx_language_kwargs(dict(dx_without_platform_kwargs(kwargs), tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST),
     )
     _flutter_ios_simulator_app(
         name = name,
@@ -193,5 +193,5 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         tags = tags,
         testonly = testonly,
         visibility = visibility,
-        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST))
+        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
     )

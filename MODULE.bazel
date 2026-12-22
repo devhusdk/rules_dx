@@ -787,7 +787,7 @@ use_repo(
         "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
         "nuget.fsharplint": "dx_nuget.fsharplint",
         "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
-    }
+    },
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -3145,7 +3145,7 @@ use_repo(python, "python_3_12", "python_3_12_aarch64-apple-darwin", "pythons_hub
 inject_repo(
     python,
     python_3_14 = "python_3_12",
-    **{"python_3_11_aarch64-apple-darwin": "python_3_12_aarch64-apple-darwin"}
+    **{"python_3_11_aarch64-apple-darwin": "python_3_12_aarch64-apple-darwin"},
 )
 
 dx_python = use_extension("//python:extensions.bzl", "python")

@@ -170,27 +170,27 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
         name = name,
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_archive") for cell in cells],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_sbom",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_sbom_spdx") for cell in cells],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_pdb",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_pdb_archive") for cell in cells if release_cell_symbols(cell)],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )
     native.alias(
         name = name + "_pdb_sbom",
         actual = select(dict(
             [(":" + cell["name"] + "_host", ":" + cell["name"] + "_pdb_sbom_spdx") for cell in cells if release_cell_symbols(cell)],
-            **{"//conditions:default": ":" + name + "_unsupported"}
+            **{"//conditions:default": ":" + name + "_unsupported"},
         )),
     )

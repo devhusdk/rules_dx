@@ -20,7 +20,7 @@ def dx_format_test(name, tool, srcs, args, config = None, data = [], env = {}, *
         data = extra + data,
         env = env,
         deps = [Label("//tools/testing:dx_testing")],
-        **kwargs
+        **kwargs,
     )
 
 def dx_diagnostics_test(name, language, data, env, **kwargs):
@@ -30,7 +30,7 @@ def dx_diagnostics_test(name, language, data, env, **kwargs):
         data = data,
         env = env,
         deps = [Label("//tools/testing:dx_testing")] + ([Label("//cli/test_scratch:dx_test_scratch")] if language == "java" else []),
-        **kwargs
+        **kwargs,
     )
 
 CLANG_FORMAT_ARGS = ["--dry-run", "--Werror", "--style=file:{config}", "{srcs}"]

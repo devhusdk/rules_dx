@@ -155,7 +155,7 @@ def javascript_web_server(
         host = host,
         port = port,
         visibility = ["//visibility:private"],
-        **launcher_kwargs
+        **launcher_kwargs,
     )
     binary_kwargs = dict(kwargs)
     binary_kwargs["data"] = list(kwargs.get("data", [])) + [app, Label("//cli/web_server:web_server")]
@@ -166,5 +166,5 @@ def javascript_web_server(
         name = name,
         srcs = [launcher],
         visibility = visibility,
-        **binary_kwargs
+        **binary_kwargs,
     )

@@ -601,7 +601,7 @@ def apple_ios_app_test(
         tags = dx_without_cpu_tags(tags),
         target_compatible_with = compatible_with + APPLE_BUILD_HOST,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 def _framework_selection_impl(ctx):

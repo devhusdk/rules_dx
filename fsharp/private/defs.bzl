@@ -60,7 +60,7 @@ def fsharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):
         srcs = srcs + [Label("//fsharp/private:BenchMain.fs")],
         deps = (deps or []) + BENCHMARKDOTNET,
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )
 
 def fsharp_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, **kwargs):

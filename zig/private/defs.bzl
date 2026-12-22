@@ -169,7 +169,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
             quality_srcs = dx_entry_quality_srcs(main, srcs),
             main = main,
-            **kwargs
+            **kwargs,
         )
         return
     upstream = dict(
@@ -200,7 +200,7 @@ def _zig_bench_binary(name, tags = None, **kwargs):
         name = name + "_unoptimized",
         tags = tags,
         allow_release_fast = True,
-        **kwargs
+        **kwargs,
     )
     _zig_configure_binary(
         name = name,

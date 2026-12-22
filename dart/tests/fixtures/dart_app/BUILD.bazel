@@ -1,9 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_config")
 
-_PUBLIC = ["//visibility:public"]
-
 package(default_visibility = ["//visibility:public"])
+
+_PUBLIC = ["//visibility:public"]
 
 dart_config(
     name = "dart_config",

@@ -109,7 +109,7 @@ def cell_failure_test(name, target, config, expected_failure_substring, **kwargs
         name = name,
         target_under_test = target,
         expected_failure_substring = expected_failure_substring,
-        **kwargs
+        **kwargs,
     )
 
 _AppConfigInfo = provider(

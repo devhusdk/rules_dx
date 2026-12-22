@@ -19,5 +19,5 @@ def android_resources(name, manifest, resource_files, custom_package = None, tar
         manifest = manifest,
         resource_files = resource_files,
         target_compatible_with = target_compatible_with + SDK_COMPATIBLE_WITH,
-        **kwargs
+        **kwargs,
     )

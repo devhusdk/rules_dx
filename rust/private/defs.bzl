@@ -310,7 +310,7 @@ def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_t
         features = features,
         toolchains = toolchains,
         use_cc_toolchain = use_cc_toolchain,
-        **kwargs
+        **kwargs,
     )
 
 def _with_linkopts(name, kwargs, testonly = None):
@@ -343,7 +343,7 @@ def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name,
         visibility = visibility,
         upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = link),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
-        **kwargs
+        **kwargs,
     )
 
 def rust_library(
@@ -463,7 +463,7 @@ def rust_proc_macro(
         tags = dx_upstream_tags(kwargs.get("tags")),
         testonly = kwargs.get("testonly"),
         visibility = ["//visibility:private"],
-        **_libstdcxx_forward(kwargs.get("rustc_flags"))
+        **_libstdcxx_forward(kwargs.get("rustc_flags")),
     )
     _wrap_crate(dx_wrap, "rust_proc_macro", _rust_proc_macro_upstream, _rust_proc_macro_forward, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, extra_forward_kwargs = {"actual": name + "_exec"})
 

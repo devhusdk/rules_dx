@@ -291,7 +291,7 @@ def dx_forward_data_attr(cfg = None):
     return {"data": attr.label_list(
         doc = "Runtime data files made available to the wrapped target.",
         allow_files = True,
-        **kwargs
+        **kwargs,
     )}
 
 def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstream_cfg = None, upstream_aspects = None, upstream_allow_files = False):
@@ -314,7 +314,7 @@ def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstre
         ),
         "upstream": attr.label(
             doc = "Wrapped upstream target whose providers are forwarded.",
-            **upstream_attr_kwargs
+            **upstream_attr_kwargs,
         ),
     }
     if extra_attrs:
@@ -824,7 +824,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility)
     upstream_rule(
         name = name + "_upstream",
-        **effective
+        **effective,
     )
     forward_kwargs = dx_binary_forward_kwargs(kwargs)
     if extra_forward_kwargs:
@@ -834,7 +834,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
@@ -858,7 +858,7 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         forward_kwargs["tags"] = dx_with_tag(forward_kwargs.get("tags", None), DX_NO_COVERAGE_COLLECTOR_TAG)
     upstream_rule(
         name = name + "_upstream",
-        **effective
+        **effective,
     )
     forward_rule(
         name = name,
@@ -866,7 +866,7 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         upstream = name + "_upstream",
         srcs = forward_srcs,
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def dx_declare_library(forward_rule, name, **kwargs):
@@ -880,7 +880,7 @@ def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, u
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
         name = name + "_upstream",
-        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility)
+        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility),
     )
     forward_kwargs = dx_wrap_forward_kwargs(kwargs)
     if extra_forward_kwargs:
@@ -891,7 +891,7 @@ def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, u
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def dx_forwarded_run_environment(upstream, environment = {}, inherited = []):

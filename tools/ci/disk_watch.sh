@@ -1,5 +1,67 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+dump_threads() {
+  local base pid file="${DX_PROFILE_DIR-}/bazel-threads-$1.txt"
+  if ! {
+    base=$(< "${RUNNER_TEMP-}/dx-output-base") &&
+      pid=$(< "${base%$'\r'}/server/server.pid.txt") &&
+      mkdir -p "${file%/*}" &&
+      timeout 120 "${JAVA_HOME-}/bin/jcmd" "${pid%$'\r'}" Thread.dump_to_file "${file}" < /dev/null 2>&1
+  }; then
+    echo "disk watch: thread dump $1 failed"
+  fi
+}
+
+watch_queue() {
+  local queue_high=2 samples_high=3 samples_between=12 dumps_most=3
+  local line stamp queue idle defender busy high=0 pause=0 dumps=0
+  while IFS= read -r line; do
+    line=${line//[$'\r"']/}
+    if [[ ! ${line} =~ ^[0-9/]+\ [0-9:.]+, ]]; then
+      if [[ -n ${line} && ${line} != "(PDH-CSV"* ]]; then
+        echo "disk watch: typeperf: ${line}"
+      fi
+      continue
+    fi
+    IFS=, read -r stamp queue idle defender <<< "${line}"
+    busy="?"
+    if [[ ${idle} =~ ^[0-9]+ ]]; then
+      busy=$((100 - BASH_REMATCH[0]))
+    fi
+    echo "disk watch ${stamp}: disk queue ${queue}, disk busy ${busy}%, MsMpEng CPU ${defender:-?}%"
+    if [[ ${queue} =~ ^[0-9]+ ]] && ((BASH_REMATCH[0] >= queue_high)); then
+      high=$((high + 1))
+    else
+      high=0
+    fi
+    if ((pause > 0)); then
+      pause=$((pause - 1))
+    elif ((high >= samples_high && dumps < dumps_most)); then
+      dumps=$((dumps + 1))
+      pause=${samples_between}
+      echo "disk watch ${stamp}: the disk queue stayed high, writing thread dump ${dumps}"
+      dump_threads "${dumps}"
+    fi
+  done
+}
+
+watch_windows() {
+  local samples typeperf_pid watch_pid code=0
+  exec {samples}< <(exec typeperf -si 15 '\PhysicalDisk(_Total)\Current Disk Queue Length' '\PhysicalDisk(_Total)\% Idle Time' '\Process(MsMpEng)\% Processor Time' < /dev/null || true)
+  typeperf_pid=$!
+  watch_queue <&"${samples}" &
+  watch_pid=$!
+  exec {samples}<&-
+  "$@" || code=$?
+  kill "${typeperf_pid}" 2> /dev/null || true
+  wait "${watch_pid}" || true
+  exit "${code}"
+}
+
+if [[ ${RUNNER_OS-} == Windows ]]; then
+  watch_windows "$@"
+fi
 read -ra roots <<< "${DX_DISK_WATCH_PATHS-}"
 if [[ ${#roots[@]} -eq 0 ]]; then
   exec "$@"

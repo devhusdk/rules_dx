@@ -266,4 +266,156 @@ mod tests {
         assert!(out.contains(": end, exit "), "{out}");
         dx_testing::assert_alive_lock_released(&descendant);
     }
+    struct WindowsRun {
+        out: String,
+        code: Option<i32>,
+        dumps: Vec<String>,
+    }
+
+    fn sample(queue: &str) -> String {
+        format!("\"12/23/2026 10:00:00.000\",\"{queue}\",\"25.500000\",\"12.250000\"\r\n")
+    }
+
+    fn samples(queues: &[(&str, usize)]) -> String {
+        queues
+            .iter()
+            .map(|(queue, times)| sample(queue).repeat(*times))
+            .collect()
+    }
+
+    fn watch_on_windows(typeperf_output: &str, jcmd_exit: i32) -> WindowsRun {
+        let scratch = dx_test_scratch::tempdir("disk-watch-windows");
+        let dir = scratch.path();
+        let output = dir.join("samples");
+        fs::write(&output, typeperf_output).expect("write samples");
+        let printed = dir.join("printed");
+        let running = dir.join("running");
+        let _running_ends = named_pipe(&running);
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).expect("bin dir");
+        dx_testing::executable_script(
+            &bin.join("typeperf"),
+            &format!(
+                "#!/bin/sh\ncat '{}'\n: > '{}'\nexec cat '{}'\n",
+                output.display(),
+                printed.display(),
+                running.display()
+            ),
+        );
+        let java_home = dir.join("jdk");
+        let jcmd = dx_testing::sidecar_named(
+            &java_home.join("bin"),
+            "jcmd",
+            "",
+            "attach said\n",
+            jcmd_exit,
+        );
+        let base = dir.join("base");
+        fs::create_dir_all(base.join("server")).expect("server dir");
+        fs::write(base.join("server/server.pid.txt"), "4242").expect("write pid");
+        fs::write(
+            dir.join("dx-output-base"),
+            format!("{}\r\n", base.display()),
+        )
+        .expect("write output base");
+        let profiles = dir.join("profiles");
+        let path = dx_testing::path_prepended([&bin])
+            .into_string()
+            .expect("PATH is UTF-8");
+        let done = watch(
+            "",
+            &[
+                ("RUNNER_OS", "Windows"),
+                ("RUNNER_TEMP", &dir.display().to_string()),
+                ("JAVA_HOME", &java_home.display().to_string()),
+                ("DX_PROFILE_DIR", &profiles.display().to_string()),
+                ("PATH", &path),
+            ],
+            &[
+                &probe(),
+                "--sleep-ms=600000",
+                &format!("--gate={}", printed.display()),
+                "--exit-code=3",
+            ],
+        );
+        let asked = fs::read_to_string(jcmd.with_extension("args")).unwrap_or_default();
+        let asked: Vec<&str> = asked.lines().collect();
+        let dumps = asked
+            .chunks(3)
+            .map(|call| {
+                let [pid, command, file] = call else {
+                    panic!("unexpected jcmd arguments: {call:?}");
+                };
+                assert_eq!((*pid, *command), ("4242", "Thread.dump_to_file"));
+                Path::new(file)
+                    .strip_prefix(&profiles)
+                    .expect("dump is in the profile directory")
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        WindowsRun {
+            out: text(&done),
+            code: done.status.code(),
+            dumps,
+        }
+    }
+
+    #[test]
+    fn windows_dumps_threads_only_while_the_disk_queue_stays_high() {
+        let cases = [
+            (
+                "too short",
+                samples(&[("9.0", 2), ("0.0", 1), ("9.0", 2)]),
+                0,
+            ),
+            ("low", samples(&[("1.9", 60)]), 0),
+            ("no value", samples(&[("9.0", 2), (" ", 1), ("9.0", 2)]), 0),
+            ("30 seconds", samples(&[("9.0", 3)]), 1),
+            ("right after a dump", samples(&[("9.0", 6)]), 1),
+            (
+                "two stretches",
+                samples(&[("9.0", 3), ("0.0", 20), ("9.0", 3)]),
+                2,
+            ),
+            ("the whole job", samples(&[("9.0", 320)]), 3),
+        ];
+        for (name, typeperf_output, expected) in cases {
+            let run = watch_on_windows(&typeperf_output, 0);
+            assert_eq!(run.code, Some(3), "{name}: {}", run.out);
+            let files: Vec<String> = (1..=expected)
+                .map(|number| format!("bazel-threads-{number}.txt"))
+                .collect();
+            assert_eq!(run.dumps, files, "{name}: {}", run.out);
+        }
+    }
+
+    #[test]
+    fn windows_logs_each_sample_and_what_typeperf_says() {
+        let run = watch_on_windows(
+            &format!(
+                "\r\n\"(PDH-CSV 4.0)\",\"\\\\HOST\\queue\",\"\\\\HOST\\idle\",\"\\\\HOST\\cpu\"\r\n{}\"12/23/2026 10:00:15.000\",\"0.000000\",\" \"\r\nError: No valid counters.\r\n",
+                sample("7.000000")
+            ),
+            0,
+        );
+        assert_eq!(
+            run.out,
+            "disk watch 12/23/2026 10:00:00.000: disk queue 7.000000, disk busy 75%, MsMpEng CPU 12.250000%\n\
+             disk watch 12/23/2026 10:00:15.000: disk queue 0.000000, disk busy ?%, MsMpEng CPU ?%\n\
+             disk watch: typeperf: Error: No valid counters.\n"
+        );
+    }
+
+    #[test]
+    fn windows_logs_a_failed_dump_and_keeps_the_exit_code() {
+        let run = watch_on_windows(&samples(&[("9.0", 3)]), 1);
+        assert_eq!(run.code, Some(3), "{}", run.out);
+        assert!(
+            run.out
+                .ends_with("attach said\ndisk watch: thread dump 1 failed\n"),
+            "{}",
+            run.out
+        );
+    }
 }

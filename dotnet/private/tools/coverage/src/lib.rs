@@ -331,20 +331,7 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    linked.or_else(|_| copy_tree(src, dst))
-}
-
-#[cfg(windows)]
-fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
-    if !src.is_dir() {
-        return fs::copy(src, dst).map(|_| ());
-    }
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let item = entry?;
-        copy_tree(&item.path(), &dst.join(item.file_name()))?;
-    }
-    Ok(())
+    linked.or_else(|_| dx_tool_sys::tree::copy(src, dst))
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {

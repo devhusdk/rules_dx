@@ -152,13 +152,6 @@ impl Warning {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Reclaim {
-    pub removed: bool,
-    pub skipped: bool,
-    pub warning: Warning,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Released {
     pub already_free: bool,
@@ -621,7 +614,8 @@ pub use self::list::{capacity, disk_cache_bytes, list, path_of};
 pub use self::plan::prune;
 #[cfg(test)]
 pub(crate) use self::plan::prune_plan;
-pub(crate) use self::reclaim::{low_disk, reclaim_failed, reclaim_if_low, reclaim_unpooled};
+#[cfg(test)]
+pub(crate) use self::reclaim::{low_disk, reclaim_if_low};
 pub use self::release::{claim, release};
 pub(crate) use self::release::{release_lease, stop_server};
 pub use self::slot::size;

@@ -6,6 +6,7 @@ use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 
 use dx_exec_core::common::git_output;
 
@@ -56,7 +57,7 @@ pub(crate) fn findings(
             format!("{LOCAL_DIR} is committed; run `git rm -r --cached {LOCAL_DIR}`"),
         ));
     }
-    let Ok(planned) = tree.generated() else {
+    let Ok(planned) = tree.generated(SHIPPED_CONFIGS) else {
         return found;
     };
     for path in &tracked {
@@ -123,7 +124,6 @@ fn finding(rule: &str, path: &str, message: String) -> DiagnosticEvent {
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    use core::time::Duration;
     use dx_plan::resolve::QueryResult;
     use dx_process_core::capture;
     use std::io;
@@ -142,7 +142,7 @@ mod tests {
                 .push(argv.get(1).cloned().unwrap_or_default());
             let mut command = Command::new(&argv[0]);
             let _unused1 = command.args(&argv[1..]).current_dir(cwd);
-            let output = capture::run_captured(&mut command, Duration::from_secs(60))
+            let output = capture::run_captured(&mut command, dx_test_wait::time_left())
                 .map_err(io::Error::other)?;
             Ok(QueryResult {
                 code: output.code,
@@ -168,7 +168,7 @@ mod tests {
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
             dx_test_scratch::write(&root, ".gitignore", "/.cache/dx/\n").unwrap();
-            let _unused2 = dx_generate::sync(&root, &mut || {
+            let _unused2 = dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })
             .expect("sync");
@@ -270,7 +270,7 @@ mod tests {
             root,
             &["commit", "--quiet", "-m", "edit"],
         ));
-        let _unused10 = dx_generate::sync(root, &mut || {
+        let _unused10 = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
             dx_adopt::detected_families(&SourceTree::changing(root))
         })
         .expect("hook");

@@ -225,7 +225,7 @@ testing_rust_test(
         "starlark_source.rs",
     ],
     data = [
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
         "@dx_archive_starlark//:srcs",
     ],
@@ -247,7 +247,7 @@ testing_rust_test(
         "repo_watch_test.rs",
         "starlark_source.rs",
     ],
-    data = ["//:module_srcs"],
+    data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         ":dx_testing",
         "@dx_crates//starlark_syntax",
@@ -257,7 +257,7 @@ testing_rust_test(
 testing_rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
-    data = ["//:module_srcs"],
+    data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         ":dx_testing",
         "//cli/module_bazel:dx_module_bazel",
@@ -274,6 +274,7 @@ testing_rust_test(
         ":dx_testing",
         "//cli/adopt:dx_adopt",
         "//cli/generate:dx_generate",
+        "//cli/generate:dx_shipped_configs",
     ],
 )
 
@@ -313,7 +314,7 @@ rust_test(
     crate_root = "module_extension_srcs_test.rs",
     data = [
         ":dx_source_closure",
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {
         "DX_MODULE_SRCS_EXCLUDE": " ".join(MODULE_SRCS_EXCLUDE),
@@ -344,7 +345,7 @@ rust_test(
     crate_root = "module_srcs_test.rs",
     data = [
         ":module_srcs_starlark",
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {"DX_MODULE_SRCS_STARLARK": "$(rlocationpath :module_srcs_starlark)"},
     deps = [":dx_testing"],

@@ -112,6 +112,7 @@ Reports:
 - `luarocks`, `dub`, `fpm` and `powershell` sets have no advisory data. When such a set locks a package, the run fails with `no advisory backend for ...` until an [`[[uncovered]]`](#securitytoml) entry names the set.
 - `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
+- The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - npm reads `pnpm-lock.yaml` (`lockfileVersion` 9.0), `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
 - A lock file without a dependency set (`mix.lock`, `pubspec.lock`, `poetry.lock` and others) is a warning finding. An `[[uncovered]]` entry whose `set` is the file path silences it.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
@@ -395,7 +396,7 @@ dx update --outdated github-actions bazel:.bazelversion
 
 | Set | Source |
 | --- | --- |
-| Bazel modules | `bazel_dep` against the Bazel Central Registry. |
+| `bazel` | Each `bazel_dep` in `MODULE.bazel` against the Bazel Central Registry. Skips modules with a path, git or archive override, and modules that an included file overrides. Skips `rules_dx`: run `dx upgrade`. |
 | `cabal` | `build-depends` of the `.cabal` file next to `cabal.project`, at their `cabal.project.freeze` pin, against the newest non-deprecated version on `hackage.haskell.org/package/<name>/preferred`. |
 | `cargo` | crates.io. |
 | `composer` | Direct `require` and `require-dev` of `composer.json`, at their `composer.lock` version, against `repo.packagist.org/p2/<vendor>/<name>.json`. Skips `php`, `ext-*` and packages missing from the lock. |
@@ -416,11 +417,11 @@ Other sets print an `update_outdated_unsupported` warning. A `set:package` selec
 Built-in selectors also run with no selector, except `bcr:newest`:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
-- `bazel:.bazelversion` checks `.bazelversion`.
+- `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
 - `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`.
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
-- Pins with no readable version, and repos with no release, print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
+- Pins with no readable version, repos with no release, and modules that are not in the Bazel Central Registry print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
 Text prints one line per package: declared version, newest version, publish time and the apply command. Ruby lines say `edit Gemfile, then bundle lock`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for Ruby), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
@@ -459,7 +460,7 @@ dx update --pr
 dx update --pr --automerge=none --max-prs=2
 ```
 
-`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`.
+`--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`. Bazel modules are the exception: name them, as in `dx update --pr bazel` or `dx update --pr bazel:rules_php`.
 
 Each dependency set gets one pull request on `dx-update/<set>`, such as `dx-update/github-actions`. Characters other than letters, digits, `.`, `_` and `-` become `-` in branch names.
 
@@ -473,7 +474,7 @@ For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-3. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
+3. Widens each package, then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
 4. Runs `dx check`, which also runs the tests.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
@@ -491,7 +492,7 @@ Auto-merge:
 
 The body lists each package as `old -> new` with:
 
-- its registry link;
+- its registry link, except for container images;
 - compare and release links when the registry names a GitHub repository (cargo and ruby read it from the crates.io and rubygems.org metadata). Tag names come from `git ls-remote --tags`, matching `v`, `<package>@v`, `<package>-v` and `<package>-` forms. With no match, the body links the releases page only. A failed metadata fetch leaves only the registry link;
 - a `prerelease` mark;
 - the changed lock files with line counts.
@@ -854,6 +855,7 @@ use_repo(zig, "zig")
 
 An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
 
+- `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0` or `0.9.0~rc1`.
 - With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.

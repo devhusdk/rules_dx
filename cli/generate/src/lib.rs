@@ -18,6 +18,8 @@ use serde_json::{Map, Value};
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
+pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
+
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 
 #[derive(Debug)]
@@ -30,8 +32,34 @@ pub struct Inputs {
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
+    #[error("no shipped config `{path}`")]
+    MissingConfig { path: String },
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+}
+
+struct Tool<'configs> {
+    config: &'static ToolConfig,
+    shipped: &'configs str,
+}
+
+impl<'configs> Tool<'configs> {
+    fn new(
+        config: &'static ToolConfig,
+        configs: ShippedConfigs<'configs>,
+    ) -> Result<Self, GenerateError> {
+        let shipped = match config.shipped {
+            "" => "",
+            path => configs
+                .iter()
+                .find(|entry| entry.0 == path)
+                .map(|entry| entry.1)
+                .ok_or_else(|| GenerateError::MissingConfig {
+                    path: path.to_owned(),
+                })?,
+        };
+        Ok(Self { config, shipped })
+    }
 }
 
 #[must_use]
@@ -145,17 +173,21 @@ pub fn bound_configs(
 }
 
 #[inline]
-pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
+pub fn render(
+    inputs: &Inputs,
+    configs: ShippedConfigs<'_>,
+) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
     let selected = selected_tools(&selection, &detected);
-    let tools: Vec<&ToolConfig> = TOOL_CONFIGS
+    let tools: Vec<Tool<'_>> = TOOL_CONFIGS
         .iter()
         .filter(|config| selected.contains(config.id))
-        .collect();
+        .map(|config| Tool::new(config, configs))
+        .collect::<Result<_, _>>()?;
     let mut out: BTreeMap<String, Vec<u8>> = tools
         .iter()
-        .filter_map(|config| Some((base_path(config)?, config.shipped.as_bytes().to_vec())))
+        .filter_map(|tool| Some((base_path(tool.config)?, tool.shipped.as_bytes().to_vec())))
         .collect();
     let policy = customized_policy(&selection, &dx_config::effective(None)?);
     let _unused1 = out.insert(
@@ -199,7 +231,7 @@ fn bazelrc(
     inputs: &Inputs,
     selection: &Selection,
     detected: &BTreeSet<String>,
-    tools: &[&ToolConfig],
+    tools: &[Tool<'_>],
     policy: Option<&Value>,
 ) -> String {
     let repo = &inputs.repo;
@@ -223,10 +255,10 @@ fn bazelrc(
         )
         .unwrap_or_default();
     }
-    let flag_tools = || tools.iter().filter(|config| config.kind == "flags");
-    for config in flag_tools() {
-        writeln!(text, "\n# The {} config.", config.id).unwrap_or_default();
-        let lines = config
+    let flag_tools = || tools.iter().filter(|tool| tool.config.kind == "flags");
+    for tool in flag_tools() {
+        writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
+        let lines = tool
             .shipped
             .lines()
             .map(str::trim)

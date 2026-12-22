@@ -6,8 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func TestRuffHintDroppedWhenInitOwnsConfig(t *testing.T) {
@@ -63,6 +66,55 @@ func TestConfigureRuffInitOwned(t *testing.T) {
 		if got := withRuffHint(cfg, nil, ruffAt(cfg), "pkg"); (len(got) == 0) != tc.want {
 			t.Errorf("%s with %q: hints = %v", tc.file, tc.rc, got)
 		}
+	}
+}
+
+func TestUnreadablePyproject(t *testing.T) {
+	const existing = "dx_tool_config(name = \"ruff_config\", src = \"pyproject.toml\", tool = \"ruff\")\n"
+	for _, tc := range []struct {
+		name    string
+		rel     string
+		files   map[string]string
+		build   string
+		wantErr bool
+	}{
+		{"sources below need it", "pkg", map[string]string{"a.py": "x = 1\n"}, "", true},
+		{"an existing rule needs it", "", nil, existing, true},
+		{"a nearer ruff.toml replaces it", "pkg", map[string]string{"a.py": "x = 1\n", "ruff.toml": ""}, "", false},
+		{"nothing needs it", "", nil, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, uvManifestFile), "[tool.ruff\n")
+			dir := filepath.Join(root, tc.rel)
+			regular := treetest.Write(t, dir, tc.files)
+			cfg := config.New()
+			cfg.RepoRoot = root
+			lang := newLang()
+			lang.Configure(cfg, "", nil)
+			if tc.rel != "" {
+				cfg = cfg.Clone()
+				lang.Configure(cfg, tc.rel, nil)
+			}
+			file, err := rule.LoadData("BUILD.bazel", tc.rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: tc.rel, File: file, RegularFiles: regular})
+			msg := strings.Join(lang.Errors(), "\n")
+			if !tc.wantErr {
+				if msg != "" {
+					t.Errorf("errors = %q, want none", msg)
+				}
+				return
+			}
+			if !strings.Contains(msg, uvManifestFile) {
+				t.Errorf("errors = %q, want the unreadable pyproject.toml", msg)
+			}
+			if len(result.Gen) != 0 || len(result.Empty) != 0 {
+				t.Errorf("gen = %v, empty = %v, want neither", result.Gen, result.Empty)
+			}
+		})
 	}
 }
 

@@ -4,6 +4,7 @@ mod sync_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_config::config;
 use dx_path::state;
 use std::fs;
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
-use crate::{GenerateError, Inputs, bases_dir, references, render};
+use crate::{GenerateError, Inputs, ShippedConfigs, bases_dir, references, render};
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -32,6 +33,8 @@ pub enum SyncError {
     Io { path: PathBuf, source: io::Error },
     #[error("{0}")]
     Load(#[from] LoadProblem),
+    #[error(transparent)]
+    Module(#[from] PathIoError),
 }
 
 struct Stale<'input> {
@@ -69,12 +72,12 @@ impl Tree<'_> {
         }
     }
 
-    fn repo(&self) -> String {
+    fn repo(&self) -> Result<String, SyncError> {
         match self.planned.get("MODULE.bazel") {
             Some(text) if !self.root.join("MODULE.bazel").exists() => {
-                dx_module_bazel::rules_dx_repo_of(text)
+                Ok(dx_module_bazel::rules_dx_repo_of(text))
             }
-            _ => dx_module_bazel::rules_dx_repo(self.root),
+            _ => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
         }
     }
 
@@ -127,7 +130,7 @@ impl Snapshot {
         Ok(Self {
             config,
             dx_refs,
-            repo: tree.repo(),
+            repo: tree.repo()?,
             root_files,
         })
     }
@@ -141,21 +144,23 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 #[inline]
 pub fn sync(
     root: &Path,
+    configs: ShippedConfigs<'_>,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<SyncReport, SyncError> {
-    sync_files(root, detect).map(|(report, _)| report)
+    sync_files(root, configs, detect).map(|(report, _)| report)
 }
 
 #[inline]
 pub fn sync_files(
     root: &Path,
+    configs: ShippedConfigs<'_>,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<(SyncReport, BTreeMap<String, Vec<u8>>), SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
-    let files = plan_from(root, &snapshot, detect)?;
+    let files = plan_from(root, &snapshot, configs, detect)?;
     let report = write_files(root, &snapshot, &files)?;
     Ok((report, files))
 }
@@ -163,24 +168,27 @@ pub fn sync_files(
 #[inline]
 pub fn plan(
     root: &Path,
+    configs: ShippedConfigs<'_>,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    plan_from(root, &Snapshot::take(root)?, detect)
+    plan_from(root, &Snapshot::take(root)?, configs, detect)
 }
 
 #[inline]
 pub fn plan_with(
     root: &Path,
     planned: &BTreeMap<String, String>,
+    configs: ShippedConfigs<'_>,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
-    plan_from(root, &Snapshot::take_with(&tree)?, detect)
+    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect)
 }
 
 fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
+    configs: ShippedConfigs<'_>,
     detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let config = match &snapshot.config {
@@ -199,7 +207,7 @@ fn plan_from(
         families: detect(),
         root_files: snapshot.root_files.clone(),
     };
-    Ok(render(&inputs)?)
+    Ok(render(&inputs, configs)?)
 }
 
 fn write_files(

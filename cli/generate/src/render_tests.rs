@@ -1,9 +1,10 @@
 use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_config::config;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use serde_json::{Value, json};
 
-use crate::{Inputs, render};
+use crate::{GenerateError, Inputs, render};
 
 fn inputs(toml: Option<&str>, families: &[&str], root_files: &[&str]) -> Inputs {
     Inputs {
@@ -62,13 +63,30 @@ pub(super) fn policy_of(text: Option<String>) -> Value {
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
-    let once = render(inputs).expect("renders");
+    let once = render(inputs, SHIPPED_CONFIGS).expect("renders");
     assert_eq!(
-        render(inputs).expect("renders"),
+        render(inputs, SHIPPED_CONFIGS).expect("renders"),
         once,
         "rendering is stable"
     );
     once
+}
+
+fn shipped(path: &str) -> &'static str {
+    SHIPPED_CONFIGS
+        .iter()
+        .find(|entry| entry.0 == path)
+        .map(|entry| entry.1)
+        .expect("a shipped config")
+}
+
+#[test]
+fn a_selected_tool_without_its_shipped_config_is_an_error() {
+    let error = render(&inputs(None, &["rust"], &[]), &[]).expect_err("no contents");
+    assert!(
+        matches!(error, GenerateError::MissingConfig { .. }),
+        "{error}"
+    );
 }
 
 #[test]
@@ -87,7 +105,7 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
             .expect("the selected tools");
         let want: BTreeMap<String, &str> = selected
             .iter()
-            .filter_map(|config| Some((crate::base_path(config)?, config.shipped)))
+            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
             .collect();
         assert!(!want.is_empty(), "{toml:?}");
         let out = rendered(&case);
@@ -271,8 +289,7 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         }
         if case.clippy {
             expected.extend(
-                clippy
-                    .shipped
+                shipped(clippy.shipped)
                     .lines()
                     .map(str::trim)
                     .filter(|line| !line.is_empty())

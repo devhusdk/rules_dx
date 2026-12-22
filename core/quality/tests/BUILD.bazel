@@ -198,6 +198,7 @@ write_file(
 
 diff_test(
     name = "fixture_real_rust_converters_test",
+    size = "small",
     file1 = ":fixture_real_rust_converters",
     file2 = ":no_converters",
 )

@@ -19,8 +19,10 @@ use dx_versions::{
 };
 
 use super::preflight::preflight;
+use super::scaffold::is_dx_bazel_pin;
 use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
 use crate::AdoptError;
+use crate::module_pin::read_listed;
 use crate::version::version_move_hint;
 
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
@@ -115,23 +117,23 @@ fn on_path(names: &[&str], path: Option<OsString>) -> Option<String> {
 
 pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = PRESET_BAZEL_VERSION;
-    let trimmed = pin.trim();
-    let (fork, release) = trimmed
-        .strip_prefix("devhusdk/")
-        .map_or((false, trimmed), |release| (true, release));
-    let base = release.split('-').next().unwrap_or(release);
-    let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
-    if pinned < target {
-        return Some(format!(
-            "bazel {trimmed} is older than {preset}, which the dx preset targets; raise .bazelversion"
-        ));
-    }
     let patched = PRESET_BAZEL_PIN;
-    (!fork).then(|| {
-        format!(
-            "bazel {trimmed} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
-        )
-    })
+    let trimmed = pin.trim();
+    if is_dx_bazel_pin(trimmed) {
+        return (trimmed != patched).then(|| {
+            format!("bazel {trimmed} is not the release this dx needs, which is {patched}")
+        });
+    }
+    let base = trimmed.split('-').next().unwrap_or(trimmed);
+    let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
+    let problem = if pinned < target {
+        format!("is older than {preset}, which the dx preset targets")
+    } else {
+        "is not the patched Bazel the dx preset needs".to_owned()
+    };
+    Some(format!(
+        "bazel {trimmed} {problem}; set .bazelversion to {patched}"
+    ))
 }
 
 fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
@@ -142,13 +144,17 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "error",
             "unavailable: .bazelversion is empty".to_owned(),
-            "write the Bazel version to .bazelversion",
+            "dx init",
         ),
         (Ok(text), _) if old_pin_note(&text).is_some() => check(
             "bazel",
             "warn",
             old_pin_note(&text).unwrap_or_default(),
-            "raise .bazelversion",
+            &if is_dx_bazel_pin(&text) {
+                "dx init".to_owned()
+            } else {
+                format!("write {PRESET_BAZEL_PIN} to .bazelversion")
+            },
         ),
         (Ok(text), Some(found)) => check(
             "bazel",
@@ -172,14 +178,14 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "warn",
             format!("unknown: no .bazelversion, {found} on PATH"),
-            "write the Bazel version to .bazelversion",
+            "dx init",
         ),
         (Err(_), None) => check(
             "bazel",
             "warn",
             "unknown: no .bazelversion and no bazel or bazelisk on PATH; install Bazelisk"
                 .to_owned(),
-            "write .bazelversion and install Bazelisk",
+            "install Bazelisk, then dx init",
         ),
     }
 }
@@ -485,18 +491,31 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
     )
 }
 
-fn exec_tools_check(root: &Path) -> StatusCheck {
+fn imported_rc(root: &Path) -> Result<String, AdoptError> {
     let mut text = String::new();
-    let root_rc = fs::read_to_string(root.join(".bazelrc")).unwrap_or_default();
+    let root_rc = read_listed(root, ".bazelrc")?.unwrap_or_default();
     for line in root_rc.replace("\\\r\n", "").replace("\\\n", "").lines() {
         match workspace_import(line.trim()) {
-            Some(rel) => {
-                text.push_str(&fs::read_to_string(root.join(rel)).unwrap_or_default());
-            }
+            Some(rel) => text.push_str(&read_listed(root, &rel)?.unwrap_or_default()),
             None => text.push_str(line),
         }
         text.push('\n');
     }
+    Ok(text)
+}
+
+fn exec_tools_check(root: &Path) -> StatusCheck {
+    let text = match imported_rc(root) {
+        Ok(text) => text,
+        Err(error) => {
+            return check(
+                "exec_tools",
+                "warn",
+                format!("unknown: {error}"),
+                "make the file readable, then run dx status again",
+            );
+        }
+    };
     let mut mode: Option<&str> = None;
     for line in text.lines() {
         let mut words = line.split_whitespace();
@@ -552,7 +571,9 @@ fn init_plan_check(root: &Path) -> StatusCheck {
         .hard()
         .map(|finding| format!("{} ({}:{})", finding.subject, finding.file, finding.line))
         .collect();
-    if hard.is_empty() {
+    if hard.is_empty() && !plan.notes.is_empty() {
+        check("init_plan", "warn", plan.notes.join("; "), hint)
+    } else if hard.is_empty() {
         check(
             "init_plan",
             "ok",
@@ -639,6 +660,10 @@ mod tests {
         )
     }
 
+    fn other_dx_release() -> String {
+        format!("{}0", dx_preset::PRESET_BAZEL_PIN)
+    }
+
     #[test]
     fn old_pin_note_reads_bazel_versions_leniently() {
         let preset = dx_preset::PRESET_BAZEL_VERSION;
@@ -654,8 +679,9 @@ mod tests {
         let note = super::old_pin_note(&rc).unwrap_or_default();
         assert!(note.contains("older than"), "{rc}: {note}");
         assert!(super::old_pin_note("0.29").is_some());
-        let old_fork = super::old_pin_note("devhusdk/0.29.0-dx1").unwrap_or_default();
-        assert!(old_fork.contains("older than"), "{old_fork}");
+        assert!(note.contains(patched), "{note}");
+        let old_fork = super::old_pin_note(&other_dx_release()).unwrap_or_default();
+        assert!(old_fork.contains(patched), "{old_fork}");
         for pin in ["latest", "8.x", "fork/8.4.0"] {
             assert_eq!(super::old_pin_note(pin), None, "{pin}");
         }
@@ -902,9 +928,15 @@ node.toolchain(node_version = pinned)
         assert_eq!(old.status, "warn", "{}", old.detail);
         assert!(old.detail.contains("8.0.0"), "{}", old.detail);
         assert!(
-            old.detail.contains(dx_preset::PRESET_BAZEL_VERSION),
+            old.hint.contains(dx_preset::PRESET_BAZEL_PIN),
             "{}",
-            old.detail
+            old.hint
+        );
+        fs::write(dir.join(".bazelversion"), other_dx_release()).expect("pin");
+        let moved = super::bazel_check(&dir, path.clone());
+        assert_eq!(
+            (moved.status.as_str(), moved.hint.as_str()),
+            ("warn", "dx init")
         );
         fs::write(dir.join(".bazelversion"), "latest\n").expect("pin");
         let ok = super::bazel_check(&dir, path.clone());
@@ -1117,6 +1149,36 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
+    fn exec_tools_check_reads_rc_files_that_are_not_utf8() {
+        let scratch = dx_test_scratch::tempdir("dx-status-exec-latin1-");
+        let dir = scratch.path();
+        let rc = b"# caf\xe9\nbuild --host_compilation_mode=fastbuild\n";
+        fs::write(dir.join(".bazelrc"), rc).expect("rc");
+        assert_eq!(super::exec_tools_check(dir).status, "ok");
+        fs::write(dir.join(".bazelrc"), "import %workspace%/more.bazelrc\n").expect("rc");
+        fs::write(dir.join("more.bazelrc"), rc).expect("imported");
+        assert_eq!(super::exec_tools_check(dir).status, "ok", "imported");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exec_tools_check_names_an_rc_file_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-status-exec-unreadable-");
+        let dir = scratch.path();
+        let imported = dir.join("more.bazelrc");
+        std::os::unix::fs::symlink(&imported, &imported).expect("symlink loop");
+        fs::write(dir.join(".bazelrc"), "import %workspace%/more.bazelrc\n").expect("rc");
+        let found = super::exec_tools_check(dir);
+        assert_eq!(found.status, "warn");
+        assert!(
+            found.detail.contains("read more.bazelrc"),
+            "{}",
+            found.detail
+        );
+        assert!(!found.detail.contains("opt"), "{}", found.detail);
+    }
+
+    #[test]
     fn exec_tools_check_reads_every_flag_on_a_line() {
         let scratch = dx_test_scratch::tempdir("dx-status-exec-flags-");
         let dir = scratch.path().to_path_buf();
@@ -1182,6 +1244,12 @@ node.toolchain(node_version = pinned)
         assert!(
             adopted.status == "ok" && adopted.detail.starts_with("none"),
             "{adopted:?}"
+        );
+        fs::write(dir.join("MODULE.bazel"), b"# caf\xe9\n").expect("module");
+        let unread = init_plan_check(dir);
+        assert!(
+            unread.status == "warn" && unread.detail.starts_with("MODULE.bazel not compared"),
+            "{unread:?}"
         );
     }
 }

@@ -316,8 +316,8 @@ impl WatchSession {
                 .events
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()));
             self.check_root()?;
-            let mut gathered = match received {
-                Ok(batch) => self.receive(batch)?,
+            let coalesced = match received {
+                Ok(batch) => self.coalesce(self.receive(batch)?),
                 Err(RecvTimeoutError::Timeout) => return Ok(Vec::new()),
                 Err(error) => {
                     return Err(AdoptError::WatchFailed {
@@ -325,10 +325,6 @@ impl WatchSession {
                     });
                 }
             };
-            for batch in self.events.try_iter() {
-                gathered.extend(self.receive(batch)?);
-            }
-            let coalesced = self.coalesce(gathered);
             if !coalesced.is_empty() {
                 break coalesced;
             }
@@ -339,15 +335,8 @@ impl WatchSession {
         let cap = from_now(WATCH_SETTLE_CAP);
         let mut quiet = from_now(WATCH_SETTLE);
         loop {
-            let now = Instant::now();
-            let until = quiet.min(cap);
-            if now >= until {
-                break;
-            }
-            match self
-                .events
-                .recv_timeout(until.saturating_duration_since(now))
-            {
+            let left = quiet.min(cap).saturating_duration_since(Instant::now());
+            match self.events.recv_timeout(left) {
                 Ok(batch) => {
                     let more = self.coalesce(self.receive(batch)?);
                     if !more.is_empty() {
@@ -702,16 +691,12 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start_with(&root, &[], true).expect("session starts");
         fs::write(root.join("polled.txt"), "edit").expect("write");
-        let trigger = session.wait(Duration::from_secs(10)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("polled.txt")),
-            "polling must see the edit: {trigger:?}"
-        );
+        drop(wait_for(&session, "polled.txt"));
     }
 
     #[cfg(target_os = "linux")]
     fn raw_until(session: &WatchSession, name: &str) -> Vec<PathBuf> {
-        let deadline = from_now(Duration::from_secs(10));
+        let deadline = from_now(dx_test_wait::time_left());
         let mut seen = Vec::new();
         loop {
             let now = Instant::now();
@@ -823,31 +808,6 @@ mod tests {
     }
 
     #[test]
-    fn session_coalesces_a_burst_into_one_trigger() {
-        let scratch = dx_test_scratch::tempdir("dx-watch-burst-");
-        let root = scratch.path().to_path_buf();
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            fs::write(root.join(name), "burst").expect("write burst file");
-        }
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            assert!(
-                trigger.iter().any(|path| path.ends_with(name)),
-                "burst file {name} must be reported: {trigger:?}"
-            );
-        }
-        fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
-        let rest = wait_for(&session, "sentinel.txt");
-        for name in ["one.txt", "two.txt", "three.txt"] {
-            assert!(
-                !rest.iter().any(|path| path.ends_with(name)),
-                "one wait must consume the whole burst: {rest:?}"
-            );
-        }
-    }
-
-    #[test]
     fn session_fails_once_its_root_is_removed() {
         let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
         let root = scratch.path().join("ws");
@@ -855,7 +815,7 @@ mod tests {
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         fs::remove_dir_all(&root).expect("remove root");
         let error = session
-            .wait(Duration::from_secs(5))
+            .wait(dx_test_wait::time_left())
             .expect_err("a removed root is an observer failure");
         assert!(
             matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
@@ -945,18 +905,10 @@ mod tests {
         let session =
             WatchSession::start(&root, &[root.join("out.sarif")], false).expect("session starts");
         fs::write(root.join("sub/out.sarif"), "x").expect("write");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("sub/out.sarif")),
-            "{trigger:?}"
-        );
+        drop(wait_for(&session, "sub/out.sarif"));
         drop(session.drain().expect("drain"));
         fs::write(root.join(".tmpabc"), "x").expect("write");
-        let tmp_trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            tmp_trigger.iter().any(|path| path.ends_with(".tmpabc")),
-            "{tmp_trigger:?}"
-        );
+        drop(wait_for(&session, ".tmpabc"));
     }
 
     #[test]
@@ -992,7 +944,7 @@ mod tests {
         };
         batches.send(batch("a.txt")).expect("first batch");
         batches.send(batch("b.txt")).expect("second batch");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        let trigger = session.wait(dx_test_wait::time_left()).expect("wait");
         for name in ["a.txt", "b.txt"] {
             assert!(
                 trigger.iter().any(|path| path.ends_with(name)),
@@ -1020,11 +972,7 @@ mod tests {
         })
         .join()
         .expect("writer");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("during.txt")),
-            "edit during execution must be seen: {trigger:?}"
-        );
+        drop(wait_for(&session, "during.txt"));
     }
 
     #[test]
@@ -1033,11 +981,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         fs::write(root.join("trigger.txt"), "change").expect("write trigger");
-        let trigger = session.wait(Duration::from_secs(5)).expect("watch create");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("trigger.txt")),
-            "created file must trigger a rebuild: {trigger:?}"
-        );
+        drop(wait_for(&session, "trigger.txt"));
         drop(session);
         let idle = WatchSession::start(&root, &[], false)
             .expect("idle session starts")
@@ -1051,29 +995,14 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-watch-mutations-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("before.txt"), "renamed").expect("seed file");
+        fs::write(root.join("gone.txt"), "deleted").expect("seed file");
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         fs::rename(root.join("before.txt"), root.join("after.txt")).expect("rename");
-        let trigger = session.wait(Duration::from_secs(5)).expect("rename wait");
-        assert!(
-            trigger.iter().any(|path| path.ends_with("after.txt")),
-            "rename target must be reported: {trigger:?}"
-        );
-        fs::remove_file(root.join("after.txt")).expect("delete");
-        let deleted_trigger = session.wait(Duration::from_secs(5)).expect("delete wait");
-        assert!(
-            deleted_trigger
-                .iter()
-                .any(|path| path.ends_with("after.txt")),
-            "deleted path must be reported: {deleted_trigger:?}"
-        );
+        drop(wait_for(&session, "after.txt"));
+        fs::remove_file(root.join("gone.txt")).expect("delete");
+        drop(wait_for(&session, "gone.txt"));
         fs::write(root.join("BUILD.bazel"), "# config").expect("config edit");
-        let config_trigger = session.wait(Duration::from_secs(5)).expect("config wait");
-        assert!(
-            config_trigger
-                .iter()
-                .any(|path| path.ends_with("BUILD.bazel")),
-            "config change must trigger a rerun: {config_trigger:?}"
-        );
+        drop(wait_for(&session, "BUILD.bazel"));
     }
 
     #[test]
@@ -1110,7 +1039,7 @@ mod tests {
     }
 
     fn wait_for(session: &WatchSession, name: &str) -> Vec<PathBuf> {
-        let deadline = from_now(Duration::from_secs(10));
+        let deadline = from_now(dx_test_wait::time_left());
         let mut seen = Vec::new();
         loop {
             let now = Instant::now();

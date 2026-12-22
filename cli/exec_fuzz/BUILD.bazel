@@ -12,7 +12,7 @@ rust_library(
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_fuzz",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + [
+    deps = [
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",

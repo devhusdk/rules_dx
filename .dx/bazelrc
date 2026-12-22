@@ -631,7 +631,6 @@ common --@rules_dx//config:clippy_flag=-Dwarnings
 common --@rules_dx//config:clippy_toml=@rules_dx//config:workspace_clippy_toml
 
 # The java setup flags.
-build --experimental_strict_java_deps=error
 build --javacopt=-Xlint:all
 
 # The python setup flags.

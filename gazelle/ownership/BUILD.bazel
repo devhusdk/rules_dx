@@ -1,5 +1,6 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -32,17 +33,7 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 filegroup(
     name = "lock_check_testdata",
@@ -51,6 +42,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "lock_check_generation_test",
+    size = "small",
     env = {"DX_GENERATE_LOCK_SETS": json.encode([
         {
             "dir": "php",
@@ -75,9 +67,11 @@ gazelle_generation_test(
 
 go_test(
     name = "ownership_go_test",
+    size = "small",
     srcs = ["lang_test.go"],
     embed = [":ownership"],
     deps = [
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

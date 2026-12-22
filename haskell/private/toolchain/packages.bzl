@@ -114,6 +114,12 @@ def _field_words(lines, fields):
             texts.append(value)
     return _words(" ".join(texts))
 
+def _with_imports(lines, commons):
+    return [lines] + [block for common in _field_words(lines, ["import"]) for block in commons.get(common, [])]
+
+def _stanza_words(blocks, fields):
+    return [word for lines in blocks for word in _field_words(lines, fields)]
+
 def cabal_libraries(text):
     """Returns the library stanzas of a .cabal file by name, "" for the main library."""
     stanzas = {}
@@ -133,13 +139,16 @@ def cabal_libraries(text):
         elif current != None:
             current.append(line)
     named = [name for name in stanzas if name]
+    common_blocks = {}
+    for name, lines in commons.items():
+        common_blocks[name] = _with_imports(lines, common_blocks)
     libraries = {}
     for name, lines in stanzas.items():
-        imported = [line for common in _field_words(lines, ["import"]) for line in commons.get(common, [])]
-        depends = _field_words(lines, ["build-depends"])
+        blocks = _with_imports(lines, common_blocks)
+        depends = _stanza_words(blocks, ["build-depends"])
         libraries[name] = {
             "deps": sorted([sibling for sibling in named if sibling != name and sibling in depends]),
-            "empty": not _field_words(lines + imported, ["exposed-modules", "other-modules", "c-sources", "cxx-sources", "asm-sources", "cmm-sources"]),
+            "empty": not _stanza_words(blocks, ["exposed-modules", "other-modules", "c-sources", "cxx-sources", "asm-sources", "cmm-sources"]),
         }
     return libraries
 

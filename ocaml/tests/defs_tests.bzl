@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 
 visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
@@ -17,7 +18,7 @@ def _coverage_files_impl(ctx):
 _coverage_files_test = analysistest.make(
     _coverage_files_impl,
     attrs = {"source": attr.string()},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def ocaml_coverage_files_test(name, target_under_test, source):

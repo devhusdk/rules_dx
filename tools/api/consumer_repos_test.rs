@@ -152,7 +152,9 @@ mod tests {
                     label.package
                 };
                 let loaded = Label { package, ..label }.file_path();
-                if Path::new(&loaded).extension().is_some_and(|ext| ext == "bzl")
+                if Path::new(&loaded)
+                    .extension()
+                    .is_some_and(|ext| ext == "bzl")
                     && !reached.contains_key(&loaded)
                 {
                     let _new = reached.insert(loaded.clone(), format!("{chain} -> {loaded}"));

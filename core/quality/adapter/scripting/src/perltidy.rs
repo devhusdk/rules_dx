@@ -2,7 +2,7 @@ use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, rewrite_format,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, rewrite_format,
 };
 
 const TOOL: &str = "perltidy";
@@ -46,8 +46,12 @@ fn syntax_finding(stderr: &str, file: &str) -> FileFinding {
             break;
         }
     }
-    let (row, message) =
-        first.unwrap_or_else(|| (1, "perltidy could not parse the file".to_owned()));
+    let (row, message) = first.unwrap_or_else(|| {
+        (
+            1,
+            format!("perltidy could not parse the file: {}", excerpt(stderr)),
+        )
+    });
     finding(
         TOOL,
         file,

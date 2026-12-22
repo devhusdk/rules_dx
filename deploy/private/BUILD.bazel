@@ -1931,6 +1931,7 @@ real_source_target(
         "packagist.bzl",
         "packagist_tests.bzl",
         "sbom.bzl",
+        "single_file.bzl",
         "standard_attrs_tests.bzl",
         "image_providers.bzl",
         "image_quality.bzl",

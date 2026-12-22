@@ -923,7 +923,6 @@ mod tests {
         drop(write_at(dir, name, body));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_manifest_that_is_not_text_names_itself_in_the_error() {
         let scratch = dx_test_scratch::tempdir("dx-path-runfiles-binary-manifest-");

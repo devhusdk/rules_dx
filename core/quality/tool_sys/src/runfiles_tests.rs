@@ -1,5 +1,6 @@
-use crate::runfiles::{manifest_for, runfiles_dir_beside};
-use dx_test_scratch::write_at;
+use crate::runfiles::{manifest_beside, manifest_for, runfiles_dir_beside};
+use dx_test_scratch::{create_non_utf8, write_at};
+use std::fs;
 use std::path::Path;
 
 #[test]
@@ -38,17 +39,13 @@ fn a_bat_launcher_finds_the_tree_without_its_suffix() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_sibling_tree_and_manifest_are_found_under_a_non_utf8_path() {
-    use crate::runfiles::manifest_beside;
-    use std::ffi::OsStr;
-    use std::fs;
-    use std::os::unix::ffi::OsStrExt as _;
-
     let scratch = dx_test_scratch::tempdir("dx-tool-sys-runfiles-non-utf8-");
-    let parent = scratch.path().join(OsStr::from_bytes(b"d\xff"));
-    fs::create_dir_all(parent.join("bin.runfiles")).expect("tree");
+    let parent = create_non_utf8(scratch.path(), "d", "", |path| {
+        fs::create_dir_all(path.join("bin.runfiles"))
+    })
+    .expect("tree");
     let binary = write_at(&parent, "bin", "binary\n");
     let manifest = write_at(&parent, "bin.runfiles_manifest", "");
     assert_eq!(

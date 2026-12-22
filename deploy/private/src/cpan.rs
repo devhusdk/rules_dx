@@ -1,16 +1,10 @@
 use crate::Env;
 use crate::archive::LISTING_LIMITS;
-use crate::archive::basename;
 use crate::http;
-use crate::run::{
-    DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, pages_redact,
-    placeholder_refusal,
-};
-use crate::stage::copy_verified;
+use crate::run::{DeployRun, IdentityMismatch, OwnerGate, check_package_version, pages_redact};
 use core::error;
 use core::fmt;
 use dx_atomic_fs::path_io::PathIoError;
-use std::fs;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -323,16 +317,9 @@ pub(crate) fn cpan_main(
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Some(refusal) = placeholder_refusal("cpan_deploy", version) {
-            drop(writeln!(io::stderr(), "{refusal}"));
+        let Some(secrets) = CPAN_GATE.live_secrets(|key: &str| env.or_empty(key), Some(version))
+        else {
             return 1;
-        }
-        let secrets = match CPAN_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
         };
         let client = match http::client() {
             Ok(client) => client,
@@ -361,34 +348,19 @@ pub(crate) fn cpan_main(
             }
         };
     }
-    let staged = basename(&dist).and_then(|base| {
-        let dir = run.outdir().join(format!("{target_name}-dist"));
-        fs::create_dir_all(&dir)?;
-        let target = dir.join(base);
-        drop(copy_verified(&dist, &target)?);
-        Ok(target)
-    });
-    match staged {
-        Ok(copy) => {
-            drop(writeln!(
-                io::stdout(),
-                "cpan_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode(env)
-            ));
-            drop(writeln!(io::stdout(), "  dist: {}", copy.display()));
-            0
-        }
-        Err(error) => {
-            drop(writeln!(io::stderr(), "cpan_deploy: {error}"));
-            1
-        }
-    }
+    run.stage_single(
+        &dist,
+        &format!("{target_name}-dist"),
+        "dist",
+        (package, version),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use std::fs;
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;

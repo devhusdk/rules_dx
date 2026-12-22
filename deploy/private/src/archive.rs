@@ -1,8 +1,6 @@
 use crate::Env;
 use crate::run::{DeployRun, deploy_build_mode};
 use crate::stage::resolve_runfile;
-use alloc::fmt;
-use core::error::Error;
 use core::fmt::Display;
 use flate2::read::MultiGzDecoder;
 use ruzstd::decoding::FrameDecoder;
@@ -153,28 +151,17 @@ pub fn member_name_error(name: &str) -> Option<String> {
     })
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum MemberArgsError {
+    #[error("--executable needs a member name")]
     NoExecutableName,
+    #[error("need at least one <name=path> member")]
     NoMembers,
+    #[error("member {0:?} must be <name=path>")]
     NotNamePath(String),
+    #[error("--executable {0:?} names no member")]
     UnknownExecutable(String),
 }
-
-impl Display for MemberArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NoExecutableName => f.write_str("--executable needs a member name"),
-            Self::NoMembers => f.write_str("need at least one <name=path> member"),
-            Self::NotNamePath(ref pair) => write!(f, "member {pair:?} must be <name=path>"),
-            Self::UnknownExecutable(ref name) => {
-                write!(f, "--executable {name:?} names no member")
-            }
-        }
-    }
-}
-
-impl Error for MemberArgsError {}
 
 pub(crate) fn member_args(
     args: &[String],

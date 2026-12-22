@@ -25,24 +25,39 @@ def rules_dx_dependencies(patch_text: str) -> list[str]:
     return found
 
 
-def edited_files(patch_text: str) -> list[str]:
-    """Return the files a patch needs to find before it is applied."""
-    old_names = [
-        old.removeprefix("--- ").partition("\t")[0]
-        for old, new in pairwise(patch_text.splitlines())
-        if old.startswith("--- ") and new.startswith("+++ ")
-    ]
-    return [name.partition("/")[2] for name in old_names if name != "/dev/null"]
+def file_changes(patch_text: str) -> list[tuple[str, str]]:
+    """Return the old and new path of each file a patch changes, empty for none."""
 
+    def path(line: str) -> str:
+        """Return the path in a header line, which only a rename has unprefixed."""
+        if line.startswith("rename "):
+            return line.split(" ", 2)[2]
+        name = line[4:].partition("\t")[0]
+        return "" if name == "/dev/null" else name.partition("/")[2]
 
-def missing_files(patch_text: str, dropped: list[str], written: list[str]) -> list[str]:
-    """Return the files a patch edits that its archive drops and does not write."""
     return [
-        path
-        for path in edited_files(patch_text)
-        if path not in written
-        and any(path == gone or path.startswith(f"{gone}/") for gone in dropped)
+        (path(old), path(new))
+        for old, new in pairwise(patch_text.splitlines())
+        if (old.startswith("--- ") and new.startswith("+++ "))
+        or (old.startswith("rename from ") and new.startswith("rename to "))
     ]
+
+
+def missing_files(
+    patch_texts: list[str], dropped: list[str], written: list[str]
+) -> list[tuple[int, str]]:
+    """Return the index of each patch that needs a dropped file, with the file."""
+    present = set(written)
+    missing: dict[tuple[int, str], None] = {}
+    for index, patch_text in enumerate(patch_texts):
+        for old, new in file_changes(patch_text):
+            if old not in present and any(
+                old == gone or old.startswith(f"{gone}/") for gone in dropped
+            ):
+                missing[index, old] = None
+            if new != old:
+                present.add(new)
+    return list(missing)
 
 
 class TestAppliedPatches:
@@ -71,11 +86,13 @@ class TestAppliedPatches:
         assert found["pruned"], "MODULE.bazel patches no archive that drops files"
         patches = Path(os.environ["PATCHES_README"]).parent
         missing = [
-            f"{archive['name']}: {patch} edits {path}"
+            f"{archive['name']}: {archive['patches'][index]} edits {path}"
             for archive in found["pruned"]
-            for patch in archive["patches"]
-            for path in missing_files(
-                (patches / patch).read_text(encoding="utf-8"),
+            for index, path in missing_files(
+                [
+                    (patches / patch).read_text(encoding="utf-8")
+                    for patch in archive["patches"]
+                ],
                 archive["dropped"],
                 archive["written"],
             )
@@ -92,10 +109,41 @@ class TestAppliedPatches:
             "--- a/docs/y.md\t2026-01-01\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n"
             "--- /dev/null\n+++ b/docs/z.md\n@@ -0,0 +1 @@\n+new\n"
         )
-        assert missing_files(patch, ["docs", "lib/x"], []) == ["docs/y.md"]
-        assert missing_files(patch, ["docs", "lib/x.bzl"], ["docs/y.md"]) == [
-            "lib/x.bzl"
+        assert missing_files([patch], ["docs", "lib/x"], []) == [(0, "docs/y.md")]
+        assert missing_files([patch], ["docs", "lib/x.bzl"], ["docs/y.md"]) == [
+            (0, "lib/x.bzl")
         ]
+
+    def test_missing_files_renamed(self) -> None:
+        """Check a patch that only renames a file needs that file."""
+        rename = (
+            "diff --git a/docs/y.md b/lib/y.md\nsimilarity index 100%\n"
+            "rename from docs/y.md\nrename to lib/y.md\n"
+        )
+        assert missing_files([rename], ["docs"], []) == [(0, "docs/y.md")]
+        assert missing_files([rename], ["lib"], []) == []
+        edited = f"{rename}--- a/docs/y.md\n+++ b/lib/y.md\n@@ -1 +1 @@\n-old\n+new\n"
+        assert missing_files([edited], ["docs"], []) == [(0, "docs/y.md")]
+
+    def test_missing_files_recreated(self) -> None:
+        """Check a patch can edit a dropped file that an earlier patch recreates."""
+        edit = "--- a/docs/y.md\n+++ b/docs/y.md\n@@ -1 +1 @@\n-old\n+new\n"
+        create = "--- /dev/null\n+++ b/docs/y.md\n@@ -0,0 +1 @@\n+old\n"
+        rename = "rename from lib/y.md\nrename to docs/y.md\n"
+        assert missing_files([create, edit], ["docs"], []) == []
+        assert missing_files([rename, edit], ["docs"], []) == []
+        assert missing_files([edit, create], ["docs"], []) == [(0, "docs/y.md")]
+
+    def test_every_applied_patch_is_test_data(self) -> None:
+        """Check module_srcs holds every patch, also one named like a test."""
+        found = json.loads(
+            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
+        )
+        patches = Path(os.environ["PATCHES_README"]).parent
+        assert [path for path in found["applied"] if path.endswith("_test.patch")]
+        assert [
+            path for path in found["applied"] if not (patches / path).is_file()
+        ] == []
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""

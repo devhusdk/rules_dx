@@ -174,8 +174,13 @@ fn pruned(call: &Call) -> Result<Option<serde_json::Value>, String> {
     if call.arg("build").is_some() {
         written.push("BUILD.bazel");
     }
-    let mut applied = BTreeSet::new();
-    collect(call, value, &mut applied)?;
+    let labels = value
+        .as_list()
+        .ok_or_else(|| at(call, "patches must be a literal"))?;
+    let applied: Vec<String> = literals(call, "patches", labels.iter())?
+        .into_iter()
+        .filter_map(patch_path)
+        .collect();
     Ok(Some(json!({
         "dropped": literals(call, "dropped", items.iter())?,
         "name": text(call, "name")?,
@@ -437,7 +442,10 @@ dx_pins.archive(
     build = "//a:a.BUILD.bazel",
     dropped = ["BUILD.bazel", "docs"],
     files = {"lib/BUILD.bazel": "//a:lib.BUILD.bazel"},
-    patches = ["//patches/a:x.patch"],
+    patches = [
+        "//patches/a:y.patch",
+        "//patches/a:x_test.patch",
+    ],
 )
 dx_pins.archive(name = "b", dropped = ["docs"])
 dx_pins.archive(name = "c", patches = ["//patches/c:y.patch"])
@@ -447,7 +455,7 @@ dx_pins.archive(name = "c", patches = ["//patches/c:y.patch"])
             json!([{
                 "dropped": ["BUILD.bazel", "docs"],
                 "name": "a",
-                "patches": ["a/x.patch"],
+                "patches": ["a/y.patch", "a/x_test.patch"],
                 "written": ["lib/BUILD.bazel", "BUILD.bazel"],
             }])
         );

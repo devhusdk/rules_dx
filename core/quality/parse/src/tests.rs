@@ -8,8 +8,8 @@ use quality_adapter::line_col_to_byte;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
-use quality_finding::common::{FileFinding, ParseError};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, unplaced};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -610,6 +610,20 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
             "{encoding:?}"
         );
     }
+}
+
+#[test]
+fn clamp_leaves_a_finding_on_the_whole_file() {
+    let mut found = unplaced(
+        "buildifier",
+        &["BUILD.bazel"],
+        String::new(),
+        "unreadable".to_owned(),
+        ToolSeverity::Error,
+    )
+    .unwrap();
+    clamp_to_text(&mut found, "x = 1\n");
+    assert_eq!(found.finding.place(), Place::File);
 }
 
 #[test]

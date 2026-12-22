@@ -158,7 +158,7 @@ impl RealBackend {
             {
                 found.finding.message = format!("{} ({})", found.finding.message, found.file);
                 found.file.clone_from(&fallback);
-                found.finding.start = TextPosition { line: 1, column: 1 };
+                found.finding.start = TextPosition::FILE;
             }
         }
         Ok(findings)
@@ -177,14 +177,12 @@ fn clean_rel(value: &str, allow_empty: bool) -> bool {
 
 fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
     found.finding.message = format!("rendered {rendered}: {}", found.finding.message);
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
+    found.finding.start = TextPosition::FILE;
     found
 }
 
 const fn reset_position(mut found: FileFinding) -> FileFinding {
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
+    found.finding.start = TextPosition::FILE;
     found
 }
 

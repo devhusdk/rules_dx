@@ -77,7 +77,7 @@ use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
 use quality_finding::common::{FileFinding, ParseError};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
@@ -500,7 +500,9 @@ fn buildifier(
 }
 
 fn clamp_to_text(found: &mut FileFinding, text: &str) {
-    let start = found.finding.start;
+    let Place::Range { start, .. } = found.finding.place() else {
+        return;
+    };
     let encoding = found.finding.encoding;
     if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
         return;
@@ -701,11 +703,14 @@ fn bicep_syntax(
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     match bicep_syntax_error(&linted, name) {
         Some(error) => {
-            let start = error.finding.start;
+            let shown = match error.finding.place() {
+                Place::File => rel.to_owned(),
+                Place::Range { start, .. } => format!("{rel}:{}:{}", start.line, start.column),
+            };
             Err(Failure::Execution {
                 detail: format!(
-                    "{rel}:{}:{} does not parse: {} {}",
-                    start.line, start.column, error.finding.rule_id, error.finding.message
+                    "{shown} does not parse: {} {}",
+                    error.finding.rule_id, error.finding.message
                 ),
                 tool_id: tool_id.to_owned(),
             })

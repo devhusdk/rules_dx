@@ -1,5 +1,6 @@
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
+use quality_finding::{Place, TextPosition};
 use quality_parsers_scripting::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
@@ -277,15 +278,20 @@ fn place_notebook_finding(
     script: &quality_notebook::PythonScript,
     found: &mut FileFinding,
 ) -> Result<(), RunnerError> {
+    found.file = reanchor(tool_id, pairs, workspace)?
+        .to_string_lossy()
+        .into_owned();
+    let Place::Range { end, start } = found.finding.place() else {
+        return Ok(());
+    };
     let parsed_nb = quality_notebook::Notebook::parse(text)
         .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
     let unplaced = || RunnerError::UnplaceableFinding {
         tool_id: tool_id.to_owned(),
         detail: format!("{workspace}: finding outside a code cell"),
     };
-    let start = found.finding.start;
     let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
-    let place = |position: quality_finding::TextPosition| {
+    let place = |position: TextPosition| {
         let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
         let (target_row, target_column) = if end_cell == cell {
             (end_row, position.column)
@@ -294,16 +300,11 @@ fn place_notebook_finding(
         };
         parsed_nb
             .locate(cell, target_row, target_column)
-            .map(|(line, column)| quality_finding::TextPosition { line, column })
+            .map(|(line, column)| TextPosition { line, column })
             .ok_or_else(unplaced)
     };
     found.finding.start = place(start)?;
-    if let Some(end) = found.finding.end {
-        found.finding.end = Some(place(end)?);
-    }
+    found.finding.end = end.map(place).transpose()?;
     found.finding.message = format!("cell {cell}, line {row}: {}", found.finding.message);
-    found.file = reanchor(tool_id, pairs, workspace)?
-        .to_string_lossy()
-        .into_owned();
     Ok(())
 }

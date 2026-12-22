@@ -871,8 +871,7 @@ fn scan_chart(
         if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
             found.file = entry.1.to_string_lossy().into_owned();
         }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
+        found.finding.start = TextPosition::FILE;
     }
     Ok(findings)
 }
@@ -985,8 +984,8 @@ pub(super) fn terraform_init_problems(
                 tool_id,
                 fallback,
                 terraform_preflight::Problem {
-                    line: 1,
-                    column: 1,
+                    line: 0,
+                    column: 0,
                     message,
                 },
             )
@@ -1123,8 +1122,7 @@ fn scan_bicep(
         if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
             found.file = entry.1.to_string_lossy().into_owned();
         }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
+        found.finding.start = TextPosition::FILE;
     }
     Ok(findings)
 }

@@ -393,12 +393,14 @@ pub fn numbered(
     line: &str,
     text: Option<&str>,
 ) -> Result<u64, ParseError> {
-    let number: i64 = text
-        .ok_or_else(|| missing(tool, what, line))?
-        .trim()
+    let number = text.ok_or_else(|| missing(tool, what, line))?.trim();
+    if number.is_empty() {
+        return Ok(0);
+    }
+    let parsed: i64 = number
         .parse()
         .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))?;
-    Ok(number.max(1).unsigned_abs())
+    Ok(parsed.try_into().unwrap_or_default())
 }
 
 #[must_use]
@@ -426,6 +428,31 @@ pub fn finding(
             related: Vec::new(),
         },
     }
+}
+
+#[inline]
+pub fn unplaced(
+    tool: &'static str,
+    files: &[&str],
+    rule_id: String,
+    message: String,
+    severity: ToolSeverity,
+) -> Result<FileFinding, ParseError> {
+    let Some(file) = files.first() else {
+        return Err(ParseError::shape(
+            tool,
+            format!("no checked file to show this on: {message}"),
+        ));
+    };
+    Ok(finding(
+        tool,
+        file,
+        rule_id,
+        message,
+        severity,
+        TextPosition::FILE,
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -613,22 +640,6 @@ fn rubocop_offense(
     checked: &str,
     off: &serde_json::Value,
 ) -> Result<FileFinding, ParseError> {
-    let line = off
-        .get("location")
-        .and_then(|line| line.get("line"))
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing line".to_owned(),
-            tool,
-        })?;
-    let col = off
-        .get("location")
-        .and_then(|location| location.get("column"))
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing column".to_owned(),
-            tool,
-        })?;
     let message = off
         .get("message")
         .and_then(|value| value.as_str())
@@ -656,27 +667,16 @@ fn rubocop_offense(
             });
         }
     };
-    if line == 0 || col == 0 {
-        return Err(ParseError::Shape {
-            detail: "positions must be nonzero".to_owned(),
-            tool,
-        });
-    }
-    let (start, end) = point(line, col);
-    Ok(FileFinding {
-        file: checked.to_owned(),
-        finding: Finding {
-            tool_id: tool.to_owned(),
-            rule_id: rule,
-            message,
-            severity,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        tool,
+        checked,
+        rule,
+        message,
+        severity,
+        off.get("location")
+            .map_or(TextPosition::FILE, json_position),
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -894,17 +894,11 @@ pub fn json_text<'input>(
         .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
 }
 
+#[must_use]
 #[inline]
-pub fn json_position(
-    tool: &'static str,
-    value: &serde_json::Value,
-    key: &str,
-) -> Result<u64, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .map(|number| number.max(1))
-        .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
+pub fn json_position(value: &serde_json::Value) -> TextPosition {
+    let number = |key: &str| value.get(key).and_then(serde_json::Value::as_u64);
+    TextPosition::reported(number("line"), number("column"))
 }
 
 #[inline]
@@ -999,11 +993,12 @@ mod tests {
 
     use super::{
         FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, code_name, columned,
-        expect_harmless, extend_last, finding, known, known_native_for, known_relative, last_lines,
-        lines, located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
-        require_error, require_findings, row_col, uri_path,
+        expect_harmless, extend_last, finding, json_position, known, known_native_for,
+        known_relative, last_lines, lines, located, missing, numbered, path_row_col,
+        percent_decoded, prefixed, prefixed_for, require_error, require_findings, row_col,
+        unplaced, uri_path,
     };
-    use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+    use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 
     #[test]
     fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
@@ -1281,8 +1276,15 @@ mod tests {
     }
 
     #[test]
-    fn numbered_puts_a_position_outside_the_file_on_the_first_line() {
-        for (text, want) in [("-1", 1), ("0", 1), ("1", 1), ("7", 7)] {
+    fn numbered_reads_a_missing_or_negative_number_as_none() {
+        for (text, want) in [
+            ("", 0),
+            (" ", 0),
+            ("-1", 0),
+            ("0", 0),
+            ("7", 7),
+            (" 12 ", 12),
+        ] {
             assert_eq!(
                 numbered("elvis", "line", "l", Some(text)).expect("read"),
                 want,
@@ -1293,20 +1295,6 @@ mod tests {
 
     #[test]
     fn numbered_names_the_field_it_could_not_read() {
-        assert_eq!(
-            numbered("tsc", "line", "l", Some(" 12 ")).expect("read"),
-            12
-        );
-        assert_eq!(
-            numbered("tsc", "line", "l", Some(""))
-                .expect_err("empty")
-                .to_string(),
-            ParseError::shape(
-                "tsc",
-                "malformed line: l: cannot parse integer from empty string"
-            )
-            .to_string()
-        );
         assert_eq!(
             numbered("tsc", "line", "l", None)
                 .expect_err("absent")
@@ -1320,6 +1308,42 @@ mod tests {
             ParseError::shape("tsc", "malformed line: l: invalid digit found in string")
                 .to_string()
         );
+    }
+
+    #[test]
+    fn json_position_reads_absent_numbers_as_none() {
+        for (value, line, column) in [
+            (r#"{"line": 3, "column": 7}"#, 3, 7),
+            (r#"{"line": 3}"#, 3, 0),
+            (r#"{"line": null, "column": null}"#, 0, 0),
+            (r#"{"line": -1, "column": 0}"#, 0, 0),
+            ("null", 0, 0),
+        ] {
+            assert_eq!(
+                json_position(&serde_json::from_str(value).expect("json")),
+                TextPosition { column, line },
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_finding_without_a_file_is_shown_on_the_first_checked_file() {
+        let show = |files: &[&str]| {
+            unplaced(
+                "cue",
+                files,
+                "R1".to_owned(),
+                "import failed".to_owned(),
+                ToolSeverity::Error,
+            )
+        };
+        let found = show(&["/s/a.cue", "/s/b.cue"]).expect("shown");
+        assert_eq!(found.file, "/s/a.cue");
+        assert_eq!(found.finding.message, "import failed");
+        assert_eq!(found.finding.place(), Place::File);
+        let error = show(&[]).expect_err("nothing was checked");
+        assert!(error.to_string().contains("import failed"), "{error}");
     }
 
     #[test]

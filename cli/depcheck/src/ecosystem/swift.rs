@@ -8,7 +8,7 @@ use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
 
-use super::put;
+use super::{lock_json, put};
 
 fn identity(location: &str) -> String {
     let last = location
@@ -173,8 +173,7 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
 
 #[inline]
 pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let data = lock_json(path)?;
     let pins = data
         .get("pins")
         .or_else(|| data.get("object")?.get("pins"))

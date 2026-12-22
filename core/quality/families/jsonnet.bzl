@@ -7,13 +7,11 @@ visibility("public")
 
 TOOLS = {
     "jsonnetfmt": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",
     },
     "jsonnet_lint": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",

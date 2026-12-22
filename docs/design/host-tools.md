@@ -66,6 +66,23 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 - A repository rule runs only programs it downloaded by `sha256` or programs of the Bazel distribution.
 - `rctx.which` is used only to find a system SDK that cannot be redistributed, such as Xcode or MSVC.
 
+## What stays on the host
+
+A build, a test or `dx` takes only Bazel, the kernel and these rows from the machine. A new host dependency needs a row here, with the reason.
+
+| What | Hosts | Used by | Why it stays |
+| --- | --- | --- | --- |
+| glibc | Linux | Downloaded programs, such as GHC, Swift and Erlang | A program finds its loader at a fixed system path. The language READMEs give the lowest version. |
+| The Visual C++ runtime | Windows | Erlang | The upstream build of OTP does not hold it. |
+| `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS | Genrules, `run_shell` actions and scripts of upstream rules | rules_dx pins no shell. "Conversion order" removes the uses in rules_dx. |
+| The programs of the Windows system directories | Windows | Upstream rules that call `cmd` or PowerShell | They are part of Windows. |
+| Xcode and macOS programs such as `codesign` | macOS | Apple rules, signing and their tests | Apple does not allow redistribution. |
+| The `en_US.UTF-8` locale | macOS | npm extraction, packaging and Java compiles of upstream rules | Every macOS has it. |
+| `JAVA_HOME`, else `java` on `PATH` | All | Coursier, for a `maven.install` with no lock file and for a repin | A repository rule gets no toolchain. No action uses this Java. |
+| An installed clang | Linux, Windows | rules_cuda, when it writes its toolchain repository | Only `--@rules_cuda//cuda:compiler=clang` uses it, and rules_dx CUDA targets refuse that setting. |
+| `git` | Linux, macOS | `dx`, and tests that make a repository | `dx` works on the user's checkout, with the user's Git. On Windows it downloads a pinned one. |
+| `df`, `ps`, `awk`, `mkfifo` and similar programs | Linux, macOS | Tests of the scripts in `tools/ci` | The scripts run on a CI machine without Bazel. |
+
 ## Checks
 
 - Each converted rule has a test that fails when a host directory returns to its `PATH`.

@@ -1,10 +1,11 @@
 use super::dep_edit;
 use super::update_version_add;
+use dx_ecosystems::UpdateSet;
+use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
-    CODE_OFFLINE_REQUIRED, CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDEN_FAILED, CODE_UPDATE_WIDENED,
-    Env, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary, operational,
-    pre_exec, report_dx_error,
+    CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDENED, Env, Failure, check_stdout_write, emit_built,
+    emit_event, frozen_summary, offline_summary, pre_exec, report_dx_error, report_failure,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -17,7 +18,6 @@ use dx_update::discover::github;
 use dx_update::edit::EditError;
 use dx_update::edit::EditPlanOutcome;
 use dx_update::edit::UpdateRequest;
-use dx_update::edit::UpdateSet;
 use dx_update::edit::WidenVersion;
 use dx_update::edit::gha;
 pub use dx_update::edit::gha::COMMIT_JSON_ENV;
@@ -30,7 +30,7 @@ const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     command: "update",
     noun: "widen",
     notice_code: CODE_UPDATE_WIDENED,
-    failure_code: CODE_UPDATE_WIDEN_FAILED,
+    failure_code: ErrorCode::UpdateWidenFailed,
     noop_note: "pinned module lock; no-op success",
 };
 
@@ -161,7 +161,7 @@ fn widen_or_add(
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_WIDEN_FAILED,
+                ErrorCode::UpdateWidenFailed,
                 &error,
             );
         }
@@ -364,7 +364,7 @@ fn check_edit(
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_WIDEN_FAILED,
+                ErrorCode::UpdateWidenFailed,
                 &error,
             );
         }
@@ -412,15 +412,34 @@ fn check_edit(
         }
         return 0;
     }
+    let version = request.version().display();
     let message = format!(
-        "update drift: {} needs widening to {} in {} (run `dx update {} {} --apply`)",
+        "update drift: {} needs widening to {version} in {}",
         request.selector(),
-        request.version().display(),
-        drifted.join(", "),
-        request.selector(),
-        request.version().display()
+        drifted.join(", ")
     );
-    operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message)
+    report_pending(invocation, out, err, &message, request.selector(), &version)
+}
+
+pub(super) fn report_pending(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    message: &str,
+    selector: &str,
+    version: &str,
+) -> i32 {
+    report_failure(
+        invocation.output,
+        out,
+        err,
+        &Failure::new(
+            ErrorCode::UpdateWidenFailed,
+            message,
+            dx_process::operational_code(),
+        )
+        .with_next(format!("run `dx update {selector} {version} --apply`.")),
+    )
 }
 
 fn drifted_manifests(planned: &[(String, String, bool)], workspace: &Path) -> Vec<String> {
@@ -548,7 +567,7 @@ fn resolve_pins_request(
     workspace: &Path,
     head: &dx_process::BazelHead,
     offline: bool,
-) -> Result<UpdateRequest, (&'static str, DxError)> {
+) -> Result<UpdateRequest, (ErrorCode, DxError)> {
     let WidenVersion::Release(version) = request.version() else {
         return Ok(request.clone());
     };
@@ -557,7 +576,7 @@ fn resolve_pins_request(
     }
     let failed = |kind: ErrorKind, reason: String| {
         (
-            CODE_UPDATE_WIDEN_FAILED,
+            ErrorCode::UpdateWidenFailed,
             DxError::new(
                 kind,
                 format!("failed to widen {}: {reason}", request.selector()),
@@ -566,7 +585,7 @@ fn resolve_pins_request(
     };
     if offline {
         return Err((
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             DxError::failure(format!(
                 "failed to widen {}: hashing the downloads needs the network; drop --offline",
                 request.selector()
@@ -589,7 +608,7 @@ fn resolve_gha_tag_request(
     commit_json: Option<&str>,
     offline: bool,
     fetch: &dyn Fetch,
-) -> Result<UpdateRequest, (&'static str, DxError)> {
+) -> Result<UpdateRequest, (ErrorCode, DxError)> {
     let WidenVersion::GitTag(tag) = request.version() else {
         return Ok(request.clone());
     };
@@ -598,7 +617,7 @@ fn resolve_gha_tag_request(
     }
     let failed = |kind: ErrorKind, reason: String| {
         (
-            CODE_UPDATE_WIDEN_FAILED,
+            ErrorCode::UpdateWidenFailed,
             DxError::new(
                 kind,
                 format!("failed to widen {}: {reason}", request.selector()),
@@ -616,7 +635,7 @@ fn resolve_gha_tag_request(
             .map_err(|error| failed(ErrorKind::Failure, error.to_string()))?
     } else if offline {
         return Err((
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             DxError::failure(format!(
                 "failed to widen {}: resolving tag {tag} needs the network; drop --offline or pass a commit SHA",
                 request.selector()

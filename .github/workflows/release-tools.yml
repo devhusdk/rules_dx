@@ -27,27 +27,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Build one archive per Python quality tool and host
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/python-tools-out"
-          rm -rf "$out"
-          mkdir -p "$out"
-          target=//core/quality/tools/python_bundle:release_assets
-          bazel build --//config:python_bundles "$target"
-          root="$(bazel info execution_root)"
-          bazel cquery --//config:python_bundles --output=files "$target" | while read -r built; do
-            cp "$root/$built" "$out/"
-          done
-          for asset in "$out"/*.tar.gz; do
-            case "${asset##*/}" in
-              *-windows-*) want='^\./bin/[a-z_]+\.cmd$' ;;
-              *) want='^\./bin/[a-z_]+$' ;;
-            esac
-            test "$(tar -tzf "$asset" | grep -cE "$want")" -eq 1 || { echo "$asset has no single bin/ launcher" >&2; exit 1; }
-          done
-          bazel test //tools/testing:python_action_replay_test
-          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" --//config:python_bundles "$target"
-          ls -l "$out"
+        run: bash tools/ci/release/python_tools.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tool-python-tools
@@ -68,50 +48,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Cross-build dx-go
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/go-out"
-          rm -rf "$out"
-          mkdir -p "$out"
-          hosts=(linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 windows-arm64)
-          tools=(go:dx_go)
-          targets=()
-          for tool in "${tools[@]}"; do
-            for host in "${hosts[@]}"; do
-              targets+=("//go/private/tools/analysis/dx_go:${tool#*:}_${host//-/_}")
-            done
-          done
-          bazel build "${targets[@]}"
-          root="$(bazel info execution_root)"
-          for tool in "${tools[@]}"; do
-            for host in "${hosts[@]}"; do
-              built="$root/$(bazel cquery --output=files "//go/private/tools/analysis/dx_go:${tool#*:}_${host//-/_}")"
-              asset="$out/dx-${tool%%:*}-$host"
-              cp "$built" "$asset"
-              chmod 0755 "$asset"
-              kind="$(file -b "$asset")"
-              case "$host" in
-                linux-x86_64) want=("ELF 64-bit" "x86-64" "statically linked") ;;
-                linux-arm64) want=("ELF 64-bit" "aarch64" "statically linked") ;;
-                macos-arm64) want=("Mach-O 64-bit" "arm64") ;;
-                macos-x86_64) want=("Mach-O 64-bit" "x86_64") ;;
-                windows-x86_64) want=("PE32\+" "x86-64") ;;
-                windows-arm64) want=("PE32\+" "Aarch64|ARM64") ;;
-              esac
-              for token in "${want[@]}"; do
-                grep -Eq "$token" <<<"$kind" || { echo "$asset is not $token: $kind" >&2; exit 1; }
-              done
-            done
-          done
-          check="$RUNNER_TEMP/go-check"
-          rm -rf "$check"
-          mkdir -p "$check"
-          cp "$out/dx-go-linux-x86_64" "$check/dx_modfmt"
-          (cd "$check" && ./dx_modfmt -c)
-          rm -rf "$check"
-          bazel test //tools/testing:go_action_replay_test
-          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
-          ls -l "$out"
+        run: bash tools/ci/release/go_tools.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tool-go
@@ -132,35 +69,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Build the JVM tool jars
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/jars-out"
-          rm -rf "$out"
-          mkdir -p "$out"
-          jars=(
-            "//avro/private/tools/avro_union:avro_union_deploy.jar dx-avro-union-any.jar"
-            "//java/private/quality/tools/javac_check:javac_check_deploy.jar dx-javac-check-any.jar"
-            "//tools/docs/jvm/javadoc:javadoc_extract_deploy.jar dx-javadoc-extract-any.jar"
-            "//java/private/jmh:jmh_generate_deploy.jar dx-jmh-generate-any.jar"
-            "//java/private/quality/tools/jvm_host:jvm_host_deploy.jar dx-jvm-host-any.jar"
-            "//java/private/quality/tools/kotlinc_check:kotlinc_check_deploy.jar dx-kotlinc-check-any.jar"
-            "//java/private/quality/tools/scalac_check:scalac_check_deploy.jar dx-scalac-check-any.jar"
-            "//tools/docs/jvm/dokka:dokka_extract_deploy.jar dx-dokka-extract-any.jar"
-            "//tools/docs/jvm/scaladoc:scaladoc_extract_deploy.jar dx-scaladoc-extract-any.jar"
-          )
-          targets=()
-          for jar in "${jars[@]}"; do
-            targets+=("${jar%% *}")
-          done
-          bazel build "${targets[@]}"
-          root="$(bazel info execution_root)"
-          for jar in "${jars[@]}"; do
-            cp "$root/$(bazel cquery --output=files "${jar%% *}")" "$out/${jar#* }"
-            unzip -l "$out/${jar#* }" META-INF/MANIFEST.MF >/dev/null || { echo "$out/${jar#* } is not a jar" >&2; exit 1; }
-          done
-          bazel test //tools/testing:java_action_replay_test //tools/testing:kotlin_action_replay_test //tools/testing:scala_action_replay_test
-          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
-          ls -l "$out"
+        run: bash tools/ci/release/jvm_tools.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tool-jars
@@ -195,76 +104,10 @@ jobs:
       - name: Build the Haskell tools
         env:
           HOST: ${{ matrix.host }}
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/haskell-out"
-          rm -rf "$out"
-          mkdir -p "$out"
-          flags=()
-          case "$HOST" in
-            linux-x86_64) flags=(--platforms=//tools/platforms:linux_x86_64_musl --features=fully_static_link) ;;
-            linux-arm64) flags=(--platforms=//tools/platforms:linux_arm64_musl --features=fully_static_link) ;;
-            windows-*) flags=(--//haskell/private/toolchain:ghc_mingw=True) ;;
-          esac
-          tools=(
-            "//haskell/private/coverage:hpc_lcov_source dx-hpc-lcov-$HOST"
-          )
-          targets=()
-          for tool in "${tools[@]}"; do
-            targets+=("${tool%% *}")
-          done
-          bazel build ${flags[@]+"${flags[@]}"} "${targets[@]}"
-          root="$(bazel info ${flags[@]+"${flags[@]}"} execution_root)"
-          for tool in "${tools[@]}"; do
-            built="$(bazel cquery ${flags[@]+"${flags[@]}"} --output=files "${tool%% *}" | grep -v '\.sh$' | head -n 1)"
-            cp "$root/$built" "$out/${tool#* }"
-            chmod +x "$out/${tool#* }"
-            case "$HOST" in
-              linux-*)
-                if readelf -l "$out/${tool#* }" | grep -q INTERP; then
-                  echo "${tool#* } is dynamically linked" >&2
-                  exit 1
-                fi
-                if readelf -S "$out/${tool#* }" | grep -q '\.note\.ABI-tag'; then
-                  echo "${tool#* } links glibc instead of musl" >&2
-                  exit 1
-                fi
-                ;;
-              macos-*)
-                if otool -L "$out/${tool#* }" | grep -q libHS; then
-                  echo "${tool#* } links a libHS dylib" >&2
-                  exit 1
-                fi
-                codesign --verify "$out/${tool#* }" 2>/dev/null || codesign --force -s - "$out/${tool#* }"
-                ;;
-            esac
-          done
-          bazel_bin="$(command -v bazel)"
-          case "$HOST" in windows-*) bazel_bin="$(cygpath -w "$bazel_bin")" ;; esac
-          bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
-          bazel run //tools/testing:determinism_check -- relocated --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "${targets[@]}"
-          ext=""
-          case "$HOST" in windows-*) ext=".exe" ;; esac
-          cp "$out/dx-hpc-lcov-$HOST" "$RUNNER_TEMP/hpc-lcov-check$ext"
-          "$RUNNER_TEMP/hpc-lcov-check$ext" +RTS --info -RTS
-          if test "$HOST" = "linux-x86_64"; then
-            cp haskell/private/toolchain/lgpl-3.0.txt "$out/dx-haskell-gmp-LICENSE"
-            for gmp in "gmp_source dx-haskell-gmp-source.tar.xz" "gmp_source_patch dx-haskell-gmp-source.patch" "gmp_ghc_source dx-haskell-gmp-ghc-source.tar.xz"; do
-              pin="${gmp%% *}"
-              asset="${gmp#* }"
-              sha256="$(jq -r --arg pin "$pin" '.archives[$pin].sha256' haskell/pins.json)"
-              for url in $(jq -r --arg pin "$pin" '.archives[$pin].urls[]' haskell/pins.json); do
-                if curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 30 -o "$out/$asset" "$url" \
-                  && test "$(sha256sum "$out/$asset" | cut -d' ' -f1)" = "$sha256"; then
-                  break
-                fi
-                echo "::warning::$url did not serve $asset with the haskell/pins.json $pin sha256"
-                rm -f "$out/$asset"
-              done
-              test -f "$out/$asset" || { echo "no haskell/pins.json $pin url served $asset with its sha256" >&2; exit 1; }
-            done
-          fi
-          ls -l "$out"
+        run: bash tools/ci/release/haskell_tools.sh
+      - name: Add the licence and sources of the GMP that the Haskell tools link
+        if: ${{ matrix.host == 'linux-x86_64' }}
+        run: bash tools/ci/release/haskell_gmp_sources.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-tool-haskell-${{ matrix.host }}

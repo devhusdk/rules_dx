@@ -6,6 +6,10 @@ use core::iter;
 use serde::Deserialize;
 use std::sync::OnceLock;
 
+mod update_set;
+
+pub use update_set::UpdateSet;
+
 const LANGUAGES: &str = include_str!("../languages.json");
 
 pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";

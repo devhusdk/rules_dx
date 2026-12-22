@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "gem_extract")
 
+visibility("private")
+
 _LIB_BUILD = """\
 filegroup(
     name = "lib",

@@ -1,19 +1,7 @@
 # Erlang
 
 This directory helps you build, run and test Erlang code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//erlang:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Erlang tests from a rules_dx checkout:
-
-```sh
-dx test //erlang/...
-```
+The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -54,13 +42,16 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
-  other `erlang_app` rules.
+  other `erlang_app` rules, then to the package in `hex.lock.json` with the
+  name of the module or the part before one of its underscores: `cowboy_req`
+  gives `@hex//cowboy`. Any other module needs a line such as
+  `# gazelle:resolve erlang cow_http @hex//cowlib`.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
-`dx generate` writes no test rules and does not read `rebar.config`
-dependencies. Write those by hand.
+`dx generate` writes one `erlang_eunit_test` from `test/*_tests.erl`. Write
+other test rules by hand.
 
 ## Quality
 

@@ -4,7 +4,10 @@ load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bo
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
+visibility("private")
+
 _FIRST = [
+    "gcc_musl_unsupported",
     "gcc_linux_x86_64",
     "gcc_linux_x86_64_to_arm64",
     "gcc_linux_arm64",
@@ -57,7 +60,7 @@ def cc_hub_tests(name, size):
             expect_equal("sorted names are the registration order", sorted(hub_names), hub_names),
             expect_equal("names are unique", len({n: True for n in hub_names}), len(hub_names)),
             expect_equal("hub names end with the toolchain name", [n.partition("_")[2] for n in hub_names], names),
-            expect_equal("gcc, msvc and the fuzzer come first, each guard last", names[:len(_FIRST)], _FIRST),
+            expect_equal("gcc, msvc and the fuzzer come first, the musl guard before gcc and each other guard last", names[:len(_FIRST)], _FIRST),
             expect_true("xcode before clang-cl before llvm", _first(rest, "xcode_") < _first(rest, "clang_cl_") and _first(rest, "clang_cl_") < _first(rest, "llvm_")),
             expect_equal("registered llvm toolchains select stage0 only", _stages(entries), [_STAGE0]),
             expect_true("some registered toolchains target the msvc abi", len(_msvc_abi_targets(entries)) > 0),

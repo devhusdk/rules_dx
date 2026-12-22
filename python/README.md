@@ -24,6 +24,14 @@ An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. To use another hub name, add
 `# gazelle:dx_external python <path> <repo>` to a `BUILD` file.
 
+dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
+machine has. When a package only has wheels for a newer version, set that
+version in `.bazelrc`:
+
+```text
+common:linux --@@rules_py+//py:platform_version=2.39
+```
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project

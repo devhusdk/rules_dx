@@ -296,7 +296,7 @@ import, and a missing hook in its `init` check.
 
 `dx init` writes no launcher, wrapper or pin file: no `dx`, `tools/dx.cmd`, `tools/bazel`, `tools/bazel.bat` and no `.dx/pins`.
 
-Install `dx` once. At start it reads the version of the one top-level `bazel_dep` named `rules_dx` in `MODULE.bazel`, downloads that release into `<cache>/bin/<version>/`, checks it against the `.sha256` file published next to the asset, and runs it. A cached binary is only run. No Bazel server starts.
+Install `dx` once. At start it reads the version of the one top-level `bazel_dep` named `rules_dx` in `MODULE.bazel`, downloads that release into `<cache>/bin/<version>/`, checks it against the sha256 in `MODULE.bazel.lock`, and runs it. No Bazel server starts. Commit `MODULE.bazel.lock`: without a sha256 for that version in it, `dx` runs through Bazel, which adds it.
 
 `<cache>` is `DX_CACHE_DIR`, else `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows).
 
@@ -307,7 +307,9 @@ dx check //...
 
 Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
-`DX_VERSION` sets the version and wins over `MODULE.bazel`.
+`DX_VERSION` sets the version and wins over `MODULE.bazel`. It needs `DX_SHA256`, the sha256 of that binary from `dx-sha256sums.txt` of the release.
+
+If a cached binary changed, `dx` refuses to run it and prints the command that deletes it. Run that command, then run `dx` again.
 
 The `MODULE.bazel` dep may carry only a literal version. With no such dep, two of them, or a non-literal version, `dx` runs through Bazel.
 

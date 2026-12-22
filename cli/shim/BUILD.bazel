@@ -14,6 +14,7 @@ rust_library(
         "src/head.rs",
         "src/lib.rs",
         "src/own.rs",
+        "src/pin.rs",
         "src/protocol.rs",
         "src/run.rs",
         "src/spec.rs",
@@ -35,11 +36,28 @@ rust_library(
     ],
 )
 
+config_setting(
+    name = "opt",
+    values = {"compilation_mode": "opt"},
+)
+
+genrule(
+    name = "own_dx_env",
+    srcs = ["//cli/cli:dx"],
+    outs = ["own_dx.env"],
+    cmd = "$(execpath @dx_prebuilt//dx:hasher) hasher $(execpath //cli/cli:dx) $@ && read -r hash _ < $@ && echo DX_SHIM_DX_SHA256=$$hash > $@",
+    tools = ["@dx_prebuilt//dx:hasher"],
+)
+
 rust_binary(
     name = "dx_shim_bin",
     srcs = ["src/main.rs"],
     crate_name = "dx",
     crate_root = "src/main.rs",
+    rustc_env_files = select({
+        ":opt": [":own_dx_env"],
+        "//conditions:default": [],
+    }),
     deps = [
         ":dx_shim",
     ],
@@ -53,6 +71,7 @@ rust_test(
         "src/head.rs",
         "src/lib.rs",
         "src/own.rs",
+        "src/pin.rs",
         "src/protocol.rs",
         "src/protocol_tests.rs",
         "src/run.rs",
@@ -90,7 +109,6 @@ rust_library(
     crate_root = "tests/support/server.rs",
     deps = [
         ":dx_shim",
-        "//cli/digest:dx_digest",
     ],
 )
 
@@ -127,6 +145,7 @@ rust_test(
     deps = [
         ":dx_shim",
         ":release_server",
+        "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",

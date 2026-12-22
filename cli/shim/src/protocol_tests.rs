@@ -142,22 +142,119 @@ fn source_overrides_of_rules_dx_build_from_source() {
     assert_eq!(route, release("1.2.3"));
 }
 
+const LINUX: (&str, &str) = ("linux", "x86_64");
+const LINUX_ASSET: &str = "dx-linux-x86_64";
+const PINNED: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn launch(vars: &[(&str, &str)], cwd: &Path, own_sha256: Option<&str>) -> Launch {
+    let mut all = vec![("DX_CACHE_DIR", "/dx")];
+    all.extend_from_slice(vars);
+    resolve_on(&env(&all), cwd, LINUX, own_sha256).expect("resolves")
+}
+
+fn outside() -> &'static Path {
+    Path::new("/dx-no-module/here")
+}
+
+fn assert_release(launch: &Launch, version: &str, asset: &str) {
+    let Launch::Release(resolved) = launch else {
+        panic!("{version}: not a release");
+    };
+    assert!(
+        resolved
+            .bin()
+            .ends_with(Path::new("bin").join(version).join(asset)),
+        "{}",
+        resolved.bin().display()
+    );
+}
+
+fn write_lock(dir: &Path, text: &str) {
+    fs::write(dir.join("MODULE.bazel.lock"), text).expect("lock");
+}
+
+fn lock(version: &str, asset: &str, sha256: &str) -> String {
+    format!(
+        "{{\"facts\": {{\"@@rules_dx+//core:extensions.bzl%dx_prebuilt\": {{\"{version}\": {{\"{asset}\": \"{sha256}\"}}}}}}}}"
+    )
+}
+
 #[test]
-fn no_module_runs_the_shim_version_unless_dx_version_is_set() {
-    let outside = Path::new("/dx-no-module/here");
-    let cache = dx_test_scratch::tempdir("dx-shim-");
-    let cache_dir = ("DX_CACHE_DIR", cache.path().to_str().expect("utf8"));
-    let linux = platform("linux", "x86_64").expect("supported");
-    for (vars, version) in [
-        (&[cache_dir][..], SHIM_VERSION),
-        (&[cache_dir, ("DX_VERSION", "1.2.3")][..], "1.2.3"),
-    ] {
-        let Launch::Release(resolved) =
-            resolve_on(&env(vars), outside, ("linux", "x86_64")).expect("resolves")
-        else {
-            panic!("{version}: not a release");
+fn no_module_runs_the_version_the_shim_was_released_with() {
+    let host = platform(OS, ARCH).expect("supported host");
+    assert_release(
+        &launch(&[], outside(), Some(PINNED)),
+        SHIM_VERSION,
+        &cache_file_name(host),
+    );
+}
+
+#[test]
+fn a_shim_without_a_released_dx_refuses_to_pick_one() {
+    for own_sha256 in [None, Some("not a hash")] {
+        let Err(err) = resolve_on(&env(&[]), outside(), LINUX, own_sha256) else {
+            panic!("{own_sha256:?}: resolved");
         };
-        assert_eq!(resolved.bin(), bin_path(cache.path(), version, linux));
+        assert_eq!(err.code, EXIT_FAILURE, "{own_sha256:?}");
+        assert!(err.message.contains("install dx-shim"), "{}", err.message);
+    }
+}
+
+#[test]
+fn dx_version_runs_the_binary_dx_sha256_names() {
+    let vars = [("DX_VERSION", "1.2.3"), ("DX_SHA256", PINNED)];
+    assert_release(&launch(&vars, outside(), None), "1.2.3", LINUX_ASSET);
+}
+
+#[test]
+fn dx_version_without_a_usable_sha256_is_a_usage_error() {
+    for (vars, want) in [
+        (&[("DX_VERSION", "1.2.3")][..], LINUX_ASSET),
+        (
+            &[("DX_VERSION", "1.2.3"), ("DX_SHA256", "abc")][..],
+            "'abc'",
+        ),
+    ] {
+        let Err(err) = resolve_on(&env(vars), outside(), LINUX, Some(PINNED)) else {
+            panic!("{vars:?}: resolved");
+        };
+        assert_eq!(err.code, EXIT_USAGE, "{vars:?}");
+        assert!(
+            err.message.contains("DX_SHA256") && err.message.contains(want),
+            "{}",
+            err.message
+        );
+    }
+}
+
+#[test]
+fn a_module_runs_the_binary_its_lock_pins() {
+    let dir = workspace(&module("1.2.3"));
+    let nested = dir.path().join("a/b");
+    fs::create_dir_all(&nested).expect("nested");
+    write_lock(dir.path(), &lock("1.2.3", LINUX_ASSET, PINNED));
+    assert_release(&launch(&[], &nested, None), "1.2.3", LINUX_ASSET);
+}
+
+#[test]
+fn a_module_whose_lock_does_not_pin_the_binary_runs_bazel() {
+    let dir = workspace(&module("1.2.3"));
+    let runs_bazel = || {
+        matches!(
+            launch(&[], dir.path(), Some(PINNED)),
+            Launch::Bazel { own: false }
+        )
+    };
+    assert!(runs_bazel(), "no lock");
+    for text in [
+        "not json".to_owned(),
+        "{}".to_owned(),
+        lock("1.2.4", LINUX_ASSET, PINNED),
+        lock("1.2.3", "dx-linux-arm64", PINNED),
+        lock("1.2.3", LINUX_ASSET, "abc"),
+    ] {
+        write_lock(dir.path(), &text);
+        assert!(runs_bazel(), "{text}");
     }
 }
 
@@ -432,7 +529,6 @@ fn sysctl_with<'set>(
 
 #[test]
 fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
-    let dir = workspace(&module("1.2.3"));
     let cache = dx_test_scratch::tempdir("dx-shim-");
     let cache_dir = cache.path().to_str().expect("utf8");
     for set in [
@@ -441,9 +537,14 @@ fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
     ] {
         let arch = effective_arch("macos", "x86_64", &sysctl_with(set));
         let Launch::Release(resolved) = resolve_on(
-            &env(&[("DX_CACHE_DIR", cache_dir), ("DX_VERSION", "1.2.3")]),
-            dir.path(),
+            &env(&[
+                ("DX_CACHE_DIR", cache_dir),
+                ("DX_SHA256", PINNED),
+                ("DX_VERSION", "1.2.3"),
+            ]),
+            outside(),
             ("macos", arch),
+            None,
         )
         .expect("resolves") else {
             panic!("a release launch");

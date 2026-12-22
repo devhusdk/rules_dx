@@ -457,6 +457,8 @@ def _hub_checks():
     rooted_with_asset = plan_root([_mod("rules_dx", True, assets = [_tag()])], tools = _EVERY_TOOL)
     rooted_downloads = {a.repo: a.url for a in rooted.downloads}
     rooted_jars = {j.repo: j.url for j in rooted.jars}
+    overridden = _hub([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
+    dx_assets = ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]
     return [
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("a consumer takes no prebuilt tool from the version release", _prebuilt_repos(consumer_unpinned), []),
@@ -467,6 +469,9 @@ def _hub_checks():
         expect_equal("a prebuilt jar downloads from its own release", rooted_jars["dx_prebuilt_maven_resolver"], "https://github.com/devhusdk/rules_dx/releases/download/maven_resolver-1a2b/dx-maven-resolver-any.jar"),
         expect_equal("rules_dx as root aliases the source dx", _actual(build_targets(rooted.files["BUILD.bazel"]), "dx"), "@rules_dx//cli/cli:dx"),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
+        expect_equal("a consumer's lock pins the dx binary of every platform", consumer.facts, {"1.2.3": {asset: _HASH for asset in dx_assets}}),
+        expect_equal("a consumer's lock leaves out a dx binary its root module replaces", overridden.facts, {"1.2.3": {asset: _HASH for asset in dx_assets if asset != "dx-linux-x86_64"}}),
+        expect_equal("the lock of rules_dx as root pins no dx binary", rooted.facts, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
     ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK["kcov"]) + _source_mode_checks(rooted, TOOLS["kcov"].source) + _prebuilt_file_checks()
 

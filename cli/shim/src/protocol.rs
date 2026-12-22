@@ -162,7 +162,7 @@ pub fn module_version(text: &str) -> Option<String> {
     (deps.next().is_none() && plain).then(|| version.to_owned())
 }
 
-fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
+pub(crate) fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
     let Some(value) = env_get(name).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };

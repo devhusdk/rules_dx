@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use dx_error::stdio::write_line;
 
-use crate::fetch::{self, ChecksumSource, Request};
+use crate::fetch::{self, Request};
 use crate::head::SharedBuild;
 use crate::own;
+use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_path::host::Os;
@@ -29,8 +30,8 @@ pub(crate) enum Launch {
 
 pub(crate) struct Resolved {
     bin: PathBuf,
-    checksum: ChecksumSource,
     platform: Platform,
+    sha256: String,
     source: VersionSource,
     version: String,
 }
@@ -45,30 +46,58 @@ impl Resolved {
     }
 }
 
-pub(crate) fn resolve(env_get: protocol::EnvGet<'_>, cwd: &Path) -> Result<Launch, LaunchError> {
-    resolve_on(env_get, cwd, protocol::host_platform())
+pub(crate) fn resolve(
+    env_get: protocol::EnvGet<'_>,
+    cwd: &Path,
+    own_sha256: Option<&str>,
+) -> Result<Launch, LaunchError> {
+    resolve_on(env_get, cwd, protocol::host_platform(), own_sha256)
 }
 
 pub(crate) fn resolve_on(
     env_get: protocol::EnvGet<'_>,
     cwd: &Path,
-    (os, arch): (&str, &str),
+    host: (&str, &str),
+    own_sha256: Option<&str>,
 ) -> Result<Launch, LaunchError> {
-    let (version, source) = match protocol::resolve_version(env_get, cwd)? {
-        Route::Bazel { own } => return Ok(Launch::Bazel { own }),
-        Route::Env(version) => (version, VersionSource::Env),
-        Route::Module { version } => (version, VersionSource::ModuleBazel),
-        Route::Shim => (protocol::SHIM_VERSION.to_owned(), VersionSource::Shim),
+    let supported = |version: &str, (os, arch): (&str, &str)| {
+        protocol::platform(os, arch)
+            .ok_or_else(|| protocol::unsupported_platform(version, os, arch))
     };
-    let Some(platform) = protocol::platform(os, arch) else {
-        return Err(protocol::unsupported_platform(&version, os, arch));
+    let (version, source, platform, sha256) = match protocol::resolve_version(env_get, cwd)? {
+        Route::Bazel { own } => return Ok(Launch::Bazel { own }),
+        Route::Env(version) => {
+            let platform = supported(&version, host)?;
+            let sha256 = pin::from_env(env_get, &version, &protocol::asset_name(platform))?;
+            (version, VersionSource::Env, platform, sha256)
+        }
+        Route::Module { version } => {
+            let platform = supported(&version, host)?;
+            let asset = protocol::asset_name(platform);
+            let Some(sha256) = protocol::find_module_file(cwd)
+                .and_then(|module| pin::from_lock(&module, &version, &asset))
+            else {
+                return Ok(Launch::Bazel { own: false });
+            };
+            (version, VersionSource::ModuleBazel, platform, sha256)
+        }
+        Route::Shim => {
+            let version = protocol::SHIM_VERSION.to_owned();
+            let platform = supported(&version, (env::consts::OS, env::consts::ARCH))?;
+            let sha256 = own_sha256.and_then(pin::parse).ok_or_else(|| {
+                LaunchError::failure(
+                    "this shim is not from a release, so it cannot check a dx to run outside a workspace; run dx in a workspace, or install dx-shim from https://github.com/devhusdk/rules_dx/releases",
+                )
+            })?;
+            (version, VersionSource::Shim, platform, sha256)
+        }
     };
     let root = cache_dir(env_get, platform.os)?;
     let bin = protocol::bin_path(&root, &version, platform);
     Ok(Launch::Release(Resolved {
         bin,
-        checksum: ChecksumSource::Sidecar,
         platform,
+        sha256,
         source,
         version,
     }))
@@ -87,7 +116,7 @@ pub(crate) fn fetch(
     env_get: protocol::EnvGet<'_>,
     resolved: &Resolved,
 ) -> Result<PathBuf, LaunchError> {
-    if fetch::cached(resolved.bin(), Some(&resolved.checksum)) {
+    if fetch::cached(resolved.bin(), &resolved.sha256)? {
         return Ok(resolved.bin().to_path_buf());
     }
     let base = protocol::release_base(env_get)?;
@@ -98,7 +127,7 @@ pub(crate) fn fetch(
         &asset,
         &url,
         resolved.bin(),
-        &resolved.checksum,
+        &resolved.sha256,
     ))
 }
 
@@ -108,8 +137,8 @@ fn env_get(name: &str) -> Option<OsString> {
 
 #[inline]
 #[must_use]
-pub fn main(args: Vec<OsString>) -> i32 {
-    match run(args) {
+pub fn main(args: Vec<OsString>, own_sha256: Option<&str>) -> i32 {
+    match run(args, own_sha256) {
         Ok(code) => code,
         Err(error) => {
             stdio::eprint_line(format_args!("{error}"));
@@ -118,16 +147,16 @@ pub fn main(args: Vec<OsString>) -> i32 {
     }
 }
 
-fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
+fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError> {
     if let Some((first, rest)) = args.split_first()
         && first == "shim"
     {
-        return shim_command(rest);
+        return shim_command(rest, own_sha256);
     }
     let cwd = env::current_dir().map_err(|error| {
         LaunchError::failure(format!("cannot read the current directory: {error}"))
     })?;
-    match resolve(&env_get, &cwd)? {
+    match resolve(&env_get, &cwd, own_sha256)? {
         Launch::Bazel { own } => {
             let module_file = protocol::find_module_file(&cwd);
             let root = module_file.as_deref().and_then(Path::parent);
@@ -164,11 +193,15 @@ fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), Launch
     }
 }
 
-fn shim_command(args: &[OsString]) -> Result<i32, LaunchError> {
-    shim_command_to(args, &mut io::stdout().lock())
+fn shim_command(args: &[OsString], own_sha256: Option<&str>) -> Result<i32, LaunchError> {
+    shim_command_to(args, own_sha256, &mut io::stdout().lock())
 }
 
-fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, LaunchError> {
+fn shim_command_to(
+    args: &[OsString],
+    own_sha256: Option<&str>,
+    out: &mut dyn Write,
+) -> Result<i32, LaunchError> {
     let command = args.first().map(|arg| arg.to_string_lossy().into_owned());
     match command.as_deref() {
         Some("version") if args.len() == 1 => {
@@ -179,7 +212,7 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
             let cwd = env::current_dir().map_err(|error| {
                 LaunchError::failure(format!("cannot read the current directory: {error}"))
             })?;
-            let Launch::Release(resolved) = resolve(&env_get, &cwd)? else {
+            let Launch::Release(resolved) = resolve(&env_get, &cwd, own_sha256)? else {
                 emit(out, format_args!("source: {}", VersionSource::Bazel))?;
                 return Ok(0);
             };
@@ -345,7 +378,7 @@ mod tests {
     #[test]
     fn version_prints_the_shim_version() {
         let mut out = Vec::new();
-        let code = shim_command_to(&["version".into()], &mut out).expect("version");
+        let code = shim_command_to(&["version".into()], None, &mut out).expect("version");
         assert_eq!(code, 0i32);
         assert_eq!(
             String::from_utf8(out).expect("utf-8"),
@@ -357,14 +390,14 @@ mod tests {
     fn version_into_a_closed_pipe_succeeds() {
         let (reader, mut writer) = io::pipe().expect("pipe");
         drop(reader);
-        let code = shim_command_to(&["version".into()], &mut writer).expect("closed pipe");
+        let code = shim_command_to(&["version".into()], None, &mut writer).expect("closed pipe");
         assert_eq!(code, 0i32);
     }
 
     #[test]
     fn version_into_an_open_pipe_reaches_the_reader() {
         let (mut reader, mut writer) = io::pipe().expect("pipe");
-        let code = shim_command_to(&["version".into()], &mut writer).expect("version");
+        let code = shim_command_to(&["version".into()], None, &mut writer).expect("version");
         assert_eq!(code, 0i32);
         drop(writer);
         let mut text = String::new();

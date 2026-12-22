@@ -274,12 +274,18 @@ How it picks and runs dx:
    nearest `MODULE.bazel` above your current directory. It must be plain
    semver. With no `MODULE.bazel` and no `DX_VERSION`, it is the shim's own
    version, so `dx init` can start a project.
-2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
-   A cached binary runs with no network access.
-3. A missing binary is downloaded from the GitHub release and checked against
-   the release `.sha256` file. A binary that does not match is deleted and
-   never run.
-4. The shim builds dx from source with `bazel run @rules_dx//:dx -- ...` when a
+2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
+   downloaded from the GitHub release when it is missing. A cached binary runs
+   with no network access.
+3. The shim runs only a binary with the expected sha256. The sha256 comes from
+   your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
+   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, it is built into
+   a released shim, and a shim you built yourself stops with an error. A
+   download with another sha256 is deleted. A cached binary that changed is
+   refused until you delete it.
+4. The shim runs `bazel run @rules_dx//:dx -- ...` when `MODULE.bazel.lock` has
+   no sha256 for the version. Bazel then checks dx itself and updates the lock,
+   so the next run uses the release binary. It also does so when a
    `local_path_override`, `git_override` or `archive_override` names
    `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
    several lines or is not a literal.
@@ -314,21 +320,23 @@ full dx ran directly. Put the shim on your PATH as `dx` instead.
 Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
-  version.
+  version. It needs `DX_SHA256`.
+- `DX_SHA256=<sha256>`: the sha256 of the `DX_VERSION` binary for your
+  platform. Copy it from `dx-sha256sums.txt` of that release.
 - `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
   `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
   (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
 - `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
   instead of the GitHub release. It must be `https://` with a host and no
-  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. With
-  `DX_VERSION`, the shim fully trusts this server and its `.sha256` files.
+  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. The
+  expected sha256 stays the same.
 
 Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 - `0`: success.
-- `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, a
-  relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`, or an unknown `dx shim`
-  command.
+- `2`: usage error: a bad `DX_VERSION`, a missing or bad `DX_SHA256`, a bad
+  `DX_RELEASE_BASE_URL`, a relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`,
+  or an unknown `dx shim` command.
 - `1`: any other failure: no binary for your platform, a failed
   download, a sha256 mismatch, or a cache it cannot write.
 - Otherwise the exit code or signal is the dx binary's own.

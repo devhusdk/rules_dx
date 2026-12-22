@@ -244,7 +244,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(nil, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
@@ -253,7 +253,7 @@ func TestMergeStale(t *testing.T) {
 		rule.NewRule("filegroup", "keep"),
 	)
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(f, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -1095,5 +1095,43 @@ func TestMissingPackageHintNamesOwningManifest(t *testing.T) {
 	spec := newLang().ResolveSpecFor(&config.Config{RepoRoot: "/nonexistent"}, rule.NewRule(libraryKind, "x"), label.New("", "pkg", "x"))
 	if spec.MissingExternalHint == nil {
 		t.Fatal("javascript must name the package.json to add an undeclared import to")
+	}
+}
+
+func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
+	member := map[string]string{"pnpm-lock.yaml": "", "pkg/demo/package.json": "{}"}
+	jest := map[string]string{"package.json": jestManifest}
+	for _, tc := range []struct {
+		name  string
+		base  map[string]string
+		files map[string]string
+		src   string
+		want  []string
+	}{
+		{"missing workspace files", member, nil, "app.js", nil},
+		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
+		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
+		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"valid jest setup", jest, nil, "app.test.js", nil},
+		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
+		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "export const x = 1;\n")
+			fixture.WriteAll(t, root, tc.base)
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			result := l.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				RegularFiles: []string{tc.src},
+			})
+			fixture.WantErrors(t, l.Errors(), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
 	}
 }

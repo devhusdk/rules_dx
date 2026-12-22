@@ -14,7 +14,7 @@ function main() {
   const pinned = { revision: process.env.DX_PLAYWRIGHT_CHROMIUM_REVISION, version: process.env.DX_PLAYWRIGHT_VERSION };
   const rejection = pins.mismatch(pinned, pins.installed(process.cwd()));
   if (rejection) {
-    console.error(rejection);
+    process.stderr.write(`${rejection}\n`);
     process.exit(1);
   }
   const cli = require.resolve("@playwright/test/cli", { paths: [process.cwd()] });

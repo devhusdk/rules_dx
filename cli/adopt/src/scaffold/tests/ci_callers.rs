@@ -23,6 +23,7 @@ fn init_plans_every_file() {
         .map(|file| file.path)
         .collect();
     let mut want = [
+        ".bazelversion",
         ".devcontainer/devcontainer.json",
         ".bazelignore",
         ".gitattributes",
@@ -181,7 +182,7 @@ fn dx_update_workflow_is_generic() {
         "workflow_dispatch",
         "contents: write",
         "pull-requests: write",
-        "dx update --pr",
+        "bazel run @rules_dx//dx/launch:dx -- update --pr",
         "DX_UPDATE_APP_ID",
         "DX_UPDATE_APP_PRIVATE_KEY",
         "::warning::",

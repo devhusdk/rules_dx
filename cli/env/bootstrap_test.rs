@@ -80,7 +80,6 @@ mod tests {
         for tool in [
             "doctor",
             "dx",
-            "quality_markdown",
             "ruff",
             "biome",
             "shellcheck",
@@ -157,12 +156,11 @@ mod tests {
             .and_then(|tools| tools.as_array_mut())
             .expect("tools array");
         tools.retain(|tool| {
-            tool.get("bin_name").and_then(|name| name.as_str()) != Some("quality_markdown")
+            tool.get("bin_name").and_then(|name| name.as_str()) != Some("shellcheck")
         });
         let alt_metadata = alt.join("metadata.json");
         dx_testing::write_json(&alt_metadata, &doc).expect("write alt metadata");
-        fs::remove_file(alt.join("bin").join(host("quality_markdown")))
-            .expect("drop quality_markdown");
+        fs::remove_file(alt.join("bin").join(host("shellcheck"))).expect("drop shellcheck");
 
         let replace = dx_testing::run(
             bin,
@@ -191,10 +189,7 @@ mod tests {
             replace.combined()
         );
         assert!(
-            !root
-                .join(".dx/local/bin")
-                .join(host("quality_markdown"))
-                .exists(),
+            !root.join(".dx/local/bin").join(host("shellcheck")).exists(),
             "stale entry survived replacement"
         );
         assert!(
@@ -208,7 +203,7 @@ mod tests {
             "unexpected restore output: {restore}"
         );
         assert!(
-            is_managed_leaf(&root.join(".dx/local/bin").join(host("quality_markdown"))),
+            is_managed_leaf(&root.join(".dx/local/bin").join(host("shellcheck"))),
             "restored entry missing"
         );
 

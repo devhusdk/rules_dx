@@ -409,12 +409,13 @@ dx update --outdated github-actions bazel:.bazelversion
 
 Other sets print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
-Built-in selectors also run with no selector:
+Built-in selectors also run with no selector, except `bcr:newest`:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel:.bazelversion` checks `.bazelversion`.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
 - `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped.
+- `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
 - Pins with no readable version, and repos with no release, print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
@@ -467,12 +468,13 @@ dx update --pr --allow-major --automerge=none bazel:rules_php
 For each set, dx:
 
 1. Resets the branch to the base commit.
-2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
-3. Runs `dx check`, which also runs the tests.
-4. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
-5. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
-6. Edits the open pull request or creates one.
-7. Sets auto-merge by `--automerge`.
+2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
+3. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
+4. Runs `dx check`, which also runs the tests.
+5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
+6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
+7. Edits the open pull request or creates one.
+8. Sets auto-merge by `--automerge`.
 
 A set that fails any step is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
@@ -493,7 +495,7 @@ The body lists each package as `old -> new` with:
 Skips:
 
 - A skipped package prints `skipped <set>:<package> <old> -> <new>: <reason>` with `major` or `too new`. JSON emits an `update_pr_skipped` notice.
-- A version is never `too new` when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
+- A version is never `too new` when it drops a [patch](#patches), or when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
 - A set over `--max-prs` prints `skipped: --max-prs=<n> reached`.
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.
@@ -506,6 +508,17 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
 | `1` | A set, close or lookup failed. |
 | `2` | Usage error. |
+
+#### Patches
+
+In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` to look the fixes up. When every fix the line names is merged in the BCR, or is in a release at or below the new version, dx:
+
+- deletes the patch file;
+- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
+- removes it from `exports_files` in the patch's `BUILD.bazel`;
+- removes its row from `patches/README.md`.
+
+Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.
 
 ### Widen or add one package
 

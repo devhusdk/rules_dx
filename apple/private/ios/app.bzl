@@ -16,10 +16,9 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
-load("//platforms:defs.bzl", "platform_select")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
-load(":cell.bzl", "APPLE_BUILD_HOST", "ios_platform", "simulator_app_providers")
+load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
 load(":defs.bzl", "ios_app_transition")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
 
@@ -32,8 +31,6 @@ _INFO_PLIST = info_plist("APPL", """  <key>LSRequiresIPhoneOS</key>
   <key>UILaunchScreen</key>
   <dict/>
 """)
-
-_TARGET_PLATFORM = platform_select({name: name for name in IOS_PLATFORMS} | {"default": ""})
 
 def _app_selection_impl(ctx):
     selected = ios_platform_errors("apple_ios_app", ctx.attr.platforms)
@@ -362,7 +359,7 @@ def apple_ios_app(
         frameworks = frameworks,
         library = library,
         platforms = names,
-        target = _TARGET_PLATFORM,
+        target = TARGET_PLATFORM,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -799,7 +796,7 @@ def apple_ios_xcframework(
         name = name + "_library",
         library = library,
         platforms = names,
-        target = _TARGET_PLATFORM,
+        target = TARGET_PLATFORM,
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],

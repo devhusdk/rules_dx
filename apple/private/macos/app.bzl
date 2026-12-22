@@ -13,7 +13,7 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS", "platform_identity", "platform_la
 load("//core:platform_key.bzl", "arch_name")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_quality_sources", "dx_with_validations")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
@@ -179,14 +179,6 @@ def _macos_app_check_impl(ctx):
         resource_set = dx_heavy_resources,
         progress_message = "Checking the macOS app bundle of %{label}",
     )
-    groups = {}
-    validation = [identity]
-    if OutputGroupInfo in bundle:
-        for group in dir(bundle[OutputGroupInfo]):
-            groups[group] = getattr(bundle[OutputGroupInfo], group)
-        if "_validation" in groups:
-            validation = depset([identity], transitive = [groups["_validation"]])
-    groups["_validation"] = validation
     return [
         runtime_launcher(
             ctx,
@@ -196,7 +188,7 @@ def _macos_app_check_impl(ctx):
             files = depset([zipped, identity]),
         ),
         info,
-        OutputGroupInfo(**groups),
+        dx_with_validations(bundle[OutputGroupInfo] if OutputGroupInfo in bundle else None, [identity]),
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
 

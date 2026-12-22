@@ -2,10 +2,14 @@
 
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dx//core/exec:defs.bzl", "exec_only")
+load("//platforms:defs.bzl", "platform_select")
+load(":validate.bzl", "IOS_PLATFORMS")
 
 visibility(["//apple/private/macos", "//apple/tests", "//apple/tests/fixtures/rules_apple_covmap", "//apple/tests/fixtures/shared_core", "//apple/tests/fixtures/swift_app", "//apple/tests/fixtures/swift_app/main", "//apple/tests/fixtures/xcframework_share", "//flutter/private"])
 
 APPLE_BUILD_HOST = exec_only("macos", "apple")
+
+TARGET_PLATFORM = platform_select({name: name for name in IOS_PLATFORMS} | {"default": ""})
 
 def ios_platform(platform):
     """Returns the apple_common platform of one IOS_PLATFORMS row."""

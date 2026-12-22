@@ -15,6 +15,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":binary_check_tests.bzl", "ios_binary_check_tests")
 load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
@@ -31,6 +32,8 @@ apple_ios_tests(
     name = "ios_metadata",
     size = "small",
 )
+
+ios_binary_check_tests(name = "ios_binary_check")
 
 apple_license_tests(
     name = "xcode_license_metadata",
@@ -81,6 +84,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "binary_check_tests.bzl",
         "cell_config_tests.bzl",
         "cell_tests.bzl",
         "coverage_tests.bzl",

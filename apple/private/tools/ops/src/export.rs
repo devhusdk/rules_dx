@@ -1,4 +1,5 @@
 use crate::signing;
+use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
 use std::fs::File;
@@ -8,7 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::signing::{
     Flags, Keychain, absolute, base64_decode, caller, codesign, detail, entries, fingerprint, keys,
-    output_path, private_files, read_identity, text, value,
+    output_path, read_identity, text, value,
 };
 use crate::util::{Env, Outcome, missing, reject, scratch, unzip, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
@@ -98,7 +99,7 @@ fn covers(app_identifier: &str, team: &str, bundle_id: &str) -> bool {
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
-    private_files();
+    owner_only_files();
     let [bundle_id, ipa_arg, profile_arg, flag_args @ ..] = args else {
         return Err(usage("run the export launcher with bazel run"));
     };

@@ -174,14 +174,6 @@ impl Drop for Keychain<'_> {
     }
 }
 
-#[inline]
-pub fn private_files() {
-    // SAFETY: umask has no failure mode and only changes the creation mask of this process.
-    unsafe {
-        let _unused1 = libc::umask(0o077);
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn text(path: &Path) -> String {

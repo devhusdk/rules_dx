@@ -1,11 +1,11 @@
+use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::signing::{
     Flags, Keychain, absolute, caller, codesign, debuggable, descendants, describe, detail,
-    entries, hardened, is_link, keys, macho, output_path, private_files, read_identity, text,
-    value,
+    entries, hardened, is_link, keys, macho, output_path, read_identity, text, value,
 };
 use crate::util::{Env, Failure, Outcome, has_extension, missing, reject, scratch, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
@@ -228,7 +228,7 @@ fn identity_sha1(
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
-    private_files();
+    owner_only_files();
     let [bundle_id, archive_arg, declared_arg, flag_args @ ..] = args else {
         return Err(usage("run the signing launcher with bazel run"));
     };

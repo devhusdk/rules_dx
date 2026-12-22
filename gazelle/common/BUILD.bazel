@@ -152,6 +152,7 @@ go_test(
     srcs = [
         "buildsnapshot_symlink_test.go",
         "computed_symlink_test.go",
+        "readsource_symlink_test.go",
     ],
     embed = [":common"],
     target_compatible_with = except_on(["@platforms//os:windows"]),

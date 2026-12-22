@@ -45,7 +45,6 @@ jobs:
       contents: read
 
   publish:
-    name: publish (the drafts main pins)
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -104,7 +103,6 @@ jobs:
           if-no-files-found: error
 
   upload:
-    name: upload (draft releases and pins)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -145,7 +143,6 @@ jobs:
         run: bash tools/prebuilt/release.sh upload --assets "$RUNNER_TEMP/dx-prebuilt" --repo "$GITHUB_REPOSITORY" --built-for "$GITHUB_REF_NAME" --push "$GITHUB_REF_NAME"
 
   prune:
-    name: prune (the closed pull request's drafts)
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

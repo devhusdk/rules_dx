@@ -11,10 +11,6 @@ use serde_json::{Value, json};
 
 const EXCLUDED: &[(&str, &str)] = &[
     (
-        "avoid_final_parameters",
-        "contradicts prefer_final_parameters",
-    ),
-    (
         "always_specify_types",
         "contradicts avoid_types_on_closure_parameters and the omit_obvious_* lints",
     ),
@@ -34,6 +30,29 @@ const EXCLUDED: &[(&str, &str)] = &[
     (
         "unnecessary_final",
         "contradicts prefer_final_in_for_each and prefer_final_locals",
+    ),
+];
+
+const DEPRECATED: &[(&str, &str)] = &[
+    (
+        "avoid_null_checks_in_equality_operators",
+        "deprecated in Dart 3.11, replaced by the non_nullable_equals_parameter warning",
+    ),
+    (
+        "avoid_private_typedef_functions",
+        "deprecated in Dart 3.13, a private typedef can make code more readable",
+    ),
+    (
+        "prefer_final_parameters",
+        "deprecated in Dart 3.11, `final` on a parameter is an error with primary constructors",
+    ),
+    (
+        "unnecessary_await_in_return",
+        "deprecated in Dart 3.13, following it can lead to unexpected errors",
+    ),
+    (
+        "use_if_null_to_convert_nulls_to_bools",
+        "deprecated in Dart 3.11",
     ),
 ];
 
@@ -265,6 +284,7 @@ fn config_is_every_lint_of_the_pinned_analyzer_minus_the_documented_exclusions()
     assert!(!all.is_empty(), "read no analyzer lints");
     let excluded: Set = EXCLUDED
         .iter()
+        .chain(DEPRECATED)
         .chain(UNSATISFIABLE)
         .chain(DROPPED)
         .map(|&(rule, _)| rule.to_owned())

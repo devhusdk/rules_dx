@@ -6,6 +6,8 @@ load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/rust:defs.bzl", "RUSTDOC_TOOLCHAIN_TYPE", "rust_doc_inputs_aspect", "rust_shard_action")
 
+visibility(["//core/quality/testdata", "//tools/docs/ir/ir"])
+
 _RUST_DOCS_TOOLCHAIN = str(Label("@rules_rust//rust:toolchain_type"))
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 

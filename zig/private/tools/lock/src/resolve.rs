@@ -120,16 +120,6 @@ impl<'a> Zig<'a> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
         }
     }
-
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -421,6 +411,42 @@ fn archive_kind(url: &str) -> Option<Kind> {
     }
 }
 
+// Why: lzma_rs decodes a whole block before it writes any of it, so CappedTar
+// alone stops a bomb only after the bomb is in memory. The headers of the LZMA2
+// chunks state how much each one unpacks to.
+fn declared_xz_size(bytes: &[u8]) -> u64 {
+    let byte = |at: usize| bytes.get(at).copied().unwrap_or(0);
+    let size = |at: usize| u16::from_be_bytes([byte(at), byte(at + 1)]);
+    let check = match byte(7) {
+        1 => 4,
+        4 => 8,
+        10 => 32,
+        _ => 0,
+    };
+    let mut total = 0;
+    let mut at = 12;
+    while byte(at) != 0 {
+        at += (usize::from(byte(at)) + 1) * 4;
+        loop {
+            let control = byte(at);
+            match control {
+                0 => break,
+                1 | 2 => {
+                    total += u64::from(size(at + 1)) + 1;
+                    at += 4 + usize::from(size(at + 1));
+                }
+                0x80.. => {
+                    total += (u64::from(control & 0x1F) << 16i32) + u64::from(size(at + 1)) + 1;
+                    at += 6 + usize::from(control >= 0xC0) + usize::from(size(at + 3));
+                }
+                _ => return total,
+            }
+        }
+        at = (at + 1).next_multiple_of(4) + check;
+    }
+    total
+}
+
 fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, String> {
     let mut members = Members {
         files: BTreeMap::new(),
@@ -438,6 +464,9 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
             dx_archive::visit(cursor, dx_archive::Format::Zip, LIMITS, members.add(wanted))
         }
         Kind::TarXz => {
+            if declared_xz_size(bytes) > XZ_TAR_LIMIT {
+                return Err(format!("xz stream exceeds {XZ_TAR_LIMIT} bytes"));
+            }
             let mut tar = CappedTar {
                 bytes: Vec::new(),
                 exceeded: false,
@@ -499,9 +528,8 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
-        drop(writeln!(io::stderr(), "zig has no registry entry"));
-        return 2;
+        return dx_lock::missing_hub("zig");
     };
-    let spec = Zig::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Zig::new(&spec, &HttpFetch::new()), args)
 }

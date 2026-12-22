@@ -130,8 +130,11 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     }
     let mut out: Vec<(String, String)> = Vec::new();
     for entry in entries {
-        let (Some(name), Some(version)) = entry else {
-            return Err(Error::new("a collection entry needs a name and a version"));
+        let (Some(name), version) = entry else {
+            return Err(Error::new("a collection entry has no name"));
+        };
+        let Some(version) = version else {
+            return Err(Error::new(format!("{name} has no version")));
         };
         if !valid_name(&name) {
             return Err(Error::new(format!(

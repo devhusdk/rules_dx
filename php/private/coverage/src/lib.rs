@@ -1,13 +1,13 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt::Write as _;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{self, ExitCode};
+use std::process::{self, Command, ExitCode};
 
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
 
@@ -117,32 +117,20 @@ fn tree_above(autoload: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{}: no tree above it", autoload.display()))
 }
 
-fn run(request: &Request) -> Result<i32, String> {
+fn run(request: &Request) -> Result<u8, String> {
     let tree = real_tree(&request.tree)?;
     let scratch = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let clover = scratch.join(format!("clover.{}.xml", process::id()));
-    let argv = std::iter::once(request.php.clone())
-        .chain(php_args(request, &tree, &clover))
-        .collect();
-    let cwd = env::current_dir().map_err(|err| format!("no working directory: {err}"))?;
-    let spec = StreamSpec::new(
-        argv,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
-        .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
+    let exit =
+        run_command_streamed(Command::new(&request.php).args(php_args(request, &tree, &clover)))
+            .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
     if let Some(output) =
         env::var_os("COVERAGE_OUTPUT_FILE").filter(|value| written && !value.is_empty())
     {
         convert(&clover, Path::new(&output), &marker(&request.tree))?;
     }
-    Ok(match outcome {
-        StreamOutcome::Exited(exit) => exit.code().unwrap_or(1),
-        _ => 1,
-    })
+    Ok(exit.byte())
 }
 
 #[inline]
@@ -157,7 +145,7 @@ pub fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     match run(&request) {
-        Ok(code) => ExitCode::from(u8::try_from(code & 0xff).unwrap_or(1)),
+        Ok(code) => ExitCode::from(code),
         Err(err) => {
             drop(writeln!(io::stderr(), "coverage_run: {err}"));
             ExitCode::FAILURE

@@ -2,6 +2,8 @@
 
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//cli/...", "//core/...", "//deploy/..."])
+
 def binary_exit_test(name, binary, args, exit_code, output, **kwargs):
     """Runs `binary` with `args` and checks that it exits with `exit_code` and that its stdout or stderr names `output`."""
     rust_test(

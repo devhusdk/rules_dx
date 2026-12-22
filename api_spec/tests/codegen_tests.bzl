@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _go_client_action_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "OpenapiGoClient")

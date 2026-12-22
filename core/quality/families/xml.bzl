@@ -6,7 +6,6 @@ visibility("public")
 
 TOOLS = {
     "xml_check": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "xml",

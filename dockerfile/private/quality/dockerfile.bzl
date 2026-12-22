@@ -7,7 +7,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "hadolint": {
         "config": real_config_flag("//config:config_hadolint"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "dockerfile",
@@ -16,7 +15,6 @@ TOOLS = {
         "flag": "trivy",
         "classes": ["dockerfile"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "dockerfile",

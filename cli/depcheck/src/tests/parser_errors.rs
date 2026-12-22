@@ -1,13 +1,16 @@
 use crate::{
-    DepcheckError, parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_dotnet_manifest,
-    parse_js_manifest, parse_jvm_lock, parse_jvm_manifest, parse_ruby_manifest, parse_rust_lock,
-    parse_rust_manifest,
+    DepcheckError, LockVersions, parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_d_lock,
+    parse_dotnet_manifest, parse_js_manifest, parse_julia_lock, parse_jvm_lock, parse_jvm_manifest,
+    parse_php_lock, parse_python_lock, parse_ruby_manifest, parse_rust_lock, parse_rust_manifest,
+    parse_swift_lock,
 };
+use alloc::collections::BTreeMap;
 use core::error::Error;
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_error::ErrorKind;
 use std::io::Error as IoError;
+use std::path::Path;
 
 #[test]
 fn dep_keys_per_ecosystem() {
@@ -176,4 +179,40 @@ fn typed_errors_keep_display_and_source_chain() {
         "{bad_err}"
     );
     assert!(Error::source(&bad_err).is_some(), "chains toml cause");
+}
+
+#[test]
+fn a_broken_lock_is_never_blamed_on_the_manifest() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let broken = dir.path().join("broken.lock");
+    dx_testing::write(&broken, "{ not a lock");
+    let absent = dir.path().join("absent.lock");
+    let flat = |parse: fn(&Path) -> Result<BTreeMap<String, String>, DepcheckError>| {
+        [parse(&broken).err(), parse(&absent).err()]
+    };
+    let versions = |parse: fn(&Path) -> Result<LockVersions, DepcheckError>| {
+        [parse(&broken).err(), parse(&absent).err()]
+    };
+    for (name, [malformed, missing]) in [
+        ("cc", flat(parse_cc_lock)),
+        ("d", flat(parse_d_lock)),
+        ("julia", flat(parse_julia_lock)),
+        ("jvm", flat(parse_jvm_lock)),
+        ("php", flat(parse_php_lock)),
+        ("python", versions(parse_python_lock)),
+        ("rust", versions(parse_rust_lock)),
+        ("swift", flat(parse_swift_lock)),
+    ] {
+        assert!(
+            matches!(
+                malformed,
+                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml(_))
+            ),
+            "{name}: {malformed:?}"
+        );
+        assert!(
+            matches!(missing, Some(DepcheckError::LockIo(_))),
+            "{name}: {missing:?}"
+        );
+    }
 }

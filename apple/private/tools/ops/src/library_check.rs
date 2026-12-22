@@ -3,8 +3,10 @@ use std::fs;
 use std::io::Error;
 use std::path::Path;
 
-use crate::util::{Failure, Outcome, has_extension, reject, usage};
-use crate::xcode::{Tools, components};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::util::has_extension;
+use crate::xcode::{Tools, components, newest};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Declared {
@@ -49,16 +51,6 @@ fn platform_name(number: &str) -> String {
         "7" => "iphonesimulator".to_owned(),
         other => format!("platform {other}"),
     }
-}
-
-fn newest(versions: &[String]) -> &str {
-    versions.iter().fold("", |best, version| {
-        if best.is_empty() || components(version) > components(best) {
-            version
-        } else {
-            best
-        }
-    })
 }
 
 #[inline]

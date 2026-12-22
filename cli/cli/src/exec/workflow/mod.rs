@@ -3,10 +3,11 @@ use super::run::execute_run;
 use crate::exec::test_filter;
 use dx_adopt::SourceTree;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
-    CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
-    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
+    Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
+    emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
     report_dx_error, resolve_failed, run_bazel, run_bazel_watched, warn_scope_excluded,
 };
 use dx_exec_deploy::execute_deploy;
@@ -173,7 +174,7 @@ fn execute_checked(
             invocation,
             out,
             err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         );
     };
@@ -522,7 +523,7 @@ fn resolve_scope(
     resolved.map_err(|error| resolve_failed(invocation.output, out, err, &error))
 }
 
-fn start_profile(
+pub(super) fn start_profile(
     invocation: &Invocation,
     workspace: &Path,
     run_id: &str,
@@ -543,7 +544,7 @@ fn start_profile(
             invocation.output,
             out,
             err,
-            profile_report::CODE_PROFILE_UNREADABLE,
+            ErrorCode::TimingsUnavailable,
             &error,
         )),
     }
@@ -599,7 +600,7 @@ fn finish_build(
     code
 }
 
-pub(super) fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, DxError> {
+fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, DxError> {
     let dir = profile_report::dir(workspace);
     fs::create_dir_all(&dir).map_err(|error| {
         DxError::from_io(

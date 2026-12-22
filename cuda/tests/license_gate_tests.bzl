@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//cuda:extensions.bzl", "cuda_component_repo_name", "cuda_license_error")
 
+visibility("private")
+
 _UNACCEPTED = "dx_cuda: the CUDA Toolkit EULA (https://docs.nvidia.com/cuda/eula/index.html) is not accepted; add dx_licenses.accept(ids = [\"cuda-eula\"]) to the root MODULE.bazel"
 
 def _checks():

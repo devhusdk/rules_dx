@@ -1,19 +1,7 @@
 # Go
 
 This directory helps you build, run and test Go code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//go:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Go tests from a rules_dx checkout:
-
-```sh
-dx test //go/...
-```
+The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -62,7 +50,9 @@ Without it, Bazel uses the SDK that `rules_go` registers.
 
 cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with
 LLVM, the default, and with GCC on Linux x86_64 and arm64. Under GCC,
-libstdc++ links statically. cgo does not work on Windows or with MSVC.
+libstdc++ links statically. The
+[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the platforms where cgo does not build, and why.
 
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it

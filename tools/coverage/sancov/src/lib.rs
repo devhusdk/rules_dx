@@ -2,13 +2,12 @@ use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dx_error::stdio::eprint_line;
 use dx_process_core::capture::run_captured_with_input;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::run_command_streamed;
 
 const TOOL_TIMEOUT: Duration = Duration::from_mins(10);
 
@@ -66,30 +65,14 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     fs::create_dir_all(&scratch)
         .map_err(|error| format!("cannot create {}: {error}", scratch.display()))?;
     let pcs_path = scratch.join("pcs.txt");
-    let mut vars: Vec<(OsString, OsString)> = env::vars_os()
-        .filter(|(key, _)| key != "DX_RUNTIME_TOOL")
-        .collect();
+    let mut command = Command::new(&test);
+    let _args: &mut Command = command.args(args).env_remove("DX_RUNTIME_TOOL");
     if coverage_dir.is_some() {
-        vars.push(("DX_SANCOV_PCS".into(), pcs_path.clone().into_os_string()));
+        let _pcs: &mut Command = command.env("DX_SANCOV_PCS", &pcs_path);
     }
-    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
-    let spec = StreamSpec::new(
-        iter::once(test.clone().into_os_string())
-            .chain(args.iter().cloned())
-            .collect(),
-        cwd,
-        EnvPolicy::Controlled { vars },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
-        .map_err(|error| format!("cannot run {}: {error}", test.display()))?;
-    let code = if let StreamOutcome::Exited(exit) = outcome {
-        exit.code()
-    } else {
-        None
-    }
-    .and_then(|code| u8::try_from(code).ok())
-    .unwrap_or(1);
+    let code = run_command_streamed(&command)
+        .map_err(|error| format!("cannot run {}: {error}", test.display()))?
+        .byte();
     let Some(report_dir) = coverage_dir else {
         return Ok(code);
     };

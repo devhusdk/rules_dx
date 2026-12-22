@@ -1,6 +1,5 @@
 """Pinned 7-Zip extractors that unpack .7z archives."""
 
-load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":fetch.bzl", "fetch_pinned")
 load(":host.bzl", "host_cell", "host_cell_of")
 
@@ -13,19 +12,17 @@ def seven_zip_extractors(cells):
         for host, entry in cells.items()
     }
 
-_EXTRACTORS = seven_zip_extractors(DATA["cells"])
+def decode_seven_zip(pins):
+    """Returns the extractors from the JSON of seven_zip_extractors."""
+    return {host: struct(**extractor) for host, extractor in json.decode(pins).items()}
 
 def seven_zip_reads_rpm(extractor):
     """Returns whether one pinned extractor unpacks the rpm and cpio runtime packages."""
     return extractor.binary.removesuffix(".exe") != "7zr"
 
-def seven_zip_host_unsupported(rctx):
-    """Returns why no pinned extractor runs on the repository host, or "" when one does."""
-    return seven_zip_host_error(_EXTRACTORS, rctx.os.name, rctx.os.arch)
-
-def seven_zip_fetch(rctx, output):
+def seven_zip_fetch(rctx, extractors, output):
     """Downloads the pinned extractor of the repository host into output and returns its path."""
-    extractor = seven_zip_host(rctx)
+    extractor = seven_zip_host(rctx, extractors)
     canonical_id = "dx-7zip:" + extractor.url
     if extractor.archive == None:
         fetch_pinned(
@@ -52,12 +49,12 @@ def seven_zip_host_error(extractors, os_name, arch):
         return ""
     return "the pinned 7-Zip extractor runs on " + ", ".join(sorted(extractors.keys())) + " hosts only, not " + os_name + " " + arch
 
-def seven_zip_host(rctx):
+def seven_zip_host(rctx, extractors):
     """Returns the pinned extractor of the repository host."""
-    error = seven_zip_host_unsupported(rctx)
+    error = seven_zip_host_error(extractors, rctx.os.name, rctx.os.arch)
     if error:
         fail(error)
-    return _EXTRACTORS[host_cell(rctx)]
+    return extractors[host_cell(rctx)]
 
 def seven_zip_extract(rctx, binary, archive, output, args = []):
     """Extracts one .7z archive into output with the fetched extractor, failing with its output."""

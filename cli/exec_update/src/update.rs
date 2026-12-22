@@ -4,6 +4,7 @@ use super::{step, update_add_missing, update_outdated, update_prune, update_unus
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
     CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
@@ -218,7 +219,7 @@ fn prune_unused(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -294,7 +295,7 @@ fn report_added(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -322,7 +323,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_FAILED,
+                ErrorCode::UpdateFailed,
                 &dx_error::DxError::failure(error.to_string()),
             );
         }
@@ -496,7 +497,7 @@ fn emit_outcome_json(
             emit_built(
                 out,
                 error_event(
-                    "update_set_unsupported",
+                    ErrorCode::UpdateSetUnsupported.name(),
                     &message,
                     None,
                     None,
@@ -504,7 +505,13 @@ fn emit_outcome_json(
                 )
                 .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
-            dx_output::write_stderr(err, format_args!("dx: update_set_unsupported: {message}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: {}: {message}\n",
+                    ErrorCode::UpdateSetUnsupported.name()
+                ),
+            );
         }
         ReportedStatus::Failed => {
             let message = details.get(set_name).map_or_else(
@@ -609,7 +616,10 @@ fn emit_update_text(
                     let message = &detail.message;
                     dx_output::write_stderr(
                         err,
-                        format_args!("dx: update_set_unsupported: {message}\n"),
+                        format_args!(
+                            "dx: {}: {message}\n",
+                            ErrorCode::UpdateSetUnsupported.name()
+                        ),
                     );
                 }
             }

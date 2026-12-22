@@ -18,7 +18,7 @@ scala_toolchain(
         "-P:semanticdb:text:on",
     ],
     semanticdb_bundle_in_jar = True,
-    strict_deps_mode = "off",
+    strict_deps_mode = "warn",
     unused_dependency_checker_mode = "warn",
     use_argument_file_in_runner = True,
     visibility = ["@dx_scala_toolchains//:__pkg__"],

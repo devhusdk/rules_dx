@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_error::stdio::write_line;
 
 use crate::fetch::{self, ChecksumSource, Request};
-use crate::head::SharedBuild;
+use crate::head::{self, SharedBuild};
 use crate::own;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
@@ -130,12 +130,22 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
         Launch::Bazel { own } => {
             let module_file = protocol::find_module_file(&cwd);
             let root = module_file.as_deref().and_then(Path::parent);
-            if let Some(root) = root
-                && own
-                && args.first().is_some_and(|first| first == "worktree")
-                && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+            if own
+                && let Some(module_file) = &module_file
+                && let Some(root) = root
             {
-                return exec(&build.dx()?, args);
+                if asks_version(&args)
+                    && head::is_slot(root)
+                    && let Some(version) = protocol::own_version(module_file)?
+                {
+                    emit(&mut io::stdout().lock(), format_args!("dx {version}"))?;
+                    return Ok(0);
+                }
+                if command(&args).is_some_and(|name| name == "worktree")
+                    && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+                {
+                    return exec(&build.dx()?, args);
+                }
             }
             from_source(own, root.unwrap_or(&cwd), args)
         }
@@ -144,6 +154,16 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
             exec(&bin, args)
         }
     }
+}
+
+fn asks_version(args: &[OsString]) -> bool {
+    args.first()
+        .is_some_and(|first| first == "--version" || first == "-V")
+}
+
+fn command(args: &[OsString]) -> Option<&OsString> {
+    args.iter()
+        .find(|arg| !arg.as_encoded_bytes().starts_with(b"-"))
 }
 
 fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {

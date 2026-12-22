@@ -1,3 +1,3 @@
 import { format } from "./format.js";
 
-console.log(format("world"));
+process.stdout.write(`${format("world")}\n`);

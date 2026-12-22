@@ -69,7 +69,6 @@ load(":validate_tests.bzl", "validate_unit_tests")
 load(":verify_test.bzl", "deploy_verify_test")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//deploy:__subpackages__",
     "//tools/ci:__pkg__",
 ])

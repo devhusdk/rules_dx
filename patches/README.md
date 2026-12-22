@@ -325,7 +325,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## hermetic_launcher
 
-`release_sources.patch` and `prefer_own_runfiles.patch` apply to the `dx_hermetic_launcher` source archive, a commit from just before hermetic_launcher 1.0.0 that `//python/private/toolchain` builds the Windows venv launcher from. `release_sources.patch` exports the release script and its sources. `prefer_own_runfiles.patch` lets a launcher use the runfiles tree it is in before the one an inherited `RUNFILES_DIR` names. The `hermetic_launcher` module keeps its own version. Drop the archive and both patches when a hermetic_launcher release lets a launcher prefer its own runfiles.
+All three patches apply to the `dx_hermetic_launcher` source archive, a commit from just before hermetic_launcher 1.0.0 that `//python/private/toolchain` builds the Windows venv launcher from. `release_sources.patch` exports the release script and its sources. `prefer_own_runfiles.patch` lets a launcher use the runfiles tree it is in before the one an inherited `RUNFILES_DIR` names. `windows_console_events.patch` leaves Ctrl-C and Ctrl-Break to the launched program: without it the launcher exits at once, which kills the program during its cleanup and loses its exit code (upstream: hermeticbuild/hermetic-launcher#104). The `hermetic_launcher` module keeps its own version. Drop the archive and all three patches when a hermetic_launcher release lets a launcher prefer its own runfiles and leaves console events to the launched program.
 
 ## libfuzzer_dotnet
 

@@ -72,6 +72,8 @@ jobs:
         run: df -h
       - id: setup
         uses: ./.github/actions/setup-check
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         with:
           windows-symlinks: ${{ matrix.symlinks }}
       - name: dx check

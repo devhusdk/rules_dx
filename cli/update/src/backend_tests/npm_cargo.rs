@@ -4,6 +4,7 @@ use crate::backend::{
     check_configured, null_device, plan_configured, runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
+use dx_error::code::ErrorCode;
 use dx_path::host::Os;
 use dx_process::{BazelHead, rc};
 use std::env;
@@ -64,7 +65,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
         &UvClosure::default(),
     )
     .expect_err("non-UTF-8 dir");
-    assert_eq!(err.code(), "invalid_path");
+    assert_eq!(err.code(), ErrorCode::InvalidPath);
     let shown = PathBuf::from("/ws\u{fffd}").join("apps/web");
     assert!(
         err.to_string().contains(&shown.display().to_string()),

@@ -12,18 +12,15 @@ TOOLS = {
     "ocaml": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "ocaml",
     },
     "zanuda": {
         "config": real_config_flag("//config:config_zanuda"),
         "kind": "executable",
         "resources": "light",
-        "shard": "ocaml",
     },
     "topiary": {
         "kind": "executable",
         "resources": "light",
-        "shard": "ocaml",
     },
 }
 
@@ -38,18 +35,15 @@ SHARD_SPECS = {
                 doc = "The compiler's standard library interfaces, which zanuda type checks against.",
             ),
         },
-        "shard": "ocaml",
     },
     "real_ocaml_format": {
         "capability": "format",
         "doc": "Additive OCaml format family aspect (topiary).",
-        "shard": "ocaml",
     },
     "real_ocaml_typecheck": {
         "capability": "typecheck",
         "doc": "Additive OCaml typecheck family aspect (ocamlc -stop-after typing replay of the compile action).",
         "requires": [compile_check_aspect],
-        "shard": "ocaml",
     },
 }
 
@@ -85,6 +79,7 @@ HOOKS = {"ocaml": compile_check_hook("ocaml"), "zanuda": _zanuda_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "ocaml",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

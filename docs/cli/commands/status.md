@@ -38,7 +38,7 @@ None. A scope is a usage error.
 | --- | --- |
 | `toolchain` | Rust and `rules_rs` versions of a rules_rs `toolchains.toolchain` tag in `MODULE.bazel`. `ok` with `not applicable` when there is none. `warn` when the version is missing, unparsed, overridden or different from the tested versions. |
 | `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_sdk.download`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
-| `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. |
+| `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. `warn` names the version to write when `.bazelversion` is not the Bazel this `dx` needs. |
 | `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
 | `init_plan` | Read-only `dx init` plan. `warn` names hard conflicts. |
 | `host` | Host is linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64. Says why when no language supports it. |

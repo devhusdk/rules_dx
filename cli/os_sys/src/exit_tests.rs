@@ -44,7 +44,7 @@ fn returns_once_the_process_exits() {
     let pid = child.id();
     assert!(!wait_gone(pid, Duration::ZERO).expect("wait while running"));
     drop(child.stdin.take());
-    assert!(wait_gone(pid, Duration::from_secs(60)).expect("wait for exit"));
+    assert!(wait_gone(pid, dx_test_wait::time_left()).expect("wait for exit"));
     assert!(child.wait().expect("reap").success());
 }
 

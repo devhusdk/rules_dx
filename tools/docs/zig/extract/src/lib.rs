@@ -3,8 +3,7 @@ mod lib_tests;
 
 extern crate alloc;
 use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -20,51 +19,25 @@ const LANGUAGE: &str = "zig";
 const KEY_CONFIG: &str = "zig.config";
 const SCHEMA: u64 = 1;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ZigExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    Malformed(serde_json::Error),
+    #[error("bad JSON: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("dump has no files")]
     NoFiles,
+    #[error("dumped file '{0}' is not in the srcs manifest")]
     NotInManifest(String),
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error("dump schema is not {SCHEMA}")]
     UnsupportedSchema,
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for ZigExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
-            Self::UnsupportedSchema => write!(f, "dump schema is not {SCHEMA}"),
-            Self::NoFiles => f.write_str("dump has no files"),
-            Self::NotInManifest(ref path) => {
-                write!(f, "dumped file '{path}' is not in the srcs manifest")
-            }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for ZigExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::UnsupportedSchema
-            | Self::NoFiles
-            | Self::NotInManifest(_)
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

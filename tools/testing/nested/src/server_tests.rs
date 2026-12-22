@@ -300,6 +300,7 @@ fn reset_empties_the_workspace_and_removes_links_without_following_them() {
         fs::set_permissions(root.join("pkg/locked"), fs::Permissions::from_mode(0o500))
             .expect("chmod");
     }
+    dx_test_scratch::obey_permissions();
     reset(&root).expect("reset");
     assert_eq!(fs::read_dir(&root).expect("list").count(), 0);
     assert!(outside.join("keep").exists());

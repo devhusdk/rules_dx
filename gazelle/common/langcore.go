@@ -114,20 +114,20 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 	return names
 }
 
-func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
+func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
 	}
-	if file == nil {
+	if args.File == nil {
 		return result
 	}
-	excluded := ExcludePatterns(file)
-	for _, existing := range file.Rules {
+	consumesGenerated := ConsumesGenerated(args)
+	for _, existing := range args.File.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if hasExcludedSource(existing, excluded) || HasComputedSources(existing) || ConsumesGenerated(file, existing) {
+		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) {
 			continue
 		}
 		if owns != nil && !owns(existing) {
@@ -136,19 +136,6 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 	}
 	return result
-}
-
-func ExcludePatterns(file *rule.File) []string {
-	if file == nil {
-		return nil
-	}
-	var patterns []string
-	for _, d := range file.Directives {
-		if d.Key == "exclude" {
-			patterns = append(patterns, d.Value)
-		}
-	}
-	return patterns
 }
 
 func HasComputedSources(r *rule.Rule) bool {
@@ -163,17 +150,11 @@ func HasComputedSources(r *rule.Rule) bool {
 	return false
 }
 
-func hasExcludedSource(r *rule.Rule, patterns []string) bool {
-	for _, attr := range []string{"srcs", "hdrs"} {
-		for _, src := range r.AttrStrings(attr) {
-			for _, pattern := range patterns {
-				if ok, _ := path.Match(pattern, src); ok {
-					return true
-				}
-			}
-		}
-	}
-	return false
+func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
+	return slices.ContainsFunc(ruleSources(r), func(src string) bool {
+		name, local := LocalSource(args.Rel, src)
+		return local && Excluded(args.Config, path.Join(args.Rel, name))
+	})
 }
 
 func GeneratedBinary(r *rule.Rule, attr string) bool {
@@ -266,7 +247,7 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 	}
 	sort.Strings(sources)
 	if len(sources) == 0 {
-		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, singleFileOwns(args, spec, nil))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, singleFileOwns(args, spec, nil))
 	}
 	type plan struct {
 		name    string
@@ -321,24 +302,14 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 	for _, p := range plans {
 		generated[p.name] = true
 	}
-	return MergeStaleOwned(args.File, result, kinds, singleFileOwns(args, spec, generated))
+	return MergeStaleOwned(args, result, kinds, singleFileOwns(args, spec, generated))
 }
 
 func singleFileOwns(args language.GenerateArgs, spec SingleFileSpec, generated map[string]bool) func(*rule.Rule) bool {
 	if !spec.OwnsByName {
 		return nil
 	}
-	return func(r *rule.Rule) bool {
-		if generated[r.Name()] {
-			return true
-		}
-		for _, src := range r.AttrStrings("srcs") {
-			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-				return false
-			}
-		}
-		return true
-	}
+	return func(r *rule.Rule) bool { return generated[r.Name()] || !HasSourceOnDisk(args, r) }
 }
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -458,7 +429,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	sort.Strings(sources)
 	sort.Strings(headers)
 	sort.Strings(tests)
-	left := handwrittenLibraryTests(args.Dir, args.File, spec, libName)
+	left := handwrittenLibraryTests(args, spec, libName)
 	tests = slices.DeleteFunc(tests, func(src string) bool {
 		name, err := spec.Tests.Name(src)
 		return err == nil && left[name]
@@ -471,7 +442,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	if len(sources) == 0 && len(headers) == 0 && len(tests) == 0 {
 		var owns func(*rule.Rule) bool
 		if spec.OwnsByName {
-			owns = ownsByName(args.Dir, "")
+			owns = OwnsByName(args, "")
 		}
 		if testOwns != nil {
 			byName := owns
@@ -479,7 +450,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				return testOwns(r) && (byName == nil || byName(r))
 			}
 		}
-		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, withoutNestedSources(args.Dir, owns))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, owns))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -575,7 +546,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		if hasLib {
 			libName = lib.name
 		}
-		owns = ownsByName(args.Dir, libName)
+		owns = OwnsByName(args, libName)
 	}
 	if testOwns != nil {
 		byName := owns
@@ -583,7 +554,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
-	owns = withoutNestedSources(args.Dir, owns)
+	owns = withoutNestedSources(args, owns)
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))
 		for _, c := range claimants {
@@ -597,15 +568,16 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return inner(r)
 		}
 	}
-	return MergeStaleOwned(args.File, result, kinds, owns)
+	return MergeStaleOwned(args, result, kinds, owns)
 }
 
-func handwrittenLibraryTests(dir string, file *rule.File, spec SingleDirSpec, libName string) map[string]bool {
+func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, libName string) map[string]bool {
+	file := args.File
 	if file == nil || !spec.OwnsByName || spec.Tests == nil {
 		return nil
 	}
 	handwritten := slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == spec.LibraryKind && r.Name() != libName && hasSourceOnDisk(dir, r)
+		return r.Kind() == spec.LibraryKind && r.Name() != libName && HasSourceOnDisk(args, r)
 	})
 	if !handwritten {
 		return nil
@@ -619,32 +591,11 @@ func handwrittenLibraryTests(dir string, file *rule.File, spec SingleDirSpec, li
 	return left
 }
 
-func hasSourceOnDisk(dir string, r *rule.Rule) bool {
-	return slices.ContainsFunc(ruleSources(r), func(src string) bool {
-		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
-		return err == nil
-	})
-}
-
-func ownsByName(dir, libName string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		if libName != "" && r.Name() == libName {
-			return true
-		}
-		if len(ruleSources(r)) == 0 {
-			return false
-		}
-		return !hasSourceOnDisk(dir, r)
-	}
-}
-
-func withoutNestedSources(dir string, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func withoutNestedSources(args language.GenerateArgs, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		for _, src := range ruleSources(r) {
-			if !strings.Contains(src, "/") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+			name, local := LocalSource(args.Rel, src)
+			if local && strings.Contains(name, "/") && sourceOnDisk(args.Dir, name) {
 				return false
 			}
 		}
@@ -670,13 +621,13 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 		if !ok {
 			return
 		}
-		attrs := []string{"srcs", "hdrs", "main", "struct"}
+		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main", "struct"}
 		if fn, ok := call.X.(*build.Ident); ok {
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {
 					return
 				}
-				attrs = []string{"srcs", "hdrs"}
+				attrs = []string{"srcs", "hdrs", "moc_hdrs"}
 			} else if fn.Name == "filegroup" {
 				return
 			}
@@ -692,7 +643,9 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 			}
 			build.Walk(assign.RHS, func(v build.Expr, _ []build.Expr) {
 				if s, ok := v.(*build.StringExpr); ok {
-					named[s.Value] = true
+					if name, local := LocalSource(file.Pkg, s.Value); local {
+						named[name] = true
+					}
 				}
 			})
 		}
@@ -744,8 +697,8 @@ func mainOwners(file *rule.File, kind string) map[string]bool {
 		if r.Kind() != kind {
 			continue
 		}
-		for _, src := range r.AttrStrings("srcs") {
-			owned[strings.TrimPrefix(src, ":")] = true
+		for _, src := range LocalSources(file, r, "srcs") {
+			owned[src] = true
 		}
 		if main := r.AttrString("main"); main != "" {
 			owned[strings.TrimPrefix(main, ":")] = true
@@ -766,18 +719,17 @@ func ExistingLibraryName(file *rule.File, kind string, sources []string) (string
 		if r.Kind() != kind {
 			continue
 		}
-		srcs := r.AttrStrings("srcs")
-		if len(srcs) == 0 {
-			continue
-		}
-		all := true
-		for _, src := range srcs {
-			if !have[path.Clean(src)] {
-				all = false
+		named := false
+		for _, src := range r.AttrStrings("srcs") {
+			name, _ := LocalSource(file.Pkg, src)
+			if have[path.Clean(name)] {
+				named = true
+			} else if name == src {
+				named = false
 				break
 			}
 		}
-		if all {
+		if named {
 			return r.Name(), true
 		}
 	}

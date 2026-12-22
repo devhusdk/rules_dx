@@ -425,10 +425,15 @@ nested_bazel_test(
     srcs = ["host_independent_test.rs"],
     crate_name = "host_independent_test",
     crate_root = "host_independent_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     deps = [
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],

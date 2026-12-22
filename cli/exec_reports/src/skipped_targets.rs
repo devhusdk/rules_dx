@@ -101,6 +101,7 @@ pub fn skip_reason_on(subject: &Subject, host: &str) -> Option<String> {
 #[inline]
 pub fn skipped_notice(
     output: OutputMode,
+    platform: Option<&str>,
     out: &mut dyn Write,
     err: &mut dyn Write,
     skipped: &[EventGap],
@@ -117,8 +118,9 @@ pub fn skipped_notice(
         "targets"
     };
     let message = format!(
-        "skipped {} {noun} incompatible with this platform; dx status lists what it lacks",
-        labels.len()
+        "skipped {} {noun} incompatible with {}; dx status lists what it lacks",
+        labels.len(),
+        platform.unwrap_or("this platform")
     );
     match output {
         OutputMode::Json => {
@@ -282,7 +284,7 @@ mod tests {
 
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        skipped_notice(output, &mut out, &mut err, skipped).unwrap();
+        skipped_notice(output, None, &mut out, &mut err, skipped).unwrap();
         (
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),

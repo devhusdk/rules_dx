@@ -49,7 +49,7 @@ fn an_orphaned_output_base_goes_only_after_its_minimum_age() {
             host.build_in(&base);
             host.advance(unused);
             cleanup(&pool, &host);
-            assert_eq!(base.exists(), stays, "{name} after {unused} s");
+            assert_eq!(!emptied(&base), stays, "{name} after {unused} s");
         }
     }
 }
@@ -62,7 +62,7 @@ fn an_orphaned_output_base_whose_last_use_is_unknown_stays() {
         let (host, root) = host_with_root(&fixture);
         let base = output_base(&root, "orphan", &fixture.cache.join("gone"));
         cleanup(&pool, &host);
-        assert!(base.exists(), "{name}");
+        assert!(!emptied(&base), "{name}");
     }
 }
 
@@ -115,7 +115,11 @@ fn prune_drops_a_source_build_only_after_its_minimum_age() {
         host.build_in(&base);
         host.advance(unused);
         prune(&pool, &host);
-        assert_eq!((build.exists(), base.exists()), (stays, stays), "{unused}");
+        assert_eq!(
+            (build.exists(), !emptied(&base)),
+            (stays, stays),
+            "{unused}"
+        );
     }
 }
 
@@ -204,9 +208,9 @@ mod unreadable {
             set_mode(&denied, 0o000);
             cleanup(&pool, &host);
             set_mode(&denied, 0o755);
-            assert!(kept.exists(), "{name}");
+            assert!(!emptied(&kept), "{name}");
             assert!(build.exists(), "{name}");
-            assert!(!orphan.exists(), "{name}");
+            assert!(emptied(&orphan), "{name}");
         }
     }
 }

@@ -143,8 +143,7 @@ fn failure(out: &str) -> String {
 
 fn header(line: &str) -> Option<(&str, u64, u64, &str)> {
     let (place, message) = line.split_once(": ")?;
-    trailing_number(place)?;
-    let (file, row, column) = placed(place);
+    let (file, row, column) = trailing_number(place).map(|_| placed(place))?;
     Some((file, row, column, message.trim()))
 }
 

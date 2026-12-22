@@ -1,5 +1,6 @@
 use super::manifest_name;
 use crate::api_compat::ApiCheckError;
+use crate::run::Refusal;
 use crate::stage::StageError;
 use alloc::fmt;
 use core::error::Error;
@@ -43,7 +44,7 @@ pub(crate) enum CratesError {
         version: String,
     },
     Paths(io::Error),
-    Refused(String),
+    Refused(Refusal),
     Run(RunError),
     Stage(StageError),
     StagedNoManifest,
@@ -77,7 +78,7 @@ impl fmt::Display for CratesError {
                 manifest_name(),
                 found.as_deref().unwrap_or("(not a plain value)")
             ),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::Io(ref source) => write!(f, "crates_deploy: {source}"),
             Self::Run(ref source) => write!(f, "crates_deploy: {source}"),
             Self::CargoFailed {
@@ -138,6 +139,7 @@ impl Error for CratesError {
             | Self::InvalidCrate { ref source, .. } => Some(source),
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::BaselineExport(ref source)
             | Self::ApiCheck(ref source)
@@ -145,7 +147,6 @@ impl Error for CratesError {
             Self::NoManifest
             | Self::StagedNoManifest
             | Self::NameMismatch { .. }
-            | Self::Refused(_)
             | Self::CargoFailed { .. }
             | Self::NotPublished { .. }
             | Self::ChecksumMismatch { .. }

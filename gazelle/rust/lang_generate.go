@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -396,6 +397,11 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	var old []*rule.Rule
 	if f != nil {
 		old = f.Rules
+		for _, stmt := range f.File.Stmt {
+			if assign, ok := stmt.(*bzl.AssignExpr); ok {
+				markHubCalls(assign.RHS, use)
+			}
+		}
 	}
 	replaced := make(map[*rule.Rule]map[string]bool)
 	for _, r := range gen {
@@ -696,36 +702,11 @@ func (c crateDepsCall) BzlExpr() bzl.Expr {
 }
 
 func (c crateDepsCall) Merge(other bzl.Expr) bzl.Expr {
-	hand := c.owned.without(unmanagedDepsLabels(other, nil))
-	selects := handSelects(other, nil)
-	if c.dropsHandCall() {
-		if len(selects) == 0 {
-			return rule.ExprFromValue(hand)
-		}
-		return depsConcatExpr{extra: hand, selects: selects, multiLine: multiLineList(other)}.BzlExpr()
+	concat := depsConcatExpr{policy: cargoDeps{owned: c.owned, dropCall: c.dropsHandCall()}}
+	if !c.dropsHandCall() && !c.unused {
+		concat.base = c.BzlExpr()
 	}
-	base := c.BzlExpr()
-	if c.unused {
-		base = handCrateDepsCall(other)
-	}
-	multiLine := multiLineList(other)
-	if base == nil {
-		return depsConcatExpr{extra: hand, selects: selects, multiLine: multiLine}.BzlExpr()
-	}
-	if len(hand) > 0 || len(selects) > 0 {
-		return depsConcatExpr{base: base, extra: hand, selects: selects, multiLine: multiLine}.BzlExpr()
-	}
-	return base
-}
-
-func multiLineList(e bzl.Expr) bool {
-	switch e := e.(type) {
-	case *bzl.ListExpr:
-		return e.ForceMultiLine
-	case *bzl.BinaryExpr:
-		return e.Op == "+" && (multiLineList(e.X) || multiLineList(e.Y))
-	}
-	return false
+	return concat.Merge(other)
 }
 
 type aliasesUnionExpr struct {
@@ -747,28 +728,31 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-func selectLabels(selects []bzl.Expr) map[string]bool {
-	labels := make(map[string]bool)
-	for _, sel := range selects {
-		for _, name := range common.ExprSources(nil, sel) {
-			labels[name] = true
-		}
-	}
-	return labels
-}
-
 type depsConcatExpr struct {
 	base      bzl.Expr
+	rest      []bzl.Expr
 	extra     []string
 	android   []string
 	platform  map[string][]string
 	selects   []bzl.Expr
 	multiLine bool
 	policy    cargoDeps
+	comments  map[string]bzl.Comments
+}
+
+func (c depsConcatExpr) items(deps []string) []bzl.Expr {
+	items := make([]bzl.Expr, len(deps))
+	for i, dep := range deps {
+		items[i] = &bzl.StringExpr{Value: dep, Comments: c.comments[dep]}
+	}
+	return items
 }
 
 func (c depsConcatExpr) BzlExpr() bzl.Expr {
 	var out bzl.Expr = c.base
+	for _, part := range c.rest {
+		out = common.Plus(out, part)
+	}
 	gates := map[string][]string{}
 	if len(c.android) > 0 {
 		gates[androidPlatformConstraint] = c.android
@@ -779,22 +763,10 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 		}
 	}
 	if len(c.extra) > 0 || (out == nil && len(gates) == 0 && len(c.selects) == 0) {
-		extra := make([]bzl.Expr, len(c.extra))
-		for i, dep := range c.extra {
-			extra[i] = &bzl.StringExpr{Value: dep}
-		}
-		list := &bzl.ListExpr{List: extra, ForceMultiLine: c.multiLine}
-		if out == nil {
-			out = list
-		} else {
-			out = &bzl.BinaryExpr{X: out, Op: "+", Y: list}
-		}
+		out = common.Plus(out, &bzl.ListExpr{List: c.items(c.extra), ForceMultiLine: c.multiLine})
 	}
 	for _, k := range slices.Sorted(maps.Keys(gates)) {
-		items := make([]bzl.Expr, len(gates[k]))
-		for i, dep := range gates[k] {
-			items[i] = &bzl.StringExpr{Value: dep}
-		}
+		items := c.items(gates[k])
 		var entries []*bzl.KeyValueExpr
 		for _, key := range strings.Split(k, ",") {
 			entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.ListExpr{List: items}})
@@ -809,118 +781,231 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 }
 
 func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
-	managed := make(map[string]bool, len(c.extra))
-	for _, dep := range c.extra {
-		managed[dep] = true
+	from := c.policy.from
+	hand := splitDeps(c.policy.file, other)
+	items := slices.Clone(hand.items)
+	fixed := labelSet(from, hand.restItems)
+	for _, sel := range hand.selects {
+		inSelect, _ := common.ReadItems(c.policy.file, sel)
+		items = append(items, inSelect...)
+		loose := looseItems(sel)
+		maps.Copy(fixed, labelSet(from, slices.DeleteFunc(inSelect, func(item *bzl.StringExpr) bool { return loose[item] })))
 	}
-	for _, dep := range c.android {
-		managed[dep] = true
+	kept := labelSet(from, slices.DeleteFunc(slices.Clone(hand.items), func(item *bzl.StringExpr) bool { return !rule.ShouldKeep(item) }))
+	written := common.NewWrittenLabels(from, items)
+	if hand.callInRest {
+		c.extra = c.policy.owned.without(c.extra)
+		if hand.call == nil {
+			c.base = nil
+		}
 	}
-	for _, deps := range c.platform {
+	if len(hand.unread) > 0 {
+		c = c.onlyKnown(hand, func(dep string) bool { return written.Has(dep) || fixed[common.CanonicalLabel(from, dep)] })
+	}
+	merged := depsConcatExpr{base: c.base, rest: hand.rest, comments: make(map[string]bzl.Comments)}
+	listed := make(map[label.Label]bool)
+	gated := make(map[label.Label]bool)
+	spell := func(deps []string, targets map[label.Label]bool) []string {
+		spelled := make([]string, len(deps))
+		for i, dep := range deps {
+			item := written.Item(dep)
+			spelled[i] = item.Value
+			merged.comments[item.Value] = item.Comments
+			targets[common.CanonicalLabel(from, dep)] = true
+		}
+		slices.Sort(spelled)
+		return spelled
+	}
+	in := func(sets ...map[label.Label]bool) func(string) bool {
+		return func(dep string) bool {
+			target := common.CanonicalLabel(from, dep)
+			return slices.ContainsFunc(sets, func(set map[label.Label]bool) bool { return set[target] })
+		}
+	}
+	gate := func(deps []string) []string {
+		return spell(slices.DeleteFunc(slices.Clone(deps), in(fixed, kept)), gated)
+	}
+	merged.android = gate(c.android)
+	merged.platform = make(map[string][]string, len(c.platform))
+	for constraint, deps := range c.platform {
+		merged.platform[constraint] = gate(deps)
+	}
+	for _, sel := range hand.selects {
+		if left := dropFromSelect(sel, in(gated)); left != nil {
+			merged.selects = append(merged.selects, left)
+		}
+	}
+	if merged.base == nil && !c.policy.dropCall {
+		merged.base = hand.call
+	}
+	extra := spell(c.extra, listed)
+	for _, item := range hand.items {
+		if !in(listed)(item.Value) && (rule.ShouldKeep(item) || !c.policy.owned.owns(item.Value)) {
+			extra = append(extra, spell([]string{item.Value}, listed)...)
+		}
+	}
+	slices.Sort(extra)
+	elsewhere := in(gated, fixed, common.ExprLabels(from, merged.selects...))
+	merged.extra = slices.DeleteFunc(extra, func(dep string) bool { return elsewhere(dep) && !in(kept)(dep) })
+	merged.multiLine = len(merged.extra) > 0 && hand.multiLine
+	return merged.BzlExpr()
+}
+
+func (c depsConcatExpr) onlyKnown(hand handDeps, known func(string) bool) depsConcatExpr {
+	var missing []string
+	only := func(deps []string) []string {
+		var out []string
 		for _, dep := range deps {
-			managed[dep] = true
-		}
-	}
-	for dep := range managed {
-		if name, local := strings.CutPrefix(dep, ":"); local && c.policy.pkg != "" {
-			managed["//"+c.policy.pkg+":"+name] = true
-			if c.policy.pkg == name || strings.HasSuffix(c.policy.pkg, "/"+name) {
-				managed["//"+c.policy.pkg] = true
+			if known(dep) {
+				out = append(out, dep)
+			} else {
+				missing = append(missing, dep)
 			}
 		}
+		return out
 	}
-	base := c.base
-	if base == nil && !c.policy.dropCall {
-		base = handCrateDepsCall(other)
+	if c.base != nil && hand.call == nil {
+		missing = append(missing, bzl.FormatString(c.base))
+		c.base = nil
 	}
-	hand := c.policy.owned.without(unmanagedDepsLabels(other, managed))
-	selects := handSelects(other, c.gatedLabels())
-	gated := selectLabels(selects)
-	var extra []string
-	for _, dep := range common.UnionStrings(c.extra, hand) {
-		if !gated[dep] {
-			extra = append(extra, dep)
-		}
+	c.extra, c.android = only(c.extra), only(c.android)
+	platform := make(map[string][]string, len(c.platform))
+	for _, constraint := range slices.Sorted(maps.Keys(c.platform)) {
+		platform[constraint] = only(c.platform[constraint])
 	}
-	return depsConcatExpr{base: base, extra: extra, android: c.android, platform: c.platform, selects: selects, multiLine: multiLineList(other)}.BzlExpr()
+	c.platform = platform
+	slices.Sort(missing)
+	common.NoticeUnread(c.policy.from, "deps", hand.unread, slices.Compact(missing))
+	return c
 }
 
-func (c depsConcatExpr) gatedLabels() map[string]bool {
-	gated := make(map[string]bool)
-	for _, dep := range c.android {
-		gated[dep] = true
-	}
-	for _, deps := range c.platform {
-		for _, dep := range deps {
-			gated[dep] = true
-		}
-	}
-	return gated
+type handDeps struct {
+	items      []*bzl.StringExpr
+	multiLine  bool
+	selects    []bzl.Expr
+	call       bzl.Expr
+	rest       []bzl.Expr
+	restItems  []*bzl.StringExpr
+	callInRest bool
+	unread     []bzl.Expr
 }
 
-func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
-	var out []bzl.Expr
-	var walk func(e bzl.Expr)
-	walk = func(e bzl.Expr) {
-		switch e := e.(type) {
-		case *bzl.BinaryExpr:
-			if e.Op == "+" {
-				walk(e.X)
-				walk(e.Y)
+func splitDeps(file *rule.File, e bzl.Expr) handDeps {
+	var hand handDeps
+	for _, part := range common.Addends(e) {
+		list, listed := part.(*bzl.ListExpr)
+		call, called := part.(*bzl.CallExpr)
+		switch {
+		case listed && len(common.ListStrings(list)) == len(list.List):
+			hand.items = append(hand.items, common.ListStrings(list)...)
+			hand.multiLine = hand.multiLine || list.ForceMultiLine
+		case called && common.IsSelect(call):
+			hand.selects = append(hand.selects, part)
+		case isCrateDepsCall(part):
+			if hand.call == nil {
+				hand.call = part
 			}
-		case *bzl.CallExpr:
-			if common.IsSelect(e) && !selectNamesManaged(e, managed) {
-				out = append(out, e)
+		default:
+			hand.rest = append(hand.rest, part)
+			items, unread := common.ReadItems(file, part)
+			hand.restItems = append(hand.restItems, items...)
+			hand.unread = append(hand.unread, unread...)
+		}
+	}
+	hand.callInRest = slices.ContainsFunc(hand.unread, isCrateDepsCall)
+	hand.unread = slices.DeleteFunc(hand.unread, isCrateDepsCall)
+	return hand
+}
+
+func isCrateDepsCall(e bzl.Expr) bool {
+	call, ok := e.(*bzl.CallExpr)
+	if !ok {
+		return false
+	}
+	id, ok := call.X.(*bzl.Ident)
+	return ok && id.Name == "all_crate_deps"
+}
+
+func labelSet(from label.Label, items []*bzl.StringExpr) map[label.Label]bool {
+	labels := make(map[label.Label]bool, len(items))
+	for _, item := range items {
+		labels[common.CanonicalLabel(from, item.Value)] = true
+	}
+	return labels
+}
+
+func rewriteLooseLists(sel bzl.Expr, rewrite func(*bzl.ListExpr) *bzl.ListExpr) bzl.Expr {
+	if rule.ShouldKeep(sel) {
+		return sel
+	}
+	loose := func(e bzl.Expr) bzl.Expr {
+		if list, ok := e.(*bzl.ListExpr); ok && !rule.ShouldKeep(list) {
+			return rewrite(list)
+		}
+		return e
+	}
+	call := *sel.(*bzl.CallExpr)
+	call.List = slices.Clone(call.List)
+	for i, arg := range call.List {
+		dict, ok := arg.(*bzl.DictExpr)
+		if !ok {
+			call.List[i] = loose(arg)
+			continue
+		}
+		if rule.ShouldKeep(dict) {
+			continue
+		}
+		branches := *dict
+		branches.List = slices.Clone(dict.List)
+		for j, branch := range branches.List {
+			if !rule.ShouldKeep(branch) && !rule.ShouldKeep(branch.Key) {
+				pruned := *branch
+				pruned.Value = loose(branch.Value)
+				branches.List[j] = &pruned
 			}
 		}
+		call.List[i] = &branches
 	}
-	if other != nil {
-		walk(other)
-	}
-	return out
+	return &call
 }
 
-func selectNamesManaged(sel *bzl.CallExpr, managed map[string]bool) bool {
-	return slices.ContainsFunc(common.ExprSources(nil, sel), func(name string) bool { return managed[name] })
-}
-
-func handCrateDepsCall(e bzl.Expr) bzl.Expr {
-	switch e := e.(type) {
-	case *bzl.CallExpr:
-		if id, ok := e.X.(*bzl.Ident); ok && id.Name == "all_crate_deps" {
-			return e
+func looseItems(sel bzl.Expr) map[*bzl.StringExpr]bool {
+	loose := make(map[*bzl.StringExpr]bool)
+	rewriteLooseLists(sel, func(list *bzl.ListExpr) *bzl.ListExpr {
+		for _, item := range common.ListStrings(list) {
+			loose[item] = !rule.ShouldKeep(item)
 		}
-	case *bzl.BinaryExpr:
-		if call := handCrateDepsCall(e.X); call != nil {
-			return call
-		}
-		return handCrateDepsCall(e.Y)
-	}
-	return nil
+		return list
+	})
+	return loose
 }
 
-func unmanagedDepsLabels(other bzl.Expr, managed map[string]bool) []string {
+func dropFromSelect(sel bzl.Expr, drop func(string) bool) (left bzl.Expr) {
+	emptied := false
+	left = rewriteLooseLists(sel, func(list *bzl.ListExpr) *bzl.ListExpr {
+		pruned := *list
+		pruned.List = slices.DeleteFunc(slices.Clone(list.List), func(item bzl.Expr) bool {
+			s, ok := item.(*bzl.StringExpr)
+			return ok && !rule.ShouldKeep(s) && drop(s.Value)
+		})
+		emptied = emptied || len(pruned.List) < len(list.List)
+		return &pruned
+	})
+	kept := false
+	bzl.Walk(left, func(e bzl.Expr, _ []bzl.Expr) { kept = kept || rule.ShouldKeep(e) })
+	items, unread := common.ReadItems(nil, left)
+	if emptied && !kept && len(items) == 0 && len(unread) == 0 {
+		return nil
+	}
+	return left
+}
+
+func listedLabels(e bzl.Expr) []string {
 	var out []string
-	var walk func(e bzl.Expr)
-	walk = func(e bzl.Expr) {
-		switch e := e.(type) {
-		case *bzl.ListExpr:
-			for _, item := range e.List {
-				if s, ok := item.(*bzl.StringExpr); ok && !managed[s.Value] {
-					out = append(out, s.Value)
-				}
-			}
-		case *bzl.BinaryExpr:
-			if e.Op == "+" {
-				walk(e.X)
-				walk(e.Y)
-			}
-		}
+	for _, item := range common.ListStrings(e) {
+		out = append(out, item.Value)
 	}
-	if other != nil {
-		walk(other)
-	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -1038,7 +1123,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
 	}
 	sort.Strings(srcs)
-	r.SetAttr("srcs", common.KeepSelects(pkg, srcs))
+	r.SetAttr("srcs", common.KeepSelects(label.New("", pkg, name), srcs))
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
@@ -1500,7 +1585,7 @@ func closestRule(args language.GenerateArgs, edition string, r *rule.Rule, match
 
 func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
 	listed := make(map[string]bool)
-	for _, dep := range owned.without(unmanagedDepsLabels(deps, nil)) {
+	for _, dep := range owned.without(listedLabels(deps)) {
 		if strings.HasPrefix(dep, "@") {
 			// Hub crates are @hub//name; legacy hubs used @hub//:name.
 			listed[dep[strings.LastIndexAny(dep, ":/")+1:]] = true

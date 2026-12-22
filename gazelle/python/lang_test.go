@@ -938,6 +938,10 @@ func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 		"only dep":                     {deps: `[":foo"]`, want: `[":foo"]`},
 		"beside a conftest":            {deps: `[":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
 		"beside a select":              {deps: `[":foo"]` + selected, want: `[":foo"]` + selected},
+		"conftest without a colon":     {deps: `["conftest", ":foo"]`, want: "[\n        \"conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with its package":    {deps: `["//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with the module":     {deps: `["@workspace//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"@workspace//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest of another package":  {deps: `["//pkg:conftest", ":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n        \"//pkg:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
 		"beside a conftest and select": {deps: `[":foo"]` + selected, want: "[\n        \":conftest\",\n        \":foo\",\n    ]" + selected, files: map[string]string{"conftest.py": ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -951,7 +955,7 @@ func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 				t.Fatal(err)
 			}
 			l := newLang()
-			cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
+			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
 			l.Configure(cfg, "pkg/demo", file)
 			result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", RegularFiles: regular, File: file})
 			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)
@@ -1216,5 +1220,20 @@ func TestGenerateKeepsConditionalSources(t *testing.T) {
 	got := string(file.Format())
 	if want := build[:strings.Index(build, "\n)")]; !strings.HasPrefix(got, want) {
 		t.Errorf("BUILD = %q, want conditional srcs kept as %q", got, want)
+	}
+}
+
+func TestResolvedDepsFillInConstants(t *testing.T) {
+	const resolve = "# gazelle:resolve python dep //lib/dep\n# gazelle:resolve python win //lib/win\n"
+	for _, tc := range []struct{ name, top, deps, want string }{
+		{"list", "", `["//lib/win:win"]`, `["//lib/dep", "//lib/win"]`},
+		{"constant", "COMMON = [\"//hand:x\"]\n", `COMMON`, `COMMON + ["//lib/dep", "//lib/win"]`},
+		{"constant with a dep", "COMMON = [\"@//lib/dep\"]\n", `COMMON + ["//hand:x"]`, `COMMON + ["//hand:x", "//lib/win"]`},
+		{"loaded constant", "load(\"//:x.bzl\", \"COMMON\")\n", `COMMON`, `COMMON`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.py": "import dep\nimport win\n"},
+				tc.top+resolve+"\npython_library(\n    name = \"app\",\n    srcs = [\"app.py\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+		})
 	}
 }

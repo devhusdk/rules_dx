@@ -15,7 +15,6 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/buildtools/build"
@@ -109,19 +108,16 @@ func (e *Entries) classify(entry string) EntryKind {
 }
 
 func (e *Entries) localName(entry string) (string, bool) {
-	l := absolute(e.args.Config, e.args.Rel, entry)
-	return l.Name, l.Repo == "" && l.Pkg == e.args.Rel
+	l := CanonicalLabel(e.from(), entry)
+	return l.Name, l.Relative || l.Repo == "" && l.Pkg == e.args.Rel
 }
 
-func absolute(c *config.Config, pkg, entry string) label.Label {
-	l, err := label.Parse(entry)
-	if err != nil {
-		return label.New("", pkg, entry)
+func (e *Entries) from() label.Label {
+	repo := ""
+	if e.args.Config != nil {
+		repo = e.args.Config.RepoName
 	}
-	if l = l.Abs("", pkg); l.Repo == "@" || c != nil && l.Repo == c.RepoName {
-		return label.New("", l.Pkg, l.Name)
-	}
-	return l
+	return label.New(repo, e.args.Rel, "")
 }
 
 func (e *Entries) handwritten(item build.Expr, owns EntryOwner) bool {
@@ -218,7 +214,7 @@ func (e *Entries) join(have, from build.Expr) (build.Expr, bool) {
 		}
 	}
 	keep := func(string, EntryKind) bool { return false }
-	return listMerger{config: e.args.Config, pkg: e.args.Rel, generated: inherited, entries: e, owns: keep}.Merge(have), true
+	return listMerger{from: e.from(), generated: inherited, entries: e, owns: keep}.Merge(have), true
 }
 
 func formatted(exprs []build.Expr) map[string]bool {
@@ -282,7 +278,7 @@ func markMerged(r *rule.Rule, attr string) {
 }
 
 func (e *Entries) merger(files []string, owns EntryOwner) listMerger {
-	return listMerger{config: e.args.Config, pkg: e.args.Rel, generated: rule.ExprFromValue(files), entries: e, owns: owns}
+	return listMerger{from: e.from(), generated: rule.ExprFromValue(files), entries: e, owns: owns}
 }
 
 func (e *Entries) Set(r *rule.Rule, attr string, files []string, owns EntryOwner) {

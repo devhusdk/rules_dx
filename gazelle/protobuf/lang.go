@@ -167,7 +167,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	if !ok {
 		return
 	}
-	defer common.KeepComputed(r, from.Pkg)
+	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
@@ -198,7 +198,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		r.DelAttr("deps")
 		return
 	}
-	r.SetAttr("deps", slices.Sorted(maps.Keys(deps)))
+	r.SetAttr("deps", common.KeepSelects(from, slices.Sorted(maps.Keys(deps))))
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, files fileCache, rep common.Reporter) language.GenerateResult {

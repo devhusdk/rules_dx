@@ -257,7 +257,7 @@ def _dx_scoped_tsconfig(name, srcs, kwargs, testonly = None):
         declaration = kwargs.get("declaration", None) == True,
         testonly = testonly if testonly != None else kwargs.get("testonly", None),
         visibility = ["//visibility:private"],
-        **typescript_inner_kwargs(None, kwargs)
+        **typescript_inner_kwargs(kwargs)
     )
 
     return dx_scoped_tsconfig_out(name, kwargs)
@@ -402,7 +402,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if tsconfig != None:
         ts_kwargs["tsconfig"] = tsconfig
     ts_kwargs["transpiler"] = typescript_transpiler(transpiler)
-    ts_kwargs.update(typescript_inner_kwargs(None, kwargs))
+    ts_kwargs.update(typescript_inner_kwargs(kwargs))
     user_tags = ts_kwargs.get("tags", None)
     ts_kwargs["tags"] = dx_upstream_tags(user_tags)
     if declaration != None:

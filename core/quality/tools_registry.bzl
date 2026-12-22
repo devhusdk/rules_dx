@@ -70,8 +70,8 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "ansible_lint",
           "transport": "batched",
           "unsupported": {
-            "windows_arm64": "ansible-core does not run on Windows",
-            "windows_x86_64": "ansible-core does not run on Windows"
+            "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+            "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
           }
         }
       ]
@@ -5787,7 +5787,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "julia_format",
           "transport": "single",
           "unsupported": {
-            "windows_arm64": "Julia ships no windows_arm64 runtime"
+            "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
           }
         }
       ]
@@ -5845,7 +5845,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "julialint",
           "transport": "single",
           "unsupported": {
-            "windows_arm64": "Julia ships no windows_arm64 runtime"
+            "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
           }
         }
       ]
@@ -9694,8 +9694,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
           "state": "supported",
           "tool": "zig_fmt",
-          "transport": "single",
-          "unsupported": {}
+          "transport": "single"
         }
       ]
     }

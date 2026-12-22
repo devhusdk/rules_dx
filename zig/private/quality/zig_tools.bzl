@@ -28,8 +28,6 @@ TOOLS = [
                 family = "zig",
                 fix = "supported",
                 transport = "single",
-                unsupported = {
-                },
             ),
         ],
     ),

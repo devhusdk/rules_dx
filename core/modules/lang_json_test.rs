@@ -559,28 +559,31 @@ mod tests {
     }
 
     #[test]
-    fn lang_json_platforms_are_not_empty_and_unsupported_names_only_missing_platforms() {
+    fn lang_json_supports_each_platform_or_says_why_not() {
         let root = dx_testing::rules_dx_source().unwrap();
         let mut problems = Vec::new();
-        for dir in language_dirs(&root) {
+        for dir in language_dirs(&root)
+            .into_iter()
+            .chain(NON_LANGUAGE.map(PathBuf::from))
+        {
             let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
             let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
             let name = manifest["name"].as_str().expect("name");
-            let platforms = manifest["platforms"].as_array().expect("platforms");
+            let platforms = platform_names(&manifest["platforms"]);
+            let unsupported = platform_names(&manifest["unsupported"]);
             if platforms.is_empty() {
                 problems.push(format!("{name}: platforms is empty"));
             }
-            let Some(unsupported) = manifest.get("unsupported").and_then(Value::as_object) else {
-                continue;
-            };
-            for platform in unsupported.keys() {
-                if platforms
-                    .iter()
-                    .any(|listed| listed.as_str() == Some(platform.as_str()))
-                {
-                    problems.push(format!(
+            for platform in dx_platforms::SUPPORTED_PLATFORMS {
+                let listed = |names: &[String]| names.iter().any(|known| known == platform);
+                match (listed(&platforms), listed(&unsupported)) {
+                    (true, true) => problems.push(format!(
                         "{name}: {platform} is in both platforms and unsupported"
-                    ));
+                    )),
+                    (false, false) => problems.push(format!(
+                        "{name}: {platform} needs a reason in unsupported, or \"unknown\""
+                    )),
+                    (true, false) | (false, true) => {}
                 }
             }
         }

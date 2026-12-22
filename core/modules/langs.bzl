@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//core/...", "//haskell/...", "//ruby/...", "//tools/..."])
+visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
@@ -125,7 +125,11 @@ LANGS = json.decode("""{
     "tools": [
       "ansible_lint",
       "yamlfmt"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+      "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
+    }
   },
   "api_spec": {
     "docs": {
@@ -1621,7 +1625,8 @@ LANGS = json.decode("""{
       "fortitude"
     ],
     "unsupported": {
-      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
+      "windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
     }
   },
   "fsharp": {
@@ -3793,7 +3798,10 @@ LANGS = json.decode("""{
     "title": "SQL",
     "tools": [
       "sqlfluff"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "unknown"
+    }
   },
   "svelte": {
     "docs": {
@@ -4780,9 +4788,30 @@ CORE_FAMILIES = json.decode("""{
   }
 }""")
 
-NON_LANGUAGE_PLATFORMS = json.decode("""{
-  "appimage": [
-    "linux_arm64",
-    "linux_x86_64"
-  ]
+NON_LANGUAGES = json.decode("""{
+  "appimage": {
+    "ecosystems": [],
+    "entry_points": [
+      "AppImageInfo",
+      "appimage_package"
+    ],
+    "family": "core",
+    "lockfiles": [],
+    "manifests": [],
+    "name": "appimage",
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "title": "AppImage",
+    "tools": [],
+    "unsupported": {
+      "macos_arm64": "AppImage is a Linux format",
+      "windows_arm64": "AppImage is a Linux format",
+      "windows_x86_64": "AppImage is a Linux format"
+    }
+  }
 }""")

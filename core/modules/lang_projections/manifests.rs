@@ -23,33 +23,27 @@ fn lang_dir(path: &Path) -> Result<&str, String> {
         .ok_or_else(|| format!("{}: no language directory", path.display()))
 }
 
-pub(super) fn manifests(paths: &[PathBuf]) -> Result<BTreeMap<String, Value>, String> {
-    let mut found = BTreeMap::new();
-    for path in paths {
-        let dir = lang_dir(path)?;
-        if NON_LANGUAGE.contains(&dir) {
-            continue;
-        }
-        let _previous = found.insert(dir.to_owned(), read_manifest(path)?);
-    }
-    Ok(found)
+pub(super) struct Manifests {
+    pub(super) languages: BTreeMap<String, Value>,
+    pub(super) non_languages: BTreeMap<String, Value>,
 }
 
-pub(super) fn non_language_platforms(paths: &[PathBuf]) -> Result<Map<String, Value>, String> {
-    let mut found = Map::new();
+pub(super) fn manifests(paths: &[PathBuf]) -> Result<Manifests, String> {
+    let mut languages = BTreeMap::new();
+    let mut non_languages = BTreeMap::new();
     for path in paths {
         let dir = lang_dir(path)?;
-        if !NON_LANGUAGE.contains(&dir) {
-            continue;
-        }
-        let platforms = read_manifest(path)?
-            .get_mut("platforms")
-            .map(Value::take)
-            .filter(Value::is_array)
-            .ok_or_else(|| format!("{}: platforms is not a list", path.display()))?;
-        let _previous = found.insert(dir.to_owned(), platforms);
+        let found = if NON_LANGUAGE.contains(&dir) {
+            &mut non_languages
+        } else {
+            &mut languages
+        };
+        let _previous = found.insert(dir.to_owned(), read_manifest(path)?);
     }
-    Ok(found)
+    Ok(Manifests {
+        languages,
+        non_languages,
+    })
 }
 
 pub(super) fn str_at<'text>(value: &'text Value, what: &str) -> Result<&'text str, String> {

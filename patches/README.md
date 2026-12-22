@@ -4,7 +4,7 @@ This page helps you add, change or drop a patch that rules_dx applies to another
 
 ## Add a patch to a module
 
-1. Put the patch file in `patches/<module>/`, for example `patches/rules_rust/my_fix.patch`, and add it to `exports_files` in that directory's `BUILD.bazel`.
+1. Put the patch file in `patches/<module>/`, for example `patches/rules_rust/my_fix.patch`.
    Start the file with an `Upstream:` line above the diff that names the upstream pull request, or the issue when there is no pull request yet:
 
    ```text
@@ -26,7 +26,7 @@ Bazel applies a `single_version_override` only in the root module and reads its 
 
 Root-only entries (patches that only make sense in the rules_dx repository itself) are listed in `ROOT_ONLY_PATCHES` in `patches/users.bzl` and are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
 
-Give the package of a module you patch for the first time a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
+Give the package of a module you patch for the first time `exports_files(glob(["*.patch"], allow_empty = True))` and a `patches` filegroup of the same glob. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 

@@ -90,26 +90,28 @@ def dart_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
     dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, **kwargs)
 
+_DART_WEB_RULES = {"web": _dart_js_binary, "web_wasm32": _dart_wasm_binary}
+
+def _dart_web_rule(name, platforms):
+    """Returns the rule that compiles for the listed web platform, or None for a native binary."""
+    web = [entry for entry in platforms or [] if entry in _DART_WEB_RULES]
+    if not web:
+        return None
+    if len(platforms) > 1:
+        fail("dart_binary //" + native.package_name() + ":" + name + ": write one binary for " + web[0] + " and one for the other platforms")
+    return _DART_WEB_RULES[web[0]]
+
 def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_binary. main is name.dart, then bin/name.dart, else the single src."""
+    """Thin wrapper over dart_binary. main is name.dart, then bin/name.dart, else the single src. platforms = ["web"] compiles to JavaScript and ["web_wasm32"] to Wasm."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("dart_binary", name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _dart_binary, _dart_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
-
-def _dart_web_binary(kind, upstream_rule, name, main, srcs, visibility, kwargs):
-    kwargs = dx_without_warnings_attr(kwargs)
-    main = dx_infer_main(kind, name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
-    kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_binary(name, upstream_rule, _dart_web_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
-
-def dart_js_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_js_binary. main is inferred as for dart_binary."""
-    _dart_web_binary("dart_js_binary", _dart_js_binary, name, main, srcs, visibility, kwargs)
-
-def dart_wasm_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Thin wrapper over dart_wasm_binary. main is inferred as for dart_binary."""
-    _dart_web_binary("dart_wasm_binary", _dart_wasm_binary, name, main, srcs, visibility, kwargs)
+    upstream_rule, forward_rule = _dart_binary, _dart_binary_forward
+    web_rule = _dart_web_rule(name, kwargs.get("platforms"))
+    if web_rule:
+        kwargs.pop("platforms")
+        upstream_rule, forward_rule = web_rule, _dart_web_forward
+    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def dart_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_test. main is name.dart, then test/name.dart, else the single src."""

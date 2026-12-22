@@ -38,12 +38,12 @@ def dx_ts_project(**kwargs):
         tool_name = kwargs["name"] + "_" + key
         js_build_tool(
             name = tool_name,
-            tool = Label("@npm_typescript//:" + key),
+            tool = Label("//javascript/private/quality/typescript:" + key),
             tags = dx_upstream_tags(None),
             visibility = ["//visibility:private"],
         )
         kwargs[key] = ":" + tool_name
-    kwargs.setdefault("tsc_worker", Label("@npm_typescript//:tsc_worker"))
+    kwargs.setdefault("tsc_worker", Label("//javascript/private/quality/typescript:tsc_worker"))
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
         Label("//core:coverage_on"): typescript_coverage_args(kwargs.get("source_map", False)),
         "//conditions:default": [],

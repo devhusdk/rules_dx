@@ -394,7 +394,14 @@ fn run_bazel_reports_a_signalled_bazel_and_asks_the_caller_to_stop() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert_eq!(err, "dx: bazel_signalled: Bazel terminated by signal\n");
+    assert_eq!(err, signalled_text());
+}
+
+fn signalled_text() -> String {
+    format!(
+        "dx: bazel_signalled: Bazel terminated by signal\n{}\n",
+        ErrorCode::BazelSignalled.next()
+    )
 }
 
 fn disk_runner(code: i32, free: Option<u64>) -> ProbeRunner {
@@ -467,13 +474,9 @@ fn run_bazel_app_still_reports_spawn_failures_and_signals() {
         (
             true,
             Some(0i32),
-            "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n",
+            "dx: launch_failed: failed to launch Bazel: fake launch failure\nnext: install Bazelisk as `bazel` and put it on PATH.\n".to_owned(),
         ),
-        (
-            false,
-            None,
-            "dx: bazel_signalled: Bazel terminated by signal\n",
-        ),
+        (false, None, signalled_text()),
     ] {
         let runner = ProbeRunner {
             code,
@@ -556,7 +559,7 @@ fn run_bazel_keeps_bazel_signalled_when_the_signal_is_known() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert_eq!(err, "dx: bazel_signalled: Bazel terminated by signal\n");
+    assert_eq!(err, signalled_text());
 }
 
 #[test]

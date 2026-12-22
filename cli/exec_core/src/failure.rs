@@ -2,6 +2,7 @@ use crate::bazel_hint;
 use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
 use crate::guidance;
 use dx_adopt::dependency_sets::DependencySetsError;
+use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
 };
@@ -17,104 +18,29 @@ use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
 
-pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
-pub const CODE_INVALID_CONFIG: &str = "invalid_config";
-pub const CODE_INVALID_SCOPE: &str = "invalid_scope";
-pub const CODE_NO_OWNER: &str = "no_owner";
-pub const CODE_NO_TESTS: &str = "no_tests";
-pub const CODE_NOT_DEPLOYABLE: &str = "not_deployable";
-pub const CODE_QUERY_LAUNCH_FAILED: &str = "query_launch_failed";
-pub const CODE_QUERY_FAILED: &str = "query_failed";
-pub const CODE_BAZEL_FAILED: &str = "bazel_failed";
-pub const CODE_TESTS_FAILED: &str = "tests_failed";
-pub const CODE_APPLICATION_FAILED: &str = "application_failed";
-pub const CODE_ANALYSIS_FAILED: &str = "analysis_failed";
-pub const CODE_DISK_FULL: &str = "disk_full";
-pub const CODE_SERVER_CRASHED: &str = "server_crashed";
-pub const CODE_SERVER_OUT_OF_MEMORY: &str = "server_out_of_memory";
-pub const CODE_LOCKFILE_DRIFT: &str = "lockfile_drift";
-pub const CODE_STALE_GENERATED: &str = "stale_generated";
-pub const CODE_FETCH_FAILED: &str = "fetch_failed";
-pub const CODE_NO_TOOLCHAIN: &str = "no_toolchain";
-pub const CODE_MODULE_NOT_FOUND: &str = "module_not_found";
-pub const CODE_PATH_TOO_LONG: &str = "path_too_long";
+pub const CODE_INVALID_ARGUMENTS: &str = ErrorCode::InvalidArguments.name();
+pub const CODE_INVALID_CONFIG: &str = ErrorCode::InvalidConfig.name();
+pub const CODE_INVALID_SCOPE: &str = ErrorCode::InvalidScope.name();
+pub const CODE_NO_OWNER: &str = ErrorCode::NoOwner.name();
+pub const CODE_NO_TESTS: &str = ErrorCode::NoTests.name();
+pub const CODE_NOT_DEPLOYABLE: &str = ErrorCode::NotDeployable.name();
+pub const CODE_QUERY_LAUNCH_FAILED: &str = ErrorCode::QueryLaunchFailed.name();
+pub const CODE_QUERY_FAILED: &str = ErrorCode::QueryFailed.name();
+pub const CODE_BAZEL_FAILED: &str = ErrorCode::BazelFailed.name();
+pub const CODE_TESTS_FAILED: &str = ErrorCode::TestsFailed.name();
+pub const CODE_APPLICATION_FAILED: &str = ErrorCode::ApplicationFailed.name();
+pub const CODE_ANALYSIS_FAILED: &str = ErrorCode::AnalysisFailed.name();
+pub const CODE_DISK_FULL: &str = ErrorCode::DiskFull.name();
+pub const CODE_SERVER_CRASHED: &str = ErrorCode::ServerCrashed.name();
+pub const CODE_SERVER_OUT_OF_MEMORY: &str = ErrorCode::ServerOutOfMemory.name();
+pub const CODE_LOCKFILE_DRIFT: &str = ErrorCode::LockfileDrift.name();
+pub const CODE_STALE_GENERATED: &str = ErrorCode::StaleGenerated.name();
+pub const CODE_FETCH_FAILED: &str = ErrorCode::FetchFailed.name();
+pub const CODE_NO_TOOLCHAIN: &str = ErrorCode::NoToolchain.name();
+pub const CODE_MODULE_NOT_FOUND: &str = ErrorCode::ModuleNotFound.name();
+pub const CODE_PATH_TOO_LONG: &str = ErrorCode::PathTooLong.name();
 
 static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cause {
-    Analysis,
-    Application,
-    Bazel,
-    Collection,
-    Defaults,
-    Host,
-    Input,
-    Operational,
-    Query,
-    QueryLaunch,
-    Report,
-    Test,
-    ToolUnavailable,
-    Unknown,
-}
-
-impl Cause {
-    #[inline]
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Input => "input",
-            Self::Defaults => "defaults",
-            Self::QueryLaunch => "query_launch",
-            Self::Query => "query",
-            Self::Analysis => "analysis",
-            Self::Bazel => "bazel",
-            Self::Test => "test",
-            Self::Application => "application",
-            Self::ToolUnavailable => "tool_unavailable",
-            Self::Collection => "collection",
-            Self::Report => "report",
-            Self::Host => "host",
-            Self::Operational => "operational",
-            Self::Unknown => "unknown",
-        }
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn of(code: &str) -> Self {
-        match code {
-            "invalid_arguments"
-            | "invalid_scope"
-            | "scope_error"
-            | "no_owner"
-            | "no_tests"
-            | "no_runnable"
-            | "ambiguous_runnable"
-            | "not_deployable"
-            | "completion_failed"
-            | "unresolved_workspace"
-            | "unreadable_working_directory" => Self::Input,
-            "invalid_defaults" => Self::Defaults,
-            "query_launch_failed" => Self::QueryLaunch,
-            "query_failed" => Self::Query,
-            "analysis_failed" => Self::Analysis,
-            "bazel_failed" | "lockfile_drift" | "stale_generated" | "fetch_failed"
-            | "no_toolchain" | "module_not_found" => Self::Bazel,
-            "tests_failed" => Self::Test,
-            "application_failed" => Self::Application,
-            "launch_failed" | "unsupported_platform" => Self::ToolUnavailable,
-            "unreadable_bep" | "invalid_bep" | "collection_failed" | "invalid_result" => {
-                Self::Collection
-            }
-            "report_failed" => Self::Report,
-            "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => Self::Host,
-            "bazel_signalled" => Self::Unknown,
-            _ => Self::Operational,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
@@ -219,8 +145,10 @@ impl Failure {
             ResolveError::QueryFailed { .. } => (CODE_QUERY_FAILED, pre_exec_code()),
             ResolveError::NoOwner { .. } => (CODE_NO_OWNER, pre_exec_code()),
             ResolveError::NoTests { .. } => (CODE_NO_TESTS, operational_code()),
-            ResolveError::NoRunnable { .. } => ("no_runnable", operational_code()),
-            ResolveError::AmbiguousRunnable { .. } => ("ambiguous_runnable", operational_code()),
+            ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable.name(), operational_code()),
+            ResolveError::AmbiguousRunnable { .. } => {
+                (ErrorCode::AmbiguousRunnable.name(), operational_code())
+            }
             ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
             ResolveError::Config { .. } => (CODE_INVALID_CONFIG, pre_exec_code()),
         };
@@ -271,8 +199,8 @@ impl Failure {
     fn shows_usage(&self) -> bool {
         self.usage
             && matches!(
-                self.code.as_str(),
-                "invalid_arguments" | "invalid_defaults" | "completion_failed"
+                ErrorCode::parse(&self.code),
+                Some(ErrorCode::InvalidArguments | ErrorCode::CompletionFailed)
             )
             && self.exit == pre_exec_code()
     }
@@ -286,6 +214,9 @@ impl Failure {
 }
 
 fn next_hint(failure: &Failure) -> Option<String> {
+    if failure.code == CODE_INVALID_ARGUMENTS {
+        return None;
+    }
     bazel_hint::recorded()
         .filter(|hint| hint.code == failure.code)
         .map(|hint| hint.next)
@@ -363,8 +294,12 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
     );
     let exit = interrupted_code(signo);
     if output == OutputMode::Json {
-        let failure =
-            Failure::new("cancelled", &format!("stopped by signal {signo}"), exit).without_usage();
+        let failure = Failure::new(
+            ErrorCode::Cancelled.name(),
+            &format!("stopped by signal {signo}"),
+            exit,
+        )
+        .without_usage();
         if let Err(code) = emit_failure_events(out, &failure) {
             return code;
         }
@@ -386,7 +321,7 @@ fn panic_message(info: &PanicHookInfo<'_>) -> String {
 }
 
 fn write_panic_events(out: &mut dyn Write, message: &str) {
-    let failure = Failure::new("internal_error", message, 101).without_usage();
+    let failure = Failure::new(ErrorCode::InternalError.name(), message, 101).without_usage();
     emit_failure_events(out, &failure).unwrap_or(());
 }
 
@@ -484,11 +419,34 @@ mod tests {
     }
 
     #[test]
-    fn the_error_event_carries_the_next_step_of_a_known_code() {
-        let failure = Failure::new("disk_full", "no space", 1);
-        let event = error_event_of(&failure).unwrap();
-        let next = event["next"].as_str().unwrap();
-        assert!(next.starts_with("free disk space"), "{next}");
+    fn a_reported_code_carries_its_cause_and_next_step_in_text_and_json() {
+        for &code in ErrorCode::ALL {
+            let failure = Failure::new(code.name(), "x", 1);
+            let event = error_event_of(&failure).unwrap();
+            assert_eq!(event["code"], code.name());
+            assert_eq!(event["cause"], code.cause().name());
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            assert_eq!(
+                report_failure(
+                    OutputMode::Text { quiet: false },
+                    &mut out,
+                    &mut err,
+                    &failure
+                ),
+                1i32
+            );
+            let text = String::from_utf8(err).unwrap();
+            if code == ErrorCode::InvalidArguments {
+                assert_eq!(text, "dx: x\n");
+                assert!(event.get("next").is_none(), "{event}");
+                continue;
+            }
+            assert_eq!(text, format!("dx: {}: x\n{}\n", code.name(), code.next()));
+            assert_eq!(
+                event["next"].as_str().map(|next| format!("next: {next}")),
+                Some(code.next().to_owned())
+            );
+        }
         let plain = Failure::new("no_such_code", "x", 1);
         assert!(error_event_of(&plain).unwrap().get("next").is_none());
     }
@@ -591,30 +549,6 @@ mod tests {
         ResolveError::QueryFailed {
             label: "owners".to_owned(),
             failure,
-        }
-    }
-
-    #[test]
-    fn every_code_has_one_cause_and_input_classes_stay_separate() {
-        for (code, cause) in [
-            ("invalid_arguments", "input"),
-            ("invalid_scope", "input"),
-            ("no_owner", "input"),
-            ("invalid_defaults", "defaults"),
-            ("query_launch_failed", "query_launch"),
-            ("query_failed", "query"),
-            ("analysis_failed", "analysis"),
-            ("bazel_failed", "bazel"),
-            ("tests_failed", "test"),
-            ("application_failed", "application"),
-            ("launch_failed", "tool_unavailable"),
-            ("invalid_bep", "collection"),
-            ("collection_failed", "collection"),
-            ("report_failed", "report"),
-            ("disk_full", "host"),
-            ("bazel_signalled", "unknown"),
-        ] {
-            assert_eq!(Cause::of(code).name(), cause, "{code}");
         }
     }
 

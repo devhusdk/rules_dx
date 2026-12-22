@@ -53,7 +53,13 @@ A wrong digest fails the fetch.
 
 ## Quality
 
-Perl sources form the `perl` class, so `dx check` sees them.
+`perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
+formatter in `dx.toml`:
+
+```toml
+[families.perl]
+format = ["+perltidy"]
+```
 
 | Role | Tool | Settings |
 | --- | --- | --- |

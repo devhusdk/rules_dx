@@ -22,7 +22,6 @@ pub(crate) enum Item {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Descriptor {
-    pub copy: Vec<(String, String)>,
     pub default_args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub env_default: Vec<(String, String)>,
@@ -61,13 +60,6 @@ fn named(line: &str, value: &str, label: &str) -> io::Result<(String, String)> {
         return Err(bad(format!("{label} line has a bad name: {line}")));
     }
     Ok((name, setting))
-}
-
-fn below(candidate: &str) -> bool {
-    let path = Path::new(candidate);
-    path.components()
-        .all(|component| matches!(component, Component::Normal(_)))
-        && path.file_name().is_some()
 }
 
 fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
@@ -124,14 +116,6 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
             return Err(bad("descriptor needs at most one fail line with a message"));
         }
         descriptor.fail = Some(value.to_owned());
-    } else if let Some(value) = line.strip_prefix("copy=") {
-        let (key, path) = pair(line, value)?;
-        if key.is_empty() || !below(&path) {
-            return Err(bad(format!(
-                "copy line needs a key and a path below the workspace: {line}"
-            )));
-        }
-        descriptor.copy.push((key, path));
     } else {
         return Err(bad(format!("unknown descriptor line: {line}")));
     }
@@ -153,16 +137,14 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.env.is_empty()
         && descriptor.env_dir.is_empty()
         && descriptor.env_default.is_empty();
-    let shape = (
-        descriptor.program.is_empty(),
-        descriptor.fail.as_ref(),
-        descriptor.copy.is_empty(),
-    );
-    let valid = matches!(shape, (false, None, true))
-        || (bare && matches!(shape, (true, Some(_), true) | (true, None, false)));
+    let valid = if descriptor.fail.is_some() {
+        bare && descriptor.program.is_empty()
+    } else {
+        !descriptor.program.is_empty()
+    };
     if !valid {
         return Err(bad(
-            "descriptor needs exactly one program line, one fail line or only copy lines",
+            "descriptor needs exactly one program line or one fail line",
         ));
     }
     Ok(descriptor)
@@ -408,27 +390,6 @@ pub(crate) fn command(
     command
 }
 
-pub(crate) fn copy_into(
-    resolver: &Resolver,
-    copy: &[(String, String)],
-    workspace: &Path,
-) -> io::Result<()> {
-    for (key, path) in copy {
-        let source = locate(resolver, key)?;
-        let dest = workspace.join(path);
-        let describe =
-            |error: io::Error| io::Error::new(error.kind(), format!("{}: {error}", dest.display()));
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).map_err(describe)?;
-        }
-        let bytes = fs::read(&source).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}: {error}", source.display()))
-        })?;
-        fs::write(&dest, bytes).map_err(describe)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     run_with(exe, user_args, Resolver::for_environment)
 }
@@ -458,15 +419,6 @@ pub(crate) fn run_with(
         return Ok(2);
     }
     let found = resolver?;
-    if !descriptor.copy.is_empty() {
-        let workspace = var_os("BUILD_WORKSPACE_DIRECTORY")
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                bad("BUILD_WORKSPACE_DIRECTORY is not set: start this with bazel run")
-            })?;
-        copy_into(&found, &descriptor.copy, Path::new(&workspace))?;
-        return Ok(0);
-    }
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;

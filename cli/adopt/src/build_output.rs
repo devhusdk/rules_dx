@@ -31,7 +31,7 @@ const REGISTRY_STATES: [&str; 1] = ["composer"];
 
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
-pub const IGNORE_LINES: [&str; 10] = [
+pub const IGNORE_LINES: [&str; 9] = [
     "target/",
     "/bazel-*",
     "node_modules/",
@@ -39,7 +39,6 @@ pub const IGNORE_LINES: [&str; 10] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/bazelrc",
     "/.dx/local/",
     "/.vscode/.rules_rust_analyzer/",
 ];
@@ -828,11 +827,7 @@ mod tests {
         for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
-        for line in [
-            "/.dx/bazelrc",
-            "/.dx/local/",
-            "/.vscode/.rules_rust_analyzer/",
-        ] {
+        for line in ["/.dx/local/", "/.vscode/.rules_rust_analyzer/"] {
             assert!(IGNORE_LINES.contains(&line), "{line}");
         }
     }

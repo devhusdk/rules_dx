@@ -2,10 +2,6 @@ use alloc::collections::BTreeSet;
 use dx_process::SettinglessVerb;
 use std::path::Path;
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-
-use super::memo_query::{Answered, remembered};
 use super::rule_graph::{fetch_missing, launcher_head, unfetched};
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
 use std::io::Write;
@@ -52,11 +48,11 @@ pub fn run_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    run_query_file(expression, label, workspace, runner, |file| {
-        let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-        argv.push(format!("--query_file={}", file.display()));
-        Ok(argv)
-    })
+    let file = write_query_file(expression, label)?;
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
+    argv.push(query_file_option(&file));
+    let result = ResolveError::run(runner, &argv, workspace, label)?;
+    parse_owners(&result.stdout, label)
 }
 
 pub(crate) fn run_partial_query_file(
@@ -68,36 +64,11 @@ pub(crate) fn run_partial_query_file(
     startup_options: &[String],
 ) -> Result<QueryResult, ResolveError> {
     let file = write_query_file(expression, label)?;
-    let argv = partial_argv(flags, file.path(), startup_options);
-    run_partial(&argv, label, workspace, runner)
-}
-
-pub(crate) fn remembered_partial_query_file<T: Serialize + DeserializeOwned>(
-    expression: &str,
-    flags: &[&str],
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    parse: impl FnOnce(&[u8]) -> Result<T, ResolveError>,
-) -> Result<Answered<T>, ResolveError> {
-    let file = write_query_file(expression, label)?;
-    let argv = partial_argv(flags, file.path(), startup_options);
-    remembered(runner, &argv, workspace, (file.path(), expression), || {
-        let result = run_partial(&argv, label, workspace, runner)?;
-        Ok(Answered {
-            complete: result.code == Some(0i32),
-            value: parse(&result.stdout)?,
-        })
-    })
-}
-
-fn partial_argv(flags: &[&str], file: &Path, startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
-    argv.push(format!("--query_file={}", file.display()));
-    argv
+    argv.push(query_file_option(&file));
+    run_partial(&argv, label, workspace, runner)
 }
 
 fn run_partial(
@@ -140,7 +111,11 @@ fn run_partial(
     Ok(result)
 }
 
-fn write_query_file(
+pub(crate) fn query_file_option(file: &tempfile::NamedTempFile) -> String {
+    format!("--query_file={}", file.path().display())
+}
+
+pub(crate) fn write_query_file(
     expression: &str,
     label: &str,
 ) -> Result<tempfile::NamedTempFile, ResolveError> {
@@ -150,38 +125,6 @@ fn write_query_file(
     Write::write_all(&mut file, expression.as_bytes())
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     Ok(file)
-}
-
-pub(crate) fn run_query_file(
-    expression: &str,
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
-) -> Result<Vec<String>, ResolveError> {
-    let file = write_query_file(expression, label)?;
-    let argv = build_argv(file.path())?;
-    let result = ResolveError::run(runner, &argv, workspace, label)?;
-    parse_owners(&result.stdout, label)
-}
-
-pub(crate) fn remembered_query_file(
-    expression: &str,
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
-) -> Result<Vec<String>, ResolveError> {
-    let file = write_query_file(expression, label)?;
-    let argv = build_argv(file.path())?;
-    let answer = remembered(runner, &argv, workspace, (file.path(), expression), || {
-        let result = ResolveError::run(runner, &argv, workspace, label)?;
-        Ok(Answered {
-            complete: true,
-            value: parse_owners(&result.stdout, label)?,
-        })
-    })?;
-    Ok(answer.value)
 }
 
 #[cfg(test)]

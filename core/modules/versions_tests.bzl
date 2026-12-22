@@ -5,11 +5,10 @@ load("@rules_py//py/private/interpreter:versions.bzl", _RULES_PY_RELEASE_BASE_UR
 load("@rules_zig//zig/private:versions.bzl", _RULES_ZIG_TOOL_VERSIONS = "TOOL_VERSIONS")
 load("//core:pins_data.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS", _CUDA_MAX_HOST_CLANG_MAJOR = "CUDA_MAX_HOST_CLANG_MAJOR", _CUDA_REDIST_SHA256 = "CUDA_REDIST_SHA256", _CUDA_REDIST_URL = "CUDA_REDIST_URL", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _MOD_CUDA_VERSION = "CUDA_VERSION", _MOD_RULES_CUDA_VERSION = "RULES_CUDA_VERSION")
-load(":python.bzl", _MOD_PYTHON_VERSION = "PYTHON_VERSION")
-load(":rust.bzl", _CRATE_CARGO_LOCK = "CRATE_CARGO_LOCK", _MOD_RUST_VERSION = "RUST_VERSION")
+load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS")
+load(":lock_registry.bzl", _LOCK_REGISTRY = "LOCK_REGISTRY")
 load(":toolchain_indexes.bzl", _PBS_INDEX = "PBS_INDEX")
-load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JEST_VERSION = "ASPECT_RULES_JEST_VERSION", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _AVRO_CPP_VERSION = "AVRO_CPP_VERSION", _BAZEL_LIB_VERSION = "BAZEL_LIB_VERSION", _BAZEL_SKYLIB_VERSION = "BAZEL_SKYLIB_VERSION", _BAZEL_WORKER_API_VERSION = "TESTED_BAZEL_WORKER_API", _CUDA_VERSION = "CUDA_VERSION", _DART_SDK_VERSION = "DART_SDK_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _FLUTTER_SDK_VERSION = "FLUTTER_SDK_VERSION", _FMT_VERSION = "FMT_VERSION", _GAZELLE_VERSION = "GAZELLE_VERSION", _GOOGLETEST_VERSION = "GOOGLETEST_VERSION", _GO_LANGUAGE_FLOOR = "GO_LANGUAGE_FLOOR", _GO_SDK_SDKS = "GO_SDK_SDKS", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_RUNTIME_VERSION = "JAVA_RUNTIME_VERSION", _JULIA_VERSION = "JULIA_VERSION", _JVM_TOOL_VERSIONS = "JVM_TOOL_VERSIONS", _LLVM_VERSION = "LLVM_VERSION", _LUA_VERSION = "LUA_VERSION", _NPM_DEV_HUBS = "NPM_DEV_HUBS", _NPM_HUBS = "NPM_HUBS", _NPM_LOCKS = "NPM_LOCKS", _PLATFORMS_VERSION = "PLATFORMS_VERSION", _PNPM_VERSION = "PNPM_VERSION", _PROTOBUF_VERSION = "TESTED_PROTOBUF", _PYTHON_VERSION = "PYTHON_VERSION", _RUBY_VERSION = "RUBY_VERSION", _RULES_ANDROID_VERSION = "RULES_ANDROID_VERSION", _RULES_APPLE_VERSION = "TESTED_RULES_APPLE", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_CUDA_VERSION = "RULES_CUDA_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_DOTNET_VERSION = "RULES_DOTNET_VERSION", _RULES_FLUTTER_VERSION = "RULES_FLUTTER_VERSION", _RULES_GO_VERSION = "TESTED_RULES_GO", _RULES_JAVA_VERSION = "RULES_JAVA_VERSION", _RULES_JULIA_VERSION = "RULES_JULIA_VERSION", _RULES_JVM_EXTERNAL_VERSION = "TESTED_RULES_JVM_EXTERNAL", _RULES_KOTLIN_VERSION = "TESTED_RULES_KOTLIN", _RULES_NODEJS_VERSION = "RULES_NODEJS_VERSION", _RULES_PERL_VERSION = "RULES_PERL_VERSION", _RULES_PYTHON_VERSION = "RULES_PYTHON_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RULES_SCALA_VERSION = "TESTED_RULES_SCALA", _RULES_SHELL_VERSION = "RULES_SHELL_VERSION", _RULES_SWIFT_VERSION = "RULES_SWIFT_VERSION", _RULES_ZIG_VERSION = "RULES_ZIG_VERSION", _RUST_EDITION = "RUST_EDITION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _SWIFT_VERSION = "SWIFT_VERSION", _TYPEDOC_VERSION = "TYPEDOC_VERSION", _TYPESCRIPT_API_VERSION = "TYPESCRIPT_API_VERSION", _TYPESCRIPT_INTEGRITY = "TYPESCRIPT_INTEGRITY", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION", _ZIG_VERSION = "ZIG_VERSION")
+load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JEST_VERSION = "ASPECT_RULES_JEST_VERSION", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _AVRO_CPP_VERSION = "AVRO_CPP_VERSION", _BAZEL_LIB_VERSION = "BAZEL_LIB_VERSION", _BAZEL_SKYLIB_VERSION = "BAZEL_SKYLIB_VERSION", _BAZEL_WORKER_API_VERSION = "TESTED_BAZEL_WORKER_API", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _CUDA_VERSION = "CUDA_VERSION", _DART_SDK_VERSION = "DART_SDK_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _FLUTTER_SDK_VERSION = "FLUTTER_SDK_VERSION", _FMT_VERSION = "FMT_VERSION", _GAZELLE_VERSION = "GAZELLE_VERSION", _GOOGLETEST_VERSION = "GOOGLETEST_VERSION", _GO_LANGUAGE_FLOOR = "GO_LANGUAGE_FLOOR", _GO_SDK_SDKS = "GO_SDK_SDKS", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_RUNTIME_VERSION = "JAVA_RUNTIME_VERSION", _JULIA_VERSION = "JULIA_VERSION", _JVM_TOOL_VERSIONS = "JVM_TOOL_VERSIONS", _LLVM_VERSION = "LLVM_VERSION", _LUA_VERSION = "LUA_VERSION", _NPM_DEV_HUBS = "NPM_DEV_HUBS", _NPM_HUBS = "NPM_HUBS", _NPM_LOCKS = "NPM_LOCKS", _PLATFORMS_VERSION = "PLATFORMS_VERSION", _PNPM_VERSION = "PNPM_VERSION", _PROTOBUF_VERSION = "TESTED_PROTOBUF", _PYTHON_VERSION = "PYTHON_VERSION", _RUBY_VERSION = "RUBY_VERSION", _RULES_ANDROID_VERSION = "RULES_ANDROID_VERSION", _RULES_APPLE_VERSION = "TESTED_RULES_APPLE", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_CUDA_VERSION = "RULES_CUDA_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_DOTNET_VERSION = "RULES_DOTNET_VERSION", _RULES_FLUTTER_VERSION = "RULES_FLUTTER_VERSION", _RULES_GO_VERSION = "TESTED_RULES_GO", _RULES_JAVA_VERSION = "RULES_JAVA_VERSION", _RULES_JULIA_VERSION = "RULES_JULIA_VERSION", _RULES_JVM_EXTERNAL_VERSION = "TESTED_RULES_JVM_EXTERNAL", _RULES_KOTLIN_VERSION = "TESTED_RULES_KOTLIN", _RULES_NODEJS_VERSION = "RULES_NODEJS_VERSION", _RULES_PERL_VERSION = "RULES_PERL_VERSION", _RULES_PYTHON_VERSION = "RULES_PYTHON_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RULES_SCALA_VERSION = "TESTED_RULES_SCALA", _RULES_SHELL_VERSION = "RULES_SHELL_VERSION", _RULES_SWIFT_VERSION = "RULES_SWIFT_VERSION", _RULES_ZIG_VERSION = "RULES_ZIG_VERSION", _RUST_EDITION = "RUST_EDITION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _SWIFT_VERSION = "SWIFT_VERSION", _TYPEDOC_VERSION = "TYPEDOC_VERSION", _TYPESCRIPT_INTEGRITY = "TYPESCRIPT_INTEGRITY", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION", _ZIG_VERSION = "ZIG_VERSION")
 
 visibility("private")
 
@@ -36,7 +35,7 @@ def versions_contract_tests(name):
     ]
     mirror_pins = "\n".join(
         go_archive_pins + [
-            "cargo_lock = \"" + _CRATE_CARGO_LOCK + "\"",
+            "cargo_lock = \"//:" + _LOCK_REGISTRY["cargo"]["lock"] + "\"",
         ],
     )
     npm_pins = "\n".join(
@@ -63,19 +62,13 @@ def versions_contract_tests(name):
         checks = archive_checks + [
             expect_equal("pbs index entries name their release", pbs_index_mismatches, []),
             expect_equal("pbs index covers the rules_py default releases", sorted(_PBS_INDEX.keys()), sorted(pbs_default_releases)),
-            expect_equal("python module follows canonical", _MOD_PYTHON_VERSION, _PYTHON_VERSION),
             expect_equal("rules_julia default toolchain follows canonical", _RULES_JULIA_DEFAULT_VERSION, _JULIA_VERSION),
             expect_true("rules_zig lists the pinned Zig", _ZIG_VERSION in _RULES_ZIG_TOOL_VERSIONS),
             expect_equal("cuda pins.json follows canonical", _DATA["dx_cuda"]["version"], _CUDA_REDIST_VERSION),
-            expect_equal("rust module follows canonical", _MOD_RUST_VERSION, _RUST_VERSION),
-            expect_equal("cuda module follows canonical", _MOD_CUDA_VERSION, _CUDA_VERSION),
-            expect_equal("cuda rules module follows canonical", _MOD_RULES_CUDA_VERSION, _RULES_CUDA_VERSION),
             expect_equal("cuda rules pins.json follows canonical", _ARCHIVES["rules_cuda"]["version"], _RULES_CUDA_VERSION),
-            expect_equal("cuda max host clang major is a number", type(_CUDA_MAX_HOST_CLANG_MAJOR), "int"),
             expect_equal("cuda redist version extends the toolkit version", _CUDA_REDIST_VERSION.startswith(_CUDA_VERSION + "."), True),
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
-            expect_equal("cuda redist sha is sha256", len(_CUDA_REDIST_SHA256), 64),
-            expect_equal("cuda redist url names the redist version", _CUDA_REDIST_URL.endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
+            expect_equal("cuda redist url names the redist version", _DATA["dx_cuda"]["archives"]["redist_manifest"]["urls"][0].endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
             expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format"]["swift_linux"]["version"], _SWIFT_VERSION),
             expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format"]["swift_windows"]["version"], _SWIFT_VERSION),
             expect_equal("ruby pins.json follows canonical", _DATA["dx_ruby"]["portable_ruby"]["version"], _RUBY_VERSION),
@@ -83,6 +76,7 @@ def versions_contract_tests(name):
         file_blocks = {
             "//:MODULE.bazel": [
                 npm_dev_block,
+                "    version = \"" + _RUST_VERSION + "\",\n)\nuse_repo(toolchains, \"dx_rust_toolchains\")",
                 "dx_pins.archive(\n    name = \"cuda_redistrib_json\",\n    key = \"redist_manifest\",\n    pins = \"//cuda:pins.json\",\n)",
             ],
             "//tools/bazelrc:src/lib.rs": [
@@ -93,9 +87,10 @@ def versions_contract_tests(name):
         },
         file_checks = {
             "//:package.json": "\"packageManager\": \"pnpm@" + _PNPM_VERSION + "\"\n" +
-                               "    \"typescript\": \"" + _TYPESCRIPT_API_VERSION + "\",",
-            "//javascript/private/quality:package.json": "\"typedoc\": \"" + _TYPEDOC_VERSION + "\",\n    \"typescript\": \"" + _TYPESCRIPT_API_VERSION + "\",",
-            "//javascript/private/quality:pnpm-lock.yaml": "  vue-component-meta@" + _VUE_COMPONENT_META_VERSION + ":\n",
+                               "    \"typescript\": \"" + _TYPESCRIPT_VERSION + "\",",
+            "//javascript/private/quality:package.json": "\"typedoc\": \"" + _TYPEDOC_VERSION + "\",\n    \"typescript\": \"" + _TYPESCRIPT_VERSION + "\",",
+            "//javascript/private/quality:pnpm-lock.yaml": "  vue-component-meta@" + _VUE_COMPONENT_META_VERSION + ":\n" +
+                                                           "  typescript@" + _TYPESCRIPT_VERSION + ":\n    resolution: {integrity: " + _TYPESCRIPT_INTEGRITY + "}\n",
             "//:rustfmt.toml": "edition = \"" + _RUST_EDITION + "\"",
             "//dotnet/private/deps:paket.lock": "Google.Protobuf (3." + _PROTOBUF_VERSION.split("-")[0].removesuffix(".0") + ")",
             "//go/private/deps:go.mod": "go " + _GO_LANGUAGE_FLOOR,
@@ -140,8 +135,6 @@ def versions_contract_tests(name):
                                "dotnet_version = \"" + _DOTNET_VERSION + "\"\n" +
                                "version = \"" + _GO_SDK_VERSION + "\"\n" +
                                "go" + _GO_SDK_VERSION + ".linux-amd64.tar.gz\n" +
-                               "version = \"" + _TYPESCRIPT_VERSION + "\"\n" +
-                               _TYPESCRIPT_INTEGRITY + "\n" +
                                "python_version = \"" + _PYTHON_VERSION + "\"\n" +
                                npm_pins + "\n" +
                                mirror_pins,

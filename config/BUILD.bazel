@@ -1,9 +1,10 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
-load("//core/quality:default_policy.bzl", "default_workspace_policy")
+load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
@@ -14,7 +15,15 @@ load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
-default_workspace_policy(name = "default_workspace_policy")
+dx_generated_policy(
+    name = "default_workspace_policy",
+    defaults = False,
+    families = {
+        family: {capability: tools for capability, tools in entry.items() if tools} |
+                {"disabled": [capability for capability, tools in entry.items() if not tools]}
+        for family, entry in CURATED_DEFAULTS.items()
+    },
+)
 
 bool_flag(
     name = "warnings_as_errors",
@@ -900,17 +909,6 @@ workspace_policy_tests(name = "workspace_policy")
 config_flag_tests(name = "config_flags")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
-
-test_suite(
-    name = "all",
-    tests = [
-        ":cross_tests_test",
-        ":exec_settings",
-        ":settings",
-        ":tool_flag_scope",
-        ":workspace_policy",
-    ],
-)
 
 exports_files(
     [

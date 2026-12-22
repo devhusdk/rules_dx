@@ -56,6 +56,19 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<io::Result<Vec<
     })
 }
 
+#[inline]
+pub fn within<T>(finished: &mpsc::Receiver<T>, limit: Duration) -> io::Result<T> {
+    finished.recv_timeout(limit).map_err(|err| match err {
+        mpsc::RecvTimeoutError::Timeout => io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("tool timed out after {}s", limit.as_secs()),
+        ),
+        mpsc::RecvTimeoutError::Disconnected => {
+            io::Error::new(io::ErrorKind::UnexpectedEof, "tool ended without a result")
+        }
+    })
+}
+
 fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle
         .join()
@@ -95,17 +108,12 @@ pub fn run(
         let _sent = done.send(());
         status
     });
-    let timed_out = finished.recv_timeout(timeout).is_err();
+    let ended = within(&finished, timeout);
     tree.kill();
     let status = joined(waiter)?;
     let stdout = joined(stdout_reader)?;
     let stderr = joined(stderr_reader)?;
-    if timed_out {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!("tool timed out after {}s", timeout.as_secs()),
-        ));
-    }
+    ended?;
     Ok(Output {
         code: status.code(),
         stderr,

@@ -1,5 +1,5 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
@@ -69,7 +69,10 @@ java_test(
 
 java_library(
     name = "host_fixture_tool",
-    srcs = ["src/dx/quality/host/FixtureTool.java"],
+    srcs = [
+        "src/dx/quality/host/FixtureCaller.java",
+        "src/dx/quality/host/FixtureTool.java",
+    ],
     javacopts = ["-Xep:SystemOut:OFF"],
 )
 
@@ -83,7 +86,7 @@ java_test(
     name = "tool_host_test",
     size = "small",
     srcs = ["src/dx/quality/host/ToolHostTest.java"],
-    args = ["$(rlocationpath :host_fixture_tool_jar)"],
+    args = ["$(rlocationpath :host_fixture_tool_jar)"] + JVM_HOST_FLAGS,
     data = [":host_fixture_tool_jar"],
     main_class = "dx.quality.host.ToolHostTest",
     use_testrunner = False,

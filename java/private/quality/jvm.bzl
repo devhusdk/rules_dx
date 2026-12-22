@@ -11,12 +11,14 @@ load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
 visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
 
-def _runtime_classpath(tool):
+def jvm_runtime_classpath(tool):
+    """The runtime classpath of a tool that is a java_binary, for real_jvm_entry."""
     return tool[java_common.JavaRuntimeClasspathInfo].runtime_classpath
 
 TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
+        "jvm_entry": real_jvm_entry("com.google.googlejavaformat.java.Main.main", jvm_runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -27,7 +29,7 @@ TOOLS = {
     },
     "pmd": {
         "capabilities": ["lint"],
-        "jvm_entry": real_jvm_entry("net.sourceforge.pmd.cli.PmdCli.mainWithoutExit", _runtime_classpath),
+        "jvm_entry": real_jvm_entry("net.sourceforge.pmd.cli.PmdCli.mainWithoutExit", jvm_runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -38,7 +40,7 @@ TOOLS = {
     },
     "spotbugs": {
         "capabilities": ["lint"],
-        "jvm_entry": real_jvm_entry("edu.umd.cs.findbugs.LaunchAppropriateUI.main", _runtime_classpath),
+        "jvm_entry": real_jvm_entry("edu.umd.cs.findbugs.LaunchAppropriateUI.main", jvm_runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
     },

@@ -4,6 +4,7 @@ mod tests {
     use dx_semver as _;
     use md5 as _;
     use serde_json::{Value, json};
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::io;
     use std::path::Path;
@@ -568,6 +569,40 @@ mod tests {
                     release("1.0.0", json!({})),
                 ]),
             ),
+            (
+                "acme/core",
+                json!([
+                    needs("1.1.0", "acme/gone", "*"),
+                    needs("1.0.0", "acme/core-addon", "*"),
+                ]),
+            ),
+            (
+                "acme/core-addon",
+                json!([
+                    needs("2.0.0", "acme/core", "^1.1"),
+                    release("1.0.0", json!({})),
+                ]),
+            ),
+            (
+                "acme/plugin",
+                json!([
+                    release("1.1.0", json!({"type": "composer-plugin"})),
+                    release("1.0.0", json!({})),
+                ]),
+            ),
+            (
+                "acme/part-user",
+                json!([needs("1.0.0", "acme/split", "^1.0")]),
+            ),
+            (
+                "acme/unread",
+                json!([
+                    release("1.1.0", json!({"replace": {"acme/split": "dev-main"}})),
+                    release("1.0.0", json!({"replace": {"acme/split": "1.0.0"}})),
+                ]),
+            ),
+            ("acme/ring", json!([needs("1.0.0", "acme/ring-fork", "*")])),
+            ("acme/ring-fork", json!([fork("1.0.0", "acme/ring")])),
             ("acme/facade", json!([needs("1.0.0", "acme/tool", "*")])),
             (
                 "acme/tool",
@@ -642,6 +677,16 @@ mod tests {
                 &["acme/provider", "acme/uses-virtual"],
                 &[("acme/provider", "1.0.0"), ("acme/uses-virtual", "1.0.0")],
             ),
+            (
+                &["acme/core"],
+                &[("acme/core", "1.0.0"), ("acme/core-addon", "1.0.0")],
+            ),
+            (&["acme/plugin"], &[("acme/plugin", "1.0.0")]),
+            (
+                &["acme/part-user", "acme/unread"],
+                &[("acme/part-user", "1.0.0"), ("acme/unread", "1.0.0")],
+            ),
+            (&["acme/ring"], &[("acme/ring-fork", "1.0.0")]),
             (
                 &["acme/right", "acme/sdk"],
                 &[
@@ -1023,6 +1068,274 @@ mod tests {
             assert_eq!(error.to_string(), want);
             assert!(!dir.path().join("composer.lock").exists(), "{want}");
         }
+    }
+
+    #[test]
+    fn a_missing_root_package_is_named_before_any_conflict() {
+        let addon =
+            |version: &str, part: &str| release(version, json!({"require": {"acme/part": part}}));
+        let catalog = Catalog(&[
+            (
+                "acme/addon",
+                json!([addon("4.1.0", "^12.0"), addon("4.0.0", "^11.0")]),
+            ),
+            (
+                "acme/loop",
+                json!([
+                    release("1.1.0", json!({"require": {"acme/loop-b": "*"}})),
+                    release("1.0.0", json!({"require": {"acme/loop-c": "*"}})),
+                ]),
+            ),
+            (
+                "acme/loop-b",
+                json!([release("1.0.0", json!({"require": {"acme/loop": "1.0.0"}}))]),
+            ),
+            (
+                "acme/loop-c",
+                json!([release("1.0.0", json!({"require": {"acme/loop": "1.1.0"}}))]),
+            ),
+            (
+                "acme/whole",
+                json!([release(
+                    "11.0.0",
+                    json!({"replace": {"acme/part": "self.version"}})
+                )]),
+            ),
+        ]);
+        for require in [
+            json!({"acme/addon": "^4.0", "acme/typo": "^1.0", "acme/whole": "^11.0"}),
+            json!({"acme/loop": "^1.0", "acme/typo": "^1.0"}),
+        ] {
+            let dir = set(&json!({"require": require}).to_string());
+            assert_eq!(
+                lock(dir.path(), &catalog),
+                Err(Error::missing("acme/typo: not found")),
+                "{require}"
+            );
+        }
+    }
+
+    const SETS: usize = 300;
+
+    const VERSIONS: [&str; 3] = ["2.0.0", "1.1.0", "1.0.0"];
+
+    const RANGES: [(&str, &[&str]); 6] = [
+        ("*", &VERSIONS),
+        ("^1.0", &["1.1.0", "1.0.0"]),
+        ("^1.1", &["1.1.0"]),
+        ("^2.0", &["2.0.0"]),
+        (">=1.1", &["2.0.0", "1.1.0"]),
+        ("1.0.0", &["1.0.0"]),
+    ];
+
+    type Needs = Vec<(String, usize)>;
+    type Picks<'set> = BTreeMap<&'set str, &'set Candidate>;
+
+    struct Random(u64);
+
+    impl Random {
+        fn below(&mut self, limit: usize) -> usize {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut mixed = self.0;
+            mixed = (mixed ^ (mixed >> 30u32)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            mixed = (mixed ^ (mixed >> 27u32)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            let limit = u64::try_from(limit).expect("limit");
+            usize::try_from((mixed ^ (mixed >> 31u32)) % limit).expect("below the limit")
+        }
+
+        fn needs(&mut self, names: &[&str]) -> Needs {
+            (0..self.below(3))
+                .map(|_| {
+                    let name = names[self.below(names.len())].to_owned();
+                    (name, self.below(RANGES.len()))
+                })
+                .collect::<BTreeMap<_, _>>()
+                .into_iter()
+                .collect()
+        }
+    }
+
+    #[derive(Debug)]
+    struct Candidate {
+        needs: Needs,
+        offer: Option<(&'static str, String, &'static str)>,
+        version: &'static str,
+    }
+
+    impl Candidate {
+        fn entry(&self) -> Value {
+            let mut more = json!({"require": require(&self.needs)});
+            if let Some((key, name, version)) = &self.offer {
+                more[key] = json!({name: version});
+            }
+            release(self.version, more)
+        }
+
+        fn offers(&self, name: &str, range: usize) -> bool {
+            self.offer
+                .as_ref()
+                .is_some_and(|offer| offer.1 == name && RANGES[range].1.contains(&offer.2))
+        }
+    }
+
+    fn require(needs: &Needs) -> Value {
+        needs
+            .iter()
+            .map(|(name, range)| (name.clone(), RANGES[*range].0))
+            .collect()
+    }
+
+    fn fits(root: &Needs, picks: &Picks<'_>) -> bool {
+        let mut replaced = BTreeSet::new();
+        let once = picks
+            .values()
+            .filter_map(|pick| pick.offer.as_ref())
+            .filter(|offer| offer.0 == "replace")
+            .all(|offer| !picks.contains_key(offer.1.as_str()) && replaced.insert(&offer.1));
+        once && picks
+            .values()
+            .flat_map(|pick| &pick.needs)
+            .chain(root)
+            .all(|(name, range)| {
+                picks
+                    .get(name.as_str())
+                    .is_some_and(|pick| RANGES[*range].1.contains(&pick.version))
+                    || picks.values().any(|pick| pick.offers(name, *range))
+            })
+    }
+
+    fn any_fits<'set>(
+        root: &Needs,
+        packages: &'set [(&'set str, Vec<Candidate>)],
+        picks: &mut Picks<'set>,
+    ) -> bool {
+        let Some(((name, candidates), rest)) = packages.split_first() else {
+            let asked = picks.keys().all(|name| {
+                root.iter()
+                    .chain(
+                        picks
+                            .iter()
+                            .filter(|pick| pick.0 != name)
+                            .flat_map(|pick| &pick.1.needs),
+                    )
+                    .any(|need| need.0 == *name)
+            });
+            return asked && fits(root, picks);
+        };
+        if any_fits(root, rest, picks) {
+            return true;
+        }
+        for candidate in candidates {
+            let _old = picks.insert(name, candidate);
+            if any_fits(root, rest, picks) {
+                return true;
+            }
+        }
+        let _last = picks.remove(name);
+        false
+    }
+
+    fn needed(root: &Needs, picks: &Picks<'_>) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let mut open = root.clone();
+        while let Some((name, range)) = open.pop() {
+            for (package, pick) in picks {
+                if (*package == name || pick.offers(&name, range))
+                    && found.insert((*package).to_owned())
+                {
+                    open.extend(pick.needs.clone());
+                }
+            }
+        }
+        found
+    }
+
+    fn compare_with_every_set(seed: u64, with_offers: bool) {
+        let mut random = Random(seed);
+        let names = ["acme/a", "acme/b", "acme/c", "acme/d", "acme/e"];
+        let mut required_names = names.to_vec();
+        required_names.push("acme/gone");
+        let mut outcomes = BTreeSet::new();
+        for case in 0..SETS {
+            let packages: Vec<(&str, Vec<Candidate>)> = names
+                .iter()
+                .map(|name| {
+                    let candidates = VERSIONS
+                        .iter()
+                        .filter_map(|version| {
+                            let kept = random.below(4) > 0;
+                            let needs = random.needs(&required_names);
+                            let key = ["replace", "provide"][random.below(2)];
+                            let other = required_names[random.below(required_names.len())];
+                            let offer = (with_offers && random.below(2) == 0 && other != *name)
+                                .then(|| (key, other.to_owned(), VERSIONS[random.below(3)]));
+                            kept.then_some(Candidate {
+                                needs,
+                                offer,
+                                version,
+                            })
+                        })
+                        .collect();
+                    (*name, candidates)
+                })
+                .collect();
+            let mut root = random.needs(&names);
+            root.extend(random.needs(&names));
+            let root: Needs = root
+                .into_iter()
+                .collect::<BTreeMap<_, _>>()
+                .into_iter()
+                .collect();
+            let entries: Vec<(&str, Value)> = packages
+                .iter()
+                .map(|(name, candidates)| {
+                    (*name, candidates.iter().map(Candidate::entry).collect())
+                })
+                .collect();
+            let solvable = any_fits(&root, &packages, &mut Picks::new());
+
+            let dir = set(&json!({"require": require(&root)}).to_string());
+            let outcome = lock(dir.path(), &Catalog(&entries));
+            let text = || format!("set {case}: root {root:?}, packages {packages:?}, {outcome:?}");
+            if outcome.is_ok() {
+                let locked = locked(dir.path());
+                let picks: Picks<'_> = locked
+                    .iter()
+                    .map(|(name, version, _)| {
+                        let (found, candidates) = packages
+                            .iter()
+                            .find(|package| package.0 == name)
+                            .expect("a package of the set");
+                        let pick = candidates
+                            .iter()
+                            .find(|candidate| candidate.version == version)
+                            .expect("a release of the package");
+                        (*found, pick)
+                    })
+                    .collect();
+                assert!(fits(&root, &picks), "{}, locked {locked:?}", text());
+                assert_eq!(
+                    needed(&root, &picks),
+                    picks.keys().map(|name| (*name).to_owned()).collect(),
+                    "{}",
+                    text()
+                );
+            } else {
+                assert!(with_offers || !solvable, "{}", text());
+            }
+            let _new = outcomes.insert(outcome.is_ok());
+        }
+        assert_eq!(outcomes, BTreeSet::from([false, true]));
+    }
+
+    #[test]
+    fn a_set_is_locked_exactly_when_some_set_fits() {
+        compare_with_every_set(1, false);
+    }
+
+    #[test]
+    fn a_set_with_replaced_and_provided_packages_is_locked_only_when_it_fits() {
+        compare_with_every_set(2, true);
     }
 
     #[test]

@@ -10,6 +10,7 @@ exports_files([
     "jvm_no_initial_heap.patch",
     "r8_globals_deterministic.patch",
     "registered_toolchains_lazy.patch",
+    "sdk_from_toolchain.patch",
     "zipper_genrules.patch",
 ])
 

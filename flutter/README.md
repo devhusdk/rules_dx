@@ -80,8 +80,8 @@ source. To declare a docs target yourself, use `dart_doc_shard` from
 
 - `flutter_web_app` builds the web bundle.
 - `flutter_android_app` builds an Android app with `android_binary`, so no
-  Gradle runs. Set `android_abi` to `arm64`, the default, or `x64`. It needs
-  the managed `androidsdk` override from rules_dx.
+  Gradle runs. Set `android_abi` to `arm64`, the default, or `x64`. It uses
+  the Android SDK that rules_dx downloads.
 - `flutter_ios_app` and every target it creates build only on a macOS host.
   Other hosts skip them as incompatible.
 

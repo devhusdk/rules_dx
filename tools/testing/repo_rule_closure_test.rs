@@ -1391,12 +1391,12 @@ mod tests {
             ])),
             ["core/fetch.bzl"]
         );
-        assert!(
+        assert_eq!(
             consumer_lists(&texts(&[
                 ("lang/private/repos.bzl", rule.as_str()),
                 ("core/fetch.bzl", "visibility(\"//...\")\n"),
-            ]))
-            .is_empty()
+            ])),
+            Vec::<String>::new()
         );
     }
 
@@ -1415,7 +1415,10 @@ mod tests {
             language_load_drift(&files, &languages, &[]),
             ["core/family.bzl loads lang/private/providers.bzl"]
         );
-        assert!(language_load_drift(&files, &languages, &[kept]).is_empty());
+        assert_eq!(
+            language_load_drift(&files, &languages, &[kept]),
+            Vec::<String>::new()
+        );
         assert_eq!(
             language_load_drift(
                 &files,

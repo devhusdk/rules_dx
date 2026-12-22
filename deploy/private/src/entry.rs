@@ -1,30 +1,14 @@
-use core::iter;
+use dx_error::tool::{expand_arguments, report};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 #[inline]
 pub fn archiver(argv: &[String]) -> i32 {
-    if let (Some(name), Some(arg), None) = (argv.first(), argv.get(1), argv.get(2))
-        && let Some(path) = arg.strip_prefix('@')
-    {
-        return match fs::read_to_string(path) {
-            Ok(text) => {
-                let expanded: Vec<String> = iter::once(name.clone())
-                    .chain(text.lines().map(str::to_owned))
-                    .collect();
-                archive_with_args(&expanded)
-            }
-            Err(error) => {
-                drop(writeln!(
-                    io::stderr(),
-                    "archiver: cannot read {path}: {error}"
-                ));
-                1
-            }
-        };
+    match expand_arguments(argv) {
+        Ok(expanded) => archive_with_args(&expanded),
+        Err(failure) => i32::from(report("archiver", Err(failure))),
     }
-    archive_with_args(argv)
 }
 
 fn archive_with_args(argv: &[String]) -> i32 {

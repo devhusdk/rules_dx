@@ -5,6 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
 use dx_path::host::Os;
 use dx_process_core::host;
@@ -214,7 +215,7 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
 
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
     LaunchError::failure(format!(
-        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run @rules_dx//:dx -- ..."
+        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run {DX} -- ..."
     ))
 }
 

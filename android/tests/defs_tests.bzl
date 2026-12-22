@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
 load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
 load("//core/testing:defs.bzl", "actions_test", "target_test")
-load("//tools/testing:analysis_actions.bzl", "single_action")
+load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test", "single_action")
 
 visibility(["//android/tests/fixtures/native_lib"])
 
@@ -22,18 +22,6 @@ _selected_test = target_test(
     config_settings = {str(Label("//android:api_level")): 34},
 )
 
-def _ops_launcher_impl(env, actions):
-    lines = []
-    for action in actions:
-        if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
-            lines = action.content.splitlines()
-    asserts.true(env, len(lines) >= 2, str(lines))
-    asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
-    asserts.equals(env, "env=DX_RUNTIME_TOOL\tandroid_ops", lines[1])
-    asserts.true(env, "arg=adb" in lines, str(lines))
-
-_ops_launcher_test = actions_test(_ops_launcher_impl)
-
 def _apk_set_action_impl(env, _actions):
     action = single_action(env, "DxApkSet")
     argv = action.argv if action else []
@@ -45,7 +33,13 @@ _apk_set_action_test = actions_test(_apk_set_action_impl)
 
 def android_ops_tests(name, launcher, apk_set, size = "small"):
     """Checks that adb launchers run dx-runtime's android_ops helper and APK sets run `dx android_ops`."""
-    _ops_launcher_test(name = name + "_launcher", size = size, target_under_test = launcher)
+    runtime_launcher_test(
+        name = name + "_launcher",
+        size = size,
+        lines = ["arg=adb"],
+        target_under_test = launcher,
+        tool = "android_ops",
+    )
     _apk_set_action_test(name = name + "_apk_set", size = size, target_under_test = apk_set)
     native.test_suite(name = name, tests = [":" + name + "_launcher", ":" + name + "_apk_set"])
 

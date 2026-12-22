@@ -9,19 +9,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Self-checking test for {@link ToolHost} and {@link HostedTool}; exits non-zero on the first
- * failed expectation.
- *
- * <p>The one argument is the runfiles path of the fixture tool's jar.
- */
+/** Tests {@link ToolHost} and {@link HostedTool} with the fixture tool's jar. */
 public final class ToolHostTest {
   /** The argument of a tool's second run. */
   private static final String SECOND = "second";
 
   private ToolHostTest() {}
 
-  /** What one hosted run left: its exit code and its standard streams as text. */
   private record Ran(int code, String stdout, String stderr) {}
 
   /** Runs the program. */

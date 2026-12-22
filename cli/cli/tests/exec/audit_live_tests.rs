@@ -12,6 +12,7 @@ use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
+use dx_error::code::ErrorCode;
 use dx_exec_audit::AuditError;
 use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, CODE_OFFLINE_REQUIRED};
 use dx_exec_core::notice_codes::audit_clean_code;
@@ -684,7 +685,8 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
         (
             1i32,
             format!("Running audit security for //...\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
-            format!("dx: {CODE_AUDIT_FAILED}: {summary}\n").as_str()
+            format!("dx: {CODE_AUDIT_FAILED}: {summary}\n{}\n", ErrorCode::AuditFailed.next())
+                .as_str()
         )
     );
     let json_runner = AuditRunner::with_sarif(Some(1i32), &sarif);

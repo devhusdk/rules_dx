@@ -8,7 +8,7 @@ use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError};
 use dx_ecosystems::Language;
 
-use super::normalize_lower;
+use super::{manifest_json, normalize_lower};
 
 const CONCRETE_FIELDS: [(&str, &str, bool); 3] = [
     ("dependencies", "prod", false),
@@ -80,8 +80,7 @@ fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, Depche
 
 #[inline]
 pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
+    let data = manifest_json(path)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
     for (field, category, optional) in CONCRETE_FIELDS {
         let Some(map) = manifest_section(&data, field)? else {

@@ -4,6 +4,8 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "SUPPORTED_PLATFORMS")
 
 visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//sql/...", "//swift/...", "//terraform/...", "//tools/...", "//zig/..."])
 
+QUALITY_CRATES_UNSUPPORTED = {"windows_arm64": "rules_dx builds it for Windows x86_64 only; a Windows arm64 build is untested"}
+
 def row(state = "supported", transport = "batched", context = "owned", platforms = SUPPORTED_PLATFORMS, **fields):
     """Returns one support record on every platform unless platforms narrows it; tool() adds the id."""
     unknown = [platform for platform in platforms if platform not in HOST_PLATFORMS]

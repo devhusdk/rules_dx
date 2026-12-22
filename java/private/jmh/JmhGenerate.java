@@ -18,11 +18,7 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.openjdk.jmh.generators.bytecode.JmhBytecodeGenerator;
 
-/**
- * Runs the JMH bytecode generator over a compiled library.
- *
- * <p>Args: lib.jar out.srcjar out.resources.jar classpath-jar...
- */
+/** Runs the JMH bytecode generator over a compiled library. */
 public final class JmhGenerate {
   private static final long EPOCH = 315532800000L;
 

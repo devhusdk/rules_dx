@@ -18,6 +18,7 @@ go_library(
     importpath = "github.com/devhusdk/rules_dx/gazelle/common/fixture",
     deps = [
         "//gazelle/common",
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",

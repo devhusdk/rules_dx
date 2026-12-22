@@ -57,11 +57,7 @@ def _cover_dir_flags(ctx, apps):
     return flags
 
 def erlang_test_launcher(ctx, mode, flags, files, apps, runfiles = []):
-    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS.
-
-    Each app brings the ERL_LIBS root it links itself into once, so a test
-    registers no links of its own.
-    """
+    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS."""
     libs = erl_libs_roots(apps)
     flags = flags + ["--erl_lib=" + root for root in libs.runfiles_roots] + _cover_dir_flags(ctx, apps)
     for flag in flags:

@@ -1,4 +1,3 @@
-use crate::patch_drop::PatchDrops;
 use crate::update_pr::AUTO_MERGE_HINT;
 use crate::update_pr::Rules;
 use crate::update_pr::WORKFLOW_SKIP;
@@ -17,6 +16,7 @@ use crate::update_pr::tests::fixtures::plans;
 use crate::update_pr::tests::fixtures::plans_to;
 use crate::update_pr::tests::fixtures::rules;
 use crate::update_pr::tests::fixtures::scope;
+use crate::update_pr::tests::fixtures::set_plans;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
@@ -265,10 +265,8 @@ fn the_cap_skips_new_groups_only() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
-        export: None,
-        fetch: &no_network,
         max_prs: 1,
-        patches: PatchDrops::default(),
+        ..rules()
     };
     let got = publish(
         &fx.work,
@@ -290,10 +288,8 @@ fn the_cap_ignores_stale_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
-        export: None,
-        fetch: &no_network,
         max_prs: 1,
-        patches: PatchDrops::default(),
+        ..rules()
     };
     let got = publish(
         &fx.work,
@@ -323,10 +319,8 @@ fn the_cap_ignores_groups_with_nothing_to_change() {
     };
     let rules = Rules {
         automerge: None,
-        export: None,
-        fetch: &no_network,
         max_prs: 1,
-        patches: PatchDrops::default(),
+        ..rules()
     };
     let got = publish(
         &fx.work,
@@ -800,6 +794,86 @@ fn an_update_that_fails_the_check_is_left_out_and_the_others_are_published() {
 }
 
 #[test]
+fn a_base_that_fails_the_check_is_checked_once_and_stops_the_groups_that_do_not_mend_it() {
+    let sets = ["a", "b", "c"];
+    for (mending, checked) in [(None, &["a", ""][..]), (Some("b"), &["a", "", "b"])] {
+        let fx = fixture("[]");
+        let mut checks: Vec<String> = Vec::new();
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            if words != ["check"] {
+                if let Some((set, _)) = words[1].split_once(':') {
+                    fs::write(fx.work.join(set), "new\n").expect("write");
+                }
+                return Ok(());
+            }
+            let held = sets.into_iter().find(|set| fx.work.join(set).exists());
+            checks.push(held.unwrap_or_default().to_owned());
+            if held.is_some() && held == mending {
+                Ok(())
+            } else {
+                Err(DxError::failure("broken"))
+            }
+        };
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &set_plans(&sets),
+            &Scope::new(sets.map(str::to_owned).to_vec()),
+            &Rules {
+                fixes_advisory: &|candidate| Some(candidate.set.as_str()) == mending,
+                ..rules()
+            },
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(checks, checked);
+        for (set, outcome) in sets.into_iter().zip(&outcomes) {
+            let named = outcome.result.as_ref().is_err_and(|error| {
+                error
+                    .message()
+                    .starts_with("the check fails without the updates")
+            });
+            assert_eq!(named, Some(set) != mending, "{set}: {:?}", outcome.result);
+        }
+        let opened: Vec<String> = mending
+            .iter()
+            .map(|set| format!("dx-update/{set}"))
+            .collect();
+        assert_eq!(fx.created(), opened);
+    }
+}
+
+#[test]
+fn a_failed_lock_refresh_runs_no_check() {
+    let fx = fixture("[]");
+    let mut checks = 0_usize;
+    let mut step = |words: &[String]| -> Result<(), DxError> {
+        checks += usize::from(words == ["check"]);
+        if words == ["update", "--apply", "cargo"] {
+            return Err(DxError::failure("no solution"));
+        }
+        Ok(())
+    };
+    let outcomes = publish(
+        &fx.work,
+        &fx.tools,
+        &plans(),
+        &scope(),
+        &rules(),
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    let error = outcomes[0].result.as_ref().expect_err("a failed refresh");
+    assert_eq!(
+        error.message(),
+        "cargo:serde 1.0.0 -> 2.0.0 was not applied: no solution"
+    );
+    assert_eq!(checks, 0);
+}
+
+#[test]
 fn an_unchanged_pull_request_still_names_what_is_left_out() {
     let fx = fixture(r#"[{"number":7,"headRefName":"dx-update/bazel"}]"#);
     let items = bazel_items();
@@ -1017,10 +1091,8 @@ fn the_digest_sources_of_each_pin_are_named_and_pins_merge_together() {
         };
         let all = Rules {
             automerge: Some(Level::Major),
-            export: None,
             fetch: &digests,
-            max_prs: 5,
-            patches: PatchDrops::default(),
+            ..rules()
         };
         let _outcomes = publish(
             &fx.work,
@@ -1060,10 +1132,7 @@ fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let none = Rules {
         automerge: None,
-        export: None,
-        fetch: &no_network,
-        max_prs: 5,
-        patches: PatchDrops::default(),
+        ..rules()
     };
     let got = publish(
         &fx.work,

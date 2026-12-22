@@ -70,13 +70,13 @@ there, and no emulator for Windows arm64.
 
 ### Application packaging
 
-`android_rust_apk` from `@rules_dx//android:defs.bzl` builds one installable
-APK from static native deps with `rules_android`:
+`android_apk` from `@rules_dx//android:defs.bzl` builds one installable APK
+from static native deps with `rules_android`:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_apk")
 
-android_rust_apk(
+android_apk(
     name = "app_apk",
     app_id = "com.example.app",
     deps = [":app_jni"],
@@ -102,12 +102,16 @@ the APK with the debug key. Builds never use a release key.
   `android.app.lib_name` to `<name>_bin`.
 - Java `srcs` with a `manifest` that names your own activity package a
   Java bridge. Load the library with `System.loadLibrary("<name>_bin")`.
-- `app_id`, `permissions`, `api_level`, `version_code`, and
-  `version_name`: you set these.
+- `min_os`: the lowest Android API level the app runs on, such as
+  `{"android": "33"}`. The generated manifest and the native libraries use
+  it. The default is 31, the lowest supported. Your own `manifest` must
+  declare the same `minSdkVersion`.
+- `app_id`, `permissions`, `version_code`, and `version_name`: you set
+  these.
 
 Analysis, the step where Bazel reads BUILD files before it runs
 anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
-downgraded API level, a non-positive version code, an empty launch
+`min_os` below 31, a non-positive version code, an empty launch
 activity, or an adb launcher without a serial.
 
 The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
@@ -206,7 +210,7 @@ Exit codes:
 
 ### App Bundles
 
-`android_rust_apk` also declares `:<name>_aab_file`. It builds the
+`android_apk` also declares `:<name>_aab_file`. It builds the
 unsigned App Bundle `<name>_bundle_unsigned.aab` from the same app as the
 APK. The bundle keeps the APK's app ID, version, API floor, ABIs,
 resources, assets and native library. For the example above,

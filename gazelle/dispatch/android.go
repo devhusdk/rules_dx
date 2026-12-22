@@ -14,7 +14,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-const androidApkKind = "android_rust_apk"
+const androidApkKind = "android_apk"
 
 func checkAndroid(args language.GenerateArgs) []string {
 	if args.File == nil {
@@ -46,8 +46,8 @@ func checkAndroid(args language.GenerateArgs) []string {
 		if pkg, ok := effectivePackage(r); ok && m.Package != "" && m.Package != pkg {
 			errs = append(errs, where+": manifest "+rel+" declares package "+strconv.Quote(m.Package)+", want "+strconv.Quote(pkg)+"; set custom_package or fix the manifest")
 		}
-		if api, ok := literalInt(r.Attr("api_level")); ok && api != 0 && m.MinSDK != 0 && api != m.MinSDK {
-			errs = append(errs, where+": manifest "+rel+" declares minSdkVersion "+strconv.Itoa(m.MinSDK)+", but api_level is "+strconv.Itoa(api))
+		if api, ok := minOSLevel(r.Attr("min_os")); ok && m.MinSDK != 0 && api != m.MinSDK {
+			errs = append(errs, where+": manifest "+rel+" declares minSdkVersion "+strconv.Itoa(m.MinSDK)+", but min_os is "+strconv.Itoa(api))
 		}
 	}
 	return errs
@@ -86,11 +86,19 @@ func effectivePackage(r *rule.Rule) (string, bool) {
 	return s.Value, true
 }
 
-func literalInt(e bzl.Expr) (int, bool) {
-	lit, ok := e.(*bzl.LiteralExpr)
+func minOSLevel(e bzl.Expr) (int, bool) {
+	dict, ok := e.(*bzl.DictExpr)
 	if !ok {
 		return 0, false
 	}
-	n, err := strconv.Atoi(lit.Token)
-	return n, err == nil
+	for _, entry := range dict.List {
+		key, keyOK := entry.Key.(*bzl.StringExpr)
+		value, valueOK := entry.Value.(*bzl.StringExpr)
+		if !keyOK || !valueOK || key.Value != "android" {
+			continue
+		}
+		n, err := strconv.Atoi(value.Value)
+		return n, err == nil
+	}
+	return 0, false
 }

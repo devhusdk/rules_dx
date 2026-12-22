@@ -294,6 +294,10 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 `macos_section.patch` puts the extra counters of `libfuzzer-dotnet.cc` in `__DATA,__libfuzz_extra` on macOS. `snprintf.patch` replaces the deprecated `sprintf` call with `snprintf`. `remove_shm_after_handshake.patch` marks the shared memory segment for removal once the .NET child has attached, so a crash or timeout does not leak it. `segment_size.patch` makes that segment as large as the largest input instead of always 1 MiB: an Intel Mac has 4 MiB of shared memory for all processes, so a fourth fuzz test failed with `shmget() failed: Cannot allocate memory`. All four apply to the `dx_libfuzzer_dotnet` archive.
 
+## tree_sitter_pkl
+
+`unused_clang_cl.patch` applies to the `jvm_tree_sitter_pkl` source archive that `core/quality/artifacts/pins.json` pins. `src/tree_sitter/parser.h` marks an unused variable with an MSVC pragma, which clang-cl ignores and then warns about `eof`. The patch gives clang-cl the attribute the other compilers get. Drop it when a tree-sitter-pkl release has a `parser.h` that does the same.
+
 ## capnproto
 
 `dynamic_cstddef.patch`, `repo_relative_labels.patch`, `no_virtual_includes.patch` and `compile_warnings.patch` apply to the `dx_capnproto` source archive. `repo_relative_labels.patch` replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones. `no_virtual_includes.patch` puts the source directory on the include path in place of `include_prefix`. `include_prefix` gives each header a second path, which without symlinks is a copy, and `#pragma once` then lets the header in twice. `compile_warnings.patch` casts the raw memory copies of class objects to `void*`, calls `WSASocketW` instead of the deprecated `WSASocketA`, and adds a missing `override`, so clang compiles the archive without warnings.

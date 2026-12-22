@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC", "archives", "check_cell", "display", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC", "check_cell", "display", "library_archives", "resolved_xcode")
 load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
 load("//core:platform.bzl", "platform_labels", "platforms_transition")
@@ -237,9 +237,7 @@ def _ios_lib_cell_impl(ctx):
     if got != want:
         fail("apple_ios_lib: {} declares {} but this build targets {}".format(owner, want, got if got != "" else "no iOS platform"))
     cc_info = ctx.attr.library[CcInfo]
-    found = archives(cc_info)
-    if len(found) == 0:
-        fail("apple_ios_lib: library {} links no static archive; pass a Rust static library".format(display(ctx.attr.library.label)))
+    found = library_archives("apple_ios_lib", ctx.attr.library)
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_lib", "library")
     minimum = str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.ios))
     if ctx.attr.deployment != "" and _version_below(minimum, ctx.attr.deployment):

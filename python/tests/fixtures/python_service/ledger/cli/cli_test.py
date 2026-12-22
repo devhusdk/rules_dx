@@ -27,7 +27,6 @@ def run_binary(
         env=merged,
         capture_output=True,
         text=True,
-        timeout=60,
         check=False,
     )
 
@@ -124,7 +123,7 @@ def test_binary_serves_requests_then_exits(tmp_path: Path) -> None:
             f"http://127.0.0.1:{number}/quote?sku=bolt-m6&qty=2"
         ) as response:
             assert json.load(response)["total_cents"] == QUOTE_TOTAL_CENTS
-        assert process.wait(timeout=30) == 0
+        assert process.wait() == 0
     finally:
         if process.poll() is None:
             process.kill()

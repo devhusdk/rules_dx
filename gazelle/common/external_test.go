@@ -127,6 +127,12 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	if errs := ConfigureExternal(bad, "mod/bad", nil); errs != nil {
 		t.Errorf("an unparseable discovered file reported %v", errs)
 	}
+	if got, _ := ExternalLabels(bad, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != "@com_github_google_go_cmp//cmp" {
+		t.Errorf("an unparseable discovered file hides the parent: %v", got)
+	}
+	if got, hint := ExternalLabels(bad, "go", "example.com/unknown"); got != nil || !strings.Contains(hint, "mod/bad/go.mod") {
+		t.Errorf("unresolved import gives %v with hint %q, want the unparseable file named", got, hint)
+	}
 
 	off := mod.Clone()
 	if errs := ConfigureExternal(off, "mod/off", directiveFile(t, "mod/off", "# gazelle:dx_external go off\n")); errs != nil {

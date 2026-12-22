@@ -450,7 +450,7 @@ def _rust_module_test_impl(ctx):
             if "model_upstream" in owner:
                 asserts.equals(env, None, library.dynamic_library, "model_upstream links as a dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     return analysistest.end(env)
 
 _rust_module_test = analysistest.make(_rust_module_test_impl)
@@ -469,7 +469,7 @@ def _library_link_test_impl(ctx):
                 else:
                     asserts.true(env, library.dynamic_library != None, "gui_upstream has no dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     asserts.true(env, found, "gui_upstream is not in the linking context")
     if ctx.attr.static:
         for action in analysistest.target_actions(env):
@@ -669,22 +669,26 @@ def qt_rules_tests(name):
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_qt",
+        size = "small",
         profile = "//qt/private:clang_tidy_profile",
         target_under_test = ":selected",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_qt_test",
+        size = "small",
         profile = "//qt/private:clang_tidy_profile_test",
         target_under_test = ":gui",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_plain",
+        size = "small",
         target_under_test = ":plain",
     )
     _module_test(
         name = name + "_module",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_app/tally",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
@@ -695,36 +699,43 @@ def qt_rules_tests(name):
     )
     _runtime_compile_test(
         name = name + "_runtime_compile",
+        size = "small",
         target_under_test = "@dx_qt//:cxx_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _runtime_compile_test(
         name = name + "_probe_compile",
+        size = "small",
         target_under_test = ":probe",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _compile_test(
         name = name + "_compile",
+        size = "small",
         target_under_test = ":selected_upstream",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _moc_test(
         name = name + "_moc",
+        size = "small",
         target_under_test = ":selected_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _uic_test(
         name = name + "_uic",
+        size = "small",
         target_under_test = ":form_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _widgets_test(
         name = name + "_widgets",
+        size = "small",
         target_under_test = ":form",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _lrelease_test(
         name = name + "_lrelease",
+        size = "small",
         target_under_test = ":translated_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
@@ -737,6 +748,7 @@ def qt_rules_tests(name):
     )
     _runpath_test(
         name = name + "_macos_runpath",
+        size = "small",
         bundled = True,
         flag = QT_BUNDLE_MACOS_RUNPATH,
         target_under_test = ":plain_app_upstream",
@@ -751,6 +763,7 @@ def qt_rules_tests(name):
     )
     _runpath_test(
         name = name + "_macos_test_runpath",
+        size = "small",
         bundled = False,
         flag = QT_BUNDLE_MACOS_RUNPATH,
         target_under_test = ":plain_test_upstream",
@@ -758,6 +771,7 @@ def qt_rules_tests(name):
     )
     _library_link_test(
         name = name + "_macos_library_link",
+        size = "small",
         static = True,
         target_under_test = ":gui_upstream",
         target_compatible_with = _MACOS_ARM64,
@@ -770,6 +784,7 @@ def qt_rules_tests(name):
     )
     _frameworks_test(
         name = name + "_frameworks",
+        size = "small",
         files = ["qt/tests/frameworks_fixture/QtFake.framework/Versions/A/QtFake"],
         flags = ["-Wl,-rpath,@loader_path/frameworks_fixture"],
         target_under_test = ":frameworks_fixture",
@@ -781,6 +796,7 @@ def qt_rules_tests(name):
     )
     _frameworks_test(
         name = name + "_macos_frameworks",
+        size = "small",
         files = ["qt/tests/plain_app_qt_frameworks/QtCore.framework/Versions/A/" + path for path in ["QtCore", "Resources/Info.plist", "Resources/PrivacyInfo.xcprivacy", "Resources/QtCore.prl", "_CodeSignature/CodeResources"]],
         flags = ["-Wl,-rpath,@loader_path/plain_app_qt_frameworks"],
         target_under_test = ":plain_app_qt_frameworks",
@@ -788,16 +804,19 @@ def qt_rules_tests(name):
     )
     _bundle_test(
         name = name + "_bundle",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _LINUX,
     )
     _macos_bundle_test(
         name = name + "_macos_bundle",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _MACOS_ARM64,
     )
     _rust_module_test(
         name = name + "_rust_module",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_rust/model",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
@@ -817,6 +836,7 @@ def qt_rules_tests(name):
     )
     _bridge_test(
         name = name + "_bridge",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_rust/model:model_bridge",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )

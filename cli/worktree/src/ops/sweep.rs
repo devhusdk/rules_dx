@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use super::apply::drop_download;
-use super::plan::{bazel_pins, drop_binary, orphaned, unpinned_bazel, unused_install_bases};
-use super::reclaim::drop_base;
-use super::{DAY_SECS, STALE_AFTER_SECS, Warning};
+use super::plan::{
+    bazel_pins, drop_binary, free_slot_bases, orphaned, unpinned_bazel, unused_install_bases,
+};
+use super::reclaim::{drop_base, drop_unused_bases, slot_numbers};
+use super::{DAY_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
 const SWEEP_EVERY_SECS: u64 = DAY_SECS;
@@ -65,15 +67,23 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     }
     let snapshot = Snapshot::new(host);
     let mut orphans = 0usize;
-    for base in bases {
+    for base in &bases {
         if host.interrupted().is_none()
-            && orphaned(host, &base, UNUSED_AFTER_SECS)
+            && orphaned(host, base, UNUSED_AFTER_SECS)
             && snapshot.inside(&base.dir) == Some(false)
-            && drop_base(host, &base, None)
+            && drop_base(host, base, None)
         {
             orphans = orphans.saturating_add(1);
         }
     }
+    let free: Vec<u32> = free_slot_bases(pool, host, &bases, &[], Trigger::OnDemand, |_| false)
+        .into_iter()
+        .filter(|(slot, owned)| {
+            host.interrupted().is_none()
+                && drop_unused_bases(pool, host, *slot, owned, |record| !record.held)
+        })
+        .map(|(slot, _)| slot)
+        .collect();
     let mut removed = Vec::new();
     if installs > 0 {
         removed.push(format!("{installs} Bazel install base(s)"));
@@ -97,6 +107,12 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     }
     if orphans > 0 {
         parts.push(format!("removed {orphans} orphaned output base(s)"));
+    }
+    if !free.is_empty() {
+        parts.push(format!(
+            "removed the output bases of free slot(s) {}",
+            slot_numbers(&free)
+        ));
     }
     (!parts.is_empty()).then(|| Warning {
         code: "bazel_unused",

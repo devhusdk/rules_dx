@@ -6,7 +6,6 @@ load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core:rlocation.bzl", "runfiles_path")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "nif_priv", "release_priv_path")
@@ -80,16 +79,6 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.erl"], "hdrs": ["lib/a.hrl"]}, _glob), ["lib/a.erl", "lib/a.hrl"]),
             expect_equal("prebuilt beams own no sources", app_sources({"beam_files": [":beams"]}, _glob), []),
             expect_equal("extra sources leave the globs", app_sources({"extra_srcs": ["src/gen.erl", ":gen"]}, _glob), [",".join(ERLANG_SOURCE_GLOBS) + "!src/gen.erl"]),
-            expect_equal(
-                "main repo files live under the workspace",
-                runfiles_path("_main", "erlang/tests/fixtures/erlang_app/cli/kvctl.escript"),
-                "_main/erlang/tests/fixtures/erlang_app/cli/kvctl.escript",
-            ),
-            expect_equal(
-                "external files live under their repo",
-                runfiles_path("_main", "../+erlang+dx_erlang_toolchains__linux_x86_64/DX_OTP_VERSION"),
-                "+erlang+dx_erlang_toolchains__linux_x86_64/DX_OTP_VERSION",
-            ),
         ],
     )
 

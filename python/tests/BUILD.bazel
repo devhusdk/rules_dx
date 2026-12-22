@@ -392,7 +392,6 @@ dx_wrapper_contract_tests(
             "crate dep has unsupported source git+https://example.com/dep; only crates.io is vendored.",
         ),
     ],
-    include_forwarder_checks = False,
     wrappers = {
         "binary": "//python/tests/fixtures/hello:hello",
         "library": "//python/tests/fixtures/hello:hello_lib",

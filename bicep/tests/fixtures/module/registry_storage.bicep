@@ -1,4 +1,5 @@
 module sized 'br:mcr.microsoft.com/bicep/dx/sized:1.0.0' = {
+  name: 'sized'
   params: {
     size: 1
   }

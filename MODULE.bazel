@@ -26,6 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
+        "//patches/rules_rs:patched_out_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -3404,6 +3405,13 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
     version = "0.17.14",
+)
+crate.annotation(
+    crate = "starlark_syntax",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
+    repositories = ["dx_crates"],
+    version = "0.14.2",
 )
 crate.annotation(
     crate = "cxx-qt-gen",

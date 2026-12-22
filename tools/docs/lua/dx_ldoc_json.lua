@@ -1,7 +1,3 @@
---- Filter for `ldoc --filter dx_ldoc_json.write`.
--- Writes the documented modules of one LDoc run as JSON for the DocIr extractor.
--- @module dx_ldoc_json
-
 local M = {}
 
 local ESCAPES = {
@@ -51,8 +47,7 @@ local function encode(value)
   error("cannot encode a " .. kind)
 end
 
---- Reads the srcs manifest: execpath TAB repo-relative path TAB 1 when generated.
-local function read_sources(path)
+local function read_srcs_manifest(path)
   local sources = {}
   for line in io.lines(path) do
     local exec, rel, generated = line:match("^([^\t]+)\t([^\t]+)\t([01])$")
@@ -103,8 +98,7 @@ local function item_json(item)
   }
 end
 
---- Returns the path with forward slashes and a lowercase drive letter.
-local function slash_path(path)
+local function slash_path_with_lowercase_drive(path)
   local slashed = path:gsub("\\", "/")
   local lowered = slashed:gsub("^(%a):", function(drive)
     return drive:lower() .. ":"
@@ -112,14 +106,14 @@ local function slash_path(path)
   return lowered
 end
 
---- Receives the module list of LDoc and writes the JSON named by DX_LDOC_OUT.
+--- Writes the module list of LDoc as JSON to the file named by DX_LDOC_OUT.
 function M.write(modules)
-  local sources = read_sources(assert(os.getenv("DX_LDOC_SRCS"), "DX_LDOC_SRCS is not set"))
+  local sources = read_srcs_manifest(assert(os.getenv("DX_LDOC_SRCS"), "DX_LDOC_SRCS is not set"))
   local out = assert(os.getenv("DX_LDOC_OUT"), "DX_LDOC_OUT is not set")
-  local cwd = slash_path(require("lfs").currentdir())
+  local cwd = slash_path_with_lowercase_drive(require("lfs").currentdir())
   local result = {}
   for module in modules:iter() do
-    local file = slash_path(module.file)
+    local file = slash_path_with_lowercase_drive(module.file)
     if file:sub(1, #cwd + 1) == cwd .. "/" then
       file = file:sub(#cwd + 2)
     end

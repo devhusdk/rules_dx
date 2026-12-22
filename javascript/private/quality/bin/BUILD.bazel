@@ -199,6 +199,7 @@ js_binary(
         "//javascript/private/quality:node_modules/stylelint-config-recess-order",
         "//javascript/private/quality:node_modules/stylelint-config-standard",
         "//javascript/private/quality:node_modules/stylelint-order",
+        "//javascript/private/quality:node_modules/stylelint-scss",
     ],
     entry_point = "stylelint.mjs",
 )

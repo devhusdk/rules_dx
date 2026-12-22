@@ -4,12 +4,11 @@ mod relay;
 #[path = "umbrella_tests/mod.rs"]
 mod tests;
 
-use super::generate::execute_generate_phase;
-use super::generate::execute_generate_request;
-use core::mem;
+use core::{mem, slice};
 use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
     CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
@@ -17,7 +16,8 @@ use dx_exec_core::common::{
     PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
     print_phase, report_write_failed, write_report_file,
 };
-use dx_exec_core::failure::CODE_INVALID_SCOPE;
+use dx_exec_core::failure::{CODE_INVALID_SCOPE, report_problems};
+use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
@@ -538,10 +538,7 @@ fn explain_selection_stop(
         if !phase_err.is_empty() {
             return;
         }
-        dx_output::write_stderr(
-            phase_err,
-            format_args!("dx: {CODE_INVALID_SCOPE}: {message}\n"),
-        );
+        report_problems(phase_err, ErrorCode::InvalidScope, &[message]);
         return;
     }
     let Ok(event) = error_event(CODE_INVALID_SCOPE, &message, None, None, Some(phase)) else {
@@ -633,10 +630,7 @@ fn forward_phase(
     }
     if !readable {
         let message = format!("{phase} wrote an unreadable event");
-        dx_output::write_stderr(
-            err,
-            format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
-        );
+        report_problems(err, ErrorCode::CollectionFailed, slice::from_ref(&message));
         emit_built(
             out,
             error_event(CODE_COLLECTION_FAILED, &message, None, None, Some(phase))
@@ -772,7 +766,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
         proc_root,
         edit_commit_json,
     } = env;
-    let (code, complete, host) = super::workflow::execute_workflow_phase(
+    let (code, complete, host) = dx_exec_workflow::execute_workflow_phase(
         test,
         Env {
             workspace,
@@ -885,9 +879,10 @@ fn verify_fix(
         } else {
             outcome.readable = false;
             let message = format!("{verify_phase} events could not be forwarded");
-            dx_output::write_stderr(
+            report_problems(
                 &mut outcome.err,
-                format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
+                ErrorCode::CollectionFailed,
+                slice::from_ref(&message),
             );
             if let Err(exit) = announce_collection_failure(
                 &mut outcome.out,
@@ -954,9 +949,10 @@ fn announce_verification_failure(
             skipped.join(", ")
         )
     };
-    dx_output::write_stderr(
+    report_problems(
         err,
-        format_args!("dx: {CODE_VERIFICATION_FAILED}: {message}\n"),
+        ErrorCode::VerificationFailed,
+        slice::from_ref(&message),
     );
     if output != OutputMode::Json {
         return Ok(());
@@ -1510,15 +1506,13 @@ fn write_phase_reports(
         .collector
         .collection_failures()
         .into_iter()
-        .map(|(phase, reason)| {
-            let message = format!("{phase} {reason}");
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
-            );
-            (phase, message)
-        })
+        .map(|(phase, reason)| (phase, format!("{phase} {reason}")))
         .collect();
+    let messages: Vec<String> = collection_failures
+        .iter()
+        .map(|(_, message)| message.clone())
+        .collect();
+    report_problems(err, ErrorCode::CollectionFailed, &messages);
     run.reports_ok &= collection_failures.is_empty();
     if run.stdout_exit.is_none() {
         let announced = announce_outcome(
@@ -1788,10 +1782,7 @@ fn report_unavailable_base(
             error_event(CODE_COMMITS_UNAVAILABLE, &message, None, None, None),
         )
     } else {
-        dx_output::write_stderr(
-            err,
-            format_args!("dx: {message} ({CODE_COMMITS_UNAVAILABLE})\n"),
-        );
+        report_problems(err, ErrorCode::CommitsUnavailable, &[message]);
         Ok(())
     }
 }

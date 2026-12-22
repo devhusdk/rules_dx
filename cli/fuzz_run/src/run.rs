@@ -1,6 +1,7 @@
 use core::hash::{BuildHasher as _, Hasher as _};
 use core::time::Duration;
 use dx_process_core::lifecycle::run_command_streamed;
+use dx_process_core::owned_dir::OwnedDir;
 use std::collections::hash_map::RandomState;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -345,9 +346,7 @@ fn run(args: &[String]) -> Result<i32, Failure> {
         ));
     }
 
-    let work = tempfile::Builder::new()
-        .prefix("dx-fuzz-")
-        .tempdir()
+    let work = OwnedDir::create(&env::temp_dir(), "dx-fuzz")
         .map_err(|error| (1i32, format!("fuzz runner: temp dir: {error}")))?;
     execute(engine, &bin, &target, &options, work.path())
 }

@@ -9,8 +9,7 @@ final class Literals {
 
   private Literals() {}
 
-  /** The source text of a constant value. */
-  /* default */ static String source(final Object value) {
+  static String source(final Object value) {
     if (value instanceof String string) {
       return string(string);
     }

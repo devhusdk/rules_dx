@@ -4,6 +4,8 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//csharp/tests/conformance", "//fsharp/tests/conformance"])
+
 _RidInfo = provider(
     doc = "Runtime identifier of one .NET binary.",
     fields = {"rid": "Runtime identifier of the binary's runtime pack."},

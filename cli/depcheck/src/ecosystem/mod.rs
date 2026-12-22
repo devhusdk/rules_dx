@@ -22,4 +22,7 @@ pub mod rust;
 pub mod swift;
 pub mod zig;
 
-pub(crate) use common::{lock_packages, normalize_lower, normalize_snake, push_version, put};
+pub(crate) use common::{
+    keyed_strings, lock_json, lock_packages, locked_versions, locked_versions_or_zero,
+    manifest_json, normalize_lower, normalize_snake, push_version, put,
+};

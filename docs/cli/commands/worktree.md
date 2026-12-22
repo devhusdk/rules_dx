@@ -148,12 +148,12 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 | Free slots | Idle for 30 days, over the slot limit, or left by a failed delete. |
 | Held slots, to release | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted. |
 | External worktrees | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours. |
-| Output bases | Their checkout is gone. `--bases` adds the output base of every free slot. |
+| Output bases | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot. |
 | Caches in free slots | They can be rebuilt. |
 | Stale config directories, such as `bazel-out/k8-fastbuild-ST-<hash>` | Nothing in them changed for 3 days, no link in the slot points to them, and the slot's Bazel server is not running. |
 | Repository cache downloads | Unused for 30 days, or for `--download-age` days. |
 | Bazel versions that Bazelisk downloaded | No checkout names them, and they are more than 24 hours old. |
-| dx source builds in `<cache>/dx/source` | Their main checkout is gone. `--bases` adds the output bases of the others. |
+| dx source builds in `<cache>/dx/source` | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others. |
 
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
 
@@ -348,7 +348,8 @@ variables and print text. No hook asks for permission or blocks `dx deploy --app
 | `guard` | `tool_input.command` | Blocks commands that would disturb another agent, as listed below. |
 | `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. `dx` runs it before its own Bazel calls. |
 
-`create`, `remove` and `stop` exit `1` on any failure, including empty or invalid stdin.
+`create`, `remove` and `stop` exit `1` on any failure, including empty or invalid stdin. They print
+the error code, what went wrong and a `next:` line.
 `guard` exits `0` on empty or invalid stdin.
 
 `guard` exits `2`, which blocks the command, for:
@@ -425,7 +426,8 @@ To set a value yourself:
 The disk is low when less than 10 percent and less than 20 GiB is free, or less than 1 GiB. Then `add`,
 `release` and `hook create` delete, where no Bazel server uses them:
 
-- output bases of removed checkouts and of free slots;
+- output bases of free slots;
+- output bases of removed checkouts, last used 24 or more hours ago;
 - output bases kept inside a slot and last used 30 or more days ago;
 - the config directories, downloads and Bazel versions `prune` lists.
 
@@ -433,9 +435,14 @@ They print `dx worktree: low disk at <path>: <free> free; removed <what>; <free>
 When less than 1 GiB is still free, `add` exits `1` with `disk_full`. Run
 `dx worktree prune --apply --bases`.
 
+Each output base is emptied under Bazel's own lock on it, also by `release` and `prune`. A Bazel
+command that starts meanwhile waits and then builds from an empty output base. The directory and
+its `lock` file stay. On Linux and macOS, an output base that another process uses stays as it is. On
+Linux that includes a container that mounts it at another path.
+
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
-versions unused for 7 days, downloads unused for 30 days, and output bases whose workspace
-is gone. They print what they removed.
+versions unused for 7 days, downloads unused for 30 days, and output bases unused for 7 days
+whose workspace is gone. They print what they removed.
 
 ## Remote cache
 

@@ -21,6 +21,7 @@ use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_plan::args::grammar;
 use dx_plan::plan;
@@ -30,8 +31,6 @@ use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::fs;
 use std::path::Path;
-
-pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -106,7 +105,7 @@ fn capabilities(tools: &dx_adopt::StatusCheck) -> Vec<CapabilityEvent> {
     records
 }
 
-fn failure(checks: &[dx_adopt::StatusCheck]) -> Option<(&'static str, String)> {
+fn failure(checks: &[dx_adopt::StatusCheck]) -> Option<(ErrorCode, String)> {
     let failed: Vec<&str> = checks
         .iter()
         .filter(|check| check.status == "error")
@@ -116,7 +115,7 @@ fn failure(checks: &[dx_adopt::StatusCheck]) -> Option<(&'static str, String)> {
         return None;
     }
     Some((
-        CODE_STATUS_CHECK_FAILED,
+        ErrorCode::StatusCheckFailed,
         format!("failed checks: {} (see hint)", failed.join(", ")),
     ))
 }
@@ -456,7 +455,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    ErrorCode::InvalidResult,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -468,7 +473,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    ErrorCode::InvalidResult,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -480,7 +491,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    ErrorCode::InvalidResult,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -560,7 +577,13 @@ pub(crate) fn execute_status(
         match owned_files(workspace) {
             Ok(files) => files,
             Err(error) => {
-                return common::report_dx_error(invocation.output, out, err, "init_failed", &error);
+                return common::report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    ErrorCode::InitFailed,
+                    &error,
+                );
             }
         }
     } else {
@@ -1005,7 +1028,10 @@ mod tests {
             assert_eq!(code, 1i32, "{words:?}: {module}: {err}");
             assert_eq!(
                 stderr_diagnostics(&err),
-                [(CODE_STATUS_CHECK_FAILED, "failed checks: module (see hint)")],
+                [(
+                    ErrorCode::StatusCheckFailed.name(),
+                    "failed checks: module (see hint)"
+                )],
                 "{err}"
             );
             if words.contains(&"--output=json") {
@@ -1238,7 +1264,10 @@ mod tests {
             .iter()
             .find(|event| event["event"] == serde_json::json!("error"))
             .expect("error event");
-        assert_eq!(error["code"], serde_json::json!(CODE_STATUS_CHECK_FAILED));
+        assert_eq!(
+            error["code"],
+            serde_json::json!(ErrorCode::StatusCheckFailed.name())
+        );
         assert_eq!(
             error["message"],
             serde_json::json!("failed checks: module (see hint)")
@@ -1266,7 +1295,11 @@ mod tests {
         fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
+        assert_eq!(
+            error_codes(&err),
+            [ErrorCode::StatusCheckFailed.name()],
+            "{err}"
+        );
         let events = json_events(&out);
         let tools = events
             .iter()

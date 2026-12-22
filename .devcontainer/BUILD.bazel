@@ -10,16 +10,11 @@ rust_test(
     srcs = ["devcontainer_parity_test.rs"],
     crate_name = "devcontainer_parity_test",
     crate_root = "devcontainer_parity_test.rs",
-    data = [
-        ":devcontainer.json",
-        "//cli/cli:dx",
-    ],
-    env = {
-        "DX_DEVCONTAINER_EXPECTED": "$(rootpath :devcontainer.json)",
-        "DX_DX_BIN": "$(rootpath //cli/cli:dx)",
-    },
+    data = [":devcontainer.json"],
+    env = {"DX_DEVCONTAINER_EXPECTED": "$(rootpath :devcontainer.json)"},
     tags = ["no-coverage"],
     deps = [
+        "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

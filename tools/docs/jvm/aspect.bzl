@@ -3,6 +3,8 @@
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "jvm_docs_aspect_result")
 
+visibility(["//core/quality/testdata"])
+
 def _real_jvm_docs_aspect_impl(target, ctx):
     return jvm_docs_aspect_result(target, ctx, "java")
 

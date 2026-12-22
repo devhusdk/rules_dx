@@ -1,6 +1,9 @@
 use crate::dependency_sets::{self, DependencySetsError, Registry};
+use crate::families::detected_families;
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::fmt;
+use dx_generate::{SyncError, SyncReport};
 use dx_path::state;
 use dx_process_core::capture;
 use std::fs;
@@ -9,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
+
+type GeneratedFiles = BTreeMap<String, Vec<u8>>;
 
 type Configure = dyn Fn(&mut Command) + Send + Sync;
 
@@ -26,6 +31,7 @@ pub struct SourceTree {
 #[derive(Default)]
 struct Held {
     builds: Option<Arc<[BuildFile]>>,
+    generated: Option<Arc<GeneratedFiles>>,
     listing: Option<Arc<Listing>>,
     sets: Option<Sets>,
 }
@@ -120,6 +126,31 @@ impl SourceTree {
             held.sets = Some(sets.clone());
         }
         sets
+    }
+
+    #[inline]
+    pub fn sync_generated(&self) -> Result<SyncReport, SyncError> {
+        let (report, files) = dx_generate::sync_files(&self.root, &mut || detected_families(self))?;
+        if !report.written.is_empty() || !report.deleted.is_empty() {
+            self.forget();
+        } else if self.keeps {
+            self.held().generated = Some(Arc::new(files));
+        }
+        Ok(report)
+    }
+
+    #[inline]
+    pub fn generated(&self) -> Result<Arc<GeneratedFiles>, SyncError> {
+        if let Some(files) = self.held().generated.as_ref() {
+            return Ok(Arc::clone(files));
+        }
+        let files = Arc::new(dx_generate::plan(&self.root, &mut || {
+            detected_families(self)
+        })?);
+        if self.keeps {
+            self.held().generated = Some(Arc::clone(&files));
+        }
+        Ok(files)
     }
 
     pub(crate) fn git(&self) -> Command {
@@ -240,8 +271,9 @@ fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
 }
 
 fn bazelignore(root: &Path) -> Vec<String> {
-    let text = fs::read_to_string(root.join(".bazelignore")).unwrap_or_default();
-    text.lines()
+    let bytes = fs::read(root.join(".bazelignore")).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
         .map(|line| line.trim().trim_end_matches('/'))
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.trim_start_matches("./").to_owned())
@@ -328,6 +360,24 @@ mod tests {
             [("app/BUILD.bazel".to_owned(), "# two\n".to_owned())]
         );
         assert_eq!(names(&tree), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_settled_tree_plans_the_generated_files_once_until_it_forgets() {
+        let root = tempdir("dx-source-tree-generated-");
+        write(root.path(), "MODULE.bazel", "").unwrap();
+        write(root.path(), "pkg/notes.txt", "").unwrap();
+        let tree = SourceTree::settled(root.path());
+        assert_ne!(tree.sync_generated().unwrap().written, Vec::<String>::new());
+        assert_eq!(tree.sync_generated().unwrap(), SyncReport::default());
+        let planned = tree.generated().unwrap();
+        for (rel, bytes) in planned.iter() {
+            assert_eq!(fs::read(root.path().join(rel)).unwrap(), *bytes, "{rel}");
+        }
+        write(root.path(), "pkg/a.py", "").unwrap();
+        assert_eq!(tree.generated().unwrap(), planned);
+        tree.forget();
+        assert_ne!(tree.generated().unwrap(), planned);
     }
 
     #[test]

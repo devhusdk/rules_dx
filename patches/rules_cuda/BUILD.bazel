@@ -6,7 +6,6 @@ exports_files([
     "component_closure.patch",
     "coverage_keep.patch",
     "dlink_external_includes.patch",
-    "link_variant_outputs.patch",
     "msvc_action_tmp.patch",
     "msvc_external_include_paths.patch",
     "toolchain_type_alias.patch",

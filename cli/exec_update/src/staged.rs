@@ -47,7 +47,7 @@ pub(super) struct ToolRun {
 
 pub(super) struct StagedError {
     pub(super) message: String,
-    pub(super) code: Option<&'static str>,
+    pub(super) code: Option<ErrorCode>,
 }
 
 pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
@@ -122,7 +122,7 @@ pub(super) fn run_staged_core(
                 "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
             ),
-            code: Some(ErrorCode::CheckWrote.name()),
+            code: Some(ErrorCode::CheckWrote),
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {

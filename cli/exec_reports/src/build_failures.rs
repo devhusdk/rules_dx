@@ -5,7 +5,8 @@ use alloc::collections::BTreeSet;
 use core::fmt;
 use dx_bep::Foreign;
 use dx_bep::{BuildFailure, BuildFailures, FailureStage, StderrRef, collect_build_failures};
-use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
+use dx_error::notice::NoticeCode;
+use dx_exec_core::common::emit_built;
 use dx_output::{
     BuildFailureEvent, FailureDiagnostic, FailureRelated, NoticeEvent, OutputMode,
     build_failure_event, notice_event,
@@ -318,7 +319,7 @@ fn unavailable(
 ) -> Result<(), i32> {
     match output {
         OutputMode::Json => {
-            let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
+            let notice = NoticeEvent::warning(NoticeCode::BuildEventsIncomplete, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
         OutputMode::Text { quiet: _quiet } => {

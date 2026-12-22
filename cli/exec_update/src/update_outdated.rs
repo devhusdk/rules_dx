@@ -8,6 +8,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
@@ -41,11 +42,6 @@ use std::sync::Mutex;
 use std::thread;
 
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
-
-pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
-pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
-pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
 const ACTIONS_SELECTOR: &str = github::ACTIONS_SET;
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
@@ -1204,7 +1200,7 @@ fn emit_json(
                 related_command: command_for(candidate, ecosystem_of(ecosystems, candidate)),
                 scope: Some(vec![scope]),
                 ..NoticeEvent::info(
-                    CODE_UPDATE_OUTDATED,
+                    NoticeCode::UpdateOutdated,
                     format!(
                         "{} is at {}, newest is {}{published}",
                         candidate.package, candidate.current, candidate.latest
@@ -1222,7 +1218,7 @@ fn emit_json(
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", unknown.set, unknown.package)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_OUTDATED_UNKNOWN,
+                    NoticeCode::UpdateOutdatedUnknown,
                     format!("{}: {}", unknown.package, unknown.reason),
                 )
             }),
@@ -1233,7 +1229,10 @@ fn emit_json(
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", over.set, over.package)]),
-                ..NoticeEvent::warning(CODE_UPDATE_OUTDATED_OVERRIDDEN, overridden_message(over))
+                ..NoticeEvent::warning(
+                    NoticeCode::UpdateOutdatedOverridden,
+                    overridden_message(over),
+                )
             }),
         )?;
     }
@@ -1241,7 +1240,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                ErrorCode::UpdateOutdatedLookupFailed.name(),
+                ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,
@@ -1274,7 +1273,7 @@ fn unsupported_notice(set: &str) -> Result<serde_json::Value, dx_output::OutputE
         related_command: Some("dx update".to_owned()),
         scope: Some(vec![set.to_owned()]),
         ..NoticeEvent::warning(
-            CODE_UPDATE_OUTDATED_UNSUPPORTED,
+            NoticeCode::UpdateOutdatedUnsupported,
             format!("--outdated does not cover {set} yet"),
         )
     })
@@ -2054,7 +2053,10 @@ pub(crate) mod tests {
         let mut out_next = Vec::new();
         emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
         let json = String::from_utf8_lossy(&out_next);
-        assert!(json.contains(CODE_UPDATE_OUTDATED_OVERRIDDEN), "{json}");
+        assert!(
+            json.contains(NoticeCode::UpdateOutdatedOverridden.name()),
+            "{json}"
+        );
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
     }
 

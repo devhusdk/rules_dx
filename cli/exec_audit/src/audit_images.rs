@@ -1,12 +1,12 @@
 use super::audit_accept::VulnCandidate;
 use super::audit_thresholds::severity_for_level;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::{RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
 use dx_config::conventions;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{DiagnosticEvent, Severity, Threshold};
 use dx_plan::plan;
@@ -191,7 +191,8 @@ impl<'trivy> Scanner<'trivy> {
             } else {
                 Err(DxError::infra(format!(
                     "{}: trivy could not download its database (exit {:?})",
-                    CODE_ADVISORY_REFRESH_FAILED, status.code
+                    ErrorCode::AdvisoryRefreshFailed.name(),
+                    status.code
                 )))
             }
         };

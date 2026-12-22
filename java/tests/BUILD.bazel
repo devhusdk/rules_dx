@@ -338,17 +338,26 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "a library without an Android platform gains no Android SDK",
-            java_android_kwargs(["A.java"], {"platforms": ["linux_x86_64"]}),
+            java_android_kwargs(
+                ["A.java"],
+                {"platforms": ["linux_x86_64"]},
+            ),
             {"platforms": ["linux_x86_64"]},
         ),
         expect_equal(
             "a library without sources gains no Android SDK",
-            java_android_kwargs([], {"platforms": ["android"]}),
+            java_android_kwargs(
+                [],
+                {"platforms": ["android"]},
+            ),
             {"platforms": ["android"]},
         ),
         expect_equal(
             "an Android library compiles against the Android SDK",
-            sorted(java_android_kwargs(["A.java"], {"platforms": ["android"]})),
+            sorted(java_android_kwargs(
+                ["A.java"],
+                {"platforms": ["android"]},
+            )),
             [
                 "bootclasspath",
                 "deps",
@@ -357,10 +366,13 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "a bootclasspath of the target wins",
-            java_android_kwargs(["A.java"], {
-                "bootclasspath": ":mine",
-                "platforms": ["android"],
-            })["bootclasspath"],
+            java_android_kwargs(
+                ["A.java"],
+                {
+                    "bootclasspath": ":mine",
+                    "platforms": ["android"],
+                },
+            )["bootclasspath"],
             ":mine",
         ),
         expect_equal(

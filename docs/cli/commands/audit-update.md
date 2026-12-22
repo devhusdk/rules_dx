@@ -409,12 +409,13 @@ dx update --outdated github-actions bazel:.bazelversion
 
 Other sets print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
-Built-in selectors also run with no selector:
+Built-in selectors also run with no selector, except `bcr:newest`:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel:.bazelversion` checks `.bazelversion`.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
 - `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped.
+- `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
 - Pins with no readable version, and repos with no release, print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
@@ -467,12 +468,13 @@ dx update --pr --allow-major --automerge=none bazel:rules_php
 For each set, dx:
 
 1. Resets the branch to the base commit.
-2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
-3. Runs `dx check`, which also runs the tests.
-4. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
-5. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
-6. Edits the open pull request or creates one.
-7. Sets auto-merge by `--automerge`.
+2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
+3. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
+4. Runs `dx check`, which also runs the tests.
+5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
+6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
+7. Edits the open pull request or creates one.
+8. Sets auto-merge by `--automerge`.
 
 A set that fails any step is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
@@ -493,7 +495,7 @@ The body lists each package as `old -> new` with:
 Skips:
 
 - A skipped package prints `skipped <set>:<package> <old> -> <new>: <reason>` with `major` or `too new`. JSON emits an `update_pr_skipped` notice.
-- A version is never `too new` when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
+- A version is never `too new` when it drops a [patch](#patches), or when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
 - A set over `--max-prs` prints `skipped: --max-prs=<n> reached`.
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.
@@ -506,6 +508,17 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
 | `1` | A set, close or lookup failed. |
 | `2` | Usage error. |
+
+#### Patches
+
+In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` to look the fixes up. When every fix the line names is merged in the BCR, or is in a release at or below the new version, dx:
+
+- deletes the patch file;
+- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
+- removes it from `exports_files` in the patch's `BUILD.bazel`;
+- removes its row from `patches/README.md`.
+
+Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.
 
 ### Widen or add one package
 
@@ -585,7 +598,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
 | `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
 | `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock, or `rebar.config` when there is no `mix.exs` | `lock` and `mix.lock` beside it, or rebar.lock for a rebar.config set |
-| `pub.from_lock` of `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
+| `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
 
@@ -668,6 +681,7 @@ nuget.lock(
     name = "nuget",
     lock = "//third_party/dotnet:nuget.lock.json",
 )
+use_repo(nuget, "nuget")
 ```
 
 - The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
@@ -716,6 +730,7 @@ ruby.lock(
     name = "gems",
     lock = "//apps/rb:ruby.lock.json",
 )
+use_repo(ruby, "gems")
 ```
 
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
@@ -731,6 +746,7 @@ julia.from_manifest(
     name = "julia_app_pkgs",
     lockfile = "//julia/app:Manifest.bazel.json",
 )
+use_repo(julia, "julia_app_pkgs")
 ```
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
@@ -745,6 +761,7 @@ composer.lock(
     name = "php_deps",
     lock = "//apps/php:composer.lock.json",
 )
+use_repo(composer, "php_deps")
 ```
 
 - `composer.json` must sit beside `composer.lock.json`.
@@ -759,9 +776,11 @@ cpan.lock(
     name = "perl_app_cpan",
     lock = "//perl/app/third_party:cpan.lock.json",
 )
+use_repo(cpan, "perl_app_cpan")
 ```
 
-- The `cpanfile` and `cpanfile.snapshot` sit beside `cpan.lock.json`. The distributions of the snapshot and the lock must match, or the layout check fails.
+- The `cpanfile` and `cpanfile.snapshot` sit beside `cpan.lock.json`. The distributions of the snapshot and the lock must match, or the check fails.
+- `dx update --apply <set>` runs the pinned cpan resolver, which rewrites `cpan.lock.json` from `cpanfile.snapshot`. It does not move versions.
 - A check runs `carton install --deployment` in the set's directory through the pinned carton, with carton's `local/` tree outside the workspace. `--offline` fails with `offline_required`. A check takes no `set:package`.
 - `dx update <set>:<Module> --apply` runs `carton update <Module>`, then the pinned cpan resolver, so the snapshot and `cpan.lock.json` change together. `--offline` and `--frozen` fail with `offline_required` and `frozen_locked`.
 - `dx update <set>:<Module> <version> --apply` first rewrites the version on the module's `requires` line, keeping the operator, then refreshes as above.
@@ -789,6 +808,7 @@ dub.lock(
     name = "dub_deps",
     lock = "//d:dub.lock.json",
 )
+use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
@@ -803,6 +823,7 @@ fpm.lock(
     name = "fpm_deps",
     lock = "//f:fpm.lock.json",
 )
+use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
@@ -830,8 +851,9 @@ use_repo(zig, "zig")
 
 An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
 
+- `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0` or `0.9.0~rc1`.
-- `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
+- With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
 
 ### swiftpm
 
@@ -850,11 +872,15 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 ### cabal
 
 ```starlark
-cabal = use_extension("//haskell:extensions.bzl", "cabal")
-cabal.lock(name = "hackage", lock = "//third_party:cabal.lock.json")
+cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+cabal.lock(
+    name = "hackage",
+    lock = "//third_party:cabal.lock.json",
+)
+use_repo(cabal, "hackage")
 ```
 
-- The manifest is `cabal.project` in the package of the `deps` label. The locks are `cabal.project.freeze` and the `cabal.lock.json` beside it.
+- The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`; `--apply --frozen` fails with `frozen_locked`.
 - A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
@@ -868,6 +894,7 @@ ansible.lock(
     name = "ansible_collections",
     lock = "//:ansible.lock.json",
 )
+use_repo(ansible, "ansible_collections")
 ```
 
 - `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.

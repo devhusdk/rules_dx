@@ -13,7 +13,7 @@ load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
-visibility(["//swift/tests", "//swift/tests/cross"])
+visibility(["//swift/tests", "//swift/tests/fixtures/cross"])
 
 def _link_flags(cc_info):
     return [

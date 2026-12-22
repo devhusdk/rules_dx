@@ -1168,7 +1168,6 @@ apple_signing_tests(
 
 filegroup(
     name = "files",
-    srcs = ["defs.bzl"],
     tags = ["manual"],
 )
 

@@ -154,9 +154,7 @@ const fn has_drive_prefix(path: &str) -> bool {
     matches!(path.as_bytes(), &[first, b':', ..] if first.is_ascii_alphabetic())
 }
 
-#[must_use]
-#[inline]
-pub fn manifest_dir(manifests: &[String]) -> String {
+pub(super) fn manifest_dir(manifests: &[String]) -> String {
     let first = manifests.first().map_or("", String::as_str);
     match first.rsplit_once('/') {
         Some((dir, _)) => dir.to_owned(),

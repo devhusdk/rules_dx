@@ -24,7 +24,7 @@ dx test //pkg/...
 | `watch` | A command to watch is required. Its own default applies. |
 | `init` | The current directory. Or pass one directory. |
 | `completion` | A usage error. Pass one shell. |
-| `clean`, `config`, `lock`, `status`, `upgrade`, `worktree` | These take no scopes. |
+| `clean`, `config`, `explain`, `lock`, `status`, `upgrade`, `worktree` | These take no scopes. |
 
 ## Scope shapes
 

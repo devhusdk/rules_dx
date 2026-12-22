@@ -10,11 +10,7 @@ LIBRARIES = {
     name: "{}:{}_lib".format(package, name)
     for name, package in LOCK_TOOLS.items()
 } | {
-    "csharp_lock": "//csharp/private/tools/lock:nuget_lock_lib",
-    "dart_lock": "//dart/private/tools/lock:pub_lock_lib",
-    "haskell_lock": "//haskell/private/tools/lock:cabal_lock_lib",
     "java_lock": "//java/private/tools/lock/src:maven_lock_lib",
-    "ocaml_lock": "//ocaml/private/tools/lock:opam_lock_lib",
 }
 
 write_file(
@@ -26,7 +22,10 @@ write_file(
         "pub fn lock_tool(name: &str) -> Option<fn(&[String]) -> i32> {",
         "    match name {",
     ] + [
-        "        \"{}\" => Some({}::run_process),".format(name, library.split(":")[1].removesuffix("_lib"))
+        "        \"{}\" => Some({}::run_process),".format(
+            name,
+            library.split(":")[1].removesuffix("_lib"),
+        )
         for name, library in LIBRARIES.items()
     ] + [
         "        _ => None,",

@@ -6,7 +6,7 @@ mod tests {
     use std::path::Path;
     use std::path::PathBuf;
 
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
     use swift_lock::Swift;
 
@@ -73,7 +73,7 @@ let package = Package(
 
     fn lock(dir: &Path, archives: &Archives) -> Result<Outcome, Error> {
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-        let spec = Swift::spec(hub);
+        let spec = Spec::from(hub);
         let swift = swift();
         let resolver = Swift::new(swift, &spec, archives);
         dx_lock_testing::lock(&spec, dir, &resolver, &NoFetch)
@@ -201,7 +201,7 @@ let package = Package(
         let bytes = writer.finish().expect("tar.gz");
         let dir = set("https://github.com/example/mini");
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-        let spec = Swift::spec(hub);
+        let spec = Spec::from(hub);
         let download = Fixed(bytes);
         let resolver = Swift::new(swift(), &spec, &download);
         let error =

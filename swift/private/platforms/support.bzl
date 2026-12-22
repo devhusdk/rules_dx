@@ -20,6 +20,7 @@ PLATFORM_SUPPORT = platform_support(
         Label("//swift/private/platforms:is_{}_{}".format(os, cpu))
         for os, cpu in sorted(SWIFT_PLATFORMS.values())
     ],
+    "swift",
 )
 
 SWIFT_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)

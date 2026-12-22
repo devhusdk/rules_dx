@@ -175,11 +175,11 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If `lang.json` lists `unsupported` platforms, add `lang_unsupported(name = "<lang>_unsupported")` to `core/platforms/BUILD.bazel` and the language to `UNSUPPORTED_CONSTRAINTS` in `core/platforms/unsupported.bzl`. The build generates the list dx reads.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. Pass `unsupported = "<lang>"` to the helper in `core/cells.bzl` or `core/platform_support.bzl` that makes the targets incompatible, and dx shows the reason.
 
 ## Bump a Bazel module
 
-A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. Each one has a `<DEP>_VERSION` in `core/modules/versions.bzl`, and a `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
+A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. A `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
 
 To bump one, run this. It moves the floor and the tested version together:
 
@@ -193,7 +193,7 @@ Then run the check:
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a floor and its tested version differ, or when a consumer `module_fragment.bazel` file pins a module above its floor.
+It fails when a `single_version_override` differs from its `bazel_dep` version, or when a consumer `module_fragment.bazel` file pins another version than `MODULE.bazel`.
 
 ## Run the quality tests
 

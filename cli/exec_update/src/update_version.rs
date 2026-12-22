@@ -579,7 +579,7 @@ fn resolve_pins_request(
         .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
     let fetch = super::update_outdated::registry_fetch(workspace, head);
     let archive = pins::split(request.package()).1;
-    let rewritten = pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
+    let rewritten = pins::rewrite(&text, archive, version, &fetch)
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
     Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
 }

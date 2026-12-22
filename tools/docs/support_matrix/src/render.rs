@@ -29,14 +29,6 @@ fn rows_in<'input>(facts: &'input Facts, section: &str) -> Vec<&'input Row> {
         .collect()
 }
 
-fn lang_supports(facts: &Facts, row: &Row, platform: &str) -> bool {
-    facts
-        .conformance
-        .platforms
-        .get(&row.name)
-        .is_none_or(|ids| ids.is_empty() || ids.iter().any(|id| id == platform))
-}
-
 fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     let entries: Vec<_> = facts
         .conformance
@@ -104,11 +96,7 @@ pub(crate) fn not_supported_on(
     for platform in &facts.platforms {
         let reason = match declared.and_then(|dir| dir.get(&platform.id)) {
             Some(reason) => reason.clone(),
-            None if row.section == "languages" && lang_supports(facts, row, &platform.id) => {
-                continue;
-            }
-            None if row.section == "languages" => "not in lang.json platforms".to_owned(),
-            None if tested.build.contains(&platform.id) => continue,
+            None if row.section == "languages" || tested.build.contains(&platform.id) => continue,
             None => "not tested yet".to_owned(),
         };
         match groups.iter_mut().find(|group| group.0 == reason) {
@@ -388,8 +376,9 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     );
     writeln!(
         out,
-        "rules_dx supports these platforms: {}. CI also runs on `macos_x86_64`, which no language claims yet.\n",
-        ids.join(", ")
+        "rules_dx supports these platforms: {}.{}\n",
+        ids.join(", "),
+        unsupported_hosts(facts)
     )
     .unwrap_or_default();
     out.push_str("## How to read the tables\n\n");
@@ -423,6 +412,14 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(&quality_table(facts));
     out.push_str(&not_applicable_section(facts));
     out.push_str(&api_compat_section(facts));
+    out
+}
+
+fn unsupported_hosts(facts: &Facts) -> String {
+    let mut out = String::new();
+    for (host, reason) in &facts.unsupported_hosts {
+        write!(out, " No language supports `{host}` (reason: {reason}).").unwrap_or_default();
+    }
     out
 }
 
@@ -471,7 +468,7 @@ fn not_applicable_section(facts: &Facts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_facts;
+    use crate::{SupportMatrixError, check_lang_platforms, parse_facts};
 
     const FACTS: &str = r#"{
       "platforms": [
@@ -503,6 +500,8 @@ mod tests {
       "support": [{"family": "yaml", "capability": "lint", "tool": "yamllint", "platforms": ["linux_x86_64"]}],
       "tool_not_applicable": {"yaml": {"lint": {"yamllint": {"macos_arm64": "no build"}}}},
       "not_applicable": {"typecheck": {"yaml": "data format"}},
+      "platform_not_applicable": {"go": {"macos_arm64": "no toolchain"}},
+      "unsupported_hosts": {"macos_x86_64": "unknown"},
       "not_languages": []
     }"#;
 
@@ -535,7 +534,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| Go | `macos_arm64`: not in lang.json platforms | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
+            page.contains("| Go | `macos_arm64`: no toolchain | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
             "{page}"
         );
         assert!(
@@ -548,7 +547,21 @@ mod tests {
             ),
             "{page}"
         );
+        assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(!page.to_lowercase().contains("experimental"));
+    }
+
+    #[test]
+    fn a_language_gap_without_a_reason_fails() {
+        let mut facts = parse_facts(FACTS).expect("facts");
+        let platforms = BTreeMap::new();
+        check_lang_platforms(&facts, &platforms).expect("every gap has a reason");
+        facts.platform_not_applicable.clear();
+        let error = check_lang_platforms(&facts, &platforms).expect_err("a gap without a reason");
+        assert!(
+            matches!(&error, SupportMatrixError::LangPlatforms { row, .. } if row == "go"),
+            "{error}"
+        );
     }
 
     #[test]

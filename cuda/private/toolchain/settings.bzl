@@ -5,4 +5,4 @@ load("//core/modules:cuda.bzl", "CUDA_CELLS")
 
 visibility(["//cuda", "//cuda/private"])
 
-PLATFORM_SUPPORT = cells_support("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", CUDA_CELLS, lang_cells("cuda"), "//cuda/private/toolchain")
+PLATFORM_SUPPORT = cells_support("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", CUDA_CELLS, lang_cells("cuda"), "//cuda/private/toolchain", unsupported = "cuda")

@@ -1,7 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//deploy/private:archive.bzl", "archive_deploy")
+load("//deploy/private:archive.bzl", "archive_deploy", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":cell_test.bzl", "aarch64_link_test")
@@ -35,6 +35,15 @@ cross_deployment(
     platform = "//tools/platforms:linux_arm64",
 )
 
+consumer_archive(
+    name = "cross_consumer",
+    app = ":cross_app",
+    min_runtime = "glibc-2.28",
+    notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
+    platforms = ["linux_arm64"],
+    tags = ["manual"],
+)
+
 rust_test(
     name = "cross_archive_test",
     size = "small",
@@ -42,8 +51,14 @@ rust_test(
     srcs = ["cross_archive_test.rs"],
     crate_name = "cross_archive_test",
     crate_root = "cross_archive_test.rs",
-    data = [":aarch64_release"],
-    env = {"DX_RELEASE_FILES": "$(rootpaths :aarch64_release)"},
+    data = [
+        ":aarch64_release",
+        ":cross_consumer",
+    ],
+    env = {
+        "DX_CONSUMER_ARCHIVE": "$(rootpath :cross_consumer)",
+        "DX_RELEASE_FILES": "$(rootpaths :aarch64_release)",
+    },
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",

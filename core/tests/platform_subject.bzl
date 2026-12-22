@@ -1,6 +1,6 @@
 """Subject that reports what platform_identity returns for a platform."""
 
-load("//core:platform.bzl", "DxProbePlatformInfo", "PLATFORM_ATTRS", "platform_identity", "platforms_transition")
+load("//core:platform.bzl", "DxProbePlatformInfo", "platform_identity", "platforms_transition", "single_platform_attrs")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
 def _platform_subject_impl(ctx):
@@ -14,7 +14,7 @@ def _platform_subject_impl(ctx):
 platform_subject = rule(
     implementation = _platform_subject_impl,
     doc = "Reports the os and cpu platform_identity returns.",
-    attrs = PLATFORM_ATTRS,
+    attrs = single_platform_attrs("platform_subject"),
 )
 
 def _platforms_subject_impl(ctx):

@@ -26,6 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
+        "//patches/rules_rs:registered_toolchains_lazy.patch",
         "//patches/rules_rs:patched_out_dependencies.patch",
     ],
     version = "0.2.7",
@@ -74,6 +75,7 @@ rules_rust.patch(
         "//patches/rules_rust:env_path_mapping.patch",
         "//patches/rules_rust:ambiguous_lib_names.patch",
         "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
+        "//patches/rules_rust:registered_toolchains_lazy.patch",
     ],
     strip = 1,
 )
@@ -3279,11 +3281,7 @@ toolchains.toolchain(
 )
 use_repo(toolchains, "dx_rust_toolchains")
 
-register_toolchains("@dx_rust_toolchains//...")
-
-register_toolchains("//rust/private/toolchain:default_wasm_bindgen")
-
-register_toolchains("//rust/private/toolchain:default_prost")
+register_toolchains("//toolchains/rust:all")
 
 wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(

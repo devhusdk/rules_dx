@@ -82,7 +82,10 @@ fn failing_place(lines: &[&str]) -> Option<String> {
         .iter()
         .nth_back(1)
         .and_then(|line| rule_place(line))
-        .or_else(|| toplevel_place(calls.first()?))
+        .or_else(|| {
+            let line = calls.first()?;
+            toplevel_place(line)
+        })
 }
 
 fn rule_place(line: &str) -> Option<String> {

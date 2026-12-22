@@ -12,6 +12,8 @@
 #include <QSGRendererInterface>
 #include <QStringList>
 
+#include <cstdio>
+#include <exception>
 #include <iostream>
 
 #include "qt/tests/fixtures/qt_tasks/store/task_model.h"
@@ -40,9 +42,7 @@ void use_bundled_fonts() {
   }
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
+int run(int argc, char **argv) {
   use_bundled_fonts();
   if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -85,4 +85,16 @@ int main(int argc, char **argv) {
             << image.height() << " "
             << qPrintable(QGuiApplication::platformName()) << "\n";
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception &failure) {
+    (void)std::fputs(failure.what(), stderr);
+    (void)std::fputc('\n', stderr);
+    return 1;
+  }
 }

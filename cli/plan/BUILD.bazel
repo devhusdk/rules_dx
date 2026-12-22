@@ -206,15 +206,13 @@ rust_test(
     compile_data = [
         "//docs:command_docs",
         "//docs:tutorial.md",
+        "//gazelle/common:testdata/intended_manifest.json",
+        "//gazelle/common:testdata/intended_manifest_failed.json",
     ],
     coverage_lib = ":dx_plan",
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
-    data = [
-        "//gazelle/common:testdata/intended_manifest.json",
-        "//gazelle/common:testdata/intended_manifest_failed.json",
-        "//tools/testing/process_probe",
-    ],
+    data = ["//tools/testing/process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },

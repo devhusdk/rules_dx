@@ -1,9 +1,10 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
-load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -12,6 +13,30 @@ DxProbePlatformInfo = provider(
         "os": "linux, macos, windows, or empty when the os is not recognised.",
     },
 )
+
+PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} | {
+    "android_arm64": Label("//android:arm64-v8a"),
+    "android_x86_64": Label("//android:x86_64"),
+    "ios_arm64": Label("@apple_support//platforms:ios_arm64"),
+    "ios_sim_arm64": Label("@apple_support//platforms:ios_sim_arm64"),
+    "ios_sim_x86_64": Label("@apple_support//platforms:ios_x86_64"),
+    "wasip1_wasm32": Label("@rules_rust//rust/platform:wasip1"),
+    "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
+}
+
+def platform_error(entry):
+    """Returns why a platforms entry is neither a platform name nor a label, or ""."""
+    if type(entry) == "Label" or entry in PLATFORM_LABELS or ":" in entry or "/" in entry:
+        return ""
+    return "unknown platform {}: use one of {}, or the label of your own platform".format(entry, ", ".join(sorted(PLATFORM_LABELS)))
+
+def platform_labels(platforms):
+    """Returns the Labels a macro's platforms list names; relative labels resolve in the calling package."""
+    for entry in platforms:
+        error = platform_error(entry)
+        if error:
+            fail(error)
+    return [PLATFORM_LABELS.get(entry) or native.package_relative_label(entry) for entry in platforms]
 
 _PLATFORMS = "//command_line_option:platforms"
 
@@ -104,7 +129,7 @@ def single_platform_attrs(rule):
     """Returns the platforms attr and probe of a rule that builds for at most one platform."""
     return {
         "platforms": attr.string_list(
-            doc = "The one platform label to build for. Empty uses the current target platform.",
+            doc = "Label of the one platform to build for. Empty uses the current target platform.",
         ),
         "_platform_probe": attr.label(
             cfg = platforms_transition(single = rule),
@@ -120,7 +145,7 @@ def single_platform_error(rule, platforms):
     """Returns the error for a platforms list that does not hold exactly one item, or ""."""
     if len(platforms) == 1:
         return ""
-    return rule + ": platforms takes exactly one platform label, got " + str(len(platforms))
+    return rule + ": platforms takes exactly one platform, got " + str(len(platforms))
 
 def msvc_crt_static_flag(arg):
     """Whether a rustc argument turns on +crt-static."""

@@ -5,7 +5,7 @@ load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
@@ -147,14 +147,7 @@ def _reproducible(version, platform, is_windows_target = False, portable_ruby = 
         sha256 = sha256,
     )
 
-def ruby_metadata_tests(name, size):
-    """Declares the Sorbet pin and Ruby repository reproducibility test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+ruby_metadata_tests = load_tests(_checks)
 
 def ruby_crlf_tests(name, size):
     """Declares the test that the patched rules_ruby batch template keeps CRLF endings."""

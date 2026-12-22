@@ -23,10 +23,6 @@ def constraint_list(name):
         return []
     return [_ANDROID_OS, TUPLES[name].cpu]
 
-def platform_label(name):
-    """Returns the platform label for one tuple name."""
-    return str(Label("//android:android_" + name))
-
 def rust_triples():
     """Returns the Rust target triples covering every tuple."""
     return sorted([info.rust_triple for info in TUPLES.values()])

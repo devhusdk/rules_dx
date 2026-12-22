@@ -1,7 +1,7 @@
 """Pinned Ubuntu 22.04 runtime .deb download URL tests."""
 
 load("//core:jammy_runtime.bzl", "JAMMY_LAUNCHPAD", "JAMMY_POOL_MIRRORS", "JAMMY_RUNTIME", "JAMMY_SNAPSHOT_POOL", "jammy_deb_urls")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 def _checks():
     checks = []
@@ -24,11 +24,4 @@ def _checks():
             ))
     return checks
 
-def jammy_runtime_tests(name, size):
-    """Declares the pinned runtime .deb URL test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+jammy_runtime_tests = load_tests(_checks)

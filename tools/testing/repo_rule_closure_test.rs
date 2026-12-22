@@ -125,33 +125,13 @@ mod tests {
         ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
         (
             "elixir/private/toolchain/repos.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_elixir.bzl",
-                "elixir/private/hex.bzl",
-                "elixir/private/toolchain/pins.bzl",
-            ],
+            &["core/fetch.bzl", "elixir/private/hex.bzl"],
         ),
         (
             "erlang/private/toolchain/archives.bzl",
-            &[
-                "core/deb_closure.bzl",
-                "core/fetch.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_erlang.bzl",
-                "core/private/platform_constraints.bzl",
-                "erlang/private/toolchain/pins.bzl",
-            ],
+            &["core/deb_closure.bzl", "core/fetch.bzl"],
         ),
-        (
-            "fortran/private/toolchain/repos.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_fortran.bzl",
-                "core/private/platform_constraints.bzl",
-                "fortran/private/toolchain/pins.bzl",
-            ],
-        ),
+        ("fortran/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
             "haskell/private/toolchain/hackage_package.bzl",
             &["core/fetch.bzl", "haskell/private/toolchain/packages.bzl"],
@@ -176,14 +156,7 @@ mod tests {
         ),
         ("javascript/private/dev_hub.bzl", &[]),
         ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
-        (
-            "ocaml/private/toolchain/archives.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_ocaml.bzl",
-                "ocaml/private/toolchain/pins.bzl",
-            ],
-        ),
+        ("ocaml/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
         ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
         (
@@ -216,13 +189,7 @@ mod tests {
                 "qt/private/toolchain/layout_linux.bzl",
                 "qt/private/toolchain/layout_macos.bzl",
                 "qt/private/toolchain/layout_windows.bzl",
-                "qt/private/toolchain/linux_arm64.bzl",
-                "qt/private/toolchain/linux_x86_64.bzl",
-                "qt/private/toolchain/macos_arm64.bzl",
-                "qt/private/toolchain/pins.bzl",
-                "qt/private/toolchain/windows.bzl",
-                "qt/private/toolchain/windows_arm64.bzl",
-                "qt/private/toolchain/windows_x86_64.bzl",
+                "qt/private/toolchain/sdk.bzl",
             ],
         ),
         ("qt/private/toolchain/hub_repo.bzl", &[]),

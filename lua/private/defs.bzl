@@ -1,7 +1,7 @@
 """Thin dx wrappers over the core Lua rules."""
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core:fuzz_bench.bzl", "merge_tags")
+load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
@@ -77,11 +77,13 @@ def lua_library(name, srcs = None, visibility = None, **kwargs):
     dx_wrap(name, _core_lua_library, _lua_library_forward, srcs or [], visibility = visibility, **kwargs)
 
 def lua_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """A Lua program that bazel run starts through the shared launcher."""
+    """A Lua program that bazel run starts through the shared launcher. main is name.lua, else the single src."""
+    main = dx_infer_main("lua_binary", name, main, srcs, dx_main_candidates(name, ".lua"))
     dx_wrap_binary(name, _core_lua_binary, _lua_binary_forward, srcs or [], visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def lua_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """A Lua test; it passes when main returns or calls os.exit(0)."""
+    """A Lua test; it passes when main returns or calls os.exit(0). main is name.lua, else the single src."""
+    main = dx_infer_main("lua_test", name, main, srcs, dx_main_candidates(name, ".lua"))
     dx_wrap_test(name, _core_lua_test, _lua_forward_test, srcs or [], visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _lua_runner_lib = dx_private_dep_rule(
@@ -92,7 +94,6 @@ _lua_runner_lib = dx_private_dep_rule(
 
 def lua_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A lua_test run by dx bench: main calls require("dx_bench").run({{name, fn}, ...}), which times each function with os.clock and writes dx-bench.json."""
-    main = dx_infer_main("lua_bench", name, main, srcs, dx_main_candidates(name, ".lua"))
     _lua_runner_lib(
         name = name + "_dx_bench",
         testonly = True,
@@ -105,5 +106,5 @@ def lua_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwa
         main = main,
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = merge_tags(tags, "dx-bench"),
-        **kwargs
+        **with_default_size(kwargs)
     )

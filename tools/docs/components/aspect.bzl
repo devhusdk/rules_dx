@@ -1,6 +1,7 @@
 """Vue, Svelte, Astro and MDX documentation shard aspect."""
 
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
@@ -66,6 +67,7 @@ def _real_components_docs_aspect_impl(target, ctx):
 real_components_docs_aspect = aspect(
     implementation = _real_components_docs_aspect_impl,
     doc = "Puts the Vue, Svelte, Astro and MDX docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("javascript"),
     attrs = {
         "_astro_meta": _component_meta_attr("astro"),
         "_component_extract": attr.label(

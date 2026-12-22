@@ -1,21 +1,6 @@
-use crate::qualify::{host_msvc_denies, lock_differs, windows_run_account};
+use crate::qualify::{host_msvc_denies, windows_run_account};
 use dx_path::host::Os;
 use std::path::PathBuf;
-
-#[test]
-fn lock_differs_accepts_the_same_lock() {
-    assert!(!lock_differs("{\"a\": 1}\n", "{\"a\": 1}\n"));
-}
-
-#[test]
-fn lock_differs_reports_a_different_lock() {
-    assert!(lock_differs("{\"a\": 1}\n", "{\"a\": 2}\n"));
-}
-
-#[test]
-fn lock_differs_ignores_crlf() {
-    assert!(!lock_differs("a\r\nb\r\n", "a\nb\n"));
-}
 
 #[test]
 fn run_accounts_fit_the_account_limit_and_differ() {

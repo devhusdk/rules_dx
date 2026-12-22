@@ -1,5 +1,6 @@
 """PHP documentation shard aspect."""
 
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//php/private:providers.bzl", _PhpInfo = "PhpInfo")
 load("//php/private/toolchain:php.bzl", _PHP_EXEC_TOOLCHAIN = "EXEC_TOOLCHAIN_TYPE")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
@@ -24,6 +25,7 @@ def _real_php_docs_aspect_impl(target, ctx):
 real_php_docs_aspect = aspect(
     implementation = _real_php_docs_aspect_impl,
     doc = "Puts the PHP docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("php"),
     attrs = {
         "_php_driver": attr.label(
             allow_single_file = True,

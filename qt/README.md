@@ -384,8 +384,9 @@ and `qt.cell`.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
 
-`qt_cc_binary`, `qt_cc_test` and `qt_bundle` take `platforms`. On a host
-build, they build for the Qt platform of the host, with
+`qt_cc_binary`, `qt_cc_test` and `qt_bundle` take one platform in
+`platforms`, such as `["linux_arm64"]`. Without it, on a host build,
+they build for the Qt platform of the host, with
 `--//cc:compiler=msvc` on Windows. Other Qt targets on Windows need
 `--//cc:compiler=msvc`. Without it, they are incompatible and skipped.
 Other platforms fail analysis and list the supported cells.

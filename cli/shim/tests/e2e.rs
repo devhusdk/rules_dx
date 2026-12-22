@@ -277,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_no_op_build() {
+    fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_build() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
@@ -317,13 +317,13 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_rules_dx_repo_keeps_asking_bazel_while_each_build_replaces_dx() {
+    fn the_rules_dx_repo_skips_bazel_right_after_a_build_that_replaced_dx() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let bin = dx_test_scratch::tempdir("dx-shim-");
         let log = bin.path().join("calls");
         let script = format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\nnext=bazel-bin/cli/cli/next\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM $*\"\\n' > $next\n/bin/chmod +x $next\n/usr/bin/touch -t 200001010000 $next\n/bin/mv $next bazel-bin/cli/cli/dx\n",
+            "#!/bin/sh\necho \"$*\" >> '{}'\nnext=bazel-bin/cli/cli/next\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM $*\"\\n' > $next\n/bin/chmod +x $next\n/bin/mv $next bazel-bin/cli/cli/dx\n",
             log.display()
         );
         dx_testing::executable_script(&bin.path().join("bazel"), &script);
@@ -332,7 +332,7 @@ mod tests {
         dx_test_scratch::settle_tree(root).expect("settle workspace");
         dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
         dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
-        for (arg, builds) in [("one", 1), ("two", 2), ("three", 3)] {
+        for arg in ["one", "two", "three"] {
             let output = fixture
                 .command(root, &[arg])
                 .env("PATH", bin.path())
@@ -341,7 +341,7 @@ mod tests {
             dx_testing::assert_success(&output);
             assert_eq!(stdout(&output), format!("shim=1 {arg}\n"));
             let calls = fs::read_to_string(&log).expect("log");
-            assert_eq!(calls, "build //cli/cli:dx\n".repeat(builds));
+            assert_eq!(calls, "build //cli/cli:dx\n");
         }
     }
 

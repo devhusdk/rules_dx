@@ -630,17 +630,6 @@ pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
 
 #[must_use]
 #[inline]
-pub fn run_output_base() -> Option<PathBuf> {
-    output_base_of_value(env::var_os("BUILD_EXECROOT"))
-}
-
-fn output_base_of_value(value: Option<OsString>) -> Option<PathBuf> {
-    let execroot = value.filter(|raw| !raw.is_empty())?;
-    output_base_of_execroot(Path::new(&execroot))
-}
-
-#[must_use]
-#[inline]
 pub fn workspace_start(cwd: &Path) -> PathBuf {
     bazel_run_dir(env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(), cwd)
 }

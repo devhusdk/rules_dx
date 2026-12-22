@@ -1284,9 +1284,8 @@ image runs the base's own, or the `runtime` layer's.
   with a layer from the managed toolchain, installed under `/opt/<base>` on
   the distroless `cc` image. The dotnet runtime runs with invariant
   globalization.
-- `platforms`: Bazel platform labels, `@rules_dx//tools/platforms:linux_x86_64` or
-  `@rules_dx//tools/platforms:linux_arm64`, each at most once. Defaults to
-  `["@rules_dx//tools/platforms:linux_x86_64"]`.
+- `platforms`: `linux_x86_64`, `linux_arm64` or both. Defaults to
+  `["linux_x86_64"]`.
 - `structure_tests`: container-structure-test config files, `.yaml`, `.yml`
   or `.json`, that `dx typecheck` runs against the image. Defaults to `[]`.
 - `tags`, `visibility`, `testonly`: passed on to the image targets.

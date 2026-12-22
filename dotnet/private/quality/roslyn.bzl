@@ -6,8 +6,9 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo",
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
+load(":tfm.bzl", "merged_tfm_info")
 
 visibility("public")
 
@@ -25,36 +26,6 @@ RoslynInfo = provider(
 
 def _is_csharp_compilation(attrs):
     return hasattr(attrs, "additionalfiles") and hasattr(attrs, "analyzer_configs") and hasattr(attrs, "_targeting_pack")
-
-def tfm_sort_key(tfm):
-    """Orders target frameworks by version, so net8.0 sorts before net10.0."""
-    digits = ""
-    for char in tfm.elems():
-        if char.isdigit():
-            digits += char
-        elif char == "." or digits:
-            break
-    head = tfm.partition(".")[0]
-    major = int(digits) if digits else 0
-    if tfm.startswith("netstandard"):
-        return (0, major, tfm)
-    if tfm.startswith("net") and "." in tfm and head[3:].isdigit():
-        return (2, major, tfm)
-    return (1, major, tfm)
-
-def _merged_roslyn(infos):
-    by_tfm = {}
-    for info in infos:
-        for i in range(len(info.tfms)):
-            if info.tfms[i] not in by_tfm:
-                by_tfm[info.tfms[i]] = (info.sarifs[i], info.statuses[i], info.deps_maps[i])
-    tfms = sorted(by_tfm.keys(), key = tfm_sort_key)
-    return RoslynInfo(
-        deps_maps = [by_tfm[tfm][2] for tfm in tfms],
-        sarifs = [by_tfm[tfm][0] for tfm in tfms],
-        statuses = [by_tfm[tfm][1] for tfm in tfms],
-        tfms = tfms,
-    )
 
 def _analysis_level(csc, tfm):
     marker = "/sdk/"
@@ -75,14 +46,8 @@ def _bound_config(attrs, ctx, label):
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
     if not _is_csharp_compilation(attrs):
-        upstream = forwarded_upstream(attrs, RoslynInfo)
-        if upstream == None:
-            return []
-        variants = getattr(attrs, "dx_tfm_variants", None) or []
-        if type(variants) != "list":
-            variants = [variants]
-        infos = [upstream[RoslynInfo]] + [variant[RoslynInfo] for variant in variants if RoslynInfo in variant]
-        return [_merged_roslyn(infos)]
+        merged = merged_tfm_info(attrs, RoslynInfo)
+        return [merged] if merged != None else []
     if getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False):
         return []
 

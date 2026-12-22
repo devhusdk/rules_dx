@@ -124,7 +124,7 @@ fn rejects_unknown_formats_and_kinds() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/lua.json".to_owned(),
         package: "geo".to_owned(),
         out: "out".to_owned(),
@@ -147,6 +147,6 @@ fn parse_reads_every_flag() {
             .map(|item| (*item).to_owned())
             .collect::<Vec<_>>()
     };
-    let ok = parse(&args(&["--json", "a", "--package", "p", "--out", "o"])).unwrap();
+    let ok = parse_shard_options(&args(&["--json", "a", "--package", "p", "--out", "o"])).unwrap();
     assert_eq!(ok.package, "p");
 }

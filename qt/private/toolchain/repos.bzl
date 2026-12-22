@@ -4,17 +4,15 @@ load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_table.bzl", "platform_constraints")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
-load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "effective_cells", "hub_targets", "target_module")
+load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "hub_targets", "target_module")
 load(
     ":pins.bzl",
     "CELLS",
     "CLOSURES",
-    "LAYOUTS",
-    "MODULES",
     "QT_LICENSE_TEXTS",
-    "QT_VERSION",
     "RUNTIME_REPOSITORIES",
 )
+load(":sdk.bzl", "LAYOUTS", "MODULES", "QT_VERSION")
 
 visibility(["//deploy/private", "//qt", "//qt/private", "//qt/private/platforms", "//qt/tests"])
 
@@ -45,6 +43,10 @@ _NAME = "abcdefghijklmnopqrstuvwxyz0123456789_"
 def module_repository_name(cell, module):
     """Returns the repository name one Qt module of one qualified cell is acquired into."""
     return cell_repository_name(cell) + "_" + module
+
+def effective_cells(consumer):
+    """Returns the pinned cells overlaid by the consumer cells of the same name."""
+    return CELLS | consumer
 
 def qualified_cells(cells = CELLS):
     """Returns the cells with pinned archives and probe evidence."""

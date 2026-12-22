@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:sources.bzl", "language_helper_admits")
 
 def _source_row(file):
     """Returns the candidate row of one source for the griffe driver, or None for other files."""
@@ -31,6 +32,7 @@ python_docs_imports_aspect = aspect(
     implementation = _python_docs_imports_aspect_impl,
     attr_aspects = ["upstream"],
     doc = "Collects the import roots of a Python library or its upstream.",
+    propagation_predicate = language_helper_admits("python"),
 )
 
 def python_owns_package(srcs, roots, package):

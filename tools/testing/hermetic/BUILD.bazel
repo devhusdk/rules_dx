@@ -851,12 +851,17 @@ rust_binary(
         "DX_MAVEN_LOCK": "$(rootpath //tools/testing/fixtures/consumer_maven:maven_install.json)",
     },
     deps = [
-        ":hermetic",
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",
     ],
+)
+
+rust_test(
+    name = "consumer_maven_pin_test",
+    size = "small",
+    crate = ":consumer_maven_pin",
 )
 
 hermetic_qualification(
@@ -1195,18 +1200,6 @@ real_source_target(
         "consumers/cpp_rust/cc_rs/crate.Cargo.toml",
         "consumers/cpp_rust/cc_rs/root.Cargo.toml",
     ],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
-exports_files(
-    ["appcontainer/user.rs"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 no_coverage_build_scripts_test(

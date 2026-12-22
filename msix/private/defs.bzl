@@ -2,7 +2,7 @@
 
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "on_windows")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
@@ -212,7 +212,7 @@ def msix_package(name, platforms = [], target_compatible_with = None, **kwargs):
     target_compatible_with = target_compatible_with or []
     _msix_package(
         name = name,
-        platforms = [str(native.package_relative_label(platform)) for platform in platforms],
+        platforms = [str(label) for label in platform_labels(platforms)],
         target_compatible_with = _windowsonly_chars(target_compatible_with),
         **kwargs
     )

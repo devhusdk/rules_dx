@@ -1,5 +1,6 @@
 """C# and F# documentation shard aspect."""
 
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/dotnet:shard.bzl", "DotnetDocsInfo", "dotnet_docs_collect_aspect", "dotnet_docs_problem", "dotnet_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -23,6 +24,7 @@ def _real_dotnet_docs_aspect_impl(target, ctx):
 real_dotnet_docs_aspect = aspect(
     implementation = _real_dotnet_docs_aspect_impl,
     doc = "Puts the C# and F# docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("dotnet"),
     attrs = {
         "_csharp_driver": attr.label(
             cfg = "exec",

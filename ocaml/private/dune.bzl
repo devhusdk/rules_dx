@@ -8,6 +8,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlCcInfo", "OCamlDepsInfo", "OCamlImportInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
@@ -15,7 +16,20 @@ load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
 visibility("public")
 
-DEPSET_ORDER = "postorder"
+_TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE]
+
+_TOOL_ATTRS = {
+    "jobs": attr.int(default = 4, doc = "Dune parallelism."),
+    "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
+    "_macos": attr.label(default = "@platforms//os:macos"),
+    "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
+}
+
+_WORKSPACE_ATTRS = _TOOL_ATTRS | {
+    "dune": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The dune executable, for example a dx_dune_bootstrap target."),
+    "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Every file of the workspace."),
+    "workspace": attr.label(allow_single_file = True, mandatory = True, doc = "The workspace's root dune-project file."),
+}
 
 def _abs(path):
     return path if path.startswith("/") else "$ROOT/" + path
@@ -113,15 +127,11 @@ def _dune_bootstrap_impl(ctx):
 _dx_dune_bootstrap = rule(
     implementation = _dune_bootstrap_impl,
     doc = "Builds the dune executable from dune's own sources with its bootstrap script.",
-    attrs = {
-        "jobs": attr.int(default = 4, doc = "Bootstrap parallelism."),
+    attrs = _TOOL_ATTRS | {
         "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Dune's source tree, including boot/bootstrap.ml."),
-        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
-        "_macos": attr.label(default = "@platforms//os:macos"),
-        "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
     executable = True,
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
+    toolchains = _TOOLCHAINS,
     fragments = ["cpp"],
 )
 
@@ -140,28 +150,16 @@ def _dune_build_impl(ctx):
         mnemonic = "DxDuneBuild",
         progress_message = "Building %{label} with dune",
     )
-    return [DefaultInfo(
-        files = depset([out]),
-        executable = out,
-        runfiles = ctx.runfiles(transitive_files = depset(ctx.files._stdlib)),
-    )]
+    return [DefaultInfo(files = depset([out]), executable = out)]
 
 _dx_dune_build = rule(
     implementation = _dune_build_impl,
     doc = "Builds one executable target of a vendored dune workspace with the pinned native OCaml toolchain.",
-    attrs = {
-        "dune": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The dune executable, for example a dx_dune_bootstrap target."),
-        "jobs": attr.int(default = 4, doc = "Dune parallelism."),
-        "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Every file of the workspace."),
+    attrs = _WORKSPACE_ATTRS | {
         "target": attr.string(mandatory = True, doc = "The executable, relative to the workspace root, for example zanuda/src/main.exe."),
-        "workspace": attr.label(allow_single_file = True, mandatory = True, doc = "The workspace's root dune-project file."),
-        "_stdlib": attr.label(default = "@dx_ocaml_toolchains//:stdlib", cfg = "exec", allow_files = True, doc = "The OCaml standard library the built tool reads .cmi files from at run time; zanuda finds it through OCAMLLIB."),
-        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
-        "_macos": attr.label(default = "@platforms//os:macos"),
-        "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
     executable = True,
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
+    toolchains = _TOOLCHAINS,
     fragments = ["cpp"],
 )
 
@@ -202,7 +200,7 @@ def _dune_library_impl(ctx):
     archive = archives[0]
     afiles = archives[1:]
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
-    merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPSET_ORDER)
+    merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
     empty = lambda field: merge(field, [])
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
     if stubs:
@@ -244,21 +242,14 @@ def _dune_library_impl(ctx):
 _dx_dune_library = rule(
     implementation = _dune_library_impl,
     doc = "Builds one library package of a dune workspace and exposes it to rules_ocaml deps.",
-    attrs = {
+    attrs = _WORKSPACE_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
-        "dune": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The dune executable, for example a dx_dune_bootstrap target."),
-        "jobs": attr.int(default = 4, doc = "Dune parallelism."),
         "library": attr.string(doc = "The dune (name) of the library whose archive is linked; defaults to the package."),
         "package": attr.string(mandatory = True, doc = "The opam package, built with dune build -p."),
-        "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Every file of the workspace."),
         "stubs": attr.bool(doc = "Link lib<library>_stubs.a, the package's C stubs, into native links."),
-        "workspace": attr.label(allow_single_file = True, mandatory = True, doc = "The workspace's root dune-project file."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
-        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
-        "_macos": attr.label(default = "@platforms//os:macos"),
-        "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
+    toolchains = _TOOLCHAINS,
     fragments = ["cpp"],
 )
 

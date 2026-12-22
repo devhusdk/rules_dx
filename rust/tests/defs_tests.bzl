@@ -13,7 +13,6 @@ def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
     dx_wrapper_contract_tests(
         name,
-        include_forwarder_checks = True,
         size = size,
         wrappers = {
             "binary": "//rust/tests/fixtures/hello:hello",

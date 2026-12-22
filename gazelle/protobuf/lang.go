@@ -1,10 +1,11 @@
 package protobuf
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -38,20 +39,10 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: {
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"data":                true,
-			"deps":                true,
-			"srcs":                true,
-			"strip_import_prefix": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	rustKind: protoRefKind(),
-	tsKind:   tsKindInfo(),
-	csKind:   csKindInfo(),
+	LibraryKind: common.LibraryKindInfo("data", "strip_import_prefix"),
+	rustKind:    protoRefKind(),
+	tsKind:      tsKindInfo(),
+	csKind:      csKindInfo(),
 })
 
 func protoRefKind() rule.KindInfo {
@@ -191,12 +182,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		r.DelAttr("deps")
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
-	r.SetAttr("deps", labels)
+	r.SetAttr("deps", slices.Sorted(maps.Keys(deps)))
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

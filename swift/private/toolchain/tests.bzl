@@ -7,7 +7,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:pins_data.bzl", "PINS")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
@@ -141,14 +141,7 @@ def _windows_checks():
         ])
     return checks
 
-def swift_windows_repo_test(name, size):
-    """Asserts rules_swift fetches the pinned Windows installer and the stub declares every target rules_dx consumes."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _windows_checks(),
-    )
+swift_windows_repo_test = load_tests(_windows_checks)
 
 _STUB_FILEGROUPS = ["files", "swift_target_inputs", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
 

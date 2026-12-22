@@ -13,18 +13,17 @@ from the [latest release](https://github.com/devhusdk/rules_dx/releases/latest)
 and put it on your `PATH` as `dx` (`dx.exe` on Windows). It fetches the `dx`
 your project pins, checks its sha256 and caches it.
 
-In an empty directory, pick a release version, set the project up and run
-its tests:
+In an empty directory, set the project up and run its tests:
 
 ```sh
-DX_VERSION=<version> dx init --apply
+dx init --apply
 dx test //...
 ```
 
 On Windows, set it up with the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) accepted instead:
 
 ```sh
-DX_VERSION=<version> dx init --apply --accept-license visual-studio-build-tools
+dx init --apply --accept-license visual-studio-build-tools
 ```
 
 `dx init --apply` writes `MODULE.bazel`, which depends on `rules_dx`,

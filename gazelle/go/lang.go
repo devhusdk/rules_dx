@@ -1,9 +1,11 @@
 package golang
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -21,36 +23,11 @@ var goManifestFile = common.ManifestName("go")
 
 const languageName = "go"
 
-var testKindInfo = rule.KindInfo{
-	MatchAttrs:    []string{"srcs"},
-	NonEmptyAttrs: map[string]bool{"srcs": true},
-	MergeableAttrs: map[string]bool{
-		"srcs":  true,
-		"deps":  true,
-		"embed": true,
-	},
-	ResolveAttrs: map[string]bool{"deps": true},
-}
-
 var goKinds = map[string]rule.KindInfo{
-	LibraryKind: rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs":       true,
-			"deps":       true,
-			"importpath": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	BinaryKind: rule.KindInfo{
-		MatchAttrs:     []string{"srcs"},
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true, "deps": true},
-		ResolveAttrs:   map[string]bool{"deps": true},
-	},
-	TestKind:      testKindInfo,
-	BenchmarkKind: testKindInfo,
+	LibraryKind:   common.LibraryKindInfo("importpath"),
+	BinaryKind:    common.LibraryKindInfo(),
+	TestKind:      common.LibraryKindInfo("embed"),
+	BenchmarkKind: common.LibraryKindInfo("embed"),
 }
 
 type goLang struct {
@@ -179,11 +156,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(common.InPackage(args.Rel), "go: %s: mixed packages %s in one directory; split the directory before adopting generation", args.Rel, strings.Join(names, ", "))
 		return language.GenerateResult{}
 	}

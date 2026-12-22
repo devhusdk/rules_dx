@@ -1,8 +1,8 @@
-"""The BenchmarkDotNet closure the bench macros add to deps."""
+"""The BenchmarkDotNet packages and the runner the bench macros add to deps."""
 
-visibility(["//csharp/private", "//fsharp/private"])
+visibility(["//csharp/private", "//dotnet/private/bench", "//fsharp/private"])
 
-BENCHMARKDOTNET = [
+BENCHMARKDOTNET_CLOSURE = [
     Label("@nuget//azure.core"),
     Label("@nuget//azure.identity"),
     Label("@nuget//benchmarkdotnet"),
@@ -47,3 +47,5 @@ BENCHMARKDOTNET = [
     Label("@nuget//system.security.principal.windows"),
     Label("@nuget//system.text.json"),
 ]
+
+BENCHMARKDOTNET = BENCHMARKDOTNET_CLOSURE + [Label("//dotnet/private/bench:dx_bench_runner")]

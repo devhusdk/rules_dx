@@ -4,6 +4,7 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
@@ -55,6 +56,7 @@ def _real_javascript_docs_aspect_impl(target, ctx):
 real_javascript_docs_aspect = aspect(
     implementation = _real_javascript_docs_aspect_impl,
     doc = "Puts the JavaScript docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("javascript"),
     attrs = {
         "_ts_extract": attr.label(
             cfg = "exec",

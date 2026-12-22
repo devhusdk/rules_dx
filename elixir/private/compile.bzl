@@ -87,9 +87,7 @@ elixir_stdlib = rule(
 )
 
 def _elixir_app_info_impl(ctx):
-    runfiles = ctx.runfiles(ctx.files.beam + ctx.files.priv)
-    for dep in ctx.attr.deps:
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(ctx.files.beam + ctx.files.priv).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.deps])
     lib = app_lib(ctx, ctx.attr.app_name, [], ctx.files.beam, ctx.files.priv)
     return [
         ErlangAppInfo(

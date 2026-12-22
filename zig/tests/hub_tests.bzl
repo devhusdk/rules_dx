@@ -1,6 +1,6 @@
 """The checks on the zig hub BUILD file."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//zig/private/lock:hub.bzl", "build_file")
 
 _WITH_DEPS = build_file({
@@ -27,11 +27,4 @@ def _checks():
         expect_equal("the load is the zig defs", _NO_DEPS.split("\n")[0], 'load("%s", "zig_library")' % str(Label("//zig:defs.bzl"))),
     ]
 
-def zig_hub_tests(name, size):
-    """Declares the test that runs the zig hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+zig_hub_tests = load_tests(_checks)

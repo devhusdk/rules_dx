@@ -2,8 +2,8 @@
 
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:build_text.bzl", "build_targets")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
-load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "placeholder_files", "relative_prefix", "softlink_paths")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
@@ -24,6 +24,7 @@ def _checks():
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS), ["@rules_ocaml"]) + [
+        expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
         expect_equal("the profile toolchain shares the emitter constraints", _constraints(toolchains, "sys_profile", "//ocaml:profile_toolchain_type"), _constraints(toolchains, "sys", "//ocaml:toolchain_type")),
@@ -118,11 +119,4 @@ def _checks():
         expect_equal("toolchain fields gain extras", toolchain_fields(struct(a = 1), {"b": 2}), {"a": 1, "b": 2}),
     ]
 
-def ocaml_metadata_tests(name, size):
-    """Declares the OCaml toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+ocaml_metadata_tests = load_tests(_checks)

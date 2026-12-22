@@ -5,14 +5,14 @@ load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "PLATFORMS")
 
 visibility(["//android/private/library", "//android/private/toolchain", "//android/tests"])
 
-_TUPLE_PLATFORMS = {"device": "android_arm64", "emulator": "android_x86_64"}
+TUPLE_PLATFORMS = {"device": "android_arm64", "emulator": "android_x86_64"}
 
 TUPLES = {
     name: struct(
         cpu = str(Label(CPU_CONSTRAINTS[PLATFORMS[platform]["cpu"]])),
         rust_triple = PLATFORMS[platform]["rust"],
     )
-    for name, platform in _TUPLE_PLATFORMS.items()
+    for name, platform in TUPLE_PLATFORMS.items()
 }
 
 _CXX_RUNTIMES = ["shared", "static", "none"]

@@ -1,4 +1,4 @@
-load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load("//core:wrapper.bzl", "dx_warnings_as_errors")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -20,6 +20,12 @@ kotlin_warnings_as_errors_opts(
     name = "warnings_as_errors",
     visibility = ["//visibility:public"],
     warnings_as_errors = dx_warnings_as_errors({}, True, False)[1],
+)
+
+kt_javac_options(
+    name = "javac_warnings_off",
+    visibility = ["//visibility:public"],
+    warn = "off",
 )
 
 exports_files([

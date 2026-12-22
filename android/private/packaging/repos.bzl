@@ -1,6 +1,7 @@
 """Qualified upstream SDK selection for Rust Android application packaging."""
 
 load("//android/private/sdk:repos.bzl", "REQUIRED_LICENSES")
+load("//core:platform.bzl", "PLATFORM_LABELS")
 
 visibility(["//android/tests"])
 
@@ -12,8 +13,8 @@ TUPLE_ABIS = {
 }
 
 ABI_PLATFORMS = {
-    "arm64-v8a": str(Label("//android:arm64-v8a")),
-    "x86_64": str(Label("//android:x86_64")),
+    "arm64-v8a": str(PLATFORM_LABELS["android_arm64"]),
+    "x86_64": str(PLATFORM_LABELS["android_x86_64"]),
 }
 
 def abis_for(tuples):

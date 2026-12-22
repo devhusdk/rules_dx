@@ -108,6 +108,10 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 	return Refusal(t, lang)
 }
 
+func ParsedPackage(parsed common.ParsedSource) (string, error) {
+	return parsed.Package, parsed.PackageErr
+}
+
 type failReadDirFS struct {
 	fs.FS
 	dir string

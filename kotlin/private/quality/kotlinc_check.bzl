@@ -4,9 +4,8 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
-load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
-load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JvmCheckInfo", "unused_deps_map")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_files", "upstream_check")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
 
@@ -23,13 +22,6 @@ _KOTLINC_JARS = [
     "kotlin-stdlib.jar",
     "kotlinx-coroutines-core-jvm.jar",
 ]
-
-def _unused_deps_files(target, ctx, attrs, toolchain):
-    """Files the runner reads to find direct deps whose jars kotlinc never used."""
-    jdeps = [o.jdeps for o in target[JavaInfo].java_outputs if o.jdeps]
-    if not jdeps or "dx-keep" in attrs.tags:
-        return []
-    return [unused_deps_map(target, ctx, attrs, [android_sdk_jars(target)], [toolchain.jvm_stdlibs]), jdeps[0]]
 
 def _kotlinc_flags(toolchain, opts):
     """The kotlinc flags rules_kotlin compiles with: the target's options replace the toolchain's."""
@@ -99,43 +91,24 @@ def _kotlinc_check(target, ctx, attrs):
     flags = _kotlinc_flags(toolchain, opts)
     flags += [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags]
 
-    log = ctx.actions.declare_file("dx_kotlinc/%s.json" % target.label.name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.use_param_file("@%s", use_always = True)
-    args.add(log, format = "output=%s")
-    args.add_all(sources, format_each = "source=%s")
-    args.add_all(srcjars, format_each = "srcjar=%s")
-    args.add_all(classpath, format_each = "classpath=%s")
+    (log, args) = jvm_check_args(target, ctx, "kotlinc", sources, srcjars, classpath)
     args.add_all(kotlin_home, map_each = _kotlinc_jar, format_each = "compiler=%s")
     args.add_all(plugin_jars, format_each = "plugin=%s")
     args.add_all(plugin_options, format_each = "pluginopt=%s")
     args.add_all(friends, format_each = "friend=%s")
     args.add_all(flags, format_each = "kotlincopt=%s")
     args.add(target[KtJvmInfo].module_name, format = "module=%s")
-    ctx.actions.run(
-        mnemonic = "KotlincCheck",
-        progress_message = "kotlinc check %{label}",
-        executable = ctx.attr._kotlinc_check.files_to_run,
-        arguments = [args],
-        inputs = depset(
-            sources + srcjars,
-            transitive = [kotlin_home, classpath, plugin_jars, friends],
-        ),
-        outputs = [log],
-        execution_requirements = JVM_CHECK_WORKER,
-        resource_set = dx_heavy_resources,
-        toolchain = None,
-    )
-    return [JvmCheckInfo(log = log, tool = "kotlinc", unused_deps = _unused_deps_files(target, ctx, attrs, toolchain))]
+    run_jvm_check(ctx, "kotlinc", log, args, depset(
+        sources + srcjars,
+        transitive = [kotlin_home, classpath, plugin_jars, friends],
+    ))
+    known = [android_sdk_jars(target), toolchain.jvm_stdlibs.transitive_compile_time_jars]
+    return [JvmCheckInfo(log = log, tool = "kotlinc", unused_deps = unused_deps_files(target, ctx, attrs, known))]
 
 def _kotlinc_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
-        upstream = single_target(attrs.upstream)
-        if upstream == None or JvmCheckInfo not in upstream:
-            return []
-        return [upstream[JvmCheckInfo]]
+        return upstream_check(attrs)
     if KtJvmInfo not in target:
         return []
     return _kotlinc_check(target, ctx, attrs)

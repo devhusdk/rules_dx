@@ -1,7 +1,7 @@
 """Shared main inference tests."""
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 def _checks():
     candidates = dx_main_candidates("x/tool", ".dart", ["bin"])
@@ -20,10 +20,4 @@ def _checks():
         expect_equal("no main and no srcs is empty", dx_entry_quality_srcs(None, None), []),
     ]
 
-def entry_tests(name):
-    """Declares the shared main inference test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+entry_tests = load_tests(_checks)

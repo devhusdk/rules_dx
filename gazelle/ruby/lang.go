@@ -13,7 +13,7 @@ const languageName = "ruby"
 
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
-	TestKind:    common.TestKindInfo(),
+	TestKind:    common.LibraryKindInfo(),
 }
 
 type rubyLang struct{ *common.SingleLang }

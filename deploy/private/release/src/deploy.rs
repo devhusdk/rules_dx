@@ -53,10 +53,8 @@ mod tests {
 
     #[test]
     fn kinds_do_not_overlap_with_deploy_tool() {
-        let error = dx_deploy_tools::check_deploy_config(BCR)
-            .err()
-            .unwrap_or_default();
-        assert!(error.contains("unknown variant"), "{error}");
+        let error = dx_deploy_tools::check_deploy_config(BCR).unwrap_err();
+        assert!(error.to_string().contains("unknown variant"), "{error}");
         let github = r#"{"kind":"github","config":{}}"#;
         let github_error = serde_json::from_str::<ReleaseDeployConfig>(github)
             .err()

@@ -4,16 +4,24 @@ load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_suppo
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
-visibility(["//erlang/private/tools", "//erlang/tests"])
+visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])
 
-ERLANG_CELLS = lang_cells("erlang")
-
-PLATFORM_SUPPORT = lang_support("erlang", CELLS, ERLANG_CELLS, "//erlang/private/toolchain")
+PLATFORM_SUPPORT = lang_support("erlang", CELLS, lang_cells("erlang"), "//erlang/private/toolchain")
 
 ERLANG_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-def erlang_app_forward_kwargs(testonly, nifs, tags, kwargs):
-    """Returns the kwargs the public erlang_app forwarder keeps."""
+def is_label(entry):
+    """Returns whether an attribute entry names a target instead of a file of the package."""
+    return entry.startswith((":", "//", "@"))
+
+def nif_priv(kwargs, nifs, glob = None):
+    """Returns the full priv list: globbed priv files, extra_priv, then the NIF libraries."""
+    glob = glob if glob != None else native.glob
+    extra = list(kwargs.get("extra_priv", []))
+    return glob(["priv/**/*"], exclude = [entry for entry in extra if not is_label(entry)], allow_empty = True) + extra + nifs
+
+def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
+    """Returns the kwargs the public erlang_app and elixir_app forwarders keep."""
     out = {"testonly": True} if testonly else {}
     if nifs:
         out["nifs"] = nifs

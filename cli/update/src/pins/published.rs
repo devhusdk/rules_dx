@@ -1,4 +1,4 @@
-use super::gem_name;
+use super::{GITHUB_DIGEST, PUBLISHER_CHECKSUM, gem_name};
 use crate::discover::{Fetch, github, ruby};
 use dx_error::DxError;
 use percent_encoding::percent_decode_str;
@@ -6,14 +6,28 @@ use serde_json::Value;
 
 const SIDECAR_HOSTS: [&str; 2] = ["https://archive.apache.org/", "https://dl.static-php.dev/"];
 
+pub(super) struct Published {
+    pub(super) sha256: String,
+    pub(super) source: &'static str,
+}
+
 pub(super) fn sha256(
     url: &str,
     version: &str,
     fetch: &dyn Fetch,
-) -> Result<Option<String>, DxError> {
+) -> Result<Option<Published>, DxError> {
+    let from = |source: &'static str| {
+        move |digest: &str| Published {
+            sha256: digest.to_owned(),
+            source,
+        }
+    };
     if SIDECAR_HOSTS.iter().any(|host| url.starts_with(host)) {
         let sidecar = fetch.get(&format!("{url}.sha256"))?;
-        return Ok(sidecar.split_whitespace().next().map(str::to_owned));
+        return Ok(sidecar
+            .split_whitespace()
+            .next()
+            .map(from(PUBLISHER_CHECKSUM)));
     }
     let parts: Vec<&str> = url.split('/').collect();
     match *parts.as_slice() {
@@ -36,7 +50,7 @@ pub(super) fn sha256(
             let name = percent_decode_str(file).decode_utf8_lossy();
             Ok(row(release.get("assets"), |asset| asset["name"] == *name)
                 .and_then(|asset| asset["digest"].as_str()?.strip_prefix("sha256:"))
-                .map(str::to_owned))
+                .map(from(GITHUB_DIGEST)))
         }
         ["https:", "", "rubygems.org", "downloads", file] => {
             let name = gem_name(file, version)?;
@@ -46,7 +60,7 @@ pub(super) fn sha256(
                 gem_file(name, gem).as_deref() == Some(file)
             })
             .and_then(|gem| gem["sha"].as_str())
-            .map(str::to_owned))
+            .map(from(PUBLISHER_CHECKSUM)))
         }
         ["https:", "", "builds.hex.pm", .., file] => {
             let dir = url.strip_suffix(file).unwrap_or(url);
@@ -56,7 +70,8 @@ pub(super) fn sha256(
                 .lines()
                 .map(|line| line.split(' ').collect::<Vec<&str>>())
                 .find(|fields| fields.first() == Some(&build))
-                .and_then(|fields| fields.get(3).map(|&digest| digest.to_owned())))
+                .and_then(|fields| fields.get(3).copied())
+                .map(from(PUBLISHER_CHECKSUM)))
         }
         _ => Ok(None),
     }

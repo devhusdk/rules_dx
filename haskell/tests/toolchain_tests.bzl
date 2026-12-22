@@ -200,7 +200,7 @@ name: happy-lib
 version: 2.1.7
 
 common common-stanza
-  build-depends: tabular
+  build-depends: array
 
 common modules
   exposed-modules: Happy.Grammar
@@ -228,6 +228,27 @@ library
 
 executable happy
   build-depends: base, grammar
+"""
+
+_COMMON_STANZA_CABAL = """cabal-version: 3.0
+name: shared
+
+common core-user
+    build-depends: core
+
+common shared
+    import: core-user
+    exposed-modules: Shared
+
+library core
+  exposed-modules: Core
+
+library
+  build-depends: base
+  import: shared
+
+library alias
+  import: core-user
 """
 
 def _checks():
@@ -389,6 +410,11 @@ def _checks():
     posix_only, top = split_lock["packages"]
     checks += [
         expect_equal("cabal libraries name every library stanza with its sibling deps", {name: library["deps"] for name, library in libraries.items()}, {"grammar": [], "frontend": ["grammar"], "tabular": ["grammar"], "": ["frontend", "tabular"]}),
+        expect_equal("a library takes the sibling deps and the modules of the common stanzas it imports, also through another one", cabal_libraries(_COMMON_STANZA_CABAL), {
+            "": {"deps": ["core"], "empty": False},
+            "alias": {"deps": ["core"], "empty": True},
+            "core": {"deps": [], "empty": False},
+        }),
         expect_equal("libraries without modules are empty", sorted([name for name, library in libraries.items() if library["empty"]]), ["", "tabular"]),
         expect_equal("the package declares one target per library and executable", {name: target.kind for name, target in happy.items()}, {
             "empty_library": "haskell_cabal_args",

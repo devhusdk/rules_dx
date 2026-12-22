@@ -167,7 +167,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
             .env_remove(KEY_ENV)
             .env_remove(BUILDBUDDY_KEY_ENV)
             .envs(env.iter().copied());
-        let done = dx_testing::run_command(command, Duration::from_secs(60)).unwrap();
+        let done = dx_testing::run_command(command).unwrap();
         assert!(done.status.success());
         done.stdout.replace("\r\n", "\n")
     };

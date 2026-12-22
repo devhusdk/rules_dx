@@ -345,6 +345,7 @@ REAL_SUBJECT_BY_CLASS = {
     "c": real_cc_aspect_subject,
     "csharp": real_dotnet_aspect_subject,
     "d": real_d_aspect_subject,
+    "dart": _real_aspect_subject,
     "cuda": real_cc_aspect_subject,
     "cue": _real_aspect_subject,
     "pkl": _real_aspect_subject,

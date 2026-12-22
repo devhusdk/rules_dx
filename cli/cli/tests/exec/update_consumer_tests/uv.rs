@@ -323,9 +323,14 @@ fn consumer_uv_settings_outside_the_closure_are_unsupported() {
 }
 
 #[test]
-fn consumer_partial_update_restores_its_own_locks() {
+fn consumer_partial_update_names_the_kept_locks_for_discard() {
+    let harness = consumer_harness("partial", UV_MODULE, true);
     let runner = ScriptRunner::new(&[("consumer-uv:services/worker", Some(1i32))]);
-    let (code, out, err, _) = run_consumer(&["update", "--apply", "--output=json"], &runner);
+    runner.writes.borrow_mut().push((
+        harness.workspace.join("apps/frontend/uv.lock"),
+        b"refreshed\n".to_vec(),
+    ));
+    let (code, out, err) = run_with(&["update", "--apply", "--output=json"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         set_outcomes(&out),

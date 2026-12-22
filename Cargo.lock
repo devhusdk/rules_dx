@@ -2275,6 +2275,7 @@ version = "0.0.0"
 name = "dx_test_scratch"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "tempfile",
 ]
 

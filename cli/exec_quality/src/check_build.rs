@@ -95,7 +95,9 @@ const TOP_MNEMONICS: usize = 5;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildTiming {
     pub actions: Option<ActionCounts>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
+    pub finished: bool,
     pub mnemonics: Vec<MnemonicCpu>,
     pub wall: Duration,
 }
@@ -196,6 +198,7 @@ struct Member {
 }
 
 type Failing = (Option<String>, Option<String>);
+type SharedRun = (Result<SharedBuild, i32>, BuildReadout);
 
 pub(crate) struct SharedRead {
     pub actions: Option<ActionCounts>,
@@ -296,30 +299,32 @@ impl SharedChecks {
             let ran = SharedBuild::run(&members, request, env, kind, memo);
             let ran_actions = env.actions.take_phase();
             env.actions.restore_phase(prior);
-            match ran? {
-                Some((build, readout)) => {
-                    let totals = readout.totals.unwrap_or_default();
-                    self.timing = Some(BuildTiming {
-                        actions: ran_actions,
-                        critical_path_ms: totals.critical_path_ms,
-                        mnemonics: totals
-                            .mnemonics
-                            .into_iter()
-                            .filter(|row| row.cpu_ms > 0)
-                            .take(TOP_MNEMONICS)
-                            .map(|row| MnemonicCpu {
-                                cpu_ms: row.cpu_ms,
-                                executed: row.executed,
-                                mnemonic: row.mnemonic,
-                            })
-                            .collect(),
-                        wall: started.elapsed(),
-                    });
-                    self.build = Some(build);
-                    actions = readout.counts;
-                }
-                None => return Ok(None),
-            }
+            let Some((build, readout)) = ran? else {
+                return Ok(None);
+            };
+            let totals = readout.totals.unwrap_or_default();
+            self.timing = Some(BuildTiming {
+                actions: ran_actions,
+                configured_targets: totals.configured_targets,
+                critical_path_ms: totals.critical_path_ms,
+                finished: build
+                    .as_ref()
+                    .is_ok_and(|done| done.code != BAZEL_INTERRUPTED),
+                mnemonics: totals
+                    .mnemonics
+                    .into_iter()
+                    .filter(|row| row.cpu_ms > 0)
+                    .take(TOP_MNEMONICS)
+                    .map(|row| MnemonicCpu {
+                        cpu_ms: row.cpu_ms,
+                        executed: row.executed,
+                        mnemonic: row.mnemonic,
+                    })
+                    .collect(),
+                wall: started.elapsed(),
+            });
+            self.build = Some(build?);
+            actions = readout.counts;
         }
         Ok(self.build.as_ref().map(|build| SharedRead {
             bep: build.bep.clone(),
@@ -386,7 +391,7 @@ impl SharedBuild {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
-    ) -> Result<Option<(Self, BuildReadout)>, i32> {
+    ) -> Result<Option<SharedRun>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
@@ -431,7 +436,11 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (code, readout) = run_build(request, env, kind, &plan.argv, &bep)?;
+        let (ran, readout) = run_build(request, env, kind, &plan.argv, &bep);
+        let code = match ran {
+            Ok(code) => code,
+            Err(exit) => return Ok(Some((Err(exit), readout))),
+        };
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
         let failures = (code != 0i32)
@@ -460,7 +469,7 @@ impl SharedBuild {
             failures,
             unread: commands.len(),
         };
-        Ok(Some((build, readout)))
+        Ok(Some((Ok(build), readout)))
     }
 
     fn serves(&self, request: &QualityRequest, resolved: &ResolvedScope) -> bool {

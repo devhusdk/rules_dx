@@ -53,7 +53,7 @@ use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::regal::parse_regal;
-use quality_adapter::parsers::rustfmt::parse_rustfmt;
+use quality_adapter::parsers::rustfmt::{UNFORMATTABLE, parse_rustfmt};
 use quality_adapter::parsers::sarif::parse_sarif;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
@@ -855,7 +855,9 @@ fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
             if !kept.contains(&found) {
                 kept.push(found);
             }
-        } else if found.finding.severity == ToolSeverity::Error {
+        } else if found.finding.severity == ToolSeverity::Error
+            && found.finding.rule_id != UNFORMATTABLE
+        {
             let rel = batch
                 .around
                 .iter()

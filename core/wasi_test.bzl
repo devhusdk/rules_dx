@@ -5,7 +5,7 @@ load(":no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_
 load(":platform.bzl", "PLATFORM_LABELS", "platforms_transition")
 load(":wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_wrap_test")
 
-visibility(["//cc/private", "//core/tests", "//rust/private", "//zig/private"])
+visibility(["//cc/private", "//core/tests", "//go/private", "//rust/private", "//zig/private"])
 
 _WASI = ["wasip1", "wasip1_wasm32"]
 

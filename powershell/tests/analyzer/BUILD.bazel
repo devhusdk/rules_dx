@@ -35,6 +35,7 @@ powershell_test(
         "DX_ANALYZER_SCRIPT": "$(rlocationpath //powershell/private/quality:Invoke-Analyzer.ps1)",
         "DX_ANALYZER_SETTINGS": "$(rlocationpath //core/quality/configs/psscriptanalyzer:config.psd1)",
     },
+    tags = ["resources:cpu:4"],
     deps = [
         "//powershell/private/gallery:psscriptanalyzer",
         "@rules_powershell//powershell/runfiles",

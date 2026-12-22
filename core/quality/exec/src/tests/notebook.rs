@@ -3,7 +3,6 @@ use crate::engine::ExecError;
 use crate::execute;
 use crate::schema::{Capture, Convergence};
 use alloc::collections::BTreeMap;
-use core::time::Duration;
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
 
@@ -33,7 +32,7 @@ fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
     let mut only = stage(&["n.ipynb"], Some(strip));
     only.checks = Vec::new();
     let planned = plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], vec![only]);
-    execute(&planned, &root, &root, Duration::from_secs(60), None)
+    execute(&planned, &root, &root, dx_test_wait::time_left(), None)
 }
 
 #[test]

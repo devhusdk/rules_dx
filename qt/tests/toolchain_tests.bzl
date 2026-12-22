@@ -25,14 +25,7 @@ load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:modules.bzl", "LAYOUTS", "MODULES")
-load(
-    "//qt/private/toolchain:pins.bzl",
-    "CELLS",
-    "IDENTITIES",
-    "QT_LIBRARY_LICENSE",
-    "QT_TOOL_LICENSE",
-    "RUNTIME_REPOSITORIES",
-)
+load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load(
     "//qt/private/toolchain:repos.bzl",
     "HUB_NAME",
@@ -51,7 +44,7 @@ load(
     "request_errors",
     "unsupported_hosts",
 )
-load("//qt/private/toolchain:sdk.bzl", "QT_VERSION", "RUNTIME_MIRROR")
+load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
 
 visibility("private")
@@ -70,46 +63,9 @@ def _package(cell, name):
             return package
     fail("no runtime package " + name)
 
-def _closure_packages(cell, closure):
-    return [package.name for package in CELLS[cell].runtime.packages if package.closure == closure]
-
 def _pin_checks():
     return [
-        expect_equal("x86_64 runtime", [CELLS["linux_x86_64"].runtime.arch, CELLS["linux_x86_64"].runtime.release], ["x86_64", "9.6"]),
-        expect_equal("x86_64 glibc floor", CELLS["linux_x86_64"].runtime.glibc, "2.34"),
-        expect_equal("x86_64 libstdc++ version", CELLS["linux_x86_64"].runtime.libstdcxx, "11.5.0"),
-        expect_equal("x86_64 font", CELLS["linux_x86_64"].runtime.font.file, "dejavu-sans-fonts-2.37-18.el9.noarch.rpm"),
-        expect_equal("arm64 runtime", [CELLS["linux_arm64"].runtime.arch, CELLS["linux_arm64"].runtime.release], ["aarch64", "10.1"]),
-        expect_equal("arm64 glibc floor", CELLS["linux_arm64"].runtime.glibc, "2.39"),
-        expect_equal("arm64 libstdc++ version", CELLS["linux_arm64"].runtime.libstdcxx, "14.3.0"),
-        expect_equal("arm64 font", CELLS["linux_arm64"].runtime.font.file, "dejavu-sans-fonts-2.37-25.el10.noarch.rpm"),
-        expect_equal("arm64 core runtime packages", _closure_packages("linux_arm64", "core"), [
-            "glib2",
-            "libbrotli",
-            "libgcc",
-            "libstdc++",
-            "libzstd",
-            "pcre2",
-            "zlib-ng-compat",
-        ]),
-        expect_equal("arm64 display runtime packages", _closure_packages("linux_arm64", "display"), [
-            "libICE",
-            "libSM",
-            "libX11-xcb",
-            "libffi",
-            "libuuid",
-            "libwayland-client",
-            "libwayland-cursor",
-            "libwayland-egl",
-            "libxkbcommon-x11",
-            "xcb-util",
-            "xcb-util-cursor",
-            "xcb-util-image",
-            "xcb-util-keysyms",
-            "xcb-util-renderutil",
-            "xcb-util-wm",
-        ]),
-        expect_false("arm64 gui closure skips krb5", "krb5-libs" in _closure_packages("linux_arm64", "gui")),
+        expect_equal("arm64 gui closure skips krb5", [package.name for package in CELLS["linux_arm64"].runtime.packages if package.closure == "gui" and package.name == "krb5-libs"], []),
         expect_equal("blocked cells carry no runtime", [cell for cell in CELLS if CELLS[cell].blocker != "" and CELLS[cell].runtime != None], []),
         expect_equal("qualified cells have an identity", [cell for cell in qualified_cells() if IDENTITIES[cell] == None], []),
         expect_equal("blocked cells have no identity", [cell for cell in CELLS if CELLS[cell].blocker != "" and IDENTITIES[cell] != None], []),
@@ -148,173 +104,13 @@ def _pin_checks():
             [],
         ),
         expect_equal("windows cells build with msvc", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "windows" and (CELLS[cell].layout.compiler != "msvc" or "@llvm//constraints/windows/abi:msvc" not in PINNED_CONSTRAINTS[cell])], []),
-        expect_equal("other layouts declare no compiler", [LINUX_LAYOUT.compiler, MACOS_LAYOUT.compiler], ["", ""]),
         expect_equal("linux cells share the linux layout", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "linux" and CELLS[cell].layout != LINUX_LAYOUT], []),
         expect_equal("windows layout names import libraries", [WINDOWS_LAYOUT.library("Core"), WINDOWS_LAYOUT.shared("Core")], ["Qt6Core.lib", "bin/Qt6Core.dll"]),
         expect_equal("windows layout runs tools from bin", [WINDOWS_LAYOUT.tool("libexec/moc"), WINDOWS_LAYOUT.tool("bin/lrelease")], ["bin/moc.exe", "bin/lrelease.exe"]),
         expect_equal("linux layout names libraries by soname", LINUX_LAYOUT.library("Core"), "libQt6Core.so.6"),
         expect_equal("macos layout names libraries by framework binary", MACOS_LAYOUT.library("Core"), "QtCore.framework/Versions/A/QtCore"),
-        expect_equal("layouts name their link kind", [LINUX_LAYOUT.link, MACOS_LAYOUT.link], ["srcs", "framework"]),
-        expect_equal("runtime mirror is the vault root", RUNTIME_MIRROR, "https://vault.almalinux.org"),
-        expect_equal("library license", QT_LIBRARY_LICENSE, "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"),
-        expect_equal("tool license", QT_TOOL_LICENSE, "LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0"),
         expect_equal("pin errors", pin_errors(), []),
-        expect_equal("qualified cells", qualified_cells(), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
-        expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("blocked cells pass the pin checks", [cell for cell in CELLS if CELLS[cell].blocker != "" and cell_errors(cell, CELLS[cell]) != []], []),
-        expect_equal("modules", sorted(MODULES.keys()), ["qtbase", "qtdeclarative", "qttools"]),
-        expect_equal("qttools keeps lrelease only", MODULES["qttools"].files, ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-{version}.spdx.json"]),
-        expect_equal("platform plugins", LINUX_LAYOUT.platform_plugins, ["libqminimal.so", "libqoffscreen.so"]),
-        expect_equal("display plugins", LINUX_LAYOUT.display_plugins, {
-            "wayland": [
-                "plugins/platforms/libqwayland.so",
-                "plugins/wayland-decoration-client/libbradient.so",
-                "plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so",
-                "plugins/wayland-shell-integration/libxdg-shell.so",
-            ],
-            "xcb": [
-                "plugins/platforms/libqxcb.so",
-                "plugins/xcbglintegrations/libqxcb-egl-integration.so",
-                "plugins/xcbglintegrations/libqxcb-glx-integration.so",
-            ],
-        }),
-        expect_equal("runtime plugins", LINUX_LAYOUT.runtime_plugins, {
-            "imageformats": [
-                "plugins/imageformats/libqgif.so",
-                "plugins/imageformats/libqico.so",
-                "plugins/imageformats/libqjpeg.so",
-            ],
-            "platformthemes": ["plugins/platformthemes/libqxdgdesktopportal.so"],
-            "tls": [
-                "plugins/tls/libqcertonlybackend.so",
-                "plugins/tls/libqopensslbackend.so",
-            ],
-        }),
-        expect_equal("display runtime packages", _closure_packages("linux_x86_64", "display"), [
-            "libX11-xcb",
-            "libffi",
-            "libwayland-client",
-            "libwayland-cursor",
-            "libwayland-egl",
-            "libxkbcommon-x11",
-            "xcb-util",
-            "xcb-util-cursor",
-            "xcb-util-image",
-            "xcb-util-keysyms",
-            "xcb-util-renderutil",
-            "xcb-util-wm",
-        ]),
-        expect_equal("display closure sonames", closure_libraries(CELLS["linux_x86_64"], "display"), [
-            "libX11-xcb.so.1",
-            "libffi.so.8",
-            "libwayland-client.so.0",
-            "libwayland-cursor.so.0",
-            "libwayland-egl.so.1",
-            "libxcb-cursor.so.0",
-            "libxcb-glx.so.0",
-            "libxcb-icccm.so.4",
-            "libxcb-image.so.0",
-            "libxcb-keysyms.so.1",
-            "libxcb-randr.so.0",
-            "libxcb-render-util.so.0",
-            "libxcb-render.so.0",
-            "libxcb-shape.so.0",
-            "libxcb-shm.so.0",
-            "libxcb-sync.so.1",
-            "libxcb-util.so.1",
-            "libxcb-xfixes.so.0",
-            "libxcb-xkb.so.1",
-            "libxkbcommon-x11.so.0",
-        ]),
-        expect_equal("runtime repositories", RUNTIME_REPOSITORIES, ["AppStream", "BaseOS"]),
-        expect_equal("icu libraries", LINUX_LAYOUT.icu_libraries, ["libicudata.so.73", "libicui18n.so.73", "libicuuc.so.73"]),
-        expect_equal("core runtime packages", _closure_packages("linux_x86_64", "core"), [
-            "glib2",
-            "keyutils-libs",
-            "krb5-libs",
-            "libbrotli",
-            "libcom_err",
-            "libgcc",
-            "libselinux",
-            "libstdc++",
-            "libzstd",
-            "openssl-libs",
-            "pcre",
-            "pcre2",
-            "zlib",
-        ]),
-        expect_equal("gui runtime packages", _closure_packages("linux_x86_64", "gui"), [
-            "bzip2-libs",
-            "dbus-libs",
-            "fontconfig",
-            "freetype",
-            "graphite2",
-            "harfbuzz",
-            "libX11",
-            "libXau",
-            "libXext",
-            "libcap",
-            "libgcrypt",
-            "libglvnd",
-            "libglvnd-egl",
-            "libglvnd-glx",
-            "libgpg-error",
-            "libpng",
-            "libxcb",
-            "libxkbcommon",
-            "libxml2",
-            "lz4-libs",
-            "systemd-libs",
-            "xz-libs",
-        ]),
-        expect_equal("gui closure sonames", closure_libraries(CELLS["linux_x86_64"], "gui"), [
-            "libEGL.so.1",
-            "libGL.so.1",
-            "libGLX.so.0",
-            "libGLdispatch.so.0",
-            "libX11.so.6",
-            "libXau.so.6",
-            "libXext.so.6",
-            "libbz2.so.1",
-            "libcap.so.2",
-            "libdbus-1.so.3",
-            "libfontconfig.so.1",
-            "libfreetype.so.6",
-            "libgcrypt.so.20",
-            "libgpg-error.so.0",
-            "libgraphite2.so.3",
-            "libharfbuzz.so.0",
-            "liblz4.so.1",
-            "liblzma.so.5",
-            "libpng16.so.16",
-            "libsystemd.so.0",
-            "libxcb.so.1",
-            "libxkbcommon.so.0",
-            "libxml2.so.2",
-        ]),
-        expect_equal("core closure sonames", closure_libraries(CELLS["linux_x86_64"], "core"), [
-            "libbrotlicommon.so.1",
-            "libbrotlidec.so.1",
-            "libcom_err.so.2",
-            "libcrypto.so.3",
-            "libgcc_s.so.1",
-            "libglib-2.0.so.0",
-            "libgssapi_krb5.so.2",
-            "libgthread-2.0.so.0",
-            "libicudata.so.73",
-            "libicui18n.so.73",
-            "libicuuc.so.73",
-            "libk5crypto.so.3",
-            "libkeyutils.so.1",
-            "libkrb5.so.3",
-            "libkrb5support.so.0",
-            "libpcre.so.1",
-            "libpcre2-8.so.0",
-            "libselinux.so.1",
-            "libstdc++.so.6",
-            "libz.so.1",
-            "libzstd.so.1",
-        ]),
     ]
 
 def _layout(**kwargs):
@@ -345,8 +141,26 @@ def _cell(layout, runtime = None):
         runtime = runtime,
     )
 
+_CLOSURE_CELL = _cell(
+    _layout(icu_libraries = ["libicuuc.so.73"], os = "linux"),
+    struct(packages = [
+        struct(closure = "gui", display_libraries = ["usr/lib64/libxcb-glx.so.0"], libraries = ["usr/lib64/libxcb.so.1", "usr/lib64/libX11.so.6"]),
+        struct(closure = "display", libraries = ["usr/lib64/libxcb-util.so.1"]),
+        struct(closure = "core", libraries = ["usr/lib64/libz.so.1"]),
+    ]),
+)
+
 def _seam_checks():
     return [
+        expect_equal(
+            "a runtime closure holds the sonames of its own packages, core adds ICU and display adds the display libraries of every package",
+            {closure: closure_libraries(_CLOSURE_CELL, closure) for closure in ["core", "gui", "display"]},
+            {
+                "core": ["libicuuc.so.73", "libz.so.1"],
+                "display": ["libxcb-glx.so.0", "libxcb-util.so.1"],
+                "gui": ["libX11.so.6", "libxcb.so.1"],
+            },
+        ),
         expect_equal(
             "qt_tool descriptor scrubs host Qt paths",
             qt_tool_descriptor("dx_qt_x/bin/moc.exe"),

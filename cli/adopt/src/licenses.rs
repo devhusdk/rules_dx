@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(accepted_license_ids(&parsed(module)), set(&["cuda-eula"]));
         assert_eq!(
             render_license_accept(&parsed(module), &set(&["a"])),
-            "lic.accept(ids = [\"a\"])\n"
+            "\nlic.accept(ids = [\"a\"])\n"
         );
     }
 

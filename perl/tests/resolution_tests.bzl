@@ -12,8 +12,8 @@ _ResolvedInfo = provider(doc = "The Perl toolchains a platform resolves to.", fi
 
 def _resolved_impl(ctx):
     return [_ResolvedInfo(
-        exec = ctx.toolchains[_EXEC_TYPE].probe.distribution,
-        target = ctx.toolchains[_TARGET_TYPE].probe.distribution,
+        exec = ctx.toolchains[_EXEC_TYPE].probe,
+        target = ctx.toolchains[_TARGET_TYPE].probe,
     )]
 
 _resolved = rule(

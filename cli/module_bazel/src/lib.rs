@@ -39,6 +39,8 @@ pub const FLOOR_MARKER: &str = "# floor: ";
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
 
+const DX_MAVEN_EXTENSION: &str = "quality_maven";
+
 const RS_MODULE: &str = "rules_rs";
 
 const JS_MODULE: &str = "aspect_rules_js";
@@ -88,7 +90,8 @@ pub fn rules_dx_repo_of(module_text: &str) -> String {
     repo
 }
 
-fn read_module(path: &Path) -> Result<String, PathIoError> {
+#[inline]
+pub fn read_module(path: &Path) -> Result<String, PathIoError> {
     let bytes = if_exists(fs::read(path))
         .map_err(|source| PathIoError::Read {
             path: path.to_path_buf(),

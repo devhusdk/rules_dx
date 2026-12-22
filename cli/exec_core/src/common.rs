@@ -14,7 +14,8 @@ use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
-use dx_error::code::{Cause, ErrorCode};
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_output::{
     ActionCounts, ChangeEvent, ChangeKind, DiagnosticEvent, FindingRecord, NoticeEvent, OutputMode,
     Severity, Span, command_started, notice_event, write_event,
@@ -41,12 +42,7 @@ use std::path::Path;
 
 use std::sync::Mutex;
 
-pub use crate::failure::{
-    CODE_ANALYSIS_FAILED, CODE_APPLICATION_FAILED, CODE_BAZEL_FAILED, CODE_SERVER_CRASHED,
-    CODE_SERVER_OUT_OF_MEMORY, CODE_TESTS_FAILED, Failure, emit_failure_events, report_failure,
-};
-
-pub use crate::notice_codes::*;
+pub use crate::failure::{Failure, emit_failure_events, report_failure};
 
 const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
@@ -68,35 +64,6 @@ pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
-pub const CODE_DISK_LOW: &str = "disk_low";
-
-pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
-pub const CODE_REPORT_FAILED: &str = ErrorCode::ReportFailed.name();
-pub const CODE_COLLECTION_FAILED: &str = ErrorCode::CollectionFailed.name();
-pub const CODE_VERIFICATION_FAILED: &str = ErrorCode::VerificationFailed.name();
-pub const CODE_NOT_CONVERGED: &str = ErrorCode::NotConverged.name();
-pub const CODE_COVERAGE_BELOW_MINIMUM: &str = ErrorCode::CoverageBelowMinimum.name();
-
-pub const CODE_NO_COVERAGE_COLLECTOR: &str = ErrorCode::NoCoverageCollector.name();
-
-pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
-
-pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = ErrorCode::CoverageSourcesIncomplete.name();
-pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
-pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = ErrorCode::ChangedLineBelowMinimum.name();
-pub const CODE_CHANGED_LINE_INCOMPLETE: &str = ErrorCode::ChangedLineIncomplete.name();
-pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = ErrorCode::ChangedLineUnavailable.name();
-pub const CODE_COMMITS_UNAVAILABLE: &str = ErrorCode::CommitsUnavailable.name();
-pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
-pub const CODE_LOCK_CURRENT: &str = "lock_current";
-pub const CODE_LOCK_UPDATED: &str = "lock_updated";
-pub const CODE_INVALID_RESULT: &str = ErrorCode::InvalidResult.name();
-pub const CODE_GENERATION_FAILED: &str = ErrorCode::GenerationFailed.name();
-pub const CODE_AUDIT_FAILED: &str = ErrorCode::AuditFailed.name();
-pub const CODE_UPDATE_FAILED: &str = ErrorCode::UpdateFailed.name();
-pub const CODE_OFFLINE_REQUIRED: &str = ErrorCode::OfflineRequired.name();
-pub const CODE_FROZEN_LOCKED: &str = ErrorCode::FrozenLocked.name();
-pub const CODE_BACKEND_UNAVAILABLE: &str = ErrorCode::BackendUnavailable.name();
 pub const BAZEL_BUILD_FAILED: i32 = 1;
 pub const BAZEL_USAGE: i32 = 2;
 pub const BAZEL_TESTS_FAILED: i32 = 3;
@@ -488,20 +455,20 @@ pub fn emit_started(invocation: &Invocation, out: &mut dyn Write) -> Result<(), 
 
 #[inline]
 #[must_use]
-pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
+pub fn bazel_failure_code(bazel_code: i32) -> ErrorCode {
     if bazel_code == BAZEL_OUT_OF_MEMORY {
-        CODE_SERVER_OUT_OF_MEMORY
+        ErrorCode::ServerOutOfMemory
     } else if bazel_code == BAZEL_INTERNAL_ERROR {
-        CODE_SERVER_CRASHED
+        ErrorCode::ServerCrashed
     } else {
-        bazel_hint::refine(CODE_BAZEL_FAILED)
+        bazel_hint::refine(ErrorCode::BazelFailed)
     }
 }
 
 #[inline]
 pub fn emit_bazel_exit(
     out: &mut dyn Write,
-    code: &str,
+    code: ErrorCode,
     message: &str,
     status: i32,
 ) -> Result<(), i32> {
@@ -527,6 +494,17 @@ pub fn git_output(
         )));
     }
     Ok(result.stdout)
+}
+
+#[inline]
+#[must_use]
+pub fn last_stderr_line(stderr: &[u8]) -> String {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
 }
 
 #[inline]
@@ -985,7 +963,7 @@ pub fn dependency_sets_failed(
 
 #[inline]
 pub fn bazel_exit_event(
-    code: &str,
+    code: ErrorCode,
     message: &str,
     status: i32,
     phase: &'static str,
@@ -996,10 +974,10 @@ pub fn bazel_exit_event(
         message,
         Some(phase),
         &dx_output::FailureFacts {
-            cause: Cause::of(code).name(),
+            cause: code.cause().name(),
             status: Some(status),
             excerpt: None,
-            next: next.as_deref(),
+            next: Some(&next),
         },
     )
 }
@@ -1031,20 +1009,20 @@ pub fn report_failed(
 ) -> Result<(), i32> {
     dx_output::write_stderr(
         err,
-        format_args!("dx: {CODE_REPORT_FAILED}: {detail}\n{next}\n"),
+        format_args!("dx: {}: {detail}\n{next}\n", ErrorCode::ReportFailed.name()),
     );
     if output != OutputMode::Json {
         return Ok(());
     }
     let facts = dx_output::FailureFacts {
-        cause: Cause::Report.name(),
+        cause: ErrorCode::ReportFailed.cause().name(),
         status: None,
         excerpt: None,
         next: Some(plain_step(next)),
     };
     emit_built(
         out,
-        dx_output::failure_event(CODE_REPORT_FAILED, detail, None, &facts),
+        dx_output::failure_event(ErrorCode::ReportFailed, detail, None, &facts),
     )
 }
 
@@ -1218,11 +1196,14 @@ pub fn warn_scope_excluded(
         let message = format!(
             "{label} is excluded by dx.toml [scope] exclude; running it because it was named"
         );
-        dx_output::write_stderr(err, format_args!("dx: {CODE_SCOPE_EXCLUDED}: {message}\n"));
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {}: {message}\n", NoticeCode::ScopeExcluded.name()),
+        );
         if output == OutputMode::Json {
             emit_built(
                 out,
-                notice_event(&NoticeEvent::warning(CODE_SCOPE_EXCLUDED, message)),
+                notice_event(&NoticeEvent::warning(NoticeCode::ScopeExcluded, message)),
             )?;
         }
     }
@@ -1247,13 +1228,16 @@ fn warn_low_disk(
         return Ok(());
     };
     let message = disk::low_message(&path, free);
-    dx_output::write_stderr(err, format_args!("dx: {CODE_DISK_LOW}: {message}\n"));
+    dx_output::write_stderr(
+        err,
+        format_args!("dx: {}: {message}\n", NoticeCode::DiskLow.name()),
+    );
     if output != OutputMode::Json {
         return Ok(());
     }
     emit_built(
         out,
-        notice_event(&NoticeEvent::warning(CODE_DISK_LOW, message)),
+        notice_event(&NoticeEvent::warning(NoticeCode::DiskLow, message)),
     )?;
     flush_out(out)
 }
@@ -1364,10 +1348,11 @@ pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
     dx_output::write_stderr(
         err,
         format_args!(
-            "dx: {CODE_APPLICATION_FAILED}: bazel run {label} terminated by signal {signo}\n"
+            "dx: {}: bazel run {label} terminated by signal {signo}\n",
+            ErrorCode::ApplicationFailed.name()
         ),
     );
-    report_next(err, CODE_APPLICATION_FAILED);
+    report_next(err, ErrorCode::ApplicationFailed);
 }
 
 #[inline]

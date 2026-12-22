@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::Path;
 
+use dx_error::code::ErrorCode;
 use dx_exec_core::failure::report_next;
 use dx_process::rc;
 use dx_worktree::bazel;
@@ -178,6 +179,8 @@ pub(crate) fn pool_hook(
 
 pub(crate) fn hook_error(err: &mut dyn Write, error: &WorktreeError) -> i32 {
     dx_output::write_stderr(err, format_args!("dx: {}: {error}\n", error.code));
-    report_next(err, error.code);
+    if let Some(code) = ErrorCode::parse(error.code) {
+        report_next(err, code);
+    }
     dx_process::operational_code()
 }

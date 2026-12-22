@@ -12,7 +12,7 @@ enum Source {
 
 #[inline]
 pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut source: Option<Source> = None;
     let mut in_specs = false;
     let mut saw_section = false;

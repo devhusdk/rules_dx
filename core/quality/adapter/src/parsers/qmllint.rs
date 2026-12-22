@@ -131,7 +131,7 @@ fn convert(
                     format!("{}: {}", file.filename, record.message),
                 ));
             }
-            if record.id.is_empty() {
+            if record.id.is_empty() || record.line == Some(0) || record.column == Some(0) {
                 return Err(ParseError::shape(
                     TOOL,
                     format!("malformed record for {}", file.filename),
@@ -148,8 +148,8 @@ fn convert(
                     message: record.message.clone(),
                     severity,
                     start: TextPosition {
-                        column: record.column.unwrap_or(1).max(1),
-                        line: record.line.unwrap_or(1).max(1),
+                        column: record.column.unwrap_or(1),
+                        line: record.line.unwrap_or(1),
                     },
                     end: None,
                     suggestions: Vec::new(),

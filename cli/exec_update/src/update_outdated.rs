@@ -19,7 +19,7 @@ use dx_output::{
     notice_event,
 };
 use dx_path_resolve::workspace;
-use dx_plan::args::Invocation;
+use dx_plan::args::{Invocation, is_version};
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
@@ -1149,7 +1149,7 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
 }
 
 fn command_for(candidate: &Candidate, ecosystem: Ecosystem) -> Option<String> {
-    if matches!(ecosystem, Ecosystem::Dub | Ecosystem::LuaRocks) {
+    if matches!(ecosystem, Ecosystem::Dub | Ecosystem::LuaRocks) || !is_version(&candidate.latest) {
         return None;
     }
     Some(format!(
@@ -1367,7 +1367,11 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_env::{Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS};
+    use crate::test_env::{
+        Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+    };
+    use dx_plan::args;
+    use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -1835,20 +1839,119 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn commands_name_the_set_package_and_version() {
-        let candidate = Candidate {
-            set: "cargo".into(),
-            package: "serde".into(),
-            current: "1".into(),
-            latest: "2.0.0".into(),
-            published: None,
-            prerelease: false,
-            repo: None,
-            tags: None,
-        };
+    fn every_printed_command_is_a_version_edit_the_parser_accepts() {
+        let digest = format!("sha256:{}", "2".repeat(64));
+        for (set, ecosystem, package, latest, printed) in [
+            ("bazel", Ecosystem::Bazel, "rules_cc", "1.18.0.bcr.1", true),
+            ("bazel", Ecosystem::Bazel, ".bazelversion", "9.0.1", true),
+            ("containers", Ecosystem::Bazel, "base", &*digest, true),
+            ("containers", Ecosystem::Bazel, "base", "sha512:22", false),
+            (
+                "github-actions",
+                Ecosystem::Bazel,
+                "actions/checkout",
+                "v5",
+                true,
+            ),
+            (
+                "pins",
+                Ecosystem::Bazel,
+                "core/quality/artifacts/pins.json#ruff",
+                "20261221T191031Z",
+                true,
+            ),
+            ("hackage", Ecosystem::Cabal, "aeson", "2.2.3.0", true),
+            ("crates", Ecosystem::Cargo, "serde", "2.0.0-rc.1", true),
+            ("php", Ecosystem::Composer, "psr/log", "3.0.2", true),
+            ("perl", Ecosystem::Cpan, "Try::Tiny", "v1.0.35", true),
+            ("d", Ecosystem::Dub, "vibe-d", "0.10.1", false),
+            (
+                "go",
+                Ecosystem::Go,
+                "github.com/google/go-cmp",
+                "0.7.0",
+                true,
+            ),
+            ("elixir", Ecosystem::Hex, "jason", "1.4.4", true),
+            ("julia", Ecosystem::Julia, "JSON", "1.0.0", true),
+            ("lua", Ecosystem::LuaRocks, "penlight", "1.14.0-3", false),
+            ("jvm", Ecosystem::Maven, "junit:junit", "4.13.2", true),
+            (
+                "jvm",
+                Ecosystem::Maven,
+                "org.netbeans.api:org-openide-util",
+                "RELEASE230",
+                false,
+            ),
+            ("web", Ecosystem::Npm, "@scope/pkg", "2.0.0", true),
+            ("dotnet", Ecosystem::Nuget, "Serilog", "4.0.0.1", true),
+            ("ocaml", Ecosystem::Opam, "fmt", "0.9.0+dune", true),
+            ("dart", Ecosystem::Pub, "http", "1.2.0", true),
+            ("gems", Ecosystem::Ruby, "rails", "7.2.1", true),
+            (
+                "swift",
+                Ecosystem::SwiftPm,
+                "github.com/apple/swift-log",
+                "1.6.1",
+                true,
+            ),
+            ("py", Ecosystem::Uv, "numpy", "2.0rc1", true),
+        ] {
+            let candidate = Candidate {
+                set: set.into(),
+                package: package.into(),
+                current: "1".into(),
+                latest: latest.into(),
+                published: None,
+                prerelease: false,
+                repo: None,
+                tags: None,
+            };
+            let command = command_for(&candidate, ecosystem);
+            assert_eq!(command.is_some(), printed, "{set}:{package} {latest}");
+            let Some(command) = command else { continue };
+            let words: Vec<&str> = command.split(' ').skip(1).collect();
+            let parsed = args::parse(&cli::strings(&words)).expect(&command);
+            assert!(parsed.edits_version(), "{command}");
+            assert_eq!(
+                parsed.targets,
+                [format!("{set}:{package}"), latest.to_owned()]
+            );
+        }
+    }
+
+    #[test]
+    fn the_printed_container_command_applies_the_new_digest() {
+        let [old, new] = ["1", "2"].map(|digit| format!("sha256:{}", digit.repeat(64)));
+        let env = TestEnv::new("containers-apply");
+        let module = format!(
+            "oci.pull(name = \"base\", image = \"gcr.io/distroless/base\", digest = \"{old}\")\n"
+        );
+        dx_test_scratch::write_file(&env.workspace, MODULE_BAZEL, &module);
+        dx_test_scratch::write_file(
+            &env.temp,
+            "gcr.io/v2/distroless/base/manifests/latest",
+            &new,
+        );
+        let runner = TestEnv::runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let listing =
+            args::parse(&cli::strings(&["update", "--outdated", "containers"])).expect("listing");
+        let _exit = run(
+            &listing,
+            env.env(&runner, &mut out, &mut err),
+            &DirFetch(env.temp.clone()),
+        );
+        let listed = String::from_utf8(out).expect("utf8");
+        let (_, command) = listed.trim_end().split_once(": dx ").expect(&listed);
+        let words: Vec<&str> = command.split(' ').chain(["--apply"]).collect();
+        let apply = args::parse(&cli::strings(&words)).expect(command);
+        let (mut applied, mut failed) = (Vec::new(), Vec::new());
+        let exit = dispatch(&apply, env.env(&runner, &mut applied, &mut failed));
+        assert_eq!(exit, 0i32, "{}", String::from_utf8_lossy(&failed));
         assert_eq!(
-            command_for(&candidate, Ecosystem::Cargo),
-            Some("dx update cargo:serde 2.0.0".to_owned())
+            fs::read_to_string(env.workspace.join(MODULE_BAZEL)).expect("module"),
+            module.replace(&old, &new)
         );
     }
 
@@ -2143,12 +2246,8 @@ pub(crate) mod tests {
     }
 
     fn outdated_json(test: &TestEnv) -> (i32, String) {
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
-            "update",
-            "--outdated",
-            "--output=json",
-        ]))
-        .expect("parse");
+        let invocation =
+            args::parse(&cli::strings(&["update", "--outdated", "--output=json"])).expect("parse");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &invocation,

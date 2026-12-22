@@ -772,10 +772,14 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
     (invocation.command, 0)
 }
 
-pub(crate) fn is_version(word: &str) -> bool {
+#[must_use]
+#[inline]
+pub fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|ch| ch.is_ascii_hexdigit());
-    (sha || digits.starts_with(|ch: char| ch.is_ascii_digit())) && !word.contains([':', '/', '@'])
+    let plain = (sha || digits.starts_with(|ch: char| ch.is_ascii_digit()))
+        && !word.contains([':', '/', '@']);
+    plain || dx_digest::is_sha256_digest(word)
 }
 
 #[cfg(test)]

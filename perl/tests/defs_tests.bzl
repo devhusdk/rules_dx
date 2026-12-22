@@ -4,6 +4,8 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//perl/private:defs.bzl", "PERL_QUALITY_TOOLS")
 
+visibility("private")
+
 def perl_wrapper_contract_tests(name):
     """Declares the Perl wrapper contract tests."""
     dx_wrapper_contract_tests(

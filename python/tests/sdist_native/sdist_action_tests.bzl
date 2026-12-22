@@ -5,6 +5,8 @@ load("@rules_py//py/private:transitions.bzl", "python_transition")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 _COMPILER = str(Label("//cc:compiler"))
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
 _BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))

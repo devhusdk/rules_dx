@@ -2,7 +2,7 @@ load("//cc/tests/fixtures/custom_gcc:toolchain.bzl", "custom_gcc_x86_64_toolchai
 load("//cc/tests/fixtures/external_toolchain:fake_cc_toolchain.bzl", "fake_cc_toolchain")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//swift/tests/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
+load("//swift/tests/fixtures/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
 load(":defs.bzl", "target_toolchain")
 
 package(default_visibility = ["//:__subpackages__"])

@@ -666,14 +666,20 @@ rust_binary(
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
 rust_test(
     name = "consumer_maven_pin_test",
     size = "small",
-    crate = ":consumer_maven_pin",
+    srcs = ["maven_pin.rs"],
+    deps = [
+        "//cli/families:dx_families",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
 )
 
 hermetic_qualification(
@@ -989,7 +995,6 @@ real_source_target(
         "consumers/rust_wasm/root.BUILD.bazel",
         "consumers/zig/apps/catalog.BUILD.bazel",
         "consumers/zig/apps/digest.BUILD.bazel",
-        "host_facts.bzl",
     ],
     tags = ["corpus"],
 )

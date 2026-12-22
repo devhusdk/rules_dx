@@ -121,6 +121,7 @@ rust_test(
     deps = [
         "//cli/docs_serve:dx_docs_serve",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/testing:dx_testing",
     ],

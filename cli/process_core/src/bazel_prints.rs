@@ -7,15 +7,17 @@ use dx_error::stdio;
 use std::io::{self, Write};
 
 pub const QUIET_EVENT_FILTERS: &str = "--ui_event_filters=-info,-debug";
-const PRINTS_SHOWN: &str = "--ui_event_filters=-info";
+const EVENT_FILTERS: &str = "--ui_event_filters=";
 const PRINT: &str = "DEBUG: ";
+const PRINTING_FILES: [&str; 2] = [".bzl", ".bazel"];
+const INFO: &str = "INFO: ";
+const PROGRAM_START: &str = "INFO: Running command line:";
+const OUTPUT_STARTS: [&str; 2] = ["INFO: From ", "ERROR: "];
+const RESULT_STARTS: [&str; 2] = ["Target //", "Target @"];
 const WARNING: &str = "WARNING: ";
 const LOCATED_WARNING: &str = ": WARNING: ";
-const EVENT_STARTS: [&str; 35] = [
-    "DEBUG: ",
-    "INFO: ",
+const EVENT_STARTS: [&str; 32] = [
     "WARNING: ",
-    "ERROR: ",
     "FATAL: ",
     "FAIL: ",
     "CANCELLED: ",
@@ -51,48 +53,98 @@ const EVENT_STARTS: [&str; 35] = [
 
 #[derive(Clone, Copy, Debug)]
 enum Line {
+    ActionOutput,
+    Continuation,
+    Info,
+    OtherEvent,
     QuietPrint,
     WarningPrint,
-    OtherEvent,
-    Continuation,
 }
 
 fn classify(line: &str) -> Line {
     let line = line.trim_start();
-    match line.strip_prefix(PRINT) {
-        Some(message) if warns(message) => Line::WarningPrint,
-        Some(_) => Line::QuietPrint,
-        None if starts_event(line) => Line::OtherEvent,
-        None => Line::Continuation,
+    if let Some(message) = line.strip_prefix(PRINT) {
+        if warns(message) {
+            Line::WarningPrint
+        } else {
+            Line::QuietPrint
+        }
+    } else if starts_with_any(line, &OUTPUT_STARTS) {
+        Line::ActionOutput
+    } else if line.starts_with(INFO) {
+        Line::Info
+    } else if starts_event(line) {
+        Line::OtherEvent
+    } else {
+        Line::Continuation
     }
 }
 
+fn starts_with_any(line: &str, starts: &[&str]) -> bool {
+    starts.iter().any(|start| line.starts_with(start))
+}
+
 fn starts_event(line: &str) -> bool {
-    EVENT_STARTS.iter().any(|start| line.starts_with(start))
+    starts_with_any(line, &EVENT_STARTS)
         || line
             .strip_prefix('[')
             .is_some_and(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()))
 }
 
-fn show_prints(argv: &[String]) -> Option<Vec<String>> {
+fn ends_output(line: &str) -> bool {
+    let line = line.trim_start();
+    starts_with_any(line, &RESULT_STARTS)
+        || is_progress(line)
+        || line.strip_prefix(PRINT).is_some_and(is_located)
+}
+
+fn is_progress(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|rest| rest.split_once("] "))
+        .and_then(|(counts, _)| counts.split_once(" / "))
+        .is_some_and(|(done, total)| is_count(done) && is_count(total))
+}
+
+fn is_located(message: &str) -> bool {
+    let mut parts = message
+        .split_once(": ")
+        .map_or("", |(location, _)| location)
+        .rsplitn(3, ':');
+    let (Some(column), Some(line), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    is_count(column) && is_count(line) && PRINTING_FILES.iter().any(|end| path.ends_with(end))
+}
+
+fn is_count(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|ch| ch.is_ascii_digit() || ch == ',')
+}
+
+fn take_quiet_filter(argv: Vec<String>) -> (Vec<String>, bool) {
     let end = argv
         .iter()
         .position(|arg| arg == "--")
         .unwrap_or(argv.len());
     let (flags, rest) = argv.split_at(end);
-    flags.iter().any(|arg| arg == QUIET_EVENT_FILTERS).then(|| {
-        flags
-            .iter()
-            .map(|arg| {
-                if arg == QUIET_EVENT_FILTERS {
-                    PRINTS_SHOWN.to_owned()
-                } else {
-                    arg.clone()
-                }
-            })
-            .chain(rest.iter().cloned())
-            .collect()
-    })
+    if !flags.iter().any(|arg| arg == QUIET_EVENT_FILTERS) {
+        return (argv, false);
+    }
+    let kept: Vec<String> = flags
+        .iter()
+        .filter(|arg| *arg != QUIET_EVENT_FILTERS)
+        .cloned()
+        .collect();
+    let quiet = !kept.iter().any(|arg| arg.starts_with(EVENT_FILTERS));
+    (
+        kept.into_iter().chain(rest.iter().cloned()).collect(),
+        quiet,
+    )
+}
+
+#[inline]
+#[must_use]
+pub fn unfiltered(argv: Vec<String>) -> Vec<String> {
+    take_quiet_filter(argv).0
 }
 
 #[inline]
@@ -101,9 +153,11 @@ pub fn print_filtered(
     argv: Vec<String>,
     stderr: Box<dyn Write + Send>,
 ) -> (Vec<String>, Box<dyn Write + Send>) {
-    match show_prints(&argv) {
-        Some(shown) => (shown, Box::new(PrintFilter::new(stderr))),
-        None => (argv, stderr),
+    let (shown, quiet) = take_quiet_filter(argv);
+    if quiet {
+        (shown, Box::new(PrintFilter::new(stderr)))
+    } else {
+        (shown, stderr)
     }
 }
 
@@ -118,7 +172,9 @@ fn print_warnings(stderr: &[u8]) -> Vec<String> {
                 in_warning = true;
                 warnings.push(line.trim().to_owned());
             }
-            Line::QuietPrint | Line::OtherEvent => in_warning = false,
+            Line::ActionOutput | Line::Info | Line::OtherEvent | Line::QuietPrint => {
+                in_warning = false;
+            }
             Line::Continuation if in_warning => warnings.push(line.trim_end().to_owned()),
             Line::Continuation => {}
         }
@@ -137,10 +193,48 @@ fn warns(message: &str) -> bool {
     message.starts_with(WARNING) || message.contains(LOCATED_WARNING)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    ActionOutput,
+    Info,
+    Passing,
+    Program,
+    ProgramStart,
+    QuietPrint,
+}
+
+impl State {
+    fn after(self, line: &str) -> Self {
+        if matches!(self, Self::Program | Self::ProgramStart) {
+            return Self::Program;
+        }
+        if line.trim_start().starts_with(PROGRAM_START) {
+            return Self::ProgramStart;
+        }
+        if self == Self::ActionOutput && !ends_output(line) {
+            return self;
+        }
+        match classify(line) {
+            Line::ActionOutput => Self::ActionOutput,
+            Line::Info => Self::Info,
+            Line::QuietPrint => Self::QuietPrint,
+            Line::OtherEvent | Line::WarningPrint => Self::Passing,
+            Line::Continuation if self == Self::Info && !line.starts_with([' ', '\t']) => {
+                Self::Passing
+            }
+            Line::Continuation => self,
+        }
+    }
+
+    const fn is_hidden(self) -> bool {
+        matches!(self, Self::Info | Self::ProgramStart | Self::QuietPrint)
+    }
+}
+
 struct PrintFilter {
     inner: Box<dyn Write + Send>,
     partial: Vec<u8>,
-    dropping: bool,
+    state: State,
 }
 
 impl fmt::Debug for PrintFilter {
@@ -148,7 +242,7 @@ impl fmt::Debug for PrintFilter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PrintFilter")
             .field("partial", &self.partial)
-            .field("dropping", &self.dropping)
+            .field("state", &self.state)
             .finish_non_exhaustive()
     }
 }
@@ -158,27 +252,23 @@ impl PrintFilter {
         Self {
             inner,
             partial: Vec::new(),
-            dropping: false,
+            state: State::Passing,
         }
     }
 
     fn pass_partial(&mut self) -> io::Result<()> {
-        let passed = pass(&mut *self.inner, &mut self.dropping, &self.partial);
+        let passed = pass(&mut *self.inner, &mut self.state, &self.partial);
         self.partial.clear();
         passed
     }
 }
 
-fn pass(inner: &mut dyn Write, dropping: &mut bool, line: &[u8]) -> io::Result<()> {
+fn pass(inner: &mut dyn Write, state: &mut State, line: &[u8]) -> io::Result<()> {
     if line.is_empty() {
         return Ok(());
     }
-    match classify(&without_escapes(&String::from_utf8_lossy(line))) {
-        Line::QuietPrint => *dropping = true,
-        Line::WarningPrint | Line::OtherEvent => *dropping = false,
-        Line::Continuation => {}
-    }
-    if *dropping {
+    *state = state.after(&without_escapes(&String::from_utf8_lossy(line)));
+    if state.is_hidden() {
         Ok(())
     } else {
         inner.write_all(line)
@@ -198,7 +288,7 @@ impl Write for PrintFilter {
             if piece.last() != Some(&b'\n') {
                 self.partial.extend_from_slice(piece);
             } else if self.partial.is_empty() {
-                pass(&mut *self.inner, &mut self.dropping, piece)?;
+                pass(&mut *self.inner, &mut self.state, piece)?;
             } else {
                 self.partial.extend_from_slice(piece);
                 self.pass_partial()?;

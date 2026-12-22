@@ -35,7 +35,7 @@ std::optional<int> IntArg(PyObject *args, Py_ssize_t index) {
   return static_cast<int>(value);
 }
 
-PyObject *Add(PyObject * /*self*/, PyObject *args) {
+PyObject *Add(PyObject *, PyObject *args) {
   if (PyTuple_Size(args) != kAddArgs) {
     PyErr_SetString(PyExc_TypeError, "add() takes exactly 2 arguments");
     return nullptr;

@@ -1,9 +1,13 @@
 """Identity tests pinning the hermetic C++ toolchain binding."""
 
+load("@llvm//constraints/libc:libc_versions.bzl", "default_libc")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_compiler_identity", "cc_toolchain_identity")
 load("//cc/private/toolchain:pins.bzl", "GCC_GLIBC", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+
+visibility("private")
 
 _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
@@ -162,6 +166,11 @@ def cc_toolchain_identity_tests(name):
                 "icx on x86_64-unknown-linux-gnu",
                 cc_compiler_identity("icx", "x86_64-unknown-linux-gnu"),
                 struct(family = "unknown", driver = "unknown", abi = "unknown", coverage = "", syntax_only = "", target = "x86_64-unknown-linux-gnu"),
+            ),
+            expect_equal(
+                "llvm builds for the glibc floor by default",
+                {cpu: default_libc("linux", cpu) for cpu in ["aarch64", "x86_64"]},
+                {cpu: "gnu." + GLIBC_FLOOR for cpu in ["aarch64", "x86_64"]},
             ),
         ],
     )

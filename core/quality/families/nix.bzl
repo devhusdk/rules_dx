@@ -7,17 +7,13 @@ visibility("public")
 TOOLS = {
     "deadnix": {
         "config": real_config_flag("//config:config_deadnix"),
-        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "shard": "nix",
     },
     "nixfmt": {
-        "engine": "split",
         "fallback": "a nixfmt executable",
         "kind": "file",
         "resources": "light",
-        "shard": "nix",
     },
 }
 
@@ -25,18 +21,17 @@ SHARD_SPECS = {
     "real_nix_format": {
         "capability": "format",
         "doc": "Additive Nix format family aspect (nixfmt).",
-        "shard": "nix",
     },
     "real_nix_lint": {
         "capability": "lint",
         "doc": "Additive Nix lint family aspect (deadnix).",
-        "shard": "nix",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "nix",
 )
 
 MEMBER = real_member(_CFG)

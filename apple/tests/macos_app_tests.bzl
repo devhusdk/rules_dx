@@ -5,6 +5,8 @@ load("//apple/private/macos:app.bzl", "owner_relative_path")
 load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 def _app(**kwargs):
     base = macos_default_app()
     fields = [

@@ -1,0 +1,55 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.sh"]),
+)
+
+rust_test(
+    name = "maintenance_scripts_test",
+    size = "small",
+    srcs = ["maintenance_scripts_test.rs"],
+    crate_name = "maintenance_scripts_test",
+    crate_root = "maintenance_scripts_test.rs",
+    data = [
+        "blocked_issues.sh",
+        "lock_pull_request.sh",
+        "missing_labels.sh",
+        "nightly_issue.sh",
+        "unlabelled_issues.sh",
+    ],
+    env = {
+        "DX_BLOCKED_ISSUES_SH": "$(rootpath blocked_issues.sh)",
+        "DX_LOCK_PULL_REQUEST_SH": "$(rootpath lock_pull_request.sh)",
+        "DX_MISSING_LABELS_SH": "$(rootpath missing_labels.sh)",
+        "DX_NIGHTLY_ISSUE_SH": "$(rootpath nightly_issue.sh)",
+        "DX_UNLABELLED_ISSUES_SH": "$(rootpath unlabelled_issues.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = glob(["*.sh"]),
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

@@ -17,6 +17,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
@@ -268,11 +269,8 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	t.Helper()
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
 	if err != nil {
 		t.Fatal(err)
@@ -280,7 +278,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
+		Dir:          dir,
 		Rel:          "pkg/demo",
 		RegularFiles: regular,
 		File:         file,
@@ -334,16 +332,6 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 `))
 	if len(stale) != 0 {
 		t.Errorf("binaries = %v, want stale main_bin removed", stale)
-	}
-}
-
-func TestMergeStaleOwnsLegacyTSConfig(t *testing.T) {
-	file := rule.EmptyFile("BUILD.bazel", "")
-	rule.NewRule(legacyConfigKind, configName).Insert(file)
-	rule.NewRule(legacyConfigKind, "other").Insert(file)
-	result := mergeStale(file, language.GenerateResult{})
-	if len(result.Empty) != 1 || result.Empty[0].Kind() != legacyConfigKind || result.Empty[0].Name() != configName {
-		t.Errorf("Empty = %v, want only ts_config(tsconfig) removed", result.Empty)
 	}
 }
 
@@ -1243,5 +1231,44 @@ func TestMissingPackageHintNamesOwningManifest(t *testing.T) {
 	spec := newLang().ResolveSpecFor(&config.Config{RepoRoot: t.TempDir()}, rule.NewRule(libraryKind, "x"), label.New("", "pkg", "x"))
 	if spec.MissingExternalHint == nil {
 		t.Fatal("typescript must name the package.json to add an undeclared import to")
+	}
+}
+
+func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
+	member := map[string]string{"pnpm-lock.yaml": "", "pkg/demo/package.json": "{}"}
+	jest := map[string]string{"package.json": jestManifest}
+	for _, tc := range []struct {
+		name  string
+		base  map[string]string
+		files map[string]string
+		src   string
+		want  []string
+	}{
+		{"missing workspace files", member, nil, "app.ts", nil},
+		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.ts", []string{"(pnpm-workspace.yaml)"}},
+		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.ts", []string{"(package.json)"}},
+		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.ts", []string{`"workspaces" is neither`}},
+		{"valid jest setup", jest, nil, "app.test.ts", nil},
+		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.ts", []string{"cannot read the manifest: "}},
+		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.ts", []string{"(pkg/demo/package.json)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "tsconfig.json", "{}\n")
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "export const x = 1;\n")
+			fixture.WriteAll(t, root, tc.base)
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			result := l.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				RegularFiles: []string{tc.src},
+			})
+			fixture.WantErrors(t, l.Errors(), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
 	}
 }

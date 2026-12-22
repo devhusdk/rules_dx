@@ -1,7 +1,9 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
-load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test")
+load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature")
+load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_toolchain_options_test")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
 real_source_target(
     name = "corpus_starlark",
@@ -19,6 +21,35 @@ ocaml_module(
     struct = "clean.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "options_off",
+    opts = [
+        "-no-bin-annot",
+        "-no-g",
+        "-no-noassert",
+        "-no-opaque",
+        "-no-short-paths",
+    ],
+    struct = "clean.ml",
+    tags = ["manual"],
+)
+
+ocaml_toolchain_options_test(
+    name = "module_compiles_with_the_toolchain_options_test",
+    expected = [
+        "-bin-annot",
+        "-noassert",
+        "-short-paths",
+    ],
+    target = ":clean_upstream",
+)
+
+ocaml_toolchain_options_test(
+    name = "no_options_turn_off_the_toolchain_options_test",
+    expected = [],
+    target = ":options_off_upstream",
 )
 
 ocaml_module(
@@ -59,7 +90,7 @@ cc_library(
 ocaml_module(
     name = "binding",
     testonly = True,
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
     struct = "binding.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
@@ -80,5 +111,147 @@ ocaml_hermetic_link_test(
 ocaml_link_archive_test(
     name = "native_link_passes_static_stub_test",
     archive = "libstub_upstream.a",
+    target = ":app_upstream",
+)
+
+ocaml_module(
+    name = "interface",
+    sig = "interface.mli",
+    struct = "interface.ml",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+ocaml_signature(
+    name = "signature",
+    src = "interface.mli",
+    module_name = "signature",
+    ppx = "//ocaml/coverage:bisect_driver",
+    tags = ["manual"],
+)
+
+ocaml_compile_input_test(
+    name = "compile_stages_the_stdlib_interfaces_test",
+    file = "lib/ocaml/stdlib.cmi",
+    present = True,
+    target = ":clean_upstream",
+)
+
+ocaml_compile_input_test(
+    name = "compile_stages_no_stdlib_archive_test",
+    file = "lib/ocaml/stdlib.a",
+    present = False,
+    target = ":clean_upstream",
+)
+
+action_input_test(
+    name = "compiles_a_source_interface_once_test",
+    file = "interface.mli",
+    mnemonic = "CompileOcamlSignature",
+    present = True,
+    target = ":interface_upstream",
+)
+
+ocaml_compile_input_test(
+    name = "module_reads_its_compiled_interface_test",
+    file = "Interface.cmi",
+    present = True,
+    target = ":interface_upstream",
+)
+
+path_mapped_actions_test(
+    name = "signature_is_path_mapped_test",
+    size = "small",
+    mnemonics = [
+        "CompileOcamlSignature",
+        "OcamlPpxTransform",
+    ],
+    target_compatible_with = LINUX_X86_64,
+    target_under_test = ":signature_upstream",
+)
+
+ocaml_library(
+    name = "pair",
+    manifest = [
+        ":declared_dep",
+        ":clean",
+    ],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "archive_orders_members_by_dependency_test",
+    outs = [
+        "pair_upstream.a",
+        "pair_upstream.cmxa",
+    ],
+    members = [
+        "Clean.cmx",
+        "Declared_dep.cmx",
+    ],
+    target = ":pair_upstream",
+)
+
+ocaml_library(
+    name = "single",
+    archive_name = "single",
+    manifest = [":declared_dep"],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "archive_leaves_out_dependencies_test",
+    outs = [
+        "single.a",
+        "single.cmxa",
+    ],
+    members = ["Declared_dep.cmx"],
+    target = ":single_upstream",
+)
+
+ocaml_library(
+    name = "signatures",
+    manifest = [":signature"],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "archive_without_modules_has_no_object_archive_test",
+    outs = ["signatures_upstream.cmxa"],
+    members = [],
+    target = ":signatures_upstream",
+)
+
+action_input_test(
+    name = "link_reads_no_module_interface_test",
+    file = "Binding.cmi",
+    mnemonic = "LinkOCamlExecutable",
+    present = False,
+    target = ":app_upstream",
+)
+
+action_input_test(
+    name = "link_stages_no_stdlib_interface_test",
+    file = "lib/ocaml/stdlib.cmi",
+    mnemonic = "LinkOCamlExecutable",
+    present = False,
+    target = ":app_upstream",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "bytecode_module_is_path_mapped_test",
+    mnemonic = "CompileOCamlModule",
+    target = ":declared_dep_upstream",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "bytecode_archive_is_path_mapped_test",
+    mnemonic = "ArchiveOCamlLibrary",
+    target = ":pair_upstream",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "bytecode_link_is_path_mapped_test",
+    mnemonic = "LinkOCamlExecutable",
     target = ":app_upstream",
 )

@@ -1,0 +1,435 @@
+-- java/category/jvm_deps.toml --
+-- java/category_ok/jvm_deps.toml --
+-- kotlin/category/jvm_deps.toml --
+-- kotlin/category_ok/jvm_deps.toml --
+-- scala/category/jvm_deps.toml --
+-- scala/category_ok/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+
+[[dep]]
+group = "example"
+artifact = "testhelper"
+version = "1.0.0"
+scope = "test"
+optional = false
+platform = false
+-- java/category/src/Hello.java --
+package hello;
+
+public class Hello {
+  public static String hello(String name) { return "hello " + name; }
+}
+-- java/category/test/HelloTest.java --
+-- java/category_ok/test/HelloTest.java --
+package hello;
+
+import example.greet.Greeter;
+import example.testhelper.TestHelper;
+import org.junit.Test;
+
+public class HelloTest {
+  @Test public void testHello() { Greeter.greet("world"); TestHelper.check("world"); }
+}
+-- java/category_ok/src/Hello.java --
+package hello;
+
+import example.greet.Greeter;
+import example.testhelper.TestHelper;
+
+public class Hello {
+  public static String hello(String name) { return Greeter.greet(name) + TestHelper.check(name); }
+}
+-- java/exception/jvm_deps.toml --
+-- kotlin/exception/jvm_deps.toml --
+-- scala/exception/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+
+[[dep]]
+group = "example"
+artifact = "buildplugin"
+version = "0.3.0"
+scope = "compile"
+optional = false
+platform = false
+-- java/exception/src/Hello.java --
+-- java/ok_used/src/Hello.java --
+-- java/platform_optional_unused/src/Hello.java --
+-- java/stale/src/Hello.java --
+-- java/unused/src/Hello.java --
+package hello;
+
+import example.greet.Greeter;
+
+public class Hello {
+  public static String hello(String name) {
+    return Greeter.greet(name);
+  }
+}
+-- java/ok_used/jvm_deps.toml --
+-- java/stale/jvm_deps.toml --
+-- java/transitive_shared/jvm_deps.toml --
+-- kotlin/ok_used/jvm_deps.toml --
+-- kotlin/stale/jvm_deps.toml --
+-- kotlin/transitive_shared/jvm_deps.toml --
+-- scala/ok_used/jvm_deps.toml --
+-- scala/stale/jvm_deps.toml --
+-- scala/transitive_shared/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+-- java/ok_used/src/Main.java --
+-- java/stale/src/Main.java --
+package hello;
+
+import example.greet.Greeter;
+
+public class Main {
+  public static void main(String[] args) {
+    System.out.println(Greeter.greet("world"));
+  }
+}
+-- java/platform_optional/jvm_deps.toml --
+-- kotlin/platform_optional/jvm_deps.toml --
+-- scala/platform_optional/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+
+[[dep]]
+group = "example"
+artifact = "winonly"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = true
+
+[[dep]]
+group = "example"
+artifact = "optionalfeat"
+version = "1.0.0"
+scope = "compile"
+optional = true
+platform = false
+-- java/platform_optional/src/Hello.java --
+package hello;
+
+import example.greet.Greeter;
+import example.optionalfeat.OptionalFeat;
+
+public class Hello {
+  public static String hello(String name) {
+    return Greeter.greet(name) + OptionalFeat.label();
+  }
+}
+-- java/platform_optional/src/HelloWindows.java --
+package hello;
+
+import example.winonly.WinOnly;
+
+public class HelloWindows {
+  public static String platform() { return WinOnly.label(); }
+}
+-- java/platform_optional_unused/jvm_deps.toml --
+-- kotlin/platform_optional_unused/jvm_deps.toml --
+-- scala/platform_optional_unused/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+
+[[dep]]
+group = "example"
+artifact = "winonly"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = true
+-- java/transitive_shared/pkg_a/A.java --
+package a;
+
+import example.greet.Greeter;
+
+public class A {
+  public static String a() { return Greeter.greet("a"); }
+}
+-- java/transitive_shared/pkg_b/B.java --
+package b;
+
+import example.greet.Greeter;
+
+public class B {
+  public static String b() { return Greeter.greet("b"); }
+}
+-- java/unused/jvm_deps.toml --
+-- kotlin/unused/jvm_deps.toml --
+-- scala/unused/jvm_deps.toml --
+[[dep]]
+group = "example"
+artifact = "greet"
+version = "1.0.0"
+scope = "compile"
+optional = false
+platform = false
+
+[[dep]]
+group = "example"
+artifact = "unusedextra"
+version = "9.0.0"
+scope = "compile"
+optional = false
+platform = false
+-- kotlin/category/src/Hello.kt --
+-- scala/category/src/Hello.scala --
+package hello
+
+public class Hello {
+  public static String hello(String name) { return "hello " + name }
+}
+-- kotlin/category/test/HelloTest.kt --
+-- kotlin/category_ok/test/HelloTest.kt --
+-- scala/category/test/HelloTest.scala --
+-- scala/category_ok/test/HelloTest.scala --
+package hello
+
+import example.greet.Greeter
+import example.testhelper.TestHelper
+import org.junit.Test
+
+public class HelloTest {
+  @Test public void testHello() { Greeter.greet("world") TestHelper.check("world") }
+}
+-- kotlin/category_ok/src/Hello.kt --
+-- scala/category_ok/src/Hello.scala --
+package hello
+
+import example.greet.Greeter
+import example.testhelper.TestHelper
+
+public class Hello {
+  public static String hello(String name) { return Greeter.greet(name) + TestHelper.check(name) }
+}
+-- kotlin/exception/src/Hello.kt --
+-- kotlin/ok_used/src/Hello.kt --
+-- kotlin/platform_optional_unused/src/Hello.kt --
+-- kotlin/stale/src/Hello.kt --
+-- kotlin/unused/src/Hello.kt --
+-- scala/exception/src/Hello.scala --
+-- scala/ok_used/src/Hello.scala --
+-- scala/platform_optional_unused/src/Hello.scala --
+-- scala/stale/src/Hello.scala --
+-- scala/unused/src/Hello.scala --
+package hello
+
+import example.greet.Greeter
+
+public class Hello {
+  public static String hello(String name) {
+    return Greeter.greet(name)
+  }
+}
+-- kotlin/ok_used/src/Main.kt --
+-- kotlin/stale/src/Main.kt --
+-- scala/ok_used/src/Main.scala --
+-- scala/stale/src/Main.scala --
+package hello
+
+import example.greet.Greeter
+
+public class Main {
+  public static void main(String[] args) {
+    System.out.println(Greeter.greet("world"))
+  }
+}
+-- kotlin/platform_optional/src/Hello.kt --
+-- scala/platform_optional/src/Hello.scala --
+package hello
+
+import example.greet.Greeter
+import example.optionalfeat.OptionalFeat
+
+public class Hello {
+  public static String hello(String name) {
+    return Greeter.greet(name) + OptionalFeat.label()
+  }
+}
+-- kotlin/platform_optional/src/HelloWindows.kt --
+-- scala/platform_optional/src/HelloWindows.scala --
+package hello
+
+import example.winonly.WinOnly
+
+public class HelloWindows {
+  public static String platform() { return WinOnly.label() }
+}
+-- kotlin/transitive_shared/pkg_a/A.kt --
+-- scala/transitive_shared/pkg_a/A.scala --
+package a
+
+import example.greet.Greeter
+
+public class A {
+  public static String a() { return Greeter.greet("a") }
+}
+-- kotlin/transitive_shared/pkg_b/B.kt --
+-- scala/transitive_shared/pkg_b/B.scala --
+package b
+
+import example.greet.Greeter
+
+public class B {
+  public static String b() { return Greeter.greet("b") }
+}
+-- maven/category/maven_install.json --
+-- maven/category_ok/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:testhelper": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-testhelper-1.0.0"
+      }
+    }
+  }
+}
+-- maven/exception/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:buildplugin": {
+      "version": "0.3.0",
+      "shasums": {
+        "jar": "fixture-sha-example-buildplugin-0.3.0"
+      }
+    }
+  }
+}
+-- maven/ok_used/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    }
+  }
+}
+-- maven/platform_optional/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:winonly": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-winonly-1.0.0"
+      }
+    },
+    "example:optionalfeat": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-optionalfeat-1.0.0"
+      }
+    }
+  }
+}
+-- maven/platform_optional_unused/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:winonly": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-winonly-1.0.0"
+      }
+    }
+  }
+}
+-- maven/stale/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "0.9.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-0.9.0"
+      }
+    }
+  }
+}
+-- maven/transitive_shared/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:transitive": {
+      "version": "2.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-transitive-2.0.0"
+      }
+    }
+  }
+}
+-- maven/unused/maven_install.json --
+{
+  "artifacts": {
+    "example:greet": {
+      "version": "1.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-greet-1.0.0"
+      }
+    },
+    "example:unusedextra": {
+      "version": "9.0.0",
+      "shasums": {
+        "jar": "fixture-sha-example-unusedextra-9.0.0"
+      }
+    }
+  }
+}

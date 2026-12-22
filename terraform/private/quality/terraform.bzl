@@ -9,29 +9,22 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "terraform": {
-        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"], ["TF_IN_AUTOMATION", "1"], ["TF_INPUT", "0"]],
         "kind": "file",
         "resources": "light",
-        "shard": "terraform",
-        "split_typecheck": True,
     },
     "tflint": {
         "config": real_config_flag("//config:config_tflint"),
-        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
         "resources": "tiny",
-        "shard": "terraform",
     },
     "trivy_config": {
         "flag": "trivy",
         "classes": ["terraform"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "terraform",
     },
 }
 
@@ -43,19 +36,16 @@ SHARD_SPECS = {
     "real_terraform_format": {
         "capability": "format",
         "doc": "Additive Terraform format family aspect (terraform fmt).",
-        "shard": "terraform",
     },
     "real_terraform_lint": {
         "capability": "lint",
         "doc": "Additive Terraform lint family aspect (tflint, trivy).",
         "extra_attrs": _PREFLIGHT_ATTRS,
-        "shard": "terraform",
     },
     "real_terraform_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Terraform typecheck family aspect (terraform init and validate, offline).",
         "extra_attrs": _PREFLIGHT_ATTRS,
-        "shard": "terraform",
     },
 }
 
@@ -96,6 +86,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "terraform",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -105,118 +105,74 @@ func noteDeferred(result *targetImports, name string) {
 	result.deferred[name] = true
 }
 
-func validateCargoImports(c *config.Config, manifest *cargoManifest, kind string, imports targetImports) error {
-	for _, name := range imports.production {
-		mapped, err := resolveImportOverride(c, name)
-		if err != nil {
-			return err
-		}
-		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
-			continue
-		}
-		_, normal := manifest.normalDeps[name]
-		_, dev := manifest.devDeps[name]
-		if !normal && !(kind == testKind && dev) {
-			self, err := selfImport(manifest, name)
-			if err != nil {
-				return err
-			}
-			if self {
-				continue
-			}
-			return fmt.Errorf("unresolved production import %q; declare it in [dependencies] or add an exact mapping", name)
-		}
-	}
-	for _, name := range imports.test {
-		mapped, err := resolveImportOverride(c, name)
-		if err != nil {
-			return err
-		}
-		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
-			continue
-		}
-		_, normal := manifest.normalDeps[name]
-		_, dev := manifest.devDeps[name]
-		if !normal && !dev {
-			self, err := selfImport(manifest, name)
-			if err != nil {
-				return err
-			}
-			if self {
-				continue
-			}
-			return fmt.Errorf("unresolved test import %q; declare it in [dev-dependencies] or add an exact mapping", name)
-		}
-	}
-	return nil
+type importRules struct {
+	sections string
+	deps     []map[string]cargoDependency
+	implicit bool
 }
 
-func validateExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) error {
-	for _, name := range imports.production {
-		mapped, err := resolveImportOverride(c, name)
-		if err != nil {
-			return err
-		}
-		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
-			continue
-		}
-		_, normal := manifest.normalDeps[name]
-		_, dev := manifest.devDeps[name]
-		if !normal && !dev {
-			self, err := selfImport(manifest, name)
-			if err != nil {
-				return err
-			}
-			if self {
-				continue
-			}
-			return fmt.Errorf("unresolved production import %q; declare it in [dependencies] or [dev-dependencies] or add an exact mapping", name)
+func (r importRules) allow(manifest *cargoManifest, name string) (bool, error) {
+	for _, section := range r.deps {
+		if _, ok := section[name]; ok {
+			return true, nil
 		}
 	}
-	for _, name := range imports.test {
-		mapped, err := resolveImportOverride(c, name)
-		if err != nil {
-			return err
-		}
-		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
-			continue
-		}
-		_, normal := manifest.normalDeps[name]
-		_, dev := manifest.devDeps[name]
-		if !normal && !dev {
-			self, err := selfImport(manifest, name)
-			if err != nil {
-				return err
-			}
-			if self {
-				continue
-			}
-			return fmt.Errorf("unresolved test import %q; declare it in [dev-dependencies] or add an exact mapping", name)
-		}
+	if !r.implicit {
+		return false, nil
 	}
-	return nil
+	return selfImport(manifest, name)
 }
 
-func validateBuildImports(c *config.Config, manifest *cargoManifest, imports targetImports) error {
-	check := func(names []string, scope string) error {
-		for _, name := range names {
+func testImportRules(manifest *cargoManifest) importRules {
+	return importRules{sections: "[dev-dependencies]", deps: []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps}, implicit: true}
+}
+
+func validateImports(c *config.Config, manifest *cargoManifest, imports targetImports, production, test importRules) error {
+	for _, scope := range []struct {
+		name    string
+		imports []string
+		rules   importRules
+	}{
+		{"production", imports.production, production},
+		{"test", imports.test, test},
+	} {
+		for _, name := range scope.imports {
 			mapped, err := resolveImportOverride(c, name)
 			if err != nil {
 				return err
 			}
-			if mapped || undeclaredImport(c, manifest, name) {
+			if mapped || undeclaredImport(c, manifest, name) || (scope.rules.implicit && builtinImport(c, manifest, name)) {
 				continue
 			}
-			if _, ok := manifest.buildDeps[name]; !ok {
-				return fmt.Errorf("unresolved %s import %q; declare it in [build-dependencies] or add an exact mapping", scope, name)
+			allowed, err := scope.rules.allow(manifest, name)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return fmt.Errorf("unresolved %s import %q; declare it in %s or add an exact mapping", scope.name, name, scope.rules.sections)
 			}
 		}
-		return nil
 	}
-	if err := check(imports.production, "production"); err != nil {
-		return err
+	return nil
+}
+
+func validateCargoImports(c *config.Config, manifest *cargoManifest, kind string, imports targetImports) error {
+	production := importRules{sections: "[dependencies]", deps: []map[string]cargoDependency{manifest.normalDeps}, implicit: true}
+	if kind == testKind {
+		production.deps = append(production.deps, manifest.devDeps)
 	}
-	return check(imports.test, "test")
+	return validateImports(c, manifest, imports, production, testImportRules(manifest))
+}
+
+func validateExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) error {
+	production := testImportRules(manifest)
+	production.sections = "[dependencies] or [dev-dependencies]"
+	return validateImports(c, manifest, imports, production, testImportRules(manifest))
+}
+
+func validateBuildImports(c *config.Config, manifest *cargoManifest, imports targetImports) error {
+	script := importRules{sections: "[build-dependencies]", deps: []map[string]cargoDependency{manifest.buildDeps}}
+	return validateImports(c, manifest, imports, script, script)
 }
 
 func noteGate(result *targetImports, name string, dep cargoDependency) {
@@ -457,7 +413,7 @@ func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used,
 	picked, _, _ := externalDepsUsed(manifest, includeDev, used, libNames)
 	deps := crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact, owned: owned}
 	r.SetAttr("deps", deps)
-	setAliasesAttr(r, manifest, cargoCall("aliases", includeDev))
+	setAliasesForRenamedOrPathDeps(r, manifest, cargoCall("aliases", includeDev))
 	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall()}
 }
 
@@ -510,11 +466,10 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 		call.name = "all_crate_deps"
 		r.SetAttr("deps", crateDepsCall{call: call, external: true})
 	}
-	setAliasesAttr(r, manifest, cargoBuildCall())
+	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
 }
 
-// setAliasesAttr sets aliases only for renamed or path dependencies.
-func setAliasesAttr(r *rule.Rule, manifest *cargoManifest, call cargoCallExpr) {
+func setAliasesForRenamedOrPathDeps(r *rule.Rule, manifest *cargoManifest, call cargoCallExpr) {
 	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
 		for _, dep := range deps {
 			if dep.renamed || !dep.external {
@@ -734,7 +689,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		case nil:
 			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, policy: policy})
 		case *bzl.ListExpr:
-			r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
+			r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
 		default:
 			r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, android: android, platform: platform, policy: policy})
 		}
@@ -742,9 +697,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	switch existing := r.Attr("deps"); existing.(type) {
 	case nil:
-		r.SetAttr("deps", selectKeepingList{items: labels})
+		r.SetAttr("deps", common.KeepSelects(from.Pkg, labels))
 	case *bzl.ListExpr:
-		r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), policy: policy})
+		r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), policy: policy})
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
@@ -781,7 +736,5 @@ func splitDepLabel(dep string, from label.Label) (string, string, bool) {
 	}
 	return pkg, target, true
 }
-
-func unionStrings(a, b []string) []string { return common.UnionStrings(a, b) }
 
 func formatMatches(matches []resolve.FindResult) string { return common.FormatMatches(matches) }

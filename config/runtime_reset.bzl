@@ -7,6 +7,8 @@ load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "tool_flag_default")
 
+visibility(["//config/tests", "//tools/prebuilt", "@llvm//..."])
+
 def transition_settings(table):
     """Returns the table keyed by transition setting names."""
     return {
@@ -27,7 +29,7 @@ _RUST_RESET = {
     Label("@rules_rust//rust/settings:clippy_flag"): [],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): True,
+    Label("@rules_rust//rust/settings:pipelined_compilation"): False,
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust/private/tools/msvc_paths:toolchain_linker")),
 } if RUST_SETTINGS else {}
@@ -38,7 +40,7 @@ _RUST_CARRIED = {
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): False,
+    Label("@rules_rust//rust/settings:pipelined_compilation"): True,
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")),
 } if RUST_SETTINGS else {}
@@ -69,10 +71,6 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_go//go/private:bootstrap_nogo"): False,
     Label("@rules_go//go/private/rules:original_pure"): "",
     Label("@rules_go//go/private/rules:pure_attribute"): "",
-    Label("@rules_ocaml//cfg/library/linkage:level"): 0,
-    Label("@rules_ocaml//cfg/ns:prefixes"): [],
-    Label("@rules_ocaml//cfg/ns:submodules"): [],
-    Label("@rules_ocaml//toolchain:toolchain"): "ocamlopt.opt",
     Label("@rules_py//py/private/interpreter:python_version"): PYTHON_VERSION,
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
@@ -108,10 +106,6 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_go//go/private:bootstrap_nogo"): True,
     Label("@rules_go//go/private/rules:original_pure"): "false",
     Label("@rules_go//go/private/rules:pure_attribute"): "on",
-    Label("@rules_ocaml//cfg/library/linkage:level"): 1,
-    Label("@rules_ocaml//cfg/ns:prefixes"): ["Greeting_upstream"],
-    Label("@rules_ocaml//cfg/ns:submodules"): [str(Label("//ocaml/tests/fixtures/runtime:greet"))],
-    Label("@rules_ocaml//toolchain:toolchain"): "ocamlc.opt",
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",

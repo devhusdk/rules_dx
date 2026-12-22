@@ -127,6 +127,32 @@ fn startup_argument_failures_report_structured_json() {
 }
 
 #[test]
+fn a_completion_request_is_answered_before_the_arguments_are_parsed() {
+    let scratch = dx_test_scratch::tempdir("dx-completion-request-");
+    let root = scratch.path();
+    let (status, out, err) = run_dx(
+        root,
+        &["--", "dx", "lin"],
+        &[("COMPLETE", "bash"), ("_CLAP_COMPLETE_INDEX", "1")],
+    );
+    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
+    assert_eq!(out.lines().collect::<Vec<_>>(), ["lint"]);
+    let (unknown_status, unknown_out, unknown_err) = run_dx(
+        root,
+        &["lint", "--output=json"],
+        &[("COMPLETE", "nosuchshell")],
+    );
+    assert_eq!(
+        unknown_status.code(),
+        Some(2i32),
+        "{unknown_status}: {unknown_err}"
+    );
+    let message = assert_startup_outcome(&unknown_out, "completion_failed", 2);
+    assert!(message.contains("unknown shell `nosuchshell`"), "{message}");
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn text_mode_argument_failures_are_rejected_by_the_parser() {
     let no_env = |_: &str| None;
     let json_env = |name: &str| (name == DX_OUTPUT_ENV).then(|| "json".to_owned());
@@ -144,27 +170,80 @@ fn text_mode_argument_failures_are_rejected_by_the_parser() {
     ));
 }
 
+type FailingStart<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)]);
+
 #[test]
-fn startup_workspace_failures_report_structured_json() {
-    let scratch = sample_workspace("dx-startup-json-ws-");
-    let missing = scratch
-        .path()
-        .join("no-such-dir")
-        .to_string_lossy()
-        .into_owned();
-    let (status, out, err) = run_dx(
-        scratch.path(),
-        &["status", "--output=json", "--workspace", &missing],
-        &[],
-    );
-    assert_eq!(status.code(), Some(2i32), "{status}: {err}");
-    let message = format!(
-        "cannot resolve workspace: --workspace {missing} has no MODULE.bazel (workspace_not_found)"
-    );
-    assert_eq!(
-        (assert_startup_outcome(&out, "unresolved_workspace", 2), err),
-        (message.clone(), format!("dx: {message}\n"))
-    );
+fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
+    let scratch = sample_workspace("dx-startup-codes-");
+    let root = scratch.path();
+    let unreadable = root.join("unreadable");
+    fs::create_dir_all(unreadable.join("MODULE.bazel")).expect("a directory as the marker");
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let home = text(root);
+    let missing = text(&root.join("no-such-dir"));
+    let below_a_file = text(&root.join("MODULE.bazel").join("profiles"));
+    let unreadable = text(&unreadable);
+    let broken_include = root.join("broken-include");
+    fs::create_dir_all(broken_include.join("dx.MODULE.bazel")).expect("a directory as the include");
+    fs::write(
+        broken_include.join("MODULE.bazel"),
+        "include(\"//:dx.MODULE.bazel\")\n",
+    )
+    .expect("a module file that includes a directory");
+    let broken_include = text(&broken_include);
+    let temp = ["TMPDIR", "TMP", "TEMP"].map(|name| (name, missing.as_str()));
+    let cases: [FailingStart<'_>; 6] = [
+        (
+            "unresolved_workspace",
+            &["status", "--workspace", &missing],
+            &[],
+        ),
+        (
+            "unreadable_workspace",
+            &["status", "--workspace", &unreadable],
+            &[],
+        ),
+        (
+            "unreadable_workspace",
+            &["status", "--workspace", &broken_include],
+            &[],
+        ),
+        ("unwritable_temporary_directory", &["status"], &temp),
+        (
+            "unwritable_profile_dir",
+            &["status"],
+            &[
+                ("BAZEL_TEST", ""),
+                ("HOME", &home),
+                ("USERPROFILE", &home),
+                ("DX_PROFILE_DIR", &below_a_file),
+            ],
+        ),
+        (
+            "completion_failed",
+            &["lint"],
+            &[("COMPLETE", "nosuchshell")],
+        ),
+    ];
+    for (code, words, envs) in cases {
+        let json_words = [words, &["--output=json"]].concat();
+        let (json_status, json_out, json_err) = run_dx(root, &json_words, envs);
+        assert_eq!(json_status.code(), Some(2i32), "{code}: {json_err}");
+        let message = assert_startup_outcome(&json_out, code, 2);
+        assert_eq!(
+            dx_testing::cli::stderr_diagnostics(&json_err),
+            [(code, message.as_str())]
+        );
+        let event: serde_json::Value =
+            serde_json::from_str(json_out.lines().next().unwrap_or_default()).expect("json");
+        let next = event["next"].as_str().expect("a next step");
+        let (status, out, err) = run_dx(root, words, envs);
+        assert_eq!(status.code(), Some(2i32), "{code}: {err}");
+        assert_eq!(out, "", "{code}");
+        assert!(err.starts_with(&format!("dx: {code}: ")), "{err}");
+        assert_eq!(dx_testing::cli::next_steps(&err), [next], "{code}");
+    }
+    scratch.close().expect("cleanup");
 }
 
 #[test]
@@ -328,6 +407,15 @@ fn init_and_completion_run_without_a_workspace() {
     scratch.close().expect("cleanup");
 }
 
+#[test]
+fn explain_runs_outside_a_workspace() {
+    let scratch = dx_test_scratch::tempdir("dx-explain-no-workspace-");
+    let (status, out, err) = run_dx(scratch.path(), &["explain", "unresolved_workspace"], &[]);
+    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
+    assert!(out.starts_with("unresolved_workspace: "), "{out}");
+    scratch.close().expect("cleanup");
+}
+
 fn assert_wrote_scaffold(root: &Path, out: &str, project: &str) {
     let wrote: Vec<&str> = out
         .lines()
@@ -483,13 +571,17 @@ fn worktree_release_relative_path_uses_the_working_directory() {
         ],
     );
     assert_eq!(
-        (out, err),
+        (out.as_str(), err.lines().next()),
         (
-            String::new(),
-            format!(
-                "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list\n"
+            "",
+            Some(
+                format!(
+                    "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list"
+                )
+                .as_str()
             )
         ),
         "release reaches the slot lookup with the path read from the working directory"
     );
+    assert_eq!(dx_testing::cli::next_steps(&err).len(), 1usize, "{err}");
 }

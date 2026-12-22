@@ -28,7 +28,10 @@ rust_library(
     crate_name = "collect_native",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//cli/process_core:dx_process_core"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 rust_binary(
@@ -55,6 +58,28 @@ dx_subcommand(
     },
     subcommand = "apple_post_action",
     visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "collect_process_test",
+    size = "small",
+    srcs = ["tests/collect_process_test.rs"],
+    crate_name = "collect_process_test",
+    crate_root = "tests/collect_process_test.rs",
+    data = [
+        ":apple_post_action_subcommand",
+        ":collect_native",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_APPLE_POST_ACTION": "$(rlocationpath :apple_post_action_subcommand)",
+        "DX_COLLECT_NATIVE": "$(rlocationpath :collect_native)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(

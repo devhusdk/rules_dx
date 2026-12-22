@@ -1,7 +1,6 @@
 use super::maven_module;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
 use crate::edit::request::WidenVersion;
 use crate::edit::request::cargo::cargo_set_version;
 use crate::edit::request::is_target_shape;
@@ -9,6 +8,7 @@ use crate::edit::request::plan_bazelversion;
 use crate::edit::request::plan_cargo_toml;
 use crate::edit::request::plan_github_workflow;
 use crate::edit::request::validate_package;
+use dx_ecosystems::UpdateSet;
 
 #[test]
 fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {

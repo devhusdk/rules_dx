@@ -2,30 +2,28 @@
   "version": "v3.1.4",
   "archives": {
     "cosign_linux_x86_64": {
-      "asset": "cosign-linux-amd64",
+      "asset": "cosign_3.1.4_amd64.deb",
       "cpu": "x86_64",
-      "exe": "cosign",
-      "executable": true,
+      "exe": "usr/bin/cosign-linux-amd64",
+      "executable_sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa",
       "os": "linux",
-      "path": "cosign",
-      "sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa",
-      "type": "file",
+      "sha256": "6db74c0ad58e69fca184bf0c6c4be40304aa12ab81b4b672042f91979934d547",
+      "type": "deb",
       "urls": [
-        "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64"
+        "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign_3.1.4_amd64.deb"
       ],
       "version": "v3.1.4"
     },
     "cosign_linux_arm64": {
-      "asset": "cosign-linux-arm64",
+      "asset": "cosign_3.1.4_arm64.deb",
       "cpu": "aarch64",
-      "exe": "cosign",
-      "executable": true,
+      "exe": "usr/bin/cosign-linux-arm64",
+      "executable_sha256": "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2",
       "os": "linux",
-      "path": "cosign",
-      "sha256": "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2",
-      "type": "file",
+      "sha256": "ccd63f2710d7fd4becd9f3db93b4bec15e154893fe7aa8260136575092398561",
+      "type": "deb",
       "urls": [
-        "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-arm64"
+        "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign_3.1.4_arm64.deb"
       ],
       "version": "v3.1.4"
     },

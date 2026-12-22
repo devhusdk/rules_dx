@@ -1,49 +1,50 @@
 # C#
 
 This directory helps you build, run and test C# code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//csharp:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows
-setup, every rule and the tools dx runs.
-
-Run the C# tests from a rules_dx checkout:
-
-```sh
-dx test //csharp/...
-```
+The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. `dx update --apply` locks
-them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
+List your packages in a `paket.dependencies` file. Then:
 
-```python
-nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-nuget.lock(
-    name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
-)
-use_repo(nuget, "nuget")
-```
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
-moves the pins to newer versions.
+   ```starlark
+   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+   nuget.lock(
+       name = "nuget",
+       lock = "//:nuget.lock.json",
+   )
+   use_repo(nuget, "nuget")
+   ```
+
+   `@nuget` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
+   beside `paket.dependencies`.
+3. Depend on a package as `@nuget//<lowercase package id>`.
 
 `csharp_proto_library` needs Google.Protobuf. Add
 `nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
+
+## Null checks
+
+Every `csharp_*` target compiles with nullable reference types on: the
+compiler warns where a value that can be null goes to a place that does not
+allow null, and by default a warning fails the build. Write `string?` for a
+string that may be null.
+
+To turn this off for one target, set `nullable = "disable"` on it.
 
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A `using` of a
 namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `paket.lock` named after it, so
+namespace resolves to the package in `nuget.lock.json` named after it, so
 `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
@@ -91,5 +92,19 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 `no-coverage` to skip it under coverage.
 
 ## Platforms
+
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "server",
+    srcs = ["Program.cs"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

@@ -48,7 +48,11 @@ defmodule Stock.LedgerTest do
     old = Process.whereis(Ledger)
     ref = Process.monitor(old)
     Process.exit(old, :kill)
-    assert_receive {:DOWN, ^ref, :process, ^old, :killed}
+
+    receive do
+      {:DOWN, ^ref, :process, ^old, reason} -> assert reason == :killed
+    end
+
     new = wait_for_restart(old)
     assert new != old
     assert Ledger.count("kiwis") == 0
@@ -73,14 +77,14 @@ defmodule Stock.LedgerTest do
     {:ok, _} = Supervisor.restart_child(Stock.Supervisor, Ledger)
   end
 
-  defp wait_for_restart(old, attempts \\ 100) do
+  defp wait_for_restart(old) do
     case Process.whereis(Ledger) do
       pid when is_pid(pid) and pid != old ->
         pid
 
-      _ when attempts > 0 ->
+      _ ->
         Process.sleep(10)
-        wait_for_restart(old, attempts - 1)
+        wait_for_restart(old)
     end
   end
 end

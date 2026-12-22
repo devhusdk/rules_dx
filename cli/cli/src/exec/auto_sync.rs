@@ -39,6 +39,13 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect();
+    if matches!(
+        invocation.command,
+        Command::Build | Command::Test | Command::Run
+    ) {
+        sync.bazel_options
+            .insert(0, invocation.build_mode().config_flag());
+    }
     sync.reports.clear();
     sync.quiet = true;
     sync.verbose = false;
@@ -127,6 +134,28 @@ mod tests {
         assert_eq!(argv.len(), 2, "{argv:?}");
         assert!(!is_sync(&argv[0]) && is_sync(&argv[1]), "{argv:?}");
         assert!(!err.contains("synced"), "{err}");
+    }
+
+    #[test]
+    fn the_sync_builds_in_the_mode_of_the_build_it_follows() {
+        let modes = |argv: &[String]| -> Vec<String> {
+            argv.iter()
+                .filter(|arg| arg.starts_with("--config="))
+                .cloned()
+                .collect()
+        };
+        for (words, mode) in [
+            (vec!["build"], "--config=dx_build_dev"),
+            (vec!["build", "--debug"], "--config=dx_build_debug"),
+            (vec!["build", "--release"], "--config=dx_build_release"),
+        ] {
+            let harness = synced("auto-sync-mode");
+            let (code, out, err) = harness.run(&words);
+            assert_eq!(code, 0i32, "{words:?}: {out}{err}");
+            let argv = harness.build_argv.borrow();
+            let built: Vec<Vec<String>> = argv.iter().map(|argv| modes(argv)).collect();
+            assert_eq!(built, [[mode], [mode]], "{words:?}: {argv:?}");
+        }
     }
 
     #[test]

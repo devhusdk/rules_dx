@@ -58,6 +58,9 @@ func idlBindingKinds(spec IDLSpec) map[string]rule.KindInfo {
 }
 
 func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	if len(result.Gen) == 0 && len(result.Empty) == 0 {
+		return result
+	}
 	deps := ModuleDeps(args.Config.RepoRoot)
 	var active []IDLBinding
 	for _, b := range spec.Bindings {

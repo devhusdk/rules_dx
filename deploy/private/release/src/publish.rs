@@ -606,7 +606,6 @@ mod tests {
         );
     }
 }
-use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -649,98 +648,58 @@ pub struct PublishDryRunOutcome {
     pub verification: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum PublishError {
-    Matrix(CellError),
+    #[error("publish dry-run: {0}")]
+    Matrix(#[source] CellError),
+    #[error("publish dry-run: {what} missing {needle:?}")]
     Missing {
         needle: &'static str,
         what: &'static str,
     },
+    #[error(
+        "publish dry-run: MODULE.bazel module() does not declare version {0:?}, the version dx prints"
+    )]
     ModuleVersion(String),
+    #[error("publish dry-run: no BCR dry-run log")]
     NoBcrLog,
-    Notice(NoticeError),
+    #[error("publish dry-run: NOTICE validation failed: {0}")]
+    Notice(#[source] NoticeError),
+    #[error("publish dry-run: {}", unreadable(.what, .source))]
     Read {
         source: PathIoError,
         what: &'static str,
     },
-    Render(dx_fingerprint::FingerprintError),
-    Sbom(SbomError),
+    #[error("publish dry-run: cannot render JSON: {0}")]
+    Render(#[source] dx_fingerprint::FingerprintError),
+    #[error("publish dry-run: SBOM validation failed: {0}")]
+    Sbom(#[source] SbomError),
+    #[error("publish dry-run: SBOM subject digest is empty")]
     SpdxEmptyDigest,
-    SpdxJson(serde_json::Error),
+    #[error("publish dry-run: SBOM SPDX is not JSON: {0}")]
+    SpdxJson(#[source] serde_json::Error),
+    #[error("publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing")]
     SpdxNoDigest,
 }
 
-impl fmt::Display for PublishError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read {
-                what,
-                source:
-                    PathIoError::Read {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::Write {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::List {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::Create {
-                        ref path,
-                        ref source,
-                    },
-            } => write!(
-                f,
-                "publish dry-run: cannot read {what} {}: {source}",
-                path.display()
-            ),
-            Self::Missing { what, needle } => {
-                write!(f, "publish dry-run: {what} missing {needle:?}")
-            }
-            Self::SpdxJson(ref source) => {
-                write!(f, "publish dry-run: SBOM SPDX is not JSON: {source}")
-            }
-            Self::SpdxNoDigest => f.write_str(
-                "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing",
-            ),
-            Self::SpdxEmptyDigest => f.write_str("publish dry-run: SBOM subject digest is empty"),
-            Self::Matrix(ref source) => write!(f, "publish dry-run: {source}"),
-            Self::Sbom(ref source) => {
-                write!(f, "publish dry-run: SBOM validation failed: {source}")
-            }
-            Self::Notice(ref source) => {
-                write!(f, "publish dry-run: NOTICE validation failed: {source}")
-            }
-            Self::NoBcrLog => f.write_str("publish dry-run: no BCR dry-run log"),
-            Self::ModuleVersion(ref version) => write!(
-                f,
-                "publish dry-run: MODULE.bazel module() does not declare version {version:?}, the version dx prints"
-            ),
-            Self::Render(ref source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
+fn unreadable(what: &str, error: &PathIoError) -> String {
+    match *error {
+        PathIoError::Create {
+            ref path,
+            ref source,
         }
-    }
-}
-
-impl core::error::Error for PublishError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Read { ref source, .. } => Some(source),
-            Self::SpdxJson(ref source) => Some(source),
-            Self::Matrix(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Missing { .. }
-            | Self::SpdxNoDigest
-            | Self::SpdxEmptyDigest
-            | Self::NoBcrLog
-            | Self::ModuleVersion(_) => None,
+        | PathIoError::List {
+            ref path,
+            ref source,
         }
+        | PathIoError::Read {
+            ref path,
+            ref source,
+        }
+        | PathIoError::Write {
+            ref path,
+            ref source,
+        } => format!("cannot read {what} {}: {source}", path.display()),
     }
 }
 

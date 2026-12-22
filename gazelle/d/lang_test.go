@@ -167,6 +167,28 @@ func TestStringImports(t *testing.T) {
 	}
 }
 
+func TestStringImportsFromListedTargets(t *testing.T) {
+	cases := []struct{ name, attr, want string }{
+		{name: "label marked keep", attr: "string_srcs = [\"//x:banner.txt\"],  # keep", want: "//x:banner.txt"},
+		{name: "label", attr: "string_srcs = [\"//x:banner.txt\"],", want: "//x:banner.txt"},
+		{name: "rule of another package", attr: "string_srcs = [\"//x:banner\"],", want: "//x:banner"},
+		{name: "computed list", attr: "string_srcs = select({\"//conditions:default\": [\"//x:banner.txt\"]}),"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := generate(t, lang, "pkg", map[string]string{"main.d": "enum t = import(\"banner.txt\");\nvoid main() {}\n"},
+				"d_binary(\n    name = \"main\",\n    srcs = [\"main.d\"],\n    "+tc.attr+"\n)\n")
+			if failed(lang) || len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("string_srcs"), ","); got != tc.want {
+				t.Errorf("string_srcs = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestImportsIndexExactModules(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "src", "app")

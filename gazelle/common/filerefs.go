@@ -16,6 +16,13 @@ func TrackFileRefs(r *rule.Rule, attr string, sourceExts, files []string, file *
 	tracked := append(r.AttrStrings("srcs"), r.AttrString("main"))
 	genOuts := GenruleOutputs(file)
 	extra := make(map[string]bool)
+	var listed []string
+	computed := false
+	if old := ExistingRule(file, r.Kind(), r.Name()); old != nil {
+		listed = old.AttrStrings(attr)
+		computed = listed == nil && old.Attr(attr) != nil
+	}
+	mayHide := computed || slices.ContainsFunc(listed, isLabelRef)
 	for _, src := range slices.Sorted(maps.Keys(refs)) {
 		for _, raw := range refs[src] {
 			ref := path.Clean(raw)
@@ -26,6 +33,9 @@ func TrackFileRefs(r *rule.Rule, attr string, sourceExts, files []string, file *
 			case genOuts[ref]:
 				extra[ref] = true
 			case !slices.Contains(files, ref):
+				if mayHide {
+					continue
+				}
 				return fmt.Errorf("%s reads %q, which is missing from this directory and is not a genrule output here", src, raw)
 			case slices.Contains(sourceExts, filepath.Ext(ref)):
 				return fmt.Errorf("%s imports %q, which generation leaves out of srcs; rename it or %s", src, raw, byHand)
@@ -34,11 +44,9 @@ func TrackFileRefs(r *rule.Rule, attr string, sourceExts, files []string, file *
 			}
 		}
 	}
-	if old := ExistingRule(file, r.Kind(), r.Name()); old != nil {
-		for _, src := range old.AttrStrings(attr) {
-			if !slices.Contains(tracked, src) && (slices.Contains(files, src) || genOuts[src] || strings.Contains(src, ":")) {
-				extra[src] = true
-			}
+	for _, src := range listed {
+		if !slices.Contains(tracked, src) && (slices.Contains(files, src) || genOuts[src] || isLabelRef(src)) {
+			extra[src] = true
 		}
 	}
 	if len(extra) > 0 {
@@ -46,3 +54,5 @@ func TrackFileRefs(r *rule.Rule, attr string, sourceExts, files []string, file *
 	}
 	return nil
 }
+
+func isLabelRef(src string) bool { return strings.Contains(src, ":") }

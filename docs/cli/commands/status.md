@@ -49,6 +49,10 @@ None. A scope is a usage error.
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
+| `git` | `warn` when there is no `git` on `PATH`. Not on Windows, where dx brings its own Git. |
+| `proxy` | The proxy dx downloads through and the variable that names it, never its password. `error` when the value is not a proxy URL. `warn` when only `ALL_PROXY` or `HTTP_PROXY` is set, because Bazel reads `HTTPS_PROXY`. See [Corporate proxy and custom CA](../../proxy-and-ca.md). |
+| `ca` | The certificates dx trusts: those of the operating system, or the file in `SSL_CERT_FILE`. `error` when dx cannot read that file or it holds no certificate. |
+| `disk` | The least free space among the workspace, your home directory, a temporary directory you set and the Bazel directories in `--bazel-startup-option`. `warn` below 20 GiB, or below the bytes in `DX_DISK_WARN_BELOW_BYTES`. |
 | `unsupported.<lang>` | One `ok` record per language that does not run on this host, with the reason. The hint lists the platforms it runs on. A reason of `unknown` means nobody has found out why yet. |
 | `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`. |
 | `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |

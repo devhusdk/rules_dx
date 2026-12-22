@@ -33,7 +33,7 @@ _DX_ZIG_EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 _DX_ZIG_SOURCE_SPECS = [("zig", "zig")]
 _DX_ZIG_SOURCE_EXTS = [".zig"]
 
-_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, quality_tools = ZIG_QUALITY_TOOLS)
+_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, quality_tools = ZIG_QUALITY_TOOLS, wasm = True)
 
 _zig_library_forward = dx_library_forward_rule(
     _ZIG,

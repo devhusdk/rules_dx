@@ -360,9 +360,9 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
     else:
         fail("dx wrapper: unknown runtime '" + runtime + "': want \"mandatory\" or \"besteffort\"")
 
-def dx_language_spec(what, quality_specs, allow_files, quality_tools = None, toolchains = [], validate = None):
-    """Returns the struct of facts shared by every forward rule of one language."""
-    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, quality_tools = quality_tools, toolchains = toolchains, validate = validate)
+def dx_language_spec(what, quality_specs, allow_files, quality_tools = None, toolchains = [], validate = None, wasm = False):
+    """Returns the struct of facts shared by every forward rule of one language. wasm says that the language builds for the WebAssembly platforms."""
+    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, quality_tools = quality_tools, toolchains = toolchains, validate = validate, wasm = wasm)
 
 def dx_forward_spec(
         *,
@@ -438,6 +438,7 @@ def _dx_forward_rule_attrs(language, spec):
     )
     attrs.update(_dx_tool_attrs(language.quality_tools))
     attrs.update(PLATFORMS_ATTRS)
+    attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
 
 def dx_library_forward_rule(language, spec):

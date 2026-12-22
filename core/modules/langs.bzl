@@ -3058,6 +3058,7 @@ LANGS = json.decode("""{
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -3108,6 +3109,7 @@ LANGS = json.decode("""{
         "linux_arm64",
         "linux_x86_64",
         "macos_arm64",
+        "windows_arm64",
         "windows_x86_64"
       ],
       "side": "target",
@@ -3118,10 +3120,7 @@ LANGS = json.decode("""{
       "phpcs",
       "phpstan",
       "prettier"
-    ],
-    "unsupported": {
-      "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
-    }
+    ]
   },
   "powershell": {
     "depcheck": "powershell",

@@ -7455,13 +7455,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "php",
           "fix": "check_only",
-          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
           "state": "supported",
           "tool": "phpcs",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
-          }
+          "transport": "batched"
         }
       ]
     },
@@ -7514,13 +7511,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "php",
           "fix": "check_only",
-          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
           "state": "supported",
           "tool": "phpstan",
-          "transport": "batched",
-          "unsupported": {
-            "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
-          }
+          "transport": "batched"
         }
       ]
     }

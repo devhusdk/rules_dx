@@ -170,8 +170,8 @@ phar reads the library's own `srcs` on the pinned PHP.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There
-is no Windows arm64 build of PHP 8.5.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
+`windows_arm64`, the x64 PHP runs under emulation.
 
 Elsewhere the rules mark their targets incompatible, so a build fails
 instead of running the host PHP. Launchers start through a bash script. On

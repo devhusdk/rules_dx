@@ -308,10 +308,7 @@ impl<'download> Php<'download> {
         let mut passed: Vec<(Chosen, Error)> = Vec::new();
         while let Some(chosen) = self.next_set(roots, root_offers, &mut search, &mut walk)? {
             if let Some((error, way)) = search.unreadable(&chosen) {
-                walk.branch(
-                    &search.refused,
-                    search.newer(&chosen).into_iter().chain([way]),
-                );
+                walk.branch(&search.refused, [way]);
                 passed.push((chosen, error));
                 continue;
             }
@@ -331,13 +328,12 @@ impl<'download> Php<'download> {
                 }
             }
             search.refused = refused;
-            let chosen = newest;
-            if let Some((better, error)) = passed.iter().find(|better| is_older(&chosen, &better.0))
+            if let Some((better, error)) = passed.iter().find(|better| is_older(&newest, &better.0))
             {
-                let _first = older.get_or_insert_with(|| downgrade(&chosen, better, error));
+                let _first = older.get_or_insert_with(|| downgrade(&newest, better, error));
                 walk.branch(&search.refused, search.newer(better));
                 let error = error.clone();
-                passed.push((chosen, error));
+                passed.push((newest, error));
             }
         }
         let first = older
@@ -396,9 +392,6 @@ impl<'download> Php<'download> {
         chosen: &Chosen,
     ) -> Result<Option<Chosen>, Error> {
         search.refused = Refused::new();
-        if !search.may_hide_unreadable(chosen) {
-            return Ok(None);
-        }
         let below: Refused = chosen
             .iter()
             .flat_map(|(name, package)| {
@@ -820,17 +813,6 @@ impl Search<'_> {
     fn requirers(&self, from: &str, name: &str, requirement: &str) -> Refused {
         self.refusal(from, |entry| {
             link(entry, "require", name) == Some(requirement)
-        })
-    }
-
-    fn may_hide_unreadable(&self, chosen: &Chosen) -> bool {
-        self.releases.iter().any(|(name, found)| {
-            let locked = chosen.get(name).map(|package| &package.version);
-            found.iter().flatten().any(|release| {
-                release.runs
-                    && locked.is_none_or(|version| release.version > *version)
-                    && unread_requirements(name, &release.entry).next().is_some()
-            })
         })
     }
 

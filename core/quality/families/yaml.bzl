@@ -9,13 +9,11 @@ TOOLS = {
         "config": real_config_flag("//config:config_yamlfmt"),
         "kind": "file",
         "resources": "tiny",
-        "shard": "yaml",
     },
     "yamllint": {
         "config": real_config_flag("//config:config_yamllint"),
         "kind": "executable",
         "resources": "tiny",
-        "shard": "yaml",
     },
 }
 
@@ -23,12 +21,10 @@ SHARD_SPECS = {
     "real_yaml_format": {
         "capability": "format",
         "doc": "Additive YAML format family aspect (yamlfmt).",
-        "shard": "yaml",
     },
     "real_yaml_lint": {
         "capability": "lint",
         "doc": "Additive YAML lint family aspect (yamllint).",
-        "shard": "yaml",
     },
 }
 
@@ -55,6 +51,7 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "yaml",
 )
 
 MEMBER = real_member(_CFG)

@@ -1,0 +1,7 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "kept",
+    srcs = ["kept.js"],
+    visibility = ["//visibility:public"],
+)

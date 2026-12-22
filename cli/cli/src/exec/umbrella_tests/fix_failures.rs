@@ -14,6 +14,7 @@ use crate::exec::test_support::FakeRunner;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::LINT_ASPECT;
 use crate::exec::test_support::RENDERED_E0308;
+use crate::exec::test_support::TYPECHECK_ASPECT;
 use crate::exec::test_support::event_codes;
 use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::failed_action;
@@ -27,7 +28,13 @@ use quality_result::proto::Convergence;
 use serde_json::Value;
 use std::fs;
 
-const REFUSED_FORMAT_LAUNCHES: [&str; 5] = ["generate", "format", "lint", "typecheck", "generate"];
+const REFUSED_FORMAT_LAUNCHES: [&str; 5] = [
+    "generate",
+    "format",
+    "lint+typecheck",
+    "typecheck",
+    "generate",
+];
 
 fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
     let uri = stderr_file(harness, "lint-clippy", RENDERED_E0308);
@@ -143,18 +150,9 @@ fn fix_apply_lint_fails(
             })
             .collect(),
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
     );
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    staged.clean_files = staged
-        .apply_files
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    staged.clean_from = 1;
+    staged.clean_after_format();
     let runner = FailFrom {
         code: 7,
         from: 2,
@@ -237,18 +235,19 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
     ));
     harness.intended = Some(intended_witness("default", true, "", ""));
-    let staged = staged_runner(
+    let mut staged = staged_runner(
         &harness,
         harness.staged_artifacts(),
         Some(intended_witness("check", true, "", "")),
-        5,
+        4,
     );
-    let runner = FailFrom {
+    staged.clean_after_format();
+    let runner = FailAt {
+        at: 2,
+        bep_line: failed_target("//app:bin", TYPECHECK_ASPECT),
         code: 1,
-        from: 3,
         inner: staged,
         launches: Cell::new(0),
-        to: Some(4),
     };
     let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
@@ -263,8 +262,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
         [
             "generate",
             "format",
-            "lint",
-            "typecheck",
+            "lint+typecheck",
             "generate",
             "generate",
             "format"
@@ -358,8 +356,8 @@ fn fix_stops_after_a_lint_compile_error() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint"],
-        "typecheck never launches"
+        ["generate", "format", "lint+typecheck"],
+        "typecheck is skipped"
     );
     let events = json_events(&out);
     let skipped: Vec<&str> = events_of_kind(&events, "notice")

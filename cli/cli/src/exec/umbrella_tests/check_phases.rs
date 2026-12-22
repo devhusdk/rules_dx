@@ -327,7 +327,7 @@ fn check_json_carries_the_bes_url_and_phase_times() {
 fn check_json_breaks_the_shared_build_down_by_mnemonic() {
     let mut harness = Harness::umbrella_clean("umbrella-check-phase-mnemonics");
     harness.build_metrics = Some(String::from(
-        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"criticalPathTime":"1.250s"},"actionSummary":{"actionData":[{"mnemonic":"Clippy","actionsExecuted":"2","userTime":"0.300s","systemTime":"0.100s"},{"mnemonic":"Rustc","actionsExecuted":"3","userTime":"2s","systemTime":"0.500s"},{"mnemonic":"CopyFile","actionsExecuted":"0"}]}},"lastMessage":true}"#,
+        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"criticalPathTime":"1.250s"},"targetMetrics":{"targetsConfigured":"82361"},"actionSummary":{"actionData":[{"mnemonic":"Clippy","actionsExecuted":"2","userTime":"0.300s","systemTime":"0.100s"},{"mnemonic":"Rustc","actionsExecuted":"3","userTime":"2s","systemTime":"0.500s"},{"mnemonic":"CopyFile","actionsExecuted":"0"}]}},"lastMessage":true}"#,
     ));
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -338,6 +338,7 @@ fn check_json_breaks_the_shared_build_down_by_mnemonic() {
         .iter()
         .find(|phase| phase["phase"] == "build")
         .expect("build");
+    assert_eq!(build["configured_targets"], 82_361i32, "{out}");
     assert_eq!(build["critical_path_ms"], 1250i32, "{out}");
     assert_eq!(
         build["mnemonics"],
@@ -351,7 +352,8 @@ fn check_json_breaks_the_shared_build_down_by_mnemonic() {
         phases
             .iter()
             .filter(|phase| phase["phase"] != "build")
-            .all(|phase| phase.get("mnemonics").is_none()),
+            .all(|phase| phase.get("mnemonics").is_none()
+                && phase.get("configured_targets").is_none()),
         "{out}"
     );
 }
@@ -530,7 +532,7 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         &harness,
         staged,
         Some(intended_witness("check", true, "", "")),
-        4,
+        3,
         &["check", "--apply", "--output=text"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
@@ -553,9 +555,44 @@ fn fix_applies_generate_mutation_after_clean_quality() {
     );
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint", "typecheck", "generate"],
+        ["generate", "format", "lint+typecheck", "generate"],
         "the apply launches plus one verification launch of generate"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn check_warns_once_about_an_untracked_file_it_may_not_read_and_carries_on() {
+    use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
+    let harness = Harness::umbrella_clean("umbrella-unreadable-untracked");
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
+    let words = ["check", "//...", "--output=json"];
+    let (clean, before, _) = harness.run(&words);
+    harness.write_source("left.yaml", "kind: Pod\n");
+    let left = harness.workspace.join("left.yaml");
+    fs::set_permissions(&left, fs::Permissions::from_mode(0o000)).expect("chmod");
+    let (code, out, err) = harness.run(&words);
+    let kinds = |text: &str| -> Vec<String> {
+        json_events(text)
+            .iter()
+            .filter(|event| event["code"] != "unreadable_file")
+            .map(|event| event["event"].to_string())
+            .collect()
+    };
+    assert_eq!((code, kinds(&out)), (clean, kinds(&before)), "{out}{err}");
+    let events = json_events(&out);
+    let named: Vec<&Value> = events_of_kind(&events, "notice")
+        .into_iter()
+        .filter(|notice| notice["code"] == "unreadable_file")
+        .map(|notice| &notice["path"])
+        .collect();
+    let warned = stderr_diagnostics(&err)
+        .iter()
+        .filter(|(warning, _)| *warning == "unreadable_file")
+        .count();
+    assert_eq!(named, ["left.yaml"], "{out}");
+    assert_eq!(warned, 1, "{err}");
 }
 
 #[test]

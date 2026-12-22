@@ -103,7 +103,7 @@ pub(super) fn read(
             inner.get(..start).zip(inner.get(start + 2..))
         });
         let (message, rule_id) = match bracketed {
-            Some((text, rule)) if dialect.bracket_rule => (text.trim_end(), rule.to_owned()),
+            Some((before, rule)) if dialect.bracket_rule => (before.trim_end(), rule.to_owned()),
             _ => (head.message, String::new()),
         };
         findings.push(finding(

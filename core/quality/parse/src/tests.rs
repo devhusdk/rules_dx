@@ -930,7 +930,8 @@ fn php_reports_keep_the_findings_on_the_files_the_run_checked() {
 #[test]
 fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_parse() {
     let staged = staged();
-    let files = texts(&[("src/lib.rs", "mod m;\nfn  a(){}\n")]);
+    let text = "mod m;\nfn  a(){b();}\nfn b() {\n    m!(1 2   \n    3);\n}\n";
+    let files = texts(&[("src/lib.rs", text)]);
     let sibling = "src/m.rs".to_owned();
     let lib = staged.scratch.resolve(Path::new("src/lib.rs")).unwrap();
     let m = staged.scratch.resolve(Path::new(&sibling)).unwrap();
@@ -955,13 +956,21 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
             &staged.scratch,
             &staged.execroot,
         )
-        .map(|found| found.into_iter().map(|each| each.path).collect::<Vec<_>>())
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|each| (each.path, each.start_byte))
+                .collect::<Vec<_>>()
+        })
         .map_err(|failed| failed.failure)
     };
-    let diff = format!("Diff in {}:2:\n-fn  a(){{}}\n+fn a() {{}}\n", lib.display());
+    let diff = format!(
+        "Diff in {}:1:\n mod m;\n-fn  a(){{b();}}\n+fn a() {{\n+    b();\n+}}\n fn b() {{\n     m!(1 2   \n     3);\n",
+        lib.display()
+    );
     assert_eq!(
         diagnosed(diff.repeat(2), String::new()),
-        Ok(vec!["src/lib.rs".to_owned()])
+        Ok(vec![("src/lib.rs".to_owned(), Some(0))])
     );
     assert_eq!(
         diagnosed(
@@ -976,14 +985,21 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
     );
     assert_eq!(
         diagnosed(
-            String::new(),
+            diff,
             format!(
-                "error[internal]: left behind trailing whitespace\n --> {}:3:3:5\n\nerror[internal]: left behind trailing whitespace\n --> {}:4:4:5\n",
+                "error[internal]: left behind trailing whitespace\n --> {}:3:3:5\n\nerror[internal]: left behind trailing whitespace\n --> {}:6:6:11\n",
                 m.display(),
                 lib.display()
             )
         ),
-        Ok(vec!["src/lib.rs".to_owned()])
+        Ok(vec![
+            ("src/lib.rs".to_owned(), Some(0)),
+            (
+                "src/lib.rs".to_owned(),
+                text.find("   \n")
+                    .and_then(|start| u64::try_from(start).ok())
+            ),
+        ])
     );
     let stray = staged.scratch.resolve(Path::new("src/other.rs")).unwrap();
     assert_eq!(

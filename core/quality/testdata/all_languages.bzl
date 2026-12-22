@@ -4,11 +4,11 @@
 load("//android/private/quality:android_sdk.bzl", _ANDROID_SDK_MEMBER = "MEMBER", _android_sdk_aspect = "android_sdk_aspect")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER", _real_ansible_format_aspect = "real_ansible_format_aspect", _real_ansible_lint_aspect = "real_ansible_lint_aspect")
 load("//bicep/private/quality:bicep.bzl", _BICEP_MEMBER = "MEMBER", _real_bicep_format_aspect = "real_bicep_format_aspect", _real_bicep_lint_aspect = "real_bicep_lint_aspect")
+load("//capnproto/private/quality:capnproto.bzl", _CAPNPROTO_MEMBER = "MEMBER", _real_capnp_lint_aspect = "real_capnp_lint_aspect", _real_capnp_typecheck_aspect = "real_capnp_typecheck_aspect")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER", _CC_RECOGNIZER = "RECOGNIZER", _real_cc_format_aspect = "real_cc_format_aspect", _real_cc_lint_aspect = "real_cc_lint_aspect", _real_cc_typecheck_aspect = "real_cc_typecheck_aspect")
 load("//cloudformation/private/quality:cloudformation.bzl", _CLOUDFORMATION_MEMBER = "MEMBER", _real_cloudformation_lint_aspect = "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", _CMAKE_MEMBER = "MEMBER", _real_cmake_format_aspect = "real_cmake_format_aspect", _real_cmake_lint_aspect = "real_cmake_lint_aspect")
 load("//core/quality:families/avro.bzl", _AVRO_MEMBER = "MEMBER", _real_avro_lint_aspect = "real_avro_lint_aspect", _real_avro_typecheck_aspect = "real_avro_typecheck_aspect")
-load("//core/quality:families/capnproto.bzl", _CAPNPROTO_MEMBER = "MEMBER", _real_capnp_lint_aspect = "real_capnp_lint_aspect", _real_capnp_typecheck_aspect = "real_capnp_typecheck_aspect")
 load("//core/quality:families/core.bzl", _CORE_MEMBER = "MEMBER", _real_biome_format_aspect = "real_biome_format_aspect", _real_biome_lint_aspect = "real_biome_lint_aspect", _real_docstrfmt_format_aspect = "real_docstrfmt_format_aspect", _real_format_aspect = "real_format_aspect", _real_lint_aspect = "real_lint_aspect", _real_typecheck_aspect = "real_typecheck_aspect", _real_vale_lint_aspect = "real_vale_lint_aspect")
 load("//core/quality:families/cue.bzl", _CUE_MEMBER = "MEMBER", _real_cue_format_aspect = "real_cue_format_aspect", _real_cue_typecheck_aspect = "real_cue_typecheck_aspect")
 load("//core/quality:families/flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEMBER", _real_flatbuffers_lint_aspect = "real_flatbuffers_lint_aspect", _real_flatbuffers_typecheck_aspect = "real_flatbuffers_typecheck_aspect")
@@ -97,6 +97,10 @@ real_bicep_format_aspect = _real_bicep_format_aspect
 
 real_bicep_lint_aspect = _real_bicep_lint_aspect
 
+real_capnp_lint_aspect = _real_capnp_lint_aspect
+
+real_capnp_typecheck_aspect = _real_capnp_typecheck_aspect
+
 real_cc_format_aspect = _real_cc_format_aspect
 
 real_cc_lint_aspect = _real_cc_lint_aspect
@@ -112,10 +116,6 @@ real_cmake_lint_aspect = _real_cmake_lint_aspect
 real_avro_lint_aspect = _real_avro_lint_aspect
 
 real_avro_typecheck_aspect = _real_avro_typecheck_aspect
-
-real_capnp_lint_aspect = _real_capnp_lint_aspect
-
-real_capnp_typecheck_aspect = _real_capnp_typecheck_aspect
 
 real_biome_format_aspect = _real_biome_format_aspect
 
@@ -413,7 +413,7 @@ real_zig_typecheck_aspect = _real_zig_typecheck_aspect
 # END GENERATED LANG ASPECT EXPORTS
 
 # BEGIN GENERATED FAMILY TABLES
-_FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _BICEP_MEMBER, _CC_MEMBER, _CLOUDFORMATION_MEMBER, _CMAKE_MEMBER, _AVRO_MEMBER, _CAPNPROTO_MEMBER, _CORE_MEMBER, _CUE_MEMBER, _FLATBUFFERS_MEMBER, _HTML_TEMPLATE_MEMBER, _JSONNET_MEMBER, _LATEX_MEMBER, _NIX_MEMBER, _OCI_IMAGE_MEMBER, _PHP_MEMBER, _PKL_MEMBER, _PROTOBUF_MEMBER, _SHELL_MEMBER, _TEXT_MEMBER, _THRIFT_MEMBER, _TYPST_MEMBER, _XML_MEMBER, _YAML_MEMBER, _D_MEMBER, _DART_MEMBER, _DOCKERFILE_MEMBER, _DOTNET_MEMBER, _BEAM_MEMBER, _FORTRAN_MEMBER, _GO_MEMBER, _HASKELL_MEMBER, _JVM_MEMBER, _JS_MEMBER, _JULIA_MEMBER, _KOTLIN_MEMBER, _KUBERNETES_MEMBER, _LUA_MEMBER, _MAKE_MEMBER, _OCAML_MEMBER, _PERL_MEMBER, _POWERSHELL_MEMBER, _PYTHON_MEMBER, _REGO_MEMBER, _RUBY_MEMBER, _RUST_MEMBER, _SCALA_MEMBER, _SQL_MEMBER, _SWIFT_MEMBER, _TERRAFORM_MEMBER, _ZIG_MEMBER]
+_FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _BICEP_MEMBER, _CAPNPROTO_MEMBER, _CC_MEMBER, _CLOUDFORMATION_MEMBER, _CMAKE_MEMBER, _AVRO_MEMBER, _CORE_MEMBER, _CUE_MEMBER, _FLATBUFFERS_MEMBER, _HTML_TEMPLATE_MEMBER, _JSONNET_MEMBER, _LATEX_MEMBER, _NIX_MEMBER, _OCI_IMAGE_MEMBER, _PHP_MEMBER, _PKL_MEMBER, _PROTOBUF_MEMBER, _SHELL_MEMBER, _TEXT_MEMBER, _THRIFT_MEMBER, _TYPST_MEMBER, _XML_MEMBER, _YAML_MEMBER, _D_MEMBER, _DART_MEMBER, _DOCKERFILE_MEMBER, _DOTNET_MEMBER, _BEAM_MEMBER, _FORTRAN_MEMBER, _GO_MEMBER, _HASKELL_MEMBER, _JVM_MEMBER, _JS_MEMBER, _JULIA_MEMBER, _KOTLIN_MEMBER, _KUBERNETES_MEMBER, _LUA_MEMBER, _MAKE_MEMBER, _OCAML_MEMBER, _PERL_MEMBER, _POWERSHELL_MEMBER, _PYTHON_MEMBER, _REGO_MEMBER, _RUBY_MEMBER, _RUST_MEMBER, _SCALA_MEMBER, _SQL_MEMBER, _SWIFT_MEMBER, _TERRAFORM_MEMBER, _ZIG_MEMBER]
 # END GENERATED FAMILY TABLES
 
 _CFG = real_merged_config(

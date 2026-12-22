@@ -8,7 +8,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "swift_format": {
         "config": real_config_flag("//config:config_swift_format"),
-        "engine": "split",
         "kind": "setting",
         "resources": "tiny",
         "shard": "swift",
@@ -16,22 +15,18 @@ TOOLS = {
     },
     "swift_lint": {
         "config": real_config_flag("//config:config_swift_lint"),
-        "engine": "split",
         "kind": "setting",
         "resources": "tiny",
         "shard": "swift",
         "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
     },
     "swiftc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "swift",
-        "split_typecheck": True,
     },
     "swiftlint": {
         "config": real_config_flag("//config:config_swiftlint"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "swift",

@@ -45,6 +45,16 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "swift_fuzz": {
+      "title": "swift_fuzz_test",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
+    }
+  },
   "toolchains": {
     "type": "@rules_swift//toolchains:toolchain_type",
     "platforms": [

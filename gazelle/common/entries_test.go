@@ -55,6 +55,16 @@ const entryMacro = `
 my_macro(name = "macro")
 `
 
+const entryComputedOutput = `
+genrule(
+    name = "more",
+    outs = [
+        "more.txt",
+        "%s.txt" % NAME,
+    ],
+)
+`
+
 var entryFiles = map[string]string{
 	"demo.dot":         "import x\n",
 	"assets/deep/a.md": "",
@@ -130,6 +140,7 @@ func TestEntriesKeepWhatGazelleDoesNotOwn(t *testing.T) {
 		"declared output":              {entry: `"made.txt"`, kind: GeneratedEntry, want: `"made.txt", "new.txt"`},
 		"declared output as a label":   {entry: `":made.txt"`, kind: GeneratedEntry, want: `":made.txt", "new.txt"`},
 		"possible output of a macro":   {entry: `"gone.txt"`, rules: entryMacro, kind: MissingEntry, want: `"gone.txt", "new.txt"`},
+		"possible output of a rule":    {entry: `"gone.txt"`, rules: entryComputedOutput, kind: MissingEntry, want: `"gone.txt", "new.txt"`},
 		"missing file":                 {entry: `"gone.txt"`, kind: MissingEntry, want: `"new.txt"`},
 		"missing file nobody owns":     {entry: `"unowned.txt"`, kind: MissingEntry, want: `"new.txt", "unowned.txt"`},
 		"missing file marked keep":     {entry: "\"gone.txt\",  # keep\n", kind: KeptEntry, want: "\"gone.txt\",  # keep\n\"new.txt\""},

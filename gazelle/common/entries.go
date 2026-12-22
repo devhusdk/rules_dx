@@ -33,30 +33,25 @@ type EntryOwner func(entry string, kind EntryKind) bool
 
 const mergedKey = "dx_merged_attrs"
 
-var outputlessKinds = []string{"alias", "config_setting", "exports_files", "filegroup", "licenses", "package", "package_group", "test_suite"}
-
 type Entries struct {
-	args       language.GenerateArgs
-	kinds      map[string]rule.KindInfo
-	rules      map[string]*rule.Rule
-	outputs    map[string]bool
-	undeclared bool
+	args            language.GenerateArgs
+	kinds           map[string]rule.KindInfo
+	rules           map[string]*rule.Rule
+	outputs         map[string]bool
+	mayBeOutput     func(name string) bool
+	computedOutputs bool
 }
 
 func NewEntries(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Entries {
-	e := &Entries{args: args, kinds: kinds, rules: make(map[string]*rule.Rule)}
+	e := &Entries{args: args, kinds: kinds, rules: make(map[string]*rule.Rule), mayBeOutput: MayBeOutput(args, kinds)}
 	if args.File == nil {
 		return e
 	}
 	e.outputs = RuleOutputs(args.File.Rules...)
-	e.undeclared = slices.ContainsFunc(args.File.File.Stmt, func(stmt build.Expr) bool {
-		_, ok := stmt.(*build.Comprehension)
-		return ok
-	})
 	for _, r := range args.File.Rules {
 		e.rules[r.Name()] = r
-		if _, own := kinds[r.Kind()]; !own && !slices.Contains(outputlessKinds, r.Kind()) && !declaresOutputs(r) {
-			e.undeclared = true
+		if outs, ok := r.Attr("outs").(*build.ListExpr); ok && slices.ContainsFunc(outs.List, computedItem) {
+			e.computedOutputs = true
 		}
 	}
 	return e
@@ -72,25 +67,6 @@ func RuleOutputs(rules ...*rule.Rule) map[string]bool {
 		}
 	}
 	return outputs
-}
-
-func declaresOutputs(r *rule.Rule) bool {
-	declared := false
-	for _, attr := range []string{"out", "outs"} {
-		switch expr := r.Attr(attr).(type) {
-		case nil:
-		case *build.StringExpr:
-			declared = true
-		case *build.ListExpr:
-			if slices.ContainsFunc(expr.List, computedItem) {
-				return false
-			}
-			declared = true
-		default:
-			return false
-		}
-	}
-	return declared
 }
 
 func (e *Entries) Classify(item build.Expr) EntryKind {
@@ -142,12 +118,12 @@ func absolute(c *config.Config, pkg, entry string) label.Label {
 }
 
 func (e *Entries) handwritten(item build.Expr, owns EntryOwner) bool {
-	switch kind := e.Classify(item); {
-	case kind == KeptEntry, kind == ComputedEntry, kind == MissingEntry && e.undeclared:
-		return true
-	default:
-		return !owns(item.(*build.StringExpr).Value, kind)
-	}
+	kind := e.Classify(item)
+	return kind == KeptEntry || kind == ComputedEntry || e.mayBeMade(item, kind) || !owns(item.(*build.StringExpr).Value, kind)
+}
+
+func (e *Entries) mayBeMade(item build.Expr, kind EntryKind) bool {
+	return kind == MissingEntry && (e.computedOutputs || e.mayBeOutput(item.(*build.StringExpr).Value))
 }
 
 func (e *Entries) generated(src string) bool {
@@ -233,11 +209,11 @@ func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {
 	}
 	list, selects, ok := splitSelects(old.Attr(attr))
 	return KeptAttr(old, attr) || !ok || len(selects) > 0 || slices.ContainsFunc(list.List, func(item build.Expr) bool {
-		switch e.Classify(item) {
+		switch kind := e.Classify(item); kind {
 		case FileEntry, GeneratedEntry:
 			return false
 		case MissingEntry:
-			return e.undeclared
+			return e.mayBeMade(item, kind)
 		}
 		return true
 	})

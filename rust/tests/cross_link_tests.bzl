@@ -159,27 +159,31 @@ def _pdb_check(stripped):
 
     return check
 
-def _make_pdb(platform, compilation_mode):
+def _make_pdb(platform, compilation_mode, stripped = False):
     settings = {
         "//command_line_option:compilation_mode": compilation_mode,
         "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
     }
-    return platform_actions_test(_pdb_check(compilation_mode == "opt"), config_settings = settings)
+    return platform_actions_test(_pdb_check(stripped), config_settings = settings)
 
-_windows_arm64_opt_pdb_test = _make_pdb("windows_arm64", "opt")
+_windows_arm64_opt_pdb_test = _make_pdb("windows_arm64", "opt", stripped = True)
+_windows_arm64_opt_debuginfo_pdb_test = _make_pdb("windows_arm64", "opt")
 _windows_arm64_fastbuild_pdb_test = _make_pdb("windows_arm64", "fastbuild")
-_windows_x86_64_opt_pdb_test = _make_pdb("windows_x86_64", "opt")
+_windows_x86_64_opt_pdb_test = _make_pdb("windows_x86_64", "opt", stripped = True)
+_windows_x86_64_opt_debuginfo_pdb_test = _make_pdb("windows_x86_64", "opt")
 _windows_x86_64_fastbuild_pdb_test = _make_pdb("windows_x86_64", "fastbuild")
 
-def pdb_link_tests(name, target, size = "small"):
-    """Checks that an MSVC Rust link passes /DEBUG:NONE and declares no PDB exactly when the compilation mode strips debug info."""
+def pdb_link_tests(name, target, debuginfo_target, size = "small"):
+    """Checks that an MSVC Rust link passes /DEBUG:NONE and declares no PDB exactly when the compilation mode strips debug info and the crate sets no debuginfo level."""
     tests = []
-    for suffix, test in [
-        ("windows_arm64_opt", _windows_arm64_opt_pdb_test),
-        ("windows_arm64_fastbuild", _windows_arm64_fastbuild_pdb_test),
-        ("windows_x86_64_opt", _windows_x86_64_opt_pdb_test),
-        ("windows_x86_64_fastbuild", _windows_x86_64_fastbuild_pdb_test),
+    for suffix, test, under_test in [
+        ("windows_arm64_opt", _windows_arm64_opt_pdb_test, target),
+        ("windows_arm64_opt_debuginfo", _windows_arm64_opt_debuginfo_pdb_test, debuginfo_target),
+        ("windows_arm64_fastbuild", _windows_arm64_fastbuild_pdb_test, target),
+        ("windows_x86_64_opt", _windows_x86_64_opt_pdb_test, target),
+        ("windows_x86_64_opt_debuginfo", _windows_x86_64_opt_debuginfo_pdb_test, debuginfo_target),
+        ("windows_x86_64_fastbuild", _windows_x86_64_fastbuild_pdb_test, target),
     ]:
-        test(name = "%s_%s" % (name, suffix), target_under_test = target, size = size)
+        test(name = "%s_%s" % (name, suffix), target_under_test = under_test, size = size)
         tests.append(":%s_%s" % (name, suffix))
     native.test_suite(name = name, tests = tests)

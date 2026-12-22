@@ -2,7 +2,7 @@
 
 visibility("private")
 
-_PUBLIC_BZL_BASENAMES = ("defs.bzl", "extensions.bzl")
+_PUBLIC_BZL_BASENAMES = ("defs.bzl", "extensions.bzl", "repositories.bzl")
 
 _NON_PUBLIC_PACKAGES = ("private", "tests", "tools")
 
@@ -20,7 +20,7 @@ def _public_bzl_impl(ctx):
 
 public_bzl = rule(
     implementation = _public_bzl_impl,
-    doc = "Passes on only the `defs.bzl` and `extensions.bzl` files of the top-level packages in `srcs` outside `tools/`.",
+    doc = "Passes on only the `defs.bzl`, `extensions.bzl` and `repositories.bzl` files of the top-level packages in `srcs` outside `tools/`.",
     attrs = {
         "srcs": attr.label_list(
             allow_files = True,

@@ -1,3 +1,4 @@
+use super::guard::{FileGuard, Rollback};
 use super::step;
 use core::slice;
 use dx_adopt::dependency_sets;
@@ -18,6 +19,7 @@ use dx_output::{
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
+use dx_process::root_lock;
 use dx_update::backend;
 use dx_update::backend::BackendError;
 use dx_update::backend::BackendPlan;
@@ -586,6 +588,11 @@ fn run_refresh(
         )
     };
     let kept = &edit.kept;
+    let dir_lock = match plan {
+        RefreshPlan::InDir(ref run) => Some(in_dir_lock(request, &run.dir)),
+        RefreshPlan::Backend(_) => None,
+    };
+    let guard = guard_locks(workspace, update_name, dir_lock.as_deref());
     let mut finish = |result: Result<(), DxError>, message: String| match result {
         Ok(()) => emit_refreshed(
             edit,
@@ -605,7 +612,7 @@ fn run_refresh(
             err,
             manifest,
             CODE_UPDATE_FAILED,
-            &failure,
+            &with_rollback(failure, &guard.restore(workspace)),
         ),
     };
     match plan {
@@ -678,6 +685,27 @@ fn run_refresh(
             );
             finish(result, message)
         }
+    }
+}
+
+fn guard_locks(workspace: &Path, name: &str, dir_lock: Option<&str>) -> FileGuard {
+    let registry = dependency_sets::load(workspace).ok().flatten();
+    let locks = registry
+        .as_ref()
+        .and_then(|sets| sets.find(name))
+        .map(|set| set.locks.as_slice())
+        .unwrap_or_default();
+    let paths = locks.iter().map(String::as_str);
+    FileGuard::take(
+        workspace,
+        paths.chain([root_lock::ROOT_LOCK]).chain(dir_lock),
+    )
+}
+
+fn with_rollback(failure: DxError, rollback: &Rollback) -> DxError {
+    match rollback.summary() {
+        Some(summary) => DxError::new(failure.kind(), format!("{}; {summary}", failure.message())),
+        None => failure,
     }
 }
 

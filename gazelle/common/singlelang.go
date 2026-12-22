@@ -119,6 +119,7 @@ func (l *SingleLang) KnownDirectives() []string {
 }
 
 func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
+	ConfigureExcludes(c, rel, f)
 	declared, errs := DeclaredIgnores(l.spec.LanguageName, rel, f)
 	for _, msg := range errs {
 		l.fail(InPackage(rel), "%s", msg)
@@ -210,7 +211,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			specs = append(specs, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: imp})
 		}
 	}
-	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
+	for _, src := range LocalSources(f, r, l.spec.ImportAttr) {
 		if !isSource(src) {
 			continue
 		}
@@ -252,6 +253,8 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 			return language.GenerateResult{}
 		}
 	}
+	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
+	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
 			if (r.Kind() == l.spec.LibraryKind || slices.Contains(l.spec.IndexKinds, r.Kind())) && r.Attr("visibility") == nil {
@@ -372,8 +375,8 @@ func dropKept(file *rule.File, result language.GenerateResult) language.Generate
 	kept := make(map[string]bool)
 	for _, r := range file.Rules {
 		if r.ShouldKeep() {
-			for _, src := range r.AttrStrings("srcs") {
-				kept[strings.TrimPrefix(src, ":")] = true
+			for _, src := range LocalSources(file, r, "srcs") {
+				kept[src] = true
 			}
 		}
 	}

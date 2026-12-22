@@ -11,7 +11,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_bicep"),
         "kind": "file",
         "resources": "medium",
-        "shard": "bicep",
     },
     "trivy_config": {
         "flag": "trivy",
@@ -19,7 +18,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
-        "shard": "bicep",
     },
 }
 
@@ -27,12 +25,10 @@ SHARD_SPECS = {
     "real_bicep_format": {
         "capability": "format",
         "doc": "Additive Bicep format family aspect (bicep format).",
-        "shard": "bicep",
     },
     "real_bicep_lint": {
         "capability": "lint",
         "doc": "Additive Bicep lint family aspect (bicep lint).",
-        "shard": "bicep",
     },
 }
 
@@ -75,6 +71,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "bicep",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

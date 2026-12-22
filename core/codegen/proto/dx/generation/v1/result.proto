@@ -1,7 +1,3 @@
-// Generation Result Protocol schema.
-//
-// Private binary contract between the canonical Gazelle workflow and `dx`.
-
 syntax = "proto3";
 
 package dx.generation.v1;
@@ -26,8 +22,7 @@ enum WriteOutcome {
   WRITE_OUTCOME_NOT_APPLIED = 2;
 }
 
-// One resolved command-line scope element. Completion is optional so a
-// producer can distinguish an unvisited scope from a visited incomplete one.
+// One command-line scope. No completion means the producer never reached it.
 message Scope {
   // The scope text as given on the command line.
   string value = 1;
@@ -45,8 +40,7 @@ message Edit {
   bytes replacement = 3;
 }
 
-// Exact change to an existing BUILD file. The digest is BLAKE3-256 over the
-// embedded original bytes; embedding them makes the artifact self-validating.
+// Change to a BUILD file. The digest is BLAKE3-256 of the embedded original.
 message Modification {
   // BLAKE3-256 digest of the original content.
   bytes original_digest = 1;
@@ -87,8 +81,7 @@ message IgnoredImport {
   uint32 scope_index = 4;
 }
 
-// A package in which no BUILD file is created because a rule in an ancestor
-// package already lists files under it.
+// A package without a BUILD file because an ancestor's rule lists its files.
 message AncestorOwned {
   // Workspace-relative directory of the skipped package.
   string package = 1;

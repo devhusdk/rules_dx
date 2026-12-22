@@ -56,6 +56,7 @@ go_test(
     embed = [":typescript"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/treetest",
         "@gazelle//v2/merger",
     ],
 )

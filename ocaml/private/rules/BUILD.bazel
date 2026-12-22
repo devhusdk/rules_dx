@@ -5,10 +5,16 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "binary.bzl",
+        "cc.bzl",
+        "compile.bzl",
         "deps.bzl",
         "import.bzl",
         "lex.bzl",
+        "library.bzl",
+        "module.bzl",
         "providers.bzl",
+        "signature.bzl",
     ],
     tags = ["corpus"],
 )

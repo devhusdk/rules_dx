@@ -2040,7 +2040,6 @@ real_docs_tests(
     ],
 )
 
-
 module_srcs(
     name = "module_srcs",
     srcs = glob([

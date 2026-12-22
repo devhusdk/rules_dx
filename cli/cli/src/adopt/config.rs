@@ -4,6 +4,7 @@ use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_output::{
     ConfigFileEvent, FinishedCounts, OutputMode, command_finished, command_started,
@@ -17,7 +18,6 @@ use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 
-const CODE_CONFIG_FAILED: &str = "config_failed";
 const DX_BASE: &str = "dx base";
 
 struct Entry {
@@ -223,7 +223,13 @@ pub(super) fn execute_config(
     let words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
     let json = invocation.output == OutputMode::Json;
     let fail = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
-        report_dx_error(invocation.output, stdout, stderr, CODE_CONFIG_FAILED, error)
+        report_dx_error(
+            invocation.output,
+            stdout,
+            stderr,
+            ErrorCode::ConfigFailed,
+            error,
+        )
     };
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;

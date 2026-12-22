@@ -7,21 +7,17 @@ visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/confor
 
 TOOLS = {
     "zig": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "zig",
-        "split_typecheck": True,
     },
     "zig_ast_check": {
-        "engine": "split",
         "kind": "setting",
         "resources": "tiny",
         "shard": "zig",
         "target_tool": real_target_tool("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
     },
     "zig_fmt": {
-        "engine": "split",
         "kind": "setting",
         "resources": "tiny",
         "shard": "zig",

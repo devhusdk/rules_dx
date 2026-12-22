@@ -27,6 +27,7 @@ use dx_audit::advisory_live;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::Dispatch;
 use dx_exec_core::common::Env;
@@ -62,9 +63,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 pub(crate) const CODE_UPDATE_PR: &str = "update_pr";
-pub(crate) const CODE_UPDATE_PR_FAILED: &str = "update_pr_failed";
 pub(crate) const CODE_UPDATE_PR_SKIPPED: &str = "update_pr_skipped";
-pub(crate) const CODE_UPDATE_PR_LOOKUP: &str = "update_pr_lookup_failed";
 
 pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
@@ -209,7 +208,14 @@ fn run(
         registries,
         ecosystems,
         unsupported: _unsupported,
-    } = collect(workspace, &resolved, &builtins, false, fetch);
+    } = collect(
+        workspace,
+        &invocation.bazel_startup_options,
+        &resolved,
+        &builtins,
+        false,
+        fetch,
+    );
     let min_age = invocation.min_age.unwrap_or(DEFAULT_MIN_AGE);
     let cutoff = cutoff_date(min_age, audit_today);
     let policy = Policy {
@@ -289,7 +295,13 @@ fn run(
     let outcomes = match publish(workspace, tools, &plans, &scope, &rules, &locks, &mut step) {
         Ok(outcomes) => outcomes,
         Err(reason) => {
-            return report_dx_error(invocation.output, out, err, CODE_UPDATE_PR_FAILED, &reason);
+            return report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::UpdatePrFailed,
+                &reason,
+            );
         }
     };
     report_outcomes(out, err, &outcomes, &found.errors, json)

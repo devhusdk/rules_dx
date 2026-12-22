@@ -10,6 +10,8 @@ load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
 
+visibility("private")
+
 _RUSTDOC_FLAGS = ["-Zunstable-options", "--output-format=json"]
 
 RUSTDOC_TOOLCHAIN_TYPE = rust_common.rustdoc_toolchain_type

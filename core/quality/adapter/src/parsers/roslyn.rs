@@ -1,9 +1,9 @@
 use crate::ColumnEncoding;
 use serde_json::Value;
 
-use super::common::{FileFinding, ParseError};
+use super::common::{FileFinding, ParseError, percent_decoded};
 use super::rust_unused_deps::UnusedDependency;
-use super::sarif::{file_url_path, parse_sarif, percent_decoded, suppressed};
+use super::sarif::{file_url_path, parse_sarif, suppressed};
 
 const TOOL: &str = "roslyn";
 

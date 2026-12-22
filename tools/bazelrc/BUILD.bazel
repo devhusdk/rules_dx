@@ -26,7 +26,10 @@ rust_library(
 rust_test(
     name = "dx_preset_test",
     size = "small",
-    compile_data = ["//:.bazelrc"],
+    compile_data = [
+        "//:.bazelrc",
+        "//platforms:platforms.json",
+    ],
     crate = ":dx_preset",
     env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
@@ -88,8 +91,6 @@ rust_test(
 
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",
@@ -102,7 +103,7 @@ nested_bazel_test(
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -118,7 +119,7 @@ nested_bazel_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//base64",
     ],
 )

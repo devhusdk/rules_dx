@@ -335,7 +335,7 @@ starlark_test(
         "//javascript/private:web.bzl": "resource_set = dx_bundler_resources",
         "//erlang/private/quality:elixirc.bzl": "resource_set = dx_medium_resources",
         "//erlang/private/quality:erlc.bzl": "resource_set = dx_medium_resources",
-        "//dotnet/private/quality:fsc.bzl": "resource_set = dx_heavy_resources",
+        "//dotnet/private/quality:fsc.bzl": "resource_set = dx_node_resources",
         "//dotnet/private/quality:roslyn.bzl": "resource_set = dx_heavy_resources",
         "//core/quality:real_core.bzl": "resource_set = dx_quality_resource_set(",
     },

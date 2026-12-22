@@ -6,6 +6,7 @@ use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
+use dx_error::ErrorKind;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
@@ -36,6 +37,12 @@ use std::path::Path;
 struct Outcomes {
     attempted: Vec<SetOutcome>,
     details: BTreeMap<String, SetDetail>,
+}
+
+struct Refused {
+    infra: bool,
+    message: String,
+    status: SetStatus,
 }
 
 pub(super) fn execute_configured(
@@ -123,7 +130,6 @@ pub(super) fn execute_configured(
         changed,
         packages,
         refresh_failure,
-        unreadable: resolved.iter().any(|target| target.set.unreadable()),
     })
 }
 
@@ -193,8 +199,15 @@ fn run_configured_target(
     let mode = RunMode::of(invocation);
     let set = &target.set;
     let verb = mode.verb();
-    if let Some((status, message)) = precheck(workspace, set, mode) {
-        record_named(attempted, details, &set.name, status, message);
+    if let Some(refused) = precheck(workspace, set, mode) {
+        record_named(
+            attempted,
+            details,
+            &set.name,
+            refused.status,
+            refused.message,
+        );
+        mark(details, set, refused.infra, None);
         return;
     }
     if let Some(error) = backend::host_env_refusal(set, mode == RunMode::Check, &|key| {
@@ -260,6 +273,18 @@ fn run_configured_target(
     record_named(attempted, details, &set.name, status, message);
 }
 
+fn mark(
+    details: &mut BTreeMap<String, SetDetail>,
+    set: &ResolvedSet,
+    infra: bool,
+    code: Option<ErrorCode>,
+) {
+    if let Some(detail) = details.get_mut(&set.name) {
+        detail.failure_code = code;
+        detail.infra = infra;
+    }
+}
+
 fn apply_command(set: &ResolvedSet) -> String {
     recovery::retry_command(core::slice::from_ref(&set.name), RetryMode::Apply)
 }
@@ -304,9 +329,7 @@ fn record_check_wrote(
         SetStatus::Failed,
         format!("failed to {verb} {}: {wrote}{hint}", set.name),
     );
-    if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some(ErrorCode::CheckWrote);
-    }
+    mark(details, set, false, Some(ErrorCode::CheckWrote));
 }
 
 fn plan_target(
@@ -345,10 +368,16 @@ fn plan_target(
     }
 }
 
-fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetStatus, String)> {
+fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<Refused> {
     let verb = mode.verb();
+    let refused = |error: &dependency_sets::DependencySetsError, status, message| Refused {
+        infra: error.is_read(),
+        message,
+        status,
+    };
     if let Some(error) = set.unread.as_ref() {
-        return Some((
+        return Some(refused(
+            error,
             SetStatus::Failed,
             format!("failed to {verb} {}: {error}", set.name),
         ));
@@ -362,7 +391,8 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
         } else {
             String::new()
         };
-        return Some((
+        return Some(refused(
+            &error,
             SetStatus::Failed,
             format!("failed to {verb} {}: {error}{create}", set.name),
         ));
@@ -374,7 +404,8 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
                 dependency_sets::DependencySetsError::StaleLock { .. }
             ))
     {
-        return Some((
+        return Some(refused(
+            &error,
             settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
         ));
@@ -382,8 +413,9 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
     if mode == RunMode::Check
         && let Err(error) = dependency_sets::check_lock_ready(workspace, set)
     {
-        return Some((
-            SetStatus::Unsupported,
+        return Some(refused(
+            &error,
+            settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
         ));
     }
@@ -561,13 +593,15 @@ fn run_staged(
     };
     let differing = match run_staged_core(run, workspace, &set.name, verb, &mut launch_tool) {
         Ok(differing) => differing,
-        Err(StagedError { message, code }) => {
-            record_named(attempted, details, &set.name, SetStatus::Failed, message);
-            if let Some(code_next) = code
-                && let Some(detail) = details.get_mut(&set.name)
-            {
-                detail.failure_code = Some(code_next);
-            }
+        Err(StagedError { code, error }) => {
+            record_named(
+                attempted,
+                details,
+                &set.name,
+                SetStatus::Failed,
+                error.message().to_owned(),
+            );
+            mark(details, set, error.kind() == ErrorKind::Infra, code);
             return;
         }
     };
@@ -605,6 +639,7 @@ fn run_staged(
                     SetStatus::Failed,
                     format!("failed to {verb} {}: {error}", set.name),
                 );
+                mark(details, set, error.kind() == ErrorKind::Infra, None);
                 return;
             }
         },

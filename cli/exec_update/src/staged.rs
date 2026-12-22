@@ -48,8 +48,8 @@ pub(super) struct ToolRun {
 }
 
 pub(super) struct StagedError {
-    pub(super) message: String,
     pub(super) code: Option<ErrorCode>,
+    pub(super) error: DxError,
 }
 
 pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
@@ -67,52 +67,44 @@ pub(super) fn run_staged_core(
     verb: &str,
     launch: &mut LaunchTool<'_>,
 ) -> Result<Vec<Differing>, StagedError> {
-    macro_rules! fail {
-        ($($arg:tt)*) => {
-            return Err(StagedError {
-                message: format!("failed to {verb} {name}: {}", format!($($arg)*)),
-                code: None,
-            })
-        };
-    }
-
-    let scratch = match Scratch::create(name) {
-        Ok(scratch) => scratch,
-        Err(error) => fail!("cannot create scratch directory: {error}"),
+    let failed = |error: DxError| StagedError {
+        code: None,
+        error: DxError::new(
+            error.kind(),
+            format!("failed to {verb} {name}: {}", error.message()),
+        ),
     };
-    let staged_inputs = match stage_inputs(run, workspace, &scratch.0) {
-        Ok(staged) => staged,
-        Err(error) => fail!("{error}"),
-    };
-    let argv = match run.argv(&scratch.0) {
-        Ok(argv) => argv,
-        Err(error) => fail!("{}", error.coded()),
-    };
+    let scratch = Scratch::create(name).map_err(|error| {
+        failed(DxError::from_io(
+            format!("cannot create scratch directory: {error}"),
+            &error,
+        ))
+    })?;
+    let staged_inputs = stage_inputs(run, workspace, &scratch.0).map_err(failed)?;
+    let argv = run
+        .argv(&scratch.0)
+        .map_err(|error| failed(DxError::failure(error.coded())))?;
     let ran = launch(&argv, &run.env(&scratch.0));
     if let Some(wrote) = ran.wrote {
         return Err(StagedError {
-            message: format!(
+            code: Some(ErrorCode::CheckWrote),
+            error: DxError::failure(format!(
                 "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
-            ),
-            code: Some(ErrorCode::CheckWrote),
+            )),
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {
-        fail!("{}", failure.text);
+        return Err(failed(DxError::failure(failure.text)));
     }
-    let mut generated = match read_generated(&scratch.0) {
-        Ok(generated) => generated,
-        Err(error) => fail!("{error}"),
-    };
+    let mut generated = read_generated(&scratch.0).map_err(failed)?;
     let declared: BTreeMap<&str, &String> = run
         .outputs
         .iter()
         .map(|rel| (file_name(rel), rel))
         .collect();
-    if let Err(error) = check_generated(run, &declared, &staged_inputs, &mut generated) {
-        fail!("{error}");
-    }
+    check_generated(run, &declared, &staged_inputs, &mut generated)
+        .map_err(|error| failed(DxError::failure(error)))?;
     Ok(differing_locks(workspace, &declared, &generated))
 }
 
@@ -120,7 +112,7 @@ fn stage_inputs(
     run: &StagedRun,
     workspace: &Path,
     scratch: &Path,
-) -> Result<BTreeMap<String, Vec<u8>>, String> {
+) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let inputs_dir = run.inputs_dir(scratch);
     let mut staged_inputs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for rel in &run.inputs {
@@ -132,23 +124,32 @@ fn stage_inputs(
                 Ok(())
             });
         if let Err(error) = copied {
-            return Err(format!("cannot stage {rel}: {error}"));
+            return Err(DxError::from_io(
+                format!("cannot stage {rel}: {error}"),
+                &error,
+            ));
         }
     }
     Ok(staged_inputs)
 }
 
-fn read_generated(scratch: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+fn read_generated(scratch: &Path) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let mut generated: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let entries = fs::read_dir(scratch.join("out"))
-        .map_err(|error| format!("cannot read generated files: {error}"))?;
+    let entries = fs::read_dir(scratch.join("out")).map_err(|error| {
+        DxError::from_io(format!("cannot read generated files: {error}"), &error)
+    })?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         match fs::read(entry.path()) {
             Ok(bytes) => {
                 let _unused4 = generated.insert(name, bytes);
             }
-            Err(error) => return Err(format!("cannot read generated {name}: {error}")),
+            Err(error) => {
+                return Err(DxError::from_io(
+                    format!("cannot read generated {name}: {error}"),
+                    &error,
+                ));
+            }
         }
     }
     Ok(generated)

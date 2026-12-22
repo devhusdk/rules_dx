@@ -13,6 +13,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
+    report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
@@ -261,14 +262,17 @@ pub(crate) fn preflight(
         ));
     }
     if let Some(refusal) = hub_gate_refusal(workspace, target) {
-        return Err(operational(
-            invocation,
+        return Err(report_dx_error(
+            invocation.output,
             out,
             err,
             verb.failure_code,
-            &format!(
-                "cannot refresh {selector}: {refusal} (no {} performed)",
-                verb.noun
+            &DxError::new(
+                refusal.kind(),
+                format!(
+                    "cannot refresh {selector}: {refusal} (no {} performed)",
+                    verb.noun
+                ),
             ),
         ));
     }
@@ -296,7 +300,7 @@ pub(crate) fn preflight(
     Ok(())
 }
 
-fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
+fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<DxError> {
     let configured = target.configured.as_ref()?;
     if !matches!(
         configured.kind,
@@ -307,14 +311,13 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
     let registry = dependency_sets::load(workspace).ok()??;
     let set = registry.find(&configured.name)?;
     let set_next = ResolvedSet::of(set);
-    if let Err(error) = dependency_sets::check_files(workspace, &set_next, false) {
-        return Some(error.to_string());
-    }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, &set_next) {
-        return Some(error.to_string());
+    let checked = dependency_sets::check_files(workspace, &set_next, false)
+        .and_then(|()| dependency_sets::check_backend_settings(workspace, &set_next));
+    if let Err(error) = checked {
+        return Some((&error).into());
     }
     backend::host_env_refusal(&set_next, false, &|key| env::var_os(key).is_some())
-        .map(|error| error.coded())
+        .map(|error| DxError::failure(error.coded()))
 }
 
 fn write_failure(
@@ -560,6 +563,15 @@ fn report_plan_failure(
             ErrorCode::UpdateFailed,
             &DxError::failure(unavailable.coded()),
         ),
+        unread @ BackendError::Read { .. } => refresh_failed(
+            edit,
+            invocation,
+            out,
+            err,
+            manifest,
+            ErrorCode::UpdateFailed,
+            &DxError::from(unread),
+        ),
     }
 }
 
@@ -761,8 +773,11 @@ fn refresh_staged(
                 format!("failed to refresh {subject}: {error} ({kept}){next}"),
             )
         })?,
-        Err(super::staged::StagedError { message, .. }) => {
-            return Err(DxError::failure(format!("{message} ({kept}){next}")));
+        Err(super::staged::StagedError { error, .. }) => {
+            return Err(DxError::new(
+                error.kind(),
+                format!("{error} ({kept}){next}"),
+            ));
         }
     }
     run.refresh.iter().try_for_each(|refresh| {

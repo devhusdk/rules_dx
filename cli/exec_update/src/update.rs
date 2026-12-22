@@ -11,6 +11,7 @@ use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
     report_dx_error,
 };
+use dx_exec_core::failure::{Failure, report_failure};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
     with_correlation,
@@ -89,12 +90,12 @@ struct FinishUpdate<'input> {
     packages: BTreeMap<String, Vec<String>>,
     refresh_failure: Option<String>,
     selected: Vec<String>,
-    unreadable: bool,
     verbose: bool,
 }
 
 pub(super) struct SetDetail {
     failure_code: Option<ErrorCode>,
+    infra: bool,
     message: String,
 }
 
@@ -118,8 +119,8 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
-            let message = no_sets_message(env.workspace);
-            return pre_exec(invocation.output, env.out, env.err, &message);
+            let failure = no_sets(env.workspace);
+            return report_failure(invocation.output, env.out, env.err, &failure);
         }
         Err(error) => {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
@@ -184,18 +185,24 @@ fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
     }
 }
 
-pub(super) fn no_sets_message(workspace: &Path) -> String {
+pub(super) fn no_sets(workspace: &Path) -> Failure {
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
-        Err(error) => return format!("lock hubs not read: {error}"),
+        Err(error) => {
+            let message = format!("lock hubs not read: {error}");
+            return Failure {
+                message,
+                ..Failure::dependency_sets(&error.into())
+            };
+        }
     };
     if unlocked.is_empty() {
-        "no dependency sets".to_owned()
+        Failure::invalid_arguments("no dependency sets")
     } else {
-        format!(
+        Failure::invalid_arguments(&format!(
             "no lock yet for {}; run dx generate --apply",
             unlocked.join(", ")
-        )
+        ))
     }
 }
 
@@ -340,7 +347,6 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         changed,
         packages,
         refresh_failure,
-        unreadable,
     } = finish;
     let depends: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut report = match outcome::aggregate(&selected, &attempted, &depends) {
@@ -368,10 +374,11 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             SetDetail {
                 message,
                 failure_code: None,
+                infra: false,
             },
         );
     }
-    let exit = if unreadable {
+    let exit = if details.values().any(|detail| detail.infra) {
         dx_error::EXIT_INFRA
     } else {
         report::exit_code(&report)
@@ -416,6 +423,7 @@ pub(super) fn record_named(
         SetDetail {
             message,
             failure_code: None,
+            infra: false,
         },
     );
 }
@@ -432,6 +440,7 @@ pub(super) fn record_backend_error(
     record_named(attempted, details, name, status, message);
     if let Some(detail) = details.get_mut(name) {
         detail.failure_code = failure_code;
+        detail.infra = matches!(*error, BackendError::Read { .. });
     }
 }
 
@@ -452,6 +461,7 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
         | BackendError::NonUtf8Path { .. }
         | BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }
+        | BackendError::Read { .. }
         | BackendError::Hubs { .. } => (
             SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
@@ -719,7 +729,7 @@ mod update_check;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_env::{ExitZero, TestEnv, UNUSABLE_MANIFESTS};
+    use crate::test_env::{Content, ExitZero, HUBS, TestEnv, UNUSABLE_MANIFESTS, UV};
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
     use dx_error::DxError;
     use dx_plan::args::parse;
@@ -851,6 +861,47 @@ mod tests {
                 assert!(
                     output.contains(&format!("\"exit_code\":{expected}")),
                     "{name} {flags:?}: {output}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_uv_update_that_cannot_use_a_manifest_exits_by_cause() {
+        for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+            for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+                let test = TestEnv::new("unusable-uv");
+                test.hub_set(&UV, &manifest);
+                let (code, output) = update_json(&test, flags);
+                assert_eq!(code, expected, "{name} {flags:?}: {output}");
+            }
+            let test = TestEnv::new("unusable-uv-parent");
+            test.uv_set_below_a_directory_manifest();
+            let (code, output) = update_json(&test, flags);
+            assert_eq!(code, dx_error::EXIT_INFRA, "parent {flags:?}: {output}");
+        }
+    }
+
+    fn update_json(test: &TestEnv, flags: &[&str]) -> (i32, String) {
+        let args = [&["update", "--output=json"], flags].concat();
+        let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute_update(&invocation, test.env(&ExitZero, &mut out, &mut err));
+        (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn an_update_that_cannot_read_a_manifest_exits_3_for_every_hub() {
+        for hub in HUBS {
+            for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+                let test = TestEnv::new("unreadable-manifest");
+                test.hub_set(hub, &Content::Directory);
+                let (code, output) = update_json(&test, flags);
+                assert_eq!(
+                    code,
+                    dx_error::EXIT_INFRA,
+                    "{:?} {flags:?}: {output}",
+                    hub.ecosystem
                 );
             }
         }

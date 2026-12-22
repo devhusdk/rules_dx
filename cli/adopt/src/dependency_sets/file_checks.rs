@@ -12,6 +12,7 @@ use super::uv::check_uv_settings;
 use crate::lock_hubs::root_match;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
+use dx_error::ErrorKind as Fault;
 use dx_path_resolve::workspace;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -51,6 +52,7 @@ pub fn check_files(
             let _output_2 = resolve_existing(workspace, path, &missing, &outside)?;
         } else {
             match workspace::resolve_target_in_workspace(workspace, path) {
+                Ok(resolved) if resolved.is_dir() => return Err(directory(path)),
                 Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) if error.kind() == ErrorKind::InvalidInput => {
@@ -75,7 +77,11 @@ fn resolve_existing(
     outside: &dyn Fn(&str) -> DependencySetsError,
 ) -> Result<PathBuf, DependencySetsError> {
     match workspace::resolve_in_workspace(workspace, path) {
-        Ok(resolved) if resolved.is_file() => Ok(resolved),
+        Ok(resolved) if resolved.is_dir() => Err(directory(path)),
+        Ok(resolved) if resolved.is_file() => {
+            let _opened = fs::File::open(&resolved).map_err(read_failed(path))?;
+            Ok(resolved)
+        }
         Ok(_) => Err(missing(path)),
         Err(error) if error.kind() == ErrorKind::NotFound => Err(missing(path)),
         Err(error) if error.kind() == ErrorKind::InvalidInput => Err(outside(path)),
@@ -83,6 +89,23 @@ fn resolve_existing(
             detail: error.to_string(),
             rel: path.to_owned(),
         }),
+    }
+}
+
+fn directory(rel: &str) -> DependencySetsError {
+    read_failed(rel)(ErrorKind::IsADirectory.into())
+}
+
+pub(super) fn read_or(
+    rel: &str,
+    other: impl Fn(&io::Error) -> DependencySetsError,
+) -> impl Fn(io::Error) -> DependencySetsError {
+    move |error| {
+        if Fault::of_io(&error) == Fault::Infra {
+            read_failed(rel)(error)
+        } else {
+            other(&error)
+        }
     }
 }
 

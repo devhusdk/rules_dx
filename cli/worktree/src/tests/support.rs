@@ -65,6 +65,7 @@ pub(crate) struct FakeHost {
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
+    pub contained: AtomicBool,
     pub disk_cache: Mutex<Option<PathBuf>>,
     pub disk_calls: Mutex<Vec<PathBuf>>,
     pub disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
@@ -120,6 +121,14 @@ impl FakeHost {
         self.disk_calls.lock().expect("disk").clone()
     }
 
+    fn is_stuck(&self, path: &Path) -> bool {
+        self.stuck
+            .lock()
+            .expect("stuck")
+            .iter()
+            .any(|held| path.starts_with(held))
+    }
+
     pub(crate) fn kill(&self, pid: u32) {
         let _unused8 = self.alive.lock().expect("alive").remove(&pid);
     }
@@ -131,6 +140,7 @@ impl FakeHost {
     pub(crate) fn new() -> Self {
         Self {
             clock: AtomicU64::new(1_000_000),
+            contained: AtomicBool::new(false),
             linger: Mutex::new(None),
             pauses: AtomicU64::new(0),
             scan_script: Mutex::new(VecDeque::new()),
@@ -368,7 +378,7 @@ impl Host for FakeHost {
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> bool {
-        !self.stuck.lock().expect("stuck").contains(from) && fs::rename(from, to).is_ok()
+        !self.is_stuck(from) && fs::rename(from, to).is_ok()
     }
 
     fn now(&self) -> u64 {
@@ -432,7 +442,7 @@ impl Host for FakeHost {
         if let Some(hook) = pending {
             hook();
         }
-        if self.stuck.lock().expect("stuck").contains(path) {
+        if self.is_stuck(path) {
             fs::create_dir_all(path).expect("stuck path");
             return false;
         }
@@ -456,6 +466,10 @@ impl Host for FakeHost {
                 )
             })
             .collect()
+    }
+
+    fn sees_host_processes(&self) -> bool {
+        !self.contained.load(Ordering::SeqCst)
     }
 
     fn server_footprint(&self, server: &Server) -> u64 {
@@ -965,6 +979,28 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
     base
 }
 
+pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: &Path) -> PathBuf {
+    let base = output_base(roots, name, workspace);
+    let _unused = host
+        .base_used
+        .lock()
+        .expect("base used")
+        .insert(base.clone(), host.now() - 8 * DAY);
+    base
+}
+
+pub(crate) fn name_a_server(base: &Path) {
+    let server = base.join("server");
+    fs::create_dir_all(&server).expect("server dir");
+    fs::write(server.join("server.pid.txt"), "71").expect("server pid");
+}
+
+pub(crate) fn emptied(base: &Path) -> bool {
+    fs::read_dir(base)
+        .expect("output base")
+        .all(|entry| entry.expect("entry").file_name() == "lock")
+}
+
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
     let dir = slot.join(".dx").join(name);
     fs::create_dir_all(&dir).expect("cache dir");
@@ -1154,6 +1190,7 @@ pub(crate) fn idle_slot_with_base(
     let slot = ops::add(pool, host, &me, &create("feature/a")).expect("a");
     let _unused229 = ops::release(pool, host, &me, &slot.path, true).expect("release");
     let base = output_base(&roots, "aaa", &slot.path);
+    host.build_in(&base);
     host.advance(31 * DAY);
     let path = slot.path.clone();
     (slot, path, base)
@@ -1240,6 +1277,7 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
     let dir = root.join("install").join(name);
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+    fs::write(dir.join("A-server.jar"), "jar").expect("server jar");
     dx_test_scratch::set_modified(&dir, used).expect("age");
     dir
 }

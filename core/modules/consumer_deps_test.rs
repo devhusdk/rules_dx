@@ -9,7 +9,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
+    const UNPINNED: &[&str] = &["tar.bzl", "rules_batch"];
 
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];

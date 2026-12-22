@@ -6,6 +6,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_cand
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "kcov_upstream_settings")
@@ -115,6 +116,14 @@ _zig_forward_test = dx_executable_forward_rule(
     ),
 )
 
+_zig_wasi_forward_test = dx_wasi_test_rule(
+    _ZIG,
+    provides = _DX_ZIG_EXEC_PROVIDES,
+    extra_attrs = _release_mode_attrs(no_coverage_transition),
+    upstream_aspects = [zig_opts_aspect],
+    validate = _validate_release_fast,
+)
+
 def zig_import_name(name, import_name):
     """Returns the module import name, defaulting to the public target name."""
     return import_name if import_name else name
@@ -135,6 +144,20 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
     """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, and -ffuzz on macOS."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+    if dx_is_wasi_test("zig_test", name, kwargs.get("platforms")):
+        dx_wrap_wasi_test(
+            name,
+            _zig_test,
+            _zig_wasi_forward_test,
+            srcs,
+            visibility = visibility,
+            upstream_kwargs = dict(kwargs, main = main, zigopts = ["-j1"] + kwargs.get("zigopts", [])),
+            extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
+            quality_srcs = dx_entry_quality_srcs(main, srcs),
+            main = main,
+            **kwargs
+        )
+        return
     upstream = dict(
         kwargs,
         main = main,

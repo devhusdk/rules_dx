@@ -1,5 +1,6 @@
 """Analysis tests for the gates that follow the registered execution platforms."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS", "exec_only")
 load("//core/testing:gate_test.bzl", "gate_probe", "gate_test_rule")
 
@@ -37,7 +38,7 @@ def exec_gate_tests(name):
     for exec_platform in _EXEC_TESTS:
         native.platform(name = "exec_gate_platform_" + exec_platform, constraint_values = EXEC_CONSTRAINTS[exec_platform])
     for key in _KEYS:
-        gate_probe(name = name + "_" + key + "_probe", gate = exec_only(key), tags = ["manual"])
+        gate_probe(name = name + "_" + key + "_probe", gate = exec_only(key, "cc"), tags = ["manual"])
     for exec_platform, test in _EXEC_TESTS.items():
         for key in _KEYS:
             test_name = name + "_" + exec_platform + "_exec_" + key
@@ -45,7 +46,7 @@ def exec_gate_tests(name):
                 name = test_name,
                 size = "small",
                 target_under_test = ":" + name + "_" + key + "_probe",
-                expected = [] if key in _MATCHES[exec_platform] else [str(Label("@platforms//:incompatible"))],
+                expected = [] if key in _MATCHES[exec_platform] else unsupported("cc"),
             )
             tests.append(":" + test_name)
     native.test_suite(name = name, tests = tests)

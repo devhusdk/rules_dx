@@ -72,9 +72,6 @@ pub fn parse_sqlfluff(
             ));
         }
         for violation in &entry.violations {
-            if violation.start_line_no == 0 || violation.start_line_pos == 0 {
-                return Err(ParseError::shape(TOOL, "zero start position"));
-            }
             if violation.code.is_empty() {
                 return Err(ParseError::shape(TOOL, "violation without a code"));
             }
@@ -98,8 +95,8 @@ pub fn parse_sqlfluff(
                     message: violation.description.trim().to_owned(),
                     severity,
                     start: TextPosition {
-                        line: violation.start_line_no,
-                        column: violation.start_line_pos,
+                        line: violation.start_line_no.max(1),
+                        column: violation.start_line_pos.max(1),
                     },
                     end,
                     suggestions: Vec::new(),
@@ -177,6 +174,22 @@ mod tests {
     }
 
     #[test]
+    fn sqlfluff_shows_a_template_error_without_a_column() {
+        let report = CLEAN.replacen(
+            r#""violations":[]"#,
+            r#""violations":[{"start_line_no":1,"start_line_pos":0,"code":"TMP","description":"Failed to parse Jinja syntax. Correct the syntax or select an alternative templater.","name":"","warning":false,"fixes":[]}]"#,
+            1,
+        );
+        let findings = parse_sqlfluff(report.as_bytes(), b"", Some(1i32), &FILES).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].finding.rule_id, "TMP");
+        assert_eq!(
+            findings[0].finding.start,
+            TextPosition { line: 1, column: 1 }
+        );
+    }
+
+    #[test]
     fn sqlfluff_warnings_keep_exit_zero() {
         let report = CLEAN.replacen(
             r#""violations":[]"#,
@@ -238,12 +251,6 @@ mod tests {
         let twice = CLEAN.replace("b.sql", "a.sql");
         assert!(
             parse_sqlfluff(twice.as_bytes(), b"", Some(0i32), &FILES)
-                .err()
-                .is_some()
-        );
-        let zero = DIRTY.replace(r#""start_line_pos":10"#, r#""start_line_pos":0"#);
-        assert!(
-            parse_sqlfluff(zero.as_bytes(), b"", Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

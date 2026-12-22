@@ -756,22 +756,13 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     fn dylib_needed(path: &Path, frameworks: &BTreeSet<String>) -> BTreeSet<String> {
-        let output = Command::new("/usr/bin/otool")
-            .arg("-L")
-            .arg(path)
-            .run_output()
-            .expect("run otool");
-        assert!(output.status.success(), "{path:?}: {output:?}");
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .skip(1)
-            .filter_map(|line| {
-                let install = line.trim().split(" (").next()?;
-                let name = install
-                    .split('/')
-                    .find(|part| part.ends_with(".framework"))?;
-                frameworks.contains(name).then(|| name.to_owned())
-            })
+        dx_testing_artifacts::macho::links(path)
+            .unwrap_or_else(|| panic!("{} is not a Mach-O image", path.display()))
+            .dylibs
+            .iter()
+            .filter_map(|install| install.split('/').find(|part| part.ends_with(".framework")))
+            .filter(|name| frameworks.contains(*name))
+            .map(str::to_owned)
             .collect()
     }
 

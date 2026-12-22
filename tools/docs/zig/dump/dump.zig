@@ -1,18 +1,10 @@
-//! Reads Zig sources with the compiler's own parser (`std.zig.Ast`) and writes the doc comments
-//! and declarations of each file as JSON, schema 1, for the DocIr extractor (`zig_extract`).
-//!
-//! Usage: zig_doc_dump --out FILE SOURCE...
-//!
-//! Every `std.zig.Ast` call lives in this file, so a Zig bump needs fixes only here.
-
 const std = @import("std");
 const Ast = std.zig.Ast;
 const Allocator = std.mem.Allocator;
 
 const schema_version = 1;
 
-/// `Ast.parse` takes a bare mode up to Zig 0.16 and an options struct from 0.17.
-const parse_options = if (@hasDecl(Ast, "ParseOptions")) Ast.ParseOptions{ .mode = .zig } else Ast.Mode.zig;
+const mode_or_zig_0_17_parse_options = if (@hasDecl(Ast, "ParseOptions")) Ast.ParseOptions{ .mode = .zig } else Ast.Mode.zig;
 
 const Param = struct {
     name: []const u8,
@@ -29,7 +21,6 @@ const Field = struct {
 const Decl = struct {
     name: []const u8,
     public: bool,
-    /// fn, struct, enum, union, opaque, error, const, var or import.
     kind: []const u8,
     doc: []const u8,
     line: usize,
@@ -38,7 +29,6 @@ const Decl = struct {
     returns: []const u8 = "",
     fields: []const Field = &.{},
     members: []const Decl = &.{},
-    /// The `@import` target of `const X = @import("target.zig")`.
     import: []const u8 = "",
 };
 
@@ -65,14 +55,12 @@ const Walker = struct {
         return w.tree.tokenLocation(0, token).line + 1;
     }
 
-    /// The source text from the start of `first` to the end of `last`.
     fn span(w: *const Walker, first: Ast.TokenIndex, last: Ast.TokenIndex) []const u8 {
         const start = w.tree.tokenStart(first);
         const end = w.tree.tokenStart(last) + w.tree.tokenSlice(last).len;
         return w.tree.source[start..end];
     }
 
-    /// The text of the `///` or `//!` comment lines that run up to `first`.
     fn docBefore(w: *const Walker, first: Ast.TokenIndex, tag: std.zig.Token.Tag) ![]const u8 {
         var start = first;
         while (start > 0 and w.tree.tokenTag(start - 1) == tag) start -= 1;
@@ -140,7 +128,6 @@ const Walker = struct {
         return out.items;
     }
 
-    /// One declaration node, or null for fields, tests, comptime blocks and anonymous protos.
     fn decl(w: *const Walker, node: Ast.Node.Index) Allocator.Error!?Decl {
         var buffer: [1]Ast.Node.Index = undefined;
         if (w.tree.fullFnProto(&buffer, node)) |proto| return try w.fnDecl(proto);
@@ -254,9 +241,8 @@ const Walker = struct {
     }
 };
 
-/// Parses one source file into its dump record. The source must outlive `arena`'s use.
-fn dumpSource(arena: Allocator, path: []const u8, source: [:0]const u8) !File {
-    var walker: Walker = .{ .arena = arena, .tree = try Ast.parse(arena, source, parse_options) };
+fn dumpSource(arena: Allocator, path: []const u8, borrowed_source: [:0]const u8) !File {
+    var walker: Walker = .{ .arena = arena, .tree = try Ast.parse(arena, borrowed_source, mode_or_zig_0_17_parse_options) };
     if (walker.tree.errors.len > 0) return error.SyntaxError;
     const root = walker.tree.rootDecls();
     return .{

@@ -95,7 +95,7 @@ fn report_crash(
         crash.clone(),
     ];
     let failure = Failure::new(
-        ErrorCode::FuzzCrash.name(),
+        ErrorCode::FuzzCrash,
         &format!("{label} crashed"),
         operational_code(),
     )
@@ -124,7 +124,7 @@ fn report_runner_failure(
         Some(signo) => format!("{run} terminated by signal {signo}"),
         None => format!("{run} exited {code}"),
     };
-    let failure = Failure::new(ErrorCode::FuzzFailed.name(), &message, code);
+    let failure = Failure::new(ErrorCode::FuzzFailed, &message, code);
     if output != OutputMode::Json {
         return Ok(report_failure(output, out, err, &failure));
     }
@@ -168,7 +168,7 @@ fn fuzz_targets(
         let dir = out_dir(label);
         if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
             let failure = Failure::new(
-                ErrorCode::FuzzFailed.name(),
+                ErrorCode::FuzzFailed,
                 &format!("cannot create {dir}: {error}"),
                 operational_code(),
             );

@@ -1,3 +1,4 @@
+use core::ffi::CStr;
 use dx_path::host::Os;
 use std::env;
 use std::ffi::OsStr;
@@ -42,13 +43,13 @@ impl Arch {
 
 #[must_use]
 #[inline]
-pub fn host_arch(os: Os, arch: Arch, sysctl: &dyn Fn(&str) -> Option<String>) -> Arch {
+pub fn host_arch(os: Os, arch: Arch, sysctl_flag: &dyn Fn(&CStr) -> bool) -> Arch {
     if os != Os::Macos || arch != Arch::X86_64 {
         return arch;
     }
-    let on_apple_silicon = ["hw.optional.arm64", "sysctl.proc_translated"]
-        .iter()
-        .any(|key| sysctl(key).is_some_and(|value| value.trim() == "1"));
+    let on_apple_silicon = [c"hw.optional.arm64", c"sysctl.proc_translated"]
+        .into_iter()
+        .any(sysctl_flag);
     if on_apple_silicon { Arch::Arm64 } else { arch }
 }
 
@@ -188,8 +189,8 @@ mod tests {
 
     #[test]
     fn host_arch_reports_arm64_under_translation() {
-        let set = |key: &str| (key == "sysctl.proc_translated").then(|| "1\n".to_owned());
-        let none = |_: &str| None;
+        let set = |name: &CStr| name == c"sysctl.proc_translated";
+        let none = |_: &CStr| false;
         assert_eq!(host_arch(Os::Macos, Arch::X86_64, &set), Arch::Arm64);
         assert_eq!(host_arch(Os::Macos, Arch::X86_64, &none), Arch::X86_64);
         assert_eq!(host_arch(Os::Linux, Arch::X86_64, &set), Arch::X86_64);

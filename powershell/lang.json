@@ -55,17 +55,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "powershell_library",
-    "powershell_binary",
-    "powershell_test",
-    "powershell_doc_shard"
-  ],
   "quality": {
     "bzl": "powershell/private/quality:powershell.bzl",
-    "classes": [
-      "powershell"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -82,24 +73,12 @@
       ".psd1",
       ".psm1"
     ],
-    "aspects": {
-      "format": [
-        "real_powershell_format_aspect"
-      ],
-      "lint": [
-        "real_powershell_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/powershell:aspect.bzl",
-    "file_extensions": [
-      ".ps1",
-      ".psd1",
-      ".psm1"
-    ],
-    "aspects": [
-      "real_powershell_docs_aspect"
-    ]
+    "bzl": "tools/docs/powershell:aspect.bzl"
   }
 }

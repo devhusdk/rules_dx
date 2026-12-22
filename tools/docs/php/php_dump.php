@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-// Reads PHP sources with the pinned phpDocumentor and writes their API as versioned JSON.
-//
-// Usage: php_dump.php --phar FILE --tool-version V --own FILE --scratch DIR --out FILE
-
 use phpDocumentor\Reflection\DocBlock;
 use phpDocumentor\Reflection\DocBlock\Tags\BaseTag;
 use phpDocumentor\Reflection\File\LocalFile;

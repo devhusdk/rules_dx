@@ -10,7 +10,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "bicep": {
         "config": real_config_flag("//config:config_bicep"),
-        "engine": "split",
         "kind": "file",
         "resources": "medium",
         "shard": "bicep",
@@ -19,7 +18,6 @@ TOOLS = {
         "flag": "trivy",
         "classes": ["bicep"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "bicep",

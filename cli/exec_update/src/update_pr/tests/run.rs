@@ -15,6 +15,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_plan::args;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
@@ -120,9 +121,10 @@ fn a_policy_skip_keeps_the_open_pull_request() {
     assert!(fx.closed().is_empty(), "{:?}", fx.calls());
 }
 
-fn outcome_branches(out: &str) -> Vec<&str> {
-    out.lines()
-        .filter_map(|line| line.split_once(": "))
+fn failed_branches(err: &str) -> Vec<&str> {
+    let prefix = format!("dx: {}: ", ErrorCode::UpdatePrFailed.name());
+    err.lines()
+        .filter_map(|line| line.strip_prefix(&prefix)?.split_once(": "))
         .map(|(branch, _)| branch)
         .filter(|branch| branch.starts_with("dx-update/"))
         .collect()
@@ -200,7 +202,7 @@ fn run_covers_workflow_pins_and_bazelversion() {
         ],
     );
     assert_eq!(
-        outcome_branches(&out),
+        failed_branches(&err),
         ["dx-update/bazel", "dx-update/github-actions"],
         "{out}{err}"
     );
@@ -223,7 +225,7 @@ fn run_groups_go_sets() {
         &[("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n")],
     );
     let _: i32 = code;
-    assert_eq!(outcome_branches(&out), ["dx-update/go"], "{out}{err}");
+    assert_eq!(failed_branches(&err), ["dx-update/go"], "{out}{err}");
 }
 
 #[test]
@@ -247,7 +249,7 @@ fn run_plans_ruby_sets() {
     );
     let _: i32 = code;
     assert!(!out.contains("skipped gems:rake"), "{out}");
-    assert_eq!(outcome_branches(&out), ["dx-update/gems"], "{out}{err}");
+    assert_eq!(failed_branches(&err), ["dx-update/gems"], "{out}{err}");
 }
 
 #[test]

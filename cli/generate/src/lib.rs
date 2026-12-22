@@ -235,7 +235,7 @@ fn bazelrc(
     policy: Option<&Value>,
 ) -> String {
     let repo = &inputs.repo;
-    let mut text = dx_preset::render_with(repo, Some(true));
+    let mut text = dx_preset::render(repo);
     let families: Vec<&str> = selection
         .families
         .keys()
@@ -255,19 +255,7 @@ fn bazelrc(
         )
         .unwrap_or_default();
     }
-    let flag_tools = || tools.iter().filter(|tool| tool.config.kind == "flags");
-    for tool in flag_tools() {
-        writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
-        let lines = tool
-            .shipped
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && *line != "-Dwarnings");
-        for line in lines.chain(["-Dwarnings"]) {
-            writeln!(text, "common --@{repo}//config:clippy_flag={line}").unwrap_or_default();
-        }
-    }
-    if flag_tools().next().is_some()
+    if tools.iter().any(|tool| tool.config.kind == "flags")
         && CLIPPY_FILES
             .iter()
             .any(|name| inputs.root_files.contains(*name))

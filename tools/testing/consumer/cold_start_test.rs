@@ -2,12 +2,27 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::{BTreeMap, BTreeSet};
+    use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+    use dx_module_bazel::load_labels;
+    use dx_path::label::Label;
+    use prebuilt_guard::{ANY_LANG, lazy_repos};
+    use repo_owners::RepoOwners;
+    use serde_json::Value;
     use std::path::Path;
 
-    use serde_json::Value;
+    const RULES_DX: &str = "rules_dx";
 
-    const ANALYSIS_SUFFIX: &str = "_check";
+    struct Scope {
+        file: String,
+        kind: &'static str,
+        lang: String,
+    }
+
+    impl Scope {
+        fn name(&self) -> String {
+            format!("{}:{}", self.kind, self.lang)
+        }
+    }
 
     fn entries(text: &str) -> Vec<&str> {
         text.lines()
@@ -20,6 +35,11 @@ mod tests {
         let path =
             dx_testing::rlocation(key.trim()).unwrap_or_else(|error| panic!("{key}: {error}"));
         dx_testing::read(&path)
+    }
+
+    fn snapshot(variable: &str) -> BTreeMap<String, String> {
+        serde_json::from_str(&runfile(&dx_testing::env_text(variable)))
+            .unwrap_or_else(|error| panic!("{variable}: {error}"))
     }
 
     fn recorded_lists() -> BTreeMap<String, String> {
@@ -53,25 +73,160 @@ mod tests {
         problems
     }
 
-    fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
-        let Some(object) = budget.as_object() else {
-            return vec!["the byte budget is not a JSON object".to_owned()];
-        };
-        let mut problems = Vec::new();
-        for stem in stems.iter().filter(|stem| !stem.ends_with(ANALYSIS_SUFFIX)) {
-            match object.get(*stem).and_then(Value::as_u64) {
-                Some(bytes) if bytes > 0 => {}
-                Some(_) => problems.push(format!("{stem} has a byte budget of 0")),
-                None => problems.push(format!(
-                    "{stem} has no byte budget in core/modules/cold_start_byte_budget.json"
-                )),
+    fn manifests(files: &BTreeMap<String, String>) -> BTreeMap<String, Value> {
+        files
+            .iter()
+            .filter_map(|(path, text)| Some((path.strip_suffix("/lang.json")?, text)))
+            .map(|(lang, text)| {
+                let manifest = serde_json::from_str(text)
+                    .unwrap_or_else(|error| panic!("{lang}/lang.json: {error}"));
+                (lang.to_owned(), manifest)
+            })
+            .collect()
+    }
+
+    fn scopes(manifests: &BTreeMap<String, Value>) -> Vec<Scope> {
+        let mut scopes = Vec::new();
+        for (lang, manifest) in manifests {
+            scopes.push(Scope {
+                file: format!("{lang}/defs.bzl"),
+                kind: "build",
+                lang: lang.clone(),
+            });
+            for (kind, key) in [("check", "quality"), ("docs", "docs")] {
+                if let Some(bzl) = manifest
+                    .get(key)
+                    .and_then(|section| section.get("bzl")?.as_str())
+                {
+                    scopes.push(Scope {
+                        file: bzl.replacen(':', "/", 1),
+                        kind,
+                        lang: lang.clone(),
+                    });
+                }
             }
         }
-        for key in object.keys() {
-            if key.ends_with(ANALYSIS_SUFFIX) || !stems.contains(key.as_str()) {
-                problems.push(format!(
-                    "{key} has a byte budget but no recorded build list"
-                ));
+        scopes
+    }
+
+    fn package<'path>(sources: &BTreeMap<String, String>, file: &'path str) -> &'path str {
+        let mut dir = file;
+        while let Some((parent, _)) = dir.rsplit_once('/') {
+            if ["BUILD.bazel", "BUILD"]
+                .iter()
+                .any(|build| sources.contains_key(&format!("{parent}/{build}")))
+            {
+                return parent;
+            }
+            dir = parent;
+        }
+        ""
+    }
+
+    fn loads(sources: &BTreeMap<String, String>, file: &str) -> Vec<String> {
+        let source = sources
+            .get(file)
+            .unwrap_or_else(|| panic!("{file} is loaded but is not in sources.json"));
+        load_labels(source)
+            .unwrap_or_else(|error| panic!("{file}: {error}"))
+            .iter()
+            .map(|load| {
+                let label = Label::parse(load)
+                    .unwrap_or_else(|| panic!("{file} loads {load}, not a label"));
+                match label.repo_name() {
+                    Some(repo) if repo != RULES_DX => format!("@{repo}"),
+                    _ if label.relative => Label {
+                        package: package(sources, file),
+                        ..label
+                    }
+                    .file_path(),
+                    _ => label.file_path(),
+                }
+            })
+            .collect()
+    }
+
+    fn load_graph(
+        sources: &BTreeMap<String, String>,
+        scopes: &[Scope],
+    ) -> BTreeMap<String, Vec<String>> {
+        let mut graph = BTreeMap::new();
+        let mut pending: Vec<String> = scopes.iter().map(|scope| scope.file.clone()).collect();
+        while let Some(file) = pending.pop() {
+            if file.starts_with('@') || graph.contains_key(&file) {
+                continue;
+            }
+            let loaded = loads(sources, &file);
+            pending.extend(loaded.iter().cloned());
+            let _previous = graph.insert(file, loaded);
+        }
+        graph
+    }
+
+    fn loaded_repos(graph: &BTreeMap<String, Vec<String>>, root: &str) -> BTreeMap<String, String> {
+        let mut loaded_by: BTreeMap<&str, Option<&str>> = BTreeMap::from([(root, None)]);
+        let mut repos = BTreeMap::new();
+        let mut queue = VecDeque::from([root]);
+        while let Some(file) = queue.pop_front() {
+            if let Some(repo) = file.strip_prefix('@') {
+                let mut chain = vec![file];
+                while let Some(&Some(parent)) = chain.last().and_then(|last| loaded_by.get(last)) {
+                    chain.push(parent);
+                }
+                chain.reverse();
+                let _previous = repos.insert(repo.to_owned(), chain.join(" -> "));
+                continue;
+            }
+            for load in graph.get(file).into_iter().flatten() {
+                if !loaded_by.contains_key(load.as_str()) {
+                    let _previous = loaded_by.insert(load, Some(file));
+                    queue.push_back(load);
+                }
+            }
+        }
+        repos
+    }
+
+    fn limit_problems(
+        files: &BTreeMap<String, String>,
+        sources: &BTreeMap<String, String>,
+        limits: &str,
+    ) -> Vec<String> {
+        let manifests = manifests(files);
+        assert!(!manifests.is_empty(), "files.json has no <lang>/lang.json");
+        let module = files
+            .get("MODULE.bazel")
+            .unwrap_or_else(|| panic!("files.json has no MODULE.bazel"));
+        let owners = RepoOwners::new(module, &manifests).unwrap_or_else(|error| panic!("{error}"));
+        let limits = lazy_repos(limits).unwrap_or_else(|error| panic!("limits.txt: {error}"));
+        let scopes = scopes(&manifests);
+        let known: BTreeSet<String> = scopes
+            .iter()
+            .map(Scope::name)
+            .chain([ANY_LANG.to_owned()])
+            .collect();
+        let mut problems: Vec<String> = limits
+            .iter()
+            .flat_map(|(repo, allowed)| {
+                allowed
+                    .difference(&known)
+                    .map(move |scope| format!("limits.txt: {repo} names no scope {scope}"))
+            })
+            .collect();
+        let graph = load_graph(sources, &scopes);
+        for scope in &scopes {
+            let name = scope.name();
+            for (repo, chain) in loaded_repos(&graph, &scope.file) {
+                let owner = owners.owner(&repo);
+                let listed = limits
+                    .get(&repo)
+                    .is_some_and(|allowed| allowed.contains(ANY_LANG) || allowed.contains(&name));
+                if owner != Some(scope.lang.as_str()) && !listed {
+                    problems.push(format!(
+                        "{name} fetches @{repo} ({}): {chain}",
+                        owner.unwrap_or("no language owns it")
+                    ));
+                }
             }
         }
         problems
@@ -86,16 +241,6 @@ mod tests {
             .flat_map(|(stem, text)| list_problems(stem, text))
             .collect();
         assert_eq!(problems, Vec::<String>::new());
-    }
-
-    #[test]
-    fn every_recorded_build_list_has_a_byte_budget() {
-        let lists = recorded_lists();
-        let stems: BTreeSet<&str> = lists.keys().map(String::as_str).collect();
-        let text = runfile(&dx_testing::env_text("DX_COLD_START_BYTE_BUDGET"));
-        let budget: Value = serde_json::from_str(&text)
-            .unwrap_or_else(|error| panic!("cold_start_byte_budget.json: {error}"));
-        assert_eq!(budget_problems(&stems, &budget), Vec::<String>::new());
     }
 
     #[test]
@@ -114,17 +259,83 @@ mod tests {
     }
 
     #[test]
-    fn a_build_list_without_a_budget_and_a_budget_without_a_list_are_reported() {
-        let stems: BTreeSet<&str> = ["go", "java", "java_check"].into_iter().collect();
-        let budget =
-            serde_json::json!({"go": 1000i32, "java": 0i32, "rust": 7i32, "java_check": 3i32});
+    fn no_scope_loads_a_repository_of_an_unrelated_language() {
+        let problems = limit_problems(
+            &snapshot("DX_FILES_JSON"),
+            &snapshot("DX_SOURCES_JSON"),
+            &runfile(&dx_testing::env_text("DX_COLD_START_LIMITS")),
+        );
+        assert!(
+            problems.is_empty(),
+            "move the load out of the shared file, or list the repository with its reason in cold_start/limits.txt:\n{}",
+            problems.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_repository_reached_through_a_shared_file_is_reported_per_scope() {
+        let text = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|&(path, content)| (path.to_owned(), content.to_owned()))
+                .collect()
+        };
+        let files = text(&[
+            (
+                "MODULE.bazel",
+                "cuda = use_extension(\"//cuda:extensions.bzl\", \"cuda\")\nuse_repo(cuda, \"nvcc\")\n",
+            ),
+            ("cuda/lang.json", "{}"),
+            (
+                "go/lang.json",
+                "{\"quality\": {\"bzl\": \"go/private:quality.bzl\"}}",
+            ),
+        ]);
+        let sources = text(&[
+            ("core/BUILD.bazel", ""),
+            (
+                "core/shared/all.bzl",
+                "load(\":other.bzl\", \"y\")\nload(\"@nvcc//:x.bzl\", \"x\")\n",
+            ),
+            ("core/other.bzl", "load(\"@plain//:x.bzl\", \"x\")\n"),
+            ("cuda/BUILD.bazel", ""),
+            (
+                "cuda/defs.bzl",
+                "load(\"@rules_dx//core:shared/all.bzl\", \"x\")\n",
+            ),
+            ("go/BUILD.bazel", ""),
+            ("go/defs.bzl", "load(\"@rules_go//go:def.bzl\", \"x\")\n"),
+            ("go/private/BUILD.bazel", ""),
+            (
+                "go/private/quality.bzl",
+                "load(\"//core:shared/all.bzl\", \"x\")\n",
+            ),
+        ]);
+        let by_check =
+            "check:go fetches @nvcc (cuda): go/private/quality.bzl -> core/shared/all.bzl -> @nvcc";
         assert_eq!(
-            budget_problems(&stems, &budget),
+            limit_problems(&files, &sources, "plain *  # any\n"),
+            [by_check]
+        );
+        assert_eq!(
+            limit_problems(
+                &files,
+                &sources,
+                "nvcc build:go docs:go  # why\nplain build:cuda  # why\n"
+            ),
             [
-                "java has a byte budget of 0",
-                "java_check has a byte budget but no recorded build list",
-                "rust has a byte budget but no recorded build list",
+                "limits.txt: nvcc names no scope docs:go",
+                by_check,
+                "check:go fetches @plain (no language owns it): go/private/quality.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
             ]
+        );
+        assert_eq!(
+            limit_problems(
+                &files,
+                &sources,
+                "nvcc check:go  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
+            ),
+            Vec::<String>::new()
         );
     }
 }

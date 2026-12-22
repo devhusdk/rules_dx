@@ -14,54 +14,33 @@ mod tests {
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];
 
-    type Table = BTreeMap<String, (String, String)>;
-
-    fn table(json: &str) -> Table {
-        let value: serde_json::Value = serde_json::from_str(json).expect("table JSON");
-        value
-            .as_object()
-            .expect("table is an object")
-            .iter()
-            .map(|(module, pins)| {
-                let pin = |key: &str| pins[key].as_str().expect("string pin").to_owned();
-                (module.clone(), (pin("floor"), pin("tested")))
+    fn consumer_deps(module: &ModuleFile) -> impl Iterator<Item = &str> {
+        module
+            .calls_named("bazel_dep")
+            .filter(|call| {
+                !matches!(call.arg("dev_dependency"), Some(Value::Ident(value)) if value == "True")
             })
-            .collect()
+            .filter_map(|call| call.str("name"))
+            .filter(|name| !UNPINNED.contains(name))
     }
 
-    fn pin_problems(module: &ModuleFile, name: &str, floor: &str, tested: &str) -> Vec<String> {
+    fn pin_problems(module: &ModuleFile, name: &str) -> Vec<String> {
         let mut problems = Vec::new();
-        match module.bazel_dep_version(name) {
-            Ok(version) if version.value == floor => {}
-            Ok(version) => problems.push(format!(
-                "bazel_dep {name:?} is {} but its floor is {floor}",
-                version.value
-            )),
-            Err(error) => problems.push(error.to_string()),
-        }
         let archived = module
             .calls_named("archive_override")
             .any(|call| call.str("module_name") == Some(name));
-        match module.override_version(name) {
-            Err(_) if archived => {}
-            Err(error)
-                if floor == tested
-                    && error
-                        == (ModuleError::OverrideNotFound {
-                            name: name.to_owned(),
-                        }) => {}
-            Ok(version) if version.value == tested => {}
-            Ok(version) => problems.push(format!(
-                "single_version_override {name:?} is {} but its tested version is {tested}",
-                version.value
+        match (
+            module.bazel_dep_version(name),
+            module.override_version(name),
+        ) {
+            (Ok(_), Err(_)) if archived => {}
+            (Ok(_), Err(ModuleError::OverrideNotFound { .. })) => {}
+            (Err(error), _) | (Ok(_), Err(error)) => problems.push(error.to_string()),
+            (Ok(floor), Ok(tested)) if floor.value == tested.value => {}
+            (Ok(floor), Ok(tested)) => problems.push(format!(
+                "single_version_override {name:?} is {} but its bazel_dep is {}",
+                tested.value, floor.value
             )),
-            Err(error) => problems.push(error.to_string()),
-        }
-        if floor != tested {
-            problems.push(format!("{name:?} floor {floor} != tested {tested}"));
-        }
-        if compare_module_versions(floor, tested) == Ordering::Greater {
-            problems.push(format!("{name:?} floor {floor} is above tested {tested}"));
         }
         match module.floor_comment(name) {
             Ok(Some(reason)) if reason.starts_with("equals tested") => {}
@@ -76,26 +55,19 @@ mod tests {
         problems
     }
 
-    fn violations(source: &str, table: &Table) -> Vec<String> {
+    fn violations(source: &str) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,
             Err(error) => return vec![error.to_string()],
         };
         let mut problems = Vec::new();
-        let mut declared = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(Value::Ident(value)) if value == "True") {
-                continue;
-            }
-            match call.str("name") {
-                Some(name) => declared.push(name.to_owned()),
-                None => problems.push(format!(
+            if call.str("name").is_none() {
+                problems.push(format!(
                     "bazel_dep at line {} has no literal name",
                     call.line
-                )),
+                ));
             }
-        }
-        for call in module.calls_named("bazel_dep") {
             if let Some(version) = call.str("version")
                 && version.contains(".dx.")
             {
@@ -105,29 +77,17 @@ mod tests {
                 ));
             }
         }
-        for name in &declared {
-            if !table.contains_key(name) && !UNPINNED.contains(&name.as_str()) {
-                problems.push(format!(
-                    "bazel_dep {name:?} is missing from CONSUMER_BAZEL_DEPS"
-                ));
-            }
-        }
-        for name in table.keys() {
-            if !declared.contains(name) {
-                problems.push(format!(
-                    "CONSUMER_BAZEL_DEPS {name:?} has no non-dev bazel_dep in MODULE.bazel"
-                ));
-            }
-        }
-        for (name, pins) in table {
-            if declared.contains(name) {
-                problems.extend(pin_problems(&module, name, &pins.0, &pins.1));
-            }
+        for name in consumer_deps(&module) {
+            problems.extend(pin_problems(&module, name));
         }
         problems
     }
 
-    fn fragment_violations(source: &str, label: &str, table: &Table) -> Vec<String> {
+    fn fragment_violations(
+        source: &str,
+        label: &str,
+        floors: &BTreeMap<&str, &str>,
+    ) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,
             Err(error) => return vec![format!("{label}: {error}")],
@@ -137,12 +97,11 @@ mod tests {
             let (Some(name), Some(version)) = (call.str("name"), call.str("version")) else {
                 continue;
             };
-            if let Some(pins) = table.get(name)
-                && version != pins.0
+            if let Some(floor) = floors.get(name)
+                && version != *floor
             {
                 problems.push(format!(
-                    "{label}: bazel_dep {name:?} is {version} but its floor is {}",
-                    pins.0
+                    "{label}: bazel_dep {name:?} is {version} but its floor is {floor}"
                 ));
             }
         }
@@ -151,9 +110,15 @@ mod tests {
 
     #[test]
     fn consumer_fragments_pin_consumer_deps_at_their_floors() {
-        let table = table(&dx_testing::read_runfiles(
-            "core/modules/consumer_deps_json.json",
-        ));
+        let root = ModuleFile::parse(&dx_testing::read_runfiles("MODULE.bazel"))
+            .expect("parse MODULE.bazel");
+        let floors: BTreeMap<&str, &str> = consumer_deps(&root)
+            .map(|name| {
+                let floor = root.bazel_dep_version(name).expect("bazel_dep version");
+                (name, floor.value.as_str())
+            })
+            .collect();
+        assert!(!floors.is_empty(), "MODULE.bazel has no consumer bazel_dep");
         let probe = dx_testing::resolve_runfiles(
             "tools/testing/hermetic/consumers/cpp_rust/module_fragment.bazel",
         );
@@ -174,7 +139,7 @@ mod tests {
                     .parent()
                     .and_then(|dir| dir.file_name())
                     .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                problems.extend(fragment_violations(&source, &label, &table));
+                problems.extend(fragment_violations(&source, &label, &floors));
             }
         }
         assert!(
@@ -186,13 +151,13 @@ mod tests {
 
     #[test]
     fn a_fragment_above_its_floor_fails() {
-        let table = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
+        let floors = BTreeMap::from([("demo", "1.2.0")]);
         let at_floor = "bazel_dep(name = \"demo\", version = \"1.2.0\")\nbazel_dep(name = \"other\", version = \"9\")\n";
         assert_eq!(
-            fragment_violations(at_floor, "f", &table),
+            fragment_violations(at_floor, "f", &floors),
             Vec::<String>::new()
         );
-        let problems = fragment_violations(&at_floor.replace("1.2.0", "1.4.0"), "f", &table);
+        let problems = fragment_violations(&at_floor.replace("1.2.0", "1.4.0"), "f", &floors);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
             problems[0].contains("is 1.4.0 but its floor is 1.2.0"),
@@ -201,13 +166,8 @@ mod tests {
     }
 
     #[test]
-    fn root_module_matches_the_consumer_table() {
-        let source = dx_testing::read_runfiles("MODULE.bazel");
-        let table = table(&dx_testing::read_runfiles(
-            "core/modules/consumer_deps_json.json",
-        ));
-        assert!(!table.is_empty(), "CONSUMER_BAZEL_DEPS is empty");
-        let problems = violations(&source, &table);
+    fn root_module_floors_equal_the_tested_versions() {
+        let problems = violations(&dx_testing::read_runfiles("MODULE.bazel"));
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
@@ -290,12 +250,6 @@ mod tests {
         );
     }
 
-    fn fixture_table(pins: &[(&str, &str, &str)]) -> Table {
-        pins.iter()
-            .map(|pin| (pin.0.to_owned(), (pin.1.to_owned(), pin.2.to_owned())))
-            .collect()
-    }
-
     fn good(dep: &str, over: Option<&str>) -> String {
         let pinned = over.map_or_else(String::new, |version| {
             format!(
@@ -308,38 +262,19 @@ mod tests {
     }
 
     #[test]
-    fn a_matching_fixture_passes() {
-        assert_eq!(
-            violations(
-                &good("1.2.0", Some("1.2.0")),
-                &fixture_table(&[("demo", "1.2.0", "1.2.0")])
-            ),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn a_fixture_without_an_override_passes() {
-        assert_eq!(
-            violations(
-                &good("1.2.0", None),
-                &fixture_table(&[("demo", "1.2.0", "1.2.0")])
-            ),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn a_dep_at_its_tested_version_needs_no_override() {
-        let table = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
-        let bare = "# floor: equals tested\nbazel_dep(name = \"demo\", version = \"1.2.0\")\n";
-        assert_eq!(violations(bare, &table), Vec::<String>::new());
+    fn a_dep_at_its_tested_version_passes_with_and_without_an_override() {
+        for over in [Some("1.2.0"), None] {
+            assert_eq!(
+                violations(&good("1.2.0", over)),
+                Vec::<String>::new(),
+                "{over:?}"
+            );
+        }
     }
 
     #[test]
     fn a_dx_version_is_rejected() {
-        let demo = fixture_table(&[("demo", "1.2.0.dx.1", "1.2.0.dx.1")]);
-        let problems = violations(&good("1.2.0.dx.1", Some("1.2.0.dx.1")), &demo);
+        let problems = violations(&good("1.2.0.dx.1", Some("1.2.0.dx.1")));
         assert!(
             problems
                 .iter()
@@ -350,54 +285,86 @@ mod tests {
 
     #[test]
     fn disagreeing_fixtures_fail() {
-        let demo = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
-        for (source, table, needle) in [
-            (
-                good("1.1.0", Some("1.2.0")),
-                demo.clone(),
-                "but its floor is",
-            ),
+        for (source, needle) in [
             (
                 good("1.2.0", Some("1.3.0")),
-                demo.clone(),
-                "but its tested version is",
-            ),
-            (
-                good("1.2.0", Some("1.2.0")),
-                fixture_table(&[("demo", "1.2.0", "1.2.0"), ("gone", "1", "1")]),
-                "has no non-dev bazel_dep",
-            ),
-            (
-                good("1.2.0", Some("1.2.0")),
-                Table::new(),
-                "missing from CONSUMER_BAZEL_DEPS",
-            ),
-            (
-                good("1.2.0", Some("1.2.0")).replace("# floor: equals tested\n", ""),
-                demo.clone(),
-                "has no `# floor: <reason>` comment",
-            ),
-            (
-                good("1.2.0", Some("1.2.0")).replace("equals tested", "not yet searched"),
-                demo,
-                "floor comment must start with \"equals tested\"",
-            ),
-            (
-                good("1.1.0", Some("1.2.0")),
-                fixture_table(&[("demo", "1.1.0", "1.2.0")]),
-                "floor 1.1.0 != tested 1.2.0",
+                "is 1.3.0 but its bazel_dep is 1.2.0",
             ),
             (
                 good("1.3.0", Some("1.2.0")),
-                fixture_table(&[("demo", "1.3.0", "1.2.0")]),
-                "is above tested",
+                "is 1.2.0 but its bazel_dep is 1.3.0",
+            ),
+            (
+                good("1.2.0", None).replace("# floor: equals tested\n", ""),
+                "has no `# floor: <reason>` comment",
+            ),
+            (
+                good("1.2.0", None).replace("equals tested", "not yet searched"),
+                "floor comment must start with \"equals tested\"",
             ),
         ] {
-            let problems = violations(&source, &table);
-            assert!(
-                problems.iter().any(|problem| problem.contains(needle)),
-                "{needle}: {problems:?}"
+            let problems = violations(&source);
+            assert_eq!(problems.len(), 1, "{needle}: {problems:?}");
+            assert!(problems[0].contains(needle), "{needle}: {problems:?}");
+        }
+    }
+
+    fn protobuf_violations(source: &str, paket_lock: &str) -> Vec<String> {
+        let module = match ModuleFile::parse(source) {
+            Ok(module) => module,
+            Err(error) => return vec![error.to_string()],
+        };
+        let version = match module.bazel_dep_version("protobuf") {
+            Ok(version) => version.value.as_str(),
+            Err(error) => return vec![error.to_string()],
+        };
+        let release = version.split('-').next().unwrap_or_default();
+        let expected = format!("3.{}", release.trim_end_matches(".0"));
+        let locked = paket_lock.lines().find_map(|line| {
+            line.trim()
+                .strip_prefix("Google.Protobuf (")?
+                .strip_suffix(')')
+                .filter(|locked| locked.starts_with(|first: char| first.is_ascii_digit()))
+        });
+        if locked == Some(expected.as_str()) {
+            Vec::new()
+        } else {
+            vec![format!(
+                "protobuf {version} needs Google.Protobuf {expected}, but paket.lock has {locked:?}"
+            )]
+        }
+    }
+
+    #[test]
+    fn the_nuget_protobuf_runtime_matches_the_protobuf_module() {
+        let problems = protobuf_violations(
+            &dx_testing::read_runfiles("MODULE.bazel"),
+            &dx_testing::read_runfiles("dotnet/private/deps/paket.lock"),
+        );
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn a_protobuf_runtime_of_another_release_is_found() {
+        let source =
+            |version: &str| format!("bazel_dep(name = \"protobuf\", version = \"{version}\")\n");
+        let lock = |version: &str| {
+            format!("      Google.Protobuf (>= 3.2)\n    Google.Protobuf ({version})\n")
+        };
+        for (module, runtime) in [("37.0-rc3", "3.37"), ("37.1", "3.37.1")] {
+            assert_eq!(
+                protobuf_violations(&source(module), &lock(runtime)),
+                Vec::<String>::new(),
+                "{module} {runtime}"
             );
+        }
+        for (module, paket_lock) in [
+            ("37.0", lock("3.36")),
+            ("37.1", lock("3.37")),
+            ("37.0", String::new()),
+        ] {
+            let problems = protobuf_violations(&source(module), &paket_lock);
+            assert_eq!(problems.len(), 1, "{module} {paket_lock:?}: {problems:?}");
         }
     }
 

@@ -11,8 +11,7 @@ use core::marker::PhantomData;
 #[cfg(unix)]
 use core::time::Duration;
 pub use delivery_sink::{Fault, Sink};
-use dx_adopt::SourceTree;
-use dx_audit::secrets::BASE_CONFIG_PATH;
+pub use dx_adopt::SourceTree;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_quality_testing as quality;
 pub use dx_exec_quality_testing::{LAST_EVENT, failing_writes};
@@ -24,7 +23,7 @@ use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::plan;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery};
 use dx_process::{ChildStatus, Runner};
 use dx_setup::{
     ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SetupPair, commit_pair, setup_hex,
@@ -70,6 +69,7 @@ pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
 pub trait Cli {
     fn execute(invocation: &Invocation, env: Env<'_>) -> i32;
+    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree;
 }
 
 #[derive(Debug)]
@@ -378,13 +378,26 @@ impl<C: Cli> Harness<C> {
         }
     }
 
+    fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+        let tree = C::source_tree(invocation, env.workspace);
+        C::execute(
+            invocation,
+            Env {
+                tree: &tree,
+                out: &mut *env.out,
+                err: &mut *env.err,
+                ..env
+            },
+        )
+    }
+
     pub fn execute_with<R>(&self, inv: &Invocation, runner: &R) -> (i32, String, String)
     where
         R: Runner,
     {
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = C::execute(inv, self.env(runner, &mut out, &mut err));
+        let code = Self::execute(inv, self.env(runner, &mut out, &mut err));
         (
             code,
             String::from_utf8(out).expect("stdout"),
@@ -406,12 +419,6 @@ impl<C: Cli> Harness<C> {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        dx_test_scratch::write_settled(
-            &workspace,
-            BASE_CONFIG_PATH,
-            "[extend]\nuseDefault = true\n",
-        )
-        .expect("write gitleaks base");
         Self {
             temp_guard,
             workspace_guard,
@@ -501,7 +508,10 @@ impl<C: Cli> Harness<C> {
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
         };
-        let code = C::execute(inv, self.env_with(&probe, out, err));
+        let query = RepositoryOptionsQuery::new(&self.query, inv.raw_bazel_options());
+        let mut env = self.env_with(&probe, out, err);
+        env.query_runner = &query;
+        let code = Self::execute(inv, env);
         let argv = probe.seen.borrow().clone();
         ProbeRun {
             argv,
@@ -560,7 +570,7 @@ impl<C: Cli> Harness<C> {
         O: io::Write,
         E: io::Write,
     {
-        C::execute(inv, self.env_with(runner, out, err))
+        Self::execute(inv, self.env_with(runner, out, err))
     }
 
     pub fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
@@ -573,7 +583,7 @@ impl<C: Cli> Harness<C> {
         let mut err = Vec::new();
         let mut env = self.env(&runner, &mut out, &mut err);
         env.ci = ci;
-        let code = C::execute(&inv, env);
+        let code = Self::execute(&inv, env);
         (
             code,
             String::from_utf8(out).expect("stdout"),

@@ -40,7 +40,7 @@ pub(super) fn root_label(file: &str) -> String {
     format!("//:{file}")
 }
 
-pub(super) fn root_match(root: &Path, pattern: &str) -> Option<String> {
+pub(crate) fn root_match(root: &Path, pattern: &str) -> Option<String> {
     let Some(suffix) = pattern.strip_prefix('*') else {
         return root.join(pattern).is_file().then(|| pattern.to_owned());
     };

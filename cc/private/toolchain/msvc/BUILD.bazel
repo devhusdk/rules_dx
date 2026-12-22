@@ -6,11 +6,19 @@ load(":unavailable.bzl", "UNSUPPORTED")
 
 package(default_visibility = ["//cc/private/toolchain:__subpackages__"])
 
+config_setting(
+    name = "analysis_failures_allowed",
+    values = {"allow_analysis_failures": "true"},
+)
+
 cc_toolchain_unavailable(
     name = "unsupported",
     error = UNSUPPORTED,
     tags = ["manual"],
-    target_compatible_with = ["@platforms//:incompatible"],
+    target_compatible_with = select({
+        ":analysis_failures_allowed": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = [
         "//cc/private/toolchain:__pkg__",
         "@dx_cc_toolchains//:__pkg__",

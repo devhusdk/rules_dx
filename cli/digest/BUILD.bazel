@@ -2,37 +2,20 @@ load("@dx_crates//dx_digest:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_GENERATION_QUALITY")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_GENERATION_QUALITY", "VIS_LOCK_TOOLS")
 
-package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
-    "//ansible/private/tools/lock:__pkg__",
+package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + VIS_LOCK_TOOLS + [
     "//appimage/private/tools/packer:__pkg__",
     "//apple/private/tools/ops:__pkg__",
-    "//bicep/private/tools/lock:__pkg__",
-    "//csharp/private/tools/lock:__pkg__",
-    "//d/private/tools/lock:__pkg__",
-    "//dart/private/tools/lock:__pkg__",
-    "//elixir/private/tools/lock:__pkg__",
-    "//fortran/private/tools/lock:__pkg__",
-    "//haskell/private/tools/lock:__pkg__",
-    "//java/private/tools/lock/src:__pkg__",
-    "//ocaml/private/tools/lock:__pkg__",
     "//patches/rules_oci/tests/load:__pkg__",
-    "//perl/private/tools/lock:__pkg__",
-    "//php/private/tools/lock:__pkg__",
-    "//powershell/private/tools/lock:__pkg__",
-    "//ruby/private/tools/lock:__pkg__",
     "//rust/tests:__pkg__",
-    "//swift/private/tools/lock:__pkg__",
     "//tools/ci:__pkg__",
     "//tools/ci/fill_pins:__pkg__",
     "//tools/docs/dotnet/extract:__pkg__",
     "//tools/prebuilt:__pkg__",
     "//tools/testing:__pkg__",
     "//tools/testing/exec_log:__pkg__",
-    "//tools/testing/hermetic:__pkg__",
     "//tools/testing/nested:__pkg__",
-    "//zig/private/tools/lock:__pkg__",
 ])
 
 exports_files([

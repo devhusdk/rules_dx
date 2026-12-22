@@ -62,7 +62,7 @@ def _dart_info(target, what):
     fail(what + ": dart needs a dart_library, dart_binary or dart_test target")
 
 def _dart_context(target, ctx, what, capability, config_packages = []):
-    """Writes the package config that gives each Dart file the language version Dart itself would use."""
+    """Writes the package config that gives each Dart file the language version Dart itself would use, and returns it with the packages it lists."""
     info = _dart_info(target, what)
     mode = DART_FORMAT if capability == "format" else DART_ANALYZE
     packages = info.transitive_packages.to_list()
@@ -78,7 +78,7 @@ def _dart_context(target, ctx, what, capability, config_packages = []):
             stub = ctx.actions.declare_file("%s-dart-pubspec-%s-%d.yaml" % (target.label.name, capability, index))
             ctx.actions.write(output = stub, content = content)
             stubs.append((path, stub))
-    return (config, options, stubs)
+    return (packages, config, options, stubs)
 
 def _dart_ws_path(f):
     """The scratch path of f, with external packages under _external/, or None when it climbs out."""
@@ -120,7 +120,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             config_packages.extend(dart_config[DartConfigInfo].packages.to_list())
             config_files.extend(dart_config[DartConfigInfo].srcs.to_list())
             config_files.extend(dart_config[DartConfigInfo].resources.to_list())
-    (package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, config_packages)
+    (packages, package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, config_packages)
 
     pairs = []
     resolve_lists = []
@@ -141,7 +141,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             fetched = ctx.actions.declare_file(target.label.name + "-dart-fetched-packages-" + capability + ".txt")
             ctx.actions.write(output = fetched, content = "".join(sorted({
                 pkg.package_name + "\n": True
-                for pkg in dart_merge_packages(dart_info.transitive_packages.to_list(), config_packages)
+                for pkg in packages
                 if getattr(pkg, "fetched_identity", None) != None
             }.keys())))
             reserved.append((_DART_FETCHED_PACKAGES_REL, "the fetched package list collides with the staged source " + _DART_FETCHED_PACKAGES_REL))

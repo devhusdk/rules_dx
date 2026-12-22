@@ -7,8 +7,10 @@ load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIE
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility("private")
 
 _VC = "windows_support++msvc_runtime+msvc_runtime"
 _SDK = "windows_support++windows_sdk+windows_sdk"
@@ -62,13 +64,7 @@ def _checks():
         expect_true("unaccepted hub declares no runtime", "native_runtime(" not in unaccepted_hub),
     ]
 
-def msvc_repos_tests(name):
-    """Declares the MSVC layout assembly test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+msvc_repos_tests = load_tests(_checks)
 
 def msvc_unavailable_tests(name):
     """Declares the test that an unaccepted MSVC layout fails when used."""

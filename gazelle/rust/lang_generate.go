@@ -3,6 +3,7 @@ package rust
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -68,10 +69,7 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		}
 		return rootRel, root, nil
 	}
-	for dir := rel; ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range common.Ancestors(rel) {
 		root, err := lookup(dir)
 		if err != nil {
 			return "", nil, err
@@ -79,10 +77,8 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		if root != nil && root.workspaceRoot {
 			return dir, root, nil
 		}
-		if dir == "" {
-			return "", nil, nil
-		}
 	}
+	return "", nil, nil
 }
 
 func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error) {
@@ -135,12 +131,7 @@ func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoM
 
 func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath string, m *cargoManifest) error {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
-		keys := make([]string, 0, len(depMap))
-		for key := range depMap {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(depMap)) {
 			dep := depMap[key]
 			if dep.external || dep.version == "" || dep.depPath == "" {
 				continue
@@ -656,11 +647,7 @@ type aliasesUnionExpr struct {
 }
 
 func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
-	keys := make([]string, 0, len(c.extra))
-	for k := range c.extra {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(c.extra))
 	dict := &bzl.DictExpr{ForceMultiLine: false}
 	for _, k := range keys {
 		dict.List = append(dict.List, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: k}, Value: &bzl.StringExpr{Value: c.extra[k]}})
@@ -693,11 +680,7 @@ func (c selectKeepingList) Merge(other bzl.Expr) bzl.Expr {
 	for _, kept := range keptStrings(other) {
 		items[kept.Value] = kept
 	}
-	names := make([]string, 0, len(items))
-	for name := range items {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(items))
 	var out bzl.Expr
 	if len(names) > 0 {
 		list := &bzl.ListExpr{}
@@ -819,12 +802,7 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 			out = &bzl.BinaryExpr{X: out, Op: "+", Y: list}
 		}
 	}
-	keys := make([]string, 0, len(gates))
-	for k := range gates {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(gates)) {
 		items := make([]bzl.Expr, len(gates[k]))
 		for i, dep := range gates[k] {
 			items[i] = &bzl.StringExpr{Value: dep}
@@ -1017,7 +995,7 @@ func sourceFiles(c *config.Config, rel string) ([]string, error) {
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
 				return fs.SkipDir
 			}
-			if hasBuildFile(c, name) {
+			if common.HasBuildFile(c, name) {
 				return fs.SkipDir
 			}
 		}

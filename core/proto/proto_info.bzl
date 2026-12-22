@@ -7,6 +7,8 @@
 
 """The ProtoInfo provider of proto_library, loadable without fetching protobuf."""
 
+visibility(["//core/quality", "@protobuf//...", "@rules_cc//..."])
+
 def _uniq(iterable):
     unique_elements = {element: None for element in iterable}
     return list(unique_elements.keys())

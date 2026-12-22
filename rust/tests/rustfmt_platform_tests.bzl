@@ -6,6 +6,8 @@ load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
+visibility("private")
+
 _RUSTFMT_TOOLCHAIN_TYPE = "@rules_rust//rust/rustfmt:toolchain_type"
 
 _RustfmtInfo = provider(doc = "Whether a rustfmt toolchain resolved for the target platform.", fields = ["resolved"])

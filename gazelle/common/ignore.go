@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,9 +68,7 @@ func InheritedIgnores(c *config.Config, languageName string) []*IgnoreEntry {
 }
 
 func MergeIgnores(inherited, declared []*IgnoreEntry) []*IgnoreEntry {
-	var out []*IgnoreEntry
-	out = append(out, inherited...)
-	return append(out, declared...)
+	return append(slices.Clip(inherited), declared...)
 }
 
 func DeclaredIgnores(languageName, rel string, f *rule.File) ([]*IgnoreEntry, []string) {

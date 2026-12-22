@@ -55,6 +55,7 @@ go_test(
     embed = [":powershell"],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "//gazelle/common/treesitter",
         "@gazelle//config",
         "@gazelle//language",

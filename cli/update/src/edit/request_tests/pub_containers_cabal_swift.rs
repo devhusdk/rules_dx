@@ -2,7 +2,7 @@ use super::configured;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
+use dx_ecosystems::UpdateSet;
 
 const PUBSPEC: &str = "name: app
 dependencies:

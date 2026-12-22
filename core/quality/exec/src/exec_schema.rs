@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod env_key;
 pub mod launcher;
 pub mod oci;
+pub mod paths;
 pub mod schema;
 pub mod scratch;
 pub mod spawn;

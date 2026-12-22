@@ -43,16 +43,13 @@ def _bicep_registry_module_impl(ctx):
     files = depset(ctx.files.srcs)
     return [
         DefaultInfo(files = files),
-        BicepRegistryInfo(ref = ctx.attr.ref, cache_root = ctx.attr.cache_root, files = files),
+        BicepRegistryInfo(files = files),
     ]
 
 bicep_registry_module = rule(
     implementation = _bicep_registry_module_impl,
     doc = "A restored Bicep registry module and its cache files.",
     attrs = {
-        "cache_root": attr.string(doc = "Repository-relative root of the module cache."),
-        "digest": attr.string(doc = "sha256 of the module manifest."),
-        "ref": attr.string(mandatory = True, doc = "Module reference, br:HOST/PATH:TAG."),
         "srcs": attr.label_list(allow_files = True, doc = "Cached module files."),
     },
 )

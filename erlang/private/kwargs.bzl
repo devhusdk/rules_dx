@@ -1,14 +1,12 @@
 """Keyword helpers for the Erlang wrappers."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])
 
-ERLANG_CELLS = lang_cells("erlang")
-
-PLATFORM_SUPPORT = lang_support("erlang", CELLS, ERLANG_CELLS, "//erlang/private/toolchain")
+PLATFORM_SUPPORT = lang_support("erlang", CELLS)
 
 ERLANG_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

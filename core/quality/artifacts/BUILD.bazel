@@ -66,29 +66,11 @@ exports_files(
 )
 
 exports_files(
-    ["extension.bzl"],
-    visibility = ["//core/quality/artifacts/acquire_test:__pkg__"],
-)
-
-exports_files(
     ["update.py"],
     visibility = [
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
         "//tools/ci:__pkg__",
-    ],
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":update_unit_test",
-        "//core/quality/artifacts/acquire_test",
-        "//core/quality/artifacts/tests:corpus_coverage",
-        "//core/quality/artifacts/tests:metadata",
-        "//core/quality/artifacts/tests:platforms",
-        "//core/quality/artifacts/tests/hub:hub_selection_analysis",
-        "//core/quality/artifacts/tests/hub:hub_selection_unit",
     ],
 )
 
@@ -109,9 +91,6 @@ real_source_target(
         "hub_render.bzl",
         "metadata_tests.bzl",
         "ocaml_duniverse.bzl",
-        "platforms.bzl",
-        "platforms_tests.bzl",
-        "repos.bzl",
         "tool_repo.bzl",
     ],
     tags = ["corpus"],

@@ -9,8 +9,8 @@ example itself. It lives in `rules_dx`.
 - `testdata/` holds logcat captures for `check_lifecycle.sh`. The `android`
   workflow runs it on the emulator log of `:install` and `:start`.
 - `repos.bzl` defines `@shared_consumer`, a separate workspace that owns its
-  HTML, board, notes, resources, features, `rustc` flags, and WASI runtime
-  wrapper while reusing `tasks_core`, `shared_tasks`, and `tasks_activity`.
+  HTML, board, notes, resources, features and `rustc` flags while reusing
+  `tasks_core`, `shared_tasks`, and `tasks_activity`.
 - `consumer_browser_test` and `consumer_native_test` run that consumer.
 
 ```sh

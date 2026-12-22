@@ -272,13 +272,12 @@ def _rust_browser_test(name, wasm, **kwargs):
         testonly = True,
         visibility = ["//visibility:private"],
     )
-    cells = {cell: browser for cell, browser in _BROWSER_CELLS.items()}
     _rust_wasm_bindgen_browser_test(
         name = name,
         crate = wasm,
         browser_crate = name + "_browser_crate",
         upstream = name + "_upstream",
-        browser = select(cells | {"//conditions:default": ""}),
+        browser = select(_BROWSER_CELLS | {"//conditions:default": ""}),
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         target_compatible_with = compatible_with,

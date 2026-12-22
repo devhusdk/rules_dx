@@ -6,13 +6,7 @@ load(":pins.bzl", "LDC_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "archives.bzl",
-    "ldmd2.bzl",
-    "pins.bzl",
-    "repos.bzl",
-    "extensions.bzl",
-])
+exports_files(["extensions.bzl"])
 
 cell_settings(
     name = "cell",

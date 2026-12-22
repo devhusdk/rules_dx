@@ -24,9 +24,6 @@ platform_settings(
 
 exports_files([
     "defs.bzl",
-    "grpc.bzl",
-    "interpreters.bzl",
-    "pbs_stripped.bzl",
     "py_cc_toolchain.bzl",
 ])
 

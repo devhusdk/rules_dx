@@ -4,7 +4,9 @@ load("//appimage/private:pins.bzl", "RUNTIMES", "TOOLS")
 load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "tools_build", "unsupported_build")
 load("//appimage/private:validate.bzl", "appimage_name_errors")
 load("//core:host.bzl", "host_cell_of")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
+
+visibility("private")
 
 def _pin_checks():
     checks = []
@@ -40,11 +42,4 @@ def _checks():
         expect_true("wrong icon name", len(appimage_name_errors("app", "app.desktop", "other.png")) == 1),
     ]
 
-def appimage_metadata_tests(name, size):
-    """Declares the AppImage metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+appimage_metadata_tests = load_tests(_checks)

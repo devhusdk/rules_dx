@@ -9,6 +9,8 @@ load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_env", "build_script_runs", "build_script_runs_aspect")
 load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
+visibility("private")
+
 def _relative(value):
     if value.startswith("${pwd}/"):
         return value[len("${pwd}/"):]

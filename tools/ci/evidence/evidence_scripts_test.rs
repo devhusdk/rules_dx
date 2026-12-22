@@ -461,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn test_logs_are_copied_with_their_outputs() {
+    fn logs_are_copied_with_their_outputs() {
         let harness = Harness::new("bazel", PASS);
         let work = harness.work();
         dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));

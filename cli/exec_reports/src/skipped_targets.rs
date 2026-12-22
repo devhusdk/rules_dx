@@ -1,18 +1,11 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use serde_json::Value;
+use dx_platform_names::PLATFORM_LABEL_PREFIXES;
+use dx_unsupported::{LANGUAGES, Reasons};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
-
-const UNSUPPORTED_JSON: &str = include_str!(env!("DX_UNSUPPORTED_JSON"));
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkipLanguage {
-    pub reason: String,
-    pub title: String,
-}
 
 #[must_use]
 #[inline]
@@ -29,53 +22,52 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         .collect()
 }
 
-fn known_languages(json: &str) -> Vec<(String, String, String)> {
-    let Ok(Value::Object(map)) = serde_json::from_str(json) else {
-        return Vec::new();
-    };
-    map.into_iter()
-        .map(|(constraint, entry)| {
-            let title = entry
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let reasons: Vec<(&String, &str)> = entry
-                .get("platforms")
-                .and_then(Value::as_object)
-                .map(|platforms| {
-                    platforms
-                        .iter()
-                        .filter_map(|(platform, reason)| Some((platform, reason.as_str()?)))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let reason = match reasons.as_slice() {
-                [(_, reason)] => (*reason).to_owned(),
-                many => many
-                    .iter()
-                    .map(|pair| format!("{}: {}", pair.0, pair.1))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            };
-            (constraint, title, reason)
+#[inline]
+#[must_use]
+pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
+    if !message.contains("explicitly requested") {
+        return None;
+    }
+    let language = LANGUAGES.iter().find(|language| {
+        message.contains(&format!("//core/platforms:{}_unsupported", language.name))
+    })?;
+    let title = language.title;
+    let target = target_platform(message);
+    [target, Some(host)]
+        .into_iter()
+        .flatten()
+        .find_map(|platform| unsupported_on(title, language.reasons, platform))
+        .or_else(|| {
+            Some(match target {
+                Some(name) if language.platforms.contains(&name) => format!(
+                    "{title} is supported on {name}, but this target needs a host or a tool that is not available here"
+                ),
+                _ => format!(
+                    "{title} is not supported on {}; it runs on {}",
+                    target.unwrap_or("this platform"),
+                    language.platforms.join(", ")
+                ),
+            })
         })
-        .collect()
+}
+
+fn target_platform(message: &str) -> Option<&'static str> {
+    let (_, printed) = message.rsplit_once("target platform (")?;
+    let (_, label) = printed.split_once("//")?;
+    PLATFORM_LABEL_PREFIXES
+        .iter()
+        .find_map(|&(prefix, name)| label.starts_with(prefix).then_some(name))
 }
 
 #[inline]
 #[must_use]
-pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
-    if !message.contains("explicitly requested") {
-        return None;
-    }
-    known_languages(UNSUPPORTED_JSON)
-        .into_iter()
-        .find(|entry| {
-            let constraint = &entry.0;
-            message.contains(constraint.as_str())
-        })
-        .map(|(_, title, reason)| SkipLanguage { reason, title })
+pub fn unsupported_on(name: &str, reasons: Reasons, host: &str) -> Option<String> {
+    let reason = reasons
+        .iter()
+        .find_map(|&(platform, reason)| (platform == host).then_some(reason))?;
+    Some(format!(
+        "{name} is not supported on {host}. Reason: {reason}"
+    ))
 }
 
 #[inline]
@@ -97,7 +89,7 @@ pub fn skipped_notice(
         "targets"
     };
     let message = format!(
-        "skipped {} {noun} incompatible with this platform (docs/support-matrix.md)",
+        "skipped {} {noun} incompatible with this platform; dx status lists what it lacks",
         labels.len()
     );
     match output {
@@ -117,6 +109,7 @@ pub fn skipped_notice(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
     use std::fs;
 
     fn skipped_line(label: &str) -> String {
@@ -159,15 +152,74 @@ mod tests {
         assert_eq!(read_skipped(&bep).len(), 2);
     }
 
+    fn requested(language: &str, platform: &str) -> String {
+        format!(
+            "Target //a:x is incompatible and cannot be built, but was explicitly requested.\nDependency chain:\n    //a:x (1a2b3c)   <-- target platform ({platform}) didn't satisfy constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:{language}_unsupported]"
+        )
+    }
+
     #[test]
-    fn explicit_request_errors_name_the_language() {
-        let (constraint, title, _) = known_languages(UNSUPPORTED_JSON).remove(0);
-        let message = format!(
-            "Target //a:x is incompatible and cannot be built, but was explicitly requested.\nDependency chain:\n    //a:x\n    @@rules_dx+{constraint}"
+    fn an_explicit_request_says_why_the_language_is_unsupported() {
+        for language in LANGUAGES {
+            let runs_on = language.platforms.join(", ");
+            for &(platform, reason) in language.reasons {
+                let expected = format!(
+                    "{} is not supported on {platform}. Reason: {reason}",
+                    language.title
+                );
+                for (printed, host) in [
+                    (format!("@@rules_dx+//tools/platforms:{platform}"), "none"),
+                    ("@@platforms//host:host".to_owned(), platform),
+                    ("@@//:my_platform".to_owned(), platform),
+                ] {
+                    let shown = unsupported_reason(&requested(language.name, &printed), host);
+                    assert_eq!(shown.as_ref(), Some(&expected), "{printed} on {host}");
+                }
+            }
+            for &platform in language.platforms {
+                let message = requested(language.name, "@@//:my_platform");
+                let shown = unsupported_reason(&message, platform).unwrap();
+                assert!(shown.starts_with(language.title), "{shown}");
+                assert!(shown.ends_with(&runs_on), "{shown}");
+            }
+        }
+        let other = requested("haskell", "@@//:my_platform").replace("explicitly", "never");
+        assert_eq!(unsupported_reason(&other, "linux_x86_64"), None);
+        assert_eq!(
+            unsupported_reason("explicitly requested, no constraint", "linux_x86_64"),
+            None
         );
-        assert_eq!(language_in_message(&message).unwrap().title, title);
-        assert!(language_in_message(&format!("other {constraint}")).is_none());
-        assert!(language_in_message("explicitly requested, no constraint").is_none());
+    }
+
+    #[test]
+    fn the_target_platform_is_named_before_the_host() {
+        for (label, platform) in [
+            (
+                "@@//tools/platforms:windows_arm64_no_msvc",
+                "windows_arm64. Reason: ",
+            ),
+            (
+                "@@rules_dx+//android:arm64-v8a",
+                "android_arm64; it runs on ",
+            ),
+            (
+                "@@rules_rust+//rust/platform:wasm32",
+                "web_wasm32; it runs on ",
+            ),
+        ] {
+            let shown = unsupported_reason(&requested("haskell", label), "linux_x86_64").unwrap();
+            let expected = format!("Haskell is not supported on {platform}");
+            assert!(shown.starts_with(&expected), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_supported_target_platform_is_not_called_unsupported() {
+        let message = requested("cc", "@@//tools/platforms:linux_arm64");
+        assert_eq!(
+            unsupported_reason(&message, "linux_arm64").unwrap(),
+            "C and C++ is supported on linux_arm64, but this target needs a host or a tool that is not available here"
+        );
     }
 
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {
@@ -185,13 +237,13 @@ mod tests {
         let (out, err) = render(output, &[gap("//a:x"), gap("//a:y")]);
         assert_eq!(
             err,
-            "dx: skipped 2 targets incompatible with this platform (docs/support-matrix.md)\n"
+            "dx: skipped 2 targets incompatible with this platform; dx status lists what it lacks\n"
         );
         assert!(out.is_empty(), "{out:?}");
         let (_, one) = render(output, &[gap("//a:x")]);
         assert_eq!(
             one,
-            "dx: skipped 1 target incompatible with this platform (docs/support-matrix.md)\n"
+            "dx: skipped 1 target incompatible with this platform; dx status lists what it lacks\n"
         );
     }
 
@@ -205,7 +257,7 @@ mod tests {
         assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
         assert_eq!(
             event["message"],
-            "skipped 2 targets incompatible with this platform (docs/support-matrix.md)"
+            "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
     }

@@ -1,42 +1,18 @@
 package common
 
 import (
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-type ClassAPISpec struct {
-	Scan func(content []byte) (pkg string, exposed map[string]map[string][]string, err error)
-	Uses func(content []byte) map[string]map[string]bool
-}
-
-type APISpec struct {
-	Index func(path string) ([]string, map[string]map[string][]string)
-	Uses  func(content []byte) map[string]map[string]bool
-}
-
-func (s *ClassAPISpec) spec(packageIDs bool, identity func(string) string) *APISpec {
-	return &APISpec{
-		Uses: s.Uses,
-		Index: func(path string) ([]string, map[string]map[string][]string) {
-			content, err := ReadSource(path)
-			if err != nil {
-				return nil, nil
-			}
-			pkg, exposed, err := s.Scan(content)
-			if err != nil {
-				return nil, nil
-			}
-			if !packageIDs {
-				return nil, exposed
-			}
-			return jvmIDs(path, pkg, identity), exposed
-		},
-	}
+type SourceAPI struct {
+	Exposed map[string]map[string][]string
+	Uses    map[string]map[string]bool
 }
 
 type exposedAPI map[string]map[string][]string
@@ -69,7 +45,7 @@ func (e exposedAPI) classes(name string) []string {
 }
 
 func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, names []string) []string {
-	if l.spec.API == nil || len(l.exposed) == 0 {
+	if len(l.exposed) == 0 {
 		return nil
 	}
 	have := make(map[string]bool, len(names))
@@ -96,12 +72,7 @@ func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, name
 			}
 		}
 	}
-	out := make([]string, 0, len(extra))
-	for t := range extra {
-		out = append(out, t)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(extra))
 }
 
 func mergeSets(a, b map[string]bool) map[string]bool {
@@ -135,24 +106,28 @@ func (l *SingleLang) sourceUses(path string) map[string]map[string]bool {
 	if uses, ok := l.uses[path]; ok {
 		return uses
 	}
-	content, err := ReadSource(path)
-	if err != nil {
-		return nil
-	}
+	_, api := l.spec.Source(path)
+	l.recordUses(path, api)
+	return api.Uses
+}
+
+func (l *SingleLang) recordUses(path string, api SourceAPI) {
 	if l.uses == nil {
 		l.uses = make(map[string]map[string]map[string]bool)
 	}
-	l.uses[path] = l.spec.API.Uses(content)
-	return l.uses[path]
+	l.uses[path] = api.Uses
 }
 
 func (l *SingleLang) indexSource(path string) []string {
-	ids, exposed := l.spec.API.Index(path)
-	if len(exposed) > 0 {
+	ids, api := l.spec.Source(path)
+	if api.Uses != nil {
+		l.recordUses(path, api)
+	}
+	if len(api.Exposed) > 0 {
 		if l.exposed == nil {
 			l.exposed = make(exposedAPI)
 		}
-		l.exposed.merge(exposed)
+		l.exposed.merge(api.Exposed)
 	}
 	return ids
 }

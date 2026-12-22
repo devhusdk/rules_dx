@@ -8,6 +8,8 @@ load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_li
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 _FIXTURES = "//rust/tests/fixtures/proc_macro_exec:"
 
 _FIXTURE_PATH = "rust/tests/fixtures/proc_macro_exec/"

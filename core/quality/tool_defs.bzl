@@ -12,7 +12,6 @@ def config(
         suffixes = [],
         files = [],
         ext = "",
-        extends_syntax = "",
         shared = False,
         config_dir = "",
         comment = "",
@@ -38,7 +37,6 @@ def config(
     return struct(
         comment = comment,
         ext = ext,
-        extends_syntax = extends_syntax,
         extensions = extensions,
         extras = extras,
         family = family,

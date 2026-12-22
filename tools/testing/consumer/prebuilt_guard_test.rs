@@ -63,6 +63,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         "query",
         "--color=no",
         "--curses=no",
+        "--nocheck_bzl_visibility",
         "--output=label",
         "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
     ]);
@@ -142,6 +143,7 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
         "--curses=no",
         "--consistent_labels",
         "--nocheck_visibility",
+        "--nocheck_bzl_visibility",
         output,
         query,
     ])
@@ -445,7 +447,7 @@ mod tests {
         );
         let names = HubNames {
             dx: "lua_lock\nperl_lock\n".to_owned(),
-            go: "dx_errcheck\ndx_govet\n".to_owned(),
+            go: "dx_golint\ndx_modfmt\n".to_owned(),
         };
         let bundle =
             bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n").expect("parses");
@@ -472,8 +474,8 @@ mod tests {
         assert_eq!(
             hub_targets("go", &names, &bundle),
             [
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_errcheck",
-                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_govet",
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_golint",
+                "@@rules_dx++dx_prebuilt+dx_prebuilt//:dx_modfmt",
             ]
         );
     }

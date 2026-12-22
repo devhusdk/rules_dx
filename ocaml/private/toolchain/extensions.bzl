@@ -1,7 +1,7 @@
 """The ocaml module extension."""
 
 load("//core:lock_repo.bzl", "lock_repo")
-load("//core:pins.bzl", "lock_problems")
+load("//core:pins.bzl", "read_lock")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "dist_repo")
 load(":opam.bzl", "pick_annotation")
@@ -21,11 +21,7 @@ def _package_build(mctx, tag, package, annotation):
     return dune_package_build(name, library, str(Label("//ocaml/private/toolchain:dune")), str(Label("//ocaml/private:dune.bzl")), package.get("deps", []))
 
 def _declare_packages(mctx, tag, annotations):
-    text = mctx.read(tag.lock)
-    lock = json.decode(text)
-    problems = lock_problems(lock)
-    if problems:
-        fail("%s %s" % (tag.lock, "; ".join(problems)))
+    lock = read_lock(mctx, tag)
     builds = {}
     for package in lock["packages"]:
         annotation = pick_annotation(package["name"], annotations)

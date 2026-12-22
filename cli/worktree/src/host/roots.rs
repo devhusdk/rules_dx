@@ -86,7 +86,7 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
             continue;
         };
         for line in text.lines() {
-            let tokens = rc::tokenize(line);
+            let tokens = dx_rc::tokenize(line);
             let mut words = tokens.iter().map(String::as_str);
             match words.next() {
                 Some("startup") => {

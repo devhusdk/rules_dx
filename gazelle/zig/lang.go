@@ -2,8 +2,9 @@ package zig
 
 import (
 	"fmt"
+	"maps"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -130,11 +131,7 @@ func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, fac
 		present[file] = true
 	}
 	genOuts := common.GenruleOutputs(build)
-	sources := make([]string, 0, len(contents))
-	for src := range contents {
-		sources = append(sources, src)
-	}
-	sort.Strings(sources)
+	sources := slices.Sorted(maps.Keys(contents))
 	extra := make(map[string]bool)
 	for _, src := range sources {
 		for _, raw := range facts(contents[src]).fileRefs {
@@ -162,12 +159,7 @@ func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, fac
 	if len(extra) == 0 {
 		return nil
 	}
-	names := make([]string, 0, len(extra))
-	for name := range extra {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	r.SetAttr("extra_srcs", names)
+	r.SetAttr("extra_srcs", slices.Sorted(maps.Keys(extra)))
 	return nil
 }
 

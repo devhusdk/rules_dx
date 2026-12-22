@@ -7,10 +7,10 @@ use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
 use dx_audit::secrets;
-use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
+use dx_error::code::ErrorCode;
 use serde_sarif::sarif::Sarif;
 use std::fs;
 use std::io;
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 const TRUST_WARNING: &str = "using committed config '.gitleaks.toml' without a hash pin; review it before trusting this scan";
 
-const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
+const USER_CONFIG: &str = "[extend]\nuseDefault = true\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
 fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
@@ -322,7 +322,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
 }
 
 #[test]
-fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
+fn a_repo_wide_internal_policy_covers_sub_scopes_and_named_labels() {
     let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
     let mut actual: Vec<(&str, &str, i32, Vec<String>)> = Vec::new();
     for scope in [
@@ -686,13 +686,6 @@ fn written_config(argv: &[String]) -> serde_json::Value {
     toml::from_str(&text).expect("the written config is TOML")
 }
 
-fn absolute_base(harness: &Harness) -> String {
-    std::path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
-        .expect("absolute base")
-        .to_string_lossy()
-        .into_owned()
-}
-
 fn ignored_query_argv() -> Vec<String> {
     iter::once("git")
         .chain(IGNORED_QUERY)
@@ -720,10 +713,7 @@ fn secrets_scan_skips_git_ignored_paths() {
         config_2.display()
     );
     let written = written_config(&argv);
-    assert_eq!(
-        written["extend"],
-        serde_json::json!({"path": absolute_base(&harness)})
-    );
+    assert_eq!(written["extend"], serde_json::json!({"useDefault": true}));
     let allowlists = written["allowlists"].as_array().expect("allowlists");
     assert_eq!(
         allowlists.first(),
@@ -760,10 +750,7 @@ fn secrets_scan_without_user_config_scopes_the_default_rules() {
     harness.query.script_git(0, "ign/\0");
     let (argv, diagnostics) = scan_secrets(&harness);
     let written = written_config(&argv);
-    assert_eq!(
-        written["extend"],
-        serde_json::json!({"path": absolute_base(&harness)})
-    );
+    assert_eq!(written["extend"], serde_json::json!({"useDefault": true}));
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
@@ -787,7 +774,7 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
     harness.query.script_git(0, "");
     harness.write_source(
         ".gitleaks.toml",
-        "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
+        "[extend]\nuseDefault = true\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let (_, incomplete, _) = run_secrets_with(&harness, &runner);
@@ -799,7 +786,7 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
 }
 
 #[test]
-fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
+fn secrets_scan_extends_the_default_rules_when_git_gives_nothing() {
     for case in ["exit-128", "empty", "unscripted"] {
         for user_config in [true, false] {
             let harness = Harness::new(&format!("audit-secrets-fallback-{case}-{user_config}"));
@@ -809,15 +796,12 @@ fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
                 _ => {}
             }
             if user_config {
-                harness.write_source(
-                    ".gitleaks.toml",
-                    "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
-                );
+                harness.write_source(".gitleaks.toml", "[extend]\nuseDefault = true\n");
             }
             let (argv, _) = scan_secrets(&harness);
             assert_eq!(
                 written_config(&argv),
-                serde_json::json!({"extend": {"path": absolute_base(&harness)}}),
+                serde_json::json!({"extend": {"useDefault": true}}),
                 "{case} {user_config}"
             );
         }
@@ -834,10 +818,7 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
         );
         let (code, out, err) = run_with(&["security", "--report=sarif=-"], &runner, &|harness| {
             clean_workspace_with_advisories(harness);
-            harness.write_source(
-                config,
-                "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
-            );
+            harness.write_source(config, "[extend]\nuseDefault = true\n");
         });
         assert_eq!(code, 0i32, "{out}{err}");
         let typed: Sarif = serde_json::from_str(&out).expect("sarif");
@@ -1127,7 +1108,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set"
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set",
+                ErrorCode::AuditFailed.next()
             ]
         )
     );
@@ -1150,7 +1132,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only denied in distributed [license/AGPL-3.0-only]",
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
-            "dx: audit_failed: audit license: 1 license finding".to_owned()
+            "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.next().to_owned()
         ]
     );
 }

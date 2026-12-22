@@ -83,6 +83,6 @@ ERLANG_TEST_ATTRS = dict(NATIVE_LAUNCHER_ATTRS, **{
     "data": attr.label_list(allow_files = True, doc = "Files the tests read at run time."),
     "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load from ERL_LIBS."),
     "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),
-    "test_env": attr.string_dict(doc = "Environment for the tests; $(location) expands to runfiles paths and $VAR to the test environment."),
+    "test_env": attr.string_dict(doc = "Environment for the tests; $(execpath) expands to runfiles paths and $VAR to the test environment."),
     "_runner": attr.label(default = Label("//erlang/private/tools:test_runner"), executable = True, cfg = "target", doc = "The escript that runs ct_run or eunit."),
 })

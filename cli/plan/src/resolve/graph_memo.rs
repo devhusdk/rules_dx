@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use super::rule_graph::is_main_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
-use dx_source_stamp::QueryMemo;
 
 const FETCH: &str = "fetch";
 
@@ -27,9 +26,6 @@ impl<'a> MemoizedGraphQuery<'a> {
     #[inline]
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
-        if let Some(memo) = self.inner.query_memo() {
-            memo.restamp();
-        }
     }
 
     #[inline]
@@ -65,16 +61,6 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
-    }
-
-    #[inline]
-    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
-        self.inner.memo_argv(argv)
-    }
-
-    #[inline]
-    fn query_memo(&self) -> Option<&QueryMemo> {
-        self.inner.query_memo()
     }
 
     #[inline]

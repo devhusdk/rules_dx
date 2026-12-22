@@ -63,6 +63,38 @@ function buildMessages(prefix, error) {
 	return causes.map((cause) => formatMessage(prefix, undefined, cause));
 }
 
+function keepSourcePaths(root) {
+	return {
+		name: "vite-tool:keep-source-paths",
+		enforce: "pre",
+		async resolveId(source, importer, options) {
+			const resolved = await this.resolve(source, importer, {
+				...options,
+				skipSelf: true,
+			});
+			if (!resolved || resolved.external) return resolved;
+			const [file] = resolved.id.split(/[?#]/, 1);
+			if (
+				!path.isAbsolute(file) ||
+				file.startsWith(`${root}/`) ||
+				file.includes("/node_modules/")
+			) {
+				return resolved;
+			}
+			const segments = file.split("/");
+			for (let skipped = 1; skipped < segments.length; skipped++) {
+				const local = path.posix.join(root, ...segments.slice(skipped));
+				if (!fs.existsSync(local)) continue;
+				const target = await this.resolve(local, undefined, { skipSelf: true });
+				if (target?.id === file) {
+					return { ...resolved, id: local + resolved.id.slice(file.length) };
+				}
+			}
+			return resolved;
+		},
+	};
+}
+
 async function build(out, config, ssrEntry) {
 	if (!out || !config) usage("build requires an output directory and a config");
 	const root = process.cwd();
@@ -73,16 +105,10 @@ async function build(out, config, ssrEntry) {
 		"vite",
 	);
 	const outDir = path.resolve(root, out);
-	const entry = path.join(root, "index.html");
-	const keepEntryPath = {
-		name: "vite-tool:keep-entry-path",
-		enforce: "pre",
-		resolveId: (id) => (path.resolve(id) === entry ? entry : null),
-	};
 	try {
 		await vite.build({
 			root,
-			plugins: [keepEntryPath],
+			plugins: [keepSourcePaths(vite.normalizePath(root))],
 			configFile: path.resolve(root, config),
 			cacheDir,
 			logLevel: "warn",

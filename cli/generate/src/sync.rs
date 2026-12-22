@@ -13,9 +13,11 @@ use std::path::{Path, PathBuf};
 use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
-use crate::{GenerateError, Inputs, RootBuild, references, render};
+use crate::{GenerateError, Inputs, RootBuild, bases_dir, references, render};
 
 const KEPT: [&str; 1] = ["local"];
+
+pub(crate) const DX_BUILD: &str = ".dx/BUILD.bazel";
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -289,13 +291,14 @@ fn render_and_write(
             ));
         }
     }
-    let dx = state::dx_dir(root);
-    if dx.is_dir() {
+    if state::dx_dir(root).is_dir() {
         let stale = Stale {
             keep: &keep,
             kept_dirs: &kept_dirs,
         };
-        let _unused2 = remove_stale(&dx, state::DX_DIR, &stale, &mut report.deleted)?;
+        for rel in [state::DX_DIR, &bases_dir()] {
+            let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
+        }
     }
     let mut pending = Vec::new();
     for (rel, bytes) in &files {
@@ -437,6 +440,9 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect();
             let _unused5 = files.insert(rel.join("/"));
+        }
+        if Path::new(target).starts_with(state::DX_DIR) {
+            let _unused7 = files.insert(DX_BUILD.to_owned());
         }
         let mut dir = target.as_str();
         while let Some((parent, _)) = dir.rsplit_once('/') {

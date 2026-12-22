@@ -639,6 +639,7 @@ real_source_target(
         "//gazelle/ownership:BUILD.bazel",
         "//gazelle/protobuf/tests/grpc:BUILD.bazel",
         "//gazelle/protobuf/tests/grpc:package_tests.bzl",
+        "//gazelle/protobuf/tests/grpc:protoc_flag_tests.bzl",
         "//gazelle/protobuf/tests/grpc_java:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",

@@ -44,7 +44,7 @@ _py_grpc_aspect = aspect(
             providers = [ExecOsInfo],
         ),
         "_protoc": attr.label(
-            default = "//python/private/grpc_tools:grpc_protoc",
+            default = "//config:python_grpc_protoc",
             executable = True,
             cfg = "exec",
         ),

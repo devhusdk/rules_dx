@@ -137,7 +137,7 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
-[quality](../docs/cli/commands/quality.md) for every lint.
+[Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
 ## Bench and fuzz
 

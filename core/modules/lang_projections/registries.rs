@@ -109,8 +109,10 @@ pub(super) fn ecosystems_languages_json(
         for key in ["name", "depcheck", "semver", "ecosystems"] {
             let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
-            let _previous = row.insert("unmanaged_lockfiles".to_owned(), unmanaged.clone());
+        for key in ["unmanaged_lockfiles", "unmanaged_manifests"] {
+            if let Some(unmanaged) = manifest.get(key) {
+                let _previous = row.insert(key.to_owned(), unmanaged.clone());
+            }
         }
         rows.push((
             str_at(&manifest["name"], "name")?.to_owned(),

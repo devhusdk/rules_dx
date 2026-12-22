@@ -1,9 +1,10 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
+use crate::ecosystem::{ansible, bicep, haskell, js, jvm, rust};
 use crate::usage;
 use alloc::collections::BTreeSet;
-use dx_ecosystems::Language;
+use dx_ecosystems::{Ecosystem, Language};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,49 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
         });
     }
     Ok(out)
+}
+
+#[inline]
+pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, DepcheckError> {
+    match ecosystem {
+        Ecosystem::Bicep => return bicep::declares(manifest),
+        Ecosystem::Cargo => return rust::declares(manifest),
+        Ecosystem::Maven => return jvm::declares(manifest),
+        Ecosystem::Ansible if ansible::declares_roles(manifest)? => return Ok(true),
+        _ => {}
+    }
+    let mut parsed = false;
+    for language in Language::ALL {
+        if !language.ecosystems().contains(&ecosystem) {
+            continue;
+        }
+        parsed = true;
+        let deps = consistency::load_manifest(language, manifest)?;
+        if deps.iter().any(|(name, dep)| match ecosystem {
+            Ecosystem::Npm => !dep.peer && !js::is_local(&dep.spec),
+            Ecosystem::Cabal => name != haskell::COMPILER_PACKAGE,
+            _ => !dep.peer,
+        }) {
+            return Ok(true);
+        }
+    }
+    if parsed {
+        Ok(false)
+    } else {
+        Err(DepcheckError::UnknownEcosystem(ecosystem.name().to_owned()))
+    }
+}
+
+#[inline]
+pub fn declares_unmanaged(registry: &str, manifest: &Path) -> Result<bool, DepcheckError> {
+    if Ecosystem::Cabal.advisory_family() == Some(registry) {
+        return declares_any(Ecosystem::Cabal, manifest);
+    }
+    let text = dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
+    Ok(text
+        .lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && !line.starts_with('#')))
 }
 
 #[inline]
@@ -163,8 +207,16 @@ fn string_list(value: Option<&toml::Value>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_ecosystems::Ecosystem;
     use dx_test_scratch::write_file;
+
+    #[test]
+    fn an_ecosystem_without_a_parser_is_an_error() {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        write_file(dir.path(), "MODULE.bazel", "");
+        let error = declares_any(Ecosystem::Bazel, &dir.path().join("MODULE.bazel"))
+            .expect_err("no parser");
+        assert_eq!(error.to_string(), "unknown ecosystem: bazel");
+    }
 
     #[test]
     fn cargo_machete_ignored_is_not_reported() {

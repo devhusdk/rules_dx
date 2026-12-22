@@ -51,6 +51,15 @@ pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn ignored_paths(query_runner: &dyn QueryRunner, workspace: &Path) -> Vec<String> {
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
+    argv.extend(secrets::IGNORED_QUERY.iter().map(ToString::to_string));
+    match query_runner.run_query(&argv, workspace) {
+        Ok(result) if result.code == Some(0i32) => secrets::parse_ignored(&result.stdout),
+        _ => Vec::new(),
+    }
+}
+
 fn scoped_secrets_config(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
@@ -58,13 +67,8 @@ fn scoped_secrets_config(
     pid: u32,
     nonce: u64,
 ) -> Result<String, DxError> {
-    use dx_audit::secrets::{IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config};
-    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
-    argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
-    let mut ignored = match query_runner.run_query(&argv, workspace) {
-        Ok(result) if result.code == Some(0i32) => parse_ignored(&result.stdout),
-        _ => Vec::new(),
-    };
+    use dx_audit::secrets::{ignored_path_patterns, scoped_config};
+    let mut ignored = ignored_paths(query_runner, workspace);
     let excludes = exclude::load(workspace).map_err(|error| {
         DxError::failure(error.to_string()).with_location(error.location().cloned())
     })?;

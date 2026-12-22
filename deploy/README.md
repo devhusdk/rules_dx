@@ -452,7 +452,7 @@ native_runtime(
   prefix.
 
 The build also checks which libraries the app and each shipped runtime file
-load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import) must be
+load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
 `<member>: not shipped and not a system import: [...]`. Files that are not

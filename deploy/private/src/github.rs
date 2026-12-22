@@ -8,7 +8,7 @@ use crate::run::{
     scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::copy_verified;
+use crate::stage::{copy_verified, which_on_path};
 use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -266,6 +266,10 @@ fn git_output(
 ) -> Result<String, GithubError> {
     let dir = workspace.map_or_else(|| PathBuf::from("."), PathBuf::from);
     let mut git = capture::git(&dir);
+    if let Some(program) = which_on_path(env, "git") {
+        git = std::process::Command::new(program);
+        let _: &mut std::process::Command = git.current_dir(&dir);
+    }
     if let Some(path) = env.var_os("PATH") {
         let _: &mut std::process::Command = git.env("PATH", path);
     }

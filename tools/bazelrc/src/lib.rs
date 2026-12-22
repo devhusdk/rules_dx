@@ -26,7 +26,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 3] = [
+const TOOLCHAIN_FLAGS: [Flag; 4] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -38,6 +38,10 @@ const TOOLCHAIN_FLAGS: [Flag; 3] = [
     (
         "build --host_features=external_include_paths",
         "Do the same for tools built in the exec configuration.",
+    ),
+    (
+        "common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache",
+        "Keep the Zig cache in the execution root, not in a host directory that every build shares.",
     ),
 ];
 
@@ -141,7 +145,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 7] = [
+const WINDOWS_FLAGS: [Flag; 6] = [
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -149,10 +153,6 @@ const WINDOWS_FLAGS: [Flag; 7] = [
     (
         r"common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give host-tool actions that PATH too.",
-    ),
-    (
-        "common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache",
-        "On Windows, keep the Zig cache in the execution root.",
     ),
     (
         "build:windows --enable_runfiles",
@@ -897,6 +897,19 @@ mod tests {
         let flags = rendered_flag_lines(&render("my_dx"));
         assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
         assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
+    }
+
+    #[test]
+    fn every_host_keeps_the_zig_cache_in_the_execution_root() {
+        let rendered = render("my_dx");
+        let zig_cache: Vec<&str> = flag_sequence(&rendered)
+            .into_iter()
+            .filter(|flag| flag.contains("RULES_ZIG_CACHE_PREFIX"))
+            .collect();
+        assert_eq!(
+            zig_cache,
+            ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"]
+        );
     }
 
     #[test]

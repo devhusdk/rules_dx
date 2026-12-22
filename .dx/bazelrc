@@ -39,6 +39,9 @@ build --features=external_include_paths
 # Do the same for tools built in the exec configuration.
 build --host_features=external_include_paths
 
+# Keep the Zig cache in the execution root, not in a host directory that every build shares.
+common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache
+
 # Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
 
 # Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.
@@ -75,9 +78,6 @@ common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\
 
 # On Windows, give host-tool actions that PATH too.
 common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
-
-# On Windows, keep the Zig cache in the execution root.
-common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache
 
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles

@@ -19,6 +19,7 @@ rust_binary(
     crate_name = "dx_progenitor",
     crate_root = "main.rs",
     edition = "2021",
+    tags = ["manual"],
     deps = all_crate_deps(normal = True),
 )
 

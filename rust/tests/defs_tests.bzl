@@ -7,7 +7,7 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
 
 visibility(["//cli/...", "//rust/..."])
 
@@ -224,10 +224,7 @@ def _native_coverage_impl(ctx):
 _native_coverage_test = analysistest.make(
     _native_coverage_impl,
     attrs = {"objects_list": attr.string(mandatory = True)},
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:experimental_generate_llvm_lcov": True,
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:experimental_generate_llvm_lcov": True},
 )
 
 def rust_native_coverage_tests(name, target, objects_list, **kwargs):

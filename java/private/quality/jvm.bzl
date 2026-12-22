@@ -14,7 +14,7 @@ TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
     "javac": {
@@ -33,7 +33,7 @@ TOOLS = {
     },
     "pkl_lsp": {
         "kind": "file",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "pkl",
     },
     "spotbugs": {

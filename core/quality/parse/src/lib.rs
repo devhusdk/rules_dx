@@ -32,7 +32,7 @@ use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
-use quality_adapter::parsers::cue::{parse_cue, parse_cue_vet};
+use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
@@ -49,7 +49,9 @@ use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
 use quality_adapter::parsers::hadolint::parse_hadolint;
-use quality_adapter::parsers::helm::{parse_helm_lint, parse_helm_template_error, split_rendered};
+use quality_adapter::parsers::helm::{
+    Chart, parse_helm_lint, parse_helm_template_error, split_rendered,
+};
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
@@ -280,18 +282,7 @@ pub fn parse_output(
             batch.subject.unwrap_or_default(),
             names.first().copied().unwrap_or_default(),
         ),
-        "cue_vet" => {
-            let known = known(batch);
-            let module = cwd.join(cue_module_of(tool_id, batch, &known)?);
-            parse_cue_vet(
-                &out.stdout,
-                &out.stderr,
-                out.code,
-                batch.staged,
-                &known,
-                &module,
-            )
-        }
+        "cue_vet" => return cue_vet(tool_id, out, batch),
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
         "dart_lint" | "dart_summaries_lint" | "dart_summaries_typecheck" | "dart_typecheck" => {
             return dart(tool_id, parser, out, batch);
@@ -943,7 +934,7 @@ fn on_file(mut found: FileFinding, rendered: Option<&str>) -> FileFinding {
 pub fn parse_helm(
     tool_id: &str,
     lint: &Output,
-    template: &Output,
+    template: Option<&Output>,
     documents: &[Output],
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
@@ -961,22 +952,35 @@ pub fn parse_helm(
         detail: format!("{chart_yaml} is not among the staged files"),
         tool_id: tool_id.to_owned(),
     })?;
-    let mut found = parse_helm_lint(&lint.stdout, lint.code, chart_root, batch.rels)
+    let staged: Vec<(&str, &str)> = batch
+        .rels
+        .iter()
+        .zip(batch.names)
+        .map(|(rel, name)| (*rel, *name))
+        .chain(batch.around.iter().map(|(name, rel)| (*rel, *name)))
+        .collect();
+    let chart = Chart {
+        dir: chart_root,
+        files: batch.rels,
+        values: &staged,
+    };
+    let mut found = parse_helm_lint(&lint.stdout, &lint.stderr, lint.code, &chart)
         .map_err(|err| failure(tool_id, err))?;
-    if template.code == Some(0i32) {
-        found.extend(rendered_findings(
+    match template {
+        None => {}
+        Some(template) if template.code == Some(0i32) => found.extend(rendered_findings(
             tool_id,
             template,
             documents,
             batch.cwd,
             fallback,
             &|path| name_of(&join_rel(chart_root, path)),
-        )?);
-    } else {
-        found.extend(
-            parse_helm_template_error(&template.stderr, chart_root, batch.rels)
-                .map_err(|err| failure(tool_id, err))?,
-        );
+        )?),
+        Some(template) => {
+            let failed = parse_helm_template_error(&template.stderr, &chart, &found)
+                .map_err(|err| failure(tool_id, err))?;
+            found.extend(failed);
+        }
     }
     for each in &mut found {
         tool_id.clone_into(&mut each.finding.tool_id);
@@ -1240,7 +1244,6 @@ fn terraform_preflight(
         .collect())
 }
 
-
 fn trivy_reports(tool_id: &str, out: &Output) -> Result<Vec<Reported>, Failure> {
     parse_trivy_report(&out.stdout, &out.stderr, out.code).map_err(|err| failure(tool_id, err))
 }
@@ -1367,21 +1370,51 @@ fn trivy_terraform(
     Ok(findings)
 }
 
-fn cue_module_of(tool_id: &str, batch: &Batch<'_>, known: &[&str]) -> Result<String, Failure> {
-    let rels: Vec<String> = known
-        .iter()
-        .filter_map(|name| Path::new(name).strip_prefix(batch.cwd).ok())
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
-        .collect();
-    let modules = cue_module_roots(rels.iter().map(String::as_str));
-    batch
-        .rels
-        .first()
-        .map(|rel| cue_module_root(&modules, rel))
-        .ok_or_else(|| Failure::Execution {
+fn cue_vet(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let (Some(package), Some(checked)) = (batch.names.first(), batch.rels.first()) else {
+        return Err(Failure::Execution {
             detail: "the run checks no file".to_owned(),
             tool_id: tool_id.to_owned(),
+        });
+    };
+    let rel_of = |name: &str| {
+        let rel = Path::new(name).strip_prefix(batch.cwd).ok()?;
+        Some(rel.to_string_lossy().replace('\\', "/"))
+    };
+    let known = known(batch);
+    let rels: Vec<String> = known.iter().filter_map(|name| rel_of(name)).collect();
+    let modules = cue_module_roots(rels.iter().map(String::as_str));
+    let root = cue_module_root(&modules, checked);
+    let module_file = join_rel(&root, "cue.mod/module.cue");
+    let owned: Vec<(&str, String)> = batch
+        .staged
+        .iter()
+        .filter_map(|name| Some((*name, rel_of(name)?)))
+        .collect();
+    let module = owned
+        .iter()
+        .find(|(_, rel)| *rel == module_file)
+        .or_else(|| {
+            owned
+                .iter()
+                .filter(|(_, rel)| cue_module_root(&modules, rel) == root)
+                .min_by_key(|(_, rel)| rel.rsplit_once('/').map_or("", |(dir, _)| dir))
         })
+        .map_or(*package, |(name, _)| *name);
+    let files = VetFiles {
+        known: &known,
+        module,
+        owned: batch.staged,
+        package,
+    };
+    parse_cue_vet(
+        &out.stdout,
+        &out.stderr,
+        out.code,
+        &files,
+        &batch.cwd.join(&root),
+    )
+    .map_err(|err| failure(tool_id, err))
 }
 
 #[inline]
@@ -2021,11 +2054,13 @@ pub fn diagnose(
                 .filter(move |output| output.0 == step)
                 .map(|output| output.1.clone())
         };
-        let (Some(lint), Some(template)) = (of_step(0).next(), of_step(1).next()) else {
-            return Err(execution(
-                "the capture has no helm lint or helm template run".to_owned(),
-            ));
-        };
+        let template = of_step(1).next();
+        let lint = of_step(0)
+            .next()
+            .filter(|_| template.is_some() || stage.parsers.len() == 1)
+            .ok_or_else(|| {
+                execution("the capture has no helm lint or helm template run".to_owned())
+            })?;
         let documents: Vec<Output> = of_step(2).collect();
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
@@ -2039,13 +2074,12 @@ pub fn diagnose(
             subject: stage.subject.as_deref(),
             texts: &[],
         };
-        let found =
-            parse_helm(tool_id, &lint, &template, &documents, &batch).map_err(|failure| {
-                Failed {
-                    failure,
-                    stderr: template.stderr.clone(),
-                }
-            })?;
+        let found = parse_helm(tool_id, &lint, template.as_ref(), &documents, &batch).map_err(
+            |failure| Failed {
+                failure,
+                stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
+            },
+        )?;
         return place(tool_id, &found, &pairs, files).map_err(quiet);
     }
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();

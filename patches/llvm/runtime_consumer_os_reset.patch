@@ -2,7 +2,6 @@ Upstream: hermeticbuild/hermetic-llvm#1069
 hermeticbuild/hermetic-llvm#1069 is stacked on hermeticbuild/hermetic-llvm#1022; this patch targets the rules_dx form of runtime_configuration.bzl.
 
 diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
-index 8cb5eae..bcb7509 100644
 --- a/tests/runtime_consumers/BUILD.bazel
 +++ b/tests/runtime_consumers/BUILD.bazel
 @@ -1,4 +1,15 @@
@@ -47,7 +46,6 @@ index 8cb5eae..bcb7509 100644
 +    target_under_test = ":macos_minimum_os_probe",
 +)
 diff --git a/tests/runtime_consumers/runtime_consumers_test.bzl b/tests/runtime_consumers/runtime_consumers_test.bzl
-index 632918a..50d946e 100644
 --- a/tests/runtime_consumers/runtime_consumers_test.bzl
 +++ b/tests/runtime_consumers/runtime_consumers_test.bzl
 @@ -1,4 +1,4 @@
@@ -114,7 +112,6 @@ index 632918a..50d946e 100644
 +runtime_macos_minimum_os_test = _macos_minimum_os_test("14_0", "//platforms:macos_aarch64")
 +runtime_other_os_macos_minimum_os_test = _macos_minimum_os_test("none", "//platforms:linux_x86_64")
 diff --git a/tests/runtime_reset/BUILD.bazel b/tests/runtime_reset/BUILD.bazel
-index b7b8553..048380e 100644
 --- a/tests/runtime_reset/BUILD.bazel
 +++ b/tests/runtime_reset/BUILD.bazel
 @@ -2,6 +2,9 @@ load(":runtime_reset_test.bzl", "bin_dir_probe", "reset_roots", "runtime_bin_dir
@@ -128,7 +125,6 @@ index b7b8553..048380e 100644
  
  stage0_bin_dir_probe(
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
-index 9a2e237..f2a0c49 100644
 --- a/tests/runtime_reset/runtime_reset_test.bzl
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
 @@ -47,6 +47,7 @@ def _plain_impl(_settings, _attr):
@@ -137,26 +133,25 @@ index 9a2e237..f2a0c49 100644
          "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
 +        "//command_line_option:xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
          "//runtimes:linkmode": "static",
-         "@@rules_go+//go/config:race": False,
-         "@@rules_go+//go/private/rules:original_race": "",
-@@ -58,6 +59,7 @@ def _instrumented_impl(_settings, _attr):
+     }
+ 
+@@ -56,6 +57,7 @@ def _instrumented_impl(_settings, _attr):
          "//command_line_option:collect_code_coverage": True,
          "//command_line_option:instrument_test_targets": True,
          "//command_line_option:instrumentation_filter": "^//tests[/:]",
 +        "//command_line_option:xcode_version_config": str(Label("//tests/runtime_reset:xcodes")),
          "//runtimes:linkmode": "dynamic",
-         "@@rules_go+//go/config:race": True,
-         "@@rules_go+//go/private/rules:original_race": "false",
-@@ -68,6 +70,7 @@ _OUTPUTS = [
+     }
+ 
+@@ -64,6 +66,7 @@ _OUTPUTS = [
      "//command_line_option:collect_code_coverage",
      "//command_line_option:instrument_test_targets",
      "//command_line_option:instrumentation_filter",
 +    "//command_line_option:xcode_version_config",
      "//runtimes:linkmode",
-     "@@rules_go+//go/config:race",
-     "@@rules_go+//go/private/rules:original_race",
+ ] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
+ 
 diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
-index 4364d90..cf2110e 100644
 --- a/toolchain/runtimes/runtime_configuration.bzl
 +++ b/toolchain/runtimes/runtime_configuration.bzl
 @@ -35,12 +35,12 @@ def _platform(platform, host_platform):
@@ -198,13 +193,12 @@ index 4364d90..cf2110e 100644
          tags = tags,
          testonly = testonly,
 diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-index 31e658e..4bdc5b6 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -22,6 +22,8 @@ RUNTIME_RESET_SETTINGS = {
-     # Go race mode only changes the Go compiles of the targets that set it.
-     Label("@@rules_go+//go/config:race"): False,
-     Label("@@rules_go+//go/private/rules:original_race"): "",
+@@ -26,6 +26,8 @@ RUNTIME_RESET_SETTINGS = {
+     "collect_code_coverage": False,
+     "instrument_test_targets": False,
+     "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
 +    # The runtimes never read Xcode, so they keep the Bazel default.
 +    "xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
  } | DX_RUNTIME_RESET_SETTINGS

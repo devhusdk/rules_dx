@@ -25,24 +25,22 @@ index cc08df1..9b84f6b 100644
  
  consumer_roots(
 diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
-index dabe291..bec67f9 100644
+index 36dd670..8155521 100644
 --- a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
 +++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
-@@ -30,22 +30,50 @@ _roots_aspect = aspect(
+@@ -30,20 +30,48 @@ _roots_aspect = aspect(
      attr_aspects = ["actual"],
  )
  
--def _settings(table, coverage, race):
-+def _settings(table, coverage, race, exec_overwritten):
+-def _settings(table, coverage):
++def _settings(table, coverage, exec_overwritten):
      return transition_settings(table) | {
          "//command_line_option:collect_code_coverage": coverage,
          "//command_line_option:instrument_test_targets": coverage,
          "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
-         "@@rules_go+//go/config:race": race,
-         "@@rules_go+//go/private/rules:original_race": "false" if race else "",
 -    }
 -
--_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, False).keys()
+-_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
 +    } | exec_overwritten
 +
 +# Options that the exec transition overwrites. The platforms differ only in a
@@ -73,15 +71,15 @@ index dabe291..bec67f9 100644
 +    "//command_line_option:strip": "never",
 +}
 +
-+_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, False, _EXEC_OVERWRITTEN_PLAIN).keys()
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN).keys()
  
  def _plain_impl(_settings_in, _attr):
--    return _settings(RUNTIME_RESET_SETTINGS, False, False)
-+    return _settings(RUNTIME_RESET_SETTINGS, False, False, _EXEC_OVERWRITTEN_PLAIN)
+-    return _settings(RUNTIME_RESET_SETTINGS, False)
++    return _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN)
  
  def _carried_impl(_settings_in, _attr):
--    return _settings(RUNTIME_RESET_CARRIED, True, True)
-+    return _settings(RUNTIME_RESET_CARRIED, True, True, _EXEC_OVERWRITTEN_CARRIED)
+-    return _settings(RUNTIME_RESET_CARRIED, True)
++    return _settings(RUNTIME_RESET_CARRIED, True, _EXEC_OVERWRITTEN_CARRIED)
  
  _plain_transition = transition(
      implementation = _plain_impl,

@@ -11,3 +11,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "dx_verify"
 path = "src/main.rs"
+
+[dependencies]
+thiserror = "2"

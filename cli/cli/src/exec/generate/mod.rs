@@ -1,14 +1,17 @@
+mod host_inputs;
 mod locks;
 #[cfg(test)]
 mod tests;
 mod wiring;
 
+use alloc::collections::BTreeSet;
 use core::ops::Range;
 use dx_exec_core::common::{
     CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
     PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
     kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
 };
+use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, change_value, command_finished, command_started,
     notice_value,
@@ -25,6 +28,7 @@ use dx_plan::plan::{
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
+use dx_tool_resolve::Bazel as _;
 pub(super) use locks::exit_text;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::{Deserialize, Serialize};
@@ -39,6 +43,7 @@ const CLEAN: &[u8] = b"clean\n";
 struct Recorded {
     after: Vec<String>,
     before: Vec<String>,
+    host: BTreeSet<String>,
     notices: Vec<RecordedNotice>,
 }
 
@@ -207,7 +212,8 @@ fn run_generate_request(
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
-        .and_then(|body| recorded_run(&body));
+        .and_then(|body| recorded_run(&body))
+        .filter(|run| run.host.iter().all(|input| host_inputs::holds(input)));
     let unchanged = recorded.is_some();
     let (mut wiring, unlocked, after, notices) = if let Some(run) = recorded {
         let notices = run.notices.into_iter().map(NoticeEvent::from).collect();
@@ -279,8 +285,9 @@ fn run_generate_request(
         && matches!(gazelle, GazelleStatus::Completed)
         && projected.is_clean()
         && (!apply || wiring.notices.is_empty())
+        && let Some(host) = recorded_host_inputs(request, &env)
     {
-        stamp.write(&clean_body(&wiring, locks, &projected.notices));
+        stamp.write(&clean_body(&wiring, locks, &projected.notices, host));
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -308,13 +315,30 @@ fn run_generate_request(
     code
 }
 
-fn clean_body(wiring: &Wiring<'_>, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
+fn recorded_host_inputs(request: &GenerateRequest, env: &Env<'_>) -> Option<BTreeSet<String>> {
+    let output_base = QueryBazel {
+        query_runner: env.query_runner,
+        startup: &request.bazel_startup_options,
+        workspace: env.workspace,
+    }
+    .output_base()
+    .ok()?;
+    host_inputs::recorded(env.workspace, Path::new(&output_base)).ok()
+}
+
+fn clean_body(
+    wiring: &Wiring<'_>,
+    locks: Range<usize>,
+    notices: &[NoticeEvent],
+    host: BTreeSet<String>,
+) -> Vec<u8> {
     let messages = |events: &[NoticeEvent]| -> Vec<String> {
         events.iter().map(|notice| notice.message.clone()).collect()
     };
     let recorded = Recorded {
         after: messages(wiring.notices.get(locks.end..).unwrap_or_default()),
         before: messages(wiring.notices.get(..locks.start).unwrap_or_default()),
+        host,
         notices: notices.iter().map(RecordedNotice::from).collect(),
     };
     let mut body = CLEAN.to_vec();

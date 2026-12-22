@@ -88,5 +88,6 @@ fn module_of(harness: &Harness) -> dx_module_bazel::ModuleFile {
 
 mod differential;
 mod exit_and_witness;
+mod host_inputs;
 mod lock_resolvers;
 mod lock_wiring;

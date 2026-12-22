@@ -65,7 +65,7 @@ dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
+A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. It also runs again when a host file or directory changes that Bazel recorded for a repository rule or a module extension. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
 
 ## Scopes
 

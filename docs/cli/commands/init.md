@@ -250,30 +250,20 @@ what adding rules_dx would change, read from the declared files. It runs no Baze
 and writes nothing. A toolchain is the set of tools Bazel picks to build one language
 for one platform. Sections:
 
-- `override conflicts`: a `*_override` you own on a rules_dx dependency. Advisory.
-- `toolchain conflicts`: toolchains you register that compete with registrations the snippet
-  would add, measured against the merged file, so a repo that already has the snippet shows
-  none. A Rust toolchain (your `rust.toolchain` tag, or a registered repo from your own
-  `rules_rust` extension) is hard. A `toolchains_llvm` / `cc_configure` registration is
-  advisory: yours wins and nothing needs to change. A `python.toolchain` tag of
-  `rules_python` is advisory too, but rules_dx's Python is used until you
-  [register yours](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain).
-  Bazel prefers root-module registrations in listed order, first wins, and
-  `--extra_toolchains` beats all of them. Registrations of repos dx cannot link to an
-  ecosystem are never flagged.
+- `override conflicts`: a `*_override` you own on a rules_dx dependency.
+- `toolchain conflicts`: a `python.toolchain` tag of `rules_python`. rules_dx's Python is used
+  until you [register yours](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain).
 - `bazelrc conflicts`: a line in the root `.bazelrc`, or a file it imports through
-  `%workspace%/`, that exactly repeats a flag line the dx preset owns. Advisory; dx
+  `%workspace%/`, that exactly repeats a flag line the dx preset owns. dx
   does not import the preset while the root file repeats it, so drop the line.
 
-Each finding names the file and line, including `include()`d `.MODULE.bazel` files. Hard
-findings add an `init plan: N hard conflicts (...)` clause to `init drift` and exit `1`.
-Advisory findings are printed and never change the exit code. When the tree is current, the plan
+Each finding names the file and line, including `include()`d `.MODULE.bazel` files.
+Findings are advice and never change the exit code. When the tree is current, the plan
 is printed only if it has findings or notes, and it ends without a `next:` step.
 
 With `--output=json`, the plan is one `init_plan` event per finding instead of text, with
 `kind` (`override_conflict`, `toolchain_conflict`, `bazelrc_conflict`),
-`subject`, `before`, `after`, `path`, `line` (left out when unknown), `hint`, and `strength`
-(`hard` or `advisory`). Plan notes, such as a `MODULE.bazel` that could not be compared, are `notice` events
+`subject`, `before`, `after`, `path`, `line` (left out when unknown) and `hint`. Plan notes, such as a `MODULE.bazel` that could not be compared, are `notice` events
 with code `init_plan_partial`.
 
 ## Agent commands block

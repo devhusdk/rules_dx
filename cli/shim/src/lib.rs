@@ -2,6 +2,7 @@
 
 pub mod fetch;
 mod head;
+mod module;
 mod own;
 mod pin;
 pub mod protocol;

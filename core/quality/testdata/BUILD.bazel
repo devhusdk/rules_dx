@@ -1320,13 +1320,11 @@ quality_family(
 
 quality_family(
     name = "tool_override_dart_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["audit"],
     family_id = "dart",
     format = ["dart"],
     lint = ["dart"],
+    typecheck = ["dart"],
 )
 
 quality_family(

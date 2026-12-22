@@ -423,52 +423,52 @@ def quality_data():
       "biome": {
         "cells": {
           "linux_arm64": {
-            "asset": "biome-linux-arm64",
+            "asset": "cli-linux-arm64-{version}.tgz",
             "cpu": "arm64",
-            "executable": "biome-linux-arm64",
-            "kind": "raw",
+            "executable": "package/biome",
+            "kind": "tar.gz",
             "os": "linux",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-linux-arm64"
+            "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-{version}.tgz"
           },
           "linux_x86_64": {
-            "asset": "biome-linux-x64",
+            "asset": "cli-linux-x64-{version}.tgz",
             "cpu": "x86_64",
-            "executable": "biome-linux-x64",
-            "kind": "raw",
+            "executable": "package/biome",
+            "kind": "tar.gz",
             "os": "linux",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-linux-x64"
+            "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-{version}.tgz"
           },
           "macos_arm64": {
-            "asset": "biome-darwin-arm64",
+            "asset": "cli-darwin-arm64-{version}.tgz",
             "cpu": "arm64",
-            "executable": "biome-darwin-arm64",
-            "kind": "raw",
+            "executable": "package/biome",
+            "kind": "tar.gz",
             "os": "macos",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-darwin-arm64"
+            "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-{version}.tgz"
           },
           "macos_x86_64": {
-            "asset": "biome-darwin-x64",
+            "asset": "cli-darwin-x64-{version}.tgz",
             "cpu": "x86_64",
-            "executable": "biome-darwin-x64",
-            "kind": "raw",
+            "executable": "package/biome",
+            "kind": "tar.gz",
             "os": "macos",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-darwin-x64"
+            "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-{version}.tgz"
           },
           "windows_arm64": {
-            "asset": "biome-win32-arm64.exe",
+            "asset": "cli-win32-arm64-{version}.tgz",
             "cpu": "arm64",
-            "executable": "biome-win32-arm64.exe",
-            "kind": "raw",
+            "executable": "package/biome.exe",
+            "kind": "tar.gz",
             "os": "windows",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-win32-arm64.exe"
+            "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-{version}.tgz"
           },
           "windows_x86_64": {
-            "asset": "biome-win32-x64.exe",
+            "asset": "cli-win32-x64-{version}.tgz",
             "cpu": "x86_64",
-            "executable": "biome-win32-x64.exe",
-            "kind": "raw",
+            "executable": "package/biome.exe",
+            "kind": "tar.gz",
             "os": "windows",
-            "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-win32-x64.exe"
+            "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-{version}.tgz"
           }
         },
         "licenses": [
@@ -4366,12 +4366,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome",
+              "size": 88150672
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 401
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1077
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "biome-linux-arm64",
+        "executable": "package/biome",
         "executable_sha256": "bd0c5860a6220b68ceb82d7a00b7a4ed97fbaf3904eb41bcb897f9ec74af4148",
         "interpreter": "/lib/ld-linux-aarch64.so.1",
         "licenses": [
@@ -4394,11 +4414,11 @@ def quality_data():
         ],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "bd0c5860a6220b68ceb82d7a00b7a4ed97fbaf3904eb41bcb897f9ec74af4148",
-        "size": 88150672,
+        "sha256": "b11f87e9dd49587b9d2df635a5a510c6d3e19589e72b372b252088800a995e9f",
+        "size": 32831749,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-linux-arm64"
+        "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-2.6.6.tgz"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -4407,12 +4427,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome",
+              "size": 96796344
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 397
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1075
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "biome-linux-x64",
+        "executable": "package/biome",
         "executable_sha256": "69ca8e9ff548091b2bfbd178d6f73142b483a5257b07854de702c68fb7f8c06b",
         "interpreter": "/lib64/ld-linux-x86-64.so.2",
         "licenses": [
@@ -4435,11 +4475,11 @@ def quality_data():
         ],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "69ca8e9ff548091b2bfbd178d6f73142b483a5257b07854de702c68fb7f8c06b",
-        "size": 96796344,
+        "sha256": "c6c798a23f12c2222ab99a458680d3a3b0d28474adaea5f3ad9bb78340341fcd",
+        "size": 34298406,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-linux-x64"
+        "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-2.6.6.tgz"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -4448,12 +4488,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome",
+              "size": 84933216
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 374
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1078
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "biome-darwin-arm64",
+        "executable": "package/biome",
         "executable_sha256": "dec6124a5e3ea475e8625a7a85b5a2ec939c1077624f95b78cfc1cb96199fab1",
         "interpreter": null,
         "licenses": [
@@ -4470,11 +4530,11 @@ def quality_data():
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "dec6124a5e3ea475e8625a7a85b5a2ec939c1077624f95b78cfc1cb96199fab1",
-        "size": 84933216,
+        "sha256": "76a370104d7021d15b8e7156ab1304175a7186dd229fb6564ee0c72e3b390ad8",
+        "size": 31746856,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-darwin-arm64"
+        "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-2.6.6.tgz"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -4483,12 +4543,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome",
+              "size": 88500984
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 370
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1076
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "biome-darwin-x64",
+        "executable": "package/biome",
         "executable_sha256": "b92f74faad4521cff6bc45b54fc3806562d9aa136f8655222f1266e9819526e1",
         "interpreter": null,
         "licenses": [
@@ -4505,11 +4585,11 @@ def quality_data():
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "b92f74faad4521cff6bc45b54fc3806562d9aa136f8655222f1266e9819526e1",
-        "size": 88500984,
+        "sha256": "6ff9d99d13a78acd281f1ce4b2650c20b812b2b872f3ff75e466c65528a3f6d1",
+        "size": 33146798,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-darwin-x64"
+        "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-2.6.6.tgz"
       },
       "windows_arm64": {
         "abi_floor": {
@@ -4518,12 +4598,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome.exe",
+              "size": 98599936
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 372
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1077
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "biome-win32-arm64.exe",
+        "executable": "package/biome.exe",
         "executable_sha256": "bafa8941638d2347d8fb9243ca5b7ee7d7e3e6bc96ca8c3de99a24be51274cae",
         "interpreter": null,
         "licenses": [
@@ -4540,11 +4640,11 @@ def quality_data():
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "bafa8941638d2347d8fb9243ca5b7ee7d7e3e6bc96ca8c3de99a24be51274cae",
-        "size": 98599936,
+        "sha256": "4bc5eb9678f6cd5953d2da333b046f3d4e6022d28e08e95c7eb4e87d1e82a96d",
+        "size": 34813377,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-win32-arm64.exe"
+        "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-2.6.6.tgz"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -4553,12 +4653,32 @@ def quality_data():
           "libstdcxx": null
         },
         "archive": {
-          "format": "none"
+          "format": "tar.gz",
+          "members": [
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "package/biome.exe",
+              "size": 114568192
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/package.json",
+              "size": 368
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "package/CHANGELOG.md",
+              "size": 1075
+            }
+          ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "biome-win32-x64.exe",
+        "executable": "package/biome.exe",
         "executable_sha256": "d3aac0b55e1b52ce586892b7c64de6bd2fc3774fe5b71129426af92c8a3c0571",
         "interpreter": null,
         "licenses": [
@@ -4575,11 +4695,11 @@ def quality_data():
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "d3aac0b55e1b52ce586892b7c64de6bd2fc3774fe5b71129426af92c8a3c0571",
-        "size": 114568192,
+        "sha256": "a2210688b2d1d1100ffd9f41108749bac1ac7a84453d34527a243703f28d06ba",
+        "size": 36958073,
         "tool": "biome",
         "upstream_version": "2.6.6",
-        "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@2.6.6/biome-win32-x64.exe"
+        "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-2.6.6.tgz"
       }
     },
     "buf": {

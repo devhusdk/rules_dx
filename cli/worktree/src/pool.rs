@@ -227,10 +227,6 @@ impl Pool {
         Ok(found)
     }
 
-    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Self> {
-        Self::locate(dir, cache_base, false).ok().flatten()
-    }
-
     pub(crate) fn forget_missing(&self) -> Vec<u32> {
         let mut gone = Vec::new();
         for record in self.records() {
@@ -247,7 +243,8 @@ impl Pool {
         gone
     }
 
-    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Self>, WorktreeError> {
+    #[inline]
+    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
         let main = main_checkout(dir)?;
         let name = main
             .file_name()
@@ -265,30 +262,35 @@ impl Pool {
             let claimed = fs::read(&marker).ok();
             match claimed {
                 Some(bytes) if marker_matches(&bytes, &main) => {
-                    return Ok(Some(Self {
+                    return Ok(Self {
                         base,
                         lock_wait: POOL_LOCK_WAIT,
                         main,
-                    }));
+                    });
                 }
                 Some(_) => {}
-                None if !create => return Ok(None),
                 None => {
                     fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::from)?;
                     let ours = claim_marker(&marker, &marker_bytes(&main))
                         .map_err(WorktreeError::from)?
                         || fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
                     if ours {
-                        return Ok(Some(Self {
+                        return Ok(Self {
                             base,
                             lock_wait: POOL_LOCK_WAIT,
                             main,
-                        }));
+                        });
                     }
                 }
             }
         }
-        Ok(None)
+        Err(WorktreeError::refused(
+            "pool_unavailable",
+            &format!(
+                "cannot name a pool for this repository; remove unused pool directories under {}",
+                cache_base.display()
+            ),
+        ))
     }
 
     pub(crate) fn lock(&self) -> Result<ExclusiveLease, WorktreeError> {
@@ -317,19 +319,6 @@ impl Pool {
                     && !self.slot_path(*candidate).exists()
             })
             .unwrap_or(1)
-    }
-
-    #[inline]
-    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
-        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
-            WorktreeError::refused(
-                "pool_unavailable",
-                &format!(
-                    "cannot name a pool for this repository; remove unused pool directories under {}",
-                    cache_base.display()
-                ),
-            )
-        })
     }
 
     #[must_use]

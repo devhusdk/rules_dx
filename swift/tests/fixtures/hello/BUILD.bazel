@@ -73,11 +73,13 @@ swift_index_store_tests(
 
 swift_library_provider_test(
     name = "greet_providers_test",
+    size = "small",
     target_under_test = ":greet",
 )
 
 swift_binary_provider_test(
     name = "hello_providers_test",
+    size = "small",
     target_compatible_with = _POSIX,
     target_under_test = ":hello",
 )

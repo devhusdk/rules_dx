@@ -47,6 +47,7 @@ type dubConfig struct {
 	rel     string
 	project *dubProject
 	roots   []string
+	err     error
 }
 
 func dubOf(c *config.Config) *dubConfig {
@@ -57,16 +58,20 @@ func dubOf(c *config.Config) *dubConfig {
 const dubExt = "d.dub"
 
 func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	cfg := dubOf(c)
-	if project := readDubProject(c, rel); project != nil {
-		next := &dubConfig{rel: rel, project: project}
-		for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
-			next.roots = append(next.roots, path.Join(rel, root))
-		}
-		cfg = next
+	manifest := path.Join(rel, common.ManifestName("dub"))
+	if !common.IsFile(c, manifest) {
+		return
 	}
-	if cfg != nil {
-		c.Exts[dubExt] = cfg
+	cfg := &dubConfig{rel: rel}
+	c.Exts[dubExt] = cfg
+	project, err := readDubProject(c, manifest)
+	if err != nil {
+		cfg.err = fmt.Errorf("cannot read the manifest: %w (%s)", err, manifest)
+		return
+	}
+	cfg.project = project
+	for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
+		cfg.roots = append(cfg.roots, path.Join(rel, root))
 	}
 }
 
@@ -203,6 +208,10 @@ func (s *dirSources) declaredModules(into map[string]string) {
 
 func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
+	if dub != nil && dub.err != nil && slices.ContainsFunc(args.RegularFiles, isSupported) {
+		rep.Fail(common.InPackage(dub.rel), "d: %v", dub.err)
+		return language.GenerateResult{}
+	}
 	dubRoot, underDub := dub.importRootOf(args.Rel)
 	srcs := newDirSources(args.Dir)
 	defer srcs.declaredModules(l.declared)

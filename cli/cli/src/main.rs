@@ -11,9 +11,7 @@ use core::time::Duration;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
-use dx_cli::exec::first_run;
 use dx_cli::exec::preset_sync;
-use dx_cli::exec::remote_cache;
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
@@ -21,6 +19,7 @@ use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{Failure, flush_out, report_failure};
+use dx_exec_notices::{first_run, remote_cache};
 use dx_exec_update::COMMIT_JSON_ENV;
 use dx_http::Client;
 use dx_http::Settings;
@@ -33,6 +32,7 @@ use dx_output::{OutputMode, write_stderr};
 use dx_path::state;
 use dx_plan::args;
 use dx_plan::args::ArgsError;
+use dx_plan::args::Command;
 use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};
@@ -41,7 +41,7 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_process::runner::BinaryLauncher;
+use dx_process::runner::{BinaryLauncher, InheritStdout};
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_process_core::bazel_prints;
@@ -605,6 +605,20 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     Ok(workspace)
 }
 
+fn child_stdout(invocation: &Invocation) -> InheritStdout {
+    let reports_to_stdout = invocation
+        .reports
+        .iter()
+        .any(|report| report.destination == "-");
+    if reports_to_stdout || !matches!(invocation.output, OutputMode::Text { .. }) {
+        InheritStdout::Never
+    } else if invocation.piped && matches!(invocation.command, Command::Deploy | Command::Run) {
+        InheritStdout::AppOnly
+    } else {
+        InheritStdout::Always
+    }
+}
+
 fn run() -> i32 {
     let env_get = |name: &str| env::var(name).ok();
     let is_ci = dx_process::is_ci();
@@ -626,11 +640,7 @@ fn run() -> i32 {
         Err(code) => return code,
     };
     plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
-        && !invocation
-            .reports
-            .iter()
-            .any(|report| report.destination == "-");
+    let inherit_stdout = child_stdout(&invocation);
     if workspace.join("MODULE.bazel").is_file() {
         groups::set_lease_root(&state::local_dir(&workspace));
     }

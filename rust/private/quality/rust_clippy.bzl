@@ -1,6 +1,7 @@
 """Clippy for dx lint that reports unused crate dependencies."""
 
 load("@bazel_skylib//lib:structs.bzl", "structs")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_action", "rust_common")
@@ -149,7 +150,7 @@ def _dx_clippy_aspect_impl(target, ctx):
     clippy_crate_info = rust_common.create_crate_info(**fields)
     use_clippy_error_format = ctx.attr._incompatible_change_clippy_error_format[IncompatibleFlagInfo].enabled
     error_format = get_error_format(ctx.attr, "_clippy_error_format" if use_clippy_error_format else "_error_format")
-    flags = ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags + ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
+    flags = ctx.attr._shipped_flags[BuildSettingInfo].value + ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags + ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
     if crate_info.is_test or ctx.rule.attr.testonly:
         flags = test_crate_flags(flags)
     lint_config = getattr(ctx.rule.attr, "lint_config", None)
@@ -189,6 +190,7 @@ dx_clippy_aspect = aspect(
         "_incompatible_change_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:incompatible_change_clippy_error_format"),
         "_per_crate_rustc_flag": attr.label(default = "@rules_rust//rust/settings:per_crate_rustc_flag"),
         "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
+        "_shipped_flags": attr.label(default = "//rust/private/quality:shipped_clippy_flags"),
     },
     provides = [DxClippyInfo],
     required_providers = [

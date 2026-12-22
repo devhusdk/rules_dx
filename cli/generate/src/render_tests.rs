@@ -48,7 +48,7 @@ fn rc_pairs(text: &str) -> Vec<(String, String)> {
 
 fn generated_rc(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
     let rc = text(out, dx_preset::PRESET_FILE);
-    let preset = dx_preset::render_with("rules_dx", Some(true));
+    let preset = dx_preset::render("rules_dx");
     rc_pairs(
         rc.strip_prefix(preset.as_str())
             .expect("the rc starts with its preset"),
@@ -694,21 +694,14 @@ struct RcCase {
     families: &'static [&'static str],
     cc_off: bool,
     rust_off: bool,
-    clippy: bool,
 }
 
-const fn rc_case(
-    families: &'static [&'static str],
-    cc_off: bool,
-    rust_off: bool,
-    clippy: bool,
-) -> RcCase {
+const fn rc_case(families: &'static [&'static str], cc_off: bool, rust_off: bool) -> RcCase {
     RcCase {
         toml: None,
         families,
         cc_off,
         rust_off,
-        clippy,
     }
 }
 
@@ -723,26 +716,22 @@ fn a_selected_tool_without_its_shipped_config_is_an_error() {
 
 #[test]
 fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
-    let clippy = tools_gen::TOOL_CONFIGS
-        .iter()
-        .find(|config| config.kind == "flags")
-        .expect("clippy is the flags tool");
     let cases = [
-        rc_case(&["python"], true, true, false),
-        rc_case(&["java", "python", "core"], true, true, false),
-        rc_case(&["go"], true, true, false),
-        rc_case(&["go", "yaml"], true, true, false),
-        rc_case(&["cc"], false, true, false),
-        rc_case(&["go", "haskell"], false, true, false),
-        rc_case(&["python", "core", "cc"], false, true, false),
-        rc_case(&["rust"], false, false, true),
-        rc_case(&["cc", "rust"], false, false, true),
-        rc_case(&["python", "core", "rust"], false, false, true),
-        rc_case(&[], false, false, false),
-        rc_case(&["core", "json", "markdown"], false, false, false),
+        rc_case(&["python"], true, true),
+        rc_case(&["java", "python", "core"], true, true),
+        rc_case(&["go"], true, true),
+        rc_case(&["go", "yaml"], true, true),
+        rc_case(&["cc"], false, true),
+        rc_case(&["go", "haskell"], false, true),
+        rc_case(&["python", "core", "cc"], false, true),
+        rc_case(&["rust"], false, false),
+        rc_case(&["cc", "rust"], false, false),
+        rc_case(&["python", "core", "rust"], false, false),
+        rc_case(&[], false, false),
+        rc_case(&["core", "json", "markdown"], false, false),
         RcCase {
             toml: Some("[families.cc]\n"),
-            ..rc_case(&["python"], false, true, false)
+            ..rc_case(&["python"], false, true)
         },
     ];
     for case in cases {
@@ -772,33 +761,7 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         if case.cc_off {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }
-        if case.clippy {
-            expected.extend(
-                shipped(clippy.shipped)
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty())
-                    .chain(["-Dwarnings"])
-                    .map(|line| {
-                        (
-                            "common".to_owned(),
-                            format!("--@rules_dx//config:clippy_flag={line}"),
-                        )
-                    }),
-            );
-        }
         let found = generated_rc(&rendered(&inputs(case.toml, case.families, &[])));
-        let clippy_flags: Vec<&str> = found
-            .iter()
-            .filter_map(|pair| setting(&pair.1))
-            .filter(|entry| entry.0 == "clippy_flag")
-            .map(|entry| entry.1)
-            .collect();
-        assert_eq!(
-            clippy_flags.last().copied(),
-            case.clippy.then_some("-Dwarnings"),
-            "{detected:?}"
-        );
         let found: BTreeSet<(String, String)> = found
             .into_iter()
             .filter(|pair| setting(&pair.1).is_none_or(|entry| entry.1 != OFF_TOOL))

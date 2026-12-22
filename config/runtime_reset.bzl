@@ -3,6 +3,7 @@
 load("@dx_rust_settings//:defs.bzl", "RUST_SETTINGS")
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
+load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "tool_flag_default")
@@ -24,6 +25,7 @@ def runtime_reset_scala(version, versions, carried):
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
 
 _RUST_RESET = {
+    Label("//rust/private/quality:shipped_clippy_flags"): CLIPPY_FLAGS,
     Label("@rules_rust//rust/private:bootstrap_setting"): False,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): [],
@@ -35,6 +37,7 @@ _RUST_RESET = {
 } if RUST_SETTINGS else {}
 
 _RUST_CARRIED = {
+    Label("//rust/private/quality:shipped_clippy_flags"): [],
     Label("@rules_rust//rust/private:bootstrap_setting"): True,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],

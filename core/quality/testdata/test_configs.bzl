@@ -3,7 +3,7 @@
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//config:tool_flag.bzl", "tool_flag_default")
-load(":clippy_flags.bzl", "CLIPPY_FLAGS")
+load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 
 visibility("private")
 
@@ -47,7 +47,8 @@ def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, configs = 
         "//cc:compiler": compiler,
         "//config:buf_breaking_against": str(Label(breaking_against)),
         "//config:workspace": str(Label(policy)),
-        "@rules_rust//rust/settings:clippy_flag": clippy_flags,
+        "//rust/private/quality:shipped_clippy_flags": clippy_flags,
+        "@rules_rust//rust/settings:clippy_flag": [],
         "@rules_rust//rust/settings:clippy_output_diagnostics": True,
         "@rules_rust//rust/settings:extra_rustc_flag": [],
         "@rules_rust//rust/settings:extra_rustc_flags": [],

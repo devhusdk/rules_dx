@@ -385,15 +385,7 @@ pub fn render(
     );
     let _unused6 = out.insert(
         dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(
-            &inputs.repo,
-            &tools,
-            &selected,
-            &detected,
-            &bound,
-            clippy_toml,
-        )
-        .into_bytes(),
+        bazelrc(&inputs.repo, &selected, &detected, &bound, clippy_toml).into_bytes(),
     );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
         let _unused7 = out.insert(path, text.into_bytes());
@@ -506,13 +498,12 @@ fn dx_build(
 
 fn bazelrc(
     repo: &str,
-    tools: &[Tool<'_>],
     selected: &BTreeSet<&str>,
     detected: &BTreeSet<String>,
     bound: &[(&Tool<'_>, &str)],
     clippy_toml: Option<&str>,
 ) -> String {
-    let mut text = dx_preset::render_with(repo, Some(true));
+    let mut text = dx_preset::render(repo);
     writeln!(text, "\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}").unwrap_or_default();
     if !bound.is_empty() {
         text.push_str("\n# The workspace tool configs.\n");
@@ -540,17 +531,6 @@ fn bazelrc(
                 "common --@{repo}//config:tool_{tool}=@{repo}//config:off_tool"
             )
             .unwrap_or_default();
-        }
-    }
-    for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
-        writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
-        let lines = tool
-            .shipped
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && *line != "-Dwarnings");
-        for line in lines.chain(["-Dwarnings"]) {
-            writeln!(text, "common --@{repo}//config:clippy_flag={line}").unwrap_or_default();
         }
     }
     if let Some(file) = clippy_toml {

@@ -1518,7 +1518,7 @@ fn only_a_preset_with_every_rust_setting_sets_them() {
         &rust.replace("build ", "# build "),
         "my_dx"
     ));
-    let preset = dx_preset::render_with("my_dx", Some(true));
+    let preset = dx_preset::render("my_dx");
     assert!(!preset_sets_settings(&preset, "my_dx"));
     assert!(!preset_sets_settings("", "my_dx"));
 }

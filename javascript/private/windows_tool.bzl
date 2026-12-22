@@ -3,7 +3,7 @@
 load("//core:platform_key.bzl", "on_windows")
 load("//core:rlocation.bzl", "rlocation_path")
 
-visibility(["//astro/...", "//javascript/...", "//typescript/..."])
+visibility(["//javascript/...", "//typescript/..."])
 
 _LAUNCHER = "\r\n".join([
     "@echo off",

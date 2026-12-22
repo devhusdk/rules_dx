@@ -352,8 +352,6 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    use std::ffi::OsStr;
 
     const PINS: &str = r#"{
   "cells": {
@@ -591,13 +589,12 @@ mod tests {
         assert_eq!(listed(root), vec!["a/ok/pins.json"]);
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::tempdir("pins_bytes");
         let root = scratch.path();
-        let odd = root.join(OsStr::from_bytes(b"bad\xff"));
+        let odd = root.join(dx_test_scratch::non_utf8_name("bad", ""));
         fs::create_dir_all(&odd).unwrap();
         fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
         assert_eq!(listed(root), Vec::<String>::new());

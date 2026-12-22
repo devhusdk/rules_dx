@@ -13,11 +13,12 @@ const require = nodeModule.createRequire(import.meta.url);
 const links = [];
 const targets = new Map();
 const follow = (path) => {
+  let target = path;
   for (;;) {
     try {
-      path = resolve(dirname(path), readlinkSync(path));
+      target = resolve(dirname(target), readlinkSync(target));
     } catch {
-      return path;
+      return target;
     }
   }
 };

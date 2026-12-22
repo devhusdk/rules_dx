@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -60,13 +61,7 @@ func Generate(t testing.TB, lang language.Language, files map[string]string, reg
 func GenerateRoot(t testing.TB, lang language.Language, repoName string, files map[string]string) language.GenerateResult {
 	t.Helper()
 	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
+	regular := treetest.Write(t, root, files)
 	return lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
 		Dir:          root,
@@ -171,22 +166,78 @@ func CheckMavenInstall(t *testing.T, newLanguage func() language.Language, kind 
 		{"root lock", "maven_install.json", "", "@maven//:com_google_guava_guava"},
 		{"directive", "third_party/jvm/lock.json", "# gazelle:dx_external maven third_party/jvm/lock.json hub\n", "@hub//:com_google_guava_guava"},
 	} {
-		f := DirectivesFile(t, tc.directives)
-		cfg := ResolverConfig(t, f.Directives)
-		cfg.RepoRoot = t.TempDir()
-		Write(t, cfg.RepoRoot, tc.file, `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`)
-		lang := newLanguage().(*common.SingleLang)
-		lang.Before(context.Background())
-		lang.Configure(cfg, "", f)
-		r := rule.NewRule(kind, "app")
-		lang.Resolve(cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil }), nil, r,
-			common.WrapImportSet([]string{"com.google.common.collect.ImmutableList"}), label.New("", "app", "app"))
-		if lang.Failed() {
-			t.Fatalf("%s: a lockfile import was reported", tc.name)
+		t.Run(tc.name, func(t *testing.T) {
+			CheckLockedImports(t, newLanguage(), LockedImports{
+				Kind:       kind,
+				Lock:       tc.file,
+				Content:    `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`,
+				Directives: tc.directives,
+				Imports:    common.WrapImportSet([]string{"com.google.common.collect.ImmutableList"}),
+				Deps:       tc.want,
+			})
+		})
+	}
+}
+
+func CheckUnreadableSource(t *testing.T, newLanguage func() language.Language, kind, attr, src string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"pkg/" + src + "/child": ""}, []string{"read " + src + ":"}},
+	} {
+		t.Run(attr+" "+tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			WriteAll(t, root, tc.files)
+			f := rule.EmptyFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			r := rule.NewRule(kind, "pkg")
+			r.SetAttr(attr, []string{src})
+			r.Insert(f)
+			common.Errors.Reset()
+			lang := newLanguage()
+			lang.Imports(&config.Config{RepoRoot: root}, r, f)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func WantErrors(t testing.TB, got []string, want ...string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("errors = %q, want one for each of %q", got, want)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("error %d = %q, want it to contain %q", i, got[i], w)
 		}
-		if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
-			t.Errorf("%s: deps = %q, want %q", tc.name, got, tc.want)
-		}
+	}
+}
+
+type LockedImports struct {
+	Kind, Lock, Content, Directives string
+	Imports                         any
+	Deps                            string
+}
+
+func CheckLockedImports(t *testing.T, lang language.Language, tc LockedImports) {
+	t.Helper()
+	f := DirectivesFile(t, tc.Directives)
+	cfg := ResolverConfig(t, f.Directives)
+	cfg.RepoRoot = t.TempDir()
+	Write(t, cfg.RepoRoot, tc.Lock, tc.Content)
+	lang.(language.LifecycleManager).Before(context.Background())
+	lang.Configure(cfg, "", f)
+	r := rule.NewRule(tc.Kind, "app")
+	lang.Resolve(cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil }), nil, r, tc.Imports, label.New("", "app", "app"))
+	if lang.(common.Reporter).Failed() {
+		t.Fatal("a locked import was reported")
+	}
+	if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.Deps {
+		t.Errorf("deps = %q, want %q", got, tc.Deps)
 	}
 }
 

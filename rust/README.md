@@ -255,7 +255,8 @@ use_repo(rules_rust, "rules_rust")
 ### Edition
 
 Targets build with Rust edition 2024. To use another edition, set `edition`
-on the target, for example `edition = "2021"`.
+on the target, for example `edition = "2021"`. In a package with a
+`Cargo.toml`, `dx generate` copies its `edition` to the targets.
 
 ### WebAssembly
 
@@ -360,8 +361,8 @@ dx build --platform wasip1_wasm32 //pkg:tool
 
 `rust_test` with the same `platforms` runs the test crate under Wasmtime.
 `srcs` or `crate` must build one test module. The guest sees only the `args`,
-`env` entries and `data` files you declare, and `--test_filter` reaches its
-test harness. Read a data file at `/` plus its `$(rlocationpath)`:
+`env` entries, `env_inherit` variables and `data` files you declare, and
+`--test_filter` reaches its test harness. Read a data file at `/` plus its `$(rlocationpath)`:
 
 ```rust
 let path = std::env::var("TOOL_INPUT").unwrap();

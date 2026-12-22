@@ -1,5 +1,5 @@
-use super::clang_syntax::{diagnostic, include_entry, locate, split_rule};
-use super::common::{FileFinding, ParseError, finding, lines, require_findings};
+use super::clang_syntax::{Includes, diagnostic, locate, split_rule};
+use super::common::{FileFinding, ParseError, as_text, finding, lines, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -58,7 +58,7 @@ pub fn parse_nvcc_syntax(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings: Vec<FileFinding> = Vec::new();
-    let mut chain: Vec<(&str, u64)> = Vec::new();
+    let mut includes = Includes::default();
     let mut push = |file: &str, line_no: u64, rule: String, message: String, severity| {
         let candidate = finding(
             TOOL,
@@ -77,15 +77,10 @@ pub fn parse_nvcc_syntax(
         }
     };
     for line in lines(TOOL, stderr)? {
-        if is_noise(line) {
-            continue;
-        }
-        if let Some(entry) = include_entry(line) {
-            chain.push(entry);
+        if is_noise(line) || includes.read(line) {
             continue;
         }
         if let Some((file, line_no, level, rule, message)) = edg_diagnostic(line) {
-            chain.clear();
             let Some(severity) = level else {
                 continue;
             };
@@ -98,19 +93,19 @@ pub fn parse_nvcc_syntax(
         let Some((path, row, column, level, text)) = diagnostic(line) else {
             continue;
         };
-        let included_from = core::mem::take(&mut chain);
+        let included_from = includes.of(path);
         let Some(severity) = level else {
             continue;
         };
         let Some((located_file, located_line, _, located_message)) =
-            locate(path, row, column, text, &included_from, files)
+            locate(path, row, column, text, included_from, files)
         else {
             continue;
         };
         let (message, rule) = split_rule(&located_message);
         push(located_file, located_line, rule, message, severity);
     }
-    require_findings(TOOL, &findings, code)?;
+    require_error(TOOL, &findings, code, as_text(TOOL, stderr)?)?;
     Ok(findings)
 }
 
@@ -153,17 +148,20 @@ mod tests {
     }
 
     #[test]
-    fn nvcc_fatal_without_a_finding_fails_closed() {
-        assert!(
-            parse("nvcc fatal   : Unknown option '--bogus'\n", 1)
-                .err()
-                .is_some()
-        );
-        assert!(
-            parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1)
-                .err()
-                .is_some()
-        );
+    fn a_failure_without_a_located_error_shows_the_output() {
+        let warning =
+            "cuda/a.cu(3): warning #177-D: variable \"y\" was declared but never referenced\n";
+        for failure in [
+            "nvcc fatal   : Unknown option '--bogus'",
+            "ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad",
+        ] {
+            for before in ["", warning] {
+                let message = parse(&format!("{before}{failure}\n"), 1)
+                    .expect_err("a failed run")
+                    .to_string();
+                assert!(message.contains(failure), "{message}");
+            }
+        }
         let actual = parse("", 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }

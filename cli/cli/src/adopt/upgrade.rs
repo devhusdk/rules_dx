@@ -27,7 +27,7 @@ use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{ModuleFile, rules_dx_repo};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -88,7 +88,7 @@ fn fail(
 }
 
 fn upgrade_failed(message: &str, exit: i32) -> Failure {
-    Failure::new(ErrorCode::UpgradeFailed.name(), message, exit)
+    Failure::new(ErrorCode::UpgradeFailed, message, exit)
 }
 
 fn module_lines(edit: &dx_adopt::ModuleEdit, to: &str) -> Vec<String> {
@@ -195,8 +195,17 @@ fn hand_off(
             }
         }
     }
+    let repo = match rules_dx_repo(workspace) {
+        Ok(repo) => repo,
+        Err(error) => {
+            let message = format!("upgrade refused: {error}; rules_dx is at {to}");
+            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code());
+            return fail(invocation, out, err, &failure);
+        }
+    };
     let mut argv = invocation.bazel_head().argv("run");
-    argv.extend([dx_families::DX, "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
+    let label = dx_families::DX.replacen("rules_dx", &repo, 1);
+    argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if is_json {
         argv.push("--output=json".to_owned());
     }
@@ -207,8 +216,7 @@ fn hand_off(
                 "upgrade refused: cannot start rules_dx {to} ({error}); rules_dx is at {to}"
             );
             let next = format!(
-                "fix the error above and run `bazel run {} -- upgrade --to {to} --apply`.",
-                dx_families::DX
+                "fix the error above and run `bazel run {label} -- upgrade --to {to} --apply`."
             );
             let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
             fail(invocation, out, err, &failure)
@@ -354,12 +362,8 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
             return exit;
         }
     }
-    let failure = Failure::new(
-        ErrorCode::UpgradePending.name(),
-        &message,
-        operational_code(),
-    )
-    .with_next(format!("run `{retry}`."));
+    let failure = Failure::new(ErrorCode::UpgradePending, &message, operational_code())
+        .with_next(format!("run `{retry}`."));
     fail(invocation, out, err, &failure)
 }
 
@@ -500,8 +504,12 @@ fn upgrade_with(
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
     let ide_warning = query_runner.and_then(|query| {
-        ide_refresh::refresh(workspace, query, &invocation.bazel_startup_options)
-            .map(|error| error.message().to_owned())
+        ide_refresh::refresh(
+            &dx_adopt::SourceTree::changing(workspace),
+            query,
+            &invocation.bazel_startup_options,
+        )
+        .map(|error| error.message().to_owned())
     });
     finish_upgrade(
         &preview,
@@ -717,9 +725,11 @@ mod tests {
 
     const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
 
-    struct BlockRestore;
+    struct BlockModule {
+        code: i32,
+    }
 
-    impl Runner for BlockRestore {
+    impl Runner for BlockModule {
         fn run(
             &self,
             _argv: &[String],
@@ -728,7 +738,7 @@ mod tests {
         ) -> io::Result<ChildStatus> {
             fs::remove_file(cwd.join("MODULE.bazel"))?;
             fs::create_dir_all(cwd.join("MODULE.bazel"))?;
-            Ok(ChildStatus::exited(1))
+            Ok(ChildStatus::exited(self.code))
         }
     }
 
@@ -866,6 +876,7 @@ mod tests {
             (".dx/bazelrc", "old\n".to_owned()),
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
+            (".bazelversion", "devhusdk/0.0.1-dx1\n".to_owned()),
         ];
         for entry in &stale {
             let (path, text) = (&entry.0, &entry.1);
@@ -886,7 +897,7 @@ mod tests {
     fn synced(prefix: &str, source: &str) -> (impl Sized, PathBuf) {
         let (scratch, root) = pinned(prefix, OLD);
         dx_test_scratch::write(&root, source, "").unwrap();
-        let _unused = dx_generate::sync(&root, &mut || {
+        let _unused = dx_generate::sync(&root, dx_shipped_configs::SHIPPED_CONFIGS, &mut || {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
         })
         .expect("sync");
@@ -1256,6 +1267,47 @@ mod tests {
     }
 
     #[test]
+    fn a_dep_over_several_lines_moves_and_hands_off_under_its_repo_name() {
+        for (extra, repo) in [("", "rules_dx"), ("    repo_name = \"my_dx\",\n", "my_dx")] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-lines-", OLD);
+            let text = |version: &str| {
+                format!(
+                    "bazel_dep(\n    name = \"rules_dx\",\n    version = \"{version}\",\n{extra})\n"
+                )
+            };
+            fs::write(root.join("MODULE.bazel"), text(OLD)).expect("module");
+            let runner = Recorder::default();
+            let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+            let (code, out, err) = run_with(&inv, &root, &runner);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(module_text(&root), text("2.0.0"));
+            let calls = runner.calls.borrow();
+            assert!(
+                calls[1].contains(&format!("@{repo}//dx/launch:dx")),
+                "{calls:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_handoff_stops_at_a_module_file_it_cannot_read() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-handoff-unreadable-", "1.2.3");
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &BlockModule { code: 0i32 });
+        assert_eq!(code, ErrorKind::Infra.exit_code(), "{err}");
+        assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
+        let module = root.join("MODULE.bazel");
+        let blocked = fs::read(&module).expect_err("a directory");
+        failed(
+            &err,
+            &format!(
+                "upgrade refused: cannot read {}: {blocked}; rules_dx is at 2.0.0",
+                module.display()
+            ),
+        );
+    }
+
+    #[test]
     fn a_handoff_leaves_the_old_bases_for_the_new_version_to_merge() {
         let (_scratch, root) = synced("dx-adopt-upgrade-handoff-base-", "b.hs");
         let base = root.join(TYPOS_BASE);
@@ -1382,7 +1434,7 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         refused(
             &err,
-            "deps.MODULE.bazel: the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
+            "deps.MODULE.bazel: the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it there",
         );
     }
 
@@ -1422,7 +1474,8 @@ mod tests {
     fn a_failed_restore_is_reported_not_claimed() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-restore-fails-", OLD);
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
-        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &BlockRestore);
+        let (code, _out, err) =
+            run_with(&upgrade(&["--apply"]), &root, &BlockModule { code: 1i32 });
         assert_eq!(code, 1i32, "{err}");
         let blocked = fs::write(root.join("MODULE.bazel"), "").expect_err("a directory");
         refused(

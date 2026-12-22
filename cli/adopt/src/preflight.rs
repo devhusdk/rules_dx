@@ -22,7 +22,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.2"),
-    ("zlib", "1.4"),
     ("rules_go", "0.66.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
@@ -178,12 +177,15 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     result
         .findings
         .extend(toolchain_conflicts(&sources, snippet_module.as_ref()));
-    result.findings.extend(bazelrc_conflicts(root));
+    match rules_dx_repo(root) {
+        Ok(repo) => result.findings.extend(bazelrc_conflicts(root, &repo)),
+        Err(error) => result.notes.push(format!("bazelrc not compared: {error}")),
+    }
     result
 }
 
-fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
-    let owned = collision_lines(&render(&rules_dx_repo(root)));
+fn bazelrc_conflicts(root: &Path, repo: &str) -> Vec<Finding> {
+    let owned = collision_lines(&render(repo));
     let mut out = Vec::new();
     let mut pending = vec![".bazelrc".to_owned()];
     let mut seen = BTreeSet::new();

@@ -268,7 +268,18 @@ const typescript = {
 	"@typescript-eslint/no-explicit-any": "error",
 	"@typescript-eslint/no-extra-non-null-assertion": "error",
 	"@typescript-eslint/no-extraneous-class": "error",
-	"@typescript-eslint/no-floating-promises": "error",
+	"@typescript-eslint/no-floating-promises": [
+		"error",
+		{
+			allowForKnownSafeCalls: [
+				{
+					from: "package",
+					name: ["describe", "it", "suite", "test"],
+					package: "node:test",
+				},
+			],
+		},
+	],
 	"@typescript-eslint/no-for-in-array": "error",
 	"@typescript-eslint/no-generated-empty-object-type": "error",
 	"no-implied-eval": "off",
@@ -741,6 +752,7 @@ const vueStrict = [
 	{
 		files: ["**/*.vue"],
 		rules: {
+			"vue/block-lang": ["error", { script: { lang: "ts" } }],
 			"vue/match-component-import-name": "error",
 			"vue/max-props": "error",
 			"vue/max-template-depth": "error",

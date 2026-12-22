@@ -1145,7 +1145,6 @@ mod tests {
         }
     }
     use super::*;
-    use dx_exec_core::common::CODE_INVALID_RESULT;
     use dx_plan::args;
     use dx_testing::cli;
     #[cfg(unix)]
@@ -1215,7 +1214,7 @@ mod tests {
             .map(|event| event["event"].as_str().unwrap())
             .collect();
         assert_eq!(kinds, ["notice", "error", "command_finished"], "{events:?}");
-        assert_eq!(events[1]["code"], CODE_INVALID_RESULT);
+        assert_eq!(events[1]["code"], ErrorCode::InvalidResult.name());
     }
 
     #[test]

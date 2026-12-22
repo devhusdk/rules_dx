@@ -10,13 +10,12 @@ use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
-    CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
-    CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
+    ActionTally, BAZEL_TESTS_FAILED, CODE_COMMIT_NOT_CONVENTIONAL, CODE_PATCH_UPSTREAM_RELEASED,
+    CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED, Env, LatchedOut, PhaseEffects,
     PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
     print_phase, report_write_failed, write_report_file,
 };
-use dx_exec_core::failure::{CODE_INVALID_SCOPE, report_problems};
+use dx_exec_core::failure::report_problems;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
@@ -541,7 +540,7 @@ fn explain_selection_stop(
         report_problems(phase_err, ErrorCode::InvalidScope, &[message]);
         return;
     }
-    let Ok(event) = error_event(CODE_INVALID_SCOPE, &message, None, None, Some(phase)) else {
+    let Ok(event) = error_event(ErrorCode::InvalidScope, &message, None, None, Some(phase)) else {
         return;
     };
     let mut line = Vec::new();
@@ -633,8 +632,14 @@ fn forward_phase(
         report_problems(err, ErrorCode::CollectionFailed, slice::from_ref(&message));
         emit_built(
             out,
-            error_event(CODE_COLLECTION_FAILED, &message, None, None, Some(phase))
-                .and_then(|event| with_correlation(event, &correlation)),
+            error_event(
+                ErrorCode::CollectionFailed,
+                &message,
+                None,
+                None,
+                Some(phase),
+            )
+            .and_then(|event| with_correlation(event, &correlation)),
         )?;
     }
     if !finished {
@@ -732,7 +737,13 @@ fn announce_collection_failure(
     emit_built(
         out,
         correlated(
-            error_event(CODE_COLLECTION_FAILED, message, None, None, Some(phase)),
+            error_event(
+                ErrorCode::CollectionFailed,
+                message,
+                None,
+                None,
+                Some(phase),
+            ),
             command,
             phase,
         ),
@@ -967,7 +978,13 @@ fn announce_verification_failure(
     emit_built(
         out,
         correlated(
-            error_event(CODE_VERIFICATION_FAILED, &message, None, None, Some(phase)),
+            error_event(
+                ErrorCode::VerificationFailed,
+                &message,
+                None,
+                None,
+                Some(phase),
+            ),
             command,
             phase,
         ),
@@ -1708,6 +1725,7 @@ fn flag_released_patches(
     };
     let flagged = match dx_exec_update::released_in_bumps(
         base.runner,
+        &base.request.bazel_startup_options,
         base.workspace,
         base.temp_dir,
         &before,
@@ -1803,7 +1821,7 @@ fn report_unavailable_base(
     if output == OutputMode::Json {
         emit_built(
             out,
-            error_event(CODE_COMMITS_UNAVAILABLE, &message, None, None, None),
+            error_event(ErrorCode::CommitsUnavailable, &message, None, None, None),
         )
     } else {
         report_problems(err, ErrorCode::CommitsUnavailable, &[message]);

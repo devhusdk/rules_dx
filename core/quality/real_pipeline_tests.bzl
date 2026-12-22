@@ -15,7 +15,7 @@ load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_jvm_entry", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility(["//core/quality/testdata", "//core/quality/tests/all_languages"])
@@ -93,6 +93,8 @@ _FILE_TOOL = {"capabilities": ["lint"], "kind": "file", "resources": "light", "s
 _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "heavy", "shard": "rust", "toolchain_file": "clippy_driver"}
 
 _OWNER = real_target_tool("sentinel_rules", "sentinel_defs", "sentinel_tool")
+
+_ENTRY = real_jvm_entry("a.B.main", lambda _tool: depset())
 
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
@@ -553,12 +555,12 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "jvm_entry stays off file tools",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main"}}),
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY}}),
                 "real aspects: table tool 'pmd' sets jvm_entry outside the executable kind",
             ),
             expect_equal(
                 "an executable tool may set jvm_entry",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main", "kind": "executable"}}),
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY, "kind": "executable"}}),
                 "",
             ),
             expect_equal(

@@ -1665,36 +1665,6 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
-    name = "rules_ocaml",
-    bzl_srcs = True,
-    dropped = [
-        ".bazelignore",
-        ".bazelrc",
-        ".gitignore",
-        "MODULE.bazel",
-        "README.adoc",
-        "docs",
-        "stardoc",
-        "tools",
-    ],
-    patches = [
-        "//patches/rules_ocaml:empty_glob.patch",
-        "//patches/rules_ocaml:hermetic_ocaml.patch",
-        "//patches/rules_ocaml:native_cc_env.patch",
-        "//patches/rules_ocaml:option_visibility.patch",
-        "//patches/rules_ocaml:compile_env.patch",
-        "//patches/rules_ocaml:platform_alias.patch",
-        "//patches/rules_ocaml:platform_names.patch",
-        "//patches/rules_ocaml:static_cc_deps.patch",
-        "//patches/rules_ocaml:toolchain_type_alias.patch",
-        "//patches/rules_ocaml:dx_providers.patch",
-        "//patches/rules_ocaml:manifest_level.patch",
-        "//patches/rules_ocaml:keep_host_platform.patch",
-    ],
-    pins = "//ocaml:pins.json",
-    starlark = "BUILD.bazel",
-)
-dx_pins.archive(
     name = "rules_cuda",
     dropped = [
         ".bazelrc",
@@ -2160,7 +2130,6 @@ use_repo(
     "rules_fortran",
     "rules_haskell",
     "rules_julia",
-    "rules_ocaml",
     "rules_perl",
     "rules_powershell",
     "rules_ruby",
@@ -2679,7 +2648,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_toolchains//ocaml:all")
+register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")

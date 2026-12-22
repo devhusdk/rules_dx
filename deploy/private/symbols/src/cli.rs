@@ -12,7 +12,8 @@ use dx_process_core::capture::{Captured, RunError};
 use crate::SymbolsError;
 
 #[derive(Debug)]
-pub(crate) enum CliError {
+#[non_exhaustive]
+pub enum CliError {
     Encode(serde_json::Error),
     Io(PathIoError),
     MissingFlag(&'static str),
@@ -26,6 +27,7 @@ pub(crate) enum CliError {
 }
 
 impl fmt::Display for CliError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Encode(ref error) => write!(f, "cannot encode manifest: {error}"),
@@ -51,6 +53,7 @@ impl fmt::Display for CliError {
 }
 
 impl Error for CliError {
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Encode(ref error) => Some(error),
@@ -68,12 +71,14 @@ impl Error for CliError {
 }
 
 impl From<SymbolsError> for CliError {
+    #[inline]
     fn from(error: SymbolsError) -> Self {
         Self::Symbols(error)
     }
 }
 
 impl From<PathIoError> for CliError {
+    #[inline]
     fn from(error: PathIoError) -> Self {
         Self::Io(error)
     }

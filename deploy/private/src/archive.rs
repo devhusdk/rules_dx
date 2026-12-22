@@ -1,6 +1,8 @@
 use crate::Env;
 use crate::run::{DeployRun, deploy_build_mode};
 use crate::stage::resolve_runfile;
+use alloc::fmt;
+use core::error::Error;
 use core::fmt::Display;
 use flate2::read::MultiGzDecoder;
 use ruzstd::decoding::FrameDecoder;
@@ -178,7 +180,32 @@ fn name_error(name: &str, allow_equals: bool) -> Option<String> {
     None
 }
 
-pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum MemberArgsError {
+    NoExecutableName,
+    NoMembers,
+    NotNamePath(String),
+    UnknownExecutable(String),
+}
+
+impl Display for MemberArgsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::NoExecutableName => f.write_str("--executable needs a member name"),
+            Self::NoMembers => f.write_str("need at least one <name=path> member"),
+            Self::NotNamePath(ref pair) => write!(f, "member {pair:?} must be <name=path>"),
+            Self::UnknownExecutable(ref name) => {
+                write!(f, "--executable {name:?} names no member")
+            }
+        }
+    }
+}
+
+impl Error for MemberArgsError {}
+
+pub(crate) fn member_args(
+    args: &[String],
+) -> Result<Vec<(String, PathBuf, bool)>, MemberArgsError> {
     let mut executables: Vec<&str> = Vec::new();
     let mut rest = args;
     while let [ref flag, ref tail @ ..] = *rest {
@@ -186,18 +213,18 @@ pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)
             break;
         }
         let [ref name, ref after @ ..] = *tail else {
-            return Err("--executable needs a member name".to_owned());
+            return Err(MemberArgsError::NoExecutableName);
         };
         executables.push(name);
         rest = after;
     }
     if rest.is_empty() {
-        return Err("need at least one <name=path> member".to_owned());
+        return Err(MemberArgsError::NoMembers);
     }
     let mut members = Vec::with_capacity(rest.len());
     for pair in rest {
         let Some((name, path)) = pair.split_once('=') else {
-            return Err(format!("member {pair:?} must be <name=path>"));
+            return Err(MemberArgsError::NotNamePath(pair.clone()));
         };
         members.push((
             name.to_owned(),
@@ -209,7 +236,7 @@ pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)
         .iter()
         .find(|name| !members.iter().any(|member| member.0 == **name))
     {
-        return Err(format!("--executable {name:?} names no member"));
+        return Err(MemberArgsError::UnknownExecutable((*name).to_owned()));
     }
     Ok(members)
 }
@@ -1133,6 +1160,7 @@ mod tests {
         let parse = |args: &[&str]| {
             member_args(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
                 .expect_err("want an error")
+                .to_string()
         };
         assert_eq!(
             parse(&["--executable", "dx", "NOTICE=/n"]),

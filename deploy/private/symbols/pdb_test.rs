@@ -1,5 +1,6 @@
 mod known_source;
 
+use dx_symbols::{CliError, SymbolsError};
 use dx_testing::{env_file, must};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -87,7 +88,7 @@ fn codeview_path_is_a_bare_file_name() {
     );
 }
 
-fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
+fn failure_without_a_manifest(name: &str, pdb: Option<&Path>) -> CliError {
     let scratch = must(dx_test_scratch::scratch(name), name);
     let tmp = scratch.path();
     let manifest = tmp.join("manifest.json");
@@ -104,13 +105,17 @@ fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
     }
     let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
     let error = dx_symbols::entry::try_pdb(&args).unwrap_err();
-    assert_ne!(error, "");
     assert!(!manifest.exists());
+    error
 }
 
 #[test]
 fn pdb_of_another_binary_fails() {
-    fails_and_writes_nothing("pdb-other", Some(&other_pdb()));
+    let error = failure_without_a_manifest("pdb-other", Some(&other_pdb()));
+    assert!(
+        matches!(error, CliError::Symbols(SymbolsError::GuidMismatch { .. })),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -120,10 +125,12 @@ fn truncated_pdb_fails() {
     let bytes = dx_testing::read_bytes(&known_pdb());
     let short = tmp.join("short.pdb");
     std::fs::write(&short, &bytes[..bytes.len() / 2]).unwrap();
-    fails_and_writes_nothing("pdb-truncated-run", Some(&short));
+    let error = failure_without_a_manifest("pdb-truncated-run", Some(&short));
+    assert!(matches!(error, CliError::Symbols(_)), "{error:?}");
 }
 
 #[test]
 fn missing_pdb_flag_fails() {
-    fails_and_writes_nothing("pdb-missing", None);
+    let error = failure_without_a_manifest("pdb-missing", None);
+    assert!(matches!(error, CliError::MissingFlag("--pdb")), "{error:?}");
 }

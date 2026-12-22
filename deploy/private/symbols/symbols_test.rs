@@ -4,6 +4,7 @@ mod known_source;
 #[cfg(test)]
 mod tests {
     use crate::known_source;
+    use dx_symbols::{CliError, SymbolsError};
     use dx_testing::env_file;
     use std::fs;
     use std::path::PathBuf;
@@ -113,7 +114,10 @@ mod tests {
             .chain(args)
             .collect();
         let error = dx_symbols::entry::try_split(&full).unwrap_err();
-        assert!(error.contains("build-id"), "{error}");
+        assert!(
+            matches!(error, CliError::Symbols(SymbolsError::NoBuildId { .. })),
+            "{error:?}"
+        );
         for name in ["stripped", "debug", "manifest"] {
             assert!(!tmp.join(name).exists(), "{name} was written");
         }
@@ -140,7 +144,10 @@ mod tests {
             &out("manifest"),
         ];
         let error = dx_symbols::entry::try_split(&args.map(str::to_owned)).unwrap_err();
-        assert!(error.contains("no such file"), "{error}");
+        assert!(
+            matches!(&error, CliError::NoInput(path) if *path == missing),
+            "{error:?}"
+        );
         for name in ["stripped", "debug", "manifest"] {
             assert!(!tmp.join(name).exists(), "{name} was written");
         }

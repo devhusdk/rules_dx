@@ -1,14 +1,15 @@
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::opa::parse_opa_check;
-use quality_adapter::parsers::trivy_config::parse_trivy_config;
+use quality_adapter::parsers::trivy_config::{parse_trivy_config, parse_trivy_report};
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
-use quality_finding::common::FileFinding;
+use quality_finding::common::{FileFinding, ParseError};
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent};
+use super::helm::rendered_message;
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
@@ -862,15 +863,26 @@ fn scan_chart(
             Some((rel.to_string_lossy().replace('\\', "/"), pair.1.as_path()))
         })
         .collect();
-    let relative: Vec<&str> = staged.iter().map(|entry| entry.0.as_str()).collect();
     let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
+    let report = parse_trivy_report(&out.stdout, &out.stderr, out.code);
     let mut findings = parsed(tool_id, report)?;
+    let staged_as = |name: &str| staged.iter().find(|entry| entry.0 == name);
     for found in &mut findings {
-        if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
+        let target = found.file.replace('\\', "/");
+        let mut place = staged_as(&target);
+        if place.is_none() && target.starts_with("charts/") {
+            found.finding.message = rendered_message(&target, &found.finding.message);
+            place = staged_as("Chart.yaml");
         }
+        let entry = parsed(
+            tool_id,
+            place.ok_or_else(|| ParseError::UnknownFile {
+                path: found.file.clone(),
+                tool: "trivy_config",
+            }),
+        )?;
+        found.file = entry.1.to_string_lossy().into_owned();
         found.finding.start = TextPosition { line: 1, column: 1 };
         found.finding.end = None;
     }

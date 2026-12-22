@@ -1,6 +1,7 @@
 use super::super::real_fixtures::*;
 use super::super::*;
 use super::shared::{fake_check, read_text};
+use quality_result::proto::Diagnostic;
 
 fn trivy_config_tool(
     argv: &[OsString],
@@ -80,10 +81,10 @@ fn trivy_config_lands_a_nested_file_finding_on_its_staged_path() {
     assert_eq!(findings[0].path, "app/Dockerfile");
 }
 
-fn trivy_chart_tool(
+fn chart_report(
     argv: &[OsString],
-    _cwd: &Path,
     env: &[(OsString, OsString)],
+    target: &str,
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let dir = last_file(argv);
@@ -93,7 +94,7 @@ fn trivy_chart_tool(
     )?;
     let report = serde_json::json!({
         "SchemaVersion": 2,
-        "Results": [{"Target": "templates/pod.yaml", "Misconfigurations": [{
+        "Results": [{"Target": target, "Misconfigurations": [{
             "ID": "KSV-0017",
             "Title": "Privileged",
             "Severity": "HIGH",
@@ -107,26 +108,65 @@ fn trivy_chart_tool(
     })
 }
 
-#[test]
-fn trivy_config_scans_a_helm_chart_directory() {
-    let tool = RealTool {
+fn trivy_chart_tool(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    chart_report(argv, env, "templates/pod.yaml")
+}
+
+fn trivy_subchart_tool(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    chart_report(argv, env, "charts/dep/templates/pod.yaml")
+}
+
+fn chart_findings(tool: Spawn, path: &str) -> Result<Vec<Diagnostic>, RunnerError> {
+    let chart = RealTool {
         tool_files: vec![(
             "dx-helm/context.json".to_owned(),
             br#"{"chart_root":"chart","schema_version":1}"#.to_vec(),
         )],
         ..plain_tool()
     };
-    let backend = backend_for("trivy_config", tool, trivy_chart_tool);
-    let findings = backend
-        .diagnose(
-            "trivy_config",
-            "lint",
-            &single("chart/templates/pod.yaml", "kind: Pod\n"),
-        )
-        .expect("diagnosed");
+    backend_for("trivy_config", chart, tool).diagnose(
+        "trivy_config",
+        "lint",
+        &single(path, "kind: Pod\n"),
+    )
+}
+
+#[test]
+fn trivy_config_scans_a_helm_chart_directory() {
+    let findings = chart_findings(trivy_chart_tool, "chart/templates/pod.yaml").expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "KSV-0017");
     assert_eq!(findings[0].path, "chart/templates/pod.yaml");
+}
+
+#[test]
+fn trivy_config_reports_a_subchart_finding_on_chart_yaml() {
+    let findings = chart_findings(trivy_subchart_tool, "chart/Chart.yaml").expect("diagnosed");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule_id, "KSV-0017");
+    assert_eq!(findings[0].path, "chart/Chart.yaml");
+    assert_eq!(findings[0].start_byte, Some(0));
+    assert!(
+        findings[0]
+            .message
+            .contains("charts/dep/templates/pod.yaml"),
+        "{}",
+        findings[0].message
+    );
+}
+
+#[test]
+fn trivy_config_refuses_a_chart_file_it_was_not_given() {
+    let err = chart_findings(trivy_chart_tool, "chart/Chart.yaml").expect_err("unknown file");
+    assert!(err.to_string().contains("templates/pod.yaml"), "{err}");
 }
 
 fn trivy_image_config_tool(

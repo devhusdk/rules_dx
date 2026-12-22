@@ -15,7 +15,7 @@ use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::bicep::{
     bicep_build_compile_error, bicep_syntax_error, parse_bicep_format, parse_bicep_lint,
 };
-use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
+use quality_adapter::parsers::buf::{parse_buf_breaking, parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
@@ -243,7 +243,7 @@ pub fn parse_output(
         "capnp" | "capnp_errors" | "flatc" | "flatc_errors" | "thrift" | "thrift_errors" => {
             return schema(tool_id, parser, out, batch);
         }
-        "buf_build" | "buf_lint" => return buf(tool_id, parser, out, batch),
+        "buf_breaking" | "buf_build" | "buf_lint" => return buf(tool_id, parser, out, batch),
         "buf_format" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_buf_format(&out.stdout, &out.stderr, out.code, text, name)
@@ -792,13 +792,12 @@ fn buf(
         .iter()
         .map(|(name, rel)| (name.as_str(), *rel))
         .collect();
-    let report = if parser == "buf_build" {
-        &out.stderr
-    } else {
-        &out.stdout
-    };
-    let mut found = parse_buf_lint(report, out.code, &checked, &context)
-        .map_err(|err| failure(tool_id, err))?;
+    let mut found = match parser {
+        "buf_breaking" => parse_buf_breaking(&out.stdout, out.code, &checked, &context),
+        "buf_build" => parse_buf_lint(&out.stderr, out.code, &checked, &context),
+        _ => parse_buf_lint(&out.stdout, out.code, &checked, &context),
+    }
+    .map_err(|err| failure(tool_id, err))?;
     for each in &mut found {
         if let Some(copy) = copies.iter().find(|copy| copy.0 == each.file) {
             copy.1.clone_into(&mut each.file);

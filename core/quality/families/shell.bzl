@@ -7,14 +7,12 @@ visibility("public")
 TOOLS = {
     "shellcheck": {
         "config": real_config_flag("//config:config_shellcheck"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "shell",
     },
     "shfmt": {
         "config": real_config_flag("//config:config_shfmt"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "shell",

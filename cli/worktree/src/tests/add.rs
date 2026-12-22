@@ -1374,7 +1374,7 @@ fn bypass_add_reuses_a_free_slot_that_holds_only_state_dx_wrote() {
         second
             .warnings
             .iter()
-            .all(|warning| warning.code != "pool_full"),
+            .all(|warning| warning.code != NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         second.warnings
     );

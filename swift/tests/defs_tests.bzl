@@ -125,13 +125,15 @@ def _strict_concurrency_impl(ctx):
     actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
-        asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
+        argv = " ".join(action.argv)
+        asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + argv)
+        asserts.true(env, " -swift-version 6 " in argv, "SwiftCompile argv: " + argv)
     return analysistest.end(env)
 
 _strict_concurrency_test = analysistest.make(_strict_concurrency_impl)
 
 def swift_strict_concurrency_test(name, target_under_test, **kwargs):
-    """Asserts the SwiftCompile action passes -strict-concurrency=complete."""
+    """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
 def _index_store_impl(ctx):

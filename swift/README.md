@@ -29,6 +29,28 @@ List your packages in `Package.swift`. Then:
 
 A package must be on github.com and must not depend on other packages.
 
+## Compiler defaults
+
+Every target compiles in Swift 6 mode with `-warnings-as-errors`,
+`-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
+`ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
+`MemberImportVisibility` and `NonisolatedNonsendingByDefault`. Linux and Windows
+targets also get `-strict-memory-safety` and the `ExplicitSendable` warnings.
+`warnings_as_errors = False` keeps them as warnings. Turn a language feature off
+on a single target:
+
+```python
+swift_library(
+    name = "legacy",
+    srcs = ["legacy.swift"],
+    features = [
+        "-swift.enable_v6",
+        "-swift.upcoming.ExistentialAny",
+    ],
+    warnings_as_errors = False,
+)
+```
+
 ## Quality
 
 ### Format and lint
@@ -38,7 +60,6 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
-The compiler runs with `-warnings-as-errors` and `-strict-concurrency=complete`.
 Turn them off in `dx.toml`:
 
 ```toml

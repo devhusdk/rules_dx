@@ -18,7 +18,9 @@ def _checks():
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return [
-        expect_equal("every cell and emitter has a registered toolchain", {platform: sorted(registered["variants"]["emitter"]) for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
+        expect_equal("every cell has a registered native toolchain", sorted(registered["platforms"]), sorted([name for name, cell in OCAML_CELLS.items() if "sys" in cell.emitters])),
+        expect_equal("every cell has a vm emitter", [name for name, cell in OCAML_CELLS.items() if "vm" not in cell.emitters], []),
+        expect_equal("every cell compiles bytecode for every OCaml platform", [(row["side"], row["pairs"], row["target"]) for row in registered["extra"] if row["name"] == "bytecode"], [("both", "all", "@dx_ocaml_toolchains__{exec_os}_{exec_cpu}//:vm")]),
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),

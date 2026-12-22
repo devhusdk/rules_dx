@@ -410,7 +410,7 @@ fn command_options_expand_configs_and_keep_slot_read_only() {
     want.extend(cache_and_gc());
     let local_want = want.clone();
     want.extend([
-        "--experimental_disk_cache_gc_idle_delay=100s".to_owned(),
+        "--disk_cache_gc_idle_delay=100s".to_owned(),
         "--noremote_upload_local_results".to_owned(),
     ]);
     assert_eq!([local, slot], [local_want, want]);

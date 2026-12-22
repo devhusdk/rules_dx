@@ -10,14 +10,14 @@ def _zig_tool_impl(ctx):
     return [DefaultInfo(
         executable = exe,
         files = depset([exe]),
-        runfiles = ctx.runfiles(files = [info.zig_exe.file, info.zig_lib.file]),
+        runfiles = ctx.runfiles(files = [zig]),
     )]
 
 zig_tool = rule(
     implementation = _zig_tool_impl,
     executable = True,
     toolchains = ["@rules_zig//zig:toolchain_type"],
-    doc = "The Zig compiler from the resolved rules_zig toolchain.",
+    doc = "The Zig compiler from the resolved rules_zig toolchain, without the standard library, which `zig fmt` and `zig ast-check` do not read.",
 )
 
 def _zig_lib_marker_impl(ctx):

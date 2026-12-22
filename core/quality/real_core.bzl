@@ -21,8 +21,6 @@ _FLAG_KINDS = ["executable", "file", "setting"]
 
 _TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for name in TOOL_DEFAULTS}
 
-_SPLIT_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
-
 def real_target_tool(rules, defs, tool):
     """A setting tool's wrapper owner: the rules to use, the file that loads them and the tool target."""
     return struct(rules = rules, defs = defs, tool = tool)
@@ -173,8 +171,8 @@ def real_tool_table_shape_error(table, toolchain_files = []):
             return prefix + "has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)"
         if kind != "executable" and ("extra" in spec or "run_tool" in spec):
             return prefix + "sets extra or run_tool outside the executable kind"
-        if "jvm_entry" in spec and (kind != "executable" or spec.get("engine") != "split"):
-            return prefix + "sets jvm_entry outside the split engine's executable kind"
+        if "jvm_entry" in spec and kind != "executable":
+            return prefix + "sets jvm_entry outside the executable kind"
         if spec.get("extra", "files") not in ["files", "runfiles"]:
             return prefix + "names unknown extra '" + str(spec.get("extra")) + "'"
         if (kind == "toolchain") != ("toolchain_file" in spec) or ("toolchain_file" in spec and spec["toolchain_file"] not in toolchain_files):
@@ -182,23 +180,7 @@ def real_tool_table_shape_error(table, toolchain_files = []):
         for pair in spec.get("env", []):
             if type(pair) != "list" or len(pair) != 2 or type(pair[0]) != "string" or type(pair[1]) != "string":
                 return prefix + "has an env entry that is not a pair of strings"
-        if spec.get("engine", "runner") not in ["runner", "split"]:
-            return prefix + "names unknown engine '" + str(spec.get("engine")) + "'"
-        if spec.get("engine") == "split" and kind not in _SPLIT_KINDS:
-            return prefix + "runs the split engine outside the " + ", ".join(_SPLIT_KINDS) + " kinds"
-        if spec.get("split_typecheck", False) and spec.get("engine") != "split":
-            return prefix + "sets split_typecheck without the split engine"
-        if "typecheck" in spec["capabilities"] and not spec.get("split_typecheck", False):
-            return prefix + "runs typecheck without split_typecheck"
     return ""
-
-_SPLIT_CAPABILITIES = ["format", "lint"]
-
-def _runs_split(spec, capability):
-    """Whether the tool's table entry runs the capability through the split engine; typecheck is opt-in per tool."""
-    if spec.get("engine") != "split":
-        return False
-    return capability in _SPLIT_CAPABILITIES or (capability == "typecheck" and spec.get("split_typecheck", False))
 
 _REAL_BASE_ATTRS = {
     "_policy": attr.label(
@@ -259,8 +241,6 @@ def quality_execution_requirements(kind):
     if kind == "hosted":
         return {key: value for (key, value) in _QUALITY_WORKER.items() if key != "supports-multiplex-workers"}
     fail("unknown quality action kind: " + kind)
-
-_PATH_MAPPED = {"supports-path-mapping": "1"}
 
 _REF = "\001"
 
@@ -1054,14 +1034,11 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         mnemonic = "DxRealQuality" + capability.capitalize(),
         name = shard_name,
         prefix = prefix,
-        resource_set = real_quality_resource_set(cfg, sorted(tool_binaries.keys())),
         tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())],
         toolchain = cfg.toolchain.type if has_toolchain else None,
         tools = [ftr for (_, ftr) in run_tools],
         hosted = launch.hosted,
     )
-    launches = len(tool_binaries) > 0
-    split = launches and all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools])
     groups = dict(skip_groups)
     if "lychee" in stage_tools and capability == "lint":
         link_request = ctx.actions.declare_file(prefix + "-request.json")
@@ -1069,7 +1046,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         groups["dx_link_requests"] = depset([link_request])
     all_inputs = depset(tool_file_inputs + upstream_inputs, transitive = [depset(inputs, transitive = staged_inputs)])
     groups["dx_inputs"] = all_inputs
-    if split:
+    if len(tool_binaries) > 0:
         splits.append(struct(
             shard = shard,
             request = request,
@@ -1091,17 +1068,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         outputs = [out],
         arguments = [args],
         mnemonic = shard.mnemonic,
-        resource_set = shard.resource_set if launches else dx_quality_worker_resources,
+        resource_set = dx_quality_worker_resources,
         progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
-        toolchain = shard.toolchain if launches else None,
-        execution_requirements = _PATH_MAPPED if launches else quality_execution_requirements("upstream"),
+        execution_requirements = quality_execution_requirements("upstream"),
     )
 
     return [OutputGroupInfo(dx_results = depset([out]), **groups)]
-
-def real_quality_resource_set(cfg, tools):
-    """Returns the resource_set callback for the costliest tier among the launched tools."""
-    return dx_quality_resource_set([cfg.tools[tool]["resources"] for tool in tools])
 
 def real_tool_table_error(cfg):
     """Validates the real tool table and that a built shard runs every tool capability."""

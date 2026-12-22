@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "target_test")
 load("//elixir:repositories.bzl", "hex_package")
 load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
@@ -23,7 +23,7 @@ def _cover_sources_impl(env, target):
 elixir_cover_sources_test = target_test(
     _cover_sources_impl,
     attrs = {"expect": attr.string_list(doc = "Expected short paths of the covered sources.")},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def elixir_wrapper_contract_tests(name):

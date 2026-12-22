@@ -729,13 +729,10 @@ pub(crate) fn pub_main_checked(
     };
     let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let secrets = if live {
-        match PUB_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => Some(secrets),
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
-        }
+        let Some(secrets) = PUB_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+            return 1;
+        };
+        Some(secrets)
     } else {
         None
     };

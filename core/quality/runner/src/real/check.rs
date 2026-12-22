@@ -5,6 +5,7 @@ use quality_adapter::parsers::terraform_validate::{
 };
 use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_finding::common::FileFinding;
+use quality_preflight::terraform_preflight::MODE_INIT;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
@@ -295,9 +296,21 @@ impl RealBackend {
             let Some(first) = members.first().map(|member| &member.2) else {
                 continue;
             };
-            let refused = super::config_tools::terraform_init_problems(
-                self, tool_id, tool, scratch, &abs_dir, &owned, first,
+            let problems = super::config_tools::terraform_preflight_problems(
+                self,
+                tool_id,
+                tool,
+                scratch,
+                MODE_INIT,
+                &[&abs_dir],
             )?;
+            let refused = super::config_tools::module_source_findings(
+                tool_id,
+                scratch.root(),
+                problems,
+                &owned,
+                first,
+            );
             if !refused.is_empty() {
                 for item in refused {
                     if !findings.contains(&item) {

@@ -101,7 +101,7 @@ def otp_tool_binary_impl(ctx):
     script_runfiles = ctx.runfiles([script]) if script else ctx.runfiles()
     launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, ctx.attr.tool, script_key, target_is_windows(ctx), version_key))
     return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge(erlang_runfiles).merge(script_runfiles)),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = launcher_runfiles.merge_all([erlang_runfiles, script_runfiles])),
         OtpToolInfo(files = erlang_runfiles.files),
     ]
 
@@ -141,10 +141,12 @@ def _escript_binary_impl(ctx):
     otp_root = version_key.rpartition("/")[0]
     archive_key = runfiles_path(ctx.workspace_name, archive.short_path)
     launcher, _, launcher_runfiles = write_native_launcher(ctx, otp_launch_descriptor(otp_root, "escript", archive_key, target_is_windows(ctx), version_key))
-    runfiles = launcher_runfiles.merge(ctx.runfiles([archive])).merge(erlang_runfiles)
-    for dep in ctx.attr.data:
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
-        runfiles = runfiles.merge(ctx.runfiles(transitive_files = dep[DefaultInfo].files))
+    data_runfiles = [
+        runfiles
+        for dep in ctx.attr.data
+        for runfiles in (dep[DefaultInfo].default_runfiles, ctx.runfiles(transitive_files = dep[DefaultInfo].files))
+    ]
+    runfiles = launcher_runfiles.merge_all([ctx.runfiles([archive]), erlang_runfiles] + data_runfiles)
     return [
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
         coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["upstream"]),

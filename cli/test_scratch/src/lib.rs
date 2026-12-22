@@ -324,9 +324,13 @@ fn drop_permission_overrides() -> io::Result<()> {
 mod tests {
     use super::*;
     #[cfg(unix)]
+    use dx_process_core::capture::{DEFAULT_TIMEOUT, run_captured};
+    #[cfg(unix)]
     use std::fs::Permissions;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
+    #[cfg(unix)]
+    use std::process::Command;
 
     fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
         dx_os_sys::fs::link_dir(target, link)
@@ -484,12 +488,11 @@ mod tests {
         fs::set_permissions(&locked, Permissions::from_mode(0o555u32)).unwrap();
         obey_permissions();
         let own = fs::write(locked.join("own"), "x").unwrap_err();
-        let child = std::process::Command::new(env::var_os("DX_PROCESS_PROBE").unwrap())
-            .arg(format!("--started={}", locked.join("child").display()))
-            .output()
-            .unwrap();
+        let mut probe = Command::new(env::var_os("DX_PROCESS_PROBE").unwrap());
+        let _command = probe.arg(format!("--started={}", locked.join("child").display()));
+        let child = run_captured(&mut probe, DEFAULT_TIMEOUT).unwrap();
         assert_eq!(own.kind(), ErrorKind::PermissionDenied);
-        assert!(!child.status.success(), "{child:?}");
+        assert_ne!(child.code, Some(0i32), "{child:?}");
         assert_eq!(fs::read_dir(&locked).unwrap().count(), 0);
         obey_permissions();
     }

@@ -380,7 +380,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if p.test {
 			if plain[p.name] && !p.plain {
 				old := existingRule(args.File, testKind, p.name)
-				if !p.tests || old == nil || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
+				if !p.tests || old == nil || keepsRunner(old) || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
 					continue
 				}
 				old.DelAttr("runner")
@@ -433,6 +433,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	return mergeStale(args.Dir, args.File, result)
+}
+
+func keepsRunner(r *rule.Rule) bool {
+	comments := r.AttrComments("runner")
+	return r.ShouldKeep() || comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {

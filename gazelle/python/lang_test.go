@@ -1101,6 +1101,36 @@ exports_files(["tool_test.py"])
 	}
 }
 
+func TestGenerateRepairsPlainRunnerWithoutKeep(t *testing.T) {
+	for name, tc := range map[string]struct {
+		build string
+		want  string
+	}{
+		"no keep":           {`python_test(name = "a_test", srcs = ["a_test.py"], runner = "plain")`, ""},
+		"keep on the rule":  {"# keep\npython_test(name = \"a_test\", srcs = [\"a_test.py\"], runner = \"plain\")", "plain"},
+		"keep on attribute": {"python_test(\n    name = \"a_test\",\n    srcs = [\"a_test.py\"],\n    runner = \"plain\",  # keep\n)", "plain"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/a_test.py", "def test_a():\n    pass\n")
+			NewLanguage().GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg"),
+				Rel:          "pkg",
+				File:         file,
+				RegularFiles: []string{"a_test.py"},
+			})
+			if got := file.Rules[0].AttrString("runner"); got != tc.want {
+				t.Errorf("runner = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateKeepsHandwrittenPackageSplit(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"top/ledger/core/__init__.py":       "",

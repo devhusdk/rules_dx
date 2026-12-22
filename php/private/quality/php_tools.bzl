@@ -1,9 +1,8 @@
 """Quality tool rows for the php family."""
 
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
-visibility(["//tools/..."])
+visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
@@ -17,7 +16,6 @@ TOOLS = [
                 classes = ["php"],
                 family = "php",
                 fix = "check_only",
-                platforms = LANGS["php"]["platforms"],
             ),
         ],
     ),
@@ -35,7 +33,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "php",
                 fix = "check_only",
-                platforms = LANGS["php"]["platforms"],
             ),
         ],
     ),

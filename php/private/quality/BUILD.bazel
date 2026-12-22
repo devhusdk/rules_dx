@@ -8,6 +8,8 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
+exports_files(["php.bzl"])
+
 real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
@@ -21,6 +23,8 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "php.bzl",
+        "php_tools.bzl",
         "//php:BUILD.bazel",
         "//php:defs.bzl",
         "//php:extensions.bzl",

@@ -56,10 +56,11 @@ def _preflight_context(ctx):
         "options": {"path_tools": [("terraform_preflight", ctx.executable._dx, ["terraform_preflight"])]},
     }
 
-def _trivy_hook(_target, ctx, _resolved, capability, _what, _shared):
+def _trivy_hook(target, ctx, resolved, capability, what, shared):
     if capability != "lint":
         return real_context()
-    return real_context(**_preflight_context(ctx))
+    lists = default_files_hook(["tf", "json"])(target, ctx, resolved, capability, what, shared).resolve_lists
+    return real_context(resolve_lists = lists, **_preflight_context(ctx))
 
 def _terraform_hook(target, ctx, resolved, capability, what, shared):
     if capability != "typecheck":

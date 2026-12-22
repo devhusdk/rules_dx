@@ -4,7 +4,7 @@ use super::check::{
 };
 use super::config_tools::{
     ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
-    preflight_invocation, structure_test_configs, trivy_severities,
+    preflight_invocation, structure_test_configs, terraform_scans, trivy_severities,
 };
 use super::schema::{breaking_image, check_buf_config, matching_import};
 use super::split::{CheckInput, SplitCheck, tokenized};
@@ -370,7 +370,7 @@ pub(super) fn plan(
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, root),
-        "trivy_config" => return trivy_config(input, files),
+        "trivy_config" => return trivy_config(input, files, around),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
         "julialint" => return julialint(input, files, root),
@@ -1363,7 +1363,11 @@ fn bicep_scan(
     explicit
 }
 
-fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
+fn trivy_config(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "trivy_config";
     let owned = trivy_severities(TOOL, input.tool, input.config)?;
     let severities: Vec<&str> = owned.iter().map(String::as_str).collect();
@@ -1391,35 +1395,45 @@ fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, Ru
         ));
         return Ok(explicit);
     }
-    for name in files {
-        let file = staged_path(input.scratch_root, name);
-        if terraform_preflight::is_terraform(&file) {
-            explicit.invocations.push(preflight_invocation(
-                preflight_binary(TOOL, input.tool)?,
-                terraform_preflight::MODE_FILE,
-                input.scratch_root,
-                &[&file],
-            ));
-            explicit.gates.push(Gate::default());
-            explicit.invocations.push(commands::trivy_config_check(
-                &input.tool.binary,
-                &file,
-                &cache,
-                &severities,
-            ));
-            explicit.gates.push(Gate {
-                if_ok: true,
-                optional: false,
-            });
-        } else {
-            explicit.invocations.push(commands::trivy_config_check(
-                &input.tool.binary,
-                &file,
-                &cache,
-                &severities,
-            ));
-            explicit.gates.push(Gate::default());
-        }
+    let staged = |name: &String| staged_path(input.scratch_root, name);
+    let paths: Vec<PathBuf> = files.iter().map(staged).collect();
+    let around_paths: Vec<PathBuf> = around
+        .siblings
+        .iter()
+        .chain(around.resolves)
+        .map(staged)
+        .collect();
+    for scan in terraform_scans(&paths, &around_paths) {
+        let read: Vec<&Path> = scan.files.iter().map(PathBuf::as_path).collect();
+        explicit.invocations.push(preflight_invocation(
+            preflight_binary(TOOL, input.tool)?,
+            terraform_preflight::MODE_FILE,
+            input.scratch_root,
+            &read,
+        ));
+        explicit.gates.push(Gate::default());
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            &scan.dir,
+            &cache,
+            &severities,
+        ));
+        explicit.gates.push(Gate {
+            if_ok: true,
+            optional: false,
+        });
+    }
+    for file in paths
+        .iter()
+        .filter(|path| !terraform_preflight::is_terraform(path))
+    {
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            file,
+            &cache,
+            &severities,
+        ));
+        explicit.gates.push(Gate::default());
     }
     Ok(explicit)
 }

@@ -1,10 +1,11 @@
+use alloc::collections::BTreeSet;
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::opa::parse_opa_check;
-use quality_adapter::parsers::trivy_config::{parse_trivy_config, parse_trivy_report};
+use quality_adapter::parsers::trivy_config::{Reported, parse_trivy_config, parse_trivy_report};
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
-use quality_finding::common::{FileFinding, ParseError};
+use quality_finding::common::{FileFinding, ParseError, known_lexical};
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_preflight::{regal_preflight, terraform_preflight};
 
@@ -268,11 +269,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if let Some(bicep) = tool.path_tools.iter().find(|helper| helper.name == "bicep") {
                 return scan_bicep(backend, call, &cache, &severities, &bicep.binary);
             }
+            let mut findings = scan_terraform(backend, call, &cache, &severities)?;
             let (_, names) = super::single_run::paths(call);
-            let mut findings = Vec::new();
             for name in &names {
-                if let Some(problem) = terraform_module_problem(backend, call, name)? {
-                    findings.push(problem);
+                if terraform_preflight::is_terraform(Path::new(name)) {
                     continue;
                 }
                 let invocation = commands::trivy_config_check(
@@ -866,7 +866,10 @@ fn scan_chart(
     let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
     let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
     let report = parse_trivy_report(&out.stdout, &out.stderr, out.code);
-    let mut findings = parsed(tool_id, report)?;
+    let mut findings: Vec<FileFinding> = parsed(tool_id, report)?
+        .into_iter()
+        .map(|entry| entry.found)
+        .collect();
     let staged_as = |name: &str| staged.iter().find(|entry| entry.0 == name);
     for found in &mut findings {
         let target = found.file.replace('\\', "/");
@@ -888,6 +891,126 @@ fn scan_chart(
     }
     Ok(findings)
 }
+
+pub(super) struct TerraformScan {
+    pub dir: PathBuf,
+    pub files: Vec<PathBuf>,
+}
+
+pub(super) fn terraform_scans(owned: &[PathBuf], around: &[PathBuf]) -> Vec<TerraformScan> {
+    let terraform = |path: &&PathBuf| terraform_preflight::is_terraform(path);
+    let dirs: BTreeSet<&Path> = owned
+        .iter()
+        .filter(terraform)
+        .filter_map(|path| path.parent())
+        .collect();
+    let mut scans: Vec<TerraformScan> = Vec::new();
+    for dir in dirs {
+        if scans.iter().any(|scan| dir.starts_with(&scan.dir)) {
+            continue;
+        }
+        let files: BTreeSet<&PathBuf> = owned
+            .iter()
+            .chain(around)
+            .filter(terraform)
+            .filter(|path| path.starts_with(dir))
+            .collect();
+        scans.push(TerraformScan {
+            dir: dir.to_path_buf(),
+            files: files.into_iter().cloned().collect(),
+        });
+    }
+    scans
+}
+
+fn scan_terraform(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
+    cache: &Path,
+    severities: &[&str],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let tool = call.tool;
+    let scratch = &call.staged.scratch;
+    let (_, owned) = super::single_run::paths(call);
+    let owned_paths: Vec<PathBuf> = owned.iter().map(PathBuf::from).collect();
+    let around: Vec<PathBuf> = call
+        .staged
+        .sibling_pairs
+        .iter()
+        .chain(&call.staged.resolve_pairs)
+        .map(|pair| pair.1.clone())
+        .collect();
+    let around_names: Vec<String> = around
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    let known: Vec<&str> = owned
+        .iter()
+        .chain(&around_names)
+        .map(String::as_str)
+        .collect();
+    let mut findings: Vec<FileFinding> = Vec::new();
+    for scan in terraform_scans(&owned_paths, &around) {
+        let files: Vec<&Path> = scan.files.iter().map(PathBuf::as_path).collect();
+        let mode = terraform_preflight::MODE_FILE;
+        let problems = terraform_preflight_problems(backend, tool_id, tool, scratch, mode, &files)?;
+        if !problems.is_empty() {
+            let fallback = scan
+                .files
+                .iter()
+                .find(|path| owned_paths.contains(path))
+                .map_or_else(String::new, |path| path.to_string_lossy().into_owned());
+            findings.extend(module_source_findings(
+                tool_id,
+                scratch.root(),
+                problems,
+                &owned,
+                &fallback,
+            ));
+            continue;
+        }
+        let invocation = commands::trivy_config_check(&tool.binary, &scan.dir, cache, severities);
+        let out = backend.run(tool_id, tool, &invocation, scratch)?;
+        let staged_as = |file: &str| {
+            let path = scan.dir.join(file);
+            known_lexical("trivy_config", &known, &path.to_string_lossy())
+        };
+        let report = parse_trivy_report(&out.stdout, &out.stderr, out.code);
+        for Reported { calls, mut found } in parsed(tool_id, report)? {
+            if !terraform_preflight::is_terraform(Path::new(&found.file)) {
+                continue;
+            }
+            let target = parsed(tool_id, staged_as(&found.file))?;
+            if owned.iter().any(|name| name == target) {
+                target.clone_into(&mut found.file);
+            } else {
+                let caller = calls.into_iter().rev().find_map(|at| {
+                    let name = staged_as(&at.file).ok()?;
+                    owned.iter().any(|own| own == name).then_some((name, at))
+                });
+                let Some((name, at)) = caller else {
+                    continue;
+                };
+                let shown = Path::new(target);
+                found.finding.message = format!(
+                    "{}:{}: {}",
+                    dx_path_core::posix(shown.strip_prefix(scratch.root()).unwrap_or(shown)),
+                    found.finding.start.line,
+                    found.finding.message
+                );
+                found.finding.start = at.start;
+                found.finding.end = at.end;
+                name.clone_into(&mut found.file);
+            }
+            if !findings.contains(&found) {
+                findings.push(found);
+            }
+        }
+    }
+    Ok(findings)
+}
+
 pub(super) fn terraform_preflight_problems(
     backend: &RealBackend,
     tool_id: &str,
@@ -954,43 +1077,19 @@ pub(super) fn preflight_invocation(
     }
 }
 
-fn terraform_module_problem(
-    backend: &RealBackend,
-    call: &super::check::CheckCall<'_>,
-    name: &str,
-) -> Result<Option<FileFinding>, RunnerError> {
-    let path = Path::new(name);
-    if !terraform_preflight::is_terraform(path) {
-        return Ok(None);
-    }
-    let scratch = &call.staged.scratch;
-    let mode = terraform_preflight::MODE_FILE;
-    let problems =
-        terraform_preflight_problems(backend, call.tool_id, call.tool, scratch, mode, &[path])?;
-    Ok(problems
-        .into_iter()
-        .next()
-        .map(|(_, found)| module_source_finding(call.tool_id, name, found)))
-}
-
-pub(super) fn terraform_init_problems(
-    backend: &RealBackend,
+pub(super) fn module_source_findings(
     tool_id: &str,
-    tool: &RealTool,
-    scratch: &Scratch,
-    dir: &Path,
+    root: &Path,
+    problems: Vec<(PathBuf, terraform_preflight::Problem)>,
     owned: &[String],
     fallback: &str,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let root = scratch.root();
-    let mode = terraform_preflight::MODE_INIT;
-    let problems = terraform_preflight_problems(backend, tool_id, tool, scratch, mode, &[dir])?;
-    let mut findings = Vec::new();
-    for (file, problem) in problems {
-        let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)
-        {
-            module_source_finding(tool_id, name, problem)
-        } else {
+) -> Vec<FileFinding> {
+    problems
+        .into_iter()
+        .map(|(file, problem)| {
+            if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file) {
+                return module_source_finding(tool_id, name, problem);
+            }
             let shown = dx_path_core::posix(file.strip_prefix(root).unwrap_or(&file));
             let message = format!("{shown}:{}: {}", problem.line, problem.message);
             module_source_finding(
@@ -1002,10 +1101,8 @@ pub(super) fn terraform_init_problems(
                     message,
                 },
             )
-        };
-        findings.push(finding);
-    }
-    Ok(findings)
+        })
+        .collect()
 }
 
 fn module_source_finding(

@@ -1,7 +1,13 @@
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, Finding, RelatedLocation, TextPosition, ToolSeverity};
 
 const TOOL: &str = "trivy_config";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reported {
+    pub calls: Vec<RelatedLocation>,
+    pub found: FileFinding,
+}
 
 fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
@@ -11,6 +17,42 @@ fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input s
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
+fn span(place: Option<&serde_json::Value>) -> (TextPosition, Option<TextPosition>) {
+    let line = |key: &str| {
+        place
+            .and_then(|place| place.get(key))
+            .and_then(serde_json::Value::as_u64)
+            .filter(|line| *line > 0)
+    };
+    let first = line("StartLine").unwrap_or(1);
+    let (start, _) = point(first, 1);
+    let end = line("EndLine")
+        .filter(|last| *last > first)
+        .map(|last| TextPosition {
+            line: last,
+            column: 1,
+        });
+    (start, end)
+}
+
+fn module_calls(cause: Option<&serde_json::Value>) -> Result<Vec<RelatedLocation>, ParseError> {
+    let mut calls = Vec::new();
+    let occurrences = cause
+        .and_then(|cause| cause.get("Occurrences"))
+        .and_then(serde_json::Value::as_array);
+    for occurrence in occurrences.into_iter().flatten() {
+        if text(occurrence, "Resource")?.starts_with("module.") {
+            let (start, end) = span(occurrence.get("Location"));
+            calls.push(RelatedLocation {
+                end,
+                file: text(occurrence, "Filename")?.to_owned(),
+                start,
+            });
+        }
+    }
+    Ok(calls)
+}
+
 #[inline]
 pub fn parse_trivy_config(
     stdout: &[u8],
@@ -18,11 +60,13 @@ pub fn parse_trivy_config(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let mut findings = parse_trivy_report(stdout, stderr, code)?;
-    for found in &mut findings {
-        known_spelled(TOOL, files, &found.file)?.clone_into(&mut found.file);
-    }
-    Ok(findings)
+    parse_trivy_report(stdout, stderr, code)?
+        .into_iter()
+        .map(|Reported { mut found, .. }| {
+            known_spelled(TOOL, files, &found.file)?.clone_into(&mut found.file);
+            Ok(found)
+        })
+        .collect()
 }
 
 #[inline]
@@ -30,7 +74,7 @@ pub fn parse_trivy_report(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
-) -> Result<Vec<FileFinding>, ParseError> {
+) -> Result<Vec<Reported>, ParseError> {
     if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
@@ -74,32 +118,22 @@ pub fn parse_trivy_report(
                 }
             };
             let cause = entry.get("CauseMetadata");
-            let line = |key: &str| {
-                cause
-                    .and_then(|cause| cause.get(key))
-                    .and_then(serde_json::Value::as_u64)
-                    .filter(|line| *line > 0)
-            };
-            let first = line("StartLine").unwrap_or(1);
-            let (start, _) = point(first, 1);
-            let end = line("EndLine")
-                .filter(|last| *last > first)
-                .map(|last| TextPosition {
-                    line: last,
-                    column: 1,
-                });
-            findings.push(FileFinding {
-                file: target.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: text(entry, "ID")?.to_owned(),
-                    message: text(entry, "Title")?.trim().to_owned(),
-                    severity,
-                    start,
-                    end,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
-                    related: Vec::new(),
+            let (start, end) = span(cause);
+            findings.push(Reported {
+                calls: module_calls(cause)?,
+                found: FileFinding {
+                    file: target.to_owned(),
+                    finding: Finding {
+                        tool_id: TOOL.to_owned(),
+                        rule_id: text(entry, "ID")?.to_owned(),
+                        message: text(entry, "Title")?.trim().to_owned(),
+                        severity,
+                        start,
+                        end,
+                        suggestions: Vec::new(),
+                        encoding: ColumnEncoding::Scalars,
+                        related: Vec::new(),
+                    },
                 },
             });
         }
@@ -145,6 +179,23 @@ mod tests {
         let findings = parse_trivy_config(medium.as_bytes(), b"", Some(0i32), &["Dockerfile"])
             .expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
+    }
+
+    #[test]
+    fn a_finding_in_a_called_module_carries_its_module_calls() {
+        let report = br#"{"Results":[{"Target":"../bucket/main.tf","Misconfigurations":[{"ID":"AWS-0092","Title":"Public ACL","Severity":"HIGH","CauseMetadata":{"Resource":"module.site","StartLine":5,"EndLine":5,"Occurrences":[{"Resource":"aws_s3_bucket_acl.b","Filename":"../bucket/main.tf","Location":{"StartLine":3,"EndLine":6}},{"Resource":"module.site","Filename":"main.tf","Location":{"StartLine":2,"EndLine":4}}]}}]}]}"#;
+        let findings = parse_trivy_report(report, b"", Some(0i32)).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].found.file, "../bucket/main.tf");
+        assert_eq!(findings[0].found.finding.start.line, 5);
+        assert_eq!(
+            findings[0].calls,
+            [RelatedLocation {
+                end: Some(TextPosition { line: 4, column: 1 }),
+                file: "main.tf".to_owned(),
+                start: TextPosition { line: 2, column: 1 },
+            }]
+        );
     }
 
     #[test]

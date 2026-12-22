@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use super::list::stop_check;
 use super::plan::{
-    drop_binary, drop_config, idle_releasable, is_source_build, unpinned_bazel,
+    drop_binary, drop_config, drop_source_build, idle_releasable, is_source_build, unpinned_bazel,
     unused_install_bases,
 };
 use super::reclaim::drop_base;
@@ -198,7 +198,7 @@ pub(super) fn apply_bases(
         let removed = if base.owner == BaseOwner::Install {
             remove_install_base(&base.dir, |dir| host.remove_tree(dir))
         } else if is_source_build(pool, &base.dir) {
-            host.remove_tree(&base.dir)
+            drop_source_build(host, &base.dir)
         } else {
             drop_output_base()
         };

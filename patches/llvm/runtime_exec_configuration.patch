@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1021, hermeticbuild/hermetic-llvm#1022
+Why: Each runtime builds in the exec configuration of the target that reaches it, with that target's platform, macOS minimum OS and MSVC CRT features, so a tool and a target of one platform share one runtime build, two platforms with the same name get an output directory each, and the MinGW CRT search directory keeps the `libmingw32.a` style names that `-lmingw32` looks for (upstream: hermeticbuild/hermetic-llvm#1022; drop when an llvm release has it)
 
 diff --git a/runtimes/mingw/BUILD.bazel b/runtimes/mingw/BUILD.bazel
 --- a/runtimes/mingw/BUILD.bazel

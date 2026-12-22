@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#418, hermeticbuild/rules_rs#424
+Why: The Miri aspect follows a `rust_proc_macro_exec` forwarder to its `actual` crate, so a crate that uses a `rust_proc_macro` gets the proc macro's Miri build, and a proc macro's Miri inputs omit the exec sysroot that shadowed the target sysroot (E0460) (upstream: hermeticbuild/rules_rs#418, hermeticbuild/rules_rs#424; the PR follows once rules_rs pins a rules_rust with `ProcMacroExecInfo` from hermeticbuild/rules_rust#147)
 The rules_rs PR follows once rules_rs pins a rules_rust with hermeticbuild/rules_rust#147, which adds ProcMacroExecInfo.
 diff --git a/rs/experimental/miri/private/compile.bzl b/rs/experimental/miri/private/compile.bzl
 --- a/rs/experimental/miri/private/compile.bzl

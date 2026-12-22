@@ -1,4 +1,5 @@
 Upstream: held (aspect-build/rules_js)
+Why: An `npm_translate_lock` hub keeps each package's store and link arguments as JSON text in one `links.bzl` instead of one `.bzl` file with three functions per package. Bazel retains the syntax tree of every loaded function for the life of the server, and it frees the decoded arguments once the targets exist. The hub creates the same targets, and each `__links` repo keeps its `defs.bzl` (upstream: held, aspect-build/rules_js; drop when a rules_js release has it)
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 index 6facb12..179a7d6 100644
 --- a/npm/extensions.bzl

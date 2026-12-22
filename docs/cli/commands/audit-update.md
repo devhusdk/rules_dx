@@ -545,8 +545,7 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` to look the fixes up. When every fix the line names is merged in the BCR, or is in a release at or below the new version, dx:
 
 - deletes the patch file;
-- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
-- removes its row from `patches/README.md`.
+- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty.
 
 Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
 

@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-launcher#104
+Why: Leaves Ctrl-C and Ctrl-Break to the launched program: without it the launcher exits at once, which kills the program during its cleanup and loses its exit code (upstream: hermeticbuild/hermetic-launcher#104).
 diff --git a/launcher/private/runtime/win32.h b/launcher/private/runtime/win32.h
 index e28b828..528f4bb 100644
 --- a/launcher/private/runtime/win32.h

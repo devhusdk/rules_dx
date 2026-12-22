@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4856
+Why: `go_tool_transition` sets `bootstrap_nogo` only when the root module registers a nogo with `go_sdk.nogo`. Without one the setting changes nothing, but it gave every Go tool built for the exec platform, such as `protoc-gen-go` and `go-protoc-bin`, its own exec configuration that analyzed the Go SDK and the LLVM C++ toolchain again
 --- a/go/private/nogo.bzl
 +++ b/go/private/nogo.bzl
 @@ -39,9 +39,11 @@

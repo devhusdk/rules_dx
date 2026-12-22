@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_cc)
+Why: `cc_toolchain` converts each `cc_args` to its legacy form once and shares the result between the actions it applies to, instead of converting it again for every action. The action configs and features stay the same
 diff --git a/cc/toolchains/impl/BUILD b/cc/toolchains/impl/BUILD
 --- a/cc/toolchains/impl/BUILD
 +++ b/cc/toolchains/impl/BUILD

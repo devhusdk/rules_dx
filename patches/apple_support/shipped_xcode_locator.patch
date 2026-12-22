@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/apple_support)
+Why: `run_xcode_locator` copies the `xcode-locator` that a Bazel for macOS has in its install directory, built from the same source, instead of compiling it with `xcrun --sdk macosx clang` in every new output base. Without that file, or with a source outside `@bazel_tools`, it compiles as before
 
 --- a/xcode/xcode_configure.bzl
 +++ b/xcode/xcode_configure.bzl

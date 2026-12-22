@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the licence file names come from //core:license_text.bzl)
+Why: A crate's target names each licence text, and each file of a directory such as `LICENSES/`, on its own, as `license_text_path` in `//core:license_text.bzl` tells them. The shipped crate inventory (`deploy/private/release/inventory.bzl`) and the source bundles of prebuilt tools (`tools/prebuilt/recipe.bzl`) find the texts by label, so a text inside a directory label would be missing from a release. Needs `crate_directories.patch`
 --- a/rs/private/rust_crate.bzl
 +++ b/rs/private/rust_crate.bzl
 @@ -1,3 +1,4 @@

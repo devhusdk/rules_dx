@@ -1,4 +1,5 @@
 Upstream: held (lukasoyen/bazel_linux_packages)
+Why: A macOS host unpacks the pinned Debian and Ubuntu packages with its own `tar` and `ln` and the pinned macOS zstd and Bazel unpacks the package indices, so a macOS build for Linux has the Ubuntu sysroot; upstream unpacks with a Linux busybox only. `patchelf` is fetched only for a sysroot that sets `fix_rpath_with_patchelf`
 diff --git a/MODULE.bazel b/MODULE.bazel
 index f031c2c..63e387a 100644
 --- a/MODULE.bazel

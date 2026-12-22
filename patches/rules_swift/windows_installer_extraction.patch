@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_swift#2043
+Why: `extract_windows_installer.ps1` unpacks a swift.org Windows installer without installing it (bazelbuild/rules_swift#2043; drop when a rules_swift release has it)
 diff --git a/swift/internal/extensions/extract_windows_installer.ps1 b/swift/internal/extensions/extract_windows_installer.ps1
 --- /dev/null
 +++ b/swift/internal/extensions/extract_windows_installer.ps1

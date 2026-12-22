@@ -493,7 +493,7 @@ fn run_plans_ruby_sets() {
 }
 
 #[test]
-fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
+fn a_patched_module_drops_its_released_patches_and_refreshes_the_patch_list() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);
     let root = dir.path();

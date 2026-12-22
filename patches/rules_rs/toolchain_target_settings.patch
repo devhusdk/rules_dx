@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#406
+Why: `toolchains.toolchain` takes `target_settings`, which every toolchain it declares carries, so the rules_dx toolchains resolve only under `//config:toolchains_on`
 diff --git a/rs/private/toolchains_repository.bzl b/rs/private/toolchains_repository.bzl
 --- a/rs/private/toolchains_repository.bzl
 +++ b/rs/private/toolchains_repository.bzl

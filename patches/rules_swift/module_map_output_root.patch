@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_swift)
+Why: A generated module map names a generated header of its own configuration without `bazel-out/<configuration>`, so a path mapped Objective-C compile finds the header. Not posted upstream yet
 
 --- a/swift/internal/module_maps.bzl
 +++ b/swift/internal/module_maps.bzl

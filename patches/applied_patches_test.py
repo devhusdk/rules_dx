@@ -50,6 +50,16 @@ def applied_patches() -> list[str]:
     return cast("list[str]", module["applied"]) + pinned_patches(pins)
 
 
+def reason(patch_text: str) -> str | None:
+    """Return the text of the Why line above the diff, or None when there is none."""
+    for line in patch_text.splitlines():
+        if line.startswith(("--- ", "diff ")):
+            return None
+        if line.startswith("Why: ") and line[5:].strip():
+            return line[5:].strip()
+    return None
+
+
 def file_changes(patch_text: str) -> list[tuple[str, str]]:
     """Return the old and new path of each file a patch changes, empty for none."""
 
@@ -100,6 +110,29 @@ class TestAppliedPatches:
             "labels into patches/ directories without a BUILD.bazel"
         )
 
+    def test_every_module_patch_has_a_reason(self) -> None:
+        """Check the header of every patch of a module says why it is applied."""
+        found = json.loads(
+            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
+        )
+        patches = Path(os.environ["PATCHES_BZL"]).parent
+        missing = [
+            patch
+            for entry in found["overrides"] + found["tags"]
+            for patch in entry["patches"]
+            if reason((patches / patch).read_text(encoding="utf-8")) is None
+        ]
+        assert missing == [], "add a `Why: <reason>` line above the diff"
+
+    def test_reason(self) -> None:
+        """Check only a Why line with text above the diff is a reason."""
+        diff = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n"
+        assert reason(f"Upstream: o/r#1\nWhy: Fixes x\n{diff}") == "Fixes x"
+        assert reason(f"Why: --- a/x\nUpstream: o/r#1\n{diff}") == "--- a/x"
+        assert reason(f"Upstream: o/r#1\n{diff}") is None
+        assert reason(f"Upstream: o/r#1\nWhy: \n{diff}") is None
+        assert reason(f"diff --git a/x b/x\nWhy: Fixes x\n{diff}") is None
+
     def test_pinned_patches(self) -> None:
         """Check only the patches in patches/ of a pinned source are found."""
         labels = ["//patches/x:a.patch", "//java/private:b.patch"]
@@ -112,7 +145,7 @@ class TestAppliedPatches:
             Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
         )
         assert found["pruned"], "MODULE.bazel patches no archive that drops files"
-        patches = Path(os.environ["PATCHES_README"]).parent
+        patches = Path(os.environ["PATCHES_BZL"]).parent
         missing = [
             f"{archive['name']}: {archive['patches'][index]} edits {path}"
             for archive in found["pruned"]
@@ -164,7 +197,7 @@ class TestAppliedPatches:
 
     def test_every_applied_patch_is_test_data(self) -> None:
         """Check module_srcs holds every applied patch."""
-        patches = Path(os.environ["PATCHES_README"]).parent
+        patches = Path(os.environ["PATCHES_BZL"]).parent
         missing = [path for path in applied_patches() if not (patches / path).is_file()]
         assert missing == [], f"module_srcs lacks {missing}"
 

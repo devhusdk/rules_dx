@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
+Why: Every stage0 runtime builds in the static linkmode, so the stage0 shared runtimes (glibc, musl, sanitizer `.shared` libraries) and the stage0 static ones share one configuration; linkmode changes only Windows stage0 builds, which have no stage0 shared runtimes. The stage1 shared libc++ and libunwind link objects compiled in stage0, so outside Windows they share one compile with the static runtimes (upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055; drop when an llvm release has them)
 
 diff --git a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
 index 29b8877..23938df 100644

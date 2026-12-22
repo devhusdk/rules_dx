@@ -1,18 +1,16 @@
 """Android SDK, NDK and packaging pin and selection coverage."""
 
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
-load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
+load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 
 def _packaging_checks():
     checks = []
-    checks.append(expect_equal("abis for tuples", abis_for(["device", "emulator"]), ["arm64-v8a", "x86_64"]))
-    checks.append(expect_equal("abis skip unknown tuples", abis_for(["device", "watch"]), ["arm64-v8a"]))
     checks.append(expect_equal("known abi errors", abi_errors(["arm64-v8a", "x86_64"]), []))
     checks.append(expect_equal(
         "unknown abi errors",
@@ -45,13 +43,6 @@ def _packaging_checks():
         app_id_errors("com.exa-mple.app"),
         ["android_rust_apk: app_id part 'exa-mple' holds '-'"],
     ))
-    checks.append(expect_equal("local sdk request", sdk_request_errors("/sdk", ["android-sdk-license"]), []))
-    checks.append(expect_equal(
-        "unlicensed sdk request",
-        sdk_request_errors("/sdk", []),
-        ["android_app_sdk: accept android-sdk-license before packaging"],
-    ))
-    checks.append(expect_equal("unset sdk request", sdk_request_errors("", []), []))
     checks.append(expect_equal("manifest lib name", manifest_lib_name("app_apk"), "app_apk_bin"))
     checks.append(expect_equal(
         "abi platforms keep order",
@@ -316,9 +307,6 @@ def _android_checks():
     checks.append(expect_equal("dependency api level is ignored", merged.request.api_level, default_request().api_level))
     checks.append(expect_equal("dependency mirror is ignored", merged.request.mirror, default_request().mirror))
     checks.append(expect_equal("no tag takes the default", select_request([], [], default_request()).request, default_request()))
-    checks.append(expect_false("no request fetches nothing", fetches_payload([])))
-    checks.append(expect_false("disabled request fetches nothing", fetches_payload([_request(enabled = False)])))
-    checks.append(expect_true("default request fetches", fetches_payload([default_request()])))
     checks.append(expect_equal(
         "missing license fails",
         request_errors(_request(accept_licenses = [])),
@@ -432,27 +420,22 @@ def _toolchain_checks():
     checks = []
     checks.append(expect_equal(
         "enabled selection is clean",
-        toolchain_repo_errors("27.0.12077973", 31, "shared"),
+        toolchain_repo_errors(31, "shared"),
         [],
     ))
     checks.append(expect_equal(
         "zero api is clean",
-        toolchain_repo_errors("27.2.12479018", 0, "static"),
+        toolchain_repo_errors(0, "static"),
         [],
     ))
     checks.append(expect_equal(
-        "other lineage fails",
-        toolchain_repo_errors("26.3.11579264", 31, "shared"),
-        ["android: ndk revision '26.3.11579264' is outside r27"],
-    ))
-    checks.append(expect_equal(
         "downgraded api fails",
-        toolchain_repo_errors("27.0.12077973", 29, "shared"),
+        toolchain_repo_errors(29, "shared"),
         ["android_ndk_toolchain: api_level 29 is below 31"],
     ))
     checks.append(expect_equal(
         "unknown runtime fails",
-        toolchain_repo_errors("27.0.12077973", 31, "system"),
+        toolchain_repo_errors(31, "system"),
         ["android: cxx_runtime 'system' is unknown: want shared, static, none"],
     ))
     return checks

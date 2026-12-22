@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 _TRIPLE = "x86_64-linux-musl"
 
 def _wrapper_args(env, actions):

@@ -1,0 +1,51 @@
+-- zig/mixed/build.zig --
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const zlib = b.dependency("zlib", .{});
+    _ = zlib;
+}
+-- zig/mixed/build.zig.zon --
+.{
+    .name = .hello,
+    .version = "0.1.0",
+    .dependencies = .{
+        // .commented = .{ .url = "x", .hash = "0" },
+        .zlib = .{
+            .url = "https://example.com/zlib.tar.gz",
+            .hash = "1220aaaa",
+        },
+        .clap = .{
+            .url = "https://example.com/clap.tar.gz",
+            .hash = "1220bbbb",
+        },
+        .local = .{ .path = "../local" },
+    },
+    .paths = .{""},
+}
+-- zig/mixed/src/main.zig --
+const std = @import("std");
+const known = @import("known");
+
+pub fn main() void {
+    _ = known;
+}
+-- zig/mixed/zig.lock.json --
+{
+  "ecosystem": "zig",
+  "packages": [
+    {
+      "name": "clap",
+      "version": "1220bbbb"
+    },
+    {
+      "name": "known",
+      "version": "1220cccc"
+    },
+    {
+      "name": "zlib",
+      "version": "1220aaaa"
+    }
+  ],
+  "schema": 1
+}

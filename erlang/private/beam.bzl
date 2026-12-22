@@ -4,10 +4,6 @@ load(":providers.bzl", "BeamInfo", "ErlangAppInfo", "ErlangNifInfo")
 
 visibility(["//elixir/private"])
 
-def _beams(info):
-    """The beams of one ErlangAppInfo: listed .beam files and ebin directories."""
-    return [f for f in info.beam if f.is_directory or f.extension == "beam"]
-
 NIFS_ATTR = {
     "nifs": attr.label_list(
         doc = "erlang_nif targets this app loads from its priv directory.",
@@ -24,8 +20,8 @@ def beam_providers(ctx, upstream, plts = [], code = []):
         objects_lists = depset(transitive = [nif.objects_lists for nif in nifs]),
     ), BeamInfo(
         app_name = info.app_name,
-        owned = depset(_beams(info)),
-        deps = depset([b for dep in info.deps for b in _beams(dep[ErlangAppInfo])]),
+        owned = info.beams,
+        deps = depset(transitive = [dep[ErlangAppInfo].beams for dep in info.deps]),
         extra_apps = info.extra_apps,
         plts = plts,
         code = code,

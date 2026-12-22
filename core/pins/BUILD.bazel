@@ -32,6 +32,7 @@ real_source_target(
         "dx_firefox.bzl",
         "dx_fortran.bzl",
         "dx_haskell.bzl",
+        "dx_jammy.bzl",
         "dx_julia.bzl",
         "dx_msix.bzl",
         "dx_ocaml.bzl",

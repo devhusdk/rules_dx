@@ -14,43 +14,38 @@ final class JsonSource {
   /** The next character when already read, else {@link #NONE}. */
   private int peeked = NONE;
 
-  /* default */ JsonSource(final Reader reader) {
+  JsonSource(final Reader reader) {
     this.reader = reader;
   }
 
-  /** The next character without consuming it, or -1 at the end. */
-  /* default */ int peek() throws IOException {
+  int peek() throws IOException {
     if (peeked == NONE) {
       peeked = reader.read();
     }
     return peeked;
   }
 
-  /** The next character, consumed, or -1 at the end. */
-  /* default */ int next() throws IOException {
+  int next() throws IOException {
     final int current = peek();
     peeked = NONE;
     return current;
   }
 
-  /** Skips whitespace and returns the next character without consuming it. */
-  /* default */ int skipSpace() throws IOException {
+  int skipSpace() throws IOException {
     while (isSpace(peek())) {
       next();
     }
     return peek();
   }
 
-  /** Consumes one character that must be {@code want}. */
-  /* default */ void expect(final char want) throws IOException {
+  void expect(final char want) throws IOException {
     final int got = next();
     if (got != want) {
       throw new IOException("bad JSON: expected '" + want + "', got " + describe(got));
     }
   }
 
-  /** Names a character for an error message. */
-  /* default */ static String describe(final int current) {
+  static String describe(final int current) {
     return current == -1 ? "end of input" : "'" + (char) current + "'";
   }
 

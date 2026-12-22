@@ -6,6 +6,8 @@ load("//bicep/private:providers.bzl", "BicepInfo")
 load("//bicep/private:registry.bzl", "cache_directory", "fetch_failure", "is_digest", "module_layer")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
+visibility("private")
+
 def _transitive_context_impl(env, target):
     info = target[BicepInfo]
     asserts.equals(env, ["app.bicep", "lib.bicep"], sorted([f.basename for f in info.transitive_srcs.to_list()]))

@@ -140,7 +140,7 @@ pub(crate) fn npm_deploy_main_checked(
     }
     let build_mode = deploy_build_mode(env);
     stdout_line(format_args!(
-        "npm_deploy: released {name} (tag {tag}, access {access}, build_mode: {build_mode})"
+        "npm_deploy: staged {name} (tag {tag}, access {access}, build_mode: {build_mode})"
     ));
     stdout_line(format_args!("  registry: {registry}"));
     stdout_line(format_args!("  provenance: {provenance}"));

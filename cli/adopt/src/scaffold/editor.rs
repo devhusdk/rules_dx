@@ -1,5 +1,4 @@
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::SourceTree;
 use alloc::collections::BTreeSet;
 use dx_generate::base_path;
@@ -46,7 +45,7 @@ const LOCAL_BIN: &str = ".dx/local/bin";
 
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
-pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
+const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
     ("ruff", "charliermarsh.ruff", &[".py", ".pyi"]),
     ("eslint", "dbaeumer.vscode-eslint", JS_FILES),
     ("biome", "biomejs.biome", JS_FILES),
@@ -55,9 +54,12 @@ pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-pub(super) const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
+const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
 
 const DX_TOML_PATTERN: &str = "/dx\\.toml$";
+
+const DX_TOML_SCHEMA_URL: &str =
+    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
 
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
@@ -116,10 +118,6 @@ impl EditorTools {
     }
 }
 
-fn dx_toml_schema_url() -> String {
-    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
-}
-
 pub(super) fn render_editor_recommendations(
     extensions: &BTreeSet<String>,
     tools: &EditorTools,
@@ -167,7 +165,7 @@ pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &Edito
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
+        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);

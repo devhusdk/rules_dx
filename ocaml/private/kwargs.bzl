@@ -1,12 +1,12 @@
 """Default attributes for the OCaml macros."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//ocaml/private/toolchain:cells.bzl", "OCAML_PLATFORM_CELLS")
 
 visibility(["//ocaml/private/tools", "//ocaml/tests"])
 
-PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS, lang_cells("ocaml"), "//ocaml/private/toolchain")
+PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS)
 
 OCAML_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

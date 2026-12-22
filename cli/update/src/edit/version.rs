@@ -1,4 +1,4 @@
-use super::sets::UpdateSet;
+use dx_ecosystems::UpdateSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WidenVersion {

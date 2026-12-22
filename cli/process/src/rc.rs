@@ -259,6 +259,12 @@ pub struct BazelRcPolicy {
 }
 
 impl BazelRcPolicy {
+    #[must_use]
+    #[inline]
+    pub fn defines_config(&self, bazel_command: &str, name: &str) -> bool {
+        !dx_rc::config_options(&self.rc_lines, bazel_command, name).is_empty()
+    }
+
     #[inline]
     pub fn ensure_profile_dir(&self) -> Result<(), String> {
         let Some(dir) = self.profile_dir.as_ref() else {

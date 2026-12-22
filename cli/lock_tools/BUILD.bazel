@@ -6,13 +6,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-LIBRARIES = {
-    name: "{}:{}_lib".format(package, name)
-    for name, package in LOCK_TOOLS.items()
-} | {
-    "java_lock": "//java/private/tools/lock/src:maven_lock_lib",
-}
-
 write_file(
     name = "lock_tools_rs",
     out = "lock_tools.rs",
@@ -22,11 +15,8 @@ write_file(
         "pub fn lock_tool(name: &str) -> Option<fn(&[String]) -> i32> {",
         "    match name {",
     ] + [
-        "        \"{}\" => Some({}::run_process),".format(
-            name,
-            library.split(":")[1].removesuffix("_lib"),
-        )
-        for name, library in LIBRARIES.items()
+        "        \"{0}\" => Some({0}::run_process),".format(name)
+        for name in LOCK_TOOLS
     ] + [
         "        _ => None,",
         "    }",
@@ -42,7 +32,10 @@ rust_library(
     crate_name = "dx_lock_tools",
     crate_root = ":lock_tools_rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = LIBRARIES.values(),
+    deps = [
+        "{}:{}_lib".format(package, name)
+        for name, package in LOCK_TOOLS.items()
+    ],
 )
 
 real_source_target(

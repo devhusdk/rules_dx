@@ -281,6 +281,7 @@ consumer_policy_tests(
             "case": "terraform_formatted",
             "expected_dx_results": [
                 "clean_terraform-real-format-terraform.pb",
+                "clean_terraform-real-typecheck-terraform.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_terraform",

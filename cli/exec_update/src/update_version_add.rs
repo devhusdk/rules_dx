@@ -1,5 +1,6 @@
 use super::dep_edit;
 use super::update_version::report_pending;
+use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_ADD_DECLARED, CODE_UPDATE_WIDEN_FAILED, operational, report_dx_error,
@@ -10,7 +11,6 @@ use dx_plan::resolve::QueryRunner;
 use dx_update::edit::AddError;
 use dx_update::edit::AddRequest;
 use dx_update::edit::UpdateRequest;
-use dx_update::edit::UpdateSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;

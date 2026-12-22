@@ -8,11 +8,11 @@ pub(crate) mod plans;
 pub(crate) mod pyproject;
 
 use super::gha::WORKFLOW_DIR;
-use super::sets::UpdateSet;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
 use cargo::plan_cargo_toml;
 use dx_adopt::lock_hubs;
+use dx_ecosystems::UpdateSet;
 use opam::plan_opam;
 use plans::{
     is_target_shape, plan_bazelversion, plan_cabal, plan_composer_json, plan_cpanfile,

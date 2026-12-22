@@ -19,16 +19,39 @@ dx test //julia/...
 
 ### Packages
 
-Pin your packages in a `Manifest.bazel.json` and load it in `MODULE.bazel`:
+1. List your packages in the `[deps]` of a `Project.toml`. Beside it, create an
+   empty `Manifest.toml` and a `Manifest.bazel.json` that holds `{}`.
+2. Add the resolver to the `BUILD.bazel` file in the same directory. The value
+   in `manifests` is the minor version of the Julia that rules_dx runs:
 
-```python
-julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
-julia.from_manifest(
-    name = "app_pkgs",
-    lockfile = "//:Manifest.bazel.json",
-)
-use_repo(julia, "app_pkgs")
-```
+   ```python
+   load("@rules_dx//julia:defs.bzl", "julia_pkg_resolve", "julia_pkg_resolve_test")
+
+   julia_pkg_resolve(
+       name = "resolve",
+       manifest_bazel_json = "Manifest.bazel.json",
+       manifests = {"Manifest.toml": "1.13"},
+       project_toml = "Project.toml",
+   )
+
+   julia_pkg_resolve_test(
+       name = "resolve_test",
+       resolver = ":resolve",
+   )
+   ```
+
+3. Run `bazel run //:resolve`. It writes both manifests. Run it again after you
+   change `Project.toml`. `resolve_test` fails when the manifests are out of date.
+4. Load the packages in `MODULE.bazel`:
+
+   ```python
+   julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
+   julia.from_manifest(
+       name = "app_pkgs",
+       lockfile = "//:Manifest.bazel.json",
+   )
+   use_repo(julia, "app_pkgs")
+   ```
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 

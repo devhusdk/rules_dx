@@ -74,6 +74,20 @@ To also check docstrings with `pydoclint`, add it in `dx.toml`:
 lint = ["+pydoclint"]
 ```
 
+## Toolchain
+
+rules_dx fetches its own Python. To name the version in your root
+`MODULE.bazel`:
+
+```starlark
+python = use_extension("@rules_dx//python:extensions.bzl", "python")
+python.toolchain(python_version = "3.12")
+```
+
+A version rules_dx does not pin fails and lists the pinned ones. Only the root
+module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
+is ignored.
+
 ## Packaging
 
 ### Native extensions
@@ -108,7 +122,7 @@ the hermetic MSVC runtime.
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. The consumer preset sets `build:windows --enable_runfiles`.
+enough. On Windows, `.dx/bazelrc` turns the directory on.
 
 ## Platforms
 

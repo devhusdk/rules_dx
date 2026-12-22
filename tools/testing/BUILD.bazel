@@ -356,7 +356,7 @@ rust_test(
     env = CONSUMER_MAVEN_ENV,
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -383,7 +383,7 @@ nested_bazel_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -396,7 +396,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -408,7 +408,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )

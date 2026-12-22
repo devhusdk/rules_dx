@@ -108,6 +108,8 @@ rust_library(
         "//cli/tree_digest:dx_tree_digest",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -247,6 +249,8 @@ rust_test(
         "//cli/tree_digest:dx_tree_digest",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],

@@ -114,14 +114,23 @@ def snapshot_paths(paths):
     files.extend([lang + "/README.md" for lang in langs if lang + "/README.md" in present])
     return struct(sources = sources, files = sorted(files))
 
+def link_files(rctx, links):
+    """Links each path of links to its target, and watches all targets in one call when Bazel copies them instead of one restart per file."""
+    for index, (link, target) in enumerate(links.items()):
+        rctx.symlink(target, link)
+        if index == 0 and rctx.path(link).realpath != target.realpath:
+            rctx.watch(*links.values())
+
 def _test_tags_sources_impl(rctx):
     """Symlinks the BUILD, .bzl and config files that tests read under snap/ and declares the snapshot rule over them."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
     ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
     paths = walk(ignored, _readdir(root)).files
     snapshot = snapshot_paths(paths)
-    for path in snapshot.sources + snapshot.files:
-        rctx.symlink(root.get_child(*path.split("/")), "snap/" + path + SNAP_SUFFIX)
+    link_files(rctx, {
+        "snap/" + path + SNAP_SUFFIX: root.get_child(*path.split("/"))
+        for path in snapshot.sources + snapshot.files
+    })
     rctx.file("BUILD.bazel", """load("@rules_dx//tools/ci:test_tags_sources.bzl", "test_tags_sources")
 
 test_tags_sources(

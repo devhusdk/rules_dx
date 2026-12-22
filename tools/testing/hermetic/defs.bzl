@@ -84,9 +84,6 @@ hermetic_manifest = rule(
 )
 
 PLATFORM_SUPPORT = platform_support(
-    "//tools/testing/hermetic:defs.bzl",
-    "HERMETIC_COMPATIBLE_WITH",
-    [["@platforms//os:linux"], ["@platforms//os:macos"], ["@platforms//os:windows"]],
     [Label("@platforms//os:linux"), Label("@platforms//os:macos"), Label("@platforms//os:windows")],
 )
 

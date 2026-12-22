@@ -1,6 +1,7 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
 load("//core:platform_key.bzl", "exe_name", "platform_constraints", "platform_cpu")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
@@ -44,8 +45,8 @@ def _cell(os, arch, min_runtime):
     }
 
 RELEASE_MATRIX = [
-    _cell("linux", "x86_64", "glibc-2.28"),
-    _cell("linux", "arm64", "glibc-2.28"),
+    _cell("linux", "x86_64", "glibc-" + GLIBC_FLOOR),
+    _cell("linux", "arm64", "glibc-" + GLIBC_FLOOR),
     _cell("macos", "arm64", "macos-14.0"),
     _cell("macos", "x86_64", "macos-14.0"),
     _cell("windows", "x86_64", "windows-10"),

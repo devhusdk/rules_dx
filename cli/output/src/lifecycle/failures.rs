@@ -4,6 +4,7 @@ use super::types::{
 };
 use super::{BUILD_FAILURE_RECORD_VERSION, EVENT_MESSAGE_LIMIT, FAILING_CASE_LIMIT};
 use crate::validation::{OutputError, check_path};
+use dx_error::code::ErrorCode;
 use serde_json::{Value, json};
 
 #[inline]
@@ -14,7 +15,16 @@ pub fn error_event(
     flag: Option<&str>,
     phase: Option<&str>,
 ) -> Result<Value, OutputError> {
-    error_map(code, message, path, flag, phase).map(Value::Object)
+    let mut map = error_map(code, message, path, flag, phase)?;
+    known_facts(&mut map, code);
+    Ok(Value::Object(map))
+}
+
+fn known_facts(map: &mut serde_json::Map<String, Value>, code: &str) {
+    if let Some(known) = ErrorCode::parse(code) {
+        let _cause = map.insert("cause".to_owned(), Value::from(known.cause().name()));
+        let _next = map.insert("next".to_owned(), Value::from(known.step()));
+    }
 }
 
 #[inline]
@@ -26,6 +36,7 @@ pub fn generation_error_event(
     detail: &GenerationDetail<'_>,
 ) -> Result<Value, OutputError> {
     let mut map = error_map(code, message, path, None, phase)?;
+    known_facts(&mut map, code);
     if !detail.language.is_empty() {
         let _unused84 = map.insert(
             "language".to_owned(),

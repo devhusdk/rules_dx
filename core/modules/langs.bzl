@@ -2223,6 +2223,8 @@ LANGS = json.decode("""{
       "julia_test",
       "julia_standalone_binary",
       "julia_bench",
+      "julia_pkg_resolve",
+      "julia_pkg_resolve_test",
       "julia_doc_shard"
     ],
     "family": "core",

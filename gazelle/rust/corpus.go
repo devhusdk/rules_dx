@@ -162,7 +162,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		if slash == "" {
 			slash = "."
 		}
-		if skipCorpusFile(slash) || !isRegular(args.Config, name, entry) {
+		if skipCorpusFile(slash) || !maybeRegular(args.Config, name, entry) {
 			return nil
 		}
 		base := path.Base(slash)
@@ -274,8 +274,12 @@ func skipCorpusFile(slash string) bool {
 		strings.Contains(slash, ".local.")
 }
 
-func isRegular(c *config.Config, name string, entry fs.DirEntry) bool {
-	return entry.Type().IsRegular() || common.RegularFile(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+func maybeRegular(c *config.Config, name string, entry fs.DirEntry) bool {
+	if entry.IsDir() || entry.Type().IsRegular() {
+		return !entry.IsDir()
+	}
+	info, err := os.Stat(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+	return err != nil || info.Mode().IsRegular()
 }
 
 func isStarlarkSource(base string) bool {
@@ -417,7 +421,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 				}
 				return nil
 			}
-			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || !isRegular(args.Config, name, entry) {
+			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || !maybeRegular(args.Config, name, entry) {
 				return nil
 			}
 			pkg := packageOf(path.Dir(slash))
@@ -474,7 +478,7 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 			}
 			return nil
 		}
-		if (base != "BUILD.bazel" && base != "BUILD") || !isRegular(c, rel, entry) {
+		if (base != "BUILD.bazel" && base != "BUILD") || !maybeRegular(c, rel, entry) {
 			return nil
 		}
 		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))

@@ -921,7 +921,7 @@ func sourceFiles(c *config.Config, rel string, needed func(dir string) bool) ([]
 				return fs.SkipDir
 			}
 		}
-		if strings.HasSuffix(entry.Name(), ".rs") && isRegular(c, name, entry) {
+		if strings.HasSuffix(entry.Name(), ".rs") && maybeRegular(c, name, entry) {
 			files = append(files, name)
 		}
 		return nil

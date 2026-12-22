@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -48,19 +49,20 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 		odd         func(name string) error
 		notes       []string
 		errors      []string
+		markdown    []string
 	}{
-		{"all readable", "", "", nil, nil, nil},
-		{"Starlark link to a directory", "", "fixtures/a/dir.bzl", link("."), nil, nil},
-		{"TOML link to a directory", "", "dir.toml", link("fixtures"), nil, nil},
-		{"Rust link to a directory", "", "lib.rs", link("fixtures"), nil, nil},
-		{"Markdown link to itself", "", "loop.md", link("loop.md"), nil, nil},
-		{"Rust link to itself", "", "lib.rs", link("lib.rs"), nil, nil},
-		{"BUILD link to a directory", "", "fixtures/BUILD", link("a"), nil, nil},
-		{"BUILD link to itself", "", "fixtures/BUILD", link("BUILD"), nil, nil},
-		{"folder no rule lists", "", "data", lock, unlessRoot("rust: skipped data: "), nil},
-		{"folder a rule lists", listing, "data", lock, nil, unlessRoot("rust: : open ")},
-		{"folder in a fixture", "", "fixtures/a/shut", lock, unlessRoot("rust: skipped fixtures/a/shut: "), nil},
-		{"fixture BUILD", "", "fixtures/a/BUILD.bazel", lock, unlessRoot("rust: skipped fixtures/a/BUILD.bazel: "), unlessRoot("rust: fixtures/a: read BUILD.bazel: ")},
+		{"all readable", "", "", nil, nil, nil, nil},
+		{"Starlark link to a directory", "", "fixtures/a/dir.bzl", link("."), nil, nil, nil},
+		{"TOML link to a directory", "", "dir.toml", link("fixtures"), nil, nil, nil},
+		{"Rust link to a directory", "", "lib.rs", link("fixtures"), nil, nil, nil},
+		{"Markdown link to itself", "", "loop.md", link("loop.md"), nil, nil, []string{"loop.md"}},
+		{"Rust link to itself", "", "lib.rs", link("lib.rs"), nil, nil, nil},
+		{"BUILD link to a directory", "", "fixtures/BUILD", link("a"), nil, nil, nil},
+		{"BUILD link to itself", "", "fixtures/BUILD", link("BUILD"), []string{"rust: skipped fixtures/BUILD: "}, nil, nil},
+		{"folder no rule lists", "", "data", lock, unlessRoot("rust: skipped data: "), nil, nil},
+		{"folder a rule lists", listing, "data", lock, nil, unlessRoot("rust: : open "), nil},
+		{"folder in a fixture", "", "fixtures/a/shut", lock, unlessRoot("rust: skipped fixtures/a/shut: "), nil, nil},
+		{"fixture BUILD", "", "fixtures/a/BUILD.bazel", lock, unlessRoot("rust: skipped fixtures/a/BUILD.bazel: "), unlessRoot("rust: fixtures/a: read BUILD.bazel: "), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			build := "# gazelle:exclude fixtures\n# gazelle:exclude data\n" + tc.rules
@@ -85,7 +87,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 			listed := map[string][]string{}
 			notes := stderrOf(t, func() {
 				for _, r := range l.GenerateRules(args).Gen {
-					listed[r.Name()] = r.AttrStrings("starlark_srcs")
+					listed[r.Name()] = append(r.AttrStrings("starlark_srcs"), r.AttrStrings("markdown_srcs")...)
 				}
 			})
 			var errors []string
@@ -98,8 +100,60 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 				}
 			}
 			want := map[string][]string{"corpus_starlark": {"//fixtures/a:BUILD.bazel", "//fixtures/a:defs.bzl", "BUILD.bazel"}}
+			if tc.markdown != nil {
+				want["corpus_markdown"] = tc.markdown
+			}
 			if tc.errors == nil && !maps.EqualFunc(listed, want, slices.Equal) {
 				t.Errorf("rules = %v, want %v", listed, want)
+			}
+		})
+	}
+}
+
+func TestGenerateReportsASourceItCannotFollow(t *testing.T) {
+	const library = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n"
+	for _, tc := range []struct {
+		name, link, target, lib string
+	}{
+		{"dangling only source", "src/lib.rs", "gone.rs", ""},
+		{"only source in an unreadable folder", "src/lib.rs", "../shut/x.rs", ""},
+		{"dangling module", "src/part.rs", "gone.rs", "mod part;\n"},
+		{"module in an unreadable folder", "src/part.rs", "../shut/x.rs", "mod part;\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"pkg/BUILD.bazel": library, "pkg/shut/x.rs": "pub fn x() {}\n", "pkg/src/x.txt": ""}
+			if tc.lib != "" {
+				files["pkg/src/lib.rs"] = tc.lib
+			}
+			args := fixture.Args(t, "pkg", files, []string{"BUILD.bazel"})
+			args.Subdirs = []string{"shut", "src"}
+			if err := os.Symlink(tc.target, filepath.Join(args.Dir, tc.link)); err != nil {
+				t.Fatal(err)
+			}
+			shut := filepath.Join(args.Dir, "shut")
+			if err := os.Chmod(shut, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "pkg", []byte(library))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			var result language.GenerateResult
+			stderrOf(t, func() { result = l.GenerateRules(args) })
+			if _, err := os.Stat(filepath.Join(args.Dir, tc.link)); err == nil {
+				if len(l.errors) != 0 || len(result.Gen) == 0 {
+					t.Errorf("errors = %v, rules = %v, want a rule and no errors", l.errors, result.Gen)
+				}
+				return
+			}
+			if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "pkg/"+tc.link) || strings.Contains(l.errors[0].Message, "orphan module") {
+				t.Errorf("errors = %v, want one read error that names pkg/%s", l.errors, tc.link)
+			}
+			if len(result.Empty) != 0 {
+				t.Errorf("removed %d rules, want none", len(result.Empty))
 			}
 		})
 	}

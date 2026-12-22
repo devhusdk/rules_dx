@@ -14,7 +14,7 @@ load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "boot_packages", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_labels", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "lock_platforms", "qualified_cells")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_dirs", "runtime_urls", "stub_build", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_dirs", "runtime_urls", "shared_profiling_files", "stub_build", "toolchain_libraries")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 visibility(["//haskell/tests/fixtures/runtime"])
@@ -340,6 +340,11 @@ def _checks():
             for dependency in package["depends"]
             if dependency not in platform["packages"]
         ], []),
+        expect_equal(
+            "shared profiling files are dropped, and static profiling and shared files stay",
+            shared_profiling_files(["lib/base/Prelude.dyn_hi", "lib/base/Prelude.p_dyn_hi", "lib/base/Prelude.p_hi", "lib/libHSbase-ghc9.dylib", "lib/libHSbase_p-ghc9.dylib", "lib/libHSbase_p.a", "lib/libHSrts_thr-ghc9.so", "lib/libHSrts_thr_debug_p-ghc9.so"]),
+            ["lib/base/Prelude.p_dyn_hi", "lib/libHSbase_p-ghc9.dylib", "lib/libHSrts_thr_debug_p-ghc9.so"],
+        ),
         expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
             "base is compatible on every qualified cell",

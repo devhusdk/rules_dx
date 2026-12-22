@@ -25,6 +25,7 @@ pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
 pub(crate) enum FakeChallenge {
     Basic,
     Bearer,
+    BearerOtherHost,
     #[default]
     None,
 }
@@ -508,15 +509,20 @@ fn fake_gate(state: &FakeState, call: &FakeCall<'_>) -> Option<FakeReply> {
     }
     let authorized = match state.config.challenge {
         FakeChallenge::None => true,
-        FakeChallenge::Bearer => authorization.as_deref() == Some(&format!("Bearer {FAKE_TOKEN}")),
+        FakeChallenge::Bearer | FakeChallenge::BearerOtherHost => {
+            authorization.as_deref() == Some(&format!("Bearer {FAKE_TOKEN}"))
+        }
         FakeChallenge::Basic => authorization.as_deref() == Some(basic.as_str()),
     };
     if !authorized && !path.starts_with("/upload/") {
+        let bearer = |origin: &str| {
+            format!(
+                "Bearer realm=\"{origin}/token\",service=\"fake.registry\",scope=\"repository:x:pull\""
+            )
+        };
         let challenge = match state.config.challenge {
-            FakeChallenge::Bearer => format!(
-                "Bearer realm=\"{}/token\",service=\"fake.registry\",scope=\"repository:x:pull\"",
-                state.origin
-            ),
+            FakeChallenge::Bearer => bearer(&state.origin),
+            FakeChallenge::BearerOtherHost => bearer(&state.other_origin),
             FakeChallenge::None | FakeChallenge::Basic => "Basic realm=\"fake\"".to_owned(),
         };
         return Some((

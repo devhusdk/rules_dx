@@ -1104,6 +1104,24 @@ mod tests {
     }
 
     #[test]
+    fn registry_keeps_credentials_from_a_plain_http_realm_on_another_host() {
+        let scratch = scratch_dir();
+        let (layout, _, _) = write_layout(scratch.path());
+        let fake = FakeRegistry::start(FakeConfig {
+            challenge: FakeChallenge::BearerOtherHost,
+            ..FakeConfig::default()
+        });
+        let error = push(&fake, &layout).expect_err("refused realm");
+        assert!(matches!(error, RegistryError::RefusedRealm), "{error}");
+        let asked: Vec<_> = fake
+            .requests()
+            .into_iter()
+            .map(|request| (request.path, request.authorization))
+            .collect();
+        assert_eq!(asked, [("/v2/".to_owned(), None)]);
+    }
+
+    #[test]
     fn registry_stops_at_the_first_request_that_fails() {
         let scratch = scratch_dir();
         let (layout, _, _) = write_layout(scratch.path());

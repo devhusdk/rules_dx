@@ -3,7 +3,7 @@
 load(":fetch.bzl", "fetch_pinned")
 load(":package_metadata.bzl", "write_package_metadata")
 
-visibility(["//core/...", "//msix/..."])
+visibility("//...")
 
 ARCHIVE_TYPES = ["zip", "war", "aar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.zst", "tzst", "tar.bz2", "tbz", "ar", "deb", "7z"]
 

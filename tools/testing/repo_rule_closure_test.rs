@@ -333,6 +333,8 @@ mod tests {
         ),
     ];
 
+    const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
+
     const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
 
     struct ForeignLoads {
@@ -415,6 +417,7 @@ mod tests {
         metadata: Vec<Reproducible>,
         strings: Vec<String>,
         executed: Vec<String>,
+        visible_to: Vec<String>,
     }
 
     type Files = BTreeMap<String, Bzl>;
@@ -552,6 +555,15 @@ mod tests {
                             bzl.metadata.push(reproducible(value));
                         }
                     }
+                    Some("visibility") => {
+                        if let Some(packages) = first_positional(&args.args) {
+                            each_expr(packages, &mut |item| {
+                                if let Some(package) = string_literal(item) {
+                                    bzl.visible_to.push(package.to_owned());
+                                }
+                            });
+                        }
+                    }
                     Some("execute") => {
                         if let Some(argv) = first_positional(&args.args) {
                             each_expr(argv, &mut |item| {
@@ -680,6 +692,23 @@ mod tests {
         closure(file, files)
             .into_iter()
             .filter(|reached| reached != file && files.contains_key(reached))
+            .collect()
+    }
+
+    fn consumer_lists(files: &Files) -> Vec<String> {
+        cached_rule_files(files)
+            .into_iter()
+            .flat_map(|rule| closure(rule, files))
+            .filter(|file| file.starts_with("core/"))
+            .collect::<BTreeSet<String>>()
+            .into_iter()
+            .filter(|file| {
+                files.get(file).is_some_and(|bzl| {
+                    bzl.visible_to
+                        .iter()
+                        .any(|package| !STABLE_VISIBILITY.contains(&package.as_str()))
+                })
+            })
             .collect()
     }
 
@@ -1014,6 +1043,17 @@ mod tests {
     }
 
     #[test]
+    fn no_core_file_in_a_cached_rules_key_lists_its_consumers() {
+        let (_, files) = source_texts();
+        let found = consumer_lists(&files);
+        assert!(
+            found.is_empty(),
+            "a cached repository rule's key covers the visibility line of every .bzl file it loads, so adding a consumer to one of these files re-fetches every download that loads it; use visibility(\"//...\"):\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
     fn no_cached_repository_rule_reads_another_families_json() {
         let (_, files) = source_texts();
         let found = foreign_json_reads(&files);
@@ -1337,6 +1377,27 @@ mod tests {
                 "lang/private/repos.bzl is a cached repository rule missing from CLOSURES: {}",
                 "lang/private/plain.bzl in CLOSURES is not a cached repository rule file; remove it"
             ]
+        );
+    }
+
+    #[test]
+    fn a_core_file_listing_its_consumers_is_found_only_in_a_cached_rules_key() {
+        let rule = format!("load(\"//core:fetch.bzl\", \"fetch\")\n{CACHED_RULE}");
+        let listed = "visibility([\"//core/...\", \"//lang/...\"])\n";
+        assert_eq!(
+            consumer_lists(&texts(&[
+                ("lang/private/repos.bzl", rule.as_str()),
+                ("core/fetch.bzl", listed),
+                ("core/unrelated.bzl", listed),
+            ])),
+            ["core/fetch.bzl"]
+        );
+        assert!(
+            consumer_lists(&texts(&[
+                ("lang/private/repos.bzl", rule.as_str()),
+                ("core/fetch.bzl", "visibility(\"//...\")\n"),
+            ]))
+            .is_empty()
         );
     }
 

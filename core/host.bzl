@@ -1,6 +1,6 @@
 """Maps Bazel's host os name and arch to the platform key."""
 
-visibility(["//android/...", "//appimage/...", "//core/...", "//haskell/...", "//java/...", "//platforms/...", "//qt/...", "//swift/..."])
+visibility("//...")
 
 _OSES = {"linux": "linux", "mac os x": "macos"}
 

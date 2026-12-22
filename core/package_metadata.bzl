@@ -1,6 +1,6 @@
 """The file names of licence texts and the package metadata a fetched archive's targets carry, apart from //core:license.bzl so cached repository rules load nothing else."""
 
-visibility(["//core/...", "//deploy/...", "//php/...", "//tools/prebuilt/..."])
+visibility("//...")
 
 _TEXT_PREFIXES = ["LICENSE", "LICENCE", "COPYING", "NOTICE"]
 

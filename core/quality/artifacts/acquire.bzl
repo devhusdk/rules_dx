@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
-visibility(["//core/..."])
+visibility("//...")
 
 ARCHIVE_TYPES = {
     "gzip": "gz",

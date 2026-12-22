@@ -1,6 +1,6 @@
 """Renders the select and config_setting text of generated hub BUILD files."""
 
-visibility(["//cc/...", "//cli/...", "//core/...", "//qt/...", "//scala/...", "//terraform/...", "//tools/...", "//typescript/..."])
+visibility("//...")
 
 UNSUPPORTED_TARGET = "dx_unsupported"
 

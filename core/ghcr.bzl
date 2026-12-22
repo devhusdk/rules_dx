@@ -1,6 +1,6 @@
 """Anonymous ghcr.io pull tokens for repository rules."""
 
-visibility(["//core/...", "//tools/testing/..."])
+visibility("//...")
 
 def ghcr_pull_scope(url):
     """The ghcr.io token scope that pulls the repository a ghcr.io/v2 blob or manifest URL names."""

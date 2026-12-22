@@ -165,25 +165,25 @@ func crateCompileData(file *rule.File, name string) bzl.Expr {
 	return nil
 }
 
-func couldHaveIncluded(args language.GenerateArgs, r *rule.Rule, gen []*rule.Rule) bool {
+func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 	entries := common.NewEntries(args, rustKinds)
 	root := effectiveCrateRoot(r)
+	sources := append(r.AttrStrings("srcs"), root)
 	var crates []bzl.Expr
-	lost := root != "" && entries.Gone(root)
 	for _, crate := range args.File.Rules {
 		if crate.Kind() != libraryKind && crate.Kind() != binaryKind || r.Kind() != testKind {
 			continue
 		}
-		if r.AttrString("crate") == ":"+crate.Name() || root != "" && effectiveCrateRoot(crate) == root {
-			lost = lost || r.Name() == common.UnitTestName(crate.Name())
+		wraps := r.AttrString("crate") == ":"+crate.Name()
+		if wraps {
+			sources = append(sources, effectiveCrateRoot(crate))
+		}
+		if wraps || root != "" && effectiveCrateRoot(crate) == root {
 			crates = append(crates, crate.Attr(compileDataAttr))
 		}
 	}
-	return entries.CouldHaveWritten(r.Attr(compileDataAttr), crates, func(file string) bool {
-		return lost || slices.ContainsFunc(gen, func(from *rule.Rule) bool {
-			return from.Kind() == r.Kind() && root != "" && effectiveCrateRoot(from) == root && slices.Contains(includesOf(from), file)
-		})
-	})
+	return slices.ContainsFunc(sources, func(src string) bool { return src != "" && entries.Gone(src) }) &&
+		entries.CouldHaveWritten(r.Attr(compileDataAttr), crates)
 }
 
 func ownsFile(args language.GenerateArgs, file string) bool {

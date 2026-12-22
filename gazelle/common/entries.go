@@ -229,7 +229,7 @@ func formatted(exprs []build.Expr) map[string]bool {
 	return set
 }
 
-func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr, reads func(file string) bool) bool {
+func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr) bool {
 	list, selects, ok := splitSelects(value)
 	if !ok {
 		return false
@@ -249,7 +249,7 @@ func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr, reads fu
 		case MissingEntry:
 			return !e.Gone(item.(*build.StringExpr).Value)
 		case FileEntry:
-			return !reads(item.(*build.StringExpr).Value)
+			return false
 		}
 		return true
 	})

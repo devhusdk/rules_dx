@@ -16,6 +16,12 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		shTest   = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
 	)
+	variants := "rust_library(\n    name = \"demo_slow\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
+		"rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
+		"rust_test(\n    name = \"demo_test\",\n    crate = \":demo\",\n)\n\n" +
+		"rust_test(\n    name = \"demo_slow_test\",\n    compile_data = [\"a.txt\"],\n    crate = \":demo\",\n    crate_features = [\"slow\"],\n)\n\n" +
+		"rust_test(\n    name = \"api_test\",\n    srcs = [\"tests/api.rs\"],\n    crate_root = \"tests/api.rs\",\n)\n\n" +
+		"rust_test(\n    name = \"api_slow_test\",\n    srcs = [\"tests/api.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"tests/api.rs\",\n)\n"
 	for _, tc := range []struct {
 		name, lang, build string
 		steps             []fixture.Step
@@ -67,7 +73,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a wrapping test goes with the last test", lang: "rust",
+			name: "a wrapping test stays without the last test", lang: "rust",
 			build: "rust_test(\n    name = \"by_hand\",\n    compile_data = [\"t.txt\"],\n    crate = \":demo\",\n)\n",
 			steps: []fixture.Step{
 				{
@@ -77,8 +83,36 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{
 					Replace: "rust_library(", New: "rust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    compile_data = [\"t.txt\"],\n    crate = \":demo\",\n)\n\nrust_library(",
 					Write: files{"src/lib.rs": "pub fn f() {}\n"},
-					Want:  files{"by_hand": "rust_test", "demo": "rust_library", "demo_test": ""},
+					Want:  files{"by_hand": "rust_test", "demo": "rust_library", "demo_test.compile_data": `["t.txt"]`},
 				},
+				{Remove: []string{"src/lib.rs"}, Want: files{"by_hand": "", "demo": "", "demo_test": ""}},
+			},
+		},
+		{
+			name: "variants of a crate and its tests stay", lang: "rust", build: variants,
+			steps: []fixture.Step{
+				{
+					Write: files{"src/lib.rs": reads + "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n", "tests/api.rs": "const A: &str = include_str!(\"../a.txt\");\n" + check, "a.txt": ""},
+					Want: files{
+						"demo_slow.compile_data":      `["a.txt"]`,
+						"demo_slow_test.compile_data": `["a.txt"]`,
+						"api_slow_test.compile_data":  `["a.txt"]`,
+						"demo_test":                   "rust_test",
+						"api_test.compile_data":       `["a.txt"]`,
+					},
+				},
+				{Remove: []string{"tests/api.rs"}, Want: files{"demo_slow": "rust_library", "demo_slow_test": "rust_test", "api_slow_test": "", "api_test": ""}},
+			},
+		},
+		{
+			name: "a test whose cases come from a macro stays", lang: "rust",
+			build: "rust_test(\n    name = \"demo_test\",\n    compile_data = [\"a.txt\"],\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n", "a.txt": ""},
+					Want:  files{"demo_test.compile_data": `["a.txt"]`},
+				},
+				{Write: files{"src/lib.rs": "proptest! {\n    #[test]\n    fn works(x in 0..3) {}\n}\n"}, Want: files{"demo_test.compile_data": `["a.txt"]`}},
 			},
 		},
 		{

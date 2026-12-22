@@ -169,14 +169,7 @@ mod tests {
         ),
         ("javascript/private/dev_hub.bzl", &[]),
         ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
-        (
-            "ocaml/private/toolchain/archives.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_ocaml.bzl",
-                "ocaml/private/toolchain/pins.bzl",
-            ],
-        ),
+        ("ocaml/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
         ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
         (

@@ -1,7 +1,6 @@
 """The repository rule that installs the pinned conda-forge OCaml packages of one cell."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
 visibility(["//ocaml/tests"])
 
@@ -78,6 +77,10 @@ def conda_stem(url):
         fail("OCaml package " + url + " is not a .conda archive")
     return name[:-len(".conda")]
 
+def decode_packages(pin):
+    """Returns the packages of a dist_repo pin."""
+    return [struct(**(package | {"archive": struct(**package["archive"])})) for package in json.decode(pin)]
+
 def _install_package(rctx, package):
     stem = conda_stem(package.archive.urls[0])
     fetch_pinned(rctx, urls = package.archive.urls, download_as = "_conda/" + stem + ".conda", sha256 = package.archive.sha256, canonical_id = " ".join(package.archive.urls))
@@ -110,15 +113,15 @@ def _install_package(rctx, package):
     rctx.file(package.license_file, rctx.read(info + "licenses/LICENSE"))
 
 def _dist_impl(rctx):
-    cell = OCAML_CELLS[rctx.attr.cell]
-    for package in cell.packages:
+    packages = decode_packages(rctx.attr.packages)
+    for package in packages:
         _install_package(rctx, package)
     rctx.delete("_conda")
-    rctx.file(VERSION_FILE, OCAML_VERSION + "\n")
+    rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _DIST_BUILD.format(
-        emitters = repr(cell.emitters),
-        licenses = repr([p.license_file for p in cell.packages]),
+        emitters = repr(rctx.attr.emitters),
+        licenses = repr([p.license_file for p in packages]),
         version_file = VERSION_FILE,
     ))
     return rctx.repo_metadata(reproducible = True)
@@ -127,6 +130,8 @@ dist_repo = repository_rule(
     implementation = _dist_impl,
     doc = "Installs the pinned conda-forge OCaml packages of one cell.",
     attrs = {
-        "cell": attr.string(mandatory = True, doc = "Cell key in OCAML_CELLS."),
+        "emitters": attr.string_list(mandatory = True, doc = "Code emitters the cell's compiler supports."),
+        "packages": attr.string(mandatory = True, doc = "JSON of the cell's packages in OCAML_CELLS."),
+        "version": attr.string(mandatory = True, doc = "OCaml version of the packages."),
     },
 )

@@ -44,8 +44,6 @@ def _quality():
         families[family] = {capability: {} for capability in _CAPABILITIES}
     for tool, capabilities in REAL_ADAPTERS.items():
         for capability, classes in capabilities.items():
-            if capability not in _CAPABILITIES:
-                continue
             for class_id in classes:
                 families[REAL_CLASS_TO_FAMILY[class_id]][capability][tool] = True
     return {

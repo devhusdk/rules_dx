@@ -579,7 +579,7 @@ def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers,
         shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
-            for capability in ["format", "lint", "typecheck"]
+            for capability in CAPABILITIES
         },
         hook_order = hook_order,
         context_hooks = context_hooks,

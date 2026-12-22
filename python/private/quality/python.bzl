@@ -12,7 +12,6 @@ TOOLS = {
         "resources": "medium",
     },
     "ruff": {
-        "capabilities": ["format", "lint"],
         "config": real_config_flag("//config:config_ruff"),
         "kind": "file",
         "resources": "tiny",

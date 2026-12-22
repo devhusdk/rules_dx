@@ -178,18 +178,18 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "deploy_tool",
-    srcs = ["src/bin_deploy_tool.rs"],
-    crate_name = "deploy_tool",
-    crate_root = "src/bin_deploy_tool.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_deploy_tools"],
+    args_as = "named",
+    entry = "dx_deploy_tools::deploy_tool_main",
+    lib = ":dx_deploy_tools",
+    stderr = "deploy_tool: DX_DEPLOY_CONFIG not set",
 )
 
 binary_exit_test(
     name = "deploy_tool_exit_test",
     args = [
+        "deploy_tool",
         "--bogus",
     ],
     binary = ":deploy_tool",

@@ -89,7 +89,6 @@ fn every_program_name_runs_its_own_tool() {
     let dx = dx_testing::dx_binary();
     for (name, signature) in [
         ("conda-ocaml-cc", Some("ocaml_cc_driver: conda-ocaml-cc: ")),
-        ("deploy_tool", None),
         (
             "dx-ocaml-compile",
             Some("ocaml_cc_driver: dx-ocaml-compile: "),

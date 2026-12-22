@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "is_sha256")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -238,12 +238,9 @@ def _checks():
         expect_equal("a release with no pins builds dx from source", unpinned_build, alias_build(SOURCE_LABEL)),
         expect_equal("an unpinned asset builds dx from source", _actual(pinned_targets, "dx")[":linux_aarch64"], "@rules_dx//cli/cli:dx"),
         expect_equal("an unpinned asset downloads nothing", _repo_labels(pinned_build, "dx_prebuilt_linux_aarch64"), []),
-        expect_equal("a fully pinned hub reaches the source dx and tools only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL] + SOURCE_TOOLS.values()), []),
-        expect_equal("a pinned platform runs dx as the deploy tool", _actual(pinned_targets, "deploy_tool")[":linux_x86_64"], ":deploy_tool_linux_x86_64"),
-        expect_equal("a windows tool keeps .exe", pinned_targets["deploy_tool_windows_x86_64"].kwargs["out"], "windows_x86_64/deploy_tool.exe"),
-        expect_equal("every rule helper is the downloaded dx", [t for t in SOURCE_TOOLS if _binary(pinned_targets, t + "_linux_x86_64") != ("@dx_prebuilt_linux_x86_64//file:dx", "linux_x86_64/" + t)], []),
-        expect_equal("an unpinned platform builds every rule helper from source", [t for t, source in SOURCE_TOOLS.items() if _actual(pinned_targets, t)[":linux_aarch64"] != source], []),
-        expect_equal("an unpinned hub aliases every rule helper and go tool to its source", [t for t, source in (SOURCE_TOOLS | GO_TOOLS).items() if _actual(source_targets, t) != source], []),
+        expect_equal("a fully pinned hub reaches the source dx only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL]), []),
+        expect_equal("a pinned hub holds one file of dx per platform", [name for name in _of_kind(pinned_targets, "native_binary") if pinned_targets[name].kwargs["src"] == "@dx_prebuilt_linux_x86_64//file:dx"], ["dx_linux_x86_64"]),
+        expect_equal("an unpinned hub aliases every go tool to its source", [t for t, source in GO_TOOLS.items() if _actual(source_targets, t) != source], []),
         expect_equal("an unpinned bundle aliases every python tool to its source", [t for t, tool in PYTHON_BUNDLE_TOOLS.items() if _actual(python_unpinned_targets, "python_tool_" + t) != tool.source], []),
         expect_equal("the consumer hub loads nothing from rules_rust", [label for label in all_pinned_strings if label.startswith("@rules_rust")], []),
         expect_equal("the root hub aliases the source dx", _actual(source_targets, "dx"), "@rules_dx//cli/cli:dx"),
@@ -387,7 +384,7 @@ def _source_mode_checks(hub, kcov):
     """Source mode: every alias of a fully pinned hub reaches its source, kcov the given label, and every platform setting needs prebuilt tools."""
     targets = build_targets(hub.files["BUILD.bazel"])
     dx_targets = build_targets(hub.files["dx/BUILD.bazel"])
-    sources = {"dx": SOURCE_LABEL} | SOURCE_TOOLS | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
+    sources = {"dx": SOURCE_LABEL} | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
     sources = sources | {tool: TOOLS[tool].source for tool in JAR_TOOLS} | {tool + "_deploy.jar": "@rules_dx" + deploy_jar(tool) for tool in JAR_TOOLS}
     sources = sources | {"python_tool_" + name: tool.source for name, tool in PYTHON_BUNDLE_TOOLS.items()}
     settings = [call for call in targets.values() if call.kind == "config_setting"]

@@ -19,10 +19,6 @@ FROM_SOURCE = "@rules_dx//config:from_source"
 
 PREBUILT_URL = "https://github.com/devhusdk/rules_dx/releases/download/{version}/{asset}"
 
-SOURCE_TOOLS = {
-    "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
-}
-
 _GO_PACKAGE = "@rules_dx//go/private/tools/analysis/dx_go:"
 
 GO_TOOLS = {tool: _GO_PACKAGE + tool for tool in [
@@ -327,7 +323,7 @@ def downloads_bzl(native_tools):
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""
     lines = []
-    for name, label in [("dx", actual)] + sorted(SOURCE_TOOLS.items()) + sorted(GO_TOOLS.items()):
+    for name, label in [("dx", actual)] + sorted(GO_TOOLS.items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),
@@ -448,14 +444,6 @@ def consumer_build(assets, go_assets = []):
         "    actual = " + (render_select([(FROM_SOURCE, SOURCE_LABEL)] + [(":" + a.key, ":dx_" + a.key if a.repo else SOURCE_LABEL) for a in assets], ":unsupported") if dx_pinned else json.encode(SOURCE_LABEL)) + ",",
         ")",
     ]
-    for tool, label in sorted(SOURCE_TOOLS.items()):
-        lines += [
-            "",
-            "alias(",
-            '    name = "{}",'.format(tool),
-            "    actual = " + (render_select([(FROM_SOURCE, label)] + [(":" + a.key, ":{}_{}".format(tool, a.key) if a.repo else label) for a in assets], ":unsupported") if dx_pinned else json.encode(label)) + ",",
-            ")",
-        ]
     for tool, label in sorted(GO_TOOLS.items()):
         lines += [
             "",
@@ -489,15 +477,6 @@ def consumer_build(assets, go_assets = []):
                 '    out = "{}/{}",'.format(a.key, a.exe),
                 ")",
             ]
-            for tool in sorted(SOURCE_TOOLS.keys()):
-                lines += [
-                    "",
-                    "native_binary(",
-                    '    name = "{}_{}",'.format(tool, a.key),
-                    '    src = "@{}//file:{}",'.format(a.repo, a.exe),
-                    '    out = "{}/{}",'.format(a.key, exe_name(tool, a.os == "windows")),
-                    ")",
-                ]
     lines += [
         "",
         "dx_unavailable(",

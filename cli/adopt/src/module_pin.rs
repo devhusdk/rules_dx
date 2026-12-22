@@ -395,6 +395,46 @@ mod tests {
         assert!(err.to_string().contains("changed since"), "{err}");
     }
 
+    #[test]
+    fn several_edits_are_written_and_a_refused_one_stops_all_before_the_first_write() {
+        let edit = |path: &str, old: &str| ModuleEdit {
+            new: "new\n".to_owned(),
+            old: old.to_owned(),
+            path: path.to_owned(),
+        };
+        let accepted = fixture(&[(MODULE_FILE, DEP), ("empty", "")]);
+        let edits = [
+            edit(MODULE_FILE, DEP),
+            edit("empty", ""),
+            edit("tools/patches/created", ""),
+        ];
+        write_edits_or_create(accepted.path(), &edits).expect("written");
+        for written in &edits {
+            let text = read_to_string(accepted.path().join(&written.path)).expect("read");
+            assert_eq!(text, "new\n", "{}", written.path);
+        }
+        for (late, reason) in [
+            (edit("mine", "old\n"), "changed since the edit was planned"),
+            (edit("mine", ""), "changed since the edit was planned"),
+            (edit("absent", "old\n"), "read absent: "),
+            (edit("folder", ""), "read folder: "),
+            (edit("mine/below", ""), "write mine/below: "),
+        ] {
+            let refused = fixture(&[(MODULE_FILE, DEP), ("mine", "mine\n"), ("folder/kept", "")]);
+            let error = write_edits_or_create(refused.path(), &[edit(MODULE_FILE, DEP), late])
+                .expect_err(reason)
+                .to_string();
+            assert!(error.contains(reason), "{reason}: {error}");
+            for (rel, text) in [(MODULE_FILE, DEP), ("mine", "mine\n")] {
+                assert_eq!(
+                    read_to_string(refused.path().join(rel)).expect(rel),
+                    text,
+                    "{reason}"
+                );
+            }
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_failed_write_leaves_module_bazel_unchanged() {

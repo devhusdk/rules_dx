@@ -269,12 +269,45 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::fs;
+    use super::*;
+    use dx_process::ChildStatus;
+    use dx_update::backend::StagedTool;
+
+    const LOCK: &str = "app/go.sum";
+
+    fn repository() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-staged-");
+        for (rel, text) in [("app/go.mod", "module app\n"), (LOCK, "old\n")] {
+            dx_testing::write(&dir.path().join(rel), text);
+        }
+        dir
+    }
+
+    fn go_run() -> StagedRun {
+        StagedRun {
+            argv_head: vec!["/pinned/go".to_owned()],
+            env: Vec::new(),
+            inputs: vec!["app/go.mod".to_owned(), LOCK.to_owned()],
+            outputs: vec![LOCK.to_owned()],
+            refresh: Vec::new(),
+            tool: StagedTool::GoModDownload,
+        }
+    }
+
+    fn message(error: &StagedError) -> &str {
+        error.error.message()
+    }
+
+    fn files(root: &Path) -> Vec<Option<String>> {
+        ["app/go.mod", LOCK]
+            .iter()
+            .map(|rel| fs::read_to_string(root.join(rel)).ok())
+            .collect()
+    }
+
     #[cfg(unix)]
     #[test]
     fn scratch_dir_is_private_with_a_random_name() {
-        use super::Scratch;
         use std::os::unix::fs::PermissionsExt as _;
         let first = Scratch::create("go").expect("scratch");
         let second = Scratch::create("go").expect("scratch");
@@ -291,5 +324,134 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         assert!(name.starts_with("dx-staged-go-"), "{name}");
+    }
+
+    #[test]
+    fn a_staged_run_accepts_only_its_declared_locks_and_leaves_the_workspace_alone() {
+        type Tool = fn(&Path) -> (io::Result<ChildStatus>, Option<String>);
+        const DONE: (io::Result<ChildStatus>, Option<String>) = (Ok(ChildStatus::exited(0)), None);
+        let cases: [(Tool, Result<&[&str], &str>); 8] = [
+            (|_| DONE, Ok(&[])),
+            (
+                |out| {
+                    fs::write(out.join("go.sum"), "new\n").expect("lock");
+                    DONE
+                },
+                Ok(&[LOCK]),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.mod"), "module other\n").expect("manifest");
+                    DONE
+                },
+                Err("go changed go.mod; dx writes only declared locks"),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.work"), "extra\n").expect("extra");
+                    DONE
+                },
+                Err(
+                    "go generated files not declared in locks: go.work; list them in the set's locks",
+                ),
+            ),
+            (
+                |out| {
+                    fs::remove_file(out.join("go.sum")).expect("remove");
+                    DONE
+                },
+                Err("go did not generate declared locks: app/go.sum"),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.sum"), "half\n").expect("lock");
+                    (Ok(ChildStatus::exited(3)), None)
+                },
+                Err("go exited 3"),
+            ),
+            (
+                |_| (Err(io::Error::other("boom")), None),
+                Err("failed to launch go: boom"),
+            ),
+            (
+                |_| {
+                    (
+                        Ok(ChildStatus::exited(0)),
+                        Some("app/go.sum (restored)".to_owned()),
+                    )
+                },
+                Err("app/go.sum (restored); go must only write into its scratch output folder"),
+            ),
+        ];
+        for (tool, want) in cases {
+            let dir = repository();
+            let before = files(dir.path());
+            let mut scratch = PathBuf::new();
+            let mut wrote_outside = false;
+            let got = run_staged_core(&go_run(), dir.path(), "go", "refresh", &mut |argv, _| {
+                let at = argv.iter().position(|arg| arg == "-C").expect("-C");
+                scratch = PathBuf::from(&argv[at + 1]);
+                let (launched, wrote) = tool(&scratch);
+                wrote_outside = wrote.is_some();
+                ToolRun { launched, wrote }
+            });
+            match (got, want) {
+                (Ok(differing), Ok(rels)) => {
+                    let found: Vec<&str> = differing.iter().map(|(rel, _)| rel.as_str()).collect();
+                    assert_eq!(found, rels);
+                    assert!(differing.iter().all(|(_, bytes)| bytes == b"new\n"));
+                }
+                (Err(error), Err(text)) => {
+                    assert_eq!(message(&error), format!("failed to refresh go: {text}"));
+                    assert_eq!(
+                        error.code,
+                        wrote_outside.then_some(ErrorCode::CheckWrote),
+                        "{text}"
+                    );
+                }
+                (Ok(differing), Err(text)) => panic!("{text}: accepted {differing:?}"),
+                (Err(error), Ok(_)) => panic!("{}", message(&error)),
+            }
+            assert_eq!(files(dir.path()), before, "{want:?}");
+            assert!(!scratch.exists(), "{want:?}: {} is left", scratch.display());
+        }
+    }
+
+    #[test]
+    fn a_missing_input_stops_a_staged_run_before_the_tool_starts() {
+        let dir = repository();
+        fs::remove_file(dir.path().join("app/go.mod")).expect("remove");
+        let error = run_staged_core(&go_run(), dir.path(), "go", "refresh", &mut |_, _| {
+            panic!("the tool started")
+        })
+        .expect_err("no manifest");
+        assert!(
+            message(&error).starts_with("failed to refresh go: cannot stage app/go.mod: "),
+            "{}",
+            message(&error)
+        );
+    }
+
+    #[test]
+    fn outputs_are_written_together_and_never_outside_the_workspace() {
+        let output = |rel: &str| (rel.to_owned(), b"new\n".to_vec());
+        let dir = repository();
+        write_outputs(dir.path(), vec![output(LOCK), output("app/go.work.sum")]).expect("written");
+        for rel in [LOCK, "app/go.work.sum"] {
+            assert_eq!(
+                fs::read_to_string(dir.path().join(rel)).expect(rel),
+                "new\n"
+            );
+        }
+        let refused = repository();
+        let before = files(refused.path());
+        let error = write_outputs(refused.path(), vec![output(LOCK), output("../go.sum")])
+            .expect_err("outside the workspace");
+        assert!(
+            error.message().starts_with("cannot write ../go.sum: "),
+            "{error}"
+        );
+        assert_eq!(files(refused.path()), before);
+        assert!(!refused.path().with_file_name("go.sum").exists());
     }
 }

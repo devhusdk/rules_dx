@@ -66,7 +66,7 @@ pub struct HookFile {
     pub path: &'static str,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Outcome {
     pub missing: Vec<(&'static str, Vec<String>)>,
@@ -256,18 +256,20 @@ pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
 }
 
 #[inline]
-pub fn apply(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
-    sync(workspace, true, create)
+pub fn apply(workspace: &Path, create: &[&str], outcome: &mut Outcome) -> io::Result<()> {
+    sync(workspace, true, create, outcome)
 }
 
 #[inline]
-pub fn refresh(workspace: &Path) -> io::Result<Outcome> {
-    sync(workspace, true, &[])
+pub fn refresh(workspace: &Path, outcome: &mut Outcome) -> io::Result<()> {
+    sync(workspace, true, &[], outcome)
 }
 
 #[inline]
 pub fn inspect(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
-    sync(workspace, false, create)
+    let mut outcome = Outcome::default();
+    sync(workspace, false, create, &mut outcome)?;
+    Ok(outcome)
 }
 
 fn merge(file: &HookFile, existing: &str) -> Result<String, dx_merge::Error> {
@@ -294,13 +296,7 @@ fn merge(file: &HookFile, existing: &str) -> Result<String, dx_merge::Error> {
     Ok(text)
 }
 
-fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
-    let mut outcome = Outcome {
-        wrote: Vec::new(),
-        missing: Vec::new(),
-        missing_allow: Vec::new(),
-        unparsable: Vec::new(),
-    };
+fn sync(workspace: &Path, write: bool, create: &[&str], outcome: &mut Outcome) -> io::Result<()> {
     for file in HOOK_FILES {
         let path = workspace.join(file.path);
         match (path.exists(), create.contains(&file.path)) {
@@ -340,7 +336,7 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
             (false, false) => {}
         }
     }
-    Ok(outcome)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -359,13 +355,25 @@ mod tests {
 
     const USER_SETTINGS: &str = "{\n  // mine\n  \"hooks\": {\n    \"PreToolUse\": [\n      { \"matcher\": \"Bash\", \"hooks\": [{ \"type\": \"command\", \"command\": \"mine\" }] },\n    ],\n  },\n  \"model\": \"opus\", /* keep */\n}\n";
 
+    fn applied(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
+        let mut outcome = Outcome::default();
+        apply(workspace, create, &mut outcome)?;
+        Ok(outcome)
+    }
+
+    fn refreshed(workspace: &Path) -> io::Result<Outcome> {
+        let mut outcome = Outcome::default();
+        refresh(workspace, &mut outcome)?;
+        Ok(outcome)
+    }
+
     #[test]
     fn refresh_creates_nothing_and_merges_into_an_existing_file() {
         let dir = tempdir("dx-worktree-setup-refresh-");
         let path = HOOK_FILES[0].path;
         fs::create_dir_all(dir.path().join(path).parent().expect("parent")).expect("dir");
         fs::write(dir.path().join(path), "{}").expect("write");
-        let outcome = refresh(dir.path()).expect("refresh");
+        let outcome = refreshed(dir.path()).expect("refresh");
         assert_eq!(outcome.wrote, vec![path.to_owned()]);
         for file in &HOOK_FILES[1..] {
             assert!(!dir.path().join(file.path).exists(), "{}", file.path);
@@ -375,7 +383,7 @@ mod tests {
     #[test]
     fn a_fresh_repository_gets_every_hooks_file() {
         let dir = tempdir("dx-worktree-setup-fresh-");
-        let outcome = apply(dir.path(), &ALL).expect("apply");
+        let outcome = applied(dir.path(), &ALL).expect("apply");
         assert_eq!(
             outcome.wrote,
             vec![
@@ -398,13 +406,24 @@ mod tests {
     #[test]
     fn apply_creates_only_the_paths_it_is_given_and_reports_only_existing_files() {
         let dir = tempdir("dx-worktree-setup-create-");
-        let outcome = apply(dir.path(), &[CODEX.path]).expect("apply");
+        let outcome = applied(dir.path(), &[CODEX.path]).expect("apply");
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!dir.path().join(CLAUDE.path).exists());
         assert_eq!(
             workspace_missing(dir.path()),
             Vec::<(&str, Vec<String>)>::new()
         );
+    }
+
+    #[test]
+    fn a_failed_file_keeps_the_ones_written_before_it() {
+        let dir = tempdir("dx-worktree-setup-partial-");
+        fs::create_dir_all(dir.path().join(CODEX.path)).expect("dir");
+        let mut outcome = Outcome::default();
+        drop(apply(dir.path(), &ALL, &mut outcome).unwrap_err());
+        assert_eq!(outcome.wrote, [CLAUDE.path]);
+        assert!(dir.path().join(CLAUDE.path).is_file());
+        assert!(!dir.path().join(ALL[2]).exists());
     }
 
     #[test]
@@ -422,7 +441,7 @@ mod tests {
         let dir = tempdir("dx-worktree-setup-merge-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
-        let outcome = apply(dir.path(), &ALL).expect("apply");
+        let outcome = applied(dir.path(), &ALL).expect("apply");
         assert!(outcome.wrote.contains(&CLAUDE.path.to_owned()));
         assert!(outcome.missing.is_empty() && outcome.missing_allow.is_empty());
         let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
@@ -457,9 +476,9 @@ mod tests {
         let dir = tempdir("dx-worktree-setup-merge-twice-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
-        let _unused5 = apply(dir.path(), &ALL).expect("first");
+        let _unused5 = applied(dir.path(), &ALL).expect("first");
         let once = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
-        let outcome = apply(dir.path(), &ALL).expect("second");
+        let outcome = applied(dir.path(), &ALL).expect("second");
         assert!(!outcome.wrote.contains(&CLAUDE.path.to_owned()));
         assert_eq!(
             fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read"),
@@ -473,7 +492,7 @@ mod tests {
         fs::create_dir_all(dir.path().join(".gemini")).expect("dir");
         let own = "{\"general\": {\"vimMode\": true}}\n";
         fs::write(dir.path().join(GEMINI.path), own).expect("settings");
-        let outcome = apply(dir.path(), &ALL).expect("apply");
+        let outcome = applied(dir.path(), &ALL).expect("apply");
         assert!(outcome.wrote.contains(&GEMINI.path.to_owned()));
         let text = fs::read_to_string(dir.path().join(GEMINI.path)).expect("read");
         assert_eq!(parse(&text)["general"]["vimMode"], true);
@@ -498,7 +517,7 @@ mod tests {
         fs::create_dir_all(dir.path().join(".github/hooks")).expect("dir");
         let own = "{\"version\": 1, \"hooks\": {\"PreToolUse\": [{\"bash\": \"mine\"}]}}\n";
         fs::write(dir.path().join(COPILOT.path), own).expect("hooks");
-        let _unused6 = apply(dir.path(), &ALL).expect("apply");
+        let _unused6 = applied(dir.path(), &ALL).expect("apply");
         let text = fs::read_to_string(dir.path().join(COPILOT.path)).expect("read");
         assert!(text.contains("\"mine\""));
         assert_eq!(missing_entries(&COPILOT, &text), Vec::<String>::new());
@@ -513,7 +532,7 @@ mod tests {
         let dir = tempdir("dx-worktree-setup-broken-");
         fs::create_dir_all(dir.path().join(".gemini")).expect("dir");
         fs::write(dir.path().join(GEMINI.path), "{ nope").expect("settings");
-        let outcome = apply(dir.path(), &ALL).expect("apply");
+        let outcome = applied(dir.path(), &ALL).expect("apply");
         assert_eq!(outcome.unparsable, vec![GEMINI.path]);
         assert!(!outcome.wrote.contains(&GEMINI.path.to_owned()));
         assert_eq!(
@@ -531,7 +550,7 @@ mod tests {
             fs::create_dir_all(dir.path().join(".claude")).expect("dir");
             fs::write(dir.path().join(CLAUDE.path), broken).expect("settings");
             for outcome in [
-                refresh(dir.path()).expect("refresh"),
+                refreshed(dir.path()).expect("refresh"),
                 inspect(dir.path(), &ALL).expect("inspect"),
             ] {
                 assert_eq!(outcome.unparsable, vec![CLAUDE.path], "{broken:?}");
@@ -550,7 +569,7 @@ mod tests {
         fs::create_dir_all(dir.path().join(".codex")).expect("dir");
         let own = "{\"hooks\": []}\n";
         fs::write(dir.path().join(CODEX.path), own).expect("hooks");
-        let outcome = refresh(dir.path()).expect("refresh");
+        let outcome = refreshed(dir.path()).expect("refresh");
         assert_eq!(outcome.unparsable, vec![CODEX.path]);
         assert_eq!(
             fs::read_to_string(dir.path().join(CODEX.path)).expect("read"),
@@ -565,7 +584,7 @@ mod tests {
         fs::create_dir_all(dir.path().join(".codex")).expect("dir");
         let target = dir.path().join("elsewhere.json");
         symlink(&target, dir.path().join(CODEX.path)).expect("link");
-        let outcome = apply(dir.path(), &[CODEX.path]).expect("apply");
+        let outcome = applied(dir.path(), &[CODEX.path]).expect("apply");
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!target.exists());
         let meta = fs::symlink_metadata(dir.path().join(CODEX.path)).expect("meta");
@@ -590,8 +609,8 @@ mod tests {
     #[test]
     fn a_second_apply_changes_nothing() {
         let dir = tempdir("dx-worktree-setup-twice-");
-        let _unused7 = apply(dir.path(), &ALL).expect("first");
-        let outcome = apply(dir.path(), &ALL).expect("second");
+        let _unused7 = applied(dir.path(), &ALL).expect("first");
+        let outcome = applied(dir.path(), &ALL).expect("second");
         assert!(
             outcome.wrote.is_empty()
                 && outcome.missing.is_empty()
@@ -602,7 +621,7 @@ mod tests {
     #[test]
     fn a_fresh_repository_gets_every_allow_rule() {
         let dir = tempdir("dx-worktree-setup-allow-");
-        let _unused8 = apply(dir.path(), &ALL).expect("apply");
+        let _unused8 = applied(dir.path(), &ALL).expect("apply");
         let settings = fs::read_to_string(dir.path().join(SETTINGS)).expect("settings");
         assert_eq!(missing_allow(&settings), Vec::<String>::new());
         assert!(!allow_rules().iter().any(|rule| rule.contains("deploy")));
@@ -686,7 +705,7 @@ mod tests {
         let own = json!({ "hooks": { "PreToolUse": [old, mine] } }).to_string();
         fs::write(dir.path().join(CLAUDE.path), &own).expect("settings");
         assert_ne!(missing_entries(&CLAUDE, &own), Vec::<String>::new());
-        let _unused10 = apply(dir.path(), &ALL).expect("apply");
+        let _unused10 = applied(dir.path(), &ALL).expect("apply");
         let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
         assert_eq!(missing_entries(&CLAUDE, &text), Vec::<String>::new());
         let matchers: Vec<Value> = parse(&text)["hooks"]["PreToolUse"]

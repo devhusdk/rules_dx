@@ -309,19 +309,19 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         "zizmor" => &[0, 10, 11, 12, 13, 14],
         _ => &[0, 1],
     };
-    let report =
-        match tool_id {
-            "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
-            | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
-            | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa"
-            | "ormolu" | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo"
-            | "yamlfmt" | "yamllint" => Report::Files,
-            "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint"
-            | "graphql_eslint" | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp"
-            | "qmllint" | "redocly" | "regal" | "remark" | "rubocop" | "sqlfluff"
-            | "staticcheck" | "tflint" | "vale" => Report::Json,
-            _ => Report::None,
-        };
+    let report = match tool_id {
+        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
+        | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
+        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa" | "ormolu"
+        | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo" | "yamlfmt" | "yamllint" => {
+            Report::Files
+        }
+        "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint" | "graphql_eslint"
+        | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp" | "qmllint" | "redocly"
+        | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck" | "swiftlint" | "tflint"
+        | "vale" => Report::Json,
+        _ => Report::None,
+    };
     Results {
         codes: codes.to_vec(),
         report,

@@ -1144,3 +1144,16 @@ fn every_tool_with_its_own_result_rule_has_a_run() {
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
 }
+
+#[test]
+fn a_swiftlint_version_mismatch_is_a_crash_with_the_exit_code_of_a_result() {
+    let out = Output {
+        exit: Ok(2),
+        stderr: b"warning: Currently running SwiftLint 0.65.1 but configuration specified version 0.1.0.\n".to_vec(),
+        stdout: Vec::new(),
+    };
+    assert_eq!(
+        check_results("swiftlint").exit_code("check", &out, &["/s/a.swift".to_owned()]),
+        Err("check exited 2 without a report".to_owned())
+    );
+}

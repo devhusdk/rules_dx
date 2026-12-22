@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
-use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool};
+use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool, Report, Results};
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
 use std::env;
@@ -58,6 +58,41 @@ fn a_fixer_whose_jvm_did_not_start_fails_the_stage() {
         err.0,
         "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules"
     );
+}
+
+#[test]
+fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
+    let mut cases = vec![
+        ("crash", &[][..], Report::None, false),
+        ("crash", &[0, 1], Report::Files, false),
+        ("crash", &[0, 1], Report::Json, true),
+        ("crash", &[0, 2], Report::None, true),
+        ("error", &[0, 70], Report::Json, false),
+        ("error", &[0, 70], Report::Files, true),
+        ("error", &[0, 1], Report::None, true),
+    ];
+    if cfg!(unix) {
+        cases.push(("abort", &[], Report::None, true));
+    }
+    for (index, (mode, codes, report, crashed)) in cases.into_iter().enumerate() {
+        let root = temp(&format!("fixer_crash_{index}"));
+        let mut failing = fix(mode, 24_000);
+        failing.results = Results {
+            codes: codes.to_vec(),
+            report,
+        };
+        let mut only = stage(&["a.toml"], Some(failing));
+        only.checks = Vec::new();
+        let planned = plan(&root, &[("a.toml", "low")], vec![only]);
+        let changed = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .map(|capture| capture.changed);
+        let label = format!("{mode} {codes:?} {report:?}: {changed:?}");
+        assert_eq!(changed.is_err(), crashed, "{label}");
+        assert!(
+            changed.is_err() || changed == Ok(BTreeMap::new()),
+            "{label}"
+        );
+    }
 }
 
 #[test]

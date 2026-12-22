@@ -1,6 +1,6 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::run_cli;
-use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
+use crate::schema::{Capture, FILES, Rendered, Results, SCRATCH, Step};
 use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
@@ -117,7 +117,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let needing = |mode: &str| Step {
         files: None,
         command: command(mode),
-        result_codes: Vec::new(),
+        results: Results::default(),
         if_ok: true,
         optional: false,
         rendered: None,
@@ -217,7 +217,7 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
                 mode.to_owned(),
                 format!("{SCRATCH}{sep}a.toml"),
             ]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: false,
             optional: false,
             rendered: None,
@@ -276,7 +276,7 @@ fn rendered_step(manifests: &str) -> Capture {
                 "stat".to_owned(),
                 format!("{SCRATCH}{sep}manifests.yaml"),
             ]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: false,
             optional: false,
             rendered: None,
@@ -285,7 +285,7 @@ fn rendered_step(manifests: &str) -> Capture {
         Step {
             files: None,
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: true,
             optional: false,
             rendered: Some(Rendered {
@@ -353,7 +353,7 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     only.checks = vec![Step {
         files: None,
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-        result_codes: Vec::new(),
+        results: Results::default(),
         if_ok: false,
         optional: false,
         rendered: Some(Rendered {

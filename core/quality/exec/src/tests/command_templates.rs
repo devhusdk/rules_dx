@@ -1,6 +1,8 @@
 use super::{command, plan, run_plan, running, stage, step, temp};
 use crate::execute;
-use crate::schema::{Convergence, EXECROOT, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step};
+use crate::schema::{
+    Convergence, EXECROOT, Report, Results, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step,
+};
 use dx_testing::fake_tool;
 use std::fs;
 use std::path::MAIN_SEPARATOR;
@@ -39,40 +41,80 @@ fn check_only_records_the_run_with_scratch_tokens() {
 }
 
 #[test]
-fn a_check_fails_on_a_code_outside_its_result_codes_a_signal_or_a_jvm_that_did_not_start() {
+fn a_check_that_crashed_fails_the_plan() {
+    let results = |codes: &[i32], report| Results {
+        codes: codes.to_vec(),
+        report,
+    };
     let mut cases = vec![
-        (Vec::new(), "check", "low", Ok(Some(1i32))),
-        (Vec::new(), "error", "UP", Ok(Some(70i32))),
-        (vec![0, 1], "check", "low", Ok(Some(1i32))),
-        (vec![0, 1], "check", "UP", Ok(Some(0i32))),
+        (results(&[], Report::None), "check", "low", Ok(Some(1i32))),
+        (results(&[], Report::None), "error", "UP", Ok(Some(70i32))),
         (
-            vec![0, 1],
+            results(&[0, 1], Report::None),
+            "check",
+            "low",
+            Ok(Some(1i32)),
+        ),
+        (
+            results(&[0, 1], Report::Files),
+            "check",
+            "low",
+            Ok(Some(1i32)),
+        ),
+        (
+            results(&[0, 1], Report::Files),
+            "check",
+            "UP",
+            Ok(Some(0i32)),
+        ),
+        (
+            results(&[0, 70], Report::Json),
+            "error",
+            "UP",
+            Ok(Some(70i32)),
+        ),
+        (
+            results(&[0, 1], Report::None),
             "error",
             "UP",
             Err(r#"fake: check exited 70, not a result code [0, 1]: {"error": "boom"}"#),
         ),
         (
-            Vec::new(),
+            results(&[0, 70], Report::Files),
+            "error",
+            "UP",
+            Err(r#"fake: check exited 70 without a report: {"error": "boom"}"#),
+        ),
+        (
+            results(&[], Report::None),
             "jvm",
             "UP",
             Err(
                 "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules",
             ),
         ),
+        (
+            results(&[], Report::None),
+            "launcher",
+            "UP",
+            Err(
+                "fake: the JVM did not start: Error: Could not find or load main class org.apache.avro.tool.Main",
+            ),
+        ),
     ];
     if cfg!(unix) {
         cases.push((
-            Vec::new(),
+            results(&[], Report::None),
             "abort",
             "UP",
             Err("fake: check was killed by a signal"),
         ));
     }
-    for (result_codes, mode, text, want) in cases {
-        let root = temp(&format!("tool_error_{mode}_{text}_{}", result_codes.len()));
+    for (index, (step_results, mode, text, want)) in cases.into_iter().enumerate() {
+        let root = temp(&format!("check_crash_{index}"));
         let mut only = stage(&["a.toml"], None);
         only.checks = vec![Step {
-            result_codes,
+            results: step_results,
             ..step(command(mode))
         }];
         let planned = plan(&root, &[("a.toml", text)], vec![only]);

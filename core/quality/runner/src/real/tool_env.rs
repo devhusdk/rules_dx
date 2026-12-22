@@ -284,10 +284,59 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
-pub(super) fn result_codes(tool_id: &str) -> Vec<i32> {
-    match tool_id {
-        "psscriptanalyzer" => vec![0],
-        _ => Vec::new(),
+pub(super) fn check_results(tool_id: &str) -> Results {
+    let codes: &[i32] = match tool_id {
+        "fsharplint" | "jet" | "julialint" | "markdown_check" | "psscriptanalyzer"
+        | "qmlformat" | "trivy_image_config" | "xml_check" | "zanuda" => &[0],
+        "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
+        | "stylelint" | "typos" => &[0, 2],
+        "buf" => &[0, 1, 100],
+        "buildifier" | "erlfmt" => &[0, 1, 4],
+        "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
+        "chktex" | "phpcs" | "terraform" => &[0, 1, 2, 3],
+        "dart" => &[0, 1, 2, 3, 65],
+        "fantomas" => &[0, 1, 99],
+        "gersemi" => &[0, 1, 123],
+        "jsonnetfmt" | "opa" | "perltidy" | "prettier" | "remark" | "tflint" => &[0, 1, 2],
+        "luals" | "ormolu" | "qmllint" | "redocly" | "spotbugs" => &[],
+        "pkl" => &[0, 1, 11],
+        "pmd" => &[0, 4, 5],
+        "regal" => &[0, 2, 3],
+        "scalafix" => &[0, 32, 64, 96],
+        "sorbet" => &[0, 100],
+        "weeder" => &[0, 228],
+        "zizmor" => &[0, 10, 11, 12, 13, 14],
+        _ => &[0, 1],
+    };
+    let report = match tool_id {
+        "cmakelint" | "csharpier" | "djlint" | "docstrfmt" | "elvis" | "erlfmt" | "gersemi"
+        | "google_java_format" | "julia_format" | "ktfmt" | "mbake" | "mix_format" | "prettier"
+        | "pydoclint" | "scalafmt" | "yamllint" => Report::Files,
+        "credo" | "eslint" | "gplint" | "graphql_eslint" | "hadolint" | "hlint" | "phpstan"
+        | "pkl_lsp" | "remark" | "rubocop" | "spotbugs" | "sqlfluff" => Report::Json,
+        _ => Report::None,
+    };
+    Results {
+        codes: codes.to_vec(),
+        report,
+    }
+}
+
+pub(super) fn fix_results(tool_id: &str) -> Results {
+    let (codes, report): (&[i32], Report) = match tool_id {
+        "ansible_lint" => (&[0, 2, 8], Report::None),
+        "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
+        | "rubocop" => (&[0, 1], Report::Files),
+        "dart" => (&[0, 65], Report::None),
+        "eslint" => (&[0, 1], Report::Json),
+        "perltidy" => (&[0, 1, 2], Report::None),
+        "prettier" | "remark" => (&[0, 2], Report::Files),
+        "stylelint" => (&[0, 2], Report::None),
+        _ => (&[], Report::None),
+    };
+    Results {
+        codes: codes.to_vec(),
+        report,
     }
 }
 

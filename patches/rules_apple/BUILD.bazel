@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "llvm_coverage_map.patch",
+    "python_explicit_init.patch",
     "registered_toolchains_lazy.patch",
 ])
 

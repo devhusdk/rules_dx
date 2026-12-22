@@ -17,14 +17,15 @@ dx test //fsharp/...
 
 ### Compile order
 
-F# compiles files in the order you list them. List `srcs` in that order and
-tell buildifier not to sort the list:
+F# compiles files in the order you list them. List `srcs` in that order. The
+`# do not sort` line keeps buildifier, the BUILD file formatter, from sorting
+the list:
 
 ```python
 fsharp_library(
     name = "order_lib",
+    # do not sort: F# compile order, dependencies first
     srcs = [
-        # buildifier: disable=sort
         "Helper.fs",
         "Demo.fs",
     ],
@@ -32,8 +33,9 @@ fsharp_library(
 )
 ```
 
-`dx generate` works out the order from the sources. It does not read
-`.fsproj` files. A file comes after every sibling it uses:
+`dx generate` works out the order from the sources and writes the
+`# do not sort` line for you. It does not read `.fsproj` files. A file comes
+after every sibling it uses:
 
 - a type, exception or nested module that a sibling declares, named plainly
   (`{ b: Item }`) or qualified (`Helper.suffix`);

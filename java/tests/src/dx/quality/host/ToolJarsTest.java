@@ -75,7 +75,7 @@ public final class ToolJarsTest {
     final ByteArrayOutputStream output = new ByteArrayOutputStream();
     final int code =
         HostedTool.of(Exiting.class.getName() + ".main", List.of(first.toString()))
-            .run(List.of(), output, output);
+            .run(List.of(), "", output, output);
     expect(
         code == 5,
         "the class for this Java version exits the tool only",

@@ -6,7 +6,7 @@ load("//android/private/sdk:archives.bzl", "ANDROID_NDK_CLANG_VERSION")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
 load("//core:cells.bzl", "unsupported")
 
-visibility(["//android", "//android/tests"])
+visibility(["//android/tests"])
 
 def toolchain_repo_errors(api_level, cxx_runtime):
     """Returns one error string per rejected toolchain repository selection."""

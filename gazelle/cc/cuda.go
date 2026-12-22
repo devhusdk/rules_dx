@@ -33,7 +33,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 				continue
 			}
 			for _, attr := range []string{"srcs", "hdrs"} {
-				for _, f := range r.AttrStrings(attr) {
+				for _, f := range common.LocalSources(args.File, r, attr) {
 					owned[f] = true
 				}
 			}

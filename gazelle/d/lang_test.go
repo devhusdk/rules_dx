@@ -285,6 +285,24 @@ func TestDubRootMismatchFails(t *testing.T) {
 	}
 }
 
+func TestDubUnreadableManifest(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		wantErr bool
+	}{
+		{"D sources need it", map[string]string{"util.d": "module app.util;\n"}, true},
+		{"other files do not", map[string]string{"notes.txt": ""}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang, result := dubGenerate(t, `{"name": "app",`, "source/app", tc.files)
+			if len(result.Gen) != 0 || strings.Contains(errorsOf(lang), "dub.json") != tc.wantErr || failed(lang) != tc.wantErr {
+				t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+			}
+		})
+	}
+}
+
 func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.d")

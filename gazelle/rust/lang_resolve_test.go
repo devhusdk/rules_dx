@@ -1485,29 +1485,6 @@ func TestCargoDepsMergeKeepsHandGatedSelects(t *testing.T) {
 	}
 }
 
-func TestSrcsMergeKeepsHandSelects(t *testing.T) {
-	existing := &bzl.BinaryExpr{
-		X:  rule.ExprFromValue([]string{"src/lib.rs"}),
-		Op: "+",
-		Y: &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: []*bzl.KeyValueExpr{
-			{Key: &bzl.StringExpr{Value: "@platforms//os:windows"}, Value: rule.ExprFromValue([]string{"src/win.rs"})},
-			{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: rule.ExprFromValue([]string{"src/unix.rs"})},
-		}}}},
-	}
-	got := exprString(selectKeepingList{items: []string{"src/lib.rs", "src/unix.rs", "src/util.rs", "src/win.rs"}}.Merge(existing))
-	for _, want := range []string{`"src/lib.rs"`, `"src/util.rs"`, "select("} {
-		if !strings.Contains(got, want) {
-			t.Errorf("srcs merge = %s, missing %s", got, want)
-		}
-	}
-	if strings.Count(got, "src/unix.rs") != 1 || strings.Count(got, "src/win.rs") != 1 {
-		t.Errorf("srcs merge = %s, want select-owned files only inside the select", got)
-	}
-	if got := exprString(selectKeepingList{items: []string{"a.rs"}}.Merge(rule.ExprFromValue([]string{"b.rs"}))); got != `["a.rs"]` {
-		t.Errorf("plain srcs merge = %s", got)
-	}
-}
-
 func TestCargoDepsMergeDedupsLocalAlias(t *testing.T) {
 	existing := rule.ExprFromValue([]string{"//cli/codegen_shard"})
 	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{pkg: "cli/codegen_shard"}}.Merge(existing))

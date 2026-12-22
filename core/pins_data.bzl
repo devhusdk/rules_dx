@@ -1727,12 +1727,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "8c1351b150e87eed4a66ca35da95ee70ee2b9850b9bced3f19ff314141931452",
-        "strip_prefix": "rules_cuda-ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "sha256": "9a48de90be77dc07cae2eba84f704fd46f57bec2b2a6682185c975d343ecc583",
+        "strip_prefix": "rules_cuda-240c4bedab5bdbfe1e9115e337c3a59fb1341634",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/ec5321a606f8401e102ab7ccab278688d6b7218e.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/240c4bedab5bdbfe1e9115e337c3a59fb1341634.tar.gz",
         ],
-        "version": "ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "version": "240c4bedab5bdbfe1e9115e337c3a59fb1341634",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",

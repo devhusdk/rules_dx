@@ -35,22 +35,22 @@ extern "C" int dx_saxpy_gpu(int n, const float *x_values, float *y_values,
   const size_t bytes = static_cast<size_t>(n) * sizeof(float);
   float *device_x = nullptr;
   float *device_y = nullptr;
-  if (cudaMalloc(&device_x, bytes) != cudaSuccess) {
-    return 1;
+  const bool copied = cudaMalloc(&device_x, bytes) == cudaSuccess &&
+                      cudaMalloc(&device_y, bytes) == cudaSuccess &&
+                      cudaMemcpy(device_x, x_values, bytes,
+                                 cudaMemcpyHostToDevice) == cudaSuccess &&
+                      cudaMemcpy(device_y, y_values, bytes,
+                                 cudaMemcpyHostToDevice) == cudaSuccess;
+  if (copied) {
+    dx_saxpy_kernel<<<static_cast<unsigned int>((n + kBlock - 1) / kBlock),
+                      kBlock, 0, nullptr>>>(n, device_x, device_y, alpha);
   }
-  if (cudaMalloc(&device_y, bytes) != cudaSuccess) {
-    cudaFree(device_x);
-    return 1;
-  }
-  cudaMemcpy(device_x, x_values, bytes, cudaMemcpyHostToDevice);
-  cudaMemcpy(device_y, y_values, bytes, cudaMemcpyHostToDevice);
-  dx_saxpy_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, nullptr>>>(
-      n, device_x, device_y, alpha);
-  const cudaError_t status = cudaDeviceSynchronize();
-  cudaMemcpy(y_values, device_y, bytes, cudaMemcpyDeviceToHost);
-  cudaFree(device_x);
-  cudaFree(device_y);
-  return status == cudaSuccess ? 0 : 1;
+  const bool computed = copied && cudaDeviceSynchronize() == cudaSuccess &&
+                        cudaMemcpy(y_values, device_y, bytes,
+                                   cudaMemcpyDeviceToHost) == cudaSuccess;
+  const bool freed_x = cudaFree(device_x) == cudaSuccess;
+  const bool freed_y = cudaFree(device_y) == cudaSuccess;
+  return computed && freed_x && freed_y ? 0 : 1;
 }
 
 extern "C" void dx_saxpy_cpu(int n, const float *x_values, float *y_values,

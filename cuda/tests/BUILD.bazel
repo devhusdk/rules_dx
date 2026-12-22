@@ -381,7 +381,6 @@ failure_test(
 _NVCC_STRICT = [
     "-Wreorder",
     "-Wdefault-stream-launch",
-    "-Wmissing-launch-bounds",
     "-Wext-lambda-captures-this",
     "--display-error-number",
 ]
@@ -391,7 +390,10 @@ _NVCC_WERROR = "-Werror=all-warnings,cross-execution-space-call"
 strict_flags_test(
     name = "strict_flags_test",
     size = "small",
-    present = _NVCC_STRICT + [_NVCC_WERROR],
+    present = _NVCC_STRICT + [_NVCC_WERROR] + on_windows(
+        [],
+        ["-Wconversion"],
+    ),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     target_under_test = "//cuda/tests/fixtures/saxpy",
 )

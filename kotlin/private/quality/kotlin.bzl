@@ -1,7 +1,7 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_jvm_entry", "real_make_aspect", "real_member")
+load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook", "jvm_runtime_classpath")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
@@ -10,7 +10,7 @@ TOOLS = {
     "detekt": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
-        "jvm_entry": "io.gitlab.arturbosch.detekt.cli.Main.main",
+        "jvm_entry": real_jvm_entry("io.gitlab.arturbosch.detekt.cli.Main.main", jvm_runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -21,7 +21,7 @@ TOOLS = {
     },
     "ktfmt": {
         "capabilities": ["format"],
-        "jvm_entry": "com.facebook.ktfmt.cli.Main.main",
+        "jvm_entry": real_jvm_entry("com.facebook.ktfmt.cli.Main.main", jvm_runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
     },

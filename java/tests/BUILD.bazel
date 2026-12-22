@@ -4,7 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "jvm_platforms_name_android")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 load("//java/tests:hosted_jar.bzl", "hosted_jar")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
@@ -188,16 +188,16 @@ rust_test(
         "//core/quality/configs/detekt:files",
         "//core/quality/configs/pmd:files",
         "//core/quality/configs/wartremover:files",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
         "@dx_wartremover_2_13_18//jar",
         "@dx_wartremover_3_3_9//jar",
         "@jvm_detekt//file",
-        "@jvm_pmd_dist//:import",
     ],
     env = {
         "DETEKT_JAR": "$(rootpath @jvm_detekt//file)",
         "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
         "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
-        "PMD_JARS": "$(rootpaths @jvm_pmd_dist//:import)",
+        "PMD_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_java)",
     },
     deps = [
         "//tools/testing:dx_testing",
@@ -318,6 +318,65 @@ dx_wrapper_contract_tests(
                 deps = [":hello_lib"],
             ))["deps"],
             [":hello_lib"],
+        ),
+        expect_equal(
+            "platforms that can hold Android",
+            [jvm_platforms_name_android(platforms) for platforms in [
+                None,
+                ["linux_x86_64"],
+                ["android"],
+                [
+                    "linux_x86_64",
+                    "android_arm64",
+                ],
+                ["//my:platform"],
+            ]],
+            [
+                False,
+                False,
+                True,
+                True,
+                True,
+            ],
+        ),
+        expect_equal(
+            "a library without an Android platform gains no Android SDK",
+            java_android_kwargs(
+                ["A.java"],
+                {"platforms": ["linux_x86_64"]},
+            ),
+            {"platforms": ["linux_x86_64"]},
+        ),
+        expect_equal(
+            "a library without sources gains no Android SDK",
+            java_android_kwargs(
+                [],
+                {"platforms": ["android"]},
+            ),
+            {"platforms": ["android"]},
+        ),
+        expect_equal(
+            "an Android library compiles against the Android SDK",
+            sorted(java_android_kwargs(
+                ["A.java"],
+                {"platforms": ["android"]},
+            )),
+            [
+                "bootclasspath",
+                "deps",
+                "platforms",
+            ],
+        ),
+        expect_equal(
+            "a bootclasspath of the target wins",
+            java_android_kwargs(
+                ["A.java"],
+                {
+                    "bootclasspath": ":mine",
+                    "platforms": ["android"],
+                },
+            )["bootclasspath"],
+            ":mine",
         ),
         expect_equal(
             "fuzz target class explicit wins",

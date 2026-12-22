@@ -1,4 +1,5 @@
 pub mod code;
+pub mod notice;
 pub mod stdio;
 pub mod tool;
 

@@ -1,14 +1,14 @@
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
-use dx_module_bazel::rules_dx_repo;
 use dx_preset::PresetError;
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
 use crate::error::AdoptError;
+use crate::module_deps::rules_dx_repo;
+use crate::module_pin::read_if_exists;
 use crate::preset_fragment::{
     ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
     prepend_import, render,
@@ -100,26 +100,15 @@ pub fn preset_files() -> Vec<(String, String)> {
     ]
 }
 
-fn read_text(path: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AdoptError::ReadFile {
-            detail: err.to_string(),
-            path: rel.to_owned(),
-        }),
-    }
-}
-
 #[inline]
 pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_path = root.join(BAZELRC);
     let rc_symlink = fs::symlink_metadata(&rc_path).is_ok_and(|meta| meta.file_type().is_symlink());
-    let text = read_text(&rc_path, BAZELRC)?;
+    let text = read_if_exists(root, BAZELRC)?;
     let rc_exists = text.is_some();
     let rc_text = text.unwrap_or_default();
-    let ignore_text = ignore_with_missing(read_text(&root.join(GITIGNORE), GITIGNORE)?);
-    let repo = rules_dx_repo(root);
+    let ignore_text = ignore_with_missing(read_if_exists(root, GITIGNORE)?);
+    let repo = rules_dx_repo(root)?;
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
         ignore_text,

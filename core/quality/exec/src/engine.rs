@@ -25,6 +25,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+const JVM_START_FAILURE: &[u8] = b"Error occurred during initialization of VM";
+
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 const NAMED_FILES: usize = 10;
 
@@ -693,6 +695,7 @@ impl Engine<'_> {
             None => spawn::run(&os_argv, &cwd, &env, self.timeout)
                 .map_err(|err| failed(tool, format!("spawn: {err}")))?,
         };
+        jvm_started(tool, &out)?;
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
@@ -945,15 +948,33 @@ fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), Exec
         Some(code) if result_codes.is_empty() || result_codes.contains(&code) => return Ok(()),
         Some(code) => format!("exited {code}, not a result code {result_codes:?}"),
     };
-    let output: Vec<String> = [&out.stderr, &out.stdout]
-        .into_iter()
-        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
-        .filter(|text| !text.is_empty())
-        .collect();
+    let output = printed(out);
     if output.is_empty() {
         return Err(failed(tool, format!("check {exit}")));
     }
-    Err(failed(tool, format!("check {exit}: {}", output.join("\n"))))
+    Err(failed(tool, format!("check {exit}: {output}")))
+}
+
+fn jvm_started(tool: &str, out: &Output) -> Result<(), ExecError> {
+    let refused = [&out.stdout, &out.stderr]
+        .into_iter()
+        .any(|bytes| bytes.starts_with(JVM_START_FAILURE));
+    if out.code == Some(0i32) || !refused {
+        return Ok(());
+    }
+    Err(failed(
+        tool,
+        format!("the JVM did not start: {}", printed(out)),
+    ))
+}
+
+fn printed(out: &Output) -> String {
+    [&out.stderr, &out.stdout]
+        .into_iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {

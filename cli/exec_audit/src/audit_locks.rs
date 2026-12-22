@@ -319,6 +319,11 @@ pub(crate) fn lock_texts_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<Vec<(String, String)>, AuditError> {
+    if set.ecosystem == Ecosystem::Opam
+        && let Some(rel) = dependency_sets::missing_opam_lock(set)
+    {
+        return Err(AuditError::LockMissing { rel });
+    }
     let mut out = Vec::new();
     let files = if set.ecosystem == Ecosystem::Go {
         &set.manifests

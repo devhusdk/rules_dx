@@ -2,63 +2,32 @@ use super::support::parsed;
 use crate::invocation::misplaced_flag;
 
 #[test]
-fn download_age_is_rejected_on_every_subcommand_but_prune() {
-    for words in [
-        &["worktree", "add", "x", "--download-age=7"][..],
-        &["worktree", "list", "--download-age=7"],
+fn every_flag_is_rejected_outside_its_own_subcommands() {
+    const LINES: [&[&str]; 7] = [
+        &["worktree", "add", "x"],
+        &["worktree", "hook", "create"],
+        &["worktree", "list"],
+        &["worktree", "path", "x"],
+        &["worktree", "prune"],
+        &["worktree", "release"],
+        &["worktree"],
+    ];
+    for (flag, owners) in [
+        ("--apply", &["prune"][..]),
+        ("--bases", &["prune"]),
+        ("--create=origin/main", &["add"]),
+        ("--disk", &["list"]),
+        ("--download-age=7", &["prune"]),
+        ("--force", &["add", "release"]),
     ] {
-        assert_eq!(
-            misplaced_flag(&parsed(words), words[1]),
-            Some("--download-age"),
-            "{words:?}"
-        );
+        for line in LINES {
+            let sub = line.get(1).copied().unwrap_or("list");
+            let invocation = parsed(&[line, &[flag]].concat());
+            assert_eq!(
+                misplaced_flag(&invocation, sub),
+                (!owners.contains(&sub)).then(|| flag.split('=').next().unwrap_or(flag)),
+                "{sub} {flag}"
+            );
+        }
     }
-    assert_eq!(
-        misplaced_flag(&parsed(&["worktree", "prune", "--download-age=7"]), "prune"),
-        None
-    );
-}
-
-#[test]
-fn bases_is_rejected_on_every_subcommand_but_prune() {
-    for words in [
-        &["worktree", "add", "x", "--bases"][..],
-        &["worktree", "release", "--bases"],
-        &["worktree", "list", "--bases"],
-        &["worktree", "path", "x", "--bases"],
-    ] {
-        assert_eq!(
-            misplaced_flag(&parsed(words), words[1]),
-            Some("--bases"),
-            "{words:?}"
-        );
-    }
-    assert_eq!(
-        misplaced_flag(&parsed(&["worktree", "prune", "--bases"]), "prune"),
-        None
-    );
-}
-
-#[test]
-fn disk_is_rejected_on_every_subcommand_but_list() {
-    for words in [
-        &["worktree", "prune", "--disk"][..],
-        &["worktree", "release", "--disk"],
-        &["worktree", "path", "x", "--disk"],
-        &["worktree", "add", "x", "--disk"],
-    ] {
-        assert_eq!(
-            misplaced_flag(&parsed(words), words[1]),
-            Some("--disk"),
-            "{words:?}"
-        );
-    }
-    assert_eq!(
-        misplaced_flag(&parsed(&["worktree", "list", "--disk"]), "list"),
-        None
-    );
-    assert_eq!(
-        misplaced_flag(&parsed(&["worktree", "--disk"]), "list"),
-        None
-    );
 }

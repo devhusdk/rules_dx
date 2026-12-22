@@ -205,7 +205,8 @@ fn write_user_patches(
     notes: &mut Vec<String>,
 ) -> Result<(), AdoptError> {
     let plan = dx_adopt::plan_user_patches(root)?;
-    let wrote = dx_adopt::user_patches::apply(root, &plan)?;
+    let mut wrote = Vec::new();
+    let patched = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
     notes.extend(plan.notes);
     for path in wrote {
         let entry = init_files::prefix_entry(prefix, &path);
@@ -213,7 +214,7 @@ fn write_user_patches(
             applied.wrote.push(entry);
         }
     }
-    Ok(())
+    patched
 }
 
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
@@ -698,6 +699,7 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
+    use dx_error::ErrorKind;
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
     use dx_testing::cli::next_steps as next_lines;
@@ -1718,6 +1720,124 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(wrote(&out).is_empty(), "{out}");
         assert_eq!(tree(&root), before);
+    }
+
+    fn assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+        strays: &[&str],
+        block: &dyn Fn(&Path),
+        clear: &dyn Fn(&Path),
+        message: &str,
+        exit: i32,
+    ) {
+        let inv = invocation(&["init", "--apply", "--agents=claude,codex"]);
+        let unbroken = dx_test_scratch::tempdir("dx-adopt-init-unbroken-");
+        assert_eq!(run(&inv, unbroken.path()).0, 0i32);
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-broken-");
+        let root = scratch.path();
+        for stray in strays {
+            dx_testing::write(&root.join(stray), "stray\n");
+        }
+        block(root);
+        let (failed, out, err) = run(&inv, root);
+        assert_eq!(failed, exit, "{message}: {err}");
+        let diagnostics = stderr_diagnostics(&err);
+        assert_eq!(diagnostics.len(), 1, "{message}: {err}");
+        assert_eq!(diagnostics[0].0, "init_failed", "{message}: {err}");
+        assert!(diagnostics[0].1.contains(message), "{message}: {err}");
+        let lock = dx_path::state::sync_lock_path(root);
+        let written: BTreeSet<String> = tree(root)
+            .into_iter()
+            .map(|(path, _)| path)
+            .filter(|path| !strays.contains(&path.as_str()) && root.join(path) != lock)
+            .collect();
+        let claimed: BTreeSet<String> = wrote(&out).into_iter().map(str::to_owned).collect();
+        assert_eq!(claimed, written, "{message}: {err}");
+        let removed: Vec<&str> = out
+            .lines()
+            .filter_map(|line| line.strip_prefix("removed "))
+            .collect();
+        let gone: Vec<&str> = strays
+            .iter()
+            .copied()
+            .filter(|stray| !root.join(stray).exists())
+            .collect();
+        assert_eq!(removed, gone, "{message}: {err}");
+        clear(root);
+        let (retried, _, retry_err) = run(&inv, root);
+        assert_eq!(retried, 0i32, "{message}: {retry_err}");
+        assert_eq!(tree(root), tree(unbroken.path()), "{message}");
+    }
+
+    #[test]
+    fn an_apply_that_fails_before_the_first_write_claims_nothing() {
+        assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+            &[],
+            &|root| fs::create_dir_all(root.join(".bazelignore")).expect("directory in the way"),
+            &|root| fs::remove_dir(root.join(".bazelignore")).expect("clear the way"),
+            ".bazelignore",
+            ErrorKind::Infra.exit_code(),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_apply_that_fails_after_some_writes_lists_them() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let lock = |dir: &Path, mode: u32| {
+            fs::create_dir_all(dir).expect("directory");
+            fs::set_permissions(dir, fs::Permissions::from_mode(mode)).expect("chmod");
+        };
+        dx_test_scratch::obey_permissions();
+        for (dir, strays, message, exit) in [
+            (
+                ".codex",
+                &[][..],
+                "Permission denied",
+                ErrorKind::Infra.exit_code(),
+            ),
+            (
+                ".cache/dx/config/stray",
+                &[".dx/stray", ".cache/dx/config/stray/old"][..],
+                ".cache/dx/config/stray/old",
+                1i32,
+            ),
+        ] {
+            assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+                strays,
+                &|root| lock(&root.join(dir), 0o500),
+                &|root| lock(&root.join(dir), 0o755),
+                message,
+                exit,
+            );
+        }
+    }
+
+    #[test]
+    fn a_repo_with_its_own_rust_toolchain_is_adopted_and_keeps_it() {
+        let own = concat!(
+            "module(name = \"mine\")\n",
+            "bazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n",
+            "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\n",
+            "my.toolchain(versions = [\"1.80.0\"])\n",
+            "use_repo(my, \"rust_toolchains\")\n",
+            "register_toolchains(\"@rust_toolchains//:all\")\n",
+        );
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-own-rust-");
+        let root = scratch.path();
+        let module = root.join("MODULE.bazel");
+        fs::write(&module, own).expect("module");
+        let (applied, _, applied_err) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(applied, 0i32, "{applied_err}");
+        let adopted = fs::read_to_string(&module).expect("adopted");
+        for line in own.lines() {
+            assert!(
+                adopted.lines().any(|kept| kept == line),
+                "{line}: {adopted}"
+            );
+        }
+        let (clean, _, clean_err) = run(&invocation(&["init"]), root);
+        assert_eq!(clean, 0i32, "{clean_err}");
     }
 
     #[test]

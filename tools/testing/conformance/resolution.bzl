@@ -1,5 +1,7 @@
 """Shared scaffolding for analysis tests that pin the toolchains a platform resolves to."""
 
+load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build")
+
 _EXEC_OPTION = "//command_line_option:extra_execution_platforms"
 _PLATFORMS_OPTION = "//command_line_option:platforms"
 _TOOLCHAINS_FLAG = str(Label("//config:toolchains"))
@@ -10,8 +12,9 @@ def resolution_forward_args(info, flags = {}, constants = {}):
     constant_labels = {str(Label(setting)): value for setting, value in constants.items()}
 
     def _at_pair_impl(settings, attr):
+        inherited = not attr.exec_platform or host_build(settings | {_PLATFORMS_OPTION: [attr.exec_platform]})
         out = {
-            _EXEC_OPTION: [attr.exec_platform] if attr.exec_platform else settings[_EXEC_OPTION],
+            _EXEC_OPTION: settings[_EXEC_OPTION] if inherited else [attr.exec_platform],
             _PLATFORMS_OPTION: [attr.platform],
             _TOOLCHAINS_FLAG: True,
         }
@@ -25,12 +28,12 @@ def resolution_forward_args(info, flags = {}, constants = {}):
 
     at_pair = transition(
         implementation = _at_pair_impl,
-        inputs = [_EXEC_OPTION],
+        inputs = [_EXEC_OPTION] + HOST_BUILD_SETTINGS,
         outputs = [_EXEC_OPTION, _PLATFORMS_OPTION, _TOOLCHAINS_FLAG] + constant_labels.keys() + flag_labels.values(),
     )
     return {
         "attrs": {
-            "exec_platform": attr.label(providers = [platform_common.PlatformInfo], doc = "Label of the execution platform; the inherited one when unset."),
+            "exec_platform": attr.label(providers = [platform_common.PlatformInfo], doc = "Label of the execution platform; the inherited one when unset or the host platform."),
             "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
             "resolved": attr.label(cfg = at_pair, providers = [info], mandatory = True, doc = "The resolved rule."),
             "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),

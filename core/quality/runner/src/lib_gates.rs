@@ -1,8 +1,11 @@
 use super::*;
 use crate::synthetic::{self, apply_synthetic, per_path, stage};
 use core::cell::RefCell;
+use quality_parse::outcome::assemble;
 use quality_result::{
-    assert_all_equal, decode_validated, encode_validated, proto::Severity, validate,
+    assert_all_equal, decode_validated, encode_validated,
+    proto::{Capability, Diagnostic, FileEdits, QualityResult, Severity},
+    validate,
 };
 
 fn file(path: &str, body: &str) -> FileInput {
@@ -538,43 +541,6 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
             "each staged (tool, path) runs once per round"
         );
     }
-}
-
-#[test]
-fn minimal_edits_trim_common_prefix_and_suffix() {
-    let cases = vec![
-        ("BAD\n", "GOOD\n", 0, 2, "GOO"),
-        ("BAD BAD\n", "GOOD GOOD\n", 0, 6, "GOOD GOO"),
-        ("x  \n", "x\n", 1, 3, ""),
-        ("", "GOOD\n", 0, 0, "GOOD\n"),
-        ("BAD\n", "", 0, 4, ""),
-    ];
-    for (original, terminal_body, start, end, replacement) in cases {
-        let edit = minimal_edit(original, terminal_body);
-        assert_eq!(edit.start_byte, start, "{original:?}");
-        assert_eq!(edit.end_byte, end, "{original:?}");
-        assert_eq!(edit.replacement, replacement.as_bytes(), "{original:?}");
-        let mut spliced = Vec::new();
-        spliced
-            .extend_from_slice(&original.as_bytes()[..usize::try_from(edit.start_byte).unwrap()]);
-        spliced.extend_from_slice(&edit.replacement);
-        spliced.extend_from_slice(&original.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-        assert_eq!(&spliced, terminal_body.as_bytes(), "{original:?}");
-    }
-    let edit = minimal_edit("h\u{e9}llo BAD \u{1f30d}\n", "h\u{e9}llo GOOD \u{1f30d}\n");
-    assert!(
-        "h\u{e9}llo BAD \u{1f30d}\n".is_char_boundary(usize::try_from(edit.start_byte).unwrap())
-    );
-    assert!("h\u{e9}llo BAD \u{1f30d}\n".is_char_boundary(usize::try_from(edit.end_byte).unwrap()));
-    let mut spliced = Vec::new();
-    spliced.extend_from_slice(
-        &"h\u{e9}llo BAD \u{1f30d}\n".as_bytes()[..usize::try_from(edit.start_byte).unwrap()],
-    );
-    spliced.extend_from_slice(&edit.replacement);
-    spliced.extend_from_slice(
-        &"h\u{e9}llo BAD \u{1f30d}\n".as_bytes()[usize::try_from(edit.end_byte).unwrap()..],
-    );
-    assert_eq!(&spliced, "h\u{e9}llo GOOD \u{1f30d}\n".as_bytes());
 }
 
 #[test]

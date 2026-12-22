@@ -278,5 +278,5 @@ pub(super) fn parse(
     if let Some(name) = shard {
         args.extend(["--shard".to_owned(), name.to_owned()]);
     }
-    crate::split::parse_args(&args)
+    quality_parse::action::parse_args(&args)
 }

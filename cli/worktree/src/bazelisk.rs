@@ -119,6 +119,14 @@ pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
     pin(&value)
 }
 
+#[must_use]
+#[inline]
+pub fn pinned_version(checkout: &Path) -> Option<String> {
+    checkout_pin(checkout)
+        .filter(|pin| !pin.newest && pin.version.contains('.'))
+        .map(|pin| pin.version)
+}
+
 pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
     let downloads = home.join("downloads");
     let mut entries = Vec::new();
@@ -383,6 +391,23 @@ mod tests {
         assert_eq!(checkout_pin(root), None);
         dx_test_scratch::write(root, ".bazeliskrc", "BAZELISK_BASE_URL=x\n").unwrap();
         assert_eq!(checkout_pin(root), pin("8.1.0"));
+    }
+
+    #[test]
+    fn only_an_exact_release_pins_a_version() {
+        let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
+        let root = scratch.path();
+        assert_eq!(pinned_version(root), None);
+        for (value, want) in [
+            ("8.1.0\n", Some("8.1.0")),
+            ("devhusdk/9.4.0-dx14\n", Some("9.4.0-dx14")),
+            ("8.x\n", None),
+            ("latest\n", None),
+            ("0086084cb0ecdf744c824cffb3dedf28c914132d\n", None),
+        ] {
+            dx_test_scratch::write(root, ".bazelversion", value).unwrap();
+            assert_eq!(pinned_version(root).as_deref(), want, "{value:?}");
+        }
     }
 
     #[test]

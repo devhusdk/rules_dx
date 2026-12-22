@@ -495,7 +495,7 @@ fn phase_correlation(command: &str, phase: &str) -> String {
     format!("{command}/{phase}")
 }
 
-fn last_stderr_line(phase_err: &[u8]) -> String {
+pub(crate) fn last_stderr_line(phase_err: &[u8]) -> String {
     String::from_utf8_lossy(phase_err)
         .lines()
         .rev()

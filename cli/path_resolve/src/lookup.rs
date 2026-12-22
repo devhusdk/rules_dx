@@ -10,7 +10,14 @@ pub fn find_in<S>(path: &OsStr, names: &[S]) -> Option<PathBuf>
 where
     S: AsRef<Path>,
 {
-    search_dirs(path).find_map(|dir| {
+    matches_in(path, names).next()
+}
+
+fn matches_in<S>(path: &OsStr, names: &[S]) -> impl Iterator<Item = PathBuf>
+where
+    S: AsRef<Path>,
+{
+    search_dirs(path).filter_map(|dir| {
         names
             .iter()
             .map(|name| dir.join(name))
@@ -25,12 +32,21 @@ fn search_dirs(path: &OsStr) -> impl Iterator<Item = PathBuf> {
 #[must_use]
 #[inline]
 pub fn find_command_in(path: &OsStr, command: &str, os: Os) -> Option<PathBuf> {
-    let suffixes: &[&str] = if os == Os::Windows {
+    find_in(path, &command_names(command, suffixes(os)))
+}
+
+#[must_use]
+#[inline]
+pub fn commands_in(path: &OsStr, command: &str, os: Os) -> Vec<PathBuf> {
+    matches_in(path, &command_names(command, suffixes(os))).collect()
+}
+
+fn suffixes(os: Os) -> &'static [&'static str] {
+    if os == Os::Windows {
         EXECUTABLE_SUFFIXES
     } else {
         &[]
-    };
-    find_in(path, &command_names(command, suffixes))
+    }
 }
 
 #[inline]
@@ -61,7 +77,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{command_names, find_command_in, find_in, join_around, search_dirs};
+    use super::{command_names, commands_in, find_command_in, find_in, join_around, search_dirs};
     use dx_path_core::host::Os;
 
     #[test]
@@ -111,6 +127,28 @@ mod tests {
         assert_eq!(
             find_in(&path, &["tool", "tool.cmd"]),
             Some(first.path().join("tool.cmd"))
+        );
+    }
+
+    #[test]
+    fn commands_in_lists_one_match_for_each_directory_in_path_order() {
+        let first = dx_test_scratch::tempdir("dx-path-lookup-");
+        let second = dx_test_scratch::tempdir("dx-path-lookup-");
+        let path = env::join_paths([first.path(), second.path()]).unwrap();
+        for file in [
+            first.path().join("dx.exe"),
+            second.path().join("dx"),
+            second.path().join("dx.exe"),
+        ] {
+            fs::write(file, b"x").unwrap();
+        }
+        assert_eq!(
+            commands_in(&path, "dx", Os::Linux),
+            [second.path().join("dx")]
+        );
+        assert_eq!(
+            commands_in(&path, "dx", Os::Windows),
+            [first.path().join("dx.exe"), second.path().join("dx")]
         );
     }
 

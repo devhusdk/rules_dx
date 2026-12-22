@@ -12,7 +12,7 @@ pub mod preset_sync;
 mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod umbrella;
+pub(crate) mod umbrella;
 #[cfg(test)]
 mod worktree_tests;
 use crate::adopt;

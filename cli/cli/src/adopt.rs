@@ -7,6 +7,7 @@ mod copilot_md;
 mod explain;
 mod init;
 mod init_files;
+mod pinned_lock;
 mod status;
 mod status_tools;
 mod status_unsupported;

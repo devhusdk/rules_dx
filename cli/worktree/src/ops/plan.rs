@@ -9,10 +9,12 @@ use crate::host::{
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
+use dx_atomic_fs::lease::try_lock_file;
 use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
-use std::fs::File;
+use std::fs::{DirEntry, File};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
@@ -403,7 +405,10 @@ pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
 }
 
 pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
-    for file in &binary.metadata {
+    if !binary.unchanged() {
+        return false;
+    }
+    for (file, _) in &binary.metadata {
         if fs::remove_file(file).is_err() && file.exists() {
             return false;
         }
@@ -430,7 +435,7 @@ pub(super) fn plan_sources(
             });
             continue;
         };
-        let live = checkout.is_absolute() && !is_gone(&checkout.join(".git"));
+        let live = checkout_live(&checkout);
         if live && trigger == Trigger::LowDisk {
             continue;
         }
@@ -493,16 +498,55 @@ pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
     let mut builds: Vec<(PathBuf, Option<PathBuf>)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|dir| dir.is_dir() && !source_build_running(dir))
+        .filter(|dir| {
+            dir.is_dir()
+                && !source_build_running(dir)
+                && source_entries(dir).map_or(true, |entries| !entries.is_empty())
+        })
         .map(|dir| {
-            let checkout = if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
-                .ok()
-                .map(|path| path.map(PathBuf::from).unwrap_or_default());
+            let checkout = source_checkout(&dir);
             (dir, checkout)
         })
         .collect();
     builds.sort();
     builds
+}
+
+fn source_checkout(dir: &Path) -> Option<PathBuf> {
+    if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
+        .ok()
+        .map(|path| path.map(PathBuf::from).unwrap_or_default())
+}
+
+fn checkout_live(checkout: &Path) -> bool {
+    checkout.is_absolute() && !is_gone(&checkout.join(".git"))
+}
+
+fn source_entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
+    let mut entries = fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
+    entries.retain(|entry| entry.file_name() != SOURCE_LOCK_FILE);
+    Ok(entries)
+}
+
+pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> bool {
+    let Ok(Some(_lock)) = try_lock_file(&dir.join(SOURCE_LOCK_FILE), true) else {
+        return false;
+    };
+    if source_checkout(dir).is_none_or(|checkout| checkout_live(&checkout)) {
+        return false;
+    }
+    let Ok(entries) = source_entries(dir) else {
+        return false;
+    };
+    let mut emptied = true;
+    for entry in entries {
+        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            host.remove_tree(&entry.path())
+        } else {
+            fs::remove_file(entry.path()).is_ok()
+        };
+    }
+    emptied
 }
 
 pub(super) fn source_build_running(dir: &Path) -> bool {

@@ -552,9 +552,11 @@ fn prune_drops_source_builds_of_gone_checkouts_and_lists_live_ones_with_bases() 
     assert!(on_demand.bases.iter().any(|base| base.dir == live_base));
 
     let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-    assert!(!stale.exists() && emptied(&stale_base));
-    assert!(live.exists() && !emptied(&live_base));
-    assert!(running.exists() && !emptied(&running_base));
+    assert!(emptied(&stale) && emptied(&stale_base));
+    assert!(!emptied(&live) && !emptied(&live_base));
+    assert!(!emptied(&running) && !emptied(&running_base));
+    let next = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(next.bases, [], "an emptied source build is not listed again");
 }
 
 #[test]

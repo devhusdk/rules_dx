@@ -2,7 +2,7 @@ use crate::host::Host as _;
 use crate::ops;
 use crate::pool::Pool;
 use core::time::Duration;
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -98,10 +98,48 @@ fn prune_keeps_the_source_build_of_a_linked_worktree() {
     let hand = hand_checkout(&fixture, "by-hand");
     let build = source_build(&fixture, "linked", &hand);
     prune(&pool, &host);
-    assert!(build.exists());
+    assert!(!emptied(&build));
     fs::remove_dir_all(&hand).expect("remove checkout");
     prune(&pool, &host);
-    assert!(!build.exists());
+    assert!(emptied(&build));
+}
+
+type UseAgain = fn(&Path, &Path) -> Option<File>;
+
+#[test]
+fn prune_keeps_a_source_build_that_is_used_again_after_the_plan() {
+    let ways: [(&str, UseAgain); 2] = [
+        ("a build started", |build, _checkout| {
+            let lock = File::create(build.join("lock")).expect("lock");
+            lock.lock().expect("hold lock");
+            Some(lock)
+        }),
+        ("its checkout is back", |_build, checkout| {
+            fs::create_dir_all(checkout.join(".git")).expect("checkout");
+            None
+        }),
+    ];
+    for (name, use_again) in ways {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let checkout = fixture.cache.with_file_name("away");
+        let build = source_build(&fixture, "build", &checkout);
+        let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+        let _held = use_again(&build, &checkout);
+        let applied =
+            ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+        let skipped: Vec<(PathBuf, &str)> = applied
+            .skipped_bases
+            .into_iter()
+            .map(|base| (base.dir, base.reason))
+            .collect();
+        assert_eq!(skipped, [(build.clone(), "busy")], "{name}");
+        assert!(
+            build.join("src").exists() && build.join("checkout").exists(),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -116,7 +154,7 @@ fn prune_drops_a_source_build_only_after_its_minimum_age() {
         host.advance(unused);
         prune(&pool, &host);
         assert_eq!(
-            (build.exists(), !emptied(&base)),
+            (!emptied(&build), !emptied(&base)),
             (stays, stays),
             "{unused}"
         );
@@ -139,7 +177,7 @@ fn only_a_source_build_with_an_unreadable_checkout_file_is_kept_and_named() {
             None => fs::remove_file(&file).expect("checkout"),
         }
         let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-        assert_eq!(build.exists(), stays, "{name}");
+        assert_eq!(!emptied(&build), stays, "{name}");
         let kept: Vec<(PathBuf, &str)> = pruned
             .plan
             .kept_bases
@@ -238,7 +276,7 @@ mod unreadable {
             cleanup(&pool, &host);
             set_mode(&denied, 0o755);
             assert!(!emptied(&kept), "{name}");
-            assert!(build.exists(), "{name}");
+            assert!(!emptied(&build), "{name}");
             assert!(emptied(&orphan), "{name}");
         }
     }

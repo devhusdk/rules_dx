@@ -142,7 +142,7 @@ pub struct ArtifactLocation {
     pub uri_base_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Region {
     #[serde(skip_serializing_if = "Option::is_none")]

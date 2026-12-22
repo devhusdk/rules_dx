@@ -3,6 +3,7 @@
 # `<canonical repo> <lang>...  # reason`, or `<canonical repo> *  # reason` for any consumer.
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
 rules_dart+ dart flutter  # only the dart and flutter rules load it
+rules_dx++scala_config+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
 rules_flutter+ flutter  # registered_toolchains_lazy.patch
 rules_kotlin+ android kotlin  # only the kotlin and android rules load it
 rules_rs++rules_rust+rules_rust *  # the registered rules_rs toolchain hubs load @rules_rust, and Bazel loads every registered toolchain package

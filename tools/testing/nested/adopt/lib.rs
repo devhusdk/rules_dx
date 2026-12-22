@@ -134,7 +134,8 @@ pub mod compose {
                     .preset
                     .contains(&dx_preset::render_build_settings_off(&[
                         "python".to_owned(),
-                        "rust".to_owned()
+                        "rust".to_owned(),
+                        "scala".to_owned()
                     ]))
             );
         }

@@ -186,12 +186,7 @@ def sources_schema_error(classes = None):
     return ""
 
 def check_direct_sources(direct_sources, what):
-    """Validates provider-construction shape and known IDs.
-
-    Runs for every target that builds QualitySourcesInfo, so it does not
-    flatten the depsets: the quality aspect checks that each member is a File
-    where it flattens them anyway (aspect_direct_maps_or_error).
-    """
+    """Validates the shape and class IDs of direct_sources; aspect_direct_maps_or_error checks the members, where the depsets are flattened anyway."""
     if type(direct_sources) != "dict":
         fail("QualitySourcesInfo (" + what + "): direct_sources must be a " +
              "dict of class ID to depset, got " + type(direct_sources))

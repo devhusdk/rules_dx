@@ -212,6 +212,7 @@ pub(crate) struct Flags {
     pub path_only: bool,
     pub plan_only: bool,
     pub platform: Option<String>,
+    pub all_platforms: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -505,6 +506,18 @@ flag_group! {
             help = "Build for this platform, such as linux_arm64, or for the label of your own"
         )]
         platform: Option<String>,
+    }
+}
+
+flag_group! {
+    AllPlatformsFlag, {
+        #[arg(
+            long,
+            overrides_with = "all_platforms",
+            conflicts_with_all = ["platform", "timings"],
+            help = "Also build each target for every other platform in its platforms list"
+        )]
+        all_platforms: bool,
     }
 }
 
@@ -1010,6 +1023,7 @@ command_args! {
         offline: BazelOfflineFlag,
         own: BuildModeArgs,
         platform: PlatformFlag,
+        all_platforms: AllPlatformsFlag,
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,

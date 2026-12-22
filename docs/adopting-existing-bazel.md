@@ -83,14 +83,22 @@ load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 ```
 
 For other languages, look up the dx rule in
-[Rule names](cli/commands/README.md#rule-names).
+[Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names).
 
 ## Roll back
 
 - One package: restore its `load()` lines.
 - The rules_dx version: run `dx upgrade --to <version> --apply`
   ([`dx upgrade`](cli/commands/upgrade.md)).
-- All of rules_dx: delete the `bazel_dep` line from `MODULE.bazel`.
+- All of rules_dx:
+  1. Restore the `load()` lines of every package you moved. Delete the
+     `BUILD.bazel` files that `dx generate` wrote.
+  2. In `MODULE.bazel`, delete the `bazel_dep` line, the `include()` of
+     `third_party/rules_dx`, and every extension and `use_repo()` that loads
+     from `@rules_dx`.
+  3. Delete `.dx/` and `third_party/rules_dx/`.
+  4. Put your own Bazel version back in `.bazelversion`.
+  5. Run `bazel test //...` with plain Bazel.
 
 ## Reference
 

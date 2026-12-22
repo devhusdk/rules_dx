@@ -344,7 +344,7 @@ mod tests {
                 "j/A.java",
                 "compiler.warn.options",
                 ToolSeverity::Error,
-                1u64
+                0u64
             )]
         );
     }

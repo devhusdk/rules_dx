@@ -79,6 +79,7 @@ When a language in the tree needs a license id on this host that is neither give
 
 ```text
 dx: init_failed: dx init: cc needs license visual-studio-build-tools; accept it with --accept-license visual-studio-build-tools
+next: fix the problem above and run the command again.
 ```
 
 ## CI files
@@ -158,10 +159,11 @@ When only absent paths remain, it prints this to stderr and exits `0`:
 init absent: <paths> (run `dx init --apply` to recreate)
 ```
 
-Otherwise it prints the parts that apply of this line to stderr, then the `dx init --apply` command to run, or `dx init <dir> --apply` when you gave a directory:
+Otherwise it prints the parts that apply of this line to stderr, then the command to run. It names your directory when you gave one, `dx init <dir> --apply`:
 
 ```text
 dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
+next: run `dx init --apply`.
 ```
 
 `--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: `dx upgrade --to <this dx version> --apply` rewrites the pin.

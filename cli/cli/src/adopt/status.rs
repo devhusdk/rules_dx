@@ -12,6 +12,7 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::init::CODE_INIT_FAILED;
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
@@ -21,7 +22,9 @@ use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
+use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
@@ -31,7 +34,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
+pub(crate) const CODE_STATUS_CHECK_FAILED: &str = ErrorCode::StatusCheckFailed.name();
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -456,7 +459,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -468,7 +477,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -480,7 +495,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -560,7 +581,13 @@ pub(crate) fn execute_status(
         match owned_files(workspace) {
             Ok(files) => files,
             Err(error) => {
-                return common::report_dx_error(invocation.output, out, err, "init_failed", &error);
+                return common::report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    CODE_INIT_FAILED,
+                    &error,
+                );
             }
         }
     } else {

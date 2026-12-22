@@ -2,9 +2,8 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load(":compile.bzl", "COMPILE_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_options", "compile_signature", "rewritten_source", "run_compiler", "work_file")
-load(":deps.bzl", "deps_depset", "merge_deps")
+load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlModuleInfo", "OCamlSignatureInfo")
 
 visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
@@ -50,7 +49,7 @@ def _ocaml_module_impl(ctx):
             files = depset([struct_file]),
             runfiles = ctx.runfiles(ctx.files.data).merge_all(merged.runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data]),
         ),
-        OCamlModuleInfo(modname = module, cmi = cmi, cmti = cmti, struct = struct_file, cmt = cmt),
+        OCamlModuleInfo(modname = module, cmi = cmi, cmti = cmti, struct = struct_file, ofile = object, cmt = cmt),
         OCamlDepsInfo(
             sigs = deps_depset([cmi] + ([struct_file] if native and inlinable else []), deps.sigs),
             cli_link_deps = deps_depset([struct_file], deps.cli_link_deps),
@@ -74,7 +73,7 @@ ocaml_module = rule(
     attrs = COMPILE_ATTRS | {
         "struct": attr.label(allow_single_file = [".ml"], mandatory = True, doc = "The .ml file."),
         "sig": attr.label(allow_single_file = [".cmi", ".mli"], doc = "The .mli file, or the ocaml_signature target that compiles it."),
-        "deps": attr.label_list(providers = [[OCamlDepsInfo], [CcInfo], [CcSharedLibraryInfo]], doc = "The OCaml targets the module names, and C libraries it links."),
+        "deps": attr.label_list(providers = LINKED_PROVIDERS, doc = "The OCaml targets the module names, and C libraries it links."),
         "data": attr.label_list(allow_files = True, doc = "Files the module reads at run time."),
         "cc_deps": attr.label_list(providers = [CcInfo], doc = "The C libraries the module's externals need."),
     },

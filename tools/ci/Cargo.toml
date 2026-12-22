@@ -56,6 +56,10 @@ name = "check_flags_test"
 path = "check_flags_test.rs"
 
 [[test]]
+name = "manifest_deps_test"
+path = "manifest_deps_test.rs"
+
+[[test]]
 name = "release_assets_test"
 path = "release_assets_test.rs"
 

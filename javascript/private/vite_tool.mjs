@@ -8,6 +8,7 @@ import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
+const EMPTY_SCOPE = { ".gitignore": "*\n", "package.json": "{}\n", "tsconfig.json": "{}\n" };
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
 process.env.NO_COLOR = "1";
@@ -206,9 +207,18 @@ function materialize(root, out) {
 		}
 		if (path.relative(execroot, dir) === "") break;
 	}
-	const bin = path.join(copy, ".bazel-bin");
-	fs.symlinkSync(path.join(execroot, bindir), bin, "junction");
-	return { root: copy, bin };
+	return { root: copy, bin: linkOutsideAppScope(copy, path.join(execroot, bindir)) };
+}
+
+function linkOutsideAppScope(root, target) {
+	const scope = path.join(root, ".bazel-bin");
+	fs.mkdirSync(scope);
+	for (const [name, content] of Object.entries(EMPTY_SCOPE)) {
+		fs.writeFileSync(path.join(scope, name), content);
+	}
+	const link = path.join(scope, "bin");
+	fs.symlinkSync(target, link, "junction");
+	return link;
 }
 
 async function buildAstro(prefix, outDir, config) {

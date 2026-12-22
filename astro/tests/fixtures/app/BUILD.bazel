@@ -28,7 +28,7 @@ npm_link_package(
 
 dx_web_app(
     size = "small",
-    srcs = glob(["src/**"]),
+    srcs = glob(["src/**"]) + ["tsconfig.json"],
     build = astro_build,
     config = "astro.config.mjs",
     library = astro_library,
@@ -36,6 +36,7 @@ dx_web_app(
         ":node_modules/astro-shared-fixture",
         ":support",
         "//astro/tests/fixtures/shared",
+        "//astro/tests/fixtures/shared_sources",
     ],
     library_srcs = glob([
         "src/**/*.astro",
@@ -53,8 +54,11 @@ dx_web_app(
     deps = [
         ":node_modules/astro-shared-fixture",
         "//:node_modules/@astrojs/preact",
+        "//:node_modules/@tailwindcss/vite",
         "//:node_modules/preact",
+        "//:node_modules/tailwindcss",
         "//astro/tests/fixtures/shared",
+        "//astro/tests/fixtures/shared_sources",
     ],
 )
 

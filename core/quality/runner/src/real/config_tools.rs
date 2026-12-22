@@ -279,8 +279,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let from = std::env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
                 .join(source);
-            copy_layout(&from, &layout_dir)
-                .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
+            dx_tool_sys::tree::copy(&from, &layout_dir)
+                .map_err(|err| execution(tool_id, err.to_string()))?;
             write_image_ignore(scratch.root())
                 .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
             let relative = Path::new(OCI_LAYOUT_DIR_REL);
@@ -971,21 +971,6 @@ fn write_image_ignore(scratch_root: &Path) -> Result<(), String> {
         commands::TRIVY_IMAGE_IGNORE_BODY,
     )
     .map_err(|err| err.to_string())
-}
-
-fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::fs;
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if fs::metadata(entry.path())?.is_dir() {
-            copy_layout(&entry.path(), &target)?;
-        } else {
-            let _unused = fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
 }
 
 fn scan_bicep(

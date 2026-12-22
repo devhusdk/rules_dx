@@ -1,105 +1,49 @@
-use core::fmt;
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{path}: {problem}")]
 pub struct WorkflowError {
     pub path: String,
+    #[source]
     pub problem: Problem,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum Problem {
+    #[error("host line {0:?} is not `platform runner`")]
     HostLine(String),
+    #[error("job {job} has matrix.exclude, so the reader cannot tell which cells run")]
     MatrixExclude { job: String },
+    #[error("job {job} runs on matrix.platform, but its matrix.platform is not a list of hosts")]
     MatrixPlatform { job: String },
+    #[error("declares no jobs")]
     NoJobs,
+    #[error("job {job} has no matrix.include")]
     NoMatrixInclude { job: String },
+    #[error("job {job} has no string runs-on")]
     NoRunsOn { job: String },
+    #[error("{0} is not a list")]
     NotList(&'static str),
+    #[error("{0} is not a string")]
     NotString(&'static str),
-    PlatformList(serde_json::Error),
+    #[error("a platform list is not a JSON list: {0}")]
+    PlatformList(#[source] serde_json::Error),
+    #[error("job {job} has platform {platform} with no matrix.include runner")]
     PlatformWithoutRunner { job: String, platform: String },
+    #[error(
+        "job {job} selects tests by tag pattern {tag:?}, which the support matrix reader does not understand"
+    )]
     TagPattern { job: String, tag: String },
+    #[error("job {job} runs on {label}, which no host in {HOSTS_TABLE} uses")]
     UnknownRunner { job: String, label: String },
+    #[error("job {job} has an unterminated attr(tags,")]
     UnterminatedTag { job: String },
-    Yaml(yaml_serde::Error),
-}
-
-impl fmt::Display for Problem {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Yaml(ref source) => write!(f, "not valid workflow YAML: {source}"),
-            Self::NotString(field) => write!(f, "{field} is not a string"),
-            Self::NotList(field) => write!(f, "{field} is not a list"),
-            Self::PlatformList(ref source) => {
-                write!(f, "a platform list is not a JSON list: {source}")
-            }
-            Self::HostLine(ref line) => write!(f, "host line {line:?} is not `platform runner`"),
-            Self::MatrixPlatform { ref job } => write!(
-                f,
-                "job {job} runs on matrix.platform, but its matrix.platform is not a list of hosts"
-            ),
-            Self::NoJobs => f.write_str("declares no jobs"),
-            Self::NoRunsOn { ref job } => write!(f, "job {job} has no string runs-on"),
-            Self::UnknownRunner { ref job, ref label } => write!(
-                f,
-                "job {job} runs on {label}, which no host in {HOSTS_TABLE} uses"
-            ),
-            Self::UnterminatedTag { ref job } => {
-                write!(f, "job {job} has an unterminated attr(tags,")
-            }
-            Self::TagPattern { ref job, ref tag } => write!(
-                f,
-                "job {job} selects tests by tag pattern {tag:?}, which the support matrix reader does not understand"
-            ),
-            Self::NoMatrixInclude { ref job } => write!(f, "job {job} has no matrix.include"),
-            Self::MatrixExclude { ref job } => write!(
-                f,
-                "job {job} has matrix.exclude, so the reader cannot tell which cells run"
-            ),
-            Self::PlatformWithoutRunner {
-                ref job,
-                ref platform,
-            } => write!(
-                f,
-                "job {job} has platform {platform} with no matrix.include runner"
-            ),
-        }
-    }
-}
-
-impl fmt::Display for WorkflowError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.path, self.problem)
-    }
-}
-
-impl core::error::Error for WorkflowError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self.problem {
-            Problem::Yaml(ref source) => Some(source),
-            Problem::PlatformList(ref source) => Some(source),
-            Problem::NotString(_)
-            | Problem::NotList(_)
-            | Problem::HostLine(_)
-            | Problem::MatrixPlatform { .. }
-            | Problem::NoJobs
-            | Problem::NoRunsOn { .. }
-            | Problem::UnknownRunner { .. }
-            | Problem::UnterminatedTag { .. }
-            | Problem::TagPattern { .. }
-            | Problem::NoMatrixInclude { .. }
-            | Problem::MatrixExclude { .. }
-            | Problem::PlatformWithoutRunner { .. } => None,
-        }
-    }
+    #[error("not valid workflow YAML: {0}")]
+    Yaml(#[source] yaml_serde::Error),
 }
 
 #[derive(Debug)]

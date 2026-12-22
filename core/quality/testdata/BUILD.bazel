@@ -382,13 +382,13 @@ upstream_ownership_subject(
 upstream_ownership_subject(
     name = "upstream_java_android_subject",
     testonly = True,
-    target = "//android/tests/fixtures/android_library:java_screen",
+    target = "//android/tests/fixtures/android_library:java_raw",
 )
 
 upstream_ownership_subject(
     name = "upstream_kotlin_android_subject",
     testonly = True,
-    target = "//android/tests/fixtures/android_library:kotlin_screen",
+    target = "//android/tests/fixtures/android_library:kotlin_raw",
 )
 
 upstream_ownership_subject(

@@ -11,7 +11,7 @@ type ClassLangSpec struct {
 	LanguageName   string
 	LibraryKind    string
 	MainRule       string
-	Variant        *KindVariant
+	Android        bool
 	DefsPackage    string
 	UnresolvedHint string
 	Exts           []string
@@ -85,19 +85,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Candidates:   s.Candidates,
 				OrderSrcs:    s.OrderSrcs,
 				MakeRule:     s.MakeRule,
-				Variant:      s.Variant,
+				Android:      s.Android,
 				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
 				Parsed:       parsed,
 			}, rep)
 		},
-	}
-	if v := s.Variant; v != nil {
-		spec.Kinds[v.Kind] = LibraryKindInfo()
-		spec.ExtraKinds = []string{v.Kind}
-		spec.IndexKinds = []string{v.Kind}
-		spec.KindDefs = map[string]string{v.Kind: v.DefsPackage}
 	}
 	if tests != nil {
 		if s.TestClass {

@@ -6,8 +6,7 @@ LANGS = json.decode("""{
   "android": {
     "ecosystems": [],
     "entry_points": [
-      "android_java_library",
-      "android_kotlin_library",
+      "android_resources",
       "android_apk",
       "android_apk_set",
       "android_check",

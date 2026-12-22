@@ -459,8 +459,9 @@ upstream modules in `MODULE.bazel`.
 
 | Upstream load | Upstream rule | dx load | dx rule |
 | --- | --- | --- | --- |
-| `@rules_android//rules:rules.bzl` | `android_library` | `@rules_dx//android:defs.bzl` | `android_java_library` |
-| `@rules_kotlin//kotlin:android.bzl` | `kt_android_library` | `@rules_dx//android:defs.bzl` | `android_kotlin_library` |
+| `@rules_android//rules:rules.bzl` | `android_library` with `srcs` | `@rules_dx//java:defs.bzl` | `java_library` with `platforms = ["android"]` |
+| `@rules_android//rules:rules.bzl` | `android_library` with `resource_files` | `@rules_dx//android:defs.bzl` | `android_resources` |
+| `@rules_kotlin//kotlin:android.bzl` | `kt_android_library` | `@rules_dx//kotlin:defs.bzl` | `kotlin_library` with `platforms = ["android"]` |
 | `@rules_apple//apple:ios.bzl` | `ios_application` | `@rules_dx//apple:defs.bzl` | `apple_ios_app` |
 | `@rules_apple//apple:ios.bzl` | `ios_unit_test` | `@rules_dx//apple:defs.bzl` | `apple_ios_app_test` |
 | `@rules_apple//apple:apple.bzl` | `apple_xcframework` | `@rules_dx//apple:defs.bzl` | `apple_ios_xcframework` |

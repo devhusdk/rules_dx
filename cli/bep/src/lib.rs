@@ -804,8 +804,7 @@ mod tests {
     use super::*;
     use core::iter;
     use dx_path::host::Os;
-    #[cfg(unix)]
-    use std::ffi::OsString;
+    use dx_test_scratch::non_utf8_name;
     use std::fs;
 
     const IDENTITY: TestOutputIdentity = TestOutputIdentity {
@@ -893,22 +892,8 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    fn non_utf8(prefix: &str, byte: u8, suffix: &str) -> PathBuf {
-        use std::os::unix::ffi::OsStringExt as _;
-        let mut bytes = prefix.as_bytes().to_vec();
-        bytes.push(byte);
-        bytes.extend_from_slice(suffix.as_bytes());
-        PathBuf::from(OsString::from_vec(bytes))
-    }
-
-    #[cfg(unix)]
     #[test]
     fn non_shard_artifact_paths_reject_non_utf8_paths_by_name() {
-        let artifact = |exec_path: PathBuf| CollectedArtifact {
-            exec_path,
-            bytes: Vec::new(),
-        };
         let output = TargetOutput {
             label: "//a:t".to_owned(),
             aspect: None,
@@ -916,10 +901,10 @@ mod tests {
             success: true,
             declared: true,
             incomplete: false,
-            artifacts: vec![
-                artifact(non_utf8("out/", 0xff, "/lib.rs")),
-                artifact(non_utf8("out/", 0xfe, "/lib.rs")),
-            ],
+            artifacts: vec![CollectedArtifact {
+                exec_path: PathBuf::from(non_utf8_name("out/", "/lib.rs")),
+                bytes: Vec::new(),
+            }],
         };
         let error = non_shard_artifact_paths(&[output], ".shard.pb").unwrap_err();
         assert_eq!(
@@ -931,14 +916,14 @@ mod tests {
         assert!(error.to_string().contains("out/\u{fffd}/lib.rs"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn exec_matches_keeps_non_utf8_paths_distinct() {
-        let artifact = non_utf8("out/", 0xff, "/lib.rs");
+        let artifact = PathBuf::from(non_utf8_name("out/", "/lib.rs"));
         assert!(exec_matches(&artifact, "lib.rs"));
         assert!(!exec_matches(&artifact, "\u{fffd}/lib.rs"));
         assert!(!exec_matches(&artifact, "out/\u{fffd}/lib.rs"));
-        assert!(!exec_matches(&non_utf8("out/", 0xff, ""), "out/\u{fffd}"));
+        let directory = PathBuf::from(non_utf8_name("out/", ""));
+        assert!(!exec_matches(&directory, "out/\u{fffd}"));
     }
 
     #[test]

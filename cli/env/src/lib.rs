@@ -317,7 +317,7 @@ fn validate_logical_name(bin_name: &str, name: &str) -> Result<(), EnvError> {
             "must not carry an executable suffix (found '{suffix}')"
         )));
     }
-    if host::is_reserved_device(name) {
+    if dx_portable_name::is_reserved_device(name) {
         let stem = lower.split('.').next().unwrap_or_default();
         return Err(bad(&format!("stem '{stem}' is reserved on Windows")));
     }

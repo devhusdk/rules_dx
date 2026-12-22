@@ -1,6 +1,5 @@
 use std::io::{self, Write as _};
 
-// SAFETY: the declarations match the C definitions, which have no preconditions.
 unsafe extern "C" {
     safe fn first_value() -> i32;
     safe fn second_value() -> i32;

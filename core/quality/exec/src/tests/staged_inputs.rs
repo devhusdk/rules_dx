@@ -63,6 +63,7 @@ fn every_command_reads_the_read_only_tree_the_plan_copied_into_the_scratch() {
     let mut permissions = fs::metadata(&layer).expect("layer").permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&layer, permissions).expect("read-only layer");
+    dx_test_scratch::obey_permissions();
     let report = format!("{SCRATCH}{sep}out{sep}report.txt");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![

@@ -49,7 +49,6 @@
   "quality": {
     "bzl": "lua/private/quality:lua.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "selene",

@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_native, numbered};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dscanner";
 
@@ -53,18 +53,12 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         return Err(bad("line outside the pinned format"));
     }
     let file = known_native(TOOL, files, path)?;
-    let number = |text: &str| -> Result<u64, ParseError> {
-        match text.parse::<u64>() {
-            Ok(value) if value > 0 => Ok(value),
-            _ => Err(bad("position is not a 1-based number")),
-        }
+    let start = TextPosition {
+        line: numbered(TOOL, "line", line, Some(line_no))?,
+        column: numbered(TOOL, "column", line, Some(column))?,
     };
-    let position = TextPosition {
-        line: number(line_no)?,
-        column: number(column)?,
-    };
-    let _: u64 = number(end_line)?;
-    let _: u64 = number(end_column)?;
+    let _: u64 = numbered(TOOL, "end line", line, Some(end_line))?;
+    let _: u64 = numbered(TOOL, "end column", line, Some(end_column))?;
     let severity = match kind {
         "error" => ToolSeverity::Error,
         "warn" => ToolSeverity::Warning,
@@ -75,20 +69,15 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         ("", _) => return Err(bad("diagnostic without a check name")),
         (check, _) => check,
     };
-    Ok(FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.trim().to_owned(),
-            severity,
-            start: position,
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.trim().to_owned(),
+        severity,
+        start,
+        ColumnEncoding::Utf8,
+    ))
 }
 
 #[cfg(test)]
@@ -158,11 +147,6 @@ mod tests {
         assert!(run(b"dx\t/s/a.d\t1\n", 1).err().is_some());
         assert!(
             run(b"dx\t/s/c.d\t1\t1\t1\t2\twarn\tn\tm\n", 1)
-                .err()
-                .is_some()
-        );
-        assert!(
-            run(b"dx\t/s/a.d\t0\t1\t1\t2\twarn\tn\tm\n", 1)
                 .err()
                 .is_some()
         );

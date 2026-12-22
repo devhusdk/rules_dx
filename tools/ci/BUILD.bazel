@@ -34,18 +34,13 @@ rust_test(
     crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
-        "//.github:workflows/ci.yml",
-        "//.github:workflows/evidence.yml",
-        "//.github:workflows/hosts.yml",
-        "//.github:workflows/release.yml",
-        "//.github:workflows/release-cells.yml",
-        "//.github:workflows/release-consumer.yml",
-        "//.github:workflows/reusable-consumer.yml",
+        "//.github:workflows",
         "//tools/ci/input_validation:input_validation_bin",
     ],
     env = {
         "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
         "DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -121,7 +116,6 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    heap_mb = 4096,
     deps = E2E_CONSUMER_DEPS,
 )
 
@@ -157,6 +151,21 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "consumer_checks_step_test",
+    srcs = ["consumer_checks_step_test.rs"],
+    crate_name = "consumer_checks_step_test",
+    crate_root = "consumer_checks_step_test.rs",
+    data = ["//.github:workflows/reusable-consumer.yml"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "private_bzl_visibility_test",
     srcs = ["private_bzl_visibility_test.rs"],
     crate_name = "private_bzl_visibility_test",
@@ -170,6 +179,40 @@ nested_bazel_test(
         "//tools/testing:dx_testing",
         "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
+    ],
+)
+
+genquery(
+    name = "release_archive_targets",
+    testonly = True,
+    expression = r"""
+        let targets = kind("source file| rule$", siblings(deps(//:module_srcs))) in
+        $targets
+        except attr(testonly, 1, $targets)
+        except attr(tags, "[\[ ]corpus[,\]]", $targets)
+        except filter(":module_srcs$", $targets)
+        except //:MODULE.bazel.lock
+    """,
+    opts = [
+        "--output=streamed_jsonproto",
+        "--noproto:locations",
+        "--proto:output_rule_attrs=",
+    ],
+    scope = ["//:module_srcs"],
+)
+
+rust_test(
+    name = "release_archive_test",
+    size = "small",
+    srcs = ["release_archive_test.rs"],
+    crate_name = "release_archive_test",
+    crate_root = "release_archive_test.rs",
+    data = [":release_archive_targets"],
+    env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
+    deps = [
+        "//deploy/private/release:dx_release_tools",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -283,6 +326,7 @@ rust_test(
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
+        "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
@@ -451,6 +495,7 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//:ruff.toml",
+        "//:tool_configs",
         "//cli:clippy.toml",
         "//cli/cli:BUILD.bazel",
         "//core/quality:corpus_styles/Dx/Markers.yml",
@@ -472,6 +517,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/generate:dx_tool_configs",
         "//cli/path:dx_path",
         "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",
@@ -495,21 +541,6 @@ rust_test(
         "//cli/module_bazel:dx_module_bazel",
         "//tools/testing:dx_testing",
     ],
-)
-
-rust_test(
-    name = "workflow_pins_test",
-    size = "small",
-    srcs = ["workflow_pins_test.rs"],
-    crate_name = "workflow_pins_test",
-    crate_root = "workflow_pins_test.rs",
-    data = [
-        "starter_pin.sha256",
-        "//.github:workflows/reusable-consumer.yml",
-        "//.github:workflows/reusable-docs.yml",
-        "//.github:workflows/reusable-release.yml",
-    ],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -599,7 +630,7 @@ rust_test(
     data = [
         "//.github:rulesets/main.json",
         "//.github:workflows",
-        "//tools/docs/site:user/api.bzl",
+        "//tools/api:public_labels.txt",
     ],
     env = {
         "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",

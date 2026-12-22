@@ -16,6 +16,8 @@ load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
 visibility("public")
 
+_RESOURCE_DIR = "-resource-dir="
+
 _TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE]
 
 _TOOL_ATTRS = {
@@ -55,6 +57,15 @@ def sdk_root(files):
             return head + "/sysroot"
     fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
+def _resource_dir_flags(features, cc):
+    """Returns the C toolchain's `-resource-dir` flags, which name the declared directory with clang's own headers."""
+    line = cc_common.get_memory_inefficient_command_line(
+        feature_configuration = features,
+        action_name = ACTION_NAMES.c_compile,
+        variables = cc_common.create_compile_variables(feature_configuration = features, cc_toolchain = cc),
+    )
+    return [_RESOURCE_DIR + _abs(arg.removeprefix(_RESOURCE_DIR)) for arg in line if arg.startswith(_RESOURCE_DIR)]
+
 def _env(ctx, tree):
     cc = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
@@ -78,7 +89,7 @@ def _env(ctx, tree):
     xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
     env = native_cc_env(
-        cc = tool(ACTION_NAMES.c_compile),
+        cc = " ".join([tool(ACTION_NAMES.c_compile)] + _resource_dir_flags(features, cc)),
         assembler = tool(ACTION_NAMES.assemble),
         linker = tool(ACTION_NAMES.cpp_link_executable),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
@@ -86,6 +97,7 @@ def _env(ctx, tree):
         macos = macos,
         link_env = link_env,
         lld = not xcode,
+        reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
     )
     if macos and not xcode:
         env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))

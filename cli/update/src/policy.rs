@@ -92,21 +92,22 @@ pub fn filter(
 }
 
 fn too_new(candidate: &Candidate, cutoff: Option<&str>) -> bool {
-    let (Some(limit), Some(published)) = (cutoff, candidate.published.as_deref()) else {
-        return false;
-    };
-    let Some(date) = published.get(..10) else {
-        return false;
-    };
-    let iso = date.len() == 10
-        && date.bytes().enumerate().all(|(index, byte)| {
+    let published = candidate.published.as_deref().and_then(day);
+    published
+        .zip(cutoff)
+        .is_some_and(|(date, limit)| date > limit)
+}
+
+pub(crate) fn day(published: &str) -> Option<&str> {
+    published.get(..10).filter(|date| {
+        date.bytes().enumerate().all(|(index, byte)| {
             if index == 4 || index == 7 {
                 byte == b'-'
             } else {
                 byte.is_ascii_digit()
             }
-        });
-    iso && date > limit
+        })
+    })
 }
 
 #[must_use]

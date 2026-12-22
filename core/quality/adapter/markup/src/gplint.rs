@@ -1,4 +1,4 @@
-use quality_finding::common::{FileFinding, ParseError, code_name, known};
+use quality_finding::common::{FileFinding, ParseError, code_name, json_position, known};
 use quality_finding::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 fn gplint_error(
@@ -11,15 +11,7 @@ fn gplint_error(
         detail: detail.to_owned(),
         tool: TOOL,
     };
-    let line = error
-        .get("line")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| shape("missing line"))?
-        .max(1);
-    let column = error
-        .get("column")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(0);
+    let start = json_position(error);
     let rule = error
         .get("rule")
         .and_then(serde_json::Value::as_str)
@@ -44,17 +36,10 @@ fn gplint_error(
             });
         }
     };
-    let (start, end) = if column == 0 {
-        (
-            TextPosition { line, column: 1 },
-            Some(TextPosition {
-                line,
-                column: LINE_END,
-            }),
-        )
-    } else {
-        (TextPosition { column, line }, None)
-    };
+    let end = (start.column == 0).then_some(TextPosition {
+        column: LINE_END,
+        ..start
+    });
     Ok(FileFinding {
         file: checked.to_owned(),
         finding: Finding {
@@ -144,6 +129,8 @@ pub fn parse_gplint(
 
 #[cfg(test)]
 mod tests {
+    use quality_finding::Place;
+
     use super::*;
     const DIRTY: &str = r#"[{"filePath":"/s/a.feature","errors":[{"level":2,"message":"Missing Feature name","rule":"no-unnamed-features","line":1,"column":1}]}]"#;
     const CLEAN: &str = r#"[{"filePath":"/s/a.feature","errors":[]}]"#;
@@ -162,10 +149,13 @@ mod tests {
     fn gplint_parse_errors_cover_their_line() {
         let report = r#"[{"filePath":"/s/a.feature","errors":[{"message":"(1:1): expected","rule":"unexpected-error","line":1,"column":0,"level":2}]}]"#;
         let findings = parse_gplint(report.as_bytes(), Some(1i32), FILES).expect("parsed");
-        assert_eq!(findings[0].finding.start.column, 1);
+        let at = |column| TextPosition { column, line: 1 };
         assert_eq!(
-            findings[0].finding.end.map(|end| end.column),
-            Some(LINE_END)
+            findings[0].finding.place(),
+            Place::Range {
+                end: Some(at(LINE_END)),
+                start: at(1),
+            }
         );
     }
 

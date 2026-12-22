@@ -53,7 +53,7 @@ fn backend_error_names_its_code_once() {
         ),
         (
             BackendError::Hubs {
-                detail: "dx.toml: bad".to_owned(),
+                detail: DxError::failure("dx.toml: bad"),
             },
             ErrorCode::SetupHubs,
             "dx.toml: bad",

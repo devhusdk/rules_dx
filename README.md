@@ -70,7 +70,7 @@ You get:
 - One [`dx` CLI](docs/cli/commands/README.md) instead of per-language scripts.
 - Pinned toolchains, so nobody installs tools per machine.
 - Lint, format, and typecheck locally and in [CI](docs/github-ci.md).
-- Security and license audits with `dx security` and `dx license`; see [audit and update](docs/cli/commands/audit-update.md).
+- Security and license audits with `dx security` and `dx license`; see [security and license](docs/cli/commands/audit.md).
 - A CI workflow from `dx init --apply`; see [init](docs/cli/commands/init.md).
 - It replaces hand-picked rule-set versions, a Makefile or shell wrapper around Bazel, and CI config per language.
 

@@ -20,6 +20,7 @@ load("//core/pins:dx_msix.bzl", _dx_msix = "DATA")
 load("//core/pins:dx_ocaml.bzl", _dx_ocaml = "DATA")
 load("//core/pins:dx_patchelf.bzl", _dx_patchelf = "DATA")
 load("//core/pins:dx_playwright.bzl", _dx_playwright = "DATA")
+load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
@@ -156,6 +157,15 @@ PINS = {
                     "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar",
                 ],
                 "version": "3.41.0-eisop1",
+            },
+            "dx_javabuilder_blaze_javac_main": {
+                "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+                "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
+                "type": "file",
+                "urls": [
+                    "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+                ],
+                "version": "v23.0",
             },
             "dx_javabuilder_build_request": {
                 "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
@@ -782,6 +792,17 @@ PINS = {
             },
             "version": "6.4.2",
         },
+        "swift_macos": {
+            "cells": {
+                "macos_arm64": {
+                    "sha256": "0a7d8489900d21dbf5f0187cb570e646a4c0226d0ddef2cbde8c7f54dfe79736",
+                    "urls": [
+                        "https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg",
+                    ],
+                },
+            },
+            "version": "6.4.2",
+        },
         "swift_windows": {
             "cells": {
                 "windows_arm64": {
@@ -824,6 +845,7 @@ DATA = {
     "dx_ocaml": _dx_ocaml,
     "dx_patchelf": _dx_patchelf,
     "dx_playwright": _dx_playwright,
+    "dx_portable_git": _dx_portable_git,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
     "dx_seven_zip": _dx_seven_zip,
@@ -1023,12 +1045,12 @@ ARCHIVES = {
         "version": "13.4.2",
     },
     "dx_capnproto": {
-        "sha256": "d5ebdf858e9885c33d4b3f765006d68bd66e9b002bf4d607ff4317ef9c1aac6a",
-        "strip_prefix": "capnproto-1.5.0/c++",
+        "sha256": "b293b30426b0cb7cf528a24c118ba484aaf9fbed887b723aded02ce4f369bfa2",
+        "strip_prefix": "capnproto-1.6.1/c++",
         "urls": [
-            "https://github.com/capnproto/capnproto/archive/refs/tags/v1.5.0.tar.gz",
+            "https://github.com/capnproto/capnproto/archive/refs/tags/v1.6.1.tar.gz",
         ],
-        "version": "1.5.0",
+        "version": "1.6.1",
     },
     "dx_capnproto_java": {
         "sha256": "904525c4433fb1779bbc4face11887b016f949f1b019755b1886c5f367f4c091",
@@ -1159,12 +1181,12 @@ ARCHIVES = {
         "version": "8.1.1",
     },
     "dx_flatbuffers": {
-        "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",
-        "strip_prefix": "flatbuffers-25.12.19",
+        "sha256": "e08a67d118193cde575ad720f8c153984cfa2309971343cf7196612e689cb301",
+        "strip_prefix": "flatbuffers-26.12.11",
         "urls": [
-            "https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz",
+            "https://github.com/google/flatbuffers/archive/refs/tags/v26.12.11.tar.gz",
         ],
-        "version": "25.12.19",
+        "version": "26.12.11",
     },
     "dx_flatbuffers_bitflags": {
         "sha256": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
@@ -1176,20 +1198,20 @@ ARCHIVES = {
         "version": "2.13.2",
     },
     "dx_flatbuffers_java": {
-        "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",
-        "strip_prefix": "flatbuffers-25.12.19/java/src/main/java",
+        "sha256": "e08a67d118193cde575ad720f8c153984cfa2309971343cf7196612e689cb301",
+        "strip_prefix": "flatbuffers-26.12.11/java/src/main/java",
         "urls": [
-            "https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz",
+            "https://github.com/google/flatbuffers/archive/refs/tags/v26.12.11.tar.gz",
         ],
-        "version": "25.12.19",
+        "version": "26.12.11",
     },
     "dx_flatbuffers_rust": {
-        "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",
-        "strip_prefix": "flatbuffers-25.12.19/rust/flatbuffers",
+        "sha256": "e08a67d118193cde575ad720f8c153984cfa2309971343cf7196612e689cb301",
+        "strip_prefix": "flatbuffers-26.12.11/rust/flatbuffers",
         "urls": [
-            "https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz",
+            "https://github.com/google/flatbuffers/archive/refs/tags/v26.12.11.tar.gz",
         ],
-        "version": "25.12.19",
+        "version": "26.12.11",
     },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
@@ -1198,6 +1220,15 @@ ARCHIVES = {
             "https://github.com/hermeticbuild/hermetic-launcher/archive/0dc01c7a8a4656afb921fd99e1d1014e24daf104.tar.gz",
         ],
         "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104",
+    },
+    "dx_javabuilder_blaze_javac_main": {
+        "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+        "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
+        "type": "file",
+        "urls": [
+            "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+        ],
+        "version": "v23.0",
     },
     "dx_javabuilder_build_request": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
@@ -1534,6 +1565,15 @@ ARCHIVES = {
             "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_amd64.zip",
         ],
         "version": "2.106.0",
+    },
+    "git_source": {
+        "sha256": "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
+        "strip_prefix": "git-2.56.1",
+        "urls": [
+            "https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+            "https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+        ],
+        "version": "2.56.1",
     },
     "japicmp_jar": {
         "path": "japicmp.jar",

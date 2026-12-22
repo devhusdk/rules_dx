@@ -2,9 +2,14 @@ use super::init_files;
 use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_error::DxError;
+use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::root_lock::ROOT_LOCK;
 use dx_process::{ChildStatus, Runner};
+use dx_worktree::bazelisk::release_pin;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::fs;
 use std::io::ErrorKind;
 use std::io::{self, Write};
 use std::path::Path;
@@ -15,8 +20,18 @@ pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events
 pub(crate) struct NoRunner;
 
 impl Runner for NoRunner {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        Some(64u64 << 30u32)
+    }
+
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
+    }
+}
+
+impl QueryRunner for NoRunner {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::from(ErrorKind::NotFound))
     }
 }
 
@@ -40,6 +55,74 @@ impl Runner for Recorder {
         self.calls.borrow_mut().push(argv.to_vec());
         let code = self.codes.borrow_mut().pop_front().unwrap_or(0i32);
         Ok(ChildStatus::exited(code))
+    }
+}
+
+pub(crate) const BAZEL_PIN: &str = ".bazelversion";
+pub(crate) const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
+pub(crate) const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
+
+pub(crate) const BAZELISK: &str = "/opt/bazelisk";
+
+pub(crate) struct Bazels {
+    pub(crate) absent: &'static str,
+    pub(crate) bazelisk: String,
+    pub(crate) exit: i32,
+    pub(crate) ide: RefCell<Vec<String>>,
+    pub(crate) other: &'static str,
+    pub(crate) path: OsString,
+    pub(crate) refreshes: RefCell<Vec<(Vec<String>, String)>>,
+    pub(crate) version_env: &'static str,
+}
+
+impl Bazels {
+    pub(crate) fn only(bazelisk: &str) -> Self {
+        Self {
+            absent: "",
+            bazelisk: bazelisk.to_owned(),
+            exit: 0,
+            ide: RefCell::default(),
+            other: "bazel 0.0.1-dx1\n",
+            path: OsString::new(),
+            refreshes: RefCell::default(),
+            version_env: "",
+        }
+    }
+}
+
+impl Runner for Bazels {
+    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let pin = fs::read_to_string(cwd.join(BAZEL_PIN)).unwrap_or_default();
+        self.refreshes.borrow_mut().push((argv.to_vec(), pin));
+        fs::write(cwd.join(ROOT_LOCK), APPLIED_LOCK)?;
+        Ok(ChildStatus::exited(self.exit))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        vec![
+            ("BAZELISK".into(), BAZELISK.into()),
+            ("PATH".into(), self.path.clone()),
+            ("USE_BAZEL_VERSION".into(), self.version_env.into()),
+        ]
+    }
+}
+
+impl QueryRunner for Bazels {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.first().is_some_and(|program| program == self.absent) {
+            return Err(io::Error::from(ErrorKind::NotFound));
+        }
+        let stdout = if argv.first() == Some(&self.bazelisk) {
+            let version = release_pin(cwd).map_or_else(String::new, |pin| pin.to_string());
+            format!("bazel {version}\n")
+        } else {
+            self.other.to_owned()
+        };
+        Ok(QueryResult {
+            code: Some(i32::from(argv.get(1).is_none_or(|arg| arg != "--version"))),
+            stdout: stdout.into_bytes(),
+            stderr: b"Downloading\ncould not download Bazel\n".to_vec(),
+        })
     }
 }
 
@@ -105,7 +188,8 @@ pub(crate) fn env<'a>(
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
-        refresh_ide: &|| None,
+        query_runner: &NoRunner,
+        refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
         out,
         err,
@@ -127,6 +211,20 @@ pub(crate) fn run_with(
         inv,
         AdoptEnv {
             runner,
+            ..env(root, &mut out, &mut err)
+        },
+    );
+    spoken(code, out, err)
+}
+
+pub(crate) fn run_bazels(inv: &Invocation, root: &Path, bazels: &Bazels) -> (i32, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = execute_adoption(
+        inv,
+        AdoptEnv {
+            runner: bazels,
+            query_runner: bazels,
             ..env(root, &mut out, &mut err)
         },
     );
@@ -167,7 +265,7 @@ mod tests {
         assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(
             next_steps(&err),
-            ["run `dx sync` to fill .dx/local, then `direnv allow`"],
+            ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
             "{err}"
         );
         assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{err}");

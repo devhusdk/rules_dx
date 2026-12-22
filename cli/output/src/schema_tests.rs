@@ -4,15 +4,17 @@ use crate::{
     Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
     FinishedCounts, GenerationDetail, MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef,
     PhaseWall, PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss,
-    Severity, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome,
-    build_failure_event, capability_event, change_event, changed_line_coverage_event,
+    Severity, SkippedTarget, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts,
+    TestOutcome, build_failure_event, capability_event, change_event, changed_line_coverage_event,
     command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
     error_event, failure_event, family_tools_event, finding_value, generation_error_event,
     init_plan_event, nest_phase_event, notice_event, notice_value, operation_event,
-    owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
-    test_outcome_event, with_correlation,
+    owned_file_event, report_event, selection_event, skipped_event, slot_event, status_event,
+    summary_event, test_outcome_event, with_correlation,
 };
+use dx_error::Location;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use jsonschema::draft202012;
 use serde_json::{Value, json};
 
@@ -295,6 +297,7 @@ fn detail_samples() -> Vec<Value> {
             text: "t".to_owned(),
             truncated: true,
         }),
+        location: Some(&Location::new("a").with_line(Some(1))),
         next: Some("run it again"),
         status: Some(2i32),
     };
@@ -326,13 +329,18 @@ fn detail_samples() -> Vec<Value> {
 }
 
 fn tail_samples() -> Vec<Value> {
-    let mut notice = NoticeEvent::info("code", "message");
+    let mut notice = NoticeEvent::info(NoticeCode::ToolSkipped, "message");
     notice.related_command = Some("check".to_owned());
     notice.scope = Some(vec!["//a".to_owned()]);
     notice.path = Some("a".to_owned());
     notice.language = Some("rust".to_owned());
     notice.import = Some("x".to_owned());
     notice.labels = Some(vec!["//a:b".to_owned()]);
+    let skipped = SkippedTarget {
+        label: "//a:b".to_owned(),
+        configuration: Some("c".to_owned()),
+        reason: Some("why".to_owned()),
+    };
     let plan = PlanFindingEvent {
         after: "a".to_owned(),
         before: "b".to_owned(),
@@ -340,14 +348,14 @@ fn tail_samples() -> Vec<Value> {
         hint: "h".to_owned(),
         kind: "k".to_owned(),
         line: 3,
-        strength: "hard".to_owned(),
         subject: "s".to_owned(),
     };
     let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
     vec![
         init_plan_event(&plan).expect("plan"),
-        notice_event(&NoticeEvent::warning("code", "message")).expect("notice"),
+        notice_event(&NoticeEvent::warning(NoticeCode::ToolSkipped, "message")).expect("notice"),
         notice_value(&notice),
+        skipped_event(&notice, &[skipped]).expect("skipped"),
         operation_event("check", "lint", None).expect("operation"),
         owned_file_event(&OwnedFileEvent {
             owns: "lines".to_owned(),
@@ -402,7 +410,7 @@ fn tail_samples() -> Vec<Value> {
         })
         .expect("family tools"),
         config_file_event(&ConfigFileEvent {
-            base: Some(".dx/local/config/hlint/base.yaml".to_owned()),
+            base: Some(".cache/dx/config/hlint/base.yaml".to_owned()),
             edited: Some(true),
             file: ".hlint.yaml".to_owned(),
             patch: Some("--- a/.hlint.yaml\n+++ b/.hlint.yaml\n".to_owned()),

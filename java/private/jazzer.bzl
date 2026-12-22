@@ -64,5 +64,5 @@ def jazzer_fuzz(name, library, srcs, deps, target_class, visibility, tags, kwarg
         },
         engine = "jazzer",
         target = target_class,
-        **kwargs
+        **kwargs,
     )

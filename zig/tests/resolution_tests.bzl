@@ -21,7 +21,7 @@ _resolved = rule(
 
 _forward = rule(
     doc = "Forwards the resolved toolchains built for an exec and target platform.",
-    **resolution_forward_args(ResolvedInfo)
+    **resolution_forward_args(ResolvedInfo),
 )
 
 def _test_impl(ctx):

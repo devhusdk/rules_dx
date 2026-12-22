@@ -14,8 +14,6 @@ python_library(
     name = "update_lib",
     srcs = ["update.py"],
     data = ["pins.json"],
-    imports = ["."],
-    visibility = VIS_QUALITY + ["//tools/host_glibc:__pkg__"],
 )
 
 python_binary(

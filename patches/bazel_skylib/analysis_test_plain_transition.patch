@@ -1,4 +1,5 @@
 Upstream: bazelbuild/bazel-skylib#653, bazelbuild/bazel-skylib#654
+Why: `analysistest.make` moves the target under test with a plain transition instead of `analysis_test_transition` when `config_settings` sets no `--experimental_*` or `--incompatible_*` option and `expect_failure` is off, so the target shares its configuration with ordinary builds that set the same flags instead of forking a copy marked for analysis testing. The analysis-test-only checks, the `--analysis_testing_deps_limit` cap and the ban on an analysis test under another, no longer apply to those targets. Stays rules_dx only, since a consumer can have its own bazel_skylib override (upstream: bazelbuild/bazel-skylib#653, fixed by bazelbuild/bazel-skylib#654; drop when a bazel_skylib release has it)
 
 --- a/lib/unittest.bzl
 +++ b/lib/unittest.bzl

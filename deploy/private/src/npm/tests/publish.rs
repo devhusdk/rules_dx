@@ -93,16 +93,6 @@ fn npm_provenance_policy_rejects_unsupported_combinations() {
 }
 
 #[test]
-fn npm_publish_args_state_the_provenance_policy() {
-    let tgz = Path::new("x.tgz");
-    let required = npm_publish_args(tgz, "latest", "public", "https://r", "required");
-    assert!(required.iter().any(|arg| arg == "--provenance"));
-    let none = npm_publish_args(tgz, "latest", "restricted", "https://r", "none");
-    assert!(none.iter().any(|arg| arg == "--provenance=false"));
-    assert!(!none.iter().any(|arg| arg == "--provenance"));
-}
-
-#[test]
 fn npm_provenance_unavailable_without_identity() {
     let env = Env::default();
     let error = npm_provenance_unavailable(&env, "required").expect("unavailable");

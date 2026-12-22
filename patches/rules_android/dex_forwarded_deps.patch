@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the rules_dx wrappers keep the wrapped target in an `upstream` attribute)
+Why: The dexing aspect follows the `upstream` attribute of a forwarding rule and dexes the jar only at the wrapped target, so an APK packages `java_library` and `kotlin_library` targets, also as deps of each other. Stays rules_dx only: the attribute belongs to the rules_dx wrappers
 --- a/rules/dex_desugar_aspect.bzl
 +++ b/rules/dex_desugar_aspect.bzl
 @@ -42,6 +42,7 @@

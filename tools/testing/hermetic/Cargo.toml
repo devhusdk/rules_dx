@@ -4,31 +4,9 @@ name = "hermetic"
 version = "0.0.0"
 edition = "2024"
 
-[[bin]]
-name = "appcontainer_run"
-path = "appcontainer/main.rs"
-
-[[test]]
-name = "consumer_repos_test"
-path = "consumer_repos_test.rs"
-
 [[test]]
 name = "cuda_gpu_facts_test"
 path = "cuda_gpu_test.rs"
 
 [dependencies]
 serde_json = "1"
-windows-sys = { version = "0.61", features = [
-  "Win32_Foundation",
-  "Win32_NetworkManagement_NetManagement",
-  "Win32_NetworkManagement_WindowsFilteringPlatform",
-  "Win32_Security",
-  "Win32_Security_Authentication_Identity",
-  "Win32_Security_Authorization",
-  "Win32_Security_Isolation",
-  "Win32_System_Console",
-  "Win32_System_Environment",
-  "Win32_System_Rpc",
-  "Win32_System_Threading",
-  "Win32_UI_Shell",
-] }

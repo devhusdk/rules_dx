@@ -10,6 +10,9 @@
 
 extern crate alloc;
 
+mod freeze;
+mod ghc;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write as _};
@@ -22,11 +25,19 @@ use dx_lock::{
     Resolver, Scratch, Spec,
 };
 use dx_path::host::host_filename;
+pub use freeze::Freeze;
+pub use ghc::{
+    BootPackage, Ghc, GhcTree, Platform, boot_versions, locked_ghc, package_confs, target_settings,
+};
 use serde_json::{Value, json};
 
 pub const HACKAGE: &str = "https://hackage.haskell.org";
 
 pub const STACK_LOCK: &str = "stack.yaml.lock";
+
+const BUILT: &str = "dist-newstyle";
+
+const NO_PLAN: &str = "[Cabal-7107]";
 
 pub type Revisions = BTreeMap<(String, String, String), u64>;
 
@@ -52,14 +63,18 @@ pub struct StackLock {
     pub snapshots: Vec<(String, String)>,
 }
 
+type ByCell = BTreeMap<String, BTreeSet<String>>;
+
 #[derive(Default)]
 struct Entry {
     cabal: String,
+    cells: BTreeSet<String>,
     components: BTreeSet<String>,
-    deps: BTreeSet<String>,
+    deps: ByCell,
+    locked_deps: BTreeSet<String>,
     sdist: String,
     source: String,
-    tools: BTreeSet<String>,
+    tools: ByCell,
     url: String,
 }
 
@@ -112,28 +127,46 @@ impl Cabal {
         }
     }
 
-    fn bin(&self) -> Result<&Path, Error> {
+    fn bindist(&self) -> Result<&Path, Error> {
         self.ghc
             .parent()
-            .ok_or_else(|| Error::new("ghc has no directory"))
+            .and_then(Path::parent)
+            .ok_or_else(|| Error::new("ghc is not in a bindist"))
     }
 
-    fn installed(&self, scratch: &Scratch) -> Result<BTreeMap<String, String>, Error> {
-        let mut command = scratch.command(self.bin()?.join(host_filename("ghc-pkg")));
-        let _configured = command.args(["list", "--global", "--simple-output"]);
-        let listing = Scratch::run(&mut command, RESOLVER_TIMEOUT)?;
-        Ok(installed_versions(&String::from_utf8_lossy(&listing)))
+    fn plan(
+        &self,
+        scratch: &Scratch,
+        tree: &GhcTree,
+        freeze: &Path,
+        stack: Option<(&StackLock, &str)>,
+    ) -> Result<(Value, Freeze), Error> {
+        let built = scratch.set().join(BUILT);
+        remove_dir(&built)?;
+        if stack.is_none() {
+            self.run(scratch, tree, &["freeze"])?;
+        }
+        self.run(scratch, tree, &["build", "--dry-run", "all"])?;
+        let plan: Value = serde_json::from_slice(&read(&built.join("cache/plan.json"))?)
+            .map_err(|error| Error::new(format!("plan.json: {error}")))?;
+        let frozen = if let Some((locked, state)) = stack {
+            check_stack_pins(&plan, locked)?;
+            freeze_text(&plan_pins(&plan), Some(state))
+        } else {
+            String::from_utf8_lossy(&read(freeze)?).into_owned()
+        };
+        Ok((plan, Freeze::parse(&frozen)))
     }
 
-    fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
-        let bin = self.bin()?;
-        let pkg = bin.join(host_filename("ghc-pkg"));
+    fn run(&self, scratch: &Scratch, tree: &GhcTree, args: &[&str]) -> Result<(), Error> {
+        let bin = tree.bin();
+        let tool = |name: &str| bin.join(host_filename(name));
         let mut command = scratch.command(&self.cabal);
         let _configured = command
-            .env("PATH", bin)
+            .env("PATH", &bin)
             .env("CABAL_DIR", cabal_dir(scratch))
-            .arg(format!("--with-compiler={}", self.ghc.display()))
-            .arg(format!("--with-hc-pkg={}", pkg.display()))
+            .arg(format!("--with-compiler={}", tool("ghc").display()))
+            .arg(format!("--with-hc-pkg={}", tool("ghc-pkg").display()))
             .args(args);
         Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
     }
@@ -143,12 +176,9 @@ impl Resolver for Cabal {
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let set = scratch.set();
-        let read = |path: PathBuf| {
-            fs::read(&path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
-        };
         let hub =
             dx_families::hub("cabal").ok_or_else(|| Error::new("cabal has no registry entry"))?;
-        let project = String::from_utf8_lossy(&read(set.join(&hub.manifest))?).into_owned();
+        let project = String::from_utf8_lossy(&read(&set.join(&hub.manifest))?).into_owned();
         let state = index_state(&project)?;
         let http = HttpFetch::new();
         let (localized, fetched) = fetch_packages(
@@ -173,12 +203,16 @@ impl Resolver for Cabal {
             fs::write(&freeze, contents)
                 .map_err(|error| Error::new(format!("{}: {error}", freeze.display())))
         };
-        self.run(scratch, &["update", &format!("--index-state={state}")])?;
-        if let Some(locked) = stack.as_ref() {
-            write(freeze_text(
-                &stack_pins(locked, &|url| http.bytes(url))?,
-                None,
-            ))?;
+        let Ghc { platforms, version } =
+            locked_ghc(&String::from_utf8_lossy(&read(&self.ghc_version)?))
+                .ok_or_else(|| Error::new("the file of --ghc-version is malformed"))?;
+        let tree = GhcTree::new(
+            self.bindist()?.to_path_buf(),
+            &version,
+            scratch.tmp().with_file_name("ghc"),
+        )?;
+        let base = if let Some(locked) = stack.as_ref() {
+            freeze_text(&stack_pins(locked, &|url| http.bytes(url))?, None)
         } else {
             match fs::read_to_string(&freeze) {
                 Ok(frozen) => {
@@ -187,31 +221,68 @@ impl Resolver for Cabal {
                         .flat_map(|lock| &lock.packages)
                         .map(|package| package.name.as_str())
                         .collect();
-                    write(pins_follow_ghc(&frozen, &self.installed(scratch)?, &locked))?;
+                    pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)
                 }
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
                 Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
             }
-            self.run(scratch, &["freeze"])?;
+        };
+        if let Some(platform) = platforms.values().next() {
+            tree.target(platform)?;
         }
-        self.run(scratch, &["build", "--dry-run", "all"])?;
-        let mut plan: Value =
-            serde_json::from_slice(&read(set.join("dist-newstyle/cache/plan.json"))?)
-                .map_err(|error| Error::new(format!("plan.json: {error}")))?;
-        if let Some(locked) = stack.as_ref() {
-            check_stack_pins(&plan, locked)?;
-            write(freeze_text(&plan_pins(&plan), Some(&state)))?;
+        self.run(
+            scratch,
+            &tree,
+            &["update", &format!("--index-state={state}")],
+        )?;
+        let mut plans = BTreeMap::new();
+        let mut merged = Freeze::default();
+        let mut unsolved = Vec::new();
+        for (cell, platform) in &platforms {
+            tree.target(platform)?;
+            let start = format!("{base}\n{}", merged.pins());
+            if !start.trim().is_empty() {
+                write(start)?;
+            }
+            match self.plan(
+                scratch,
+                &tree,
+                &freeze,
+                stack.as_ref().map(|locked| (locked, state.as_str())),
+            ) {
+                Ok((mut plan, frozen)) => {
+                    remote_tarballs(&mut plan, &fetched);
+                    drop(plans.insert(cell.clone(), plan));
+                    merged.merge(frozen);
+                }
+                Err(error) if error.to_string().contains(NO_PLAN) => unsolved.push((cell, error)),
+                Err(error) => return Err(error),
+            }
         }
-        remote_tarballs(&mut plan, &fetched);
+        if plans.is_empty()
+            && let Some((_, error)) = unsolved.pop()
+        {
+            return Err(error);
+        }
+        for (cell, error) in unsolved {
+            drop(writeln!(
+                io::stderr(),
+                "haskell_lock: the lock leaves {cell} out, which has no plan with the versions of the other platforms: {error}"
+            ));
+        }
+        remove_dir(&set.join(BUILT))?;
+        write(merged.text())?;
         let index = cabal_dir(scratch).join("packages/hackage.haskell.org/01-index.tar");
         let file = File::open(&index)
             .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
-        let found = revisions(file, &hackage_pairs(&plan))?;
-        fs::remove_dir_all(set.join("dist-newstyle"))
-            .map_err(|error| Error::new(format!("dist-newstyle: {error}")))?;
+        let found = revisions(file, &plans.values().flat_map(hackage_pairs).collect())?;
         Ok(Resolution {
             groups: BTreeMap::new(),
-            packages: packages(&plan, &found)?,
+            packages: packages(
+                &plans,
+                &platforms.keys().map(String::as_str).collect(),
+                &found,
+            )?,
         })
     }
 
@@ -224,6 +295,19 @@ impl Resolver for Cabal {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         vec![self.ghc_version.clone()]
     }
+}
+
+fn remove_dir(path: &Path) -> Result<(), Error> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(Error::new(format!("{}: {error}", path.display())))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 
 #[inline]
@@ -290,6 +374,10 @@ where
     let mut out = String::with_capacity(project.len());
     let mut field = false;
     for line in project.split_inclusive('\n') {
+        if line.trim_start().starts_with("--") {
+            out.push_str(line);
+            continue;
+        }
         if !line.starts_with([' ', '\t']) {
             field = line.starts_with("packages:");
         }
@@ -576,16 +664,6 @@ pub fn stack_pins(
 
 #[inline]
 #[must_use]
-pub fn installed_versions(listing: &str) -> BTreeMap<String, String> {
-    listing
-        .split_whitespace()
-        .filter_map(|id| id.rsplit_once('-'))
-        .map(|(name, version)| (name.to_owned(), version.to_owned()))
-        .collect()
-}
-
-#[inline]
-#[must_use]
 pub fn pins_follow_ghc(
     freeze: &str,
     installed: &BTreeMap<String, String>,
@@ -610,12 +688,10 @@ pub fn pins_follow_ghc(
 #[inline]
 #[must_use]
 pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
-    let body = pins
-        .iter()
-        .map(|(name, version)| format!("any.{name} =={version}"))
-        .collect::<Vec<_>>()
-        .join(",\n             ");
-    let mut out = format!("constraints: {body}\n");
+    let mut out = freeze::constraints(
+        pins.iter()
+            .map(|(name, version)| format!("any.{name} =={version}")),
+    );
     if let Some(index) = state {
         out.push_str("index-state: hackage.haskell.org ");
         out.push_str(index);
@@ -696,31 +772,43 @@ fn dependency(package: &str, component: &str) -> String {
     )
 }
 
-fn merge_entries(
-    entries: &[Value],
-    names: &BTreeMap<&str, (&str, &str)>,
-) -> BTreeMap<(String, String), Entry> {
-    let mut merged: BTreeMap<(String, String), Entry> = BTreeMap::new();
-    for entry in entries {
+fn merge_plan(
+    merged: &mut BTreeMap<(String, String), Entry>,
+    cell: &str,
+    plan: &Value,
+) -> Result<(), Error> {
+    let entries = plan
+        .get("install-plan")
+        .and_then(Value::as_array)
+        .ok_or_else(|| Error::new("plan.json has no install-plan"))?;
+    let names: BTreeMap<&str, (&str, &str)> = entries
+        .iter()
+        .map(|entry| {
+            (
+                text(entry, "id"),
+                (text(entry, "pkg-name"), component(entry)),
+            )
+        })
+        .collect();
+    let fetched = || {
+        entries
+            .iter()
+            .filter(|entry| matches!(source(entry), "hackage" | "url"))
+    };
+    let locked: BTreeSet<&str> = fetched().map(|entry| text(entry, "pkg-name")).collect();
+    for entry in fetched() {
         let name = text(entry, "pkg-name");
         let package_key = (name.to_owned(), text(entry, "pkg-version").to_owned());
         let package = merged.entry(package_key).or_default();
+        let _planned = package.cells.insert(cell.to_owned());
         source(entry).clone_into(&mut package.source);
-        match package.source.as_str() {
-            "url" => {
-                text(entry, "pkg-src-sha256").clone_into(&mut package.sdist);
-                entry
-                    .pointer("/pkg-src/uri")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .clone_into(&mut package.url);
-            }
-            "hackage" => {
-                text(entry, "pkg-src-sha256").clone_into(&mut package.sdist);
-                text(entry, "pkg-cabal-sha256").clone_into(&mut package.cabal);
-            }
-            _ => {}
-        }
+        text(entry, "pkg-src-sha256").clone_into(&mut package.sdist);
+        text(entry, "pkg-cabal-sha256").clone_into(&mut package.cabal);
+        entry
+            .pointer("/pkg-src/uri")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .clone_into(&mut package.url);
         let own = component(entry);
         if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
             continue;
@@ -738,107 +826,108 @@ fn merge_entries(
                 .collect::<Vec<_>>()
         };
         for (other, part) in ids("depends") {
-            let _dep = package.deps.insert(dependency(other, part));
+            if locked.contains(other) {
+                let _dep = package.locked_deps.insert(other.to_owned());
+            }
+            let _cell = package
+                .deps
+                .entry(dependency(other, part))
+                .or_default()
+                .insert(cell.to_owned());
         }
         for (other, part) in ids("exe-depends") {
             if let Some(exe) = part.strip_prefix("exe:") {
-                let _tool = package.tools.insert(format!("{other}:{exe}"));
+                let _cell = package
+                    .tools
+                    .entry(format!("{other}:{exe}"))
+                    .or_default()
+                    .insert(cell.to_owned());
             }
         }
     }
-    merged
+    Ok(())
+}
+
+fn split_cells(found: &ByCell, planned: &BTreeSet<String>) -> (Vec<String>, ByCell) {
+    let mut shared = Vec::new();
+    let mut rest = ByCell::new();
+    for (name, cells) in found {
+        if cells == planned {
+            shared.push(name.clone());
+            continue;
+        }
+        for cell in cells {
+            let _name = rest.entry(cell.clone()).or_default().insert(name.clone());
+        }
+    }
+    (shared, rest)
 }
 
 fn lock_package(
     (name, version): (String, String),
     entry: Entry,
+    cells: &BTreeSet<&str>,
     revisions: &Revisions,
-    locked: &BTreeSet<&str>,
-) -> Result<Option<Package>, Error> {
+) -> Result<Package, Error> {
     let id = format!("{name}-{version}");
-    let (url, extra_revision) = match entry.source.as_str() {
-        "hackage" => {
-            let revision = revisions
-                .get(&(name.clone(), version.clone(), entry.cabal.clone()))
-                .ok_or_else(|| Error::new(format!("no index entry matches the .cabal of {id}")))?;
-            (
-                format!("{HACKAGE}/package/{id}/{id}.tar.gz"),
-                Some(json!({"number": revision, "sha256": entry.cabal})),
-            )
-        }
-        "url" => (entry.url.clone(), None),
-        _ => return Ok(None),
-    };
     let mut extra = BTreeMap::new();
-    let deps: BTreeSet<String> = entry
-        .deps
-        .iter()
-        .map(|dep| {
-            dep.split_once(':')
-                .map_or(dep.as_str(), |(package, _)| package)
-        })
-        .filter(|package| locked.contains(package))
-        .map(str::to_owned)
-        .collect();
-    if !entry.deps.is_empty() {
+    let url = if entry.source == "hackage" {
+        let revision = revisions
+            .get(&(name.clone(), version.clone(), entry.cabal.clone()))
+            .ok_or_else(|| Error::new(format!("no index entry matches the .cabal of {id}")))?;
         drop(extra.insert(
-            "cabal_deps".to_owned(),
-            json!(entry.deps.iter().collect::<Vec<_>>()),
+            "cabal_revision".to_owned(),
+            json!({"number": revision, "sha256": entry.cabal}),
         ));
+        format!("{HACKAGE}/package/{id}/{id}.tar.gz")
+    } else {
+        entry.url
+    };
+    drop(extra.insert("cabal_components".to_owned(), json!(entry.components)));
+    if entry.cells.len() < cells.len() {
+        drop(extra.insert("cabal_platforms".to_owned(), json!(entry.cells)));
     }
-    drop(extra.insert(
-        "cabal_components".to_owned(),
-        json!(entry.components.iter().collect::<Vec<_>>()),
-    ));
-    if !entry.tools.is_empty() {
-        drop(extra.insert(
-            "cabal_tools".to_owned(),
-            json!(entry.tools.iter().collect::<Vec<_>>()),
-        ));
+    for (found, all, some) in [
+        (&entry.deps, "cabal_deps", "cabal_platform_deps"),
+        (&entry.tools, "cabal_tools", "cabal_platform_tools"),
+    ] {
+        let (shared, rest) = split_cells(found, &entry.cells);
+        if !shared.is_empty() {
+            drop(extra.insert(all.to_owned(), json!(shared)));
+        }
+        if !rest.is_empty() {
+            drop(extra.insert(some.to_owned(), json!(rest)));
+        }
     }
-    if let Some(revision) = extra_revision {
-        drop(extra.insert("cabal_revision".to_owned(), revision));
-    }
-    Ok(Some(Package {
+    Ok(Package {
         archives: vec![Archive {
             sha256: entry.sdist,
             strip_prefix: id,
             urls: vec![url],
             ..Archive::default()
         }],
-        deps: deps.into_iter().collect(),
+        deps: entry.locked_deps.into_iter().collect(),
         extra,
         name,
         version,
         ..Package::default()
-    }))
+    })
 }
 
 #[inline]
-pub fn packages(plan: &Value, revisions: &Revisions) -> Result<Vec<Package>, Error> {
-    let entries = plan
-        .get("install-plan")
-        .and_then(Value::as_array)
-        .ok_or_else(|| Error::new("plan.json has no install-plan"))?;
-    let names: BTreeMap<&str, (&str, &str)> = entries
-        .iter()
-        .map(|entry| {
-            (
-                text(entry, "id"),
-                (text(entry, "pkg-name"), component(entry)),
-            )
-        })
-        .collect();
-    let locked: BTreeSet<&str> = entries
-        .iter()
-        .filter(|entry| matches!(source(entry), "hackage" | "url"))
-        .map(|entry| text(entry, "pkg-name"))
-        .collect();
-    let mut out = Vec::new();
-    for (key, entry) in merge_entries(entries, &names) {
-        out.extend(lock_package(key, entry, revisions, &locked)?);
+pub fn packages(
+    plans: &BTreeMap<String, Value>,
+    cells: &BTreeSet<&str>,
+    revisions: &Revisions,
+) -> Result<Vec<Package>, Error> {
+    let mut merged = BTreeMap::new();
+    for (cell, plan) in plans {
+        merge_plan(&mut merged, cell, plan)?;
     }
-    Ok(out)
+    merged
+        .into_iter()
+        .map(|(key, entry)| lock_package(key, entry, cells, revisions))
+        .collect()
 }
 
 fn cabal_dir(scratch: &Scratch) -> PathBuf {

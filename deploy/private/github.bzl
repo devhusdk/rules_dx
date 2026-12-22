@@ -188,7 +188,7 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
         notes_diff = notes_diff,
         release_tag = release_tag,
         tag_from_head = tag_from_head,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs)

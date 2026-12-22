@@ -1,5 +1,5 @@
 use super::test_support::{
-    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events,
+    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events, runs_git,
 };
 use alloc::rc::Rc;
 use core::cell::RefCell;
@@ -7,13 +7,13 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
 use dx_audit::AuditFamily;
 use dx_audit::advisory;
+use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
 use dx_error::code::ErrorCode;
-use dx_exec_audit::AuditError;
-use dx_exec_core::notice_codes::audit_clean_code;
+use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
 use dx_plan::resolve::QueryRunner;
@@ -51,7 +51,7 @@ impl Reported {
             diagnostics: Vec::new(),
             errors: Vec::new(),
             exit: 0,
-            notices: vec![audit_clean_code(family).to_owned()],
+            notices: vec![audit_clean_code(family).name().to_owned()],
         }
     }
 
@@ -305,7 +305,7 @@ struct RealGit;
 
 impl QueryRunner for RealGit {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) != Some("git") {
+        if !runs_git(argv) {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
         let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)
@@ -523,12 +523,12 @@ pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
 }
 
 pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
-    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+    harness.write_source(&format!(".cache/dx/advisory/{date}/{family}.json"), json);
 }
 
 fn yanked_rel(key: &str) -> String {
     let family = advisory::yanked_family(key).expect("a set with yanked versions");
-    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+    format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
 fn edit_yanked(
@@ -603,7 +603,7 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
         Reported::failed(ErrorCode::AdvisoryRefreshFailed, "", &[])
     );
     let offline = run(&["--offline"]);
-    let missing = AuditError::OfflineRequired {
+    let missing = AdvisoryLoadError::OfflineRequired {
         set: "cargo".to_owned(),
         detail: format!(
             "{} has no yanked-version data for serde",
@@ -1365,7 +1365,7 @@ pub(super) fn audit_live_target_scopes_to_owning_set_only() {
     assert_eq!(runner.calls.borrow().len(), 0);
 }
 
-fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
+fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<dx_error::DxError>) {
     let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
     let tool_2 = std::path::absolute(tool).expect("absolute gitleaks path");
     let runner = RealGitleaks { tool: tool_2 };
@@ -1430,7 +1430,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
 }
 
 #[test]
-pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
+pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input_error() {
     let runner = AuditRunner::clean();
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
@@ -1438,6 +1438,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         "module(name = \"app\")\n",
     )
     .expect("write MODULE.bazel");
+    write_cargo_lock(&harness);
     let invocation =
         args::parse(&["security".to_owned(), "--output=json".to_owned()]).expect("parse");
     let (code, out, _err) = harness.execute_with(&invocation, &runner);

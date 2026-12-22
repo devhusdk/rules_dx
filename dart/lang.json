@@ -46,7 +46,6 @@
   "quality": {
     "bzl": "dart/private/quality:dart.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "dart"
       ],

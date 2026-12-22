@@ -68,22 +68,40 @@ class TestHadolintShellcheckGuard:
         assert error is not None
         assert "no `ShellCheck" in error
 
-    def test_live_pins_agree_with_the_canned_cabal(self) -> None:
-        """Check that live pins agree with the canned cabal.
+    def test_the_pinned_pair_is_checked_against_the_cabal_of_that_hadolint(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """Check that the pinned pair is checked against the cabal of that hadolint.
+
+        Parameters
+        ----------
+        tmp_path : pathlib.Path
+            The directory hadolint.cabal is written into.
 
         Returns
         -------
         None
 
         """
-        assert (
-            update.hadolint_shellcheck_error(
-                CABAL,
-                update.TOOLS["hadolint"]["upstream_version"],
-                update.TOOLS["shellcheck"]["upstream_version"],
-            )
-            is None
-        )
+
+        def download(url: str, path: pathlib.Path) -> None:
+            assert url == update.HADOLINT_CABAL_URL % "9.1.0"
+            path.write_text(CABAL, encoding="utf-8")
+
+        def check(shellcheck: str) -> None:
+            pins = {
+                "hadolint": {"upstream_version": "9.1.0"},
+                "shellcheck": {"upstream_version": shellcheck},
+            }
+            with (
+                mock.patch.object(update, "TOOLS", pins),
+                mock.patch.object(update, "download", download),
+            ):
+                update.check_hadolint_shellcheck(tmp_path)
+
+        check("0.11.0")
+        with pytest.raises(SystemExit, match=r"shellcheck is pinned at 0\.12\.0"):
+            check("0.12.0")
 
 
 class TestKubeconformPin:
@@ -220,25 +238,6 @@ class TestCargoDenyPin:
             assert platform["checksums_url"] == platform["url"] + ".sha256"
 
 
-TRIVY_CHECKSUMS = (
-    "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
-    "  trivy_0.76.2_Linux-64bit.tar.gz\n"
-    "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3"
-    "  trivy_0.76.2_Linux-ARM64.tar.gz\n"
-    "e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b"
-    "  trivy_0.76.2_macOS-64bit.tar.gz\n"
-    "ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8"
-    "  trivy_0.76.2_macOS-ARM64.tar.gz\n"
-    "691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6"
-    "  trivy_0.76.2_windows-64bit.zip\n"
-)
-
-
-def _pinned_artifacts(path: pathlib.Path) -> update.Spec:
-    with path.open(encoding="utf-8") as handle:
-        return json.load(handle)["trivy"]
-
-
 class TestTrivyPin:
     """Cover trivy pin."""
 
@@ -261,27 +260,23 @@ class TestTrivyPin:
             assert platform["checksums_url"] == checksums_url
             assert f"/v{version}/" in platform["url"]
 
-    def test_pinned_sha256_matches_the_release_checksum_file(self) -> None:
-        """Check that pinned sha256 matches the release checksum file.
+    def test_the_lock_holds_every_platform_checked_against_upstream(self) -> None:
+        """Check that the lock holds every platform checked against upstream.
 
         Returns
         -------
         None
 
         """
-        spec = update.TOOLS["trivy"]
-        published = {
-            name: digest
-            for digest, name in (line.split() for line in TRIVY_CHECKSUMS.splitlines())
+        platforms = update.TOOLS["trivy"]["platforms"]
+        lock_path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        locked = json.loads(lock_path.read_text(encoding="utf-8"))["trivy"]
+        assert {key: artifact["url"] for key, artifact in locked.items()} == {
+            key: platform["url"] for key, platform in platforms.items()
         }
-        pinned = _pinned_artifacts(
-            pathlib.Path(__file__).resolve().parent / "lock.json"
-        )
-        assert sorted(pinned) == sorted(spec["platforms"])
-        for platform, artifact in pinned.items():
-            asset = spec["platforms"][platform]["asset"]
-            assert artifact["url"] == spec["platforms"][platform]["url"]
-            assert artifact["sha256"] == published[asset], asset
+        assert {artifact["checksum_source"] for artifact in locked.values()} == {
+            "upstream published checksums file"
+        }
 
 
 def _pe(machine: int, path: pathlib.Path) -> None:

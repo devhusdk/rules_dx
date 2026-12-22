@@ -99,7 +99,6 @@ fn materialize_copies_closure_entry_when_link_path_exists() {
 }
 
 #[test]
-#[cfg(unix)]
 fn materialize_rejects_symlink_directory_escape() {
     let parent_tmp = dx_test_scratch::tempdir("dx-symlink-dir-");
     let parent = parent_tmp.path().to_path_buf();
@@ -107,11 +106,7 @@ fn materialize_rejects_symlink_directory_escape() {
     std::fs::create_dir_all(&outside).expect("outside dir");
     let scratch = Scratch::create(&parent).expect("scratch");
     let root = scratch.root().to_owned();
-    std::os::unix::fs::symlink(&outside, root.join("evil")).expect("plant symlink dir");
-    assert_eq!(
-        std::fs::read_link(root.join("evil")).expect("symlink planted"),
-        outside,
-    );
+    dx_os_sys_core::fs::link_dir(&outside, &root.join("evil")).expect("plant directory link");
     let err = materialize(
         &scratch,
         &[MirrorFile {

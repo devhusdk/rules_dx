@@ -1,7 +1,6 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 
-use crate::host_glibc::{Need, Version, version};
 use crate::{Facts, Row, RowPlatforms};
 
 pub(crate) const SUITE_TESTS: [&str; 6] = [
@@ -429,7 +428,7 @@ fn quality_table(facts: &Facts) -> String {
 
 #[must_use]
 #[inline]
-pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>, needs: &[Need]) -> String {
+pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> String {
     let ids: Vec<String> = facts
         .platforms
         .iter()
@@ -448,7 +447,6 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>, needs: 
         unsupported_hosts(facts)
     )
     .unwrap_or_default();
-    out.push_str(&host_glibc(facts, needs));
     out.push_str("## How to read the tables\n\n");
     out.push_str(
         "- `none` in \"Not supported on\" means the row works on every platform above.\n\
@@ -491,6 +489,13 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>, needs: 
          A tool runs on every platform its row supports unless a note says otherwise. \
          \"Dead code\" names the tool and rule that report unused code, `no` when none runs yet, or `none` when the language has no such tool.\n\n",
     );
+    writeln!(
+        out,
+        "The tools that dx downloads for this run on Linux hosts with glibc {} or newer. \
+         A language toolchain can need a newer glibc; its README says so.\n",
+        facts.host_glibc_floor
+    )
+    .unwrap_or_default();
     out.push_str(&quality_table(facts));
     out.push_str(&not_applicable_section(facts));
     out.push_str(&api_compat_section(facts));
@@ -503,65 +508,6 @@ fn unsupported_hosts(facts: &Facts) -> String {
         write!(out, " No language supports `{host}` (reason: {reason}).").unwrap_or_default();
     }
     out
-}
-
-fn newest_needs(needs: &[Need]) -> BTreeMap<(&str, &str), Version> {
-    let mut newest = BTreeMap::new();
-    for need in needs {
-        let found: &mut Version = newest
-            .entry((need.tool.as_str(), need.platform.as_str()))
-            .or_default();
-        *found = version(&need.glibc).max(core::mem::take(found));
-    }
-    newest
-}
-
-fn host_glibc(facts: &Facts, needs: &[Need]) -> String {
-    let newest = newest_needs(needs);
-    let floor = version(&facts.glibc_floor);
-    let above: BTreeSet<&Version> = newest.values().filter(|glibc| **glibc > floor).collect();
-    let title = |tool: &str| {
-        facts
-            .rows
-            .iter()
-            .find(|row| row.name == tool)
-            .map_or_else(|| format!("`{tool}`"), |row| row.title.clone())
-    };
-    let linux: Vec<&str> = facts
-        .platforms
-        .iter()
-        .filter(|platform| platform.os == "linux")
-        .map(|platform| platform.id.as_str())
-        .collect();
-    let rows: Vec<Vec<String>> = above
-        .into_iter()
-        .rev()
-        .map(|glibc| {
-            let parts: Vec<String> = glibc.iter().map(u32::to_string).collect();
-            let cells = linux.iter().map(|platform| {
-                let tools: BTreeSet<String> = newest
-                    .iter()
-                    .filter(|((_, on), needed)| on == platform && *needed == glibc)
-                    .map(|((tool, _), _)| title(tool))
-                    .collect();
-                if tools.is_empty() {
-                    "none".to_owned()
-                } else {
-                    tools.into_iter().collect::<Vec<_>>().join(", ")
-                }
-            });
-            core::iter::once(parts.join(".")).chain(cells).collect()
-        })
-        .collect();
-    let ids: Vec<String> = linux.iter().map(|id| format!("`{id}`")).collect();
-    let header: Vec<&str> = core::iter::once("glibc")
-        .chain(ids.iter().map(String::as_str))
-        .collect();
-    format!(
-        "On Linux, `dx` runs on glibc {} or newer. These tools need a newer one:\n\n{}\n",
-        facts.glibc_floor,
-        table(&header, &rows)
-    )
 }
 
 fn api_compat_section(facts: &Facts) -> String {
@@ -609,7 +555,7 @@ fn not_applicable_section(facts: &Facts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PlatformFact, SupportMatrixError, check_lang_platforms, parse_facts};
+    use crate::{SupportMatrixError, check_lang_platforms, parse_facts};
 
     const FACTS: &str = r#"{
       "platforms": [
@@ -619,6 +565,7 @@ mod tests {
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
       "glibc_floor": "2.17",
+      "host_glibc_floor": "2.31",
       "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
@@ -674,8 +621,8 @@ mod tests {
                 consumer: Vec::new(),
             },
         )]);
-        let page = render(&facts, &platforms, &[]);
-        assert_eq!(page, render(&facts, &platforms, &[]));
+        let page = render(&facts, &platforms);
+        assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
             page.contains("| Go | `macos_arm64`: no toolchain | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
@@ -697,6 +644,7 @@ mod tests {
         );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(page.contains("glibc 2.31 or newer"), "{page}");
         assert!(
             page.contains(
                 "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"
@@ -716,40 +664,6 @@ mod tests {
         assert!(
             matches!(&error, SupportMatrixError::LangPlatforms { row, .. } if row == "go"),
             "{error}"
-        );
-    }
-
-    #[test]
-    fn groups_the_tools_above_the_glibc_floor() {
-        let mut facts = parse_facts(FACTS).expect("facts");
-        facts.platforms.insert(
-            0,
-            PlatformFact {
-                constraints: Vec::new(),
-                cpu: "arm64".to_owned(),
-                id: "linux_arm64".to_owned(),
-                os: "linux".to_owned(),
-            },
-        );
-        let needs = [
-            ("go", "linux_arm64", "2.9"),
-            ("go", "linux_arm64", "2.39"),
-            ("go", "linux_x86_64", "2.35"),
-            ("biome", "linux_arm64", "2.39"),
-            ("gh", "linux_x86_64", "2.17"),
-        ]
-        .map(|(tool, platform, glibc)| Need {
-            glibc: glibc.to_owned(),
-            platform: platform.to_owned(),
-            tool: tool.to_owned(),
-        });
-        assert_eq!(
-            host_glibc(&facts, &needs),
-            "On Linux, `dx` runs on glibc 2.17 or newer. These tools need a newer one:\n\n\
-             | glibc | `linux_arm64` | `linux_x86_64` |\n\
-             | --- | --- | --- |\n\
-             | 2.39 | Go, `biome` | none |\n\
-             | 2.35 | none | Go |\n\n"
         );
     }
 
@@ -779,7 +693,7 @@ mod tests {
             "cc_llvm".to_owned(),
             BTreeMap::from([("macos_arm64".to_owned(), "needs a runner".to_owned())]),
         );
-        let page = render(&facts, &BTreeMap::new(), &[]);
+        let page = render(&facts, &BTreeMap::new());
         let (head, quality) = page.split_once("## Quality").expect("quality");
         assert!(head.contains("## Compilers\n"), "{page}");
         assert!(

@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -9,8 +9,9 @@ use std::process::{Command, ExitStatus, Stdio};
 #[cfg(test)]
 mod tests;
 
-pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--ignore-exit] [--expand-bazel] [--relativize] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
+pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--finding-exit CODE] [--expand-bazel] [--relativize] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
 
+const ESCALATED: &str = ",-warnings-as-errors]";
 const EXECUTION_ROOT: &str = "__BAZEL_EXECUTION_ROOT__";
 const XCODE_PREFIX: &str = "__BAZEL_XCODE_";
 const XCODE_DEVELOPER_DIR: &str = "__BAZEL_XCODE_DEVELOPER_DIR__";
@@ -22,7 +23,7 @@ pub struct Request {
     pub command: Vec<String>,
     pub expand_bazel: bool,
     pub fail: Option<String>,
-    pub ignore_exit: bool,
+    pub finding_exit: Option<i32>,
     pub relativize: bool,
     pub status: Option<PathBuf>,
     pub stderr: Option<PathBuf>,
@@ -52,7 +53,13 @@ pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
             "--stderr" => request.stderr = Some(PathBuf::from(value(&arg, &mut args)?)),
             "--status" => request.status = Some(PathBuf::from(value(&arg, &mut args)?)),
             "--fail" => request.fail = Some(value(&arg, &mut args)?),
-            "--ignore-exit" => request.ignore_exit = true,
+            "--finding-exit" => {
+                let code = value(&arg, &mut args)?;
+                request.finding_exit = Some(
+                    code.parse()
+                        .map_err(|_error| format!("{arg} needs an exit code, not {code}"))?,
+                );
+            }
             "--expand-bazel" => request.expand_bazel = true,
             "--relativize" => request.relativize = true,
             "--" => {
@@ -98,7 +105,7 @@ pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<St
 
 fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
     let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
-    let windows = bare.contains('\\') || dx_path_core::drive_prefix(bare);
+    let windows = bare.contains('\\') || dx_host::drive_prefix(bare);
     let mut spellings = vec![bare.replace('\\', "/")];
     if windows {
         spellings.push(bare.replace('/', "\\"));
@@ -127,7 +134,7 @@ fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
 #[inline]
 pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
     let prefixes = root_prefixes(root);
-    let drive = dx_path_core::drive_prefix(root.strip_prefix(r"\\?\").unwrap_or(root));
+    let drive = dx_host::drive_prefix(root.strip_prefix(r"\\?\").unwrap_or(root));
     let windows = drive || root.contains('\\');
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;
@@ -237,6 +244,54 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     }
 }
 
+fn logs(request: &Request) -> Vec<&PathBuf> {
+    let mut logs = Vec::new();
+    for path in [request.stdout.as_ref(), request.stderr.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        if !logs.contains(&path) {
+            logs.push(path);
+        }
+    }
+    logs
+}
+
+fn is_located(line: &str) -> bool {
+    let Some((place, _message)) = line.split_once(": ") else {
+        return false;
+    };
+    let mut fields = place.rsplitn(3, ':');
+    let mut numbered = || {
+        fields
+            .next()
+            .is_some_and(|text| text.parse::<u32>().is_ok())
+    };
+    let position = numbered() && numbered();
+    position && fields.next().is_some_and(|file| !file.is_empty())
+}
+
+fn is_finding(line: &str) -> bool {
+    let text = line.trim_end();
+    text.ends_with(ESCALATED) || (text.ends_with(']') && is_located(text))
+}
+
+fn finding_exit(request: &Request, code: i32) -> Result<i32, String> {
+    let mut output = Vec::new();
+    for path in logs(request) {
+        output.extend(fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?);
+    }
+    if request.finding_exit == Some(code)
+        && String::from_utf8_lossy(&output).lines().any(is_finding)
+    {
+        return Ok(0i32);
+    }
+    io::stderr()
+        .write_all(&output)
+        .map_err(|error| error.to_string())?;
+    Ok(code)
+}
+
 #[inline]
 pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> {
     if let Some(message) = request.fail.as_ref() {
@@ -250,16 +305,7 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
     };
     let code = spawn(request, &command)?;
     if request.relativize {
-        let mut logs = Vec::new();
-        for path in [request.stdout.as_ref(), request.stderr.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            if !logs.contains(&path) {
-                logs.push(path);
-            }
-        }
-        for path in logs {
+        for path in logs(request) {
             relativize_file(path, values.execution_root)?;
         }
     }
@@ -268,7 +314,10 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
             .map_err(|error| format!("{}: {error}", path.display()))?;
         return Ok(0i32);
     }
-    Ok(if request.ignore_exit { 0i32 } else { code })
+    if request.finding_exit.is_some() && code != 0i32 {
+        return finding_exit(request, code);
+    }
+    Ok(code)
 }
 
 fn text(value: OsString) -> Result<String, String> {

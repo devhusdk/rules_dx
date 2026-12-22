@@ -331,6 +331,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;
@@ -347,23 +348,47 @@ pub const USAGE: &str = "\
 const FETCH_JOBS: usize = 8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Error(String);
+pub struct Error {
+    message: String,
+    missing: bool,
+}
 
 impl Error {
+    #[must_use]
+    #[inline]
+    pub const fn is_missing(&self) -> bool {
+        self.missing
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn missing<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self {
+            message: message.into(),
+            missing: true,
+        }
+    }
+
     #[must_use]
     #[inline]
     pub fn new<M>(message: M) -> Self
     where
         M: Into<String>,
     {
-        Self(message.into())
+        Self {
+            message: message.into(),
+            missing: false,
+        }
     }
 }
 
 impl fmt::Display for Error {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
@@ -758,7 +783,11 @@ pub fn run(
     }
     let scratch = Scratch::new()?;
     for name in inputs.copied() {
-        dx_atomic_fs::write_scratch(&scratch.set().join(name), &read(&dir.join(name))?)
+        let bytes = read(&dir.join(name))?;
+        if let Some(conflict) = dx_conflict::conflict_in(&String::from_utf8_lossy(&bytes)) {
+            return Err(Error::new(format!("{name} has a {conflict}")));
+        }
+        dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
     let upgraded = old

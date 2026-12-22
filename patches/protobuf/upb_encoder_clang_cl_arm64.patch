@@ -1,4 +1,5 @@
 Upstream: protocolbuffers/protobuf@849e1cbf91afbb70615f0978b336cf8a8f33733e
+Why: upb's arm64 varint encoder skips its `.p2align` inside the function only when `__SEH__` is defined, which clang-cl never defines, so clang-cl 23 crashes on Windows on Arm with `Failed to evaluate function length in SEH unwind info` (llvm/llvm-project#47432, still open); the encoder also tests `_WIN32` (upstream: protocolbuffers/protobuf@849e1cbf91afbb70615f0978b336cf8a8f33733e, in protobuf 38.0-rc1; drop on the bump to protobuf 38)
 
 diff --git a/upb/wire/internal/encoder.c b/upb/wire/internal/encoder.c
 --- a/upb/wire/internal/encoder.c

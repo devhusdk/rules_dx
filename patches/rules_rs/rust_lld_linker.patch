@@ -1,8 +1,9 @@
 Upstream: hermeticbuild/rules_rs#417
+Why: Every rustc toolchain carries the bundled `rust-lld` as its linker, so a target with no cc toolchain, such as a `use_cc_toolchain = 0` build script, links, and MSVC targets prefer it, so they link through `toolchain_linker_wrapper`; other targets leave the preference to the `toolchain_linker_preference` flag (the linker: hermeticbuild/rules_rs#417. The MSVC preference stays rules_dx-only, since it serves `toolchain_linker_wrapper.patch` and needs bazelbuild/bazel#33304)
 #417 covers the linker. The MSVC linker_preference stays rules_dx only: it serves toolchain_linker_wrapper.patch and needs bazelbuild/bazel#33304.
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -183,14 +183,12 @@
+@@ -179,14 +179,12 @@
              }),
              llvm_cov = "@llvm//tools:llvm-cov",
              llvm_profdata = "@llvm//tools:llvm-profdata",

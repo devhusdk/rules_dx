@@ -68,7 +68,7 @@ fn spawn_until(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_path_core::host::Os;
+    use dx_host::Os;
     use dx_test_wait::time_left;
     use quality_commands::commands::{ARGV_BATCH_BUDGET, argv_sizes, plan_batches};
     use quality_commands::exec::hermetic_env;

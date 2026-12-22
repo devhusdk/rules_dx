@@ -1,0 +1,10 @@
+{
+	"name": "astro-shared-fixture",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./Badge.astro",
+		"./fields": "./fields.ts",
+		"./label": "./label.ts"
+	}
+}

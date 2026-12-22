@@ -26,14 +26,12 @@ filegroup(
         ":facts",
         "//.github:workflows/ci.yml",
         "//tools/ci/input_validation:hosts.txt",
-        "//tools/host_glibc:needs",
     ] + glob(["row_tests/*.json"]) + support_matrix_inputs(),
 )
 
 rust_library(
     name = "support_matrix",
     srcs = [
-        "src/host_glibc.rs",
         "src/lib.rs",
         "src/render.rs",
         "src/runfiles_source.rs",

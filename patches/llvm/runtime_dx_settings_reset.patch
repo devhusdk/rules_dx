@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: loads the reset table from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition, so the cc toolchain no longer carries settings the runtimes do not read)
+Why: The runtimes build once per platform and stage, not again for each value of a rules_dx setting (`workspace`, the `tool_*` quality tool flags and the CUDA, Fortran, Haskell, OCaml and conformance ones) or a rules_dart, rules_flutter, rules_go, rules_py, rules_rust, rules_rust_wasm_bindgen, rules_scala or rules_zig setting that the targets reaching them carry, since the runtime transitions reset the settings in `//config:runtime_reset.bzl` to their defaults. Stays rules_dx only: it loads that table from the root module
 
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
 --- a/tests/runtime_reset/runtime_reset_test.bzl
@@ -10,7 +11,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
  load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
  load("@with_cfg.bzl", "with_cfg")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "bootstrap_transition")
-@@ -30,8 +31,8 @@
+@@ -30,7 +31,7 @@ stage0_bin_dir_probe = rule(
  )
  
  def _plain_impl(_settings, _attr):
@@ -19,8 +20,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
          "//command_line_option:allow_analysis_failures": False,
          "//command_line_option:collect_code_coverage": False,
          "//command_line_option:instrument_test_targets": False,
-         "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
-@@ -41,8 +42,8 @@
+@@ -39,7 +40,7 @@ def _plain_impl(_settings, _attr):
      }
  
  def _instrumented_impl(_settings, _attr):
@@ -29,11 +29,10 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
          "//command_line_option:allow_analysis_failures": True,
          "//command_line_option:collect_code_coverage": True,
          "//command_line_option:instrument_test_targets": True,
-         "//command_line_option:instrumentation_filter": "^//tests[/:]",
-@@ -59,7 +60,7 @@
+@@ -53,7 +54,7 @@ _OUTPUTS = [
+     "//command_line_option:instrument_test_targets",
+     "//command_line_option:instrumentation_filter",
      "//runtimes:linkmode",
-     "@@rules_go+//go/config:race",
-     "@@rules_go+//go/private/rules:original_race",
 -]
 +] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
  
@@ -45,13 +44,13 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
 @@ -1,3 +1,5 @@
 +load("@@//config:runtime_reset.bzl", DX_RUNTIME_RESET_SETTINGS = "RUNTIME_RESET_SETTINGS")
 +
- # Release policy is expressed through compiler-personality features rather
- # than user compile options. Reset it at the same runtime boundary as the
- # user options: each runtime owns its exception, RTTI, and frame-pointer
-@@ -20,7 +22,7 @@
-     # Go race mode only changes the Go compiles of the targets that set it.
-     Label("@@rules_go+//go/config:race"): False,
-     Label("@@rules_go+//go/private/rules:original_race"): "",
+ load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
+ load(":fdo.bzl", "FDO_OPTIONS")
+ 
+@@ -24,7 +26,7 @@ RUNTIME_RESET_SETTINGS = {
+     "collect_code_coverage": False,
+     "instrument_test_targets": False,
+     "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
 -}
 +} | DX_RUNTIME_RESET_SETTINGS
  

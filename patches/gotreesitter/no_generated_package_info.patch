@@ -1,0 +1,8 @@
+Upstream: none (rules_dx only: go_repository would generate a package_info that loads @rules_license, which rules_dx does not depend on)
+Why: Adds a `REPO.bazel` so that `go_repository` does not generate a `package_info` that loads `@rules_license`. It is applied to rules_dx's own build and needs nothing from consumers.
+diff --git a/REPO.bazel b/REPO.bazel
+new file mode 100644
+--- /dev/null
++++ b/REPO.bazel
+@@ -0,0 +1 @@
++# Present so go_repository does not generate a package_info that needs @rules_license.

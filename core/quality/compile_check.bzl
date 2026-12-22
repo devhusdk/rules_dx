@@ -1,6 +1,6 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
@@ -335,9 +335,9 @@ def _compile_check_impl(target, ctx):
         command = options + getattr(rewritten, "options", [])
         source = rewritten.source
         if spec.tool == "ghc":
-            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".lhs"))]
+            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".hsc", ".lhs"))]
             if len(srcs) == 0:
-                fail("compile_check: " + str(target.label) + ": no .hs or .lhs source")
+                fail("compile_check: " + str(target.label) + ": no .hs, .hsc or .lhs source")
             source = srcs[0]
         if spec.tool == "ocaml":
             files = ctx.rule.files
@@ -354,7 +354,7 @@ def _compile_check_impl(target, ctx):
             outputs = outputs + [log, status],
             env = action.env,
             execution_requirements = replay_requirements(argv),
-            resource_set = dx_heavy_resources,
+            resource_set = dx_syntax_resources,
         )
         diagnostics.append(log)
         statuses.append(status)

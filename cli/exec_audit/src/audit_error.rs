@@ -1,26 +1,17 @@
+use core::fmt::Display;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy::PolicyError;
 use std::io::Error;
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuditError {
-    #[error("could not fetch the {family} advisories for {set}: {detail}")]
-    AdvisoryFetch {
-        set: String,
-        family: String,
-        detail: String,
-    },
-    #[error("could not obtain current advisory data for {set}: {detail}")]
-    AdvisoryParse { set: String, detail: String },
-    #[error("could not obtain current advisory data for {set}: unsupported set")]
-    AdvisoryUnsupported { set: String },
-    #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
-    AdvisoryUtf8 { set: String, rel: String },
+    #[error(transparent)]
+    Advisory(#[from] AdvisoryLoadError),
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
     #[error("invalid license.toml: {error}")]
@@ -31,17 +22,13 @@ pub enum AuditError {
     #[error("could not read {rel}: no such file")]
     LockMissing { rel: String },
     #[error("could not parse {rel}: {detail}")]
-    LockParse { rel: String, detail: String },
+    LockParse { rel: String, detail: DxError },
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
     LockUnsupported { set: String, expected: &'static str },
     #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
     NoOwningSet { scope: String, sets: String },
     #[error("could not read {rel}: not valid UTF-8")]
     NotUtf8 { rel: String },
-    #[error(
-        "no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
-    )]
-    OfflineRequired { set: String, detail: String },
     #[error("could not read {rel}: {error}")]
     Read {
         rel: String,
@@ -63,41 +50,20 @@ impl From<PolicyError> for AuditError {
     }
 }
 
-impl From<AdvisoryLoadError> for AuditError {
-    #[inline]
-    fn from(source: AdvisoryLoadError) -> Self {
-        match source {
-            AdvisoryLoadError::Fetch {
-                set,
-                family,
-                detail,
-            } => Self::AdvisoryFetch {
-                set,
-                family,
-                detail,
-            },
-            AdvisoryLoadError::OfflineRequired { set, detail } => {
-                Self::OfflineRequired { set, detail }
-            }
-            AdvisoryLoadError::Parse { set, detail } => Self::AdvisoryParse { set, detail },
-            AdvisoryLoadError::Read { rel, error } => Self::Read { rel, error },
-            AdvisoryLoadError::Unsupported { set } => Self::AdvisoryUnsupported { set },
-            AdvisoryLoadError::Utf8 { set, rel } => Self::AdvisoryUtf8 { set, rel },
-        }
-    }
-}
-
 impl AuditError {
     #[inline]
     #[must_use]
     pub const fn code(&self) -> ErrorCode {
         match *self {
-            Self::AdvisoryUnsupported { .. }
-            | Self::AdvisoryUtf8 { .. }
-            | Self::AdvisoryParse { .. }
-            | Self::AdvisoryFetch { .. } => ErrorCode::AdvisoryRefreshFailed,
-            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
-            Self::NoOwningSet { .. }
+            Self::Advisory(
+                AdvisoryLoadError::Fetch { .. }
+                | AdvisoryLoadError::Parse { .. }
+                | AdvisoryLoadError::Unsupported { .. }
+                | AdvisoryLoadError::Utf8 { .. },
+            ) => ErrorCode::AdvisoryRefreshFailed,
+            Self::Advisory(AdvisoryLoadError::OfflineRequired { .. }) => ErrorCode::OfflineRequired,
+            Self::Advisory(AdvisoryLoadError::Read { .. })
+            | Self::NoOwningSet { .. }
             | Self::Read { .. }
             | Self::NotUtf8 { .. }
             | Self::LockMissing { .. }
@@ -108,28 +74,68 @@ impl AuditError {
             | Self::Hub(_) => ErrorCode::AuditFailed,
         }
     }
+
+    fn location(&self) -> Option<Location> {
+        match *self {
+            Self::LockParse {
+                ref rel,
+                ref detail,
+            } => detail
+                .location()
+                .cloned()
+                .or_else(|| Some(Location::new(rel.as_str()))),
+            Self::LockMissing { ref rel }
+            | Self::NotUtf8 { ref rel }
+            | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
+            Self::Hub(ref error) => error.location(),
+            Self::LicenseInvalid { ref error } => {
+                let line = match *error {
+                    PolicyProblem::InvalidLicensesToml { line, .. } => line,
+                    _ => None,
+                };
+                Some(Location::new("license.toml").with_line(line))
+            }
+            Self::SecurityInvalid(SecurityProblem::InvalidToml { line, .. }) => {
+                Some(Location::new("security.toml").with_line(line))
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn entry_problem(
+    file: &str,
+    line: usize,
+    entry: &str,
+    problem: &dyn Display,
+) -> DxError {
+    DxError::failure(format!("{file}:{line}: {entry}: {problem}"))
+        .with_location(Some(Location::new(file).with_line(Some(line))))
+}
+
+pub(crate) fn joined(problems: &[DxError]) -> Option<DxError> {
+    let lines: Vec<&str> = problems.iter().map(DxError::message).collect();
+    problems
+        .first()
+        .map(|first| first.reworded(lines.join("\n")))
 }
 
 impl From<&AuditError> for DxError {
     #[inline]
     fn from(audit_error: &AuditError) -> Self {
         let message = audit_error.to_string();
-        match *audit_error {
+        let problem = match *audit_error {
             AuditError::Read { ref error, .. } => Self::from_io(message, error),
-            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
-                Self::infra(message)
-            }
+            AuditError::Advisory(ref error) => return Self::from(error),
             AuditError::NoOwningSet { .. }
             | AuditError::NotUtf8 { .. }
-            | AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
             | AuditError::LockMissing { .. }
             | AuditError::LockParse { .. }
             | AuditError::LockUnsupported { .. }
             | AuditError::LicenseInvalid { .. }
             | AuditError::SecurityInvalid(_)
             | AuditError::Hub(_) => Self::failure(message),
-        }
+        };
+        problem.with_location(audit_error.location())
     }
 }

@@ -1,18 +1,18 @@
 use alloc::collections::BTreeSet;
+use dx_error::DxError;
+use dx_error::Location;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
 
 use crate::audit_accept::LicenseCandidate;
+use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
 use crate::audit_locks::{
     AuditTarget, LockPaths, bazel_inputs_for_configured, lock_texts_for_configured, package_ref,
     parse_locked_for_configured,
 };
-use crate::audit_thresholds::{
-    coverage_detail, load_license_policy, meets_audit_threshold, tier_for_roots,
-};
+use crate::audit_thresholds::{load_license_policy, meets_audit_threshold, tier_for_roots};
 use alloc::collections::BTreeMap;
-use core::fmt::Display;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -80,7 +80,7 @@ impl CrateLicenseBuild<'_> {
         .and_then(|argv| {
             self.runner
                 .run(&argv, workspace, &[])
-                .map_err(|error| dx_error::DxError::infra(error.to_string()))
+                .map_err(|error| DxError::infra(error.to_string()))
         });
         let outputs = dx_exec_core::common::collect_targets(
             &bep,
@@ -118,7 +118,7 @@ struct Collected {
     bazel_fallback: Option<String>,
     bazel_lock_of: BTreeMap<(String, String), String>,
     bazel_seen: BTreeSet<(String, String)>,
-    incomplete: Option<String>,
+    incomplete: Option<DxError>,
     licensed_all: Vec<Licensed>,
     lock_paths: BTreeMap<String, LockPaths>,
     notice_present: BTreeMap<(String, String, String), bool>,
@@ -128,7 +128,7 @@ impl Collected {
     fn add_bazel(&mut self, workspace: &Path, set: &ResolvedSet, policy: &Policy) {
         let (inventory, lock_rel) = match bazel_inputs_for_configured(workspace, set) {
             Err(error) => {
-                self.note_incomplete(&set.name, &error);
+                self.note_incomplete(&set.name, DxError::from(&error));
                 return;
             }
             Ok(found) => found,
@@ -164,7 +164,7 @@ impl Collected {
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {
-                self.note_incomplete(&set.name, &error);
+                self.note_incomplete(&set.name, DxError::from(&error));
                 return;
             }
             Ok(found) => found,
@@ -184,7 +184,7 @@ impl Collected {
                     },
                 );
                 if let Some(problem) = problem {
-                    self.note_incomplete(&set.name, &problem);
+                    self.note_incomplete(&set.name, DxError::failure(problem));
                 }
                 licensed
             }
@@ -244,17 +244,13 @@ impl Collected {
         let mut collected = Self::default();
         for target in sets {
             let AuditTarget::Configured(set) = *target;
-            match (
-                set.ecosystem == Ecosystem::Bazel,
-                set.ecosystem.license_audit(),
-            ) {
-                (true, _) => collected.add_bazel(workspace, set, policy),
-                (false, true) => collected.add_locked(workspace, set, policy, build),
-                (false, false) => {
-                    if let Err(error) = lock_texts_for_configured(workspace, set) {
-                        collected.note_incomplete(target.name(), &error);
-                    }
-                }
+            if let Some(error) = set.unread.as_ref() {
+                collected.note_incomplete(&set.name, DxError::from(error));
+            }
+            if set.ecosystem == Ecosystem::Bazel {
+                collected.add_bazel(workspace, set, policy);
+            } else {
+                collected.add_locked(workspace, set, policy, build);
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
@@ -269,9 +265,9 @@ impl Collected {
         });
         collected
     }
-    fn note_incomplete(&mut self, name: &str, error: &dyn Display) {
+    fn note_incomplete(&mut self, name: &str, error: DxError) {
         if self.incomplete.is_none() {
-            self.incomplete = Some(format!("failed to assess {name}: {error}"));
+            self.incomplete = Some(error.with_context(format!("failed to assess {name}")));
         }
     }
 }
@@ -281,18 +277,19 @@ struct Evaluation {
     diagnostics: Vec<DiagnosticEvent>,
 }
 
-const fn incomplete_result(detail: String) -> LicenseResult {
+fn incomplete_result(error: &DxError) -> LicenseResult {
     LicenseResult {
         candidates: Vec::new(),
         code: ErrorCode::AuditFailed,
-        detail,
+        detail: error.message().to_owned(),
         diagnostics: Vec::new(),
         licensed: Vec::new(),
+        location: error.location().cloned(),
         status: FamilyStatus::Incomplete,
     }
 }
 
-fn policy_problem(policy: &Policy) -> Option<String> {
+fn policy_problem(policy: &Policy) -> Option<DxError> {
     let error = policy
         .tables
         .validate()
@@ -309,7 +306,10 @@ fn policy_problem(policy: &Policy) -> Option<String> {
                 .iter()
                 .find_map(|entry| license_policy::validate_license_inventory(entry).err())
         })?;
-    Some(format!("invalid license policy: {error}"))
+    Some(
+        DxError::failure(format!("invalid license policy: {error}"))
+            .with_location(Some(Location::new("license.toml"))),
+    )
 }
 
 fn finding_of(licensed: &Licensed) -> LicenseFinding {
@@ -458,27 +458,25 @@ fn exception_problems(
     sets: &[AuditTarget<'_>],
     licensed_all: &[Licensed],
     today: &str,
-) -> Vec<String> {
+) -> Vec<DxError> {
     let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        selected_sets.extend([target.name()]);
         let AuditTarget::Configured(set) = *target;
-        match (
-            set.ecosystem == Ecosystem::Bazel,
-            set.ecosystem.license_audit(),
-        ) {
-            (true, _) => selected_sets.extend([BAZEL_SET]),
-            (false, true) => selected_sets.extend([set.ecosystem.name()]),
-            (false, false) => {}
-        }
+        let family = if set.ecosystem == Ecosystem::Bazel {
+            BAZEL_SET
+        } else {
+            set.ecosystem.name()
+        };
+        selected_sets.extend([target.name(), family]);
     }
-    let mut problems: Vec<String> = Vec::new();
+    let mut problems: Vec<DxError> = Vec::new();
     for exception in &policy.exceptions {
         let problem = |error: &PolicyProblem| {
-            format!(
-                "license.toml:{}: {}: {error}",
+            entry_problem(
+                "license.toml",
                 exception.line,
-                exception.entry_label()
+                &exception.entry_label(),
+                error,
             )
         };
         if let Err(error) = license_policy::validate_license_exception(exception, today) {
@@ -505,18 +503,13 @@ pub(super) fn run_license(
     build: &CrateLicenseBuild<'_>,
 ) -> LicenseResult {
     let policy = match load_license_policy(workspace) {
-        Err(error) => return incomplete_result(error.to_string()),
+        Err(error) => return incomplete_result(&DxError::from(&error)),
         Ok(policy) => policy,
     };
-    if let Some(detail) = policy_problem(&policy) {
-        return incomplete_result(detail);
+    if let Some(error) = policy_problem(&policy) {
+        return incomplete_result(&error);
     }
     let tier = tier_for_roots(&policy, roots);
-    let uncovered: Vec<&str> = sets
-        .iter()
-        .filter(|target| !target.lock_covered())
-        .map(AuditTarget::name)
-        .collect();
     let mut collected = Collected::collect(workspace, sets, &policy, build);
     let Evaluation {
         candidates,
@@ -524,29 +517,26 @@ pub(super) fn run_license(
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
     let problems = exception_problems(&policy, sets, &collected.licensed_all, today);
-    if !problems.is_empty() {
-        collected.incomplete = Some(problems.join("\n"));
-    }
-    let status = if collected.incomplete.is_some() {
+    let incomplete = joined(&problems).or_else(|| collected.incomplete.take());
+    let status = if incomplete.is_some() {
         FamilyStatus::Incomplete
     } else if finding_count > 0 {
         FamilyStatus::Findings
     } else {
         FamilyStatus::Clean
     };
-    let base_detail = collected.incomplete.take().unwrap_or_else(|| {
-        if finding_count > 0 {
-            counted(finding_count, "license finding", "license findings")
-        } else {
-            "clean".to_owned()
-        }
-    });
+    let detail = match incomplete {
+        Some(ref error) => error.message().to_owned(),
+        None if finding_count > 0 => counted(finding_count, "license finding", "license findings"),
+        None => "clean".to_owned(),
+    };
     LicenseResult {
         candidates,
         code: ErrorCode::AuditFailed,
-        detail: coverage_detail(base_detail, &uncovered),
+        detail,
         diagnostics,
         licensed: collected.licensed_all,
+        location: incomplete.and_then(|error| error.location().cloned()),
         status,
     }
 }
@@ -556,6 +546,7 @@ fn repository_caches(workspace: &Path) -> Vec<PathBuf> {
         &|name| env::var(name).ok(),
         workspace,
         &|path| fs::read_to_string(path).ok(),
+        dx_process::rc::current().read_user_rc,
         &[],
         Os::host(),
     )

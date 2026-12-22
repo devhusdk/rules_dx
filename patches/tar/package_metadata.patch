@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/tar.bzl)
+Why: The module's packages default to a `package_metadata` with a `license` of its `LICENSE`, so the source bundle of a prebuilt runtimes archive, whose build reads tar.bzl's sources, carries the module's licence text (`docs/design/tool-prebuilts.md`) (upstream: held (bazel-contrib/tar.bzl))
 
 diff -ruN a/BUILD b/BUILD
 --- a/BUILD

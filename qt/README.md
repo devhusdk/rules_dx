@@ -208,6 +208,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:quick` | `qtdeclarative` | QtQuick headers and library |
 | `@dx_qt//:quick_test` | `qtdeclarative` | QtQuickTest headers and library |
 | `@dx_qt//:qml_imports` | `qtdeclarative` | QML import tree |
+| `@dx_qt//:qml_meta` | `qtdeclarative` | QtQmlMeta headers and library, which the QtQml import plugin loads |
 | `@dx_qt//:qtqml_qmldir` | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root |
 | `@dx_qt//:qmlformat` | `qtdeclarative` | `qmlformat` launcher |
 | `@dx_qt//:qmllint` | `qtdeclarative` | `qmllint` launcher |
@@ -359,9 +360,8 @@ cc_binary(
 
 The launchers set `LD_LIBRARY_PATH` to the pinned closure and drop
 `QT_PLUGIN_PATH`, `QML_IMPORT_PATH`, `QML2_IMPORT_PATH`, `QT_CONF_PATH`
-and `QT_QPA_PLATFORM_PLUGIN_PATH`. Only glibc comes from the host, in the
-version the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
-gives.
+and `QT_QPA_PLATFORM_PLUGIN_PATH`. Only glibc comes from the host: 2.34 or
+newer on x86_64, 2.39 or newer on arm64.
 
 ### Toolchain
 
@@ -375,10 +375,10 @@ See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix
 
 `qt_cc_binary`, `qt_cc_test` and `qt_bundle` take one platform in
 `platforms`, such as `["linux_arm64"]`. Without it, on a host build,
-they build for the Qt platform of the host, with
-`--//cc:compiler=msvc` on Windows. Other Qt targets on Windows need
-`--//cc:compiler=msvc`. Without it, they are incompatible and skipped.
-Other platforms fail analysis and list the supported cells.
+they build for the Qt platform of the host, with MSVC on Windows. Other
+Qt targets on Windows need `--//cc:compiler=msvc`. Without it, they are
+incompatible and skipped. Other platforms fail analysis and list the
+supported cells.
 
 A real display and GPU rendering are not supported. Fetching needs a
 Linux x86_64 or Linux arm64 host.

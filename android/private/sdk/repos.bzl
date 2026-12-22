@@ -6,7 +6,7 @@ load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platfor
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("//core/pins:dx_android.bzl", "DATA")
 
-visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests", "//tools/host_glibc"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
 ANDROID_NDK_RELEASE = "r27"
 

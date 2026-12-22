@@ -36,6 +36,7 @@ pub fn parse_dialyzer(
     owned.sort_unstable();
     let mut findings: Vec<FileFinding> = Vec::new();
     let mut block = Block::None;
+    let mut warned = false;
     for line in out.lines().map(str::trim_end) {
         if line.is_empty() {
             block = Block::None;
@@ -54,6 +55,7 @@ pub fn parse_dialyzer(
                 expect_harmless(TOOL, line, HARMLESS)?;
                 continue;
             };
+            warned = true;
             block = Block::Dependency;
             if let Some(owned_file) = resolve(&owned, file) {
                 block = Block::Owned;
@@ -75,6 +77,7 @@ pub fn parse_dialyzer(
                     expect_harmless(TOOL, line, HARMLESS)?;
                     continue;
                 };
+                warned = true;
                 if let Some(owned_file) = resolve(&owned, file) {
                     findings.push(finding(
                         TOOL,
@@ -88,6 +91,12 @@ pub fn parse_dialyzer(
                 }
             }
         }
+    }
+    if code == Some(2i32) && !warned {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("exit 2 without a warning: {}", failure(out)),
+        ));
     }
     findings.sort_by(|left, right| {
         (
@@ -155,15 +164,14 @@ fn reference(line: &str) -> Option<(&str, &str, u64, u64)> {
 
 fn placed(place: &str) -> (&str, u64, u64) {
     let Some((before, last)) = trailing_number(place) else {
-        return (place, 1, 1);
+        return (place, 0, 0);
     };
-    trailing_number(before).map_or((before, last, 1), |(file, row)| (file, row, last))
+    trailing_number(before).map_or((before, last, 0), |(file, row)| (file, row, last))
 }
 
 fn trailing_number(place: &str) -> Option<(&str, u64)> {
     let (before, last) = place.rsplit_once(':')?;
-    let number: u64 = last.parse().ok()?;
-    Some((before, number.max(1)))
+    Some((before, last.parse().ok()?))
 }
 
 fn located_finding(file: &str, row: u64, column: u64, message: &str) -> FileFinding {
@@ -250,25 +258,70 @@ mod tests {
         let out = "a.erl:7: The call lists:map(1,2) breaks the contract (fun(),[any()]) -> [any()]\na.erl:8:3: Expression produces a value of type x, but this value is unmatched\n";
         let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "call");
-        assert_eq!(found[0].finding.start.column, 1);
+        assert_eq!(found[0].finding.start, TextPosition { line: 7, column: 0 });
         assert_eq!(found[1].finding.rule_id, "unmatched_return");
+    }
+
+    #[test]
+    fn dialyzer_names_the_rule_after_the_kind_of_warning() {
+        for (message, rule) in [
+            ("Function f/0 has no local return", "no_return"),
+            (
+                "Fun application with arguments (1) will never return since it differs in the 1st argument from the success typing arguments: (atom())",
+                "no_return",
+            ),
+            ("The call a:f(1) breaks the contract (atom()) -> ok", "call"),
+            (
+                "The call a:f(1) does not have an opaque term of type a:t() as 1st argument",
+                "call",
+            ),
+            (
+                "Invalid type specification for function a:f/1. The success typing is a:f(1) -> ok",
+                "invalid_contract",
+            ),
+            (
+                "The contract a:f(1) -> ok cannot be right because the inferred return is error",
+                "invalid_contract",
+            ),
+            ("The pattern 2 can never match the type 1", "pattern_match"),
+            (
+                "The pattern _ can never be matched since previous clauses cover it",
+                "pattern_match",
+            ),
+            ("No clause will ever match the type 1", "pattern_match"),
+            (
+                "Expression produces a value of type x, but this value is unmatched",
+                "unmatched_return",
+            ),
+            ("Guard test is_atom(X::1) can never succeed", "dialyzer"),
+        ] {
+            let out = format!("a.erl:7:3: {message}\n");
+            let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
+            assert_eq!(found[0].finding.rule_id, rule, "{message}");
+            assert_eq!(found[0].finding.message, message);
+            assert_eq!(
+                found[0].finding.severity,
+                ToolSeverity::Warning,
+                "{message}"
+            );
+        }
     }
 
     #[test]
     fn dialyzer_places_every_location_form() {
         for (line, position) in [
             ("a.erl:7:3: Function f/0 has no local return", (7, 3)),
-            ("a.erl:7: Function f/0 has no local return", (7, 1)),
-            ("a.erl:0: Function f/0 has no local return", (1, 1)),
+            ("a.erl:7: Function f/0 has no local return", (7, 0)),
+            ("a.erl:0: Function f/0 has no local return", (0, 0)),
             (
                 "C:/b/execroot/a.erl:7:3: Function f/0 has no local return",
                 (7, 3),
             ),
             ("Unknown functions:\n  foo:bar/1 (a.erl:7:3)", (7, 3)),
-            ("Unknown functions:\n  foo:bar/1 (a.erl:7)", (7, 1)),
-            ("Unknown functions:\n  foo:bar/1 (a.erl)", (1, 1)),
-            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl)", (1, 1)),
-            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl:7)", (7, 1)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl:7)", (7, 0)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl:7)", (7, 0)),
         ] {
             let out = format!(
                 "  Proceeding with analysis... done in 0m0.08s\n\n{line}\ndone (warnings were emitted)\n"
@@ -304,6 +357,26 @@ mod tests {
         let out = "  Proceeding with analysis...\n done in 0m0.03s\ndone (passed successfully)\n";
         let actual = parse_dialyzer(out.as_bytes(), Some(0i32), &["a.erl"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn dialyzer_exit_two_needs_a_warning_somewhere() {
+        const RAN: &str = "  Proceeding with analysis... done in 0m0.08s\n";
+        for (warnings, understood) in [
+            ("", false),
+            ("Unknown functions:\n", false),
+            ("dep.erl:9:1: Function x/0 has no local return\n", true),
+            ("Unknown functions:\n  lists:nope/0 (dep.erl:2:3)\n", true),
+        ] {
+            let out = format!("{RAN}{warnings}done (warnings were emitted)\n");
+            let result = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]);
+            assert_eq!(
+                result.ok().map(|found| found.len()),
+                understood.then_some(0),
+                "{warnings}"
+            );
+        }
+        assert!(parse_dialyzer(b"", Some(2i32), &["a.erl"]).err().is_some());
     }
 
     #[test]

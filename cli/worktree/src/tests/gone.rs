@@ -2,7 +2,7 @@ use crate::host::Host as _;
 use crate::ops;
 use crate::pool::Pool;
 use core::time::Duration;
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -75,17 +75,60 @@ fn directories_that_only_look_like_install_bases_stay() {
         let old = UNIX_EPOCH
             .checked_add(Duration::from_secs(host.now() - 8 * DAY))
             .expect("in range");
-        let bazel = install_base_at(&root, "0123abcd", old);
-        let installed = ["bin", "lib"].map(|dir| {
-            dx_test_scratch::write(&root, &format!("install/{dir}/tool"), "mine").unwrap();
-            let dir = root.join("install").join(dir);
-            dx_test_scratch::set_modified(&dir, old).expect("age");
-            dir
-        });
+        let project = fixture.cache.with_file_name("project");
+        host.remembered
+            .lock()
+            .expect("remembered")
+            .push(project.clone());
+        let installs = |place: &Path| {
+            let whole = install_base_at(place, "whole", old);
+            let left = install_dir(place, "left");
+            let [moved, deleted] =
+                ["1-2.moved", "1-2.deleted"].map(|end| install_at(left.with_extension(end), old));
+            [whole, moved, deleted]
+        };
+        let hash = install_dir(&root, "other");
+        let mut others: Vec<PathBuf> = [
+            "0123abcd",
+            "0123abcd.1-2.deleted",
+            "0123abcd.1-2.moved",
+            "A1B2C3D4E5F60718293A4B5C6D7E8F90",
+            "bin",
+            "f3b0c9d2-7a51-4c1e-9d3f-2b8e6a4c5d10.deleted",
+            "old.deleted",
+            "old.moved",
+        ]
+        .map(|dir| hash.with_file_name(dir))
+        .into_iter()
+        .chain(
+            [
+                "-2.deleted",
+                "1-.deleted",
+                "1-2",
+                "1-2.deleted.bak",
+                "1-2.moved.bak",
+                "1.deleted",
+                "1.moved",
+                "a-2.deleted",
+                "deleted",
+                "moved",
+            ]
+            .map(|end| hash.with_extension(end)),
+        )
+        .map(|dir| install_at(dir, old))
+        .collect();
+        others.extend(installs(&project));
+        let jarless = hash.with_file_name("lib");
+        fs::create_dir_all(&jarless).expect("dir");
+        dx_test_scratch::set_modified(&jarless, old).expect("age");
+        others.push(jarless);
+        let of_bazel = installs(&root);
         cleanup(&pool, &host);
-        assert!(!bazel.exists(), "{name}");
-        for dir in installed {
-            assert!(dir.join("tool").exists(), "{name}: {}", dir.display());
+        for dir in of_bazel {
+            assert!(!dir.exists(), "{name}: {}", dir.display());
+        }
+        for dir in others {
+            assert!(dir.exists(), "{name}: {}", dir.display());
         }
     }
 }
@@ -98,10 +141,48 @@ fn prune_keeps_the_source_build_of_a_linked_worktree() {
     let hand = hand_checkout(&fixture, "by-hand");
     let build = source_build(&fixture, "linked", &hand);
     prune(&pool, &host);
-    assert!(build.exists());
+    assert!(!emptied(&build));
     fs::remove_dir_all(&hand).expect("remove checkout");
     prune(&pool, &host);
-    assert!(!build.exists());
+    assert!(emptied(&build));
+}
+
+type UseAgain = fn(&Path, &Path) -> Option<File>;
+
+#[test]
+fn prune_keeps_a_source_build_that_is_used_again_after_the_plan() {
+    let ways: [(&str, UseAgain); 2] = [
+        ("a build started", |build, _checkout| {
+            let lock = File::create(build.join("lock")).expect("lock");
+            lock.lock().expect("hold lock");
+            Some(lock)
+        }),
+        ("its checkout is back", |_build, checkout| {
+            fs::create_dir_all(checkout.join(".git")).expect("checkout");
+            None
+        }),
+    ];
+    for (name, use_again) in ways {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let checkout = fixture.cache.with_file_name("away");
+        let build = source_build(&fixture, "build", &checkout);
+        let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+        let _held = use_again(&build, &checkout);
+        let applied =
+            ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+        let skipped: Vec<(PathBuf, &str)> = applied
+            .skipped_bases
+            .into_iter()
+            .map(|base| (base.dir, base.reason))
+            .collect();
+        assert_eq!(skipped, [(build.clone(), "busy")], "{name}");
+        assert!(
+            build.join("src").exists() && build.join("checkout").exists(),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -116,10 +197,39 @@ fn prune_drops_a_source_build_only_after_its_minimum_age() {
         host.advance(unused);
         prune(&pool, &host);
         assert_eq!(
-            (build.exists(), !emptied(&base)),
+            (!emptied(&build), !emptied(&base)),
             (stays, stays),
             "{unused}"
         );
+    }
+}
+
+#[test]
+fn only_a_source_build_with_an_unreadable_checkout_file_is_kept_and_named() {
+    for (name, content, stays) in [
+        ("missing", None, false),
+        ("not UTF-8", Some(b"/work/\xff"), true),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let build = source_build(&fixture, "build", &fixture.cache.join("gone"));
+        let file = build.join("checkout");
+        match content {
+            Some(bytes) => fs::write(&file, bytes).expect("checkout"),
+            None => fs::remove_file(&file).expect("checkout"),
+        }
+        let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+        assert_eq!(!emptied(&build), stays, "{name}");
+        let kept: Vec<(PathBuf, &str)> = pruned
+            .plan
+            .kept_bases
+            .into_iter()
+            .map(|base| (base.workspace, base.reason))
+            .collect();
+        let named: Vec<(PathBuf, &str)> =
+            stays.then_some((file, "unreadable")).into_iter().collect();
+        assert_eq!(kept, named, "{name}");
     }
 }
 
@@ -207,7 +317,7 @@ mod unreadable {
             cleanup(&pool, &host);
             set_mode(&denied, 0o755);
             assert!(!emptied(&kept), "{name}");
-            assert!(build.exists(), "{name}");
+            assert!(!emptied(&build), "{name}");
             assert!(emptied(&orphan), "{name}");
         }
     }

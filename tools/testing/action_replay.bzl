@@ -10,8 +10,7 @@ visibility("private")
 _ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {
-        "actions": "Depset of JSON action records.",
-        "files": "Depset of the files the actions read and write.",
+        "actions": "Depset of structs of an action's mnemonic, its JSON record and the depset of files it reads and writes.",
     },
 )
 
@@ -20,7 +19,7 @@ _PARAM_FILES = {
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
 }
 
-_EDGES = ["actual", "deps", "upstream"]
+_EDGES = ["actual", "binary", "deps", "upstream"]
 
 _STAGED = "_replay_files"
 
@@ -37,7 +36,6 @@ def _action_inputs(target, action):
 def _replay_aspect_impl(target, ctx):
     """Collects the spawn actions of target and its deps."""
     records = []
-    files = []
     for action in target.actions:
         if action.argv == None:
             continue
@@ -46,17 +44,20 @@ def _replay_aspect_impl(target, ctx):
         trees = [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
         inputs = [f for f in inputs if not _is_runfiles_tree(f)]
         outputs = action.outputs.to_list()
-        files.append(depset(inputs + [f for f in outputs if not f.is_directory]))
-        records.append(json.encode({
-            "argv": action.argv,
-            "env": action.env,
-            "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory] for f in inputs],
-            "label": str(target.label),
-            "mnemonic": action.mnemonic,
-            "outputs": [[f.path, f.is_directory] for f in outputs],
-            "param_file": _PARAM_FILES.get(action.mnemonic),
-            "runfiles_trees": trees,
-        }))
+        records.append(struct(
+            files = depset(inputs + [f for f in outputs if not f.is_directory]),
+            mnemonic = action.mnemonic,
+            record = json.encode({
+                "argv": action.argv,
+                "env": action.env,
+                "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory] for f in inputs],
+                "label": str(target.label),
+                "mnemonic": action.mnemonic,
+                "outputs": [[f.path, f.is_directory] for f in outputs],
+                "param_file": _PARAM_FILES.get(action.mnemonic),
+                "runfiles_trees": trees,
+            }),
+        ))
     deps = []
     for attr in _EDGES:
         value = getattr(ctx.rule.attr, attr, None)
@@ -65,7 +66,6 @@ def _replay_aspect_impl(target, ctx):
                 deps.append(dep[_ReplayInfo])
     return [_ReplayInfo(
         actions = depset(records, transitive = [dep.actions for dep in deps]),
-        files = depset(transitive = files + [dep.files for dep in deps]),
     )]
 
 _replay_aspect = aspect(
@@ -74,22 +74,21 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
-def _skip_reason(record, tools):
+def _skip_reason(record, tools, relocated):
     """Returns why the action cannot be replayed, or an empty string."""
     if any([tree not in tools for tree in record["runfiles_trees"]]):
         return "runfiles tree of a tool missing from tools"
-    if any([out[1] for out in record["outputs"]]):
+    if not relocated and any([out[1] for out in record["outputs"]]):
         return "tree artifact output"
     return ""
 
 def _action_replay_impl(ctx):
     """Writes the replay manifest and carries every action input and output."""
-    records = []
-    files = []
-    for target in ctx.attr.targets:
-        records.append(target[_ReplayInfo].actions)
-        files.append(target[_ReplayInfo].files)
-    actions = [json.decode(text) for text in depset(transitive = records).to_list()]
+    collected = [
+        action
+        for action in depset(transitive = [target[_ReplayInfo].actions for target in ctx.attr.targets]).to_list()
+        if not ctx.attr.mnemonics or action.mnemonic in ctx.attr.mnemonics
+    ]
     tools = {}
     tool_runfiles = [ctx.runfiles()]
     for tool in ctx.attr.tools:
@@ -103,8 +102,9 @@ def _action_replay_impl(ctx):
         tool_runfiles.append(runfiles)
     replay = []
     skipped = []
-    for record in actions:
-        reason = _skip_reason(record, tools)
+    for action in collected:
+        record = json.decode(action.record)
+        reason = _skip_reason(record, tools, ctx.attr.relocated)
         if reason:
             skipped.append({"label": record["label"], "mnemonic": record["mnemonic"], "output": record["outputs"][0][0] if record["outputs"] else "", "reason": reason})
         else:
@@ -112,11 +112,12 @@ def _action_replay_impl(ctx):
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "actions": replay,
+        "relocated": ctx.attr.relocated,
         "skipped": skipped,
         "staged": ctx.workspace_name + "/" + _STAGED,
         "tools": tools,
     }))
-    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = files).to_list()}
+    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = [action.files for action in collected]).to_list()}
     return [DefaultInfo(
         files = depset([manifest]),
         runfiles = ctx.runfiles(files = [manifest], symlinks = staged).merge_all(tool_runfiles),
@@ -126,11 +127,17 @@ _action_replay = rule(
     implementation = _action_replay_impl,
     doc = "Writes the spawn actions of targets and their deps to a replay manifest.",
     attrs = {
+        "mnemonics": attr.string_list(
+            doc = "Mnemonics of the actions to replay, every action when empty.",
+        ),
         "targets": attr.label_list(
             aspects = [_replay_aspect],
             cfg = no_coverage_transition,
             mandatory = True,
             doc = "Targets whose spawn actions are replayed, built without coverage because gcov objects embed the absolute path of their .gcda file.",
+        ),
+        "relocated": attr.bool(
+            doc = "Replay each action twice, the second time with its external repositories copied to another directory, and compare the two runs instead of the outputs Bazel wrote.",
         ),
         "tools": attr.label_list(
             cfg = "exec",
@@ -139,13 +146,15 @@ _action_replay = rule(
     },
 )
 
-def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
-    """Replays the spawn actions of targets once and fails when an output differs from the one Bazel wrote."""
+def action_replay_test(name, targets, mnemonics = [], relocated = False, tools = [], size = "small", **kwargs):
+    """Replays the spawn actions of targets, or only those with one of the mnemonics, once and fails when an output differs from the one Bazel wrote, or with relocated from a replay with the external repositories elsewhere."""
     _action_replay(
         name = name + "_actions",
         testonly = True,
+        mnemonics = mnemonics,
         targets = targets,
         tools = tools,
+        relocated = relocated,
     )
     rust_test(
         name = name,
@@ -157,11 +166,12 @@ def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
             Label("//cli/os_sys_core:dx_os_sys_core"),
             Label("//cli/process_core:dx_process_core"),
             Label("//cli/test_scratch:dx_test_scratch"),
+            Label("//cli/test_wait:dx_test_wait"),
             Label("//tools/testing:dx_testing"),
             Label("@dx_crates//serde_json"),
         ] + select({
             Label("@platforms//os:macos"): [Label("//apple/private/tools/ops")],
             "//conditions:default": [],
         }),
-        **kwargs
+        **kwargs,
     )

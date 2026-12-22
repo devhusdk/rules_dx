@@ -62,7 +62,7 @@ def platform_config_test(name, size, subject_rule, constraints, subjects):
             name = subject,
             probe = ":" + name + "_probe",
             testonly = True,
-            **kwargs
+            **kwargs,
         )
         label = "//" + native.package_name() + ":" + subject
         blocks.append("""subject {l}

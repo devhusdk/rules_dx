@@ -134,10 +134,10 @@ mod tests {
     const SETUP: &str = "3b047baa3764c0439825877a47aabce13030571807c14b34ba597ca402021770";
 
     fn select(root: &Path) -> PathBuf {
-        let env = root.join(".dx/local/environments").join(ENV);
+        let env = root.join(".cache/dx/environments").join(ENV);
         fs::create_dir_all(env.join("artifacts")).expect("env");
-        fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
-        let record = root.join(".dx/local/setups").join(SETUP);
+        fs::create_dir_all(root.join(".cache/dx/generated").join(GEN)).expect("gen");
+        let record = root.join(".cache/dx/setups").join(SETUP);
         fs::create_dir_all(&record).expect("record");
         link_dir(
             Path::new(&format!("../../environments/{ENV}/")),
@@ -149,7 +149,7 @@ mod tests {
             &record.join("generated"),
         )
         .expect("symlink");
-        link_dir(Path::new(SETUP), &root.join(".dx/local/setups/current")).expect("symlink");
+        link_dir(Path::new(SETUP), &root.join(".cache/dx/setups/current")).expect("symlink");
         env
     }
 
@@ -255,7 +255,7 @@ mod tests {
         assert!(
             pruned
                 .detail
-                .contains("is missing from .dx/local/environments"),
+                .contains("is missing from .cache/dx/environments"),
             "{}",
             pruned.detail
         );
@@ -265,7 +265,7 @@ mod tests {
     fn foreign_selection_fails_without_absolute_paths() {
         let scratch = dx_test_scratch::tempdir("dx-status-tools-foreign-");
         let root = scratch.path();
-        fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
+        fs::create_dir_all(root.join(".cache/dx/setups/current")).expect("foreign dir");
         let check = managed_tools_check(root);
         assert_eq!(check.status, "error");
         assert!(check.detail.starts_with("unavailable:"), "{}", check.detail);
@@ -276,7 +276,7 @@ mod tests {
         );
         assert_eq!(
             check.hint,
-            "remove .dx/local/setups/current, then run dx sync"
+            "remove .cache/dx/setups/current, then run dx sync"
         );
     }
 }

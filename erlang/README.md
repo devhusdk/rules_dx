@@ -118,7 +118,7 @@ Where the pinned OTP comes from, and what the host needs:
 
 | Platform | OTP build | Host needs |
 | --- | --- | --- |
-| Linux | `builds.hex.pm`, Ubuntu 22.04 | the glibc in the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) |
+| Linux | `builds.hex.pm`, Ubuntu 22.04 | glibc 2.35 or newer |
 | macOS | `erlef/otp_builds`, OpenSSL linked in | nothing extra |
 | Windows | upstream `otp_win64` zip | the MSVC runtime (`vc_redist`) |
 

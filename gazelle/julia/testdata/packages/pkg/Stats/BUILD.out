@@ -3,6 +3,7 @@ load("@rules_dx//julia:defs.bzl", "julia_library")
 julia_library(
     name = "Stats",
     srcs = [
+        "ext/StatsDatesExt.jl",
         "src/Stats.jl",
         "src/helpers/mean.jl",
     ],

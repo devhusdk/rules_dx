@@ -1,0 +1,62 @@
+Upstream: bazel-contrib/rules_jvm_external#1672
+Why: `jvm_import` writes one copy of a Maven jar instead of two: the compile jar gets the `Target-Label` that strict deps reads, and the runtime jar is the downloaded file
+
+diff --git a/private/rules/jvm_import.bzl b/private/rules/jvm_import.bzl
+--- a/private/rules/jvm_import.bzl
++++ b/private/rules/jvm_import.bzl
+@@ -30,29 +30,11 @@
+     add_jar_manifest_entry = ctx.file._add_jar_manifest_entry
+     injar = ctx.file.jar if ctx.attr.jar else ctx.files.jars[0]
+ 
+-    if ctx.attr._stamp_manifest[StampManifestProvider].stamp_enabled:
+-        outjar = ctx.actions.declare_file("processed_" + injar.basename, sibling = injar)
+-        args = ctx.actions.args()
+-        args.add_all(["--source", injar, "--output", outjar])
+-        args.add("--manifest-entry", ctx.label, format = "Target-Label:%s")
+-        java_args = ctx.actions.args()
+-        java_args.add_all(["-jar", add_jar_manifest_entry])
+-        ctx.actions.run(
+-            executable = java_runtime.java_executable_exec_path,
+-            arguments = [java_args, args],
+-            inputs = [injar],
+-            outputs = [outjar],
+-            env = {"LC_CTYPE": "C.UTF-8"},
+-            tools = [add_jar_manifest_entry, java_runtime.files],
+-            mnemonic = "StampJarManifest",
+-            progress_message = "Stamping the manifest of %{label}",
+-        )
+-    else:
+-        outjar = injar
+-
+     compilejar = ctx.actions.declare_file("header_" + injar.basename, sibling = injar)
+     args = ctx.actions.args()
+-    args.add_all(["--source", outjar, "--output", compilejar])
++    args.add_all(["--source", injar, "--output", compilejar])
++    if ctx.attr._stamp_manifest[StampManifestProvider].stamp_enabled:
++        args.add("--manifest-entry", ctx.label, format = "Target-Label:%s")
+ 
+     # We need to remove the `Class-Path` entry since bazel 4.0.0 forces `javac`
+     # to run `-Xlint:path` no matter what other flags are passed. Bazel
+@@ -70,7 +52,7 @@
+     ctx.actions.run(
+         executable = java_runtime.java_executable_exec_path,
+         arguments = [java_args, args],
+-        inputs = [outjar],
++        inputs = [injar],
+         outputs = [compilejar],
+         env = {"LC_CTYPE": "C.UTF-8"},
+         tools = [add_jar_manifest_entry, java_runtime.files],
+@@ -95,11 +77,11 @@
+ 
+     return [
+         DefaultInfo(
+-            files = depset([outjar]),
++            files = depset([injar]),
+         ),
+         JavaInfo(
+             compile_jar = compilejar,
+-            output_jar = outjar,
++            output_jar = injar,
+             source_jar = ctx.file.srcjar,
+             deps = [
+                 dep[JavaInfo]

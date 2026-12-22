@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -46,7 +47,10 @@ public final class Worker {
   /** One request run for its effects: the request lines, {@code output=} included. */
   @FunctionalInterface
   public interface Job {
-    /** Runs the request {@code lines}. */
+    /**
+     * Runs the request {@code lines}. A {@link SpentException} stops the worker without an answer,
+     * so Bazel starts a fresh one for the next request.
+     */
     void run(List<String> lines) throws IOException;
   }
 
@@ -122,36 +126,48 @@ public final class Worker {
   }
 
   private static int answer(
-      final String name, final Map<?, ?> request, final PrintStream capture, final Job job) {
+      final String name, final Map<?, ?> request, final PrintStream capture, final Job job)
+      throws SpentException {
     final List<String> lines = new ArrayList<>();
     if (request.get("arguments") instanceof List<?> arguments) {
       for (final Object argument : arguments) {
         lines.add(String.valueOf(argument));
       }
     }
-    return guarded(
-        name + ": ",
-        capture,
-        () -> {
-          job.run(lines);
-          return null;
-        });
+    final Optional<Throwable> failure =
+        failure(
+            () -> {
+              job.run(lines);
+              return null;
+            });
+    if (failure.isPresent() && failure.get() instanceof SpentException spent) {
+      throw spent;
+    }
+    return logged(name + ": ", capture, failure);
   }
 
   private static int guarded(
       final String prefix, final PrintStream log, final Callable<Void> body) {
+    return logged(prefix, log, failure(body));
+  }
+
+  private static int logged(
+      final String prefix, final PrintStream log, final Optional<Throwable> failure) {
+    failure.ifPresent(err -> log.println(prefix + err));
+    return failure.isPresent() ? 1 : 0;
+  }
+
+  private static Optional<Throwable> failure(final Callable<Void> body) {
     final FutureTask<Void> task = new FutureTask<>(body);
     task.run();
     try {
       task.get();
-      return 0;
+      return Optional.empty();
     } catch (ExecutionException err) {
-      log.println(prefix + err.getCause());
-      return 1;
+      return Optional.ofNullable(err.getCause());
     } catch (InterruptedException err) {
       Thread.currentThread().interrupt();
-      log.println(prefix + err);
-      return 1;
+      return Optional.of(err);
     }
   }
 

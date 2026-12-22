@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_foreign_cc#1618, bazel-contrib/rules_foreign_cc#1619
+Why: `CMAKE_MINORS` and `cmake_versions.bzl` list CMake 4.1 to 4.5 as upstream's generator writes them, which no rules_foreign_cc release has yet (upstream: bazel-contrib/rules_foreign_cc#1619; drop when a rules_foreign_cc release has it)
 diff --git a/toolchains/prebuilt_toolchains.py b/toolchains/prebuilt_toolchains.py
 index a6afbaf..5b837eb 100755
 --- a/toolchains/prebuilt_toolchains.py

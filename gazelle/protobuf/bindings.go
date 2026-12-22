@@ -64,10 +64,10 @@ const grpcSuffix = "_grpc"
 func bindingKinds() map[string]rule.KindInfo {
 	kinds := map[string]rule.KindInfo{}
 	for _, b := range bindings {
-		attrs := map[string]bool{"deps": true, "visibility": true, "testonly": true}
+		attrs := map[string]bool{"deps": true}
 		attr := "deps"
 		if b.kind == goKind {
-			attrs = map[string]bool{"proto": true, "importpath": true, "compilers": true, "deps": true, "testonly": true}
+			attrs = map[string]bool{"proto": true, "importpath": true, "compilers": true, "deps": true}
 			attr = "proto"
 		}
 		info := rule.KindInfo{
@@ -80,7 +80,7 @@ func bindingKinds() map[string]rule.KindInfo {
 		}
 		kinds[b.kind] = info
 		if b.grpc != nil {
-			attrs := map[string]bool{"visibility": true, "testonly": true}
+			attrs := map[string]bool{}
 			for attr := range b.grpc.attrs("", "") {
 				attrs[attr] = true
 			}
@@ -114,9 +114,7 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 			continue
 		}
 		add := func(r *rule.Rule, imp any) {
-			if lib.AttrBool("testonly") {
-				r.SetAttr("testonly", true)
-			}
+			common.InheritTestonly(args.File, kinds[LibraryKind], lib, r)
 			r.SetAttr("visibility", []string{"//visibility:public"})
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, imp)

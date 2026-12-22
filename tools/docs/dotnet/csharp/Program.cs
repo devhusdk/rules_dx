@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Docfx.Common;
 using Docfx.Dotnet;
+using Dx.Docs.DotnetSdk;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -157,6 +158,10 @@ public static class Program
             throw new Failure("the library has no C# sources");
         }
         string root = Path.GetFullPath(scratch);
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, true);
+        }
         string work = Path.Combine(root, "work");
         string api = Path.Combine(root, "api");
         Directory.CreateDirectory(work);
@@ -164,7 +169,7 @@ public static class Program
         string fakeRoot = Path.Combine(Path.GetTempPath(), "dx-csharp-api-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         try
         {
-            FakeSdk(fakeRoot, context.FrameworkRefs);
+            ReferenceSdk.Create(fakeRoot, context.FrameworkRefs);
             Environment.SetEnvironmentVariable("DOTNET_ROOT", fakeRoot);
             Environment.SetEnvironmentVariable("PATH", fakeRoot + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
             string cwd = Directory.GetCurrentDirectory();
@@ -198,40 +203,11 @@ public static class Program
                 {
                     Directory.Delete(fakeRoot, true);
                 }
-                Directory.Delete(work, true);
-                Directory.Delete(api, true);
+                Directory.Delete(root, true);
             }
             catch (IOException)
             {
             }
-        }
-    }
-
-    private static void FakeSdk(string fakeRoot, List<string> frameworkRefs)
-    {
-        if (frameworkRefs.Count == 0)
-        {
-            throw new Failure("the library has no framework reference assemblies");
-        }
-        Directory.CreateDirectory(fakeRoot);
-        string host = Path.Combine(fakeRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-        File.WriteAllBytes(host, new byte[0]);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(host, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-        string runtime = Environment.Version.ToString(2);
-        string refDirectory = Path.Combine(fakeRoot, "packs", "Microsoft.NETCore.App.Ref", runtime + ".0", "ref", "net" + runtime);
-        Directory.CreateDirectory(refDirectory);
-        foreach (string reference in frameworkRefs)
-        {
-            string target = Path.Combine(refDirectory, Path.GetFileName(reference));
-            if (File.Exists(target))
-            {
-                continue;
-            }
-            // Why: File.Copy keeps the read-only attribute of the input, and Windows refuses to delete a read-only file.
-            File.WriteAllBytes(target, File.ReadAllBytes(Path.GetFullPath(reference)));
         }
     }
 

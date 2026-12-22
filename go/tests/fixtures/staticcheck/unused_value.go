@@ -1,4 +1,3 @@
-// Package unusedvalue overwrites a value before it is read.
 package unusedvalue
 
 // Size returns twice the length of text.

@@ -13,10 +13,12 @@ mod validation;
 #[cfg(test)]
 mod tests;
 pub use self::backends::{HexBackend, NpmBackend, hex_backend, npm_backend};
-pub use self::discovery::{discover, discover_with_dirs, load, unbuilt_cargo_packages};
+pub use self::discovery::{
+    UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
+};
 pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::hubs::{
-    cargo_fetch_repository, check_lock_ready, flutter_pub_set, maven_resolver_set,
+    cargo_fetch_repository, check_lock_ready, flutter_pub_set, maven_resolver_set, resolver_applies,
 };
 pub use self::layouts::{julia_target_label, missing_opam_lock, target_label_in};
 pub use self::lock_files::{
@@ -27,6 +29,7 @@ pub use self::npm::npm_ignore_workspace;
 pub use self::selectors::{owning_sets, resolve};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection,
+    UnreadCargo,
 };
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 

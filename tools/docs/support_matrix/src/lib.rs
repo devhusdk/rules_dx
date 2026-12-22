@@ -1,6 +1,5 @@
 extern crate alloc;
 
-pub mod host_glibc;
 pub mod render;
 pub mod runfiles_source;
 pub mod workflows;
@@ -9,7 +8,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_atomic_fs::path_io::PathIoError;
 
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 
 pub use workflows::WorkflowError;
 
@@ -163,6 +161,7 @@ pub struct Facts {
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
     pub glibc_floor: String,
+    pub host_glibc_floor: String,
     #[serde(default)]
     pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
@@ -290,7 +289,8 @@ pub fn read_row_tests(
     let mut out = BTreeMap::new();
     for platform in &facts.platforms {
         let path = format!("tools/docs/support_matrix/row_tests/{}.json", platform.id);
-        let tests: RowTests = read_json(source, &path)?;
+        let tests: RowTests = serde_json::from_str(&source.read(&path)?)
+            .map_err(|source| SupportMatrixError::Json { path, source })?;
         let _unused1 = out.insert(platform.id.clone(), tests);
     }
     Ok(out)
@@ -300,23 +300,24 @@ pub fn read_row_tests(
 pub fn read_row_labels(
     source: &dyn Source,
 ) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
-    read_json(source, ROW_LABELS_PATH)
+    read_labels(source, ROW_LABELS_PATH)
 }
 
 #[inline]
 pub fn read_consumer_labels(
     source: &dyn Source,
 ) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
-    read_json(source, CONSUMER_LABELS_PATH)
+    read_labels(source, CONSUMER_LABELS_PATH)
 }
 
-pub(crate) fn read_json<Content: DeserializeOwned>(
+fn read_labels(
     source: &dyn Source,
     path: &str,
-) -> Result<Content, SupportMatrixError> {
-    serde_json::from_str(&source.read(path)?).map_err(|error| SupportMatrixError::Json {
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    let text = source.read(path)?;
+    serde_json::from_str(&text).map_err(|err| SupportMatrixError::Json {
         path: path.to_owned(),
-        source: error,
+        source: err,
     })
 }
 
@@ -507,6 +508,5 @@ pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, Support
     check_conformance(&facts)?;
     let platforms = row_platforms(&facts, source)?;
     check_lang_platforms(&facts, &platforms)?;
-    let needs = host_glibc::read_needs(source)?;
-    Ok(render::render(&facts, &platforms, &needs))
+    Ok(render::render(&facts, &platforms))
 }

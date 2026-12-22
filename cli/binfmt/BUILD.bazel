@@ -27,7 +27,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_binfmt",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//cc/tests/msvc_x86_64:__pkg__"],
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+        "//cc/tests/msvc_x86_64:__pkg__",
+        "//core/portable_git:__pkg__",
+    ],
     deps = all_crate_deps(normal = True),
 )
 

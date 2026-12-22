@@ -15,6 +15,7 @@ use dx_plan::args::{Command, Invocation};
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
+use super::status_environment::{Environment, environment_checks};
 use super::status_tools;
 use super::status_unsupported::unsupported_checks;
 use alloc::collections::BTreeSet;
@@ -23,9 +24,11 @@ use dx_adopt::Ownership;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
+use dx_path::host::Os;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
+use dx_process::Runner;
 use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
@@ -239,7 +242,6 @@ fn family_tools(
             ("lint", &family.lint),
             ("format", &family.format),
             ("typecheck", &family.typecheck),
-            ("audit", &family.audit),
         ];
         for (capability, tools) in capabilities {
             if !tools.is_empty() {
@@ -265,7 +267,16 @@ fn bindings(workspace: &Path) -> Bindings {
             };
         }
     };
-    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace));
+    let families = match dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace)) {
+        Ok(families) => families,
+        Err(error) => {
+            return Bindings {
+                configs: Vec::new(),
+                tools: Vec::new(),
+                problems: vec![problem_check("workspace", error.to_string())],
+            };
+        }
+    };
     let mut problems = Vec::new();
     let selection = dx_config::effective(config.as_ref());
     let tools = match &selection {
@@ -563,6 +574,7 @@ fn print_status_text(
 pub(crate) fn execute_status(
     invocation: &Invocation,
     workspace: &Path,
+    runner: &dyn Runner,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -601,6 +613,16 @@ pub(crate) fn execute_status(
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
     }));
+    checks.extend(environment_checks(
+        workspace,
+        &Environment {
+            env: &env_get,
+            free_bytes: &|dir| runner.free_disk_bytes(dir),
+            os: Os::host(),
+            path: &env::var_os("PATH").unwrap_or_default(),
+            startup_options: &invocation.bazel_startup_options,
+        },
+    ));
     if let Some(host) = plan::host_platform_key() {
         checks.extend(unsupported_checks(&host, &bound.tools));
     }
@@ -614,15 +636,18 @@ pub(crate) fn execute_status(
 mod tests {
     use super::*;
     use crate::test_support;
-    use crate::test_support::{event, event_kinds, invocation, json_events, run};
+    use crate::test_support::{
+        NoRunner, event, event_kinds, invocation, json_events, run, run_with,
+    };
     use dx_adopt::MODULE_VERSION;
     use dx_plan::args::Agent;
+    use dx_process::ChildStatus;
     use dx_testing::cli::stderr_diagnostics;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
     use std::collections::BTreeMap;
-    use std::io::ErrorKind;
+    use std::io::{self, ErrorKind};
 
     #[test]
     fn owned_list_covers_preset_paths() {
@@ -1290,9 +1315,9 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-tool-");
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx/local/setups")).expect("setups");
+        fs::create_dir_all(root.join(".cache/dx/setups")).expect("setups");
         write_module(&root);
-        fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
+        fs::write(root.join(".cache/dx/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
         assert_eq!(
@@ -1340,6 +1365,39 @@ mod tests {
     }
 
     #[test]
+    fn disk_space_comes_from_the_runner() {
+        struct Disk(Option<u64>);
+        impl Runner for Disk {
+            fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+                self.0
+            }
+
+            fn run(
+                &self,
+                _argv: &[String],
+                _cwd: &Path,
+                _env: &[(&str, &str)],
+            ) -> io::Result<ChildStatus> {
+                Ok(ChildStatus::exited(0))
+            }
+        }
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-disk-");
+        let inv = invocation(&["status", "--output=json"]);
+        for (free, want) in [
+            (None, None),
+            (Some(0), Some("warning")),
+            (Some(u64::MAX), Some("info")),
+        ] {
+            let (_code, out, _err) = run_with(&inv, scratch.path(), &Disk(free));
+            let severity = json_events(&out)
+                .into_iter()
+                .find(|event| event["name"] == serde_json::json!("disk"))
+                .map(|event| event["severity"].clone());
+            assert_eq!(severity, want.map(serde_json::Value::from), "{free:?}");
+        }
+    }
+
+    #[test]
     fn status_broken_pipe_returns_141() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let inv = invocation(&words);
@@ -1351,6 +1409,7 @@ mod tests {
             let code = execute_status(
                 &inv,
                 &root,
+                &NoRunner,
                 &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
                 &mut err,
             );

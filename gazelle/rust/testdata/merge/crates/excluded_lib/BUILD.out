@@ -1,0 +1,44 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_test")
+
+# gazelle:exclude build.rs
+# gazelle:exclude src/lib.rs
+
+rust_build_script(
+    name = "generate",
+    srcs = ["build.rs"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "core",
+    srcs = ["src/lib.rs"],
+    crate_name = "excluded_lib",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [":generate"],
+)
+
+rust_binary(
+    name = "excluded_lib",
+    srcs = ["src/main.rs"],
+    crate_name = "excluded_lib",
+    crate_root = "src/main.rs",
+    edition = "2021",
+    deps = [
+        ":core",
+        ":generate",
+    ],
+)
+
+rust_test(
+    name = "api_test",
+    size = "small",
+    srcs = ["tests/api.rs"],
+    crate_name = "api_test",
+    crate_root = "tests/api.rs",
+    edition = "2021",
+    deps = [
+        ":core",
+        ":generate",
+    ],
+)

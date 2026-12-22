@@ -1,24 +1,20 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::time::Duration;
-use std::collections::BTreeMap;
-use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod desktop;
+mod squashfs;
 
-use dx_process_core::capture::run_captured;
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry as Slot;
+use std::fs::{self, File};
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
+
 use serde_json::{Value, json};
-use std::env;
-use std::ffi::{OsStr, OsString};
+use squashfs::Node;
 
 pub use dx_digest::sha256_hex;
 
-const FIXED_ARGS: usize = 13;
-
-const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
-
-pub const FILE_COMMAND: &str = "file";
+const FIXED_ARGS: usize = 10;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {
@@ -39,16 +35,12 @@ pub struct Request {
     pub name: String,
     pub runtime: PathBuf,
     pub runtime_version: String,
-    pub squashfs_version: String,
-    pub tool_version: String,
-    pub tools: PathBuf,
     pub version: String,
 }
 
 #[inline]
 pub fn parse(args: &[String]) -> Result<Request, String> {
     let [
-        tools,
         runtime,
         name,
         version,
@@ -58,9 +50,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         desktop,
         icon,
         arch,
-        tool_version,
         runtime_version,
-        squashfs_version,
         rest @ ..,
     ] = args
     else {
@@ -84,9 +74,6 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         name: name.clone(),
         runtime: runtime.into(),
         runtime_version: runtime_version.clone(),
-        squashfs_version: squashfs_version.clone(),
-        tool_version: tool_version.clone(),
-        tools: tools.into(),
         version: version.clone(),
     })
 }
@@ -101,6 +88,7 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
     if let Some(rest) = entry.strip_prefix("data:") {
         let (rel, src) = rest
             .split_once(':')
+            .filter(|(rel, _)| !rel.split('/').any(|part| ["", ".", ".."].contains(&part)))
             .ok_or_else(|| format!("malformed data entry '{entry}'"))?;
         return Ok(Entry::Data {
             rel: rel.to_owned(),
@@ -111,7 +99,7 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
 }
 
 fn hash_file(path: &Path) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|error| format!("open {}: {error}", path.display()))?;
+    let file = File::open(path).map_err(|error| format!("open {}: {error}", path.display()))?;
     dx_digest::sha256_reader_hex(file).map_err(|error| format!("read {}: {error}", path.display()))
 }
 
@@ -192,114 +180,100 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
-fn copy(src: &Path, dest: &Path) -> Result<(), String> {
-    let parent = dest.parent().unwrap_or_else(|| Path::new(""));
-    fs::create_dir_all(parent).map_err(|error| format!("create {}: {error}", parent.display()))?;
-    if fs::symlink_metadata(dest).is_ok() {
-        return Err(format!(
-            "copy {} to {}: destination exists",
-            src.display(),
-            dest.display()
-        ));
-    }
-    fs::copy(src, dest)
-        .map(|_| ())
-        .map_err(|error| format!("copy {} to {}: {error}", src.display(), dest.display()))?;
-    let mode = fs::metadata(dest)
-        .map_err(|error| format!("stat {}: {error}", dest.display()))?
-        .permissions()
-        .mode();
-    let wanted = (mode | 0o644) & !0o022;
-    fs::set_permissions(dest, fs::Permissions::from_mode(wanted))
-        .map_err(|error| format!("chmod {}: {error}", dest.display()))
-}
-
-fn base(path: &Path) -> Result<&OsStr, String> {
+fn base(path: &Path) -> Result<&str, String> {
     path.file_name()
+        .and_then(|name| name.to_str())
         .ok_or_else(|| format!("{} has no file name", path.display()))
 }
 
-fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|error| format!("read {}: {error}", dir.display()))? {
-        let item = entry.map_err(|error| format!("read {}: {error}", dir.display()))?;
-        let kind = item
-            .file_type()
-            .map_err(|error| format!("stat {}: {error}", item.path().display()))?;
-        if kind.is_dir() {
-            walk(&item.path(), root, out)?;
-        } else if kind.is_file() {
-            let rel = item
-                .path()
-                .strip_prefix(root)
-                .map_err(|error| error.to_string())?
-                .to_string_lossy()
-                .into_owned();
-            let _previous = out.insert(rel, item.path());
-        }
-    }
-    Ok(())
+fn file(source: &Path) -> Result<Node, String> {
+    let mut start = Vec::new();
+    let _size = File::open(source)
+        .and_then(|file| file.take(4).read_to_end(&mut start))
+        .map_err(|error| format!("read {}: {error}", source.display()))?;
+    let runs = start.starts_with(b"\x7fELF") || start.starts_with(b"#!");
+    Ok(Node::File {
+        mode: if runs { 0o755 } else { 0o644 },
+        source: source.to_path_buf(),
+    })
 }
 
-#[inline]
-pub fn pack(request: &Request) -> Result<(), String> {
-    let work = PathBuf::from(format!("{}.work", request.image.display()));
-    dx_atomic_fs::discard_dir(&work);
-    let result = pack_in(request, &work);
-    dx_atomic_fs::discard_dir(&work);
-    result
-}
-
-fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
+fn layout(request: &Request) -> Result<BTreeMap<String, Node>, String> {
     let name = &request.name;
-    let app = work.join(format!("{name}.AppDir"));
-    let share = app.join("usr/share").join(name);
-    let licenses = app.join("usr/share/licenses").join(name);
-    for dir in [
-        app.join("usr/bin"),
-        app.join("usr/lib"),
-        share.clone(),
-        licenses.clone(),
-    ] {
-        fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
-    }
-
-    let exe = app.join("usr/bin").join(name);
-    copy(&request.binary, &exe)?;
-    dx_os_sys_core::fs::set_executable(&exe)
-        .map_err(|error| format!("chmod {}: {error}", exe.display()))?;
-    let desktop = app.join(format!("{name}.desktop"));
-    copy(&request.desktop, &desktop)?;
     let extension = if request.icon.extension().is_some_and(|ext| ext == "svg") {
         "svg"
     } else {
         "png"
     };
-    copy(&request.icon, &app.join(format!("{name}.{extension}")))?;
-    std::os::unix::fs::symlink(format!("usr/bin/{name}"), app.join("AppRun"))
-        .map_err(|error| format!("link AppRun: {error}"))?;
-
-    let mut libs = Vec::new();
+    let icon = format!("{name}.{extension}");
+    let mut nodes = BTreeMap::from([
+        (
+            "AppRun".to_owned(),
+            Node::Symlink(format!("usr/bin/{name}")),
+        ),
+        (".DirIcon".to_owned(), Node::Symlink(icon.clone())),
+        (
+            format!("usr/bin/{name}"),
+            Node::File {
+                mode: 0o755,
+                source: request.binary.clone(),
+            },
+        ),
+        (format!("{name}.desktop"), file(&request.desktop)?),
+        (icon, file(&request.icon)?),
+    ]);
     for entry in &request.entries {
-        match *entry {
-            Entry::Lib(ref src) => {
-                let dest = app.join("usr/lib").join(base(src)?);
-                copy(src, &dest)?;
-                libs.push(dest);
+        let (dest, source) = match *entry {
+            Entry::Lib(ref src) => (format!("usr/lib/{}", base(src)?), src),
+            Entry::Notice(ref src) => (format!("usr/share/licenses/{name}/{}", base(src)?), src),
+            Entry::Data { ref rel, ref src } => (format!("usr/share/{name}/{rel}"), src),
+        };
+        match nodes.entry(dest) {
+            Slot::Vacant(slot) => {
+                let _node = slot.insert(file(source)?);
             }
-            Entry::Notice(ref src) => copy(src, &licenses.join(base(src)?))?,
-            Entry::Data { ref rel, ref src } => copy(src, &share.join(rel))?,
+            Slot::Occupied(slot) => {
+                return Err(format!(
+                    "copy {} to {}: destination exists",
+                    source.display(),
+                    slot.key()
+                ));
+            }
         }
     }
+    Ok(nodes)
+}
 
-    check_desktop(&desktop, name)?;
-    run_tool(request, &app, &tool_path(request, work)?)?;
+fn write_image(request: &Request, nodes: &BTreeMap<String, Node>) -> Result<(), String> {
+    let mut runtime = File::open(&request.runtime)
+        .map_err(|error| format!("open {}: {error}", request.runtime.display()))?;
+    let mut image = File::create(&request.image)
+        .map_err(|error| format!("create {}: {error}", request.image.display()))?;
+    let _size = io::copy(&mut runtime, &mut image)
+        .map_err(|error| format!("copy {}: {error}", request.runtime.display()))?;
+    squashfs::append(&mut image, nodes)?;
+    dx_os_sys_core::fs::set_executable(&request.image)
+        .map_err(|error| format!("chmod {}: {error}", request.image.display()))
+}
+
+#[inline]
+pub fn pack(request: &Request) -> Result<(), String> {
+    let name = &request.name;
+    let desktop_entry = fs::read_to_string(&request.desktop)
+        .map_err(|error| format!("read {}: {error}", request.desktop.display()))?;
+    desktop::check(&desktop_entry, name).map_err(|error| format!("{name}.desktop: {error}"))?;
+    let nodes = layout(request)?;
+    write_image(request, &nodes)?;
 
     let binary_bytes = fs::read(&request.binary)
         .map_err(|error| format!("read {}: {error}", request.binary.display()))?;
     let mut glibc = highest_glibc(&binary_bytes);
-    for lib in &libs {
-        let bytes = fs::read(lib).map_err(|error| format!("read {}: {error}", lib.display()))?;
-        glibc = glibc.max(highest_glibc(&bytes));
+    for entry in &request.entries {
+        if let Entry::Lib(ref lib) = *entry {
+            let bytes =
+                fs::read(lib).map_err(|error| format!("read {}: {error}", lib.display()))?;
+            glibc = glibc.max(highest_glibc(&bytes));
+        }
     }
     let min_glibc = glibc
         .map(|parts| {
@@ -311,22 +285,20 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
         })
         .unwrap_or_default();
 
-    let mut files = BTreeMap::new();
-    walk(&app, &app, &mut files)?;
     let mut digests = serde_json::Map::new();
-    for (rel, path) in &files {
-        let _previous = digests.insert(rel.clone(), Value::String(hash_file(path)?));
+    for (path, node) in &nodes {
+        if let Node::File { ref source, .. } = *node {
+            let _previous = digests.insert(path.clone(), Value::String(hash_file(source)?));
+        }
     }
     let identity = json!({
         "name": name,
         "version": request.version,
         "arch": request.arch,
-        "appimagetool": request.tool_version,
         "runtime": {
             "version": request.runtime_version,
             "sha256": hash_file(&request.runtime)?,
         },
-        "mksquashfs": request.squashfs_version,
         "interpreter": interpreter(&binary_bytes).unwrap_or_default(),
         "min_glibc": min_glibc,
         "image_sha256": hash_file(&request.image)?,
@@ -336,36 +308,6 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
     text.push('\n');
     dx_atomic_fs::write_scratch(&request.identity, text.as_bytes())
         .map_err(|error| format!("write identity: {error}"))
-}
-
-fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
-    let text = fs::read_to_string(desktop)
-        .map_err(|error| format!("read {}: {error}", desktop.display()))?;
-    let exec = format!("Exec={name}");
-    let ok = text.lines().any(|line| {
-        line.strip_prefix(&exec)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-    });
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("{name}.desktop must have Exec={name}"))
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn refuse_file() -> u8 {
-    eprintln!("dx_appimage: the file command is not provided; set ARCH and pass --no-appstream");
-    2
-}
-
-#[must_use]
-#[inline]
-pub fn run_by_argv0(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
-    let argv0 = args.next()?;
-    let command = Path::new(&argv0).file_stem()?;
-    (command == FILE_COMMAND).then(|| i32::from(refuse_file()))
 }
 
 #[must_use]
@@ -380,77 +322,28 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
-    let tools = std::path::absolute(&request.tools).map_err(|error| error.to_string())?;
-    let dir = work.join("path");
-    fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
-    let entries =
-        fs::read_dir(&tools).map_err(|error| format!("read {}: {error}", tools.display()))?;
-    for listing in entries {
-        let entry = listing.map_err(|error| error.to_string())?;
-        std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name()))
-            .map_err(|error| format!("link {}: {error}", entry.path().display()))?;
-    }
-    let me = env::current_exe().map_err(|error| error.to_string())?;
-    std::os::unix::fs::symlink(me, dir.join(FILE_COMMAND))
-        .map_err(|error| format!("link {FILE_COMMAND}: {error}"))?;
-    Ok(dir)
-}
-
-fn run_tool(request: &Request, app: &Path, path: &Path) -> Result<(), String> {
-    let output = run_captured(
-        Command::new(path.join("appimagetool"))
-            .arg("--runtime-file")
-            .arg(&request.runtime)
-            .arg("--no-appstream")
-            .arg(app)
-            .arg(&request.image)
-            .env_clear()
-            .env("PATH", path)
-            .env("ARCH", &request.arch)
-            .env("LC_ALL", "C")
-            .env("SOURCE_DATE_EPOCH", "0"),
-        TOOL_TIMEOUT,
-    )
-    .map_err(|error| format!("run appimagetool: {error}"))?;
-    if output.success() {
-        return Ok(());
-    }
-    Err(format!(
-        "appimagetool failed with {}\n{}{}",
-        output
-            .code
-            .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}")),
-        output.stdout_text(),
-        String::from_utf8_lossy(&output.stderr)
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const WRITE_IMAGE: &str = r#"echo image > "$5""#;
+    const DESKTOP: &str =
+        "[Desktop Entry]\nType=Application\nName=App\nExec=app %U\nIcon=app\nCategories=Utility;\n";
 
     struct Fixture {
         dir: dx_test_scratch::TempDir,
     }
 
     impl Fixture {
-        fn new(tool_body: &str) -> Self {
+        fn new() -> Self {
             let dir = dx_test_scratch::tempdir("dx-packer-");
             let root = dir.path();
-            fs::create_dir_all(root.join("tools")).unwrap();
-            let tool = root.join("tools/appimagetool");
-            fs::write(&tool, format!("#!/bin/sh\n{tool_body}\n")).unwrap();
-            dx_os_sys_core::fs::set_executable(&tool).unwrap();
             fs::write(root.join("runtime"), "runtime").unwrap();
             fs::write(
                 root.join("bin"),
                 b"\0/lib64/ld-linux-x86-64.so.2\0GLIBC_2.31\0",
             )
             .unwrap();
-            fs::write(root.join("app.desktop"), "[Desktop Entry]\nExec=app\n").unwrap();
+            fs::write(root.join("app.desktop"), DESKTOP).unwrap();
             fs::write(root.join("icon.svg"), "<svg/>").unwrap();
             fs::write(root.join("liby.so"), b"GLIBC_2.34\0").unwrap();
             fs::write(root.join("NOTICE"), "notice").unwrap();
@@ -481,9 +374,6 @@ mod tests {
                 name: "app".into(),
                 runtime: self.path("runtime"),
                 runtime_version: "20240109".into(),
-                squashfs_version: "4.6".into(),
-                tool_version: "13".into(),
-                tools: self.path("tools"),
                 version: "1.0.0".into(),
             }
         }
@@ -536,43 +426,11 @@ mod tests {
             Ok(Entry::Notice("/x/NOTICE".into()))
         );
         let _unknown_kind = parse_entry("other:x").unwrap_err();
-        let _no_colon = parse_entry("data:nocolon").unwrap_err();
+        for path in ["nocolon", ":src", "a//b:src", "../a:src", "a/.:src"] {
+            let error = parse_entry(&format!("data:{path}")).unwrap_err();
+            assert!(error.contains("malformed"), "{error}");
+        }
         let _no_entries = parse(&[]).unwrap_err();
-    }
-
-    #[test]
-    fn desktop_exec_must_match_the_name() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let file = dir.path().join("app.desktop");
-        fs::write(&file, "[Desktop Entry]\nExec=app %U\n").unwrap();
-        check_desktop(&file, "app").unwrap();
-        assert!(check_desktop(&file, "ap").is_err());
-        fs::write(&file, "[Desktop Entry]\nExec=application\n").unwrap();
-        assert!(check_desktop(&file, "app").is_err());
-    }
-
-    #[test]
-    fn copy_makes_files_readable_and_not_writable_by_others() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let src = dir.path().join("src");
-        fs::write(&src, "x").unwrap();
-        fs::set_permissions(&src, fs::Permissions::from_mode(0o400)).unwrap();
-        let dest = dir.path().join("sub/dest");
-        copy(&src, &dest).unwrap();
-        let mode = fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o644);
-    }
-
-    #[test]
-    fn copy_refuses_an_existing_destination() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let src = dir.path().join("src");
-        fs::write(&src, "new").unwrap();
-        let dest = dir.path().join("dest");
-        fs::write(&dest, "old").unwrap();
-        let error = copy(&src, &dest).unwrap_err();
-        assert!(error.ends_with("destination exists"), "{error}");
-        assert_eq!(fs::read_to_string(&dest).unwrap(), "old");
     }
 
     fn fails(request: &Request, needle: &str) {
@@ -582,7 +440,7 @@ mod tests {
 
     #[test]
     fn pack_writes_the_identity() {
-        let fixture = Fixture::new(WRITE_IMAGE);
+        let fixture = Fixture::new();
         let request = fixture.request();
         pack(&request).unwrap();
         let text = fs::read_to_string(&request.identity).unwrap();
@@ -591,14 +449,15 @@ mod tests {
         assert_eq!(identity["min_glibc"], "2.34");
         assert_eq!(identity["interpreter"], "/lib64/ld-linux-x86-64.so.2");
         assert_eq!(identity["runtime"]["sha256"], sha256_hex(b"runtime"));
-        assert_eq!(identity["image_sha256"], sha256_hex(b"image\n"));
+        let image = fs::read(&request.image).unwrap();
+        assert_eq!(identity["image_sha256"], sha256_hex(&image));
+        assert_eq!(image.get(..11), Some(b"runtimehsqs".as_slice()));
         let files = identity["files"].as_object().unwrap();
         assert!(files.contains_key("usr/bin/app"));
         assert!(files.contains_key("usr/lib/liby.so"));
         assert!(files.contains_key("usr/share/licenses/app/NOTICE"));
         assert!(files.contains_key("usr/share/app/sub/data.txt"));
         assert!(files.contains_key("app.svg"));
-        assert!(!request.image.with_extension("AppImage.work").exists());
         let leftovers: Vec<_> = fs::read_dir(fixture.dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
@@ -609,7 +468,7 @@ mod tests {
 
     #[test]
     fn pack_uses_png_for_other_icons_and_empty_glibc_without_markers() {
-        let fixture = Fixture::new(WRITE_IMAGE);
+        let fixture = Fixture::new();
         fs::write(fixture.path("bin"), "plain").unwrap();
         fs::write(fixture.path("liby.so"), "plain").unwrap();
         fs::write(fixture.path("icon.png"), "png").unwrap();
@@ -628,53 +487,8 @@ mod tests {
     }
 
     #[test]
-    fn copy_reports_an_uncreatable_parent() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let src = dir.path().join("src");
-        fs::write(&src, "x").unwrap();
-        let blocker = dir.path().join("blocker");
-        fs::write(&blocker, "").unwrap();
-        let error = copy(&src, &blocker.join("sub/dest")).unwrap_err();
-        assert!(error.starts_with("create "), "{error}");
-    }
-
-    #[test]
-    fn pack_reports_input_errors() {
-        let fixture = Fixture::new(WRITE_IMAGE);
-        let mut request = fixture.request();
-        request.binary = fixture.path("missing");
-        fails(&request, "copy");
-
-        request = fixture.request();
-        fs::write(fixture.path("app.desktop"), "Exec=other\n").unwrap();
-        fails(&request, "must have Exec=app");
-        fs::write(fixture.path("app.desktop"), "Exec=app\n").unwrap();
-
-        request.entries = vec![Entry::Lib(PathBuf::from("/"))];
-        fails(&request, "has no file name");
-        request.entries = vec![Entry::Notice(PathBuf::from("/"))];
-        fails(&request, "has no file name");
-
-        request = fixture.request();
-        request.desktop = fixture.path("missing");
-        fails(&request, "copy");
-
-        request = fixture.request();
-        request.icon = fixture.path("missing");
-        fails(&request, "copy");
-
-        request = fixture.request();
-        request.runtime = fixture.path("missing");
-        fails(&request, "open");
-
-        request = fixture.request();
-        request.runtime = fixture.dir.path().to_path_buf();
-        fails(&request, "read");
-    }
-
-    #[test]
     fn pack_refuses_clashing_entries() {
-        let fixture = Fixture::new(WRITE_IMAGE);
+        let fixture = Fixture::new();
         fs::create_dir_all(fixture.path("other")).unwrap();
         fs::write(fixture.path("other/NOTICE"), "other notice").unwrap();
         let mut request = fixture.request();
@@ -686,8 +500,70 @@ mod tests {
     }
 
     #[test]
+    fn hash_file_reports_unreadable_paths() {
+        let dir = dx_test_scratch::tempdir("dx-packer-");
+        let _missing = hash_file(&dir.path().join("none")).unwrap_err();
+        let _directory = hash_file(dir.path()).unwrap_err();
+        let file = dir.path().join("big");
+        fs::write(&file, vec![7u8; (1 << 16) + 5]).unwrap();
+        assert_eq!(
+            hash_file(&file).unwrap(),
+            sha256_hex(&vec![7u8; (1 << 16) + 5])
+        );
+    }
+    #[test]
+    fn layout_gives_programs_and_only_programs_the_execute_bit() {
+        let fixture = Fixture::new();
+        fs::write(fixture.path("data.txt"), "#!/bin/sh\n").unwrap();
+        fs::write(fixture.path("liby.so"), b"\x7fELF\x02").unwrap();
+        let nodes = layout(&fixture.request()).unwrap();
+        let programs: Vec<&str> = nodes
+            .iter()
+            .filter(|&(_, node)| matches!(*node, Node::File { mode: 0o755, .. }))
+            .map(|(path, _)| path.as_str())
+            .collect();
+        assert_eq!(
+            programs,
+            [
+                "usr/bin/app",
+                "usr/lib/liby.so",
+                "usr/share/app/sub/data.txt"
+            ]
+        );
+    }
+
+    #[test]
+    fn pack_reports_input_errors() {
+        let fixture = Fixture::new();
+        for clear in [
+            |request: &mut Request, missing| request.binary = missing,
+            |request: &mut Request, missing| request.desktop = missing,
+            |request: &mut Request, missing| request.icon = missing,
+            |request: &mut Request, missing| request.runtime = missing,
+            |request: &mut Request, missing| request.entries = vec![Entry::Lib(missing)],
+        ] {
+            let mut request = fixture.request();
+            clear(&mut request, fixture.path("missing"));
+            fails(&request, "missing");
+        }
+
+        let mut request = fixture.request();
+        request.entries = vec![Entry::Lib(PathBuf::from("/"))];
+        fails(&request, "has no file name");
+        request.entries = vec![Entry::Notice(PathBuf::from("/"))];
+        fails(&request, "has no file name");
+
+        fs::write(
+            fixture.path("app.desktop"),
+            DESKTOP.replace("=app", "=other"),
+        )
+        .unwrap();
+        fails(&fixture.request(), "app.desktop: ");
+    }
+
+    #[test]
     fn pack_reports_output_errors() {
-        let fixture = Fixture::new(WRITE_IMAGE);
+        let fixture = Fixture::new();
         fs::write(fixture.path("blocker"), "").unwrap();
         let mut request = fixture.request();
         request.image = fixture.path("blocker/out.AppImage");
@@ -704,75 +580,11 @@ mod tests {
     }
 
     #[test]
-    fn pack_reports_tool_errors() {
-        let failing = Fixture::new("echo out\necho err >&2\nexit 3");
-        fails(&failing.request(), "appimagetool failed");
-        fails(&failing.request(), "err");
-
-        let silent = Fixture::new("exit 0");
-        fails(&silent.request(), "open");
-
-        let missing = Fixture::new(WRITE_IMAGE);
-        fs::remove_file(missing.path("tools/appimagetool")).unwrap();
-        fails(&missing.request(), "run appimagetool");
-
-        let mut request = missing.request();
-        request.tools = missing.path("nowhere");
-        fails(&request, "read");
-
-        fs::write(missing.path("tools/file"), "").unwrap();
-        fails(&missing.request(), "link file");
-    }
-
-    #[test]
-    fn pack_reports_inputs_removed_by_the_tool() {
-        let binary = Fixture::new("");
-        let body = format!(
-            "/bin/rm \"{}\"\n{WRITE_IMAGE}",
-            binary.path("bin").display()
-        );
-        fs::write(
-            binary.path("tools/appimagetool"),
-            format!("#!/bin/sh\n{body}\n"),
-        )
-        .unwrap();
-        fails(&binary.request(), "read");
-
-        let lib = Fixture::new("/bin/rm \"$4/usr/lib/liby.so\"");
-        fails(&lib.request(), "read");
-    }
-
-    #[test]
-    fn walk_reports_unreadable_directories_and_foreign_roots() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let mut out = BTreeMap::new();
-        assert!(walk(&dir.path().join("none"), dir.path(), &mut out).is_err());
-        fs::write(dir.path().join("f"), "").unwrap();
-        assert!(walk(dir.path(), &dir.path().join("elsewhere"), &mut out).is_err());
-        assert!(out.is_empty());
-    }
-
-    #[test]
-    fn hash_file_reports_unreadable_paths() {
-        let dir = dx_test_scratch::tempdir("dx-packer-");
-        let _missing = hash_file(&dir.path().join("none")).unwrap_err();
-        let _directory = hash_file(dir.path()).unwrap_err();
-        let file = dir.path().join("big");
-        fs::write(&file, vec![7u8; (1 << 16) + 5]).unwrap();
-        assert_eq!(
-            hash_file(&file).unwrap(),
-            sha256_hex(&vec![7u8; (1 << 16) + 5])
-        );
-    }
-
-    #[test]
-    fn run_refuses_the_file_command_and_reports_failures() {
-        assert_eq!(refuse_file(), 2);
+    fn run_packs_the_arguments_and_reports_failures() {
         assert_eq!(run(&[]), 1);
-        let fixture = Fixture::new(WRITE_IMAGE);
+        let fixture = Fixture::new();
         let request = fixture.request();
         let mut args: Vec<String> = [
-            &request.tools,
             &request.runtime,
             &PathBuf::from("app"),
             &PathBuf::from("1.0.0"),
@@ -782,9 +594,7 @@ mod tests {
             &request.desktop,
             &request.icon,
             &PathBuf::from("x86_64"),
-            &PathBuf::from("13"),
             &PathBuf::from("2024"),
-            &PathBuf::from("4.6"),
         ]
         .iter()
         .map(|item| item.display().to_string())

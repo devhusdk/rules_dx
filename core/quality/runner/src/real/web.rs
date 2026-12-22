@@ -8,8 +8,8 @@ use quality_parsers_markup::taplo::{parse_taplo_lint, taplo_schema_offline};
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, each_file_as, execution,
-    missing_base, parse_child, parse_resolved, parse_staged, parsed,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, each_file, each_file_as,
+    execution, missing_base, parse_child, parse_resolved, parse_staged, parsed,
 };
 use core::slice;
 use std::fs;
@@ -20,6 +20,7 @@ pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
 const PARSED: &[&str] = &[
+    "asciidoctor",
     "biome",
     "djlint",
     "eslint",
@@ -43,6 +44,14 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
+    ToolDef {
+        id: "asciidoctor",
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::asciidoctor_check(&call.tool.binary, &[path])
+            })
+        },
+    },
     ToolDef {
         id: "markdown_check",
         run: |backend, call| {
@@ -334,6 +343,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "asciidoctor",
+        invocation: Some(|input| Ok(commands::asciidoctor_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "biome",

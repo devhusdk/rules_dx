@@ -6,6 +6,7 @@ load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 visibility(["//config", "//core/quality/testdata"])
 
 TOOL_FALLBACKS = {
+    "tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",
     "tool_dart": "//dart/private/tools:dart",
     "tool_julia_format": "//julia/private/tools:julia_format",
     "tool_perltidy": "//perl/private/tools:perltidy",

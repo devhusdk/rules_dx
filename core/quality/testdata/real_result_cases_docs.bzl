@@ -25,6 +25,8 @@ DOCS_CASES = [
         "contains": ["dirty.rst"],
         "absent": ["Fatal error"],
     },
+    split_case("asciidoctor", "lint", "asciidoc", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_asciidoc", "core/quality/tests/fixtures/consumer_policy/asciidoc_module/guide.adoc", "section title out of sequence"),
+    split_case("asciidoctor", "lint", "asciidoc", "dirty", "//core/quality/testdata/prose_dirty:asciidoc", "core/quality/testdata/prose_dirty/dirty.adoc", "section title out of sequence"),
     split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "typst_lint"),
     split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "typst_lint"),

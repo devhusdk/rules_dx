@@ -97,6 +97,22 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "file_extensions": [
+        ".adoc",
+        ".asc",
+        ".asciidoc"
+      ],
+      "tools": [
+        "asciidoctor"
+      ],
+      "aspects": {
+        "lint": [
+          "real_asciidoctor_lint_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/core.bzl",
+      "file_extensions": [
         ".cjs",
         ".cts",
         ".js",

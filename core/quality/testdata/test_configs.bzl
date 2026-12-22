@@ -30,6 +30,7 @@ FOREIGN_EXEC_TOOLS = {
 }
 
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
+    "//config:tool_asciidoctor": "//config:tool_asciidoctor_fallback",
     "//config:tool_dart": "//config:tool_dart_fallback",
     "//config:tool_golint": _TESTDATA + "silent_golint_tool",
     "//config:tool_julia_format": "//config:tool_julia_format_fallback",

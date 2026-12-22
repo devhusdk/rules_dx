@@ -5,6 +5,7 @@ load("//core:canonical.bzl", "strip_canonical")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_ansible_lint_aspect",
+    "real_asciidoctor_lint_aspect",
     "real_avro_lint_aspect",
     "real_avro_typecheck_aspect",
     "real_bicep_format_aspect",
@@ -324,9 +325,11 @@ real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspec
 
 real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
+real_asciidoc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_asciidoctor_lint_aspect])
+
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
-    "asciidoc": real_core_aspect_subject,
+    "asciidoc": real_asciidoc_aspect_subject,
     "avro": _real_aspect_subject,
     "ansible": _real_aspect_subject,
     "bicep": _real_aspect_subject,

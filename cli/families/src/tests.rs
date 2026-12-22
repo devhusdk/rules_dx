@@ -467,7 +467,7 @@ fn installed_lists_every_family_id_of_the_aspect_files() {
 #[test]
 fn a_core_tool_runs_only_with_one_of_its_aspects() {
     let core = installed(["core/quality:families/core.bzl%real_lint_aspect"]);
-    for tool in ["biome", "docstrfmt", "vale"] {
+    for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
         assert!(!core.contains(&tool.to_owned()), "{tool}: {core:?}");
     }
     let biome = installed(["core/quality:families/core.bzl%real_biome_lint_aspect"]);

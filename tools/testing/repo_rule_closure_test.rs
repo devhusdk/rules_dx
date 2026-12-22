@@ -559,7 +559,7 @@ mod tests {
         let mut found = Vec::new();
         for file in cached_rule_files(files) {
             let mut actual = load_set(file, files);
-            actual.remove(SHARED_LOAD);
+            actual.retain(|load| load != SHARED_LOAD);
             let allowed: BTreeSet<String> = expected
                 .iter()
                 .filter(|pair| pair.0 == file.as_str())

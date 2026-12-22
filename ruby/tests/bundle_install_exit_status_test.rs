@@ -7,24 +7,28 @@ mod tests {
 
     const BUILD_FILES: [&str; 3] = ["gem_make.out", "ext/mkmf.log", "ext/Makefile"];
     const GEM_FILES: [&str; 2] = ["ext/extconf.rb", "Makefile"];
+    const BUNDLER_SHIMS: &[&str] = if cfg!(windows) {
+        &["bundler", "bundler.cmd"]
+    } else {
+        &["bundler"]
+    };
 
     fn script(name: &str) -> String {
         format!("{name}.{}", if cfg!(windows) { "cmd" } else { "sh" })
     }
 
     fn exits(code: i32) -> String {
-        let shell = if cfg!(windows) { "%ComSpec% /c" } else { "sh" };
-        format!("{shell} {}", script(&format!("exit_{code}")))
+        script(&format!("exit_{code}"))
     }
 
-    fn expand(template: &str, bundle: i32, binstubs: i32) -> String {
+    fn expand(template: &str, binstubs: i32) -> String {
+        let shell = if cfg!(windows) { "%ComSpec% /c" } else { "sh" };
         template
             .replace("{env}", "")
-            .replace("{bundle_path}", "vendor/bundle")
-            .replace("{reproducible_paths}", "reproducible_paths.rb")
-            .replace("{ruby_path} {bundler_exe}", &exits(bundle))
+            .replace("{relative_dir}", "../../")
+            .replace("{ruby_path}", shell)
             .replace("{extra_args}", "")
-            .replace("{binstubs_cmd}", &exits(binstubs))
+            .replace("{binstubs_cmd}", &format!("{shell} {}", exits(binstubs)))
     }
 
     fn install(template: &str, work: &Path, bundle: i32, binstubs: i32) -> Option<i32> {
@@ -33,20 +37,27 @@ mod tests {
         for file in BUILD_FILES.iter().chain(&GEM_FILES) {
             write(&gem.join(file), "");
         }
+        let bin = work.join("bin/private");
+        fs::create_dir_all(&bin).expect("create binstubs dir");
+        for shim in BUNDLER_SHIMS.iter().chain(&["rspec"]) {
+            write(&bin.join(shim), "");
+        }
         let (exit, program, args): (_, _, &[&str]) = if cfg!(windows) {
             ("@exit /b", "cmd", &["/c"])
         } else {
             ("exit", "sh", &[])
         };
         for code in [bundle, binstubs] {
-            let path = work.join(script(&format!("exit_{code}")));
-            write(&path, format!("{exit} {code}\n"));
+            write(&work.join(exits(code)), format!("{exit} {code}\n"));
         }
         let name = script("install");
-        write(&work.join(&name), expand(template, bundle, binstubs));
+        write(&work.join(&name), expand(template, binstubs));
         Command::new(program)
             .args(args)
             .arg(name)
+            .args(["vendor/bundle", "bin/private"])
+            .arg(exits(bundle))
+            .arg("reproducible_paths.rb")
             .current_dir(work)
             .run_status()
             .expect("the shell must run")
@@ -71,6 +82,11 @@ mod tests {
             for file in GEM_FILES {
                 assert!(gem.join(file).exists(), "{file} was removed");
             }
+            let bin = work.join("bin/private");
+            for shim in BUNDLER_SHIMS {
+                assert!(!bin.join(shim).exists(), "{shim} was kept");
+            }
+            assert!(bin.join("rspec").exists(), "rspec was removed");
         }
     }
 }

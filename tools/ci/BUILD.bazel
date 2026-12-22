@@ -195,8 +195,8 @@ rust_test(
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
+        "deny.toml",
         "//:Cargo.lock",
-        "//:deny.toml",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -207,7 +207,7 @@ rust_test(
     env = {
         "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
         "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
-        "DX_DENY_TOML": "$(rootpath //:deny.toml)",
+        "DX_DENY_TOML": "$(rootpath deny.toml)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -224,8 +224,8 @@ rust_test(
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
+        "deny.toml",
         "//:Cargo.lock",
-        "//:deny.toml",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -237,7 +237,7 @@ rust_test(
         "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
         "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
         "DX_CARGO_DENY_ADVISORIES": "1",
-        "DX_DENY_TOML": "$(rootpath //:deny.toml)",
+        "DX_DENY_TOML": "$(rootpath deny.toml)",
     },
     tags = [
         "external",
@@ -535,7 +535,10 @@ real_source_target(
 real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+    toml_srcs = [
+        "Cargo.toml",
+        "deny.toml",
+    ],
 )
 
 repos_tests(name = "repos_walk_test")

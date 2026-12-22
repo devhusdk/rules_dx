@@ -2,10 +2,8 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod preset_sync;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod umbrella;
 mod watch;
 #[cfg(test)]
 mod worktree_tests;
@@ -26,7 +24,6 @@ use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
 use std::path::Path;
 
-use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
@@ -385,7 +382,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Explain
         | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
-        Command::Check => umbrella::execute_umbrella(invocation, env),
+        Command::Check => dx_exec_check::execute_umbrella(invocation, env),
         Command::Bench => dx_exec_bench::execute_bench(invocation, env),
         Command::Build
         | Command::Test

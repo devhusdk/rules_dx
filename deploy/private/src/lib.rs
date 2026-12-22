@@ -366,99 +366,97 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
-    fn breaking_api_change_stops_a_live_publish_before_the_gate() {
-        let scratch = scratch_dir();
-        let repo = scratch.path().join("repo");
-        let runfiles = scratch.path().join("runfiles");
-        drop(dx_testing::write_at(
-            &repo,
-            Ecosystem::Cargo.manifest_name(),
-            "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
-        ));
-        fs::create_dir_all(&runfiles).expect("runfiles");
-        dx_test_git::init_main(&repo, &repo);
-        dx_test_git::commit_all(&repo, &repo, "x");
-        dx_test_git::tag(&repo, &repo, "v1.2.0");
-        let wheel =
-            zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
-        fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
-        fs::write(
-            runfiles.join(Ecosystem::Cargo.manifest_name()),
-            "[package]\nname = \"demo\"\nversion = \"1.3.0\"\n",
-        )
-        .expect("manifest");
-        fs::write(runfiles.join("lib.rs"), "\n").expect("lib");
-        let tool_rloc = |dir: &str, mode: &str| {
-            let tool_dir = runfiles.join(dir);
-            fs::create_dir_all(&tool_dir).expect("tool dir");
-            drop(stub_tool(&tool_dir, mode));
-            format!("{dir}/{}", dx_path::host::host_filename(mode))
-        };
-        let griffe_rloc = tool_rloc("griffe", "griffe");
-        let semver_rloc = tool_rloc("semver", "semver-checks");
-        let cargo_rloc = tool_rloc("cargo", "succeed");
-        let rustc_rloc = tool_rloc("rustc", "succeed");
-        let rustdoc_rloc = tool_rloc("rustdoc", "succeed");
-        let outdir = tempfile_stage_dir("dx-deploy-api-").expect("outdir");
-        let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let repo_dir = repo.display().to_string();
-        let env = fake_env(&[
-            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-            ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-            ("DX_DEPLOY_LIVE", Some("1")),
-        ]);
-        let pypi = PypiApiCheck {
-            mode: "fail",
-            baseline: "git",
-            package: "pkg",
-            src: "src",
-            griffe_rloc: &griffe_rloc,
-            attestations_rloc: "",
-        };
-        assert_eq!(
-            pypi_main_checked(
-                &env,
-                "demo-1.3.0-py3-none-any.whl",
-                "",
-                "demo",
-                "https://pypi.invalid",
-                &pypi,
-                &argv
-            ),
-            1i32
-        );
-        assert!(
-            runfiles.join("griffe/args").exists(),
-            "pypi live run skipped the check"
-        );
-        let crates = CratesApiCheck {
-            api_compat: "fail",
-            api_baseline: "git",
-            semver_checks_rloc: &semver_rloc,
-            crate_dir: "",
-            cargo_rloc: &cargo_rloc,
-            rustc_rloc: &rustc_rloc,
-            rustdoc_rloc: &rustdoc_rloc,
-        };
-        assert_eq!(
-            crates_main_checked(
-                &env,
+    fn a_breaking_api_change_stops_an_approved_publish_unless_it_only_warns() {
+        for (mode, code) in [("fail", 1), ("warn", 0)] {
+            let scratch = scratch_dir();
+            let repo = scratch.path().join("repo");
+            let runfiles = scratch.path().join("runfiles");
+            drop(dx_testing::write_at(
+                &repo,
+                Ecosystem::Cargo.manifest_name(),
+                "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
+            ));
+            dx_test_git::init_main(&repo, &repo);
+            dx_test_git::commit_all(&repo, &repo, "x");
+            dx_test_git::tag(&repo, &repo, "v1.2.0");
+            for (name, text) in [
+                (
+                    Ecosystem::Cargo.manifest_name(),
+                    "[package]\nname = \"demo\"\nversion = \"1.3.0\"\n",
+                ),
+                ("lib.rs", "\n"),
+                ("rustc", ""),
+                ("rustdoc", ""),
+            ] {
+                drop(dx_testing::write_at(&runfiles, name, text));
+            }
+            let wheel =
+                zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
+            fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
+            let [twine, cargo] = ["twine", "cargo"].map(|tool| {
+                let path = runfiles.join(tool);
+                logging_script(&path, "exit 0");
+                path
+            });
+            drop(stub_tool(&runfiles, "griffe"));
+            drop(stub_tool(&runfiles, "semver-checks"));
+            let repo_dir = dx_testing::path_text(&repo);
+            let env = live_env(
+                &runfiles,
+                &runfiles,
                 &[
-                    Ecosystem::Cargo.manifest_name().to_owned(),
-                    "lib.rs".to_owned()
+                    ("BUILD_WORKSPACE_DIRECTORY", &repo_dir),
+                    ("PYPI_PUBLISH_APPROVED", "1"),
+                    ("PYPI_API_TOKEN", "t"),
+                    ("CRATES_PUBLISH_APPROVED", "1"),
+                    ("CRATES_API_TOKEN", "t"),
                 ],
-                "demo",
-                "1.3.0",
-                &crates,
-                &argv
-            ),
-            1i32
-        );
-        assert!(
-            runfiles.join("semver/args").exists(),
-            "crates live run skipped the check"
-        );
+            );
+            let argv = [
+                "prog".to_owned(),
+                dx_testing::path_text(&scratch.path().join("out")),
+            ];
+            let pypi = PypiApiCheck {
+                mode,
+                baseline: "git",
+                package: "pkg",
+                src: "src",
+                griffe_rloc: "griffe",
+                attestations_rloc: "",
+            };
+            assert_eq!(
+                pypi_main_checked(
+                    &env,
+                    "demo-1.3.0-py3-none-any.whl",
+                    "",
+                    "demo",
+                    "https://pypi.invalid",
+                    &pypi,
+                    &argv
+                ),
+                code,
+                "pypi {mode}"
+            );
+            assert_eq!(script_calls(&twine).is_empty(), code == 1, "pypi {mode}");
+            let crates = CratesApiCheck {
+                api_compat: mode,
+                api_baseline: "git",
+                semver_checks_rloc: "semver-checks",
+                crate_dir: "",
+                cargo_rloc: "cargo",
+                rustc_rloc: "rustc",
+                rustdoc_rloc: "rustdoc",
+            };
+            let files = [Ecosystem::Cargo.manifest_name(), "lib.rs"].map(str::to_owned);
+            assert_eq!(
+                crates_main_checked(&env, &files, "demo", "1.3.0", &crates, &argv),
+                code,
+                "crates {mode}"
+            );
+            assert_eq!(script_calls(&cargo).is_empty(), code == 1, "crates {mode}");
+        }
     }
 
     #[test]

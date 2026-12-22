@@ -1332,4 +1332,66 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             assert_eq!(script_calls(&dotnet), calls, "{version} {dotnet_rloc}");
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_breaking_api_change_stops_an_approved_push_below_a_major_bump() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let registry = static_registry(|origin| {
+            let index = format!(
+                r#"{{"resources":[{{"@id":"{origin}/flat","@type":"PackageBaseAddress/3.0.0"}}]}}"#
+            );
+            vec![
+                ("/index.json".to_owned(), index.into_bytes()),
+                (
+                    "/flat/p/index.json".to_owned(),
+                    br#"{"versions":["1.0.0"]}"#.to_vec(),
+                ),
+                ("/flat/p/1.0.0/p.1.0.0.nupkg".to_owned(), b"old".to_vec()),
+            ]
+        });
+        drop(dx_testing::write_at(dir, "apicompat.dll", ""));
+        let dotnet = dir.join("dotnet");
+        logging_script(
+            &dotnet,
+            "[ \"$1\" != exec ] || { echo \"CP0002: Member 'P.A()' exists on [Baseline]\"; exit 1; }\necho 7.6.0",
+        );
+        let env = live_env(
+            dir,
+            dir,
+            &[("NUGET_PUBLISH_APPROVED", "1"), ("NUGET_API_TOKEN", "fake")],
+        );
+        let source = format!("{registry}/index.json");
+        for (mode, version, code) in [
+            ("fail", "1.1.0", 1),
+            ("fail", "2.0.0", 0),
+            ("warn", "1.2.0", 0),
+        ] {
+            let name = format!("P.{version}.nupkg");
+            write_nupkg(&dir.join(&name), &[("P.nuspec", &nuspec("P", version))]);
+            let package = NugetPackage {
+                deploy_name: "p",
+                id: "P",
+                rloc: &name,
+                version,
+            };
+            let api = NugetApiCheck {
+                apicompat_rloc: "apicompat.dll",
+                baseline: "registry",
+                dotnet_rloc: "dotnet",
+                mode,
+            };
+            let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+            assert_eq!(
+                nuget_main_checked(&env, &package, &source, &api, &argv),
+                code,
+                "{mode} {version}"
+            );
+            let pushed = script_calls(&dotnet)
+                .iter()
+                .any(|call| call.starts_with("nuget push ") && call.contains(&name));
+            assert_eq!(pushed, code == 0, "{mode} {version}");
+        }
+    }
 }

@@ -1039,71 +1039,77 @@ mod tests {
     }
 
     #[test]
-    fn breaking_go_api_change_stops_a_live_release_before_gh_runs() {
-        let scratch = scratch_dir();
-        let repo = scratch.path().join("repo");
-        let runfiles = scratch.path().join("runfiles");
-        drop(dx_testing::write_at(
-            &repo,
-            dx_ecosystems::Ecosystem::Go.manifest_name(),
-            "module example.com/lib\n\ngo 1.22\n",
-        ));
-        drop(dx_testing::write_at(&repo, "lib.go", "package lib\n"));
-        fs::create_dir_all(&runfiles).expect("dir");
-        dx_test_git::init_main(&repo, &repo);
-        dx_test_git::commit_all(&repo, &repo, "x");
-        dx_test_git::tag(&repo, &repo, "v1.2.0");
-        fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
-        let apidiff_rloc = dx_path::host::host_filename("apidiff");
-        let succeed_rloc = dx_path::host::host_filename("succeed");
-        let record_rloc = dx_path::host::host_filename("record-0");
-        for mode in ["apidiff", "succeed", "record-0"] {
-            drop(stub_tool(&runfiles, mode));
+    fn a_breaking_go_api_change_stops_a_live_release_below_a_major_bump() {
+        for (mode, tag, code) in [
+            ("fail", "v1.3.0", 1),
+            ("fail", "v2.0.0", 0),
+            ("warn", "v1.3.0", 0),
+        ] {
+            let scratch = scratch_dir();
+            let repo = scratch.path().join("repo");
+            let runfiles = scratch.path().join("runfiles");
+            drop(dx_testing::write_at(
+                &repo,
+                dx_ecosystems::Ecosystem::Go.manifest_name(),
+                "module example.com/lib\n\ngo 1.22\n",
+            ));
+            drop(dx_testing::write_at(&repo, "lib.go", "package lib\n"));
+            fs::create_dir_all(&runfiles).expect("dir");
+            dx_test_git::init_main(&repo, &repo);
+            dx_test_git::commit_all(&repo, &repo, "x");
+            dx_test_git::tag(&repo, &repo, "v1.2.0");
+            fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
+            let apidiff_rloc = dx_path::host::host_filename("apidiff");
+            let succeed_rloc = dx_path::host::host_filename("succeed");
+            let record_rloc = dx_path::host::host_filename("record-0");
+            for tool in ["apidiff", "succeed", "record-0"] {
+                drop(stub_tool(&runfiles, tool));
+            }
+            let marker = runfiles.join("args");
+            let gh_log = runfiles.join("args.txt");
+            let outdir = tempfile_stage_dir("dx-deploy-gh-").expect("outdir");
+            let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
+            let repo_dir = repo.display().to_string();
+            let go_api = GoApi {
+                mode,
+                baseline: "git",
+                apidiff_rloc: &apidiff_rloc,
+                go_rloc: &succeed_rloc,
+                modules: &[],
+            };
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+                ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
+                ("DX_DEPLOY_LIVE", Some("1")),
+                ("GITHUB_TOKEN", Some("fake")),
+                ("GH_TOKEN", Some("fake")),
+                ("GITHUB_PUBLISH_APPROVED", Some("1")),
+            ]);
+            let got = github_main_checked(
+                &env,
+                &ReleaseTarget {
+                    asset_rlocs: &["asset.tar.gz".to_owned()],
+                    deploy_name: "demo",
+                    tag,
+                },
+                &ReleaseBody {
+                    notes: &Notes::None,
+                    attestations: &[],
+                    gh_rloc: &record_rloc,
+                },
+                &go_api,
+                &Signing {
+                    mode: "off",
+                    cosign_rloc: "",
+                    cosign_version: "",
+                    cosign_sha256: "",
+                },
+                &argv,
+            );
+            assert_eq!(got, code, "{mode} {tag}");
+            assert!(marker.exists(), "the live run skipped the check");
+            assert_eq!(gh_log.exists(), code == 0, "{mode} {tag}");
         }
-        let marker = runfiles.join("args");
-        let gh_log = runfiles.join("args.txt");
-        let outdir = tempfile_stage_dir("dx-deploy-gh-").expect("outdir");
-        let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let repo_dir = repo.display().to_string();
-        let go_api = GoApi {
-            mode: "fail",
-            baseline: "git",
-            apidiff_rloc: &apidiff_rloc,
-            go_rloc: &succeed_rloc,
-            modules: &[],
-        };
-        let env = fake_env(&[
-            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-            ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-            ("DX_DEPLOY_LIVE", Some("1")),
-            ("GITHUB_TOKEN", Some("fake")),
-            ("GH_TOKEN", Some("fake")),
-            ("GITHUB_PUBLISH_APPROVED", Some("1")),
-        ]);
-        let code = github_main_checked(
-            &env,
-            &ReleaseTarget {
-                asset_rlocs: &["asset.tar.gz".to_owned()],
-                deploy_name: "demo",
-                tag: "v1.3.0",
-            },
-            &ReleaseBody {
-                notes: &Notes::None,
-                attestations: &[],
-                gh_rloc: &record_rloc,
-            },
-            &go_api,
-            &Signing {
-                mode: "off",
-                cosign_rloc: "",
-                cosign_version: "",
-                cosign_sha256: "",
-            },
-            &argv,
-        );
-        assert_eq!(code, 1i32);
-        assert!(marker.exists(), "the live run skipped the check");
-        assert!(!gh_log.exists(), "gh ran after a breaking change");
     }
 
     #[test]

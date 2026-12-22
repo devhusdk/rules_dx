@@ -1004,9 +1004,7 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_msys2",
     build = "//core/msys2:bash.BUILD.bazel",
-    exec_aliases = ["bash"],
     pins = "//core/msys2:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.pin(
     name = "dx_powershell_toolchains",
@@ -1111,7 +1109,6 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_swift_format",
     build = "//swift/private:swift_format.BUILD.bazel",
-    exec_aliases = ["binary"],
     pins = "//swift:pins.json",
 )
 dx_pins.data(
@@ -2097,7 +2094,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
-    "dx_msys2",
+    "dx_msys2__windows_x86_64",
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",
@@ -2112,7 +2109,7 @@ use_repo(
     "dx_rebar3",
     "dx_selene_src",
     "dx_sorbet",
-    "dx_swift_format",
+    "dx_swift_format__macos_arm64",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
     "dx_wartremover_2_13_18",

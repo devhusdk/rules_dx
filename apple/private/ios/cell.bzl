@@ -25,7 +25,7 @@ PLATFORM_SUPPORT = platform_support(
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)
 
-APPLE_BUILD_HOST = exec_only("macos")
+APPLE_BUILD_HOST = exec_only("macos", "apple")
 
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""

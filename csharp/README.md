@@ -92,4 +92,18 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 
 ## Platforms
 
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "server",
+    srcs = ["Program.cs"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
+
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

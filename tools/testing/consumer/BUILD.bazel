@@ -108,6 +108,25 @@ rust_test(
 )
 
 rust_library(
+    name = "repo_owners",
+    testonly = True,
+    srcs = ["repo_owners.rs"],
+    crate_name = "repo_owners",
+    crate_root = "repo_owners.rs",
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "repo_owners_lib_test",
+    size = "small",
+    crate = ":repo_owners",
+)
+
+rust_library(
     name = "consumer_network",
     testonly = True,
     srcs = [
@@ -141,11 +160,25 @@ rust_test(
     name = "cold_start_test",
     size = "small",
     srcs = ["cold_start_test.rs"],
-    data = COLD_START_LISTS,
+    data = COLD_START_LISTS + [
+        "cold_start/limits.txt",
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
     env = {
+        "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
+        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        ":prebuilt_guard",
+        ":repo_owners",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 analysis_srcs(

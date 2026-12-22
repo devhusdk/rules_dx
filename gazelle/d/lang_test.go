@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -327,4 +328,8 @@ func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	if _, err := srcs.read("missing.d"); err == nil {
 		t.Error("read of a missing file succeeded")
 	}
+}
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "util.d")
 }

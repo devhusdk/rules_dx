@@ -27,6 +27,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_external maven java/private/deps/scala3_test/maven_install.json dx_scala3_test
 # gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
 # gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
+# gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
 # gazelle:exclude gazelle/rust/testdata
 # gazelle:exclude go/tests/fixtures/gotype
 # gazelle:exclude go/private/tools/modfmt
@@ -595,9 +596,9 @@ real_source_target(
         "//core/quality/tests/testdata/spotbugs_owned:BUILD.bazel",
         "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
         "//core/quality/tests/testdata:BUILD.bazel",
-        "//core/quality/tools/python/docstrfmt:BUILD.bazel",
+        "//core/quality/tools/python/docstrfmt_deps:BUILD.bazel",
         "//core/quality/tools/python/pytest_deps:BUILD.bazel",
-        "//core/quality/tools/python/sqlfluff:BUILD.bazel",
+        "//core/quality/tools/python/sqlfluff_deps:BUILD.bazel",
         "//cuda/private/gpu:BUILD.bazel",
         "//cuda/tests/fixtures/cublas:BUILD.bazel",
         "//cuda/tests/fixtures/executable:BUILD.bazel",
@@ -679,6 +680,7 @@ real_source_target(
         "//go/tests/fixtures/testonly_binary:BUILD.bazel",
         "//haskell/tests/fixtures/coverage:BUILD.bazel",
         "//java/private/jmh:BUILD.bazel",
+        "//rust/tests/fixtures/ambiguous_libs:BUILD.bazel",
         "//rust/tests/fixtures/bench:BUILD.bazel",
         "//rust/tests/fixtures/clippy_graph:BUILD.bazel",
         "//rust/tests/fixtures/clippy_long_type:BUILD.bazel",

@@ -28,7 +28,7 @@ function resolvePath(specifier) {
 	}
 }
 
-async function importPackage(specifier) {
+function importPackage(specifier) {
 	return import(pathToFileURL(resolvePath(specifier)).href);
 }
 
@@ -67,10 +67,14 @@ function formatMessage(prefix, root, message) {
 	const line = message.line ?? loc.line ?? place.line ?? quoted[1];
 	const column = message.column ?? loc.column ?? place.column ?? quoted[2];
 	const where = [file ? workspacePath(prefix, root, file) : prefix];
-	if (line) where.push(line, column ?? 1);
+	if (line) {
+		where.push(line, column ?? 1);
+	}
 	const rule = [message.source, message.ruleId].filter(Boolean).join(":");
 	const lines = [`${where.join(":")}: ${reason}${rule ? ` [${rule}]` : ""}`];
-	if (message.hint) lines.push(stripVTControlCharacters(String(message.hint)));
+	if (message.hint) {
+		lines.push(stripVTControlCharacters(String(message.hint)));
+	}
 	if (!line && message.stack) {
 		lines.push(
 			stripVTControlCharacters(message.stack).replaceAll(`${root}${path.sep}`, `${prefix}/`),
@@ -79,19 +83,19 @@ function formatMessage(prefix, root, message) {
 	return lines.join("\n");
 }
 
-function* pathsInBuildTree(root, file) {
+function pathsInBuildTree(root, file) {
 	const modules = file.indexOf("/node_modules/");
 	if (modules >= 0) {
 		const parents = root.split("/");
-		for (let kept = parents.length; kept > 0; kept--) {
-			yield parents.slice(0, kept).join("/") + file.slice(modules);
-		}
-		return;
+		return parents.map(
+			(_, dropped) =>
+				parents.slice(0, parents.length - dropped).join("/") + file.slice(modules),
+		);
 	}
 	const segments = file.split("/");
-	for (let skipped = 1; skipped < segments.length; skipped++) {
-		yield path.posix.join(root, ...segments.slice(skipped));
-	}
+	return segments
+		.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
+		.slice(1);
 }
 
 function keepBuildTreePaths(root) {
@@ -103,19 +107,19 @@ function keepBuildTreePaths(root) {
 				...options,
 				skipSelf: true,
 			});
-			if (!resolved || resolved.external) return resolved;
+			if (!resolved || resolved.external) {
+				return resolved;
+			}
 			const [file] = resolved.id.split(/[?#]/, 1);
 			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			for (const local of pathsInBuildTree(root, file)) {
-				if (!fs.existsSync(local)) continue;
-				const target = await this.resolve(local, undefined, { skipSelf: true });
-				if (target?.id === file) {
-					return { ...resolved, id: local + resolved.id.slice(file.length) };
-				}
-			}
-			return resolved;
+			const locals = pathsInBuildTree(root, file).filter((candidate) => fs.existsSync(candidate));
+			const targets = await Promise.all(
+				locals.map((candidate) => this.resolve(candidate, undefined, { skipSelf: true })),
+			);
+			const local = locals.find((_, index) => targets[index]?.id === file);
+			return local ? { ...resolved, id: local + resolved.id.slice(file.length) } : resolved;
 		},
 	};
 }
@@ -141,10 +145,14 @@ async function buildVite(prefix, outDir, config, ssrEntry) {
 
 function materialize(root, out) {
 	const bindir = process.env.BAZEL_BINDIR;
-	if (!bindir) usage("BAZEL_BINDIR is not set; run vite_tool through js_run_binary");
+	if (!bindir) {
+		usage("BAZEL_BINDIR is not set; run vite_tool through js_run_binary");
+	}
 	const relative = path.join(bindir, process.env.VITE_TOOL_PACKAGE ?? "");
 	const execroot = root.slice(0, root.length - relative.length);
-	if (path.join(execroot, relative) !== root) usage(`${root} does not end in ${relative}`);
+	if (path.join(execroot, relative) !== root) {
+		usage(`${root} does not end in ${relative}`);
+	}
 	const hash = createHash("sha256").update(relative).digest("hex").slice(0, 16);
 	const base = path.join(fs.realpathSync.native(os.tmpdir()), `astro-src-${hash}`);
 	fs.rmSync(base, { recursive: true, force: true });
@@ -153,7 +161,9 @@ function materialize(root, out) {
 	fs.mkdirSync(copy, { recursive: true });
 	const skip = new Set(["node_modules", out]);
 	for (const entry of fs.readdirSync(root)) {
-		if (skip.has(entry)) continue;
+		if (skip.has(entry)) {
+			continue;
+		}
 		fs.cpSync(path.join(root, entry), path.join(copy, entry), {
 			recursive: true,
 			dereference: true,
@@ -168,7 +178,9 @@ function materialize(root, out) {
 			fs.mkdirSync(path.dirname(link), { recursive: true });
 			fs.symlinkSync(modules, link, "junction");
 		}
-		if (path.relative(execroot, dir) === "") break;
+		if (path.relative(execroot, dir) === "") {
+			break;
+		}
 	}
 	return copy;
 }
@@ -208,16 +220,21 @@ async function reportErrors(prefix, root, build) {
 
 const BUILDERS = { astro: buildAstro, vite: buildVite };
 
-const [builder, out, config, ssrEntry] = process.argv.slice(2);
-if (!Object.hasOwn(BUILDERS, builder)) {
-	usage(`unknown builder '${builder}'; expected ${Object.keys(BUILDERS).join(" or ")}`);
+async function main([builder, out, config, ssrEntry]) {
+	if (!Object.hasOwn(BUILDERS, builder)) {
+		usage(`unknown builder '${builder}'; expected ${Object.keys(BUILDERS).join(" or ")}`);
+	}
+	if (!out || !config) {
+		usage("a build requires an output directory and a config");
+	}
+	const outDir = path.resolve(out);
+	await BUILDERS[builder](process.env.VITE_TOOL_PACKAGE || ".", outDir, config, ssrEntry);
+	if (ssrEntry && !nonEmptyDir(outDir)) {
+		usage(`SSR build produced an empty ${out}`);
+	}
+	if (!ssrEntry && !fs.existsSync(path.join(outDir, "index.html"))) {
+		usage(`build produced no ${out}/index.html`);
+	}
 }
-if (!out || !config) usage("a build requires an output directory and a config");
-const outDir = path.resolve(out);
-await BUILDERS[builder](process.env.VITE_TOOL_PACKAGE || ".", outDir, config, ssrEntry);
-if (ssrEntry && !nonEmptyDir(outDir)) {
-	usage(`SSR build produced an empty ${out}`);
-}
-if (!ssrEntry && !fs.existsSync(path.join(outDir, "index.html"))) {
-	usage(`build produced no ${out}/index.html`);
-}
+
+await main(process.argv.slice(2));

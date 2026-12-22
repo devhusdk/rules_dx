@@ -3,12 +3,12 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
-use dx_module_bazel::rules_dx_repo;
 use dx_preset::PresetError;
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
 use crate::error::AdoptError;
+use crate::module_deps::rules_dx_repo;
 use crate::preset_fragment::{
     ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
     prepend_import, render,
@@ -119,7 +119,7 @@ pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_exists = text.is_some();
     let rc_text = text.unwrap_or_default();
     let ignore_text = ignore_with_missing(read_text(&root.join(GITIGNORE), GITIGNORE)?);
-    let repo = rules_dx_repo(root);
+    let repo = rules_dx_repo(root)?;
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
         ignore_text,

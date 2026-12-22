@@ -367,3 +367,9 @@ func TestGenerateFollowsSymlinkedSourceDirectoriesOnce(t *testing.T) {
 		t.Errorf("rules = %v, want %v", got, want)
 	}
 }
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	for _, attr := range []string{"srcs", "autoload_files"} {
+		fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, attr, "functions.php")
+	}
+}

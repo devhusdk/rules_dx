@@ -4,6 +4,7 @@ use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::declares_dependency;
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
+use crate::module_deps::rules_dx_repo;
 use crate::module_pin::ModuleEdit;
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
@@ -594,7 +595,7 @@ fn plan_with(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: dx_module_bazel::rules_dx_repo(root),
+        repo: rules_dx_repo(root)?,
         root,
         text: text.clone(),
         tree,

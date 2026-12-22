@@ -1,0 +1,15 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "fast",
+    srcs = ["src/lib.rs"],
+    crate_features = ["fast"],
+    crate_root = "src/lib.rs",
+)
+
+rust_library(
+    name = "small",
+    srcs = ["src/lib.rs"],
+    crate_features = ["small"],
+    crate_root = "src/lib.rs",
+)

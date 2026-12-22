@@ -100,16 +100,17 @@ Reports:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a failed `--verify`, or another operational failure. |
+| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml` or `license.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | A `security.toml` or `license.toml` that dx cannot read or write. |
+| `3` | `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ### Vulnerabilities
 
 `dx security` matches each set's lock file against the current advisories of its family. See [Advisory Data](#advisory-data).
 
 - Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families named under [Dependency Sets](#dependency-sets). The `npm-*` sets share the `npm` advisories.
-- Sets without advisory data print `no advisory coverage for <sets>`.
+- `luarocks`, `dub`, `fpm` and `powershell` sets have no advisory data. When such a set locks a package, the run fails with `no advisory backend for ...` until an [`[[uncovered]]`](#securitytoml) entry names the set.
+- `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - npm reads `pnpm-lock.yaml` (`lockfileVersion` 9.0), `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
 - A lock file without a dependency set (`mix.lock`, `pubspec.lock`, `poetry.lock` and others) is a warning finding. An `[[uncovered]]` entry whose `set` is the file path silences it.
@@ -128,7 +129,7 @@ Yanked versions:
 
 - Set `DX_GITLEAKS_BIN` to an absolute path to run another copy. A relative path is rejected and `PATH` is never searched.
 - Without it, dx resolves the label through Bazel. If no artifact is found, the run exits `1` with `secrets auditor unavailable`.
-- Without a `.gitleaks.toml`, the scan uses `.dx/config/gitleaks/base.toml`, which dx generates.
+- Without a `.gitleaks.toml`, the scan uses `.dx/config/gitleaks/base.toml`. When that file is missing, the run fails; run `dx generate` to create it.
 - A `.gitleaks.toml` in the workspace root must start with `[extend]` and `path = ".dx/config/gitleaks/base.toml"`. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
 - A `.gitleaksignore` file has no effect.
 - Files git ignores are skipped. Outside git, every file is scanned.
@@ -159,7 +160,7 @@ When the scope holds `oci_deploy` targets, `dx security` builds each image and s
 [[exception]]
 advisory = "GHSA-aaaa-bbbb-cccc"
 package = "some-package"
-set = "npm"
+set = "web"
 versions = ">=1.2.0, <2.0.0"
 reason = "Reviewed; no reachable code path."
 expires = "2027-03-01"
@@ -170,7 +171,7 @@ reason = "PowerShell Gallery publishes no advisories."
 expires = "2027-04-24"
 ```
 
-- An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `versions` uses the range syntax of the set's ecosystem.
+- An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `set` is the set's name from [Dependency Sets](#dependency-sets), such as `web`. `versions` uses the range syntax of the set's ecosystem.
 - An `[[uncovered]]` entry needs `set`, `reason` and `expires`.
 - An expired entry fails the run.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
@@ -178,7 +179,9 @@ expires = "2027-04-24"
 
 ### `license.toml`
 
-`dx license` reads `license.toml` from the workspace root. Without it, every scope is distributed and only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. An unknown key fails the run.
+`dx license` checks `cargo`, `go`, `luarocks`, `maven`, `npm`, `nuget`, `powershell` and `ruby` sets and Bazel modules. It reports nothing for other sets, such as `uv`. Every license finding is an error, so it fails the run at any `--fail-on`.
+
+The policy is `license.toml` in the workspace root. Without it, every scope is distributed and only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. An unknown key fails the run.
 
 ```toml
 [policy]
@@ -203,13 +206,14 @@ versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
+- In this file, `set` and `<set>` are the family, such as `npm` or `ruby`, not the set's name.
 - `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text, or the finding is `license/missing-notice-text`.
 - `[[inventory]]` needs `package`, `set`, `license` and `versions`. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
-- Inventory overrides licenses read from `package-lock.json`. For other sets it is the only source; a package with no entry is `UNKNOWN`.
-- `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set` and `license` match. Expiry and unmatched entries fail as in `security.toml`.
+- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. For the other families, `[[inventory]]` is the source. A package without a license is `UNKNOWN`. An `[[inventory]]` entry also overrides what dx reads.
+- `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 Add `#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
 
@@ -345,7 +349,6 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - Checks that run Bazel (`npm`, `cargo`, `maven`) restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - A check with `--offline` adds `--repository_disable_download` for Bazel sets, or the tool's offline flag.
 - For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](#dependency-sets) says otherwise.
-- In a rules_dx checkout, `dx update --apply dx_crates` repins the lock when `//dx/launch:dx` fails to build against it.
 
 `--prune` deletes the one-line declarations that `--outdated` lists as `unused:` from `cargo`, `npm`, `uv`, `go` and `ruby` manifests, then refreshes the locks. Multi-line and table declarations stay. Each removal prints on stderr:
 
@@ -406,13 +409,12 @@ dx update --outdated github-actions bazel:.bazelversion
 
 Other sets print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
-Built-in selectors also run with no selector, except `bcr:newest`:
+Built-in selectors also run with no selector:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel:.bazelversion` checks `.bazelversion`.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
 - `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped.
-- `bcr:newest` writes `core/modules/bcr_newest.json` from the newest stable BCR version of each `bazel_dep` in `MODULE.bazel`.
 - Pins with no readable version, and repos with no release, print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
@@ -466,12 +468,11 @@ For each set, dx:
 
 1. Resets the branch to the base commit.
 2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
-3. Drops released patches and refreshes `patches/README.md` in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-4. Runs `dx check`, which also runs the tests.
-5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
-6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
-7. Edits the open pull request or creates one.
-8. Sets auto-merge by `--automerge`.
+3. Runs `dx check`, which also runs the tests.
+4. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
+5. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
+6. Edits the open pull request or creates one.
+7. Sets auto-merge by `--automerge`.
 
 A set that fails any step is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
@@ -492,22 +493,11 @@ The body lists each package as `old -> new` with:
 Skips:
 
 - A skipped package prints `skipped <set>:<package> <old> -> <new>: <reason>` with `major` or `too new`. JSON emits an `update_pr_skipped` notice.
-- A version is never `too new` when it drops a patch, or when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
+- A version is never `too new` when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
 - A set over `--max-prs` prints `skipped: --max-prs=<n> reached`.
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.
 - If the token may not create pull requests, the run fails and names the setting "Allow GitHub Actions to create and approve pull requests".
-
-#### Patches
-
-In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` for them. When every upstream fix the line names is in a release at or below the new version, dx:
-
-- deletes the patch file;
-- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
-- removes it from `exports_files` in the patch's `BUILD.bazel`;
-- removes its row from `patches/README.md`.
-
-Then dx runs `//patches:update_generated` for each pull request that bumps a patched module. When `//patches:upstream` fails, dx keeps every patch and the lookup fails.
 
 After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 
@@ -645,7 +635,7 @@ use_repo(crate, "crates")
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
-- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "cargo"`.
+- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `set = "cargo"`.
 
 ### maven
 
@@ -788,7 +778,7 @@ cpan.lock(
 
 ### luarocks
 
-- `dx security` lists the rocks of `luarocks.lock.json` and reports the set as uncovered.
+- No advisory source covers LuaRocks, so `dx security` needs an [`[[uncovered]]`](#securitytoml) entry for the set.
 - `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode.
 
 ### dub
@@ -803,7 +793,7 @@ dub.lock(
 
 - `dub.json` must sit beside `dub.lock.json`.
 - `dx update --apply <set>` runs the pinned dub resolver, which resolves `dub.json` against `code.dlang.org`, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
-- `dx security` and `dx license` list the packages of `dub.selections.json`. There is no advisory source for dub.
+- No advisory source covers dub, so `dx security` needs an [`[[uncovered]]`](#securitytoml) entry for the set.
 
 ### fpm
 
@@ -817,7 +807,7 @@ fpm.lock(
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
 - `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
-- `dx security` and `dx license` list the packages of `fpm.lock.json`. There is no advisory source for fpm.
+- No advisory source covers fpm, so `dx security` needs an [`[[uncovered]]`](#securitytoml) entry for the set.
 
 ### zig
 

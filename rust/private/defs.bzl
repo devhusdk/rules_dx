@@ -314,14 +314,17 @@ def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_t
         **kwargs
     )
 
-def _with_linkopts(name, kwargs):
-    """Returns kwargs with linkopts moved to a cc_library in link_deps, so linkopts can be a select and also reaches every Rust target that links the crate."""
+def _with_linkopts(name, kwargs, testonly = None):
+    """Returns kwargs with linkopts and additional_linker_inputs moved to a cc_library in link_deps, so linkopts can be a select and also reaches every Rust target that links the crate."""
     out = dict(kwargs)
     linkopts = out.pop("linkopts", None)
-    if not linkopts:
+    additional_linker_inputs = out.pop("additional_linker_inputs", None)
+    if not linkopts and not additional_linker_inputs:
         return out
     cc_library(
         name = name + "_linkopts",
+        testonly = testonly or kwargs.get("testonly"),
+        additional_linker_inputs = additional_linker_inputs,
         linkopts = linkopts,
         tags = dx_upstream_tags(kwargs.get("tags")),
         visibility = ["//visibility:private"],
@@ -387,7 +390,7 @@ def rust_test(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code))
+    kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):
         rust_target_lint(name, kwargs.get("tags"))
         _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs)

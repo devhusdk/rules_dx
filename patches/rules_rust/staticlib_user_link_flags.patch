@@ -1,0 +1,24 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+A staticlib passes its dependencies' linker flags to whoever links it. It put each target's flags in a depset, which kept one of several equal flags, so `-framework Security -framework CoreFoundation` lost its second `-framework`. The list now goes through as it is. The linker inputs also keep the order they have in a binary: a default-order depset inside the topological one of `merge_cc_infos` comes out reversed.
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 2f471e6..4087ade 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -3174,7 +3174,7 @@ def _collect_nonstatic_linker_inputs(cc_info, include_final_link_requirements):
+             nonstatic_linker_inputs.append(cc_common.create_linker_input(
+                 owner = linker_input.owner,
+                 libraries = depset(dylibs),
+-                user_link_flags = depset(user_link_flags),
++                user_link_flags = user_link_flags,
+                 additional_inputs = depset(additional_inputs),
+             ))
+     return nonstatic_linker_inputs
+@@ -3359,7 +3359,7 @@ def establish_cc_info(
+                 )
+                 if nonstatic_linker_inputs:
+                     linking_context = cc_common.create_linking_context(
+-                        linker_inputs = depset(nonstatic_linker_inputs),
++                        linker_inputs = depset(nonstatic_linker_inputs, order = "topological"),
+                     )
+                     cc_infos.append(CcInfo(linking_context = linking_context))
+             else:

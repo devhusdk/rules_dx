@@ -335,6 +335,21 @@ rust_binary(
 `linkopts` on a `rust_library` or `rust_static_library` reach every program that
 links it.
 
+To name a file in `linkopts`, such as a linker script, list it in
+`additional_linker_inputs` too:
+
+```python
+rust_binary(
+    name = "firmware",
+    srcs = ["main.rs"],
+    additional_linker_inputs = ["app.lds"],
+    linkopts = ["-Wl,-T,$(execpath app.lds)"],
+)
+```
+
+Use a file from your source tree. A generated one is not found when the program
+links.
+
 ### Browser
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits

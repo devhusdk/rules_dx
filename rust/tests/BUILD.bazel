@@ -1,9 +1,10 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -170,6 +171,29 @@ linkopts_tests(
     size = "small",
     bin_src = "crt_link.rs",
     lib_src = "crt_link_lib.rs",
+    script = "link.lds",
+)
+
+rust_static_library(
+    name = "two_frameworks",
+    srcs = ["two_frameworks.rs"],
+    allow_unsafe_code = True,
+    linkopts = [
+        "-framework",
+        "Security",
+        "-framework",
+        "CoreFoundation",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_test(
+    name = "two_frameworks_test",
+    size = "small",
+    srcs = ["two_frameworks_test.c"],
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":two_frameworks"],
 )
 
 crate_exports_macros_test(

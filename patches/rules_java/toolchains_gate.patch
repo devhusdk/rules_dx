@@ -2,7 +2,7 @@ Upstream: none (rules_dx only: gates toolchains behind //config:toolchains_gate)
 diff -ruN a/toolchains/default_java_toolchain.bzl b/toolchains/default_java_toolchain.bzl
 --- a/toolchains/default_java_toolchain.bzl	2026-11-14 04:42:20.056867152 +0100
 +++ b/toolchains/default_java_toolchain.bzl	2026-11-14 04:42:25.055732294 +0100
-@@ -176,7 +176,7 @@
+@@ -174,7 +174,7 @@
              native.toolchain(
                  name = name + "_default_definition",
                  toolchain_type = Label("@bazel_tools//tools/jdk:toolchain_type"),
@@ -11,7 +11,7 @@ diff -ruN a/toolchains/default_java_toolchain.bzl b/toolchains/default_java_tool
                  toolchain = name,
                  exec_compatible_with = exec_compatible_with,
                  target_compatible_with = target_compatible_with,
-@@ -190,7 +190,7 @@
+@@ -188,7 +188,7 @@
          native.toolchain(
              name = name + "_definition",
              toolchain_type = Label("@bazel_tools//tools/jdk:toolchain_type"),

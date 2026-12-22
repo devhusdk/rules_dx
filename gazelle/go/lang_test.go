@@ -1080,21 +1080,33 @@ func TestGenerateReportsAnUnreadableGoMod(t *testing.T) {
 	}
 }
 
+func TestGenerateIgnoresTheGoModOfABinary(t *testing.T) {
+	args := fixture.Args(t, "cmd/demo", map[string]string{
+		"go.mod":           "module example.com/demo\n",
+		"cmd/demo/main.go": "package main\n\nfunc main() {}\n",
+	}, []string{"main.go"})
+	args.Config.Exts = map[string]interface{}{}
+	common.CacheDirs(args.Config)
+	if !common.IsFile(args.Config, "go.mod") {
+		t.Fatal("go.mod is not a file")
+	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(args.Config.RepoRoot, "go.mod"))
+	lang := NewLanguage()
+	if result := lang.GenerateRules(args); len(result.Gen) != 1 || result.Gen[0].Kind() != BinaryKind {
+		t.Errorf("generated %+v, want one %s", result.Gen, BinaryKind)
+	}
+	fixture.WantRefusals(t, lang, nil)
+}
+
 func TestEveryPackageReportsAnUnreadableGoMod(t *testing.T) {
 	cfg := config.New()
 	cfg.RepoRoot = t.TempDir()
-	goMod := filepath.Join(cfg.RepoRoot, "go.mod")
 	fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.com/demo\n")
 	common.CacheDirs(cfg)
 	if !common.IsFile(cfg, "go.mod") {
 		t.Fatal("go.mod is not a file")
 	}
-	if err := os.Remove(goMod); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(goMod, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(cfg.RepoRoot, "go.mod"))
 	for _, rel := range []string{"first", "second"} {
 		lang := newLang()
 		goImportPath(cfg, rel, lang)

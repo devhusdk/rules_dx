@@ -109,23 +109,38 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func refusals(t testing.TB, lang language.Language) []common.GenerationError {
+func refusals(t testing.TB, lang language.Language) []string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
 		t.Fatalf("%T does not implement language.LifecycleManager", lang)
 	}
 	lm.AfterResolvingDeps(context.Background())
-	return common.Errors.Take()
+	return common.Messages(common.Errors.Take())
+}
+
+func WantRefusals(t testing.TB, lang language.Language, want []string) {
+	t.Helper()
+	WantMessages(t, refusals(t, lang), want)
+}
+
+func WantMessages(t testing.TB, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("messages = %q, want %q", got, want)
+	}
+	for i := range want {
+		WantRefusal(t, got[i], want[i])
+	}
 }
 
 func Refusal(t testing.TB, lang language.Language) string {
 	t.Helper()
 	got := refusals(t, lang)
 	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
+		t.Fatalf("refusals = %q, want exactly one", got)
 	}
-	return got[0].Message
+	return got[0]
 }
 
 func Refuse(t testing.TB, lang language.Language, files map[string]string, regular []string) string {
@@ -137,26 +152,30 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 	return Refusal(t, lang)
 }
 
+func ReplaceWithDirectory(t testing.TB, name string) {
+	t.Helper()
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(name, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
 	t.Helper()
-	remove := func(t *testing.T, name string) {
-		if err := os.Remove(name); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, tc := range []struct {
 		name   string
-		change func(t *testing.T, name string)
+		change func(t testing.TB, name string)
 		want   []string
 	}{
-		{"readable", func(*testing.T, string) {}, nil},
-		{"missing", remove, nil},
-		{"unreadable", func(t *testing.T, name string) {
-			remove(t, name)
-			if err := os.Mkdir(name, 0o755); err != nil {
+		{"readable", func(testing.TB, string) {}, nil},
+		{"missing", func(t testing.TB, name string) {
+			if err := os.Remove(name); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{": read " + path.Base(file) + ": "}},
+		}, nil},
+		{"unreadable", ReplaceWithDirectory, []string{": read " + path.Base(file) + ": "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := setup(t)
@@ -170,14 +189,7 @@ func CheckReads(t *testing.T, newLang func() language.Language, file string, set
 			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
 			lang := newLang()
 			lang.GenerateRules(args)
-			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
-			got := common.Messages(common.Errors.Take())
-			if len(got) != len(tc.want) {
-				t.Fatalf("errors = %q, want %q", got, tc.want)
-			}
-			for i, want := range tc.want {
-				WantRefusal(t, got[i], want)
-			}
+			WantRefusals(t, lang, tc.want)
 		})
 	}
 }

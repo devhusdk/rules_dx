@@ -198,8 +198,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if !handwrittenBinary {
 		r := rule.NewRule(kind, name)
-		if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok && !isMain {
-			r.SetAttr("importpath", importpath)
+		if !isMain {
+			if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok {
+				r.SetAttr("importpath", importpath)
+			}
 		}
 		add(r, sources, imports)
 	}

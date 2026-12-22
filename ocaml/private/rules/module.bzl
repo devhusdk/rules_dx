@@ -6,7 +6,7 @@ load(":compile.bzl", "COMPILE_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_
 load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlModuleInfo", "OCamlSignatureInfo")
 
-visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
+visibility(["//ocaml/private"])
 
 def _module_name(ctx, signature):
     if not signature:

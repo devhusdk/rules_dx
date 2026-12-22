@@ -404,6 +404,7 @@ single_version_override(
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
         "//patches/gazelle:no_exec_go_tools.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )
@@ -1665,36 +1666,6 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
-    name = "rules_ocaml",
-    bzl_srcs = True,
-    dropped = [
-        ".bazelignore",
-        ".bazelrc",
-        ".gitignore",
-        "MODULE.bazel",
-        "README.adoc",
-        "docs",
-        "stardoc",
-        "tools",
-    ],
-    patches = [
-        "//patches/rules_ocaml:empty_glob.patch",
-        "//patches/rules_ocaml:hermetic_ocaml.patch",
-        "//patches/rules_ocaml:native_cc_env.patch",
-        "//patches/rules_ocaml:option_visibility.patch",
-        "//patches/rules_ocaml:compile_env.patch",
-        "//patches/rules_ocaml:platform_alias.patch",
-        "//patches/rules_ocaml:platform_names.patch",
-        "//patches/rules_ocaml:static_cc_deps.patch",
-        "//patches/rules_ocaml:toolchain_type_alias.patch",
-        "//patches/rules_ocaml:dx_providers.patch",
-        "//patches/rules_ocaml:manifest_level.patch",
-        "//patches/rules_ocaml:keep_host_platform.patch",
-    ],
-    pins = "//ocaml:pins.json",
-    starlark = "BUILD.bazel",
-)
-dx_pins.archive(
     name = "rules_cuda",
     dropped = [
         ".bazelrc",
@@ -1951,11 +1922,17 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "cosign_linux_arm64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-arm64"],
 )
 dx_pins.archive(
     name = "cosign_linux_x86_64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-amd64"],
 )
 dx_pins.archive(
     name = "cosign_macos_arm64",
@@ -2160,7 +2137,6 @@ use_repo(
     "rules_fortran",
     "rules_haskell",
     "rules_julia",
-    "rules_ocaml",
     "rules_perl",
     "rules_powershell",
     "rules_ruby",
@@ -2354,6 +2330,7 @@ single_version_override(
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
     ],
     version = "0.4.1",
 )

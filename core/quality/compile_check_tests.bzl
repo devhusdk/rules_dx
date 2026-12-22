@@ -2,7 +2,7 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_ADAPTERS")
-load(":compile_check.bzl", "COMPILE_CHECK_TOOLS", "flang_check_argv", "ghc_check_argv", "ldc_check_argv", "ocaml_aliases", "ocaml_check_argv", "swiftc_check_argv", "zig_check_argv", "zig_replayable")
+load(":compile_check.bzl", "COMPILE_CHECK_TOOLS", "flang_check_argv", "ghc_check_argv", "ldc_check_argv", "ocaml_aliases", "ocaml_check_argv", "replay_requirements", "swiftc_check_argv", "zig_check_argv", "zig_replayable")
 
 visibility(["//core/quality/tests"])
 
@@ -226,6 +226,16 @@ def compile_check_unit_tests(name):
                 "zig cc_common relink argv (no .zig root module) is rejected by the rewrite",
                 zig_check_argv([_ZIG, "build-lib", "-fPIC", "-fcompiler-rt", "-femit-bin=out/a.a", "out/a.bc"], "").error != "",
                 True,
+            ),
+            expect_equal(
+                "the replay of a path mapped command line is path mapped",
+                replay_requirements(["bazel-out/cfg/bin/tools/ocamlc", "-c", "a.ml"]),
+                {"supports-path-mapping": ""},
+            ),
+            expect_equal(
+                "the replay of any other command line is not path mapped",
+                replay_requirements([_OCAMLC, "-I", _STAGED, "-c", "a.ml"]),
+                {},
             ),
             expect_equal(
                 "zig relink argv is not replayable",

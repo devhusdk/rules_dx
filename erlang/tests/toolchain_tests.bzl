@@ -1,7 +1,7 @@
 """Erlang toolchain pin, launcher and cell tests."""
 
 load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE", "WINDOWS_DROPPED_PATHS", "decode_otp", "dropped_application", "erl_script", "erts_mismatch_message", "is_windows_cell", "nif_include_dir")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION")
 load("//erlang/private/toolchain:repos.bzl", "hub_build", "nif_compatible_cases", "nif_header_cases", "otp_pin")
@@ -58,14 +58,7 @@ def _checks():
         expect_false("prefix is not enough", dropped_application("wxwidgets-1.0")),
     ]
 
-def erlang_metadata_tests(name, size):
-    """Declares the Erlang toolchain metadata test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+erlang_metadata_tests = load_tests(_checks)
 
 _DEFAULT = "//conditions:default"
 
@@ -82,11 +75,4 @@ def _cell_checks():
         expect_equal("no cells is always incompatible", list(cell_cases(_PACKAGE, [], "erlang").keys()), [_DEFAULT]),
     ]
 
-def erlang_cell_tests(name, size):
-    """Declares the OTP cell setting test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _cell_checks(),
-        size = size,
-    )
+erlang_cell_tests = load_tests(_cell_checks)

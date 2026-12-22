@@ -1,6 +1,6 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 _BAZELIGNORE = """node_modules
@@ -172,10 +172,4 @@ def _checks():
         _file("defs.bzl"),
     )
 
-def repos_tests(name):
-    """Declares the test of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+repos_tests = load_tests(_checks)

@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//ansible/...", "//config", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
+visibility(["//ansible/...", "//config/tests", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {"platforms":["linux_x86_64","macos_arm64","windows_arm64","windows_x86_64"],"quality":{"aspects":{"lint":["android_sdk_aspect"],"typecheck":["android_sdk_aspect"]},"bzl":"android/private/quality:android_sdk.bzl","file_extensions":[],"licenses":["android-sdk-license"]},"setup":{"cc_toolchains":true,"licenses":[{"id":"android-sdk-license","platforms":["linux_x86_64","macos_arm64","windows_arm64","windows_x86_64"]}]},"title":"Android","unsupported":{"linux_arm64":"Google ships no Linux arm64 Android build-tools, platform-tools or NDK"}},

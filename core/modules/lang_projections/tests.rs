@@ -94,7 +94,7 @@ fn langs_bzl_keeps_the_keys_starlark_reads() {
         skeleton,
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//ansible/...\", \"//config\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
+             visibility([\"//ansible/...\", \"//config/tests\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
              LANGS = json.decode(...)\n\n\
              CORE_FAMILIES = json.decode(...)\n\n\
              NON_LANGUAGES = json.decode(...)\n"

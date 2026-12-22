@@ -1,7 +1,6 @@
 package common
 
 import (
-	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -21,7 +20,7 @@ type AndroidManifest struct {
 
 func ParseAndroidManifest(content []byte) (AndroidManifest, error) {
 	var m AndroidManifest
-	dec := xml.NewDecoder(bytes.NewReader(content))
+	dec := NewXMLDecoder(content)
 	depth := 0
 	sawRoot := false
 	sawSDK := false

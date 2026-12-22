@@ -3,7 +3,9 @@ package ownership
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -243,19 +245,91 @@ func msixArgs(t *testing.T, manifest string) language.GenerateArgs {
 	return args
 }
 
-func TestGenerateReportsUnreadableFiles(t *testing.T) {
-	for file, content := range map[string]string{"site.yaml": "- hosts: all\n", "greet.f90": "module greet\nend module greet\n"} {
-		t.Run(file, func(t *testing.T) {
-			fixture.CheckReads(t, NewLanguage, "pkg/demo/"+file, func(t *testing.T) language.GenerateArgs {
-				return fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/" + file: content}, []string{file})
-			})
+func TestGenerateReportsAnUnreadableMsixManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, "pkg/demo/"+msixManifest, func(t *testing.T) language.GenerateArgs {
+		return msixArgs(t, testMsixManifest)
+	})
+}
+
+func TestGenerateSkipsDirectoriesNamedLikeSources(t *testing.T) {
+	for _, name := range []string{"conf.yaml", "greet.f90"} {
+		t.Run(name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := fixture.Generate(t, lang, map[string]string{"pkg/demo/" + name + "/file": ""}, []string{name})
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %d rules, want none", len(result.Gen))
+			}
+			fixture.WantRefusals(t, lang, nil)
 		})
 	}
-	t.Run(msixManifest, func(t *testing.T) {
-		fixture.CheckReads(t, NewLanguage, "pkg/demo/"+msixManifest, func(t *testing.T) language.GenerateArgs {
-			return msixArgs(t, testMsixManifest)
+}
+
+func utf16Text(text string, unit func(uint16) []byte) string {
+	var out strings.Builder
+	for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
+		out.Write(unit(u))
+	}
+	return out.String()
+}
+
+func TestGenerateDecodesTheMsixManifest(t *testing.T) {
+	manifest := func(encoding, name string) string {
+		return `<?xml version="1.0" encoding="` + encoding + `"?><Package><Identity Name="Demo" Publisher="CN=` + name + `" Version="1.0.0.0"/><Properties><Logo>logo.png</Logo></Properties></Package>`
+	}
+	for _, tc := range []struct{ name, content string }{
+		{"UTF-8", manifest("utf-8", "Søren")},
+		{"UTF-8 with a BOM", "\ufeff" + manifest("utf-8", "Søren")},
+		{"UTF-16 little endian", utf16Text(manifest("utf-16", "Søren"), func(u uint16) []byte { return []byte{byte(u), byte(u >> 8)} })},
+		{"UTF-16 big endian", utf16Text(manifest("utf-16", "Søren"), func(u uint16) []byte { return []byte{byte(u >> 8), byte(u)} })},
+		{"windows-1252", manifest("windows-1252", "S\xf8ren")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			result := lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.WantRefusals(t, lang, nil)
+			if len(result.Gen) != 1 || result.Gen[0].AttrString("publisher") != "CN=Søren" {
+				t.Fatalf("generated %+v, want one %s published by CN=Søren", result.Gen, msixKind)
+			}
 		})
-	})
+	}
+}
+
+func TestHandwrittenMsixPackage(t *testing.T) {
+	const handwritten = "msix_package(name = \"installer\", binary = \":demo\", identity_name = \"Demo\")\n"
+	const generated = "msix_package(name = \"demo_msix\", binary = \":demo\", identity_name = \"Demo\")\n"
+	const malformed = "<Package>"
+	refusal := []string{"parse " + msixManifest + ": "}
+	for _, tc := range []struct {
+		name, build, manifest string
+		want                  string
+		refusals              []string
+	}{
+		{"none", "", testMsixManifest, "demo_msix", nil},
+		{"handwritten", handwritten, testMsixManifest, "", nil},
+		{"handwritten beside a malformed manifest", handwritten, malformed, "", nil},
+		{"generated", generated, testMsixManifest, "demo_msix", nil},
+		{"both", handwritten + generated, testMsixManifest, "demo_msix", nil},
+		{"generated beside a malformed manifest", generated, malformed, "", refusal},
+		{"both beside a malformed manifest", handwritten + generated, malformed, "", refusal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := msixArgs(t, tc.manifest)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			lang := NewLanguage()
+			var names []string
+			for _, r := range lang.GenerateRules(args).Gen {
+				names = append(names, r.Name())
+			}
+			if got := strings.Join(names, " "); got != tc.want {
+				t.Errorf("generated %q, want %q", got, tc.want)
+			}
+			fixture.WantRefusals(t, lang, tc.refusals)
+		})
+	}
 }
 
 func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {

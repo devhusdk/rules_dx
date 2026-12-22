@@ -7,7 +7,7 @@ mod tests {
 
     use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
 
-    const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
+    const UNPINNED: &[&str] = &["tar.bzl", "rules_batch"];
 
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];

@@ -39,7 +39,10 @@ write_file(
     content = [
         "pub const PLATFORM_NAMES: &[&str] = &{};".format(json.encode(sorted(PLATFORM_LABELS))),
         "pub const PLATFORM_LABEL_PREFIXES: &[(&str, &str)] = &[{}];".format(", ".join([
-            "({}, {})".format(json.encode(prefix), json.encode(name))
+            "({}, {})".format(
+                json.encode(prefix),
+                json.encode(name),
+            )
             for prefix, name in PLATFORM_LABEL_PREFIXES.items()
         ])),
         "",

@@ -48,6 +48,21 @@ def _trivy_cfg(family, resources = "light"):
 _TRIVY_MERGED = real_merged_config([_trivy_cfg("terraform"), _trivy_cfg("bicep"), _trivy_cfg("kubernetes")])
 _YAML_MERGED = real_merged_config([_ANSIBLE_ALL.cfg, _YAML_ALL.cfg])
 
+def _hosted_member(family, tool):
+    """A family member whose lint shard runs the tool in the JVM host and whose format shard runs none."""
+    row = {
+        "capabilities": ["lint"],
+        "engine": "split",
+        "jvm_entry": "a.B.main",
+        "kind": "executable",
+        "resources": "light",
+        "shard": family,
+    }
+    return real_member(real_config({tool: row}, {family + "_" + capability: {"capability": capability, "doc": family, "shard": family} for capability in ["format", "lint"]}))
+
+_HOSTED_A = _hosted_member("a", "pmd")
+_HOSTED_B = _hosted_member("b", "spotbugs")
+
 def _shard_tools(cfg):
     return {name: shard["tools"] for name, shard in cfg.shards.items()}
 
@@ -73,6 +88,8 @@ def bundle_unit_tests(name):
             expect_equal("an attr both members declare is a collision", "b and a both declare attr _dup", real_bundle_error("lint", [_MEMBER_A, _MEMBER_B])),
             expect_equal("a tool attr that both members run is not a collision", "", real_bundle_error("format", [_YAML_MEMBER, _ANSIBLE_MEMBER])),
             expect_equal("base attrs and unsafe_fixes may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
+            expect_equal("only a shard with a hosted JVM tool depends on the JVM host, so the other shards fetch no JDK", ["a_lint"], [name for name, shard in _HOSTED_A.cfg.shards.items() if "_jvm_host" in shard["attrs"]]),
+            expect_equal("two shards may share the JVM host", "", real_bundle_error("lint", [_HOSTED_A, _HOSTED_B])),
             expect_equal("a member runs only the shards of the bundle's capability", "needs at least one lint shard", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
             expect_equal("the core member runs no tool shard", ["real_format", "real_lint", "real_typecheck"], sorted(_CORE_MEMBER.shards)),
             expect_equal("a core tool member runs its own shards", ["real_biome_format", "real_biome_lint"], sorted(_BIOME_MEMBER.shards)),

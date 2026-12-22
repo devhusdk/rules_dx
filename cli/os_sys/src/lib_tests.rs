@@ -1,4 +1,3 @@
-#[cfg(unix)]
 use super::*;
 #[cfg(unix)]
 use core::time::Duration;
@@ -68,4 +67,27 @@ fn a_file_is_not_a_terminal() {
     let file = File::open("/dev/null").expect("open");
     drop(tty::columns(&file).expect_err("not a terminal"));
     drop(tty::foreground_group(&file).expect_err("not a terminal"));
+}
+
+#[test]
+fn an_unknown_sysctl_is_no_flag() {
+    assert!(!host::sysctl_flag(c"dx.no_such_name"));
+}
+
+#[test]
+fn only_macos_names_its_cpu() {
+    let brand = host::cpu_brand();
+    assert_eq!(
+        brand.is_some_and(|name| !name.is_empty()),
+        cfg!(target_os = "macos")
+    );
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn only_an_arm64_mac_sets_the_arm64_flag() {
+    assert_eq!(
+        host::sysctl_flag(c"hw.optional.arm64"),
+        cfg!(target_os = "macos")
+    );
 }

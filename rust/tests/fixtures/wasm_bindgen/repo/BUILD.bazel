@@ -1,16 +1,17 @@
-load("@rules_dx//javascript:defs.bzl", javascript_wasm_bindgen_library = "javascript_wasm_bindgen_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_wasm_bindgen_library")
 
 genrule(
     name = "bundle_raw",
+    testonly = True,
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw"],
     outs = ["raw.wasm"],
     cmd = "cp $(execpath @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw) $@",
-    testonly = True,
     visibility = ["//visibility:public"],
 )
 
 genrule(
     name = "bundle_web_js",
+    testonly = True,
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web"],
     outs = ["web.js"],
     cmd = """
@@ -21,12 +22,12 @@ genrule(
           esac
         done
     """,
-    testonly = True,
     visibility = ["//visibility:public"],
 )
 
 genrule(
     name = "bundle_web_wasm",
+    testonly = True,
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web"],
     outs = ["web_bg.wasm"],
     cmd = """
@@ -36,12 +37,12 @@ genrule(
           esac
         done
     """,
-    testonly = True,
     visibility = ["//visibility:public"],
 )
 
 genrule(
     name = "bundle_bare_js",
+    testonly = True,
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare"],
     outs = ["bare.js"],
     cmd = """
@@ -52,12 +53,12 @@ genrule(
           esac
         done
     """,
-    testonly = True,
     visibility = ["//visibility:public"],
 )
 
 genrule(
     name = "bundle_bare_no_ts",
+    testonly = True,
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare"],
     outs = ["bare_no_ts.txt"],
     cmd = """
@@ -68,13 +69,12 @@ genrule(
         done
         echo ok > $@
     """,
-    testonly = True,
     visibility = ["//visibility:public"],
 )
 
 javascript_wasm_bindgen_library(
     name = "selected_web_js",
-    bindgen = "@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
     testonly = True,
+    bindgen = "@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
     visibility = ["//visibility:public"],
 )

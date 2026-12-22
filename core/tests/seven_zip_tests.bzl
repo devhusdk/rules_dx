@@ -2,7 +2,7 @@
 
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "exe_name", "strip_exe")
-load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
+load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 visibility("private")
@@ -24,6 +24,7 @@ def _checks():
         expect_equal("archive extractor", extractors["linux_x86_64"], struct(archive = "7z-linux-x64.tar.xz", binary = "7zzs", sha256 = _SHA256, url = "https://example.com/7z-linux-x64.tar.xz")),
         expect_equal("single file extractor takes the first url", extractors["windows_x86_64"], struct(archive = None, binary = "7zr.exe", sha256 = _SHA256, url = "https://example.com/7zr.exe")),
         expect_equal("windows arm64 runs the x86 binary", extractors["windows_arm64"], extractors["windows_x86_64"]),
+        expect_equal("a repository rule gets the extractors from their JSON", decode_seven_zip(json.encode(extractors)), extractors),
         expect_equal("a pinned host has no error", seven_zip_host_error(extractors, "Linux", "amd64"), ""),
         expect_equal(
             "an unpinned host names the pinned ones",

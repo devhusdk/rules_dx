@@ -1,6 +1,6 @@
 load("//cc:defs.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core:cells.bzl", "unsupported")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:gate_test.bzl", "gate_probe")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY")

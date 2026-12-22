@@ -135,11 +135,7 @@ public final class Diagnostics {
     return out.append("]}\n").toString();
   }
 
-  /**
-   * Extracts the source-jar entries ending in one of {@code suffixes} under {@code target}.
-   *
-   * <p>Records each extracted path in {@code names} as {@code srcjar!/entry}.
-   */
+  /** Extracts the entries with one of {@code suffixes} and names each {@code srcjar!/entry}. */
   public static List<String> extract(
       final String srcjar,
       final Path target,

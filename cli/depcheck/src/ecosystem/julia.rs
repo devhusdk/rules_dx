@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
-use crate::toml_util::parse_toml_file;
+use crate::toml_util::{parse_toml_file, parse_toml_lock};
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
@@ -43,7 +43,7 @@ pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
 
 #[inline]
 pub fn parse_julia_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+    let data = parse_toml_lock(path)?;
     let mut locked = BTreeMap::new();
     let Some(packages) = data
         .get("deps")

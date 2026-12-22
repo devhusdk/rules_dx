@@ -1,0 +1,34 @@
+-- fortran/mixed/fpm.lock.json --
+{
+  "ecosystem": "fpm",
+  "inputs": {},
+  "packages": [
+    {"name": "fftpack", "version": "1.0.0"},
+    {"name": "json-fortran", "version": "8.3.0"},
+    {"name": "stdlib", "version": "0.5.0"},
+    {"name": "test-drive", "version": "0.4.0"}
+  ],
+  "schema": 1
+}
+-- fortran/mixed/fpm.toml --
+name = "hello"
+
+[dependencies]
+stdlib = "0.5.0"
+json-fortran = "8.3.0"
+
+[dev-dependencies]
+test-drive = "0.4.0"
+-- fortran/mixed/src/hello.f90 --
+module hello
+  use stdlib_ascii, only: to_upper
+  use fftpack
+  implicit none
+  ! use json_fortran
+end module hello
+-- fortran/mixed/test/check.f90 --
+program check
+  use testdrive, only: error_type
+  use test_drive
+  use hello
+end program check

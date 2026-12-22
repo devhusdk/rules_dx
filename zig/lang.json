@@ -129,6 +129,16 @@
             }
           }
         }
+      },
+      {
+        "name": "wasm",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [
+          "wasip1_wasm32",
+          "web_wasm32"
+        ],
+        "target": "@rules_dx//zig/private/wasm:{platform}"
       }
     ]
   },

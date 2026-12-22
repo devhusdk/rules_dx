@@ -453,11 +453,7 @@ mod tests {
                 link_input(&source.join(input), &root.join(input)).unwrap();
             }
             for name in files {
-                assert_eq!(
-                    fs::read_to_string(root.join(name)).unwrap(),
-                    name,
-                    "{case}"
-                );
+                assert_eq!(fs::read_to_string(root.join(name)).unwrap(), name, "{case}");
             }
             assert!(is_link(&root.join(whole)), "{case}: {whole} is one link");
         }

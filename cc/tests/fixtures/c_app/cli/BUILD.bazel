@@ -87,17 +87,6 @@ dx_format_test(
     tool = "@llvm//tools:clang-format",
 )
 
-filegroup(
-    name = "consumer_srcs",
-    srcs = glob([
-        "*.c",
-        "*.h",
-    ]) + [
-        "BUILD.bazel",
-    ],
-    visibility = ["//cc/tests/fixtures/c_app:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

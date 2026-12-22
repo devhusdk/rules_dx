@@ -598,7 +598,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
 | `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
 | `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock, or `rebar.config` when there is no `mix.exs` | `lock` and `mix.lock` beside it, or rebar.lock for a rebar.config set |
-| `pub.from_lock` of `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
+| `pub.from_lock` of `@rules_dx//dart:extensions.bzl`, `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
 
@@ -681,6 +681,7 @@ nuget.lock(
     name = "nuget",
     lock = "//third_party/dotnet:nuget.lock.json",
 )
+use_repo(nuget, "nuget")
 ```
 
 - The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
@@ -729,6 +730,7 @@ ruby.lock(
     name = "gems",
     lock = "//apps/rb:ruby.lock.json",
 )
+use_repo(ruby, "gems")
 ```
 
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
@@ -744,6 +746,7 @@ julia.from_manifest(
     name = "julia_app_pkgs",
     lockfile = "//julia/app:Manifest.bazel.json",
 )
+use_repo(julia, "julia_app_pkgs")
 ```
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
@@ -758,6 +761,7 @@ composer.lock(
     name = "php_deps",
     lock = "//apps/php:composer.lock.json",
 )
+use_repo(composer, "php_deps")
 ```
 
 - `composer.json` must sit beside `composer.lock.json`.
@@ -772,6 +776,7 @@ cpan.lock(
     name = "perl_app_cpan",
     lock = "//perl/app/third_party:cpan.lock.json",
 )
+use_repo(cpan, "perl_app_cpan")
 ```
 
 - The `cpanfile` and `cpanfile.snapshot` sit beside `cpan.lock.json`. The distributions of the snapshot and the lock must match, or the check fails.
@@ -803,6 +808,7 @@ dub.lock(
     name = "dub_deps",
     lock = "//d:dub.lock.json",
 )
+use_repo(dub, "dub_deps")
 ```
 
 - `dub.json` must sit beside `dub.lock.json`.
@@ -817,6 +823,7 @@ fpm.lock(
     name = "fpm_deps",
     lock = "//f:fpm.lock.json",
 )
+use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
@@ -865,11 +872,15 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 ### cabal
 
 ```starlark
-cabal = use_extension("//haskell:extensions.bzl", "cabal")
-cabal.lock(name = "hackage", lock = "//third_party:cabal.lock.json")
+cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+cabal.lock(
+    name = "hackage",
+    lock = "//third_party:cabal.lock.json",
+)
+use_repo(cabal, "hackage")
 ```
 
-- The manifest is `cabal.project` in the package of the `deps` label. The locks are `cabal.project.freeze` and the `cabal.lock.json` beside it.
+- The manifest is `cabal.project` beside the lock. The locks are `cabal.lock.json` and the `cabal.project.freeze` beside it.
 - A check runs the cabal lock step with `--check`. `--apply` runs it and keeps both lock files in step. `--offline` fails with `offline_required`; `--apply --frozen` fails with `frozen_locked`.
 - A set takes no `set:package` without a version. `dx update <set>:<package> <version> --apply` rewrites the bound in `build-depends` first, then resolves again.
 - `dx security` matches the `any.<name> ==<version>` pins of `cabal.project.freeze` against the `hackage` advisories. Flags and `installed` boot packages are skipped.
@@ -883,6 +894,7 @@ ansible.lock(
     name = "ansible_collections",
     lock = "//:ansible.lock.json",
 )
+use_repo(ansible, "ansible_collections")
 ```
 
 - `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.

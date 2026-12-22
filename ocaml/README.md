@@ -21,26 +21,22 @@ dx test //ocaml/...
 
 Pin versions in `*.opam.locked` files beside your `*.opam` manifest. Then:
 
-1. Run `dx update --apply`. It reads the `depends:` lists of the
-   `*.opam.locked` files and writes `opam.lock.json`. Sources and sha256
-   digests come from the opam-repository commit that `ocaml/pins.json` pins.
-   Nothing runs opam.
-2. Run `dx generate --apply`. With `opam.lock.json` beside the root
-   `<name>.opam`, it adds the `opam.lock` stanza for the `@opam` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
+   opam.lock(
+       name = "opam",
+       lock = "//:opam.lock.json",
+   )
+   use_repo(opam, "opam")
+   ```
+
+   `@opam` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `opam.lock.json` from the
+   `depends:` lists of the `*.opam.locked` files.
 3. Depend on a package as `@opam//<package>`, for example `@opam//crowbar`.
-
-The stanza looks like this:
-
-```python
-opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
-opam.lock(
-    name = "opam",
-    lock = "//:opam.lock.json",
-)
-use_repo(opam, "opam")
-```
 
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.

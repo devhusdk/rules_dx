@@ -92,7 +92,6 @@ members = [
   "cli/exec_worktree",
   "cli/families",
   "cli/fingerprint",
-  "tools/testing/floor",
   "cli/generate",
   "cli/gomod",
   "cli/host_env",

@@ -2007,13 +2007,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dx_floor"
-version = "0.0.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
@@ -2925,7 +2918,6 @@ name = "hermetic"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

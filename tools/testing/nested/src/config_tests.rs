@@ -103,7 +103,7 @@ fn the_config_reads_the_remote_rc_only_when_the_shared_root_holds_one() {
 fn the_config_takes_the_declared_symlink_mode_only_on_windows() {
     let fixture = Fixture::new();
     for (vars, mode) in [
-        (&[][..], WindowsSymlinks::On),
+        (&[][..], WindowsSymlinks::Off),
         (&[(WINDOWS_SYMLINKS_ENV, "on")], WindowsSymlinks::On),
         (&[(WINDOWS_SYMLINKS_ENV, "off")], WindowsSymlinks::Off),
     ] {

@@ -53,9 +53,7 @@ const STDOUT_HEAD: usize = 3000;
 const STDOUT_TAIL: usize = 1000;
 pub const VERIFY_USAGE: &str = "verify --matrix <release_matrix.json> --records <dir> --archives <dir> --sha <commit> --version <version> --workflow-ref <ref>";
 pub const VERSION_USAGE: &str = "version --exe <path>";
-const WINDOWS_BAZELRC: &str = "startup --output_user_root=C:/bz
-startup --windows_enable_symlinks
-";
+const WINDOWS_BAZELRC: &str = "startup --output_user_root=C:/bz\n";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

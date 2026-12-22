@@ -1739,7 +1739,7 @@ fn stage_consumer_writes_the_windows_flags_after_the_init_bazelrc() {
     let dir = stage_consumer(&consumer, Path::new("dx"), work, true, &runner).expect("stage");
     assert_eq!(
         fs::read_to_string(dir.join(".bazelrc")).expect("rc"),
-        "startup --output_user_root=C:/bz\nstartup --windows_enable_symlinks\n"
+        "startup --output_user_root=C:/bz\n"
     );
 }
 

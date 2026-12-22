@@ -32,7 +32,7 @@ inputs:
   windows-symlinks:
     description: on or off. The --windows_enable_symlinks mode of every Bazel server on Windows. off also takes the right to create symlinks from every later bash, pwsh and powershell step.
     required: false
-    default: "on"
+    default: "off"
 runs:
   using: composite
   steps:

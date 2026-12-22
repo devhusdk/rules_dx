@@ -4,7 +4,7 @@ inputs:
   windows-symlinks:
     description: on or off, passed to setup-bazel.
     required: false
-    default: "on"
+    default: "off"
 runs:
   using: composite
   steps:

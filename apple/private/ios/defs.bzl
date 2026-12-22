@@ -1,6 +1,6 @@
 """The iOS cells apps and frameworks build for."""
 
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
+load("//apple/private/bundle:defs.bzl", "XCODE_CC")
 load("//core:platform.bzl", "platforms_transition")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load(":validate.bzl", "IOS_PLATFORMS", "IOS_PLATFORM_NAMES")
@@ -19,8 +19,7 @@ CELL_SETTINGS = [
     _PLATFORM_TYPE_SETTING,
     _MINIMUM_OS_SETTING,
     _XCODE_SETTING,
-    CC_COMPILER,
-]
+] + XCODE_CC.keys()
 
 def ios_platforms():
     """Returns the supported iOS platform names, such as device/arm64."""

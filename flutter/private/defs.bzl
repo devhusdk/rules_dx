@@ -7,7 +7,7 @@ load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_applica
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
+load("//apple/private/bundle:defs.bzl", "XCODE_CC")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
@@ -168,7 +168,7 @@ def _ios_simulator_impl(_settings, _attr):
 _ios_simulator_transition = transition(
     implementation = _ios_simulator_impl,
     inputs = [],
-    outputs = [CC_COMPILER, _COMPILATION_MODE, _IOS_MULTI_CPUS],
+    outputs = XCODE_CC.keys() + [_COMPILATION_MODE, _IOS_MULTI_CPUS],
 )
 
 def _flutter_ios_simulator_app_impl(ctx):

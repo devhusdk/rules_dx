@@ -9,7 +9,7 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
-load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlCcInfo", "OCamlDepsInfo", "OCamlImportInfo")
+load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo", "OCamlImportInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -201,7 +201,6 @@ def _dune_library_impl(ctx):
     afiles = archives[1:]
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
-    empty = lambda field: merge(field, [])
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
     if stubs:
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
@@ -220,28 +219,21 @@ def _dune_library_impl(ctx):
         OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
             cli_link_deps = merge("cli_link_deps", [archive]),
-            link_archives_deps = merge("link_archives_deps", [archive]),
             archives = merge("archives", [archive]),
-            structs = empty("structs"),
-            astructs = empty("astructs"),
             afiles = merge("afiles", afiles),
-            ofiles = empty("ofiles"),
-            cmxs = empty("cmxs"),
-            cmts = empty("cmts"),
-            cmtis = empty("cmtis"),
+            ofiles = merge("ofiles", []),
             paths = merge("paths", [tree.path]),
         ),
         OCamlArchiveInfo(archive = archive),
         OCamlImportInfo(name = ctx.label.name),
         cc_info,
-        OCamlCcInfo(direct = cc_info, archived = cc_info),
         OutputGroupInfo(archive = depset([archive])),
         QualitySourcesInfo(direct_sources = {}),
     ]
 
 _dx_dune_library = rule(
     implementation = _dune_library_impl,
-    doc = "Builds one library package of a dune workspace and exposes it to rules_ocaml deps.",
+    doc = "Builds one library package of a dune workspace and exposes it to the deps of OCaml targets.",
     attrs = _WORKSPACE_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "library": attr.string(doc = "The dune (name) of the library whose archive is linked; defaults to the package."),

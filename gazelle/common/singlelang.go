@@ -297,7 +297,7 @@ func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
 }
 
 func (l *SingleLang) FailRead(pkg, file string, err error) {
-	l.fail(InPackage(pkg), "%s: %s: read %s: %v", l.spec.LanguageName, pkg, file, err)
+	FailRead(l.fail, l.spec.LanguageName, pkg, file, err)
 }
 
 func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }

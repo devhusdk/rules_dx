@@ -26,6 +26,8 @@ func TestMayBeOutput(t *testing.T) {
 		{name: "rule name", build: declared, entry: "texts", want: true},
 		{name: "every output is declared", build: declared, entry: "gone.txt"},
 		{name: "rules without outputs", build: "package(default_visibility = [])\n\nexports_files([\"x\"])\n\nfilegroup(name = \"f\")\n\nown_library(name = \"o\")\n", entry: "gone.txt"},
+		{name: "tests and programs", build: "sh_test(name = \"t\")\n\nsh_binary(name = \"b\")\n\nsh_library(name = \"l\")\n", entry: "gone.txt"},
+		{name: "the program itself", build: "sh_binary(name = \"b\")\n", entry: "b", want: true},
 		{name: "macro that declares no output", build: "stamp(name = \"s\")\n", entry: "s.txt", want: true},
 		{name: "macro without a name", build: "stamps()\n", entry: "s.txt", want: true},
 		{name: "rules made in a comprehension", build: "[genrule(name = n, outs = [n + \".txt\"]) for n in [\"s\"]]\n", entry: "s.txt", want: true},

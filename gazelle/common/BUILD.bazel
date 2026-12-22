@@ -42,6 +42,7 @@ go_library(
         "dirs.go",
         "doc.go",
         "dotnetplatform.go",
+        "entries.go",
         "erlangnif.go",
         "errors.go",
         "external.go",
@@ -79,6 +80,7 @@ go_library(
         "tsconfig.go",
         "walkfollow.go",
         "webcomponent.go",
+        "xmldecoder.go",
     ],
     embedsrcs = [
         "dotnet_namespaces.txt",
@@ -105,6 +107,7 @@ go_library(
         "@gazelle//v2/rule",
         "@org_golang_x_mod//modfile",
         "@org_golang_x_net//html",
+        "@org_golang_x_net//html/charset",
     ],
 )
 
@@ -118,6 +121,7 @@ go_test(
         "common_test.go",
         "deps_test.go",
         "dirs_test.go",
+        "entries_test.go",
         "erlangnif_test.go",
         "errors_test.go",
         "external_lock_test.go",

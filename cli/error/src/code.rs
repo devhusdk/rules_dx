@@ -37,12 +37,6 @@ impl Cause {
             Self::Unknown => "unknown",
         }
     }
-
-    #[inline]
-    #[must_use]
-    pub fn of(code: &str) -> Self {
-        ErrorCode::parse(code).map_or(Self::Operational, ErrorCode::cause)
-    }
 }
 
 struct Entry {

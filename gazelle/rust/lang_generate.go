@@ -401,7 +401,7 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	for _, r := range gen {
 		prior := matchingRule(old, r)
 		for _, key := range []string{"aliases", "deps"} {
-			if prior == nil || !(prior.ShouldKeep() || keptAttr(prior, key)) {
+			if prior == nil || !keptAttr(prior, key) {
 				markHubCalls(r.Attr(key), use)
 			}
 		}
@@ -460,10 +460,8 @@ func matchingRule(old []*rule.Rule, r *rule.Rule) *rule.Rule {
 	return nil
 }
 
-// keptAttr matches gazelle's merge, which reads # keep from the attribute assignment.
 func keptAttr(r *rule.Rule, key string) bool {
-	comments := r.AttrComments(key)
-	return comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
+	return common.KeptAttr(r, key)
 }
 
 func markHubCalls(e bzl.Expr, use map[string]bool) {
@@ -565,6 +563,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		return
 	}
 	r := rule.NewRule(scriptKind, scriptName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, args.Rel, func(testOnly bool) bool { return !testOnly }))
 	rel := manifest.build.path
 	r.SetAttr("srcs", []string{rel})
 	r.SetAttr("crate_root", rel)
@@ -932,6 +931,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("srcs", common.KeepSelects(label.New("", pkg, name), srcs))
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
 	if kind == testKind {
 		common.SizeSmall(r)
 	}
@@ -954,6 +954,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	} else {
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
+		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
 		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
@@ -1420,6 +1421,9 @@ func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule
 	}
 	info := rustKinds[r.Kind()]
 	return !slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		if attr == compileDataAttr {
+			return !lostItsCrate(args, r)
+		}
 		managed := attr == "name" || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
 		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
 	})

@@ -3,6 +3,7 @@ package python
 import (
 	"context"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -927,39 +928,41 @@ func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 }
 
 func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
-	for _, tc := range []struct {
-		deps string
-		want string
+	const selected = ` + select({
+        "//conditions:default": ["//x:other"],
+    })`
+	for name, tc := range map[string]struct {
+		deps, want string
+		files      map[string]string
 	}{
-		{`[":foo"]`, ":conftest,:foo"},
-		{`["conftest", ":foo"]`, ":foo,conftest"},
-		{`["//pkg/demo:conftest", ":foo"]`, "//pkg/demo:conftest,:foo"},
-		{`["@workspace//pkg/demo:conftest", ":foo"]`, ":foo,@workspace//pkg/demo:conftest"},
-		{`["//pkg:conftest", ":foo"]`, "//pkg:conftest,:conftest,:foo"},
+		"only dep":                     {deps: `[":foo"]`, want: `[":foo"]`},
+		"beside a conftest":            {deps: `[":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"beside a select":              {deps: `[":foo"]` + selected, want: `[":foo"]` + selected},
+		"conftest without a colon":     {deps: `["conftest", ":foo"]`, want: "[\n        \"conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with its package":    {deps: `["//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with the module":     {deps: `["@workspace//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"@workspace//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest of another package":  {deps: `["//pkg:conftest", ":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n        \"//pkg:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"beside a conftest and select": {deps: `[":foo"]` + selected, want: "[\n        \":conftest\",\n        \":foo\",\n    ]" + selected, files: map[string]string{"conftest.py": ""}},
 	} {
-		root := t.TempDir()
-		fixture.WriteAll(t, root, map[string]string{"pkg/demo/foo_test.py": "import foo\n", "pkg/demo/conftest.py": "x = 1\n"})
-		file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"foo_test\",\n    srcs = [\"foo_test.py\"],\n    deps = "+tc.deps+",\n)\n"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		l := newLang()
-		cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
-		l.Configure(cfg, "pkg/demo", file)
-		result := l.GenerateRules(language.GenerateArgs{
-			Config:       cfg,
-			Dir:          filepath.Join(root, "pkg", "demo"),
-			Rel:          "pkg/demo",
-			RegularFiles: []string{"conftest.py", "foo_test.py"},
-			File:         file,
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "pkg", "demo")
+			files := map[string]string{"foo_test.py": "import foo\n"}
+			maps.Copy(files, tc.files)
+			regular := treetest.Write(t, dir, files)
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"foo_test\",\n    srcs = [\"foo_test.py\"],\n    deps = "+tc.deps+",\n)\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := newLang()
+			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
+			l.Configure(cfg, "pkg/demo", file)
+			result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", RegularFiles: regular, File: file})
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)
+			if got := string(file.Format()); !strings.Contains(got, "\n    deps = "+tc.want+",\n") {
+				t.Errorf("merged into\n%s\nwant deps = %s", got, tc.want)
+			}
 		})
-		i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == "foo_test" })
-		if i < 0 {
-			t.Fatalf("generated = %v", result.Gen)
-		}
-		if got := strings.Join(result.Gen[i].AttrStrings("deps"), ","); got != tc.want {
-			t.Errorf("deps %s became %q, want %q", tc.deps, got, tc.want)
-		}
 	}
 }
 

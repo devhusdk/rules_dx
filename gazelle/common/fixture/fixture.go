@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,7 +16,9 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	bzl "github.com/bazelbuild/buildtools/build"
 )
 
 func Write(t testing.TB, root, name, content string) {
@@ -53,6 +56,91 @@ func GenerateAt(t testing.TB, lang language.Language, rel string, files map[stri
 	return lang.GenerateRules(Args(t, rel, files, regular))
 }
 
+func Merge(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build string) *rule.File {
+	t.Helper()
+	run := func(build string) *rule.File {
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		lang := newLanguage()
+		result := lang.GenerateRules(args)
+		if got := refusals(t, lang); len(got) != 0 {
+			t.Fatalf("refusals = %#v, want none", got)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		return file
+	}
+	merged := run(build)
+	once := string(merged.Format())
+	for _, count := range []string{"second", "third"} {
+		if again := string(run(once).Format()); again != once {
+			t.Errorf("a %s run changed\n%s\nto\n%s", count, once, again)
+			break
+		}
+	}
+	return merged
+}
+
+type Step struct {
+	Write        map[string]string
+	Remove       []string
+	Replace, New string
+	Want         map[string]string
+}
+
+func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) {
+	t.Helper()
+	const rel = "pkg/demo"
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	format := func(expr bzl.Expr) string {
+		return strings.NewReplacer(",\n]", "]", ",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(expr))
+	}
+	for i, step := range steps {
+		WriteAll(t, dir, step.Write)
+		for _, name := range step.Remove {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !strings.Contains(build, step.Replace) {
+			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
+		}
+		build = strings.Replace(build, step.Replace, step.New, 1)
+		Write(t, dir, "BUILD.bazel", build)
+		args := Args(t, rel, nil, nil)
+		args.Config.RepoRoot, args.Dir = root, dir
+		args.Config.Exts = map[string]any{}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				args.Subdirs = append(args.Subdirs, entry.Name())
+			} else {
+				args.RegularFiles = append(args.RegularFiles, entry.Name())
+			}
+		}
+		merged := Merge(t, newLanguage, args, build)
+		build = string(merged.Format())
+		got := map[string]string{}
+		for _, r := range merged.Rules {
+			got[r.Name()] = r.Kind()
+			for _, key := range r.AttrKeys() {
+				got[r.Name()+"."+key] = format(r.Attr(key))
+			}
+		}
+		for key, want := range step.Want {
+			if got[key] != want {
+				t.Errorf("step %d: %s = %s, want %s in\n%s", i, key, got[key], want, build)
+			}
+		}
+	}
+}
+
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	return GenerateAt(t, lang, "pkg/demo", files, regular)
@@ -83,18 +171,38 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func Refusal(t testing.TB, lang language.Language) string {
+func refusals(t testing.TB, lang language.Language) []string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
 		t.Fatalf("%T does not implement language.LifecycleManager", lang)
 	}
 	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
+	return common.Messages(common.Errors.Take())
+}
+
+func WantRefusals(t testing.TB, lang language.Language, want []string) {
+	t.Helper()
+	WantMessages(t, refusals(t, lang), want)
+}
+
+func WantMessages(t testing.TB, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("messages = %q, want %q", got, want)
 	}
-	return got[0].Message
+	for i := range want {
+		WantRefusal(t, got[i], want[i])
+	}
+}
+
+func Refusal(t testing.TB, lang language.Language) string {
+	t.Helper()
+	got := refusals(t, lang)
+	if len(got) != 1 {
+		t.Fatalf("refusals = %q, want exactly one", got)
+	}
+	return got[0]
 }
 
 func Refuse(t testing.TB, lang language.Language, files map[string]string, regular []string) string {
@@ -104,6 +212,48 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
 	}
 	return Refusal(t, lang)
+}
+
+func ReplaceWithDirectory(t testing.TB, name string) {
+	t.Helper()
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(name, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
+	t.Helper()
+	for _, tc := range []struct {
+		name   string
+		change func(t testing.TB, name string)
+		want   []string
+	}{
+		{"readable", func(testing.TB, string) {}, nil},
+		{"missing", func(t testing.TB, name string) {
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+		}, nil},
+		{"unreadable", ReplaceWithDirectory, []string{": read " + path.Base(file) + ": "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := setup(t)
+			if args.Config.Exts == nil {
+				args.Config.Exts = map[string]interface{}{}
+			}
+			common.CacheDirs(args.Config)
+			if !common.IsFile(args.Config, file) {
+				t.Fatalf("%s is not a file", file)
+			}
+			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
+			lang := newLang()
+			lang.GenerateRules(args)
+			WantRefusals(t, lang, tc.want)
+		})
+	}
 }
 
 func ParsedPackage(parsed common.ParsedSource) (string, error) {

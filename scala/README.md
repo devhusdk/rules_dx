@@ -25,8 +25,9 @@ underscores, for example `@maven//:com_google_guava_guava`. See
 
 ### Writing targets
 
-Warnings fail the build unless a target turns that off. Other attributes pass
-through to `rules_scala`.
+Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
+`-Xlint:_`. Warnings fail the build unless a target turns that off. Other
+attributes pass through to `rules_scala`.
 
 ## Quality
 

@@ -42,4 +42,20 @@ mod tests {
         );
         fs::remove_dir_all(&out).expect("cleanup");
     }
+
+    #[test]
+    fn a_consumer_archive_builds_its_app_for_its_platforms() {
+        let archive = dx_testing::env_file("DX_CONSUMER_ARCHIVE");
+        let app = dx_deploy_tools::archive_read_member(&archive, "cross_app")
+            .expect("read the archived app");
+        assert_eq!(machine(&app).as_deref(), Some("aarch64"));
+
+        let identity = dx_deploy_tools::archive_read_member(&archive, "IDENTITY.txt")
+            .expect("read the archive identity");
+        let identity = String::from_utf8(identity).expect("the identity is UTF-8");
+        assert!(
+            identity.lines().any(|line| line == "arch: aarch64"),
+            "{identity}"
+        );
+    }
 }

@@ -82,7 +82,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("lsp_check", Tool::LspCheck, ALL),
     ("collect_native", Tool::CollectNative, ALL),
     ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
@@ -114,6 +113,7 @@ const SUBCOMMANDS: Table = &[
     ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
     ("env_shard_writer", Tool::EnvShardWriter, ALL),
+    ("lsp_check", Tool::LspCheck, ALL),
     ("quality_exec", Tool::QualityExec, ALL),
     ("quality_markdown", Tool::Markdown, ALL),
     ("quality_notebook", Tool::Notebook, ALL),
@@ -205,8 +205,8 @@ mod tests {
                 Some(Tool::DeployTool)
             );
             assert_eq!(
-                tool_for(*os, OsStr::new("lsp_check.exe")),
-                Some(Tool::LspCheck)
+                tool_for(*os, OsStr::new("collect_native.exe")),
+                Some(Tool::CollectNative)
             );
             assert_eq!(
                 tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),

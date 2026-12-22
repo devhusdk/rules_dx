@@ -115,7 +115,7 @@ filegroup(
 
 jar_lsp_tool(
     name = "pkl_lsp",
-    driver = "@dx_prebuilt//:lsp_check",
+    driver = "@dx_prebuilt//dx:lsp_check",
     jar = "@jvm_pkl_lsp//file",
     native_prefix = select({
         ":macos_x86_64": "NATIVE/org/pkl/lsp/treesitter/macos-amd64",

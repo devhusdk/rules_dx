@@ -96,7 +96,6 @@ fn every_program_name_runs_its_own_tool() {
         ),
         ("file", Some("dx_appimage: ")),
         ("ghc", Some("ghc_musl: ")),
-        ("lsp_check", None),
         ("msvc_lib", None),
     ] {
         assert_refused_by(

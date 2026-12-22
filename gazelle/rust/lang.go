@@ -398,6 +398,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
+	result, held := yieldToHandwritten(args.File, result)
 	renamed := adoptExistingNames(args.File, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
@@ -450,7 +451,51 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, result)
+	return mergeStale(args, walked, held, result)
+}
+
+func yieldToHandwritten(file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
+	held := make(map[*rule.Rule]bool)
+	if file == nil {
+		return result, held
+	}
+	yielded := make(map[string]bool)
+	kept := language.GenerateResult{Empty: result.Empty}
+	for i, r := range result.Gen {
+		of := unitTestOf(r)
+		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(file, r, held) {
+			if of == "" {
+				yielded[r.Name()] = true
+			}
+			continue
+		}
+		kept.Gen = append(kept.Gen, r)
+		kept.Imports = append(kept.Imports, result.Imports[i])
+	}
+	return kept, held
+}
+
+func yields(file *rule.File, r *rule.Rule, held map[*rule.Rule]bool) bool {
+	root, crate := r.AttrString("crate_root"), ":"+unitTestOf(r)
+	var rivals []*rule.Rule
+	named := false
+	for _, existing := range file.Rules {
+		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() {
+			return true
+		}
+		if existing.Kind() != r.Kind() || (root == "" || effectiveCrateRoot(existing) != root) && existing.AttrString("crate") != crate {
+			continue
+		}
+		rivals = append(rivals, existing)
+		named = named || existing.Name() == r.Name()
+	}
+	if len(rivals) < 2 {
+		return false
+	}
+	for _, rival := range rivals {
+		held[rival] = true
+	}
+	return !named
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {

@@ -258,6 +258,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		if target.discovered {
 			r.SetPrivateAttr(derivedNameAttr, true)
 		}
+		yielding := target.discovered && !isLibraryKind(r.Kind())
+		if yielding {
+			r.SetPrivateAttr(yieldingAttr, true)
+		}
 		if manifest.edition != rulesDxEdition || r.Kind() == benchmarkKind {
 			r.SetAttr("edition", manifest.edition)
 		}
@@ -307,6 +311,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
+			if yielding {
+				t.SetPrivateAttr(yieldingAttr, true)
+			}
 			testUsed := importedCrates(imports, true)
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
 			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub, locked, crateLabels != nil)
@@ -996,6 +1003,7 @@ func hasUnitTests(tree map[string]*FileFacts) bool {
 const (
 	unitTestOfAttr  = "dx_unit_test_of"
 	derivedNameAttr = "dx_derived_name"
+	yieldingAttr    = "dx_yielding"
 )
 
 func excludesTestOnly(target cargoTarget) bool {
@@ -1260,7 +1268,7 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(args language.GenerateArgs, files []string, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, held map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	claimed := make(map[string]bool)
 	for _, r := range result.Gen {
@@ -1276,6 +1284,9 @@ func mergeStale(args language.GenerateArgs, files []string, result language.Gene
 		}
 	}
 	stale := staleRules(args, desired, func(r *rule.Rule) bool {
+		if held[r] {
+			return true
+		}
 		for _, src := range r.AttrStrings("srcs") {
 			if unclaimed[path.Join(args.Rel, src)] {
 				return true

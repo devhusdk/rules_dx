@@ -16,6 +16,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	bzl "github.com/bazelbuild/buildtools/build"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -353,6 +354,65 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			}
 			if len(l.errors) != 0 || !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("generated %v, want %v (errors %v)", got, tc.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
+	const tool = "src/bin/tool.rs"
+	full := `rust_binary(name = "tool_full", srcs = ["src/bin/tool.rs"], crate_features = ["full"], crate_root = "src/bin/tool.rs", deps = ["//hand:dep"])` + "\n"
+	small := `rust_binary(name = "tool_small", srcs = ["src/bin/tool.rs"], crate_root = "src/bin/tool.rs")` + "\n"
+	for _, tc := range []struct {
+		name, root, source, build string
+		want                      []string
+	}{
+		{"two binaries of one root", tool, "fn main() {}\n", full + small, []string{"rust_binary tool_full", "rust_binary tool_small"}},
+		{"two binaries and their test", tool, "fn main() {}\n#[test]\nfn works() {}\n", full + small + `rust_test(name = "check", crate = ":tool_full")`, []string{"rust_binary tool_full", "rust_binary tool_small", "rust_test check"}},
+		{"a second binary beside the generated one", tool, "fn main() {}\n", full + `rust_binary(name = "tool", srcs = ["src/bin/tool.rs"], crate_root = "src/bin/tool.rs")`, []string{"rust_binary tool_full", "rust_binary tool"}},
+		{"two tests of the generated binary", tool, "fn main() {}\n#[test]\nfn works() {}\n", `rust_test(name = "fast", crate = ":tool")` + "\n" + `rust_test(name = "slow", crate = ":tool", crate_features = ["slow"])`, []string{"rust_test fast", "rust_test slow", "rust_binary tool"}},
+		{"two integration tests of one root", "tests/api.rs", "#[test]\nfn works() {}\n", `rust_test(name = "api_a", srcs = ["tests/api.rs"], crate_features = ["a"])` + "\n" + `rust_test(name = "api_b", srcs = ["tests/api.rs"])`, []string{"rust_test api_a", "rust_test api_b"}},
+		{"a macro around the binary", tool, "fn main() {}\n#[test]\nfn works() {}\n", `my_binary(name = "tool", src = "src/bin/tool.rs")`, []string{"my_binary tool"}},
+		{"one binary under its own name", tool, "fn main() {}\n", full, []string{"rust_binary tool_full"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "demo", map[string]string{
+				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
+				"demo/" + tc.root: tc.source,
+			}, []string{"Cargo.toml"})
+			args.Config.Exts = map[string]interface{}{}
+			var runs []string
+			for range 3 {
+				content := tc.build
+				if len(runs) > 0 {
+					content = runs[len(runs)-1]
+				}
+				file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(content))
+				if err != nil {
+					t.Fatal(err)
+				}
+				args.File = file
+				l := &rustLang{}
+				l.Configure(args.Config, args.Rel, file)
+				result := l.GenerateRules(withSubdirs(args))
+				if len(l.errors) != 0 {
+					t.Fatalf("run %d stopped: %v", len(runs)+1, l.errors)
+				}
+				merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+				var got []string
+				for _, r := range file.Rules {
+					got = append(got, r.Kind()+" "+r.Name())
+					if r.Name() == "tool_full" && r.Attr("crate_features") == nil {
+						t.Errorf("run %d removed crate_features of tool_full", len(runs)+1)
+					}
+				}
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Fatalf("run %d left %q, want %q", len(runs)+1, got, tc.want)
+				}
+				runs = append(runs, string(file.Format()))
+			}
+			if runs[1] != runs[0] || runs[2] != runs[1] {
+				t.Errorf("later runs changed the file:\n%s", strings.Join(runs, "\n---\n"))
 			}
 		})
 	}

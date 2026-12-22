@@ -258,7 +258,11 @@ pub(crate) fn symbol_page(group: &Group<'_>, symbol: &Symbol, sources: &Sources<
         push_params(
             &mut text,
             &Table {
-                common: if symbol.makes_targets() { sources.common } else { &[] },
+                common: if symbol.makes_targets() {
+                    sources.common
+                } else {
+                    &[]
+                },
                 has_default: symbol.kind != Kind::Provider,
                 params: &symbol.params,
                 scope: "",
@@ -405,7 +409,13 @@ fn push_rows(text: &mut String, header: &[&str], rows: &[Vec<String>]) {
         return;
     }
     let rule = vec!["---"; header.len()];
-    write!(text, "\n| {} |\n| {} |\n", header.join(" | "), rule.join(" | ")).unwrap_or_default();
+    write!(
+        text,
+        "\n| {} |\n| {} |\n",
+        header.join(" | "),
+        rule.join(" | ")
+    )
+    .unwrap_or_default();
     for row in rows {
         writeln!(text, "| {} |", row.join(" | ")).unwrap_or_default();
     }

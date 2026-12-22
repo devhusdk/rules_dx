@@ -194,9 +194,7 @@ mod tests {
         let server = Server::start(user_site(), "");
         let mut browser = browser_at("folded sidebar");
         for (route, shown) in [("/", false), ("/api/rust.html", true)] {
-            browser
-                .navigate(&server.url(route))
-                .expect("load the page");
+            browser.navigate(&server.url(route)).expect("load the page");
             let visible = browser
                 .truthy(
                     "return Array.from(document.querySelectorAll('#mdbook-sidebar a'))\

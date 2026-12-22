@@ -66,9 +66,7 @@ enum OptionsError {
 
 #[derive(Debug, thiserror::Error)]
 enum ApiError {
-    #[error(
-        "pages '{first}' and '{second}' have the same name on a file system that ignores case"
-    )]
+    #[error("pages '{first}' and '{second}' have the same name on a file system that ignores case")]
     Collision { first: String, second: String },
     #[error("cannot create '{}': {source}", .path.display())]
     CreateDir { path: PathBuf, source: io::Error },
@@ -86,10 +84,7 @@ enum ApiError {
     #[error("the common attributes page describes '{name}', which no rule has")]
     UnusedCommon { name: String },
     #[error("'{path}' is not UTF-8: {source}")]
-    NotText {
-        path: String,
-        source: FromUtf8Error,
-    },
+    NotText { path: String, source: FromUtf8Error },
     #[error("the API reference cannot show '{name}' of '{file}'")]
     Unsupported { file: String, name: String },
 }
@@ -160,12 +155,13 @@ fn run(options: &Options) -> Result<(), ApiError> {
             })?,
         );
     }
-    let common = String::from_utf8(path_io::read(Path::new(&options.common))?).map_err(|source| {
-        ApiError::NotText {
-            path: options.common.clone(),
-            source,
-        }
-    })?;
+    let common =
+        String::from_utf8(path_io::read(Path::new(&options.common))?).map_err(|source| {
+            ApiError::NotText {
+                path: options.common.clone(),
+                source,
+            }
+        })?;
     let rendered = render(&modules, &options.groups, &common, &options.source_url)?;
     let tree = Path::new(&options.api_tree);
     for (route, text) in &rendered.pages {
@@ -197,8 +193,8 @@ fn render(
     };
     let mut pages = Pages::default();
     pages.insert("common-attributes.md".to_owned(), common.to_owned())?;
-    let mut summary = "- [API](api.md)\n    - [Common attributes](api/common-attributes.md)\n"
-        .to_owned();
+    let mut summary =
+        "- [API](api.md)\n    - [Common attributes](api/common-attributes.md)\n".to_owned();
     for group in &groups {
         let title = link_text(group.title);
         writeln!(summary, "    - [{title} rules](api/{}.md)", group.id).unwrap_or_default();

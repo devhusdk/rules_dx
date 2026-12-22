@@ -132,13 +132,9 @@ pub(crate) fn first_sentence(paragraph: &str) -> &str {
         if in_code || ch != '.' || next != ' ' {
             continue;
         }
-        let (before, _) = paragraph
-            .split_at_checked(index)
-            .unwrap_or((paragraph, ""));
+        let (before, _) = paragraph.split_at_checked(index).unwrap_or((paragraph, ""));
         if !ABBREVIATIONS.iter().any(|word| before.ends_with(word)) {
-            return paragraph
-                .get(..=index)
-                .unwrap_or(paragraph);
+            return paragraph.get(..=index).unwrap_or(paragraph);
         }
     }
     paragraph

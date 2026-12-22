@@ -3,9 +3,9 @@ use super::{ApiError, Options, OptionsError, Rendered, Title, parse, render};
 use alloc::collections::BTreeMap;
 use documentation_ir::tool::FlagError;
 use stardoc_output_proto::stardoc_output::{
-    AspectInfo, AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, ModuleInfo,
-    ModuleExtensionInfo, ModuleExtensionTagClassInfo, OriginKey, ProviderFieldInfo, ProviderInfo,
-    RuleInfo, StarlarkFunctionInfo,
+    AspectInfo, AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole,
+    ModuleExtensionInfo, ModuleExtensionTagClassInfo, ModuleInfo, OriginKey, ProviderFieldInfo,
+    ProviderInfo, RuleInfo, StarlarkFunctionInfo,
 };
 
 const COMMON: &str = "# Common attributes\n\n## srcs\n\nSources.\n";
@@ -248,7 +248,7 @@ fn pages_that_differ_only_in_case_are_refused() {
     twice.rule_info.push(rule("C_Library", "", Vec::new()));
     assert_eq!(
         refusal(&[twice], COMMON),
-        "pages 'c/C_Library.md' and 'c/c_library.md' have the same name on a file system that ignores case"
+        "pages 'c/c_library.md' and 'c/C_Library.md' have the same name on a file system that ignores case"
     );
 }
 
@@ -294,7 +294,10 @@ fn prose_is_escaped_outside_code() {
         inline("[a `b`](/docs/x.md) [c](https://example.invalid)"),
         "a `b` [c](https://example.invalid)"
     );
-    assert_eq!(body("<a>\n```\n<b>\n```\n<c>"), "\\<a>\n```\n<b>\n```\n\\<c>");
+    assert_eq!(
+        body("<a>\n```\n<b>\n```\n<c>"),
+        "\\<a>\n```\n<b>\n```\n\\<c>"
+    );
     assert_eq!(code("a`b"), "``a`b``");
     assert_eq!(code("`a"), "`` `a ``");
 }
@@ -310,16 +313,32 @@ fn the_lead_ends_where_another_block_starts() {
 
 #[test]
 fn a_sentence_does_not_end_in_code_or_an_abbreviation() {
-    assert_eq!(first_sentence("Runs `a. b` once. Then"), "Runs `a. b` once.");
-    assert_eq!(first_sentence("Groups (e.g. x) it. y"), "Groups (e.g. x) it.");
+    assert_eq!(
+        first_sentence("Runs `a. b` once. Then"),
+        "Runs `a. b` once."
+    );
+    assert_eq!(
+        first_sentence("Groups (e.g. x) it. y"),
+        "Groups (e.g. x) it."
+    );
     assert_eq!(first_sentence("Reads a.b"), "Reads a.b");
 }
 
 #[test]
 fn options_name_the_guides_and_the_other_areas() {
-    let args = |list: &[&str]| -> Vec<String> { list.iter().map(|arg| (*arg).to_owned()).collect() };
+    let args =
+        |list: &[&str]| -> Vec<String> { list.iter().map(|arg| (*arg).to_owned()).collect() };
     let files = [
-        "--common", "c", "--source-url", "u", "--summary", "s", "--api", "a", "--api-tree", "t",
+        "--common",
+        "c",
+        "--source-url",
+        "u",
+        "--summary",
+        "s",
+        "--api",
+        "a",
+        "--api-tree",
+        "t",
     ];
     let titled = ["--module", "m", "--guide", "c=C#", "--group", "core=Shared"];
     assert_eq!(

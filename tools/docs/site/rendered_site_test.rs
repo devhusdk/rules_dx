@@ -111,17 +111,6 @@ mod tests {
             .0
     }
 
-    fn child_elements(parent: &Element) -> Vec<&Element> {
-        parent
-            .children
-            .iter()
-            .filter_map(|node| match *node {
-                Node::Element(ref child) => Some(child),
-                Node::Text(_) => None,
-            })
-            .collect()
-    }
-
     fn prose_with_backticks(parent: &Element, out: &mut Vec<String>) {
         for node in &parent.children {
             match *node {
@@ -832,9 +821,9 @@ mod tests {
         let main = main_element(&root, "api/rust/rust_library.html");
         let code: Vec<String> = main.named("pre").iter().map(|pre| pre.text()).collect();
         assert!(
-            code.first().is_some_and(
-                |usage| usage.starts_with("load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n")
-            ),
+            code.first()
+                .is_some_and(|usage| usage
+                    .starts_with("load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n")),
             "{code:?}"
         );
         let anchors = main.named("a");

@@ -3,7 +3,7 @@
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//python/...", "//qt/...", "//rust/...", "//swift/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",

@@ -1,5 +1,5 @@
 use super::{LANE, Machine, cache_and_gc};
-use crate::rc::{BazelRcPolicy, RESOURCE_VERBS, sections};
+use crate::rc::{BazelRcPolicy, RESOURCE_VERBS};
 use crate::remote_cache::RemoteCache;
 use crate::{remote_cache, startup_argv_with};
 use std::path::{Path, PathBuf};
@@ -373,7 +373,7 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
         );
         for verb in RESOURCE_VERBS {
             assert_eq!(
-                sorted(sections::effective_options(&block.rc_lines, verb, &[])),
+                sorted(dx_rc::effective_options(&block.rc_lines, verb, &[])),
                 sorted(injected.verb_options(verb, &[])),
                 "{user:?} {verb}"
             );
@@ -410,7 +410,7 @@ fn command_options_expand_configs_and_keep_slot_read_only() {
     want.extend(cache_and_gc());
     let local_want = want.clone();
     want.extend([
-        "--experimental_disk_cache_gc_idle_delay=100s".to_owned(),
+        "--disk_cache_gc_idle_delay=100s".to_owned(),
         "--noremote_upload_local_results".to_owned(),
     ]);
     assert_eq!([local, slot], [local_want, want]);

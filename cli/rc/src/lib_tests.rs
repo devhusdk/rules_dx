@@ -265,3 +265,34 @@ fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<&'opts str>
     }
     value
 }
+
+#[test]
+fn import_path_joins_workspace_imports_per_component() {
+    let ws = Path::new("/ws");
+    assert_eq!(
+        import_path("%workspace%/rc/nested/a.bazelrc", ws),
+        ws.join("rc").join("nested").join("a.bazelrc")
+    );
+    assert_eq!(
+        import_path("tools\\b.bazelrc", ws),
+        ws.join("tools").join("b.bazelrc")
+    );
+}
+
+#[test]
+fn the_system_rc_is_under_program_data_on_windows_and_etc_elsewhere() {
+    let env = |name: &str| (name == "ProgramData").then(|| "C:/ProgramData".to_owned());
+    assert_eq!(
+        system_rc(&env, Os::Windows),
+        Some(PathBuf::from("C:/ProgramData").join("bazel.bazelrc"))
+    );
+    assert_eq!(system_rc(&|_| None, Os::Windows), None);
+    assert_eq!(
+        system_rc(&env, Os::Linux),
+        Some(PathBuf::from("/etc/bazel.bazelrc"))
+    );
+    assert_eq!(
+        system_rc(&env, Os::Macos),
+        Some(PathBuf::from("/etc/bazel.bazelrc"))
+    );
+}

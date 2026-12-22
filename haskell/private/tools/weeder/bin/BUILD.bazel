@@ -17,7 +17,7 @@ alias(
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     visibility = [
-        "//:__subpackages__",
+        "//tools/prebuilt:__pkg__",
         "@dx_prebuilt//:__pkg__",
     ],
 )

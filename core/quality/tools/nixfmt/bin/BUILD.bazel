@@ -17,6 +17,10 @@ alias(
         "//conditions:default": "@dx_tools//:nixfmt",
     }),
     tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 real_source_target(

@@ -36,7 +36,7 @@ Each tool and host takes the first rule that applies.
 ## Release build
 
 - One release job per qualified host builds the tool on a native runner from the tree's lock with the source target's hermetic toolchain.
-- The source target stays in the tree as the job input. A `build_test` covers it on each host the job builds. No core default reaches it.
+- The source target stays in the tree as the job input. Its recipe's `prebuilt_reproducible_test` covers it on each host the job builds. Rules and tests take the tool from the hub.
 - Linux artifacts are static.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.

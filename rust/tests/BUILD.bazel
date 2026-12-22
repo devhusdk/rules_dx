@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_library", "cc_test")
@@ -423,16 +422,6 @@ rust_test(
     env = {"CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)"},
     toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
     deps = ["//tools/testing:dx_testing"],
-)
-
-build_test(
-    name = "release_tools_build_test",
-    size = "small",
-    target_compatible_with = except_on(["//rust/private/quality/tools:windows_arm64"]),
-    targets = [
-        "//rust/private/quality/tools:deadnix",
-        "//rust/private/quality/tools:selene",
-    ],
 )
 
 test_suite(

@@ -138,7 +138,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 			t.Errorf("%s: gen = %s, want nothing", rel, summary(result))
 		}
 	}
-	if inMixOutput(t.TempDir(), "deps/jason") {
+	if inMixOutput(&config.Config{RepoRoot: t.TempDir()}, "deps/jason") {
 		t.Error("deps/ without a sibling mix.exs must still generate")
 	}
 }

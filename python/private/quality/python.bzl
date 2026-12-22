@@ -8,7 +8,6 @@ visibility(["//core/quality/testdata", "//python/tests", "//tools/testing/confor
 TOOLS = {
     "pydoclint": {
         "config": real_config_flag("//config:config_pydoclint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "py",
@@ -16,18 +15,15 @@ TOOLS = {
     "ruff": {
         "capabilities": ["format", "lint"],
         "config": real_config_flag("//config:config_ruff"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "py",
     },
     "ty": {
         "config": real_config_flag("//config:config_ty"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "py",
-        "split_typecheck": True,
     },
 }
 

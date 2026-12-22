@@ -239,7 +239,7 @@ fn startup_failure(output: OutputMode, code: ErrorCode, message: &str, exit: i32
         output,
         &mut io::stdout().lock(),
         &mut io::stderr(),
-        &Failure::new(code.name(), message, exit),
+        &Failure::new(code, message, exit),
     )
 }
 

@@ -243,7 +243,7 @@ fn buf_lint(
     if let Some(image) = breaking_image(call.tool_id, call.tool)?.filter(|_| !typecheck) {
         let breaking = commands::buf_breaking_check(&call.tool.binary, &image, root, call.config);
         let breaking_out = backend.run(call.tool_id, call.tool, &breaking, &call.staged.scratch)?;
-        found.extend(parse_known(call, parser, breaking_out, &checked)?);
+        found.extend(parse_known(call, "buf_breaking", breaking_out, &checked)?);
     }
     Ok(found)
 }

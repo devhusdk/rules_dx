@@ -347,6 +347,8 @@ set `main`:
 2. Otherwise, the only file in `srcs`.
 3. Otherwise, the rule fails and asks you to set `main`.
 
+A `javascript_test` or `typescript_test` with `runner = "node"` always needs `main`.
+
 dx lints `main` with the target's sources, unless you set it to a label.
 
 ## Supported Surface
@@ -362,7 +364,6 @@ and the rest from these files:
 - `@rules_dx//deploy:defs.bzl`: deploy rules, release archives and offline bundles.
 - `@rules_dx//elixir:repositories.bzl`: `hex_package`.
 - `@rules_dx//platforms:defs.bzl`: `platform_select`.
-- `@rules_dx//rust:wasm_bindgen.bzl`: Rust browser binaries and tests.
 
 Module extensions, which you name in `use_extension` in `MODULE.bazel`, are in
 `@rules_dx//<directory>:extensions.bzl`, such as `@rules_dx//python:extensions.bzl`. The
@@ -438,7 +439,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_rust_client` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_typescript_client` |
 |  |  | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` |
-|  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
 |  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
@@ -598,6 +598,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_shared_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_static_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_test` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_binary` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_test` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_bench` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_fuzz_test` |

@@ -648,6 +648,12 @@ error_codes! {
         explanation: "A package has no BUILD file, or a source uses something its target does not declare. That is common after you add a file or an import.",
         next: "run `dx generate --apply` and run the command again.",
     }
+    StarlarkFail = "starlark_fail" {
+        cause: Analysis,
+        summary: "A rule, macro or module extension stopped with its own message.",
+        explanation: "Bazel rules check what you give them and call `fail()` when they cannot go on. Bazel then prints the calls that led there and a line that starts with `Error:`. That line comes from the rule. It says what is wrong and often how to fix it.",
+        next: "fix what the `Error:` line above says and run the command again.",
+    }
     StatusCheckFailed = "status_check_failed" {
         cause: Operational,
         summary: "At least one `dx status` check failed.",

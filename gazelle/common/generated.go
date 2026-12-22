@@ -50,6 +50,18 @@ func sourceOnDisk(dir, src string) bool {
 	return err == nil
 }
 
+func BrokenSourceLinks(args language.GenerateArgs, r *rule.Rule) []string {
+	var broken []string
+	for _, src := range ruleSources(args.File, r) {
+		name, local := LocalSource(args.Rel, src)
+		_, err := os.Lstat(filepath.Join(args.Dir, filepath.FromSlash(name)))
+		if local && err == nil && !sourceOnDisk(args.Dir, name) && !slices.Contains(broken, name) {
+			broken = append(broken, name)
+		}
+	}
+	return broken
+}
+
 func HasSourceOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
 	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 		name, local := LocalSource(args.Rel, src)

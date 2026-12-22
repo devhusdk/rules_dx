@@ -25,6 +25,13 @@ lua_library(
     tags = ["manual"],
 )
 
+lua_library(
+    name = "lock_type_dirty",
+    srcs = ["lib/lock_type_dirty.lua"],
+    tags = ["manual"],
+    deps = ["@rocks_lua.tests.luarocks//inspect"],
+)
+
 lua_binary(
     name = "hello",
     main = "main.lua",

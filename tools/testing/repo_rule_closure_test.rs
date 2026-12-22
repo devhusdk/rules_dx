@@ -21,7 +21,33 @@ mod tests {
     const SHARED_LOAD: &str = "core/fetch.bzl";
 
     const CLOSURES: &[(&str, &[&str])] = &[
-        ("android/private/sdk/archives.bzl", &["core/host.bzl"]),
+        ("android/private/sdk/app_sdk_repo.bzl", &["core/host.bzl"]),
+        (
+            "android/private/sdk/build_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
+        ),
+        (
+            "android/private/sdk/emulator_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/ndk_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
+        ),
         (
             "android/private/sdk/repos.bzl",
             &[
@@ -37,7 +63,8 @@ mod tests {
             &[
                 "android/private/platforms/defs.bzl",
                 "android/private/platforms/validate.bzl",
-                "android/private/sdk/archives.bzl",
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/ndk_repo.bzl",
                 "android/private/sdk/repos.bzl",
                 "core/cells.bzl",
                 "core/host.bzl",

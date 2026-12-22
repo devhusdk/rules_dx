@@ -119,6 +119,10 @@ fn a_deadline_keeps_the_finished_findings_and_a_cancel_ends_the_run() {
 
     record_interrupt(0);
     let (phases, findings, out) = stopped_check("stop-deadline", pass_deadline);
-    assert_eq!(phases, ["generate", "format", "lint", "typecheck"], "{out}");
+    assert_eq!(
+        phases,
+        ["generate", "format", "lint", "typecheck", "test"],
+        "{out}"
+    );
     assert_eq!(findings, ["format finding", "lint finding"], "{out}");
 }

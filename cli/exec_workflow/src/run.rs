@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{
-        Harness, Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind,
-        expect_args_contain, finished_event, graph_rule, invocation, json_events, plan_summaries,
-        stderr_diagnostics,
-    };
     use super::*;
+    use crate::test_support::Harness;
+    use dx_cli_testing::{
+        Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
+        finished_event, graph_rule, invocation, json_events, plan_summaries, stderr_diagnostics,
+    };
     use dx_exec_core::common::CODE_DISK_LOW;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
@@ -656,7 +656,7 @@ mod tests {
         output: OutputMode,
         reports: Vec<ReportRequest>,
     ) -> Invocation {
-        let mut invocation = crate::test_support::parsed(&["run", "//app:bin"]);
+        let mut invocation = invocation(&["run", "//app:bin"]);
         invocation.command = command;
         invocation.output = output;
         invocation.reports = reports;
@@ -988,7 +988,7 @@ impl Launcher<'_> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
         let mut options = invocation.quiet_bazel_options();
-        let trace = match super::workflow::start_profile(
+        let trace = match super::start_profile(
             invocation,
             self.workspace,
             self.run_id,
@@ -1015,15 +1015,8 @@ impl Launcher<'_> {
             Err(exit) => return Some(exit),
         };
         if let Some(trace) = trace.as_ref()
-            && let Err(exit) = super::workflow::announce_profile(
-                invocation,
-                self.workspace,
-                out,
-                err,
-                trace,
-                None,
-                None,
-            )
+            && let Err(exit) =
+                super::announce_profile(invocation, self.workspace, out, err, trace, None, None)
         {
             return Some(kept_child(err, code, exit));
         }
@@ -1058,7 +1051,9 @@ pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_app(invocation, env, None)
 }
 
-pub(crate) fn execute_run_until(
+#[inline]
+#[must_use]
+pub fn execute_run_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,

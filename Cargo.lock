@@ -1733,7 +1733,6 @@ dependencies = [
  "assert_cmd",
  "base64 0.23.1",
  "clap",
- "flate2",
  "predicates",
  "quick-junit",
  "serde",
@@ -1958,6 +1957,16 @@ dependencies = [
  "chrono",
  "serde_json",
  "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "dx_exec_workflow"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 

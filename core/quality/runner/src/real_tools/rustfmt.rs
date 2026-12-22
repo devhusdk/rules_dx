@@ -81,7 +81,6 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
         tools: BTreeMap::from([(tool_id.to_owned(), tool)]),
         scratch_parent: parent.path().to_path_buf(),
         scratch_roots: RefCell::default(),
-        replay: None,
         spawn: never_spawns,
         clippy_fixes: RefCell::default(),
         argv_limit: commands::windows_argv_limit,

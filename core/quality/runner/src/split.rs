@@ -7,7 +7,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
 use quality_exec_schema::paths::directory_files;
 use quality_exec_schema::schema::{
-    self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, Run, UpstreamReports,
+    self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports,
 };
 use quality_result::proto::QualityResult;
 use std::env;
@@ -24,7 +24,6 @@ fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
-    parsing: bool,
 ) -> Result<RealTool, RunnerError> {
     let mut tool_files = Vec::new();
     if real::reads_tool_files(tool_id) {
@@ -35,22 +34,6 @@ fn split_tool(
         && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
     {
         entry::stage_tool_file(tool_id, rel, &bound.1, &mut tool_files)?;
-    }
-    if parsing {
-        let mut staged: BTreeSet<String> = entry.files.iter().map(|pair| pair.0.clone()).collect();
-        for (rel, _) in entry::dep_entries(tool_id, entry, sources, &mut staged)? {
-            if !tool_files.iter().any(|pair| pair.0 == rel) {
-                tool_files.push((rel, Vec::new()));
-            }
-        }
-        if real::checks_staged_names(tool_id) {
-            let named: BTreeSet<String> = tool_files.iter().map(|pair| pair.0.clone()).collect();
-            for (rel, _) in tool_paths(tool_id, entry, sources)? {
-                if !named.contains(&rel) {
-                    tool_files.push((rel, Vec::new()));
-                }
-            }
-        }
     }
     Ok(RealTool {
         args: entry.args.clone(),
@@ -95,14 +78,11 @@ fn split_tool(
     })
 }
 
-fn split_backend(request: &RealRequest, parsing: bool) -> Result<RealBackend, RunnerError> {
+fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
     let sources = SourcePaths::of(&request.sources);
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(
-            tool_id.clone(),
-            split_tool(tool_id, entry, &sources, parsing)?,
-        );
+        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry, &sources)?);
     }
     let scratch_parent = request
         .scratch_parent
@@ -227,7 +207,7 @@ pub fn plan_request(
     preread: Option<&[FileInput]>,
     outputs: &PlanOutputs<'_>,
 ) -> Result<(), RunnerError> {
-    let backend = split_backend(request, false)?;
+    let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(request)?;
     let resolve_pairs = context_pairs.clone();
@@ -405,16 +385,8 @@ pub fn parse_request(
             tool_id: stage.tool.clone(),
         })
         .collect();
-    let (parsed, replayed): (Vec<Run>, Vec<Run>) = capture.runs.into_iter().partition(|run| {
-        usize::try_from(run.stage)
-            .ok()
-            .and_then(|stage| parse_plan.stages.get(stage))
-            .is_some_and(|stage| !stage.parsers.is_empty())
-    });
-    let backend = split_backend(request, true)?
-        .with_shard(shard.unwrap_or_default())
-        .with_replay(replayed);
-    let mut result = real::run_replayed_pipeline(
+    let backend = split_backend(request)?.with_shard(shard.unwrap_or_default());
+    let mut result = real::run_parsed_pipeline(
         &parse_plan.producer,
         &parse_plan.capability,
         &stages,
@@ -427,7 +399,7 @@ pub fn parse_request(
         ),
         real::ParsedRuns {
             stages: &parse_plan.stages,
-            runs: parsed,
+            runs: capture.runs,
         },
     )
     .map_err(|error| RunnerError::PipelineFailed {

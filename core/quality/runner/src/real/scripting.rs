@@ -492,12 +492,10 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let scratch = &call.staged.scratch;
     let (refs, _) = paths(call);
     let mut invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
-    if backend.replay.is_none() {
-        let launchers = tool_env::resolved_args(tool_id, call.tool);
-        for arg in &mut invocation.argv {
-            if launchers.iter().any(|launcher| *arg == **launcher) {
-                *arg = real_launcher(Path::new(&*arg)).into_os_string();
-            }
+    let launchers = tool_env::resolved_args(tool_id, call.tool);
+    for arg in &mut invocation.argv {
+        if launchers.iter().any(|launcher| *arg == **launcher) {
+            *arg = real_launcher(Path::new(&*arg)).into_os_string();
         }
     }
     fs::create_dir_all(scratch.root().join(PKL_LSP_HOME_REL))

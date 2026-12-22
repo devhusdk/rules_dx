@@ -609,14 +609,10 @@ func claimSources(owners map[string]sourceOwner, owner string, shared bool, tree
 	return nil
 }
 
-func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Claimant {
+func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	claimants := make([]common.Claimant, 0, len(gen))
 	for _, r := range gen {
-		kind := r.Kind()
-		if mapped, ok := c.KindMap[kind]; ok {
-			kind = mapped.KindName
-		}
-		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: kind})
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: r.Kind()})
 	}
 	return claimants
 }

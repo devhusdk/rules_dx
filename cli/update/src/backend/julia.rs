@@ -22,7 +22,7 @@ pub(super) fn plan(
             set: set.name.clone(),
         });
     }
-    let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")
+    let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")?
     else {
         return Err(BackendError::Unsupported {
             set: set.name.clone(),
@@ -66,7 +66,7 @@ pub(super) fn check(
                 });
             }
             let Some(test) =
-                dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve_test")
+                dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve_test")?
             else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),

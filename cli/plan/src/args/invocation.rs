@@ -1,5 +1,4 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
-use dx_platform_names::PLATFORM_NAMES;
 use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
 use dx_process_core::state_loss;
 
@@ -349,6 +348,7 @@ pub struct Invocation {
     pub piped: bool,
     pub plan_only: bool,
     pub platform: Option<String>,
+    pub all_platforms: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -488,15 +488,12 @@ impl Invocation {
 
     #[inline]
     pub fn build_for_platform(&mut self) {
-        let Some(platform) = &self.platform else {
+        if let Some(platform) = &self.platform {
+            self.bazel_options
+                .insert(0, plan::platform_option(platform));
+        } else if !self.all_platforms {
             return;
-        };
-        let label = if PLATFORM_NAMES.contains(&platform.as_str()) {
-            plan::rules_dx_label(&format!("platforms:{platform}"))
-        } else {
-            platform.clone()
-        };
-        self.bazel_options.insert(0, format!("--platforms={label}"));
+        }
         state_loss::expect_switch("--platforms");
     }
 
@@ -839,6 +836,7 @@ mod tests {
             unsafe_fixes: false,
             online: false,
             platform: None,
+            all_platforms: false,
             platforms: Vec::new(),
             coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),

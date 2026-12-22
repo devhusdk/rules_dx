@@ -51,37 +51,31 @@ TOOLS = {
         "config": real_config_flag("//config:config_clang_format"),
         "kind": "file",
         "resources": "light",
-        "shard": "cc",
     },
     "clang_syntax": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
     },
     "clang_tidy": {
         "config": real_config_flag("//config:config_clang_tidy"),
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
     },
     "nvcc_syntax": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
     },
     "qmlformat": {
         "config": real_config_flag("//config:config_qmlformat"),
         "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
-        "shard": "cc",
     },
     "qmllint": {
         "config": real_config_flag("//config:config_qmllint"),
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "cc",
     },
 }
 
@@ -89,19 +83,16 @@ SHARD_SPECS = {
     "real_cc_format": {
         "capability": "format",
         "doc": "Additive C/C++ format family aspect (clang-format).",
-        "shard": "cc",
     },
     "real_cc_lint": {
         "capability": "lint",
         "doc": "Additive C/C++ lint family aspect (clang-tidy).",
         "requires": [clang_syntax_aspect, _qml_context_aspect],
-        "shard": "cc",
     },
     "real_cc_typecheck": {
         "capability": "typecheck",
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
         "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
-        "shard": "cc",
     },
 }
 
@@ -191,6 +182,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "cc",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

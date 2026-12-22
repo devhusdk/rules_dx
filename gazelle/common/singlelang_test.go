@@ -1208,52 +1208,101 @@ filegroup(name = "other")
 		return strings.Join(names, ",")
 	}
 	owns := func(r *rule.Rule) bool { return len(r.AttrStrings("srcs")) == 0 }
-	if got := empties(MergeStaleOwned(file, gen, kinds, owns)); got != "dot_library:stale" {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, owns)); got != "dot_library:stale" {
 		t.Errorf("MergeStaleOwned empties = %q, want only the owned stale rule", got)
 	}
 	want := "dot_library:stale,dot_library:handwritten"
-	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned(nil) empties = %q, want %q", got, want)
 	}
-	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned empties = %q, want %q", got, want)
 	}
 }
 
-func TestMergeStaleOwnedKeepsExcludedSources(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`# gazelle:exclude dirty.*
-
-dot_library(name = "dirty", srcs = ["dirty.dot"])
-
-dot_library(name = "stale", srcs = ["gone.dot"])
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
-	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
+	for name, tc := range map[string]struct {
+		parent, directives, srcs string
+		stale                    bool
+	}{
+		"missing file":                  {srcs: `["gone.dot"]`, stale: true},
+		"excluded file":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["dirty.dot"]`},
+		"excluded at any depth":         {directives: "# gazelle:exclude **/dirty.*\n", srcs: `["sub/dirty.dot"]`},
+		"excluded directory":            {directives: "# gazelle:exclude sub\n", srcs: `["sub/dirty.dot"]`},
+		"excluded by the parent":        {parent: "# gazelle:exclude **/*.{gen,dot}\n", srcs: `["dirty.dot"]`},
+		"absolute path":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["/gone.dot"]`, stale: true},
+		"another file excluded":         {parent: "# gazelle:exclude dirty.dot\n", srcs: `["dirty.dot"]`, stale: true},
+		"select":                        {srcs: `select({"//conditions:default": ["@ext//:lib.a"]})`},
+		"label in another package":      {srcs: `["//gen:a.dot"]`},
+		"label in another repository":   {srcs: `["@gen//:a.dot"]`},
+		"output of a sibling":           {srcs: `["made.dot"]`},
+		"label of a sibling's output":   {srcs: `["//pkg:made.dot"]`},
+		"label of a sibling":            {srcs: `[":make"]`},
+		"label of an undeclared file":   {srcs: `[":macro.dot"]`},
+		"label of an undeclared target": {srcs: `[":macro"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent, err := rule.LoadData("BUILD.bazel", "", []byte(tc.parent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+`genrule(name = "make", outs = ["made.dot"])
+dot_library(name = "handwritten", srcs = `+tc.srcs+`)
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := config.New()
+			ConfigureExcludes(root, "", parent)
+			cfg := root.Clone()
+			ConfigureExcludes(cfg, "pkg", file)
+			args := language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "pkg", File: file}
+			result := MergeStaleOwned(args, language.GenerateResult{}, kinds, OwnsByName(args, ""))
+			if stale := len(result.Empty) == 1; stale != tc.stale {
+				t.Errorf("stale = %v, want %v", stale, tc.stale)
+			}
+		})
 	}
 }
 
-func TestMergeStaleOwnedKeepsComputedSources(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`dot_library(
-    name = "selected",
-    srcs = select({
-        "//conditions:default": ["@ext//:lib.a"],
-    }),
+func TestGenerateKeepsGeneratedSources(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pkg/a.dot", "")
+	file, err := rule.LoadData(filepath.Join(root, "pkg/BUILD.bazel"), "pkg", []byte(`genrule(name = "make", outs = ["made.dot"])
+dot_library(name = "other")
+dot_library(
+    name = "pkg",
+    srcs = [":a.dot", "gone.dot", "made.dot", ":made.dot", ":make", ":macro", ":other", "//gen:b.dot", "@gen//:c.dot"],
 )
-
-dot_library(name = "stale", srcs = ["gone.dot"])
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
-	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
+	l := newDotLang()
+	cfg := config.New()
+	cfg.RepoRoot = root
+	result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"a.dot"}})
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules: %v", len(result.Gen), l.Errors())
+	}
+	want := []string{"a.dot", "made.dot", ":make", ":macro", "//gen:b.dot", "@gen//:c.dot"}
+	if got := result.Gen[0].AttrStrings("srcs"); !slices.Equal(got, want) {
+		t.Errorf("srcs = %v, want %v", got, want)
+	}
+}
+
+func TestImportsIndexesLabelledSources(t *testing.T) {
+	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`dot_library(name = "a", srcs = [":a.dot", "//pkg:b.dot", "//gen:c.dot"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, spec := range newDotLang().Imports(config.New(), file.Rules[0], file) {
+		got = append(got, spec.Imp)
+	}
+	if want := []string{"a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
 

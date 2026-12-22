@@ -22,9 +22,7 @@ def test_unary_call_to_go_server() -> None:
             port = int(server.stdout.readline())
             with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
                 stub = greeter_pb2_grpc.GreeterServiceStub(channel)
-                reply = stub.SayHello(
-                    greeter_pb2.SayHelloRequest(name="dx"), timeout=30
-                )
+                reply = stub.SayHello(greeter_pb2.SayHelloRequest(name="dx"))
         finally:
             server.kill()
     assert reply.message == "hello dx"

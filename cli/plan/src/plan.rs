@@ -32,7 +32,7 @@ pub use run_deploy::{
 };
 pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,
-    remove_stale_run_dirs, results_path, run_id,
+    results_path, run_id,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -303,6 +303,17 @@ pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
 pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
     fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
         .is_ok_and(|text| dx_process::preset_sets_settings(&text, repo))
+}
+
+#[must_use]
+#[inline]
+pub fn platform_option(platform: &str) -> String {
+    let label = if platform.contains([':', '/']) {
+        platform.to_owned()
+    } else {
+        rules_dx_label(&format!("platforms:{platform}"))
+    };
+    format!("--platforms={label}")
 }
 
 #[must_use]

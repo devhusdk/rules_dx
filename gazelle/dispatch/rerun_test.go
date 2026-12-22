@@ -313,6 +313,20 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test goes with the last unittest, a binary with its main", lang: "d",
+			build: "d_binary(\n    name = \"tool\",\n    srcs = [\"run.d\"],\n)\n\nd_test(\n    name = \"by_hand\",\n    srcs = [\"a.d\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"a.d": "module pkg.demo.a;\nunittest {}\n", "run.d": "void main() {}\n"},
+					Want:  files{"demo": "d_library", "demo_test": "d_test", "run": "d_binary", "tool": "d_binary", "by_hand": "d_test"},
+				},
+				{
+					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "module pkg.demo.run;\n"},
+					Want:  files{"demo": "d_library", "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
+				},
+			},
+		},
+		{
 			name: "a test keeps the labels its library also lists", lang: "d",
 			build: "d_library(\n    name = \"demo\",\n    srcs = [\"a.d\"],\n    string_srcs = [\"//x:made.txt\"],\n)\n\nd_test(\n    name = \"demo_test\",\n    size = \"small\",\n    srcs = [\"a.d\"],\n    string_srcs = [\"//x:made.txt\", \"//x:more.txt\"],\n)\n",
 			steps: []fixture.Step{

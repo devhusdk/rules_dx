@@ -6,6 +6,7 @@ julia_library(
     testonly = True,
     srcs = ["src/Room.jl"],
     data = ["Project.toml"],
+    visibility = ["//visibility:public"],
     deps = [
         "//julia/tests/fixtures/extension/floor:Floor",
         "//julia/tests/fixtures/extension/units:Units",

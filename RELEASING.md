@@ -116,7 +116,7 @@ CI on that pull request fails when `main` builds a runtimes archive other than t
 
 Open the draft on GitHub, check the notes and files, and publish it.
 
-Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1` and that the tools are the prebuilt downloads. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
+Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1`, that the tools are the prebuilt downloads, and that the Go packages driver can load a Go file of the project. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
 
 ```sh
 gh workflow run release-consumer.yml -f tag=v0.0.1

@@ -8,13 +8,14 @@ import { isAbsolute, join } from "node:path";
 declare const process: {
 	argv: string[];
 	env: Record<string, string | undefined>;
-	cwd(): string;
-	exit(code: number): never;
+	stderr: { write: (text: string) => void };
+	cwd: () => string;
+	exit: (code: number) => never;
 };
 
 const args: string[] = process.argv.slice(2);
 if (args.length !== 2 || args[0] !== "--marker") {
-	console.error(`want --marker <path>, got ${JSON.stringify(args)}`);
+	process.stderr.write(`want --marker <path>, got ${JSON.stringify(args)}\n`);
 	process.exit(1);
 }
 const rel: string = args[1];
@@ -30,10 +31,12 @@ const candidates: string[] = isAbsolute(rel)
 	: roots.map((r) => join(r, rel));
 const found = candidates.find((p) => existsSync(p));
 if (found === undefined) {
-	console.error(`cannot open ${rel}; tried ${JSON.stringify(candidates)}`);
+	process.stderr.write(
+		`cannot open ${rel}; tried ${JSON.stringify(candidates)}\n`,
+	);
 	process.exit(1);
 }
 if (readFileSync(found, "utf8") !== "dx args marker\n") {
-	console.error("unexpected marker contents");
+	process.stderr.write("unexpected marker contents\n");
 	process.exit(1);
 }

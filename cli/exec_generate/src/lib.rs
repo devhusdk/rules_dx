@@ -1,6 +1,6 @@
-#[cfg(test)]
 extern crate alloc;
 
+mod host_inputs;
 mod locks;
 #[cfg(test)]
 mod test_support;
@@ -8,13 +8,16 @@ mod test_support;
 mod tests;
 mod wiring;
 
+use alloc::collections::BTreeSet;
 use core::ops::Range;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    CODE_GENERATION_FAILED, Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code,
-    check_stdout_write, emit_bazel_exit, emit_built, emit_event, kept_child, operational_output,
-    pre_exec, resolve_failed, run_bazel_output,
+    Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code, check_stdout_write,
+    emit_bazel_exit, emit_built, emit_event, kept_child, operational_output, pre_exec,
+    resolve_failed, run_bazel_output,
 };
+use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, change_value, command_finished, command_started,
     notice_value,
@@ -31,8 +34,10 @@ use dx_plan::plan::{
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
+use dx_tool_resolve::Bazel as _;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -44,10 +49,27 @@ const CLEAN: &[u8] = b"clean\n";
 struct Recorded {
     after: Vec<String>,
     before: Vec<String>,
-    notices: Vec<RecordedNotice>,
+    host: BTreeSet<String>,
+    #[serde(deserialize_with = "read_notices", serialize_with = "write_notices")]
+    notices: Vec<NoticeEvent>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+fn read_notices<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<NoticeEvent>, D::Error> {
+    Vec::<RecordedNotice>::deserialize(from)?
+        .into_iter()
+        .map(|notice| {
+            notice
+                .event()
+                .ok_or_else(|| D::Error::custom("unknown notice code"))
+        })
+        .collect()
+}
+
+fn write_notices<S: Serializer>(notices: &[NoticeEvent], to: S) -> Result<S::Ok, S::Error> {
+    to.collect_seq(notices.iter().map(RecordedNotice::from))
+}
+
+#[derive(Serialize, Deserialize)]
 struct RecordedNotice {
     code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,7 +91,7 @@ struct RecordedNotice {
 impl From<&NoticeEvent> for RecordedNotice {
     fn from(notice: &NoticeEvent) -> Self {
         Self {
-            code: notice.code.clone(),
+            code: notice.code.name().to_owned(),
             import: notice.import.clone(),
             labels: notice.labels.clone(),
             language: notice.language.clone(),
@@ -82,19 +104,19 @@ impl From<&NoticeEvent> for RecordedNotice {
     }
 }
 
-impl From<RecordedNotice> for NoticeEvent {
-    fn from(notice: RecordedNotice) -> Self {
-        Self {
-            code: notice.code,
-            import: notice.import,
-            labels: notice.labels,
-            language: notice.language,
-            message: notice.message,
-            path: notice.path,
-            related_command: notice.related_command,
-            scope: notice.scope,
-            severity: notice.severity,
-        }
+impl RecordedNotice {
+    fn event(self) -> Option<NoticeEvent> {
+        Some(NoticeEvent {
+            code: NoticeCode::parse(&self.code)?,
+            import: self.import,
+            labels: self.labels,
+            language: self.language,
+            message: self.message,
+            path: self.path,
+            related_command: self.related_command,
+            scope: self.scope,
+            severity: self.severity,
+        })
     }
 }
 
@@ -218,15 +240,15 @@ fn run_generate_request(
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
-        .and_then(|body| recorded_run(&body));
+        .and_then(|body| recorded_run(&body))
+        .filter(|run| run.host.iter().all(|input| host_inputs::holds(input)));
     let unchanged = recorded.is_some();
     let (mut wiring, unlocked, after, notices) = if let Some(run) = recorded {
-        let notices = run.notices.into_iter().map(NoticeEvent::from).collect();
         (
             replay_notes(env.err, run.before),
             Some(Vec::new()),
             run.after,
-            notices,
+            run.notices,
         )
     } else {
         let (wiring, unlocked) = wire_module(request, &mut env);
@@ -290,8 +312,9 @@ fn run_generate_request(
         && matches!(gazelle, GazelleStatus::Completed)
         && projected.is_clean()
         && (!apply || wiring.notices.is_empty())
+        && let Some(host) = recorded_host_inputs(request, &env)
     {
-        stamp.write(&clean_body(&wiring, locks, &projected.notices));
+        stamp.write(&clean_body(&wiring, locks, &projected.notices, host));
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -319,14 +342,31 @@ fn run_generate_request(
     code
 }
 
-fn clean_body(wiring: &Wiring<'_>, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
+fn recorded_host_inputs(request: &GenerateRequest, env: &Env<'_>) -> Option<BTreeSet<String>> {
+    let output_base = QueryBazel {
+        query_runner: env.query_runner,
+        startup: &request.bazel_startup_options,
+        workspace: env.workspace,
+    }
+    .output_base()
+    .ok()?;
+    host_inputs::recorded(env.workspace, Path::new(&output_base)).ok()
+}
+
+fn clean_body(
+    wiring: &Wiring<'_>,
+    locks: Range<usize>,
+    notices: &[NoticeEvent],
+    host: BTreeSet<String>,
+) -> Vec<u8> {
     let messages = |events: &[NoticeEvent]| -> Vec<String> {
         events.iter().map(|notice| notice.message.clone()).collect()
     };
     let recorded = Recorded {
         after: messages(wiring.notices.get(locks.end..).unwrap_or_default()),
         before: messages(wiring.notices.get(..locks.start).unwrap_or_default()),
-        notices: notices.iter().map(RecordedNotice::from).collect(),
+        host,
+        notices: notices.to_vec(),
     };
     let mut body = CLEAN.to_vec();
     body.extend(serde_json::to_vec(&recorded).unwrap_or_default());
@@ -547,7 +587,7 @@ fn emit_generate_events(
         if let Err(exit) = emit_built(
             env.out,
             dx_output::generation_error_event(
-                CODE_GENERATION_FAILED,
+                ErrorCode::GenerationFailed,
                 &generation_error.message,
                 package,
                 Some("execute"),

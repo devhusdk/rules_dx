@@ -138,10 +138,7 @@ OVERRIDES = json.decode("""[
       "windows_support/rules_dx_hosts.patch",
       "windows_support/hostarm64_packages.patch",
       "windows_support/dx_msvc_layout.patch",
-      "windows_support/pins.patch",
-      "windows_support/reproducible_extensions.patch",
       "windows_support/dx_cc_extension.patch",
-      "windows_support/license_ids.patch",
       "windows_support/asan_packages.patch",
       "windows_support/drop_downloads.patch"
     ],
@@ -190,6 +187,7 @@ OVERRIDES = json.decode("""[
       "rules_go/stdlib_unrecorded_ldflags.patch",
       "rules_go/stdlib_without_tools.patch",
       "rules_go/package_metadata.patch",
+      "rules_go/wasm_platforms.patch",
       "rules_go/cc_common_bzl_library.patch"
     ],
     "version": "0.66.0"
@@ -199,7 +197,9 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "gazelle/sdk_path_host_cache_only.patch",
-      "gazelle/package_metadata_license.patch"
+      "gazelle/package_metadata_license.patch",
+      "gazelle/no_exec_go_tools.patch",
+      "gazelle/read_by_label.patch"
     ],
     "version": "0.54.0"
   },
@@ -226,7 +226,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_apple/llvm_coverage_map.patch",
-      "rules_apple/registered_toolchains_lazy.patch"
+      "rules_apple/registered_toolchains_lazy.patch",
+      "rules_apple/python_explicit_init.patch"
     ],
     "version": "5.5.0"
   },
@@ -290,6 +291,7 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_android/bundle_keystore_properties.patch",
       "rules_android/create_system_jar_extract.patch",
+      "rules_android/dex_forwarded_deps.patch",
       "rules_android/java8_dex_runfiles.patch",
       "rules_android/jvm_no_initial_heap.patch",
       "rules_android/public_bzl_library.patch",
@@ -324,6 +326,7 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_jvm_external/rules_java_defs.patch",
+      "rules_jvm_external/aar_import_on_demand.patch",
       "rules_jvm_external/stamp_compile_jar.patch"
     ],
     "version": "7.2"
@@ -340,7 +343,9 @@ OVERRIDES = json.decode("""[
     "name": "rules_swift",
     "patch_strip": 1,
     "patches": [
+      "rules_swift/windows_installer_extraction.patch",
       "rules_swift/windows_standalone_toolchain.patch",
+      "rules_swift/windows_toolchain_registration.patch",
       "rules_swift/windows_msvc_runtime_library.patch"
     ],
     "version": "4.5.0"
@@ -372,7 +377,8 @@ OVERRIDES = json.decode("""[
       "rules_flutter/lock_extension.patch",
       "rules_flutter/registered_toolchains_lazy.patch",
       "rules_flutter/fetch_spokes_in_parallel.patch",
-      "rules_flutter/fetch_library_dependencies_in_parallel.patch"
+      "rules_flutter/fetch_library_dependencies_in_parallel.patch",
+      "rules_flutter/web_sdk_without_dart_bin.patch"
     ],
     "version": "0.4.1"
   },
@@ -393,9 +399,9 @@ OVERRIDES = json.decode("""[
       "rules_oci/windows_wrappers.patch",
       "rules_oci/windows_shell_runfiles.patch",
       "rules_oci/windows_exec_copy.patch",
-      "rules_oci/windows_wrapper_args.patch",
       "rules_oci/windows_push.patch",
-      "rules_oci/windows_load.patch"
+      "rules_oci/windows_load.patch",
+      "rules_oci/windows_script_command.patch"
     ],
     "version": "2.3.5"
   },
@@ -442,7 +448,8 @@ OVERRIDES = json.decode("""[
     "name": "aspect_rules_ts",
     "patch_strip": 1,
     "patches": [
-      "aspect_rules_ts/exec_platform_os.patch"
+      "aspect_rules_ts/exec_platform_os.patch",
+      "aspect_rules_ts/validator_options_file.patch"
     ],
     "version": "3.10.1"
   },

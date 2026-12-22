@@ -84,7 +84,7 @@ public final class ToolHost {
       if (tool == null) {
         answers.write("spawn\n".getBytes(StandardCharsets.UTF_8));
       } else {
-        answer(tool, argv.subList(1, argv.size()), answers, caller);
+        answer(tool, argv.subList(1, argv.size()), directory(message), answers, caller);
       }
       answers.flush();
     }
@@ -93,12 +93,14 @@ public final class ToolHost {
   private static void answer(
       final HostedTool tool,
       final List<String> args,
+      final String directory,
       final OutputStream answers,
       final CompletableFuture<?> caller)
       throws IOException {
     final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    final Running<Integer> run = Running.start(TOOL_THREAD, () -> tool.run(args, stdout, stderr));
+    final Running<Integer> run =
+        Running.start(TOOL_THREAD, () -> tool.run(args, directory, stdout, stderr));
     CompletableFuture.anyOf(run.ended(), caller).join();
     if (!run.ended().isDone()) {
       throw new SpentException("quality_exec ended before the tool it called");
@@ -146,6 +148,13 @@ public final class ToolHost {
       args.add(String.valueOf(arg));
     }
     return args;
+  }
+
+  private static String directory(final Object message) throws IOException {
+    if (!(message instanceof Map<?, ?> call) || !(call.get("cwd") instanceof String directory)) {
+      throw new IOException("tool call has no cwd: " + message);
+    }
+    return directory;
   }
 
   private static int exited(final Process child) throws IOException {

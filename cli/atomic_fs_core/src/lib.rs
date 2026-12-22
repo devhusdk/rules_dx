@@ -53,6 +53,16 @@ impl StagedFile {
     }
 
     #[inline]
+    pub fn commit_new(self) -> io::Result<bool> {
+        let sealed = seal(self.staging, Durability::Unsynced)?;
+        match sealed.persist_noclobber(long_path(&self.dest)?) {
+            Ok(()) => Ok(true),
+            Err(refused) if refused.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(refused) => Err(refused.error),
+        }
+    }
+
+    #[inline]
     pub fn create(dest: &Path) -> io::Result<Self> {
         let staging = staging_for(dest)?;
         #[cfg(unix)]

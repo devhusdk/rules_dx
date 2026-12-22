@@ -149,7 +149,10 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
             vec!["", "Mojo::", "::Base", "Mojo-Base", "a'b"],
         ),
         (UpdateSet::Cabal, vec!["", "a_b", "a, b"]),
-        (UpdateSet::SwiftPm, vec!["", "a/b", "a\"b"]),
+        (
+            UpdateSet::SwiftPm,
+            vec!["", "a/b", "a\"b", "a.com//b", "a.com/b/", "https://a.com/b"],
+        ),
         (UpdateSet::Julia, vec!["", "1JSON", "JSON.jl", "a = 1"]),
         (
             UpdateSet::Pub,
@@ -190,6 +193,7 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
         (UpdateSet::Cpan, "Mojo::Base_1"),
         (UpdateSet::Cabal, "unordered-containers"),
         (UpdateSet::SwiftPm, "swift-log_1.x"),
+        (UpdateSet::SwiftPm, "github.com/apple/swift-log"),
         (UpdateSet::Julia, "JSON_3"),
         (UpdateSet::Pub, "http_2"),
         (UpdateSet::Opam, "conf-g++_1"),

@@ -5,23 +5,10 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    fn manifest() -> PathBuf {
-        let declared = env::var_os("RUNFILES_MANIFEST_FILE").map(PathBuf::from);
-        let inside = ["RUNFILES_DIR", "TEST_SRCDIR"]
-            .into_iter()
-            .filter_map(env::var_os)
-            .map(|dir| Path::new(&dir).join("MANIFEST"));
-        declared
-            .into_iter()
-            .chain(inside)
-            .find(|path| path.is_file())
-            .expect("the test must have a runfiles manifest")
-    }
-
     fn stage_repo(key: &str, root: &Path) -> PathBuf {
         let repo = key.split('/').next().expect("bash key must name its repo");
         let prefix = format!("{repo}/");
-        let text = fs::read_to_string(manifest()).expect("manifest must read");
+        let text = dx_testing::runfiles_manifest();
         for (entry, target) in text.lines().filter_map(|line| line.split_once(' ')) {
             if !entry.starts_with(&prefix) || target.is_empty() {
                 continue;

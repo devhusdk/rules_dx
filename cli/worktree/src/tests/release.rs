@@ -175,6 +175,36 @@ fn release_removes_the_empty_slot_that_a_failed_add_leaves_when_the_pool_lock_is
 }
 
 #[test]
+fn release_judges_the_lease_that_a_failed_add_left_behind() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let earlier = pool.record(added.slot).expect("record");
+    let mut adding = earlier.clone();
+    adding.session = Some("s2".to_owned());
+    adding.branch = Some("feature/b".to_owned());
+    let other = who("s3", 30);
+    let release = || ops::release_held(&pool, &host, &other, &adding, None, false);
+
+    let refused = release().expect_err("leased to its earlier holder again");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
+    assert!(
+        refused.message.contains("leased to session s1 pid 10;"),
+        "{}",
+        refused.message
+    );
+
+    let mut freed = earlier;
+    freed.free();
+    pool.write(&freed).expect("free");
+    let released = release().expect("free already");
+    assert!(released.already_free);
+    assert_eq!(released.slot, Some(added.slot));
+}
+
+#[test]
 fn release_of_a_record_less_slot_keeps_the_holder_check() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

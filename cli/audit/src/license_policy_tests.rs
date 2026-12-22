@@ -422,7 +422,10 @@ fn loader_rejects_unknown_fields_typos_and_malformed_toml() {
         assert!(
             matches!(
                 load(bad),
-                Err(PolicyProblem::InvalidLicensesToml { message: _message })
+                Err(PolicyProblem::InvalidLicensesToml {
+                    line: _line,
+                    message: _message
+                })
             ),
             "{bad:?} must fail as invalid TOML"
         );
@@ -549,7 +552,10 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
     assert!(
         matches!(
             load(typo),
-            Err(PolicyProblem::InvalidLicensesToml { message: _message })
+            Err(PolicyProblem::InvalidLicensesToml {
+                line: _line,
+                message: _message
+            })
         ),
         "typo'd inventory key must fail as invalid TOML"
     );

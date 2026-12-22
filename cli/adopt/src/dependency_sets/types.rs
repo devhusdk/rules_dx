@@ -2,7 +2,7 @@ use super::MODULE_BAZEL;
 use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
@@ -102,7 +102,7 @@ pub enum DependencySetsError {
     )]
     EscapingPath { name: String, path: String },
     #[error("{detail}")]
-    Hubs { detail: String },
+    Hubs { detail: DxError },
     #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
     )]
@@ -127,7 +127,11 @@ pub enum DependencySetsError {
     )]
     InvalidRepository { name: String, repository: String },
     #[error("invalid {rel}: {detail}")]
-    InvalidToml { detail: String, rel: String },
+    InvalidToml {
+        detail: String,
+        line: Option<usize>,
+        rel: String,
+    },
     #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
     MissingFile {
         name: String,
@@ -143,7 +147,7 @@ pub enum DependencySetsError {
         path: String,
     },
     #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
-    Module { detail: String },
+    Module { detail: DxError },
     #[error(
         "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
     )]
@@ -170,7 +174,7 @@ pub enum DependencySetsError {
     UnknownSelector { names: String, selector: String },
     #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
     UnsupportedCargoHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -178,7 +182,7 @@ pub enum DependencySetsError {
     UnsupportedGoLayout { detail: String, name: String },
     #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
     UnsupportedMavenHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -192,6 +196,34 @@ pub enum DependencySetsError {
         "dependency set {name:?} relies on uv settings dx does not apply: {detail}; keep resolver settings out of uv.toml and [tool.uv]"
     )]
     UnsupportedSettings { detail: String, name: String },
+}
+
+impl DependencySetsError {
+    #[inline]
+    #[must_use]
+    pub fn location(&self) -> Option<Location> {
+        match *self {
+            Self::ConflictingOwnership { .. }
+            | Self::DuplicateName { .. }
+            | Self::EscapingPath { .. }
+            | Self::InvalidManifest { .. }
+            | Self::InvalidName { .. }
+            | Self::InvalidRepository { .. } => Some(Location::new(MODULE_BAZEL)),
+            Self::Hubs { ref detail }
+            | Self::Module { ref detail }
+            | Self::UnsupportedCargoHub { ref detail, .. }
+            | Self::UnsupportedMavenHub { ref detail, .. } => detail.location().cloned(),
+            Self::InvalidToml { line, ref rel, .. } => {
+                Some(Location::new(rel.as_str()).with_line(line))
+            }
+            Self::MissingFile { ref rel, .. }
+            | Self::NotUtf8 { ref rel, .. }
+            | Self::OutsideWorkspace { ref rel, .. }
+            | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
+            Self::StaleLock { ref lock, .. } => Some(Location::new(lock.as_str())),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -216,17 +248,18 @@ impl From<&DependencySetsError> for DxError {
         } else {
             ErrorKind::Failure
         };
-        Self::new(kind, error.to_string())
+        Self::new(kind, error.to_string()).with_location(error.location())
     }
 }
 
 impl From<AdoptError> for DependencySetsError {
     #[inline]
     fn from(error: AdoptError) -> Self {
+        let location = error.location();
         match error {
             AdoptError::ReadFile { detail, path } => Self::Read { detail, rel: path },
             other => Self::Hubs {
-                detail: other.to_string(),
+                detail: DxError::failure(other.to_string()).with_location(location),
             },
         }
     }

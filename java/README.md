@@ -50,7 +50,7 @@ from the host. Windows on Arm runs the x86_64 plugin.
 `pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
 ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
 and assignments as info. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 

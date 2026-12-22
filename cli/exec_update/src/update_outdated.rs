@@ -1,25 +1,28 @@
+use super::dep_edit::configured_kind;
 use super::update_unused::{self, Missing, Unused};
 use alloc::collections::BTreeMap;
+use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
 use dx_adopt::loaded_deps::included_modules;
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
-use dx_error::DxError;
+use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
 };
 use dx_exec_core::failure::{report_failure, report_problems};
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
     notice_event,
 };
 use dx_path_resolve::workspace;
-use dx_plan::args::Invocation;
+use dx_plan::args::{Invocation, is_version};
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
@@ -30,6 +33,7 @@ use dx_update::discover::{
     Candidate, Fetch, Findings, Registry, bcr, cabal, cargo, composer, containers, cpan, dub,
     github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby, swiftpm,
 };
+use dx_update::edit::UpdateRequest;
 use dx_update::edit::gha;
 use dx_update::pins;
 use std::env;
@@ -424,7 +428,7 @@ fn hub_name(
     match lookup {
         Ok(name) => Some(name),
         Err(error) => {
-            reads.fail(set, "", &DxError::failure(error.to_string()));
+            reads.fail(set, "", &DxError::from(&DependencySetsError::from(error)));
             None
         }
     }
@@ -683,7 +687,10 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
         let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| DxError::from_io(error.to_string(), &error))
+            .map_err(|error| {
+                DxError::from_io(error.to_string(), &error)
+                    .with_location(Some(Location::new(manifest.as_str())))
+            })
             .and_then(|text| {
                 if catalog {
                     return Ok(maven::outdated_catalog(
@@ -697,7 +704,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                     ));
                 }
                 ModuleFile::parse(&text)
-                    .map_err(|error| DxError::failure(error.to_string()))
+                    .map_err(|error| invalid_module(manifest, &error))
                     .map(|module| {
                         maven::outdated(
                             name,
@@ -922,14 +929,18 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         .cloned()
         .collect();
     let mut pins = Vec::new();
-    for text in read_texts(workspace, name, &locks, &mut acc.reads) {
-        match locks::parse_luarocks_lock(&text) {
-            Ok(parsed) => {
-                pins.extend(parsed.into_iter().map(|part| (part.name, part.version)));
+    for lock in &locks {
+        for text in read_texts(workspace, name, slice::from_ref(lock), &mut acc.reads) {
+            match locks::parse_luarocks_lock(&text) {
+                Ok(parsed) => {
+                    pins.extend(parsed.into_iter().map(|part| (part.name, part.version)));
+                }
+                Err(error) => acc.reads.fail(
+                    name,
+                    lock_name,
+                    &error.with_location(Some(Location::new(lock.as_str()))),
+                ),
             }
-            Err(error) => acc
-                .reads
-                .fail(name, lock_name, &DxError::failure(error.message())),
         }
     }
     acc.found.merge(luarocks::outdated(
@@ -1025,6 +1036,12 @@ fn read_texts(
 
 fn unreadable(path: &str, error: &io::Error) -> DxError {
     DxError::from_io(format!("cannot read {path}: {error}"), error)
+        .with_location(Some(Location::new(path)))
+}
+
+fn invalid_module(path: &str, error: &ModuleError) -> DxError {
+    DxError::failure(error.to_string())
+        .with_location(Some(Location::new(path).with_line(error.line())))
 }
 
 fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings) -> Option<T> {
@@ -1038,8 +1055,10 @@ fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings)
 }
 
 fn root_module(workspace: &Path) -> Result<String, DxError> {
-    dx_module_bazel::read_module(&workspace.join(MODULE_BAZEL))
-        .map_err(|error| DxError::infra(error.to_string()))
+    dx_module_bazel::read_module(&workspace.join(MODULE_BAZEL)).map_err(|error| {
+        DxError::infra(error.to_string())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
 }
 
 fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
@@ -1070,7 +1089,7 @@ fn run_builtins(
     }
     if let Some(ref only) = builtins.containers {
         let parsed = root_module(workspace).and_then(|text| {
-            ModuleFile::parse(&text).map_err(|error| DxError::failure(error.to_string()))
+            ModuleFile::parse(&text).map_err(|error| invalid_module(MODULE_BAZEL, &error))
         });
         match parsed {
             Ok(module) => found.merge(containers::outdated(&module, only, fetch)),
@@ -1131,17 +1150,17 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     };
     let module = match ModuleFile::parse(&text) {
         Ok(module) => module,
-        Err(error) => return fail(&DxError::failure(error.to_string())),
+        Err(error) => return fail(&invalid_module(MODULE_BAZEL, &error)),
     };
     match bcr::newest_snapshot(&module, bcr::DEFAULT_BASE, fetch) {
         Ok(snapshot) => {
             if let Err(error) =
                 dx_atomic_fs::write_atomic(&workspace.join(BCR_NEWEST_FILE), snapshot.as_bytes())
             {
-                fail(&DxError::from_io(
-                    format!("cannot write {BCR_NEWEST_FILE}: {error}"),
-                    &error,
-                ));
+                fail(
+                    &DxError::from_io(format!("cannot write {BCR_NEWEST_FILE}: {error}"), &error)
+                        .with_location(Some(Location::new(BCR_NEWEST_FILE))),
+                );
             }
         }
         Err(error) => fail(&DxError::failure(error.to_string())),
@@ -1149,13 +1168,20 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
 }
 
 fn command_for(candidate: &Candidate, ecosystem: Ecosystem) -> Option<String> {
-    if matches!(ecosystem, Ecosystem::Dub | Ecosystem::LuaRocks) {
-        return None;
-    }
-    Some(format!(
-        "dx update {}:{} {}",
-        candidate.set, candidate.package, candidate.latest
-    ))
+    let Candidate {
+        ref set,
+        ref package,
+        ref latest,
+        ..
+    } = *candidate;
+    let selector = format!("{set}:{package}");
+    let request = if UpdateSet::builtin_names().contains(&set.as_str()) {
+        UpdateRequest::parse(&selector, latest)
+    } else {
+        let kind = configured_kind(ecosystem, true)?;
+        UpdateRequest::parse_configured_set(kind, set, &[], None, &selector, latest)
+    };
+    (is_version(latest) && request.is_ok()).then(|| format!("dx update {selector} {latest}"))
 }
 
 fn ecosystem_of(ecosystems: &BTreeMap<String, Ecosystem>, candidate: &Candidate) -> Ecosystem {
@@ -1239,12 +1265,10 @@ fn emit_json(
     for error in &found.errors {
         emit_built(
             out,
-            error_event(
+            located_event(
                 ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
-                None,
-                None,
-                Some("execute"),
+                error.location.as_ref(),
             ),
         )?;
     }
@@ -1347,6 +1371,7 @@ fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
         .iter()
         .filter(|line| line.ends_with("stack.yaml.lock"))
         .map(|lock| LookupError {
+            location: Some(Location::new(lock.as_str())),
             set: set.to_owned(),
             package: lock.clone(),
             reason: format!(
@@ -1367,7 +1392,11 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_env::{Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS};
+    use crate::test_env::{
+        Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+    };
+    use dx_plan::args;
+    use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -1426,6 +1455,10 @@ pub(crate) mod tests {
         let errors = stack_lock_errors("hackage", &locks);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].package, "app/stack.yaml.lock");
+        assert_eq!(
+            errors[0].location,
+            Some(Location::new("app/stack.yaml.lock"))
+        );
         assert!(errors[0].reason.starts_with("dx does not run stack"));
     }
 
@@ -1710,6 +1743,7 @@ pub(crate) mod tests {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let unread = DependencySetsError::InvalidToml {
             detail: "line 1".to_owned(),
+            line: Some(1),
             rel: "rs/Cargo.toml".to_owned(),
         };
         let target =
@@ -1743,6 +1777,30 @@ pub(crate) mod tests {
             .map(|error| (error.set.as_str(), error.reason == unread.to_string()))
             .collect();
         assert_eq!(errors, [("rs", true), ("web", false)]);
+        let mut out = Vec::new();
+        emit_json(
+            &mut out,
+            &collected.found,
+            &[],
+            &BTreeMap::new(),
+            (&[], &[]),
+            1,
+        )
+        .expect("json");
+        let places: Vec<_> = String::from_utf8(out)
+            .expect("UTF-8")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("event"))
+            .filter(|event| event["event"] == "error")
+            .map(|event| (event["file"].clone(), event["line"].clone()))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("rs/Cargo.toml".into(), 1i32.into()),
+                ("web/package.json".into(), serde_json::Value::Null),
+            ]
+        );
     }
 
     #[test]
@@ -1834,21 +1892,241 @@ pub(crate) mod tests {
             .expect_err("expected an error");
     }
 
-    #[test]
-    fn commands_name_the_set_package_and_version() {
+    struct Listed {
+        manifest: &'static str,
+        package: &'static str,
+        versions: &'static [&'static str],
+    }
+
+    fn listed(ecosystem: Ecosystem) -> Option<Listed> {
+        let (package, manifest, versions): (_, _, &[_]) = match ecosystem {
+            Ecosystem::Uv => (
+                "numpy",
+                "[project]\ndependencies = [\"numpy>=OLD\"]\n",
+                &["1.0.0", "2.0rc1"],
+            ),
+            Ecosystem::Npm => (
+                "@scope/pkg",
+                "{\n  \"dependencies\": {\n    \"@scope/pkg\": \"OLD\"\n  }\n}\n",
+                &["1.0.0", "2.0.0"],
+            ),
+            Ecosystem::Bazel => (
+                "rules_cc",
+                "bazel_dep(name = \"rules_cc\", version = \"OLD\")\n",
+                &["1.0.0", "1.18.0.bcr.1"],
+            ),
+            Ecosystem::Ruby => ("rails", "gem \"rails\", \"OLD\"\n", &["1.0.0", "7.2.1"]),
+            Ecosystem::Cargo => (
+                "serde",
+                "[dependencies]\nserde = \"OLD\"\n",
+                &["1.0.0", "2.0.0-rc.1"],
+            ),
+            Ecosystem::Maven => (
+                "junit:junit",
+                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"junit:junit:OLD\"])\n",
+                &["1.0.0", "4.13.2"],
+            ),
+            Ecosystem::Nuget => (
+                "Serilog",
+                "source https://api.nuget.org/v3/index.json\nnuget Serilog OLD\n",
+                &["1.0.0", "4.0.0.1"],
+            ),
+            Ecosystem::Go => (
+                "github.com/google/go-cmp",
+                "module example.com/app\n\nrequire github.com/google/go-cmp vOLD\n",
+                &["1.0.0", "1.7.0"],
+            ),
+            Ecosystem::Cpan => (
+                "Try::Tiny",
+                "requires 'Try::Tiny', '== OLD';\n",
+                &["1.0.0", "v1.0.35", "1.1.2", "1.10"],
+            ),
+            Ecosystem::Pub => (
+                "http",
+                "name: app\ndependencies:\n  http: ^OLD\n",
+                &["1.0.0", "1.2.0"],
+            ),
+            Ecosystem::Julia => (
+                "JSON",
+                "[deps]\nJSON = \"682c06a0\"\n\n[compat]\nJSON = \"=OLD\"\n",
+                &["1.0.0", "1.2.0"],
+            ),
+            Ecosystem::Hex => (
+                "jason",
+                "defp deps do\n  [\n    {:jason, \"~> OLD\"}\n  ]\nend\n",
+                &["1.0.0", "1.4.4"],
+            ),
+            Ecosystem::Composer => (
+                "psr/log",
+                "{\n    \"require\": {\n        \"psr/log\": \"^OLD\"\n    }\n}\n",
+                &["1.0.0", "3.0.2"],
+            ),
+            Ecosystem::Opam => (
+                "fmt",
+                "depends: [\n  \"fmt\" {>= \"OLD\"}\n]\n",
+                &["1.0.0", "0.9.0+dune", "v0.17.0"],
+            ),
+            Ecosystem::SwiftPm => (
+                "github.com/apple/swift-log",
+                "dependencies: [\n    .package(url: \"https://github.com/apple/swift-log.git\", from: \"OLD\"),\n]\n",
+                &["1.0.0", "1.6.1"],
+            ),
+            Ecosystem::Cabal => (
+                "aeson",
+                "name: app\nlibrary\n  build-depends:\n      aeson ==OLD\n",
+                &["1.0.0", "2.2.3.0"],
+            ),
+            Ecosystem::PowerShell
+            | Ecosystem::Dub
+            | Ecosystem::Fpm
+            | Ecosystem::Zig
+            | Ecosystem::LuaRocks
+            | Ecosystem::Ansible
+            | Ecosystem::Bicep => return None,
+        };
+        Some(Listed {
+            manifest,
+            package,
+            versions,
+        })
+    }
+
+    fn printed_command(
+        (set, ecosystem): (&str, Ecosystem),
+        package: &str,
+        latest: &str,
+    ) -> Option<String> {
         let candidate = Candidate {
-            set: "cargo".into(),
-            package: "serde".into(),
+            set: set.into(),
+            package: package.into(),
             current: "1".into(),
-            latest: "2.0.0".into(),
+            latest: latest.into(),
             published: None,
             prerelease: false,
             repo: None,
             tags: None,
         };
+        command_for(&candidate, ecosystem)
+    }
+
+    fn edit_words(command: Option<String>, listing: &str) -> [String; 2] {
+        let command = command.expect(listing);
+        let words: Vec<&str> = command.split(' ').skip(1).collect();
+        let parsed = args::parse(&cli::strings(&words)).expect(&command);
+        assert!(parsed.edits_version(), "{command}");
+        parsed.targets.try_into().expect("selector and version")
+    }
+
+    #[test]
+    fn every_printed_command_edits_its_manifest() {
+        let mut failures = Vec::new();
+        for ecosystem in Ecosystem::ALL {
+            let set = ("deps", ecosystem);
+            let Some(Listed {
+                manifest,
+                package,
+                versions,
+            }) = listed(ecosystem)
+            else {
+                failures.extend(printed_command(set, "demo", "1.0.0"));
+                continue;
+            };
+            let kind =
+                configured_kind(ecosystem, true).unwrap_or_else(|| panic!("{}", ecosystem.name()));
+            let before = manifest.replace("OLD", "0.1.0");
+            for version in versions {
+                let words = edit_words(printed_command(set, package, version), package);
+                let edited = UpdateRequest::parse_configured_as(
+                    kind,
+                    "deps",
+                    ecosystem.manifest_name(),
+                    &words[0],
+                    &words[1],
+                )
+                .and_then(|request| request.plan_edit(&before));
+                if edited.as_ref() != Ok(&manifest.replace("OLD", version)) {
+                    failures.push(format!("{words:?}: {edited:?}"));
+                }
+            }
+        }
+        assert_eq!(failures, Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_printed_builtin_command_is_an_edit_dx_accepts() {
+        let digest = format!("sha256:{}", "2".repeat(64));
+        let mut names = Vec::new();
+        for (set, package, latest) in [
+            ("bazel", "rules_cc", "1.18.0.bcr.1"),
+            ("bazel", ".bazelversion", "9.0.1"),
+            ("containers", "base", &*digest),
+            ("github-actions", "actions/checkout", "v5"),
+            (
+                "pins",
+                "core/quality/artifacts/pins.json#ruff",
+                "20261221T191031Z",
+            ),
+        ] {
+            let command = printed_command((set, Ecosystem::Bazel), package, latest);
+            let [selector, version] = edit_words(command, package);
+            let _request = UpdateRequest::parse(&selector, &version).expect(&selector);
+            names.push(set);
+        }
+        names.dedup();
+        let mut builtins = UpdateSet::builtin_names();
+        builtins.sort_unstable();
+        assert_eq!(names, builtins);
+    }
+
+    #[test]
+    fn a_version_the_edit_refuses_prints_no_command() {
+        for (set, ecosystem, package, latest) in [
+            ("containers", Ecosystem::Bazel, "base", "sha512:22"),
+            (
+                "jvm",
+                Ecosystem::Maven,
+                "org.netbeans.api:org-openide-util",
+                "RELEASE230",
+            ),
+            ("gems", Ecosystem::Ruby, "rails", "8.0.0.rc1"),
+            ("ocaml", Ecosystem::Opam, "base-threads", "base"),
+        ] {
+            assert_eq!(printed_command((set, ecosystem), package, latest), None);
+        }
+    }
+
+    #[test]
+    fn the_printed_container_command_applies_the_new_digest() {
+        let [old, new] = ["1", "2"].map(|digit| format!("sha256:{}", digit.repeat(64)));
+        let env = TestEnv::new("containers-apply");
+        let module = format!(
+            "oci.pull(name = \"base\", image = \"gcr.io/distroless/base\", digest = \"{old}\")\n"
+        );
+        dx_test_scratch::write_file(&env.workspace, MODULE_BAZEL, &module);
+        dx_test_scratch::write_file(
+            &env.temp,
+            "gcr.io/v2/distroless/base/manifests/latest",
+            &new,
+        );
+        let runner = TestEnv::runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let listing =
+            args::parse(&cli::strings(&["update", "--outdated", "containers"])).expect("listing");
+        let _exit = run(
+            &listing,
+            env.env(&runner, &mut out, &mut err),
+            &DirFetch(env.temp.clone()),
+        );
+        let listed = String::from_utf8(out).expect("utf8");
+        let (_, command) = listed.trim_end().split_once(": dx ").expect(&listed);
+        let words: Vec<&str> = command.split(' ').chain(["--apply"]).collect();
+        let apply = args::parse(&cli::strings(&words)).expect(command);
+        let (mut applied, mut failed) = (Vec::new(), Vec::new());
+        let exit = dispatch(&apply, env.env(&runner, &mut applied, &mut failed));
+        assert_eq!(exit, 0i32, "{}", String::from_utf8_lossy(&failed));
         assert_eq!(
-            command_for(&candidate, Ecosystem::Cargo),
-            Some("dx update cargo:serde 2.0.0".to_owned())
+            fs::read_to_string(env.workspace.join(MODULE_BAZEL)).expect("module"),
+            module.replace(&old, &new)
         );
     }
 
@@ -2101,6 +2379,7 @@ pub(crate) mod tests {
     fn text_output_shows_unknown_pins() {
         let found = Findings {
             unknown: vec![LookupError {
+                location: None,
                 set: "github-actions".into(),
                 package: "o/r".into(),
                 reason: "no GitHub release".into(),
@@ -2143,12 +2422,8 @@ pub(crate) mod tests {
     }
 
     fn outdated_json(test: &TestEnv) -> (i32, String) {
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
-            "update",
-            "--outdated",
-            "--output=json",
-        ]))
-        .expect("parse");
+        let invocation =
+            args::parse(&cli::strings(&["update", "--outdated", "--output=json"])).expect("parse");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &invocation,

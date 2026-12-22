@@ -28,6 +28,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
+use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
@@ -511,7 +512,8 @@ fn run_quality_request(
     };
     let Settled { status, failed, .. } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
+    if request.common.output == (OutputMode::Text { quiet: false }) && collected.complete && !failed
+    {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets.len())),
@@ -753,8 +755,8 @@ pub(crate) fn quality_marks(
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
         None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
     };
-    let mut marks = marks.map_err(|error| ResolveError::Config {
-        message: error.to_string(),
+    let mut marks = marks.map_err(|error| {
+        ResolveError::Config(DxError::failure(error.to_string()).with_location(error.location()))
     })?;
     marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {

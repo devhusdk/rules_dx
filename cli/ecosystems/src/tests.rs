@@ -208,3 +208,41 @@ fn ecosystems_sort_in_the_order_of_all() {
     shuffled.sort();
     assert_eq!(shuffled, Ecosystem::ALL);
 }
+
+#[test]
+fn a_file_name_finds_the_ecosystem_it_belongs_to() {
+    for (name, lock, manifests, unmanaged) in [
+        ("app.opam.locked", Some("opam"), &[][..], None),
+        ("rebar.lock", Some("hex"), &[], None),
+        ("mix.lock", Some("hex"), &[], None),
+        ("poetry.lock", Some("pypi"), &[], None),
+        ("app.opam", None, &[Ecosystem::Opam], None),
+        ("rebar.config", None, &[Ecosystem::Hex], None),
+        ("requirements-dev.txt", None, &[], Some("pypi")),
+        ("requirements.md", None, &[], None),
+        ("demo.cabal", None, &[], Some("hackage")),
+        ("MODULE.bazel", None, &[], None),
+        ("MODULE.bazel.lock", None, &[], None),
+    ] {
+        assert_eq!(lock_owner(name), lock, "{name}");
+        assert_eq!(
+            manifest_ecosystems(name).collect::<Vec<_>>(),
+            manifests,
+            "{name}"
+        );
+        assert_eq!(unmanaged_manifest(name), unmanaged, "{name}");
+        assert_eq!(pin_owner(name), lock, "{name}");
+    }
+}
+
+#[test]
+fn pin_owner_covers_pinned_manifests_and_skips_unaudited_ecosystems() {
+    for (name, owner) in [
+        (Ecosystem::Cargo.lockfile(), Some("cargo")),
+        (Ecosystem::Zig.manifest_name(), Some("zig")),
+        (Ecosystem::Cargo.manifest_name(), None),
+        (Ecosystem::PowerShell.lockfile(), None),
+    ] {
+        assert_eq!(pin_owner(name), owner, "{name}");
+    }
+}

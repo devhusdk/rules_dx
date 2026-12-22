@@ -21,7 +21,7 @@ pub mod swiftpm;
 
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_semver::Version;
 
 pub trait Fetch {
@@ -78,6 +78,7 @@ pub struct Candidate {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LookupError {
+    pub location: Option<Location>,
     pub package: String,
     pub reason: String,
     pub set: String,
@@ -105,6 +106,7 @@ impl Findings {
     pub fn fail(&mut self, set: &str, package: &str, error: &DxError) {
         self.io_failed |= error.kind() == ErrorKind::Infra;
         self.errors.push(LookupError {
+            location: error.location().cloned(),
             package: package.to_owned(),
             reason: error.message().to_owned(),
             set: set.to_owned(),
@@ -250,6 +252,7 @@ pub(crate) fn compare_declared(
             Ok(None) => continue,
             Err(reason) => {
                 found.errors.push(LookupError {
+                    location: None,
                     package,
                     reason: reason.to_string(),
                     set: set.to_owned(),

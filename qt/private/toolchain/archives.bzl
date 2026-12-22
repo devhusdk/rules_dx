@@ -25,7 +25,7 @@ _CELL_PREFIX = "dx_qt_"
 
 _EXTRACT = "_extract"
 
-_SEVEN_ZIP = _EXTRACT + "/7zip"
+_SEVEN_ZIP = "_dx_7zip"
 
 _KINDS = {
     "list": "a list",

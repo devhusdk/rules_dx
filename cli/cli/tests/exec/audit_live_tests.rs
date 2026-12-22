@@ -1365,7 +1365,7 @@ pub(super) fn audit_live_target_scopes_to_owning_set_only() {
     assert_eq!(runner.calls.borrow().len(), 0);
 }
 
-fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
+fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<dx_error::DxError>) {
     let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
     let tool_2 = std::path::absolute(tool).expect("absolute gitleaks path");
     let runner = RealGitleaks { tool: tool_2 };

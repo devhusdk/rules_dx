@@ -385,10 +385,12 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_flutter/lock_extension.patch",
+      "rules_flutter/dev_root_directories.patch",
       "rules_flutter/registered_toolchains_lazy.patch",
       "rules_flutter/fetch_spokes_in_parallel.patch",
       "rules_flutter/fetch_library_dependencies_in_parallel.patch",
-      "rules_flutter/web_sdk_without_dart_bin.patch"
+      "rules_flutter/web_sdk_without_dart_bin.patch",
+      "rules_flutter/dev_root_published_sky_engine.patch"
     ],
     "version": "0.4.1"
   },

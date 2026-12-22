@@ -136,7 +136,7 @@ Common failures:
 |---|---|
 | Rejected input | Use a value listed under [Inputs](#inputs). |
 | `Config value 'ci' is not defined in any .rc file` | Add the `.bazelrc` lines under [Caches](#caches). |
-| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit-update.md#advisory-data). |
+| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit.md#advisory-data). |
 | Stale `MODULE.bazel.lock` | Run `bazel mod deps` and commit the lock file. |
 | Skipped, cancelled or missing check | Rerun the pull request run. |
 
@@ -216,7 +216,7 @@ min = 80
 min_changed_lines = 90
 ```
 
-`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Build, test, and coverage](cli/commands/build-test-coverage.md) for output lines and error codes.
+`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
 
 ## Docs workflow
 
@@ -240,7 +240,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@c16e1b5f979a3eaa68fbb52b32e0a8bc697619ce
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@48d2f34fc3783e9ce7c521cf5a83a4124d013bda
     with:
       docs_scope: "//..."
       site: "//docs:site"

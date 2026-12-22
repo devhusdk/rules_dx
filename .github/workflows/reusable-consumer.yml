@@ -215,6 +215,8 @@ jobs:
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
+            cquery --track_incremental_state
+            aquery --track_incremental_state
             ${{ env.BAZEL_CONFIG == '' && 'common --disk_cache_gc_max_size=2G --disk_cache_gc_idle_delay=0s' || '' }}
             ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper

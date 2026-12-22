@@ -4,8 +4,8 @@ use crate::host::Host;
 use crate::keep::unchanged_bazelrc;
 use crate::written;
 use std::fs::{self, File};
+use std::io::Read as _;
 use std::io::{self, ErrorKind};
-use std::io::{Read as _, Write as _};
 use std::path::Path;
 
 use super::{
@@ -114,7 +114,7 @@ pub(crate) fn write_only_slot_settings(
     takes: &dyn Fn() -> bool,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    if written::create(&to).map_err(WorktreeError::from)?.is_none() {
+    if !written::create(&to, "").map_err(WorktreeError::from)? {
         return Ok(None);
     }
     if takes()
@@ -134,12 +134,9 @@ fn write_slot_bazelrc(
     user: &str,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    let Some(mut file) = written::create(&to).map_err(WorktreeError::from)? else {
+    if !written::create(&to, user).map_err(WorktreeError::from)? {
         return Ok(None);
-    };
-    file.write_all(user.as_bytes())
-        .map_err(WorktreeError::from)?;
-    drop(file);
+    }
     add_slot_settings(host, dest, user)
 }
 

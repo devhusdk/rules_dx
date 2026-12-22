@@ -11,6 +11,8 @@ use crate::source_tree::SourceTree;
 use core::slice;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
+use dx_error::{DxError, Location};
+use dx_module_bazel::ModuleError;
 use globset::{Glob, GlobBuilder};
 use std::fs::{self, DirEntry};
 use std::io;
@@ -23,6 +25,78 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
         return Ok(None);
     };
     discover_with_dirs(&root, &read, &subdirs(workspace), &file_names(workspace))
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnlockedHub {
+    pub ecosystem: Ecosystem,
+    pub location: Location,
+    pub missing: &'static str,
+    pub name: String,
+}
+
+#[inline]
+pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySetsError> {
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
+    let Some(root) = if_exists(read(MODULE_BAZEL)).map_err(read_failed(MODULE_BAZEL))? else {
+        return Ok(Vec::new());
+    };
+    let mut hubs = Vec::new();
+    for module in &modules_of(&root, &read)? {
+        let problem = |error: ModuleError| module.problem(&error);
+        let mut add = |ecosystem, missing, name: &str, line| {
+            hubs.push(UnlockedHub {
+                ecosystem,
+                location: Location::new(module.rel.as_str()).with_line(Some(line)),
+                missing,
+                name: name.to_owned(),
+            });
+        };
+        for cargo in module.file.cargo_hubs().map_err(problem)? {
+            if cargo.cargo_lock.is_none() {
+                add(Ecosystem::Cargo, "cargo_lock", cargo.name, cargo.line);
+            } else if cargo.cargo_toml.is_none() {
+                add(Ecosystem::Cargo, "cargo_toml", cargo.name, cargo.line);
+            }
+        }
+        for (name, line) in module.file.maven_unlocked().map_err(problem)? {
+            add(Ecosystem::Maven, "lock_file", name, line);
+        }
+        for npm in module.file.npm_translate_locks().map_err(problem)? {
+            if npm.pnpm_lock.is_none() {
+                add(Ecosystem::Npm, "pnpm_lock", npm.name, npm.line);
+            }
+        }
+    }
+    Ok(hubs)
+}
+
+fn modules_of(
+    root: &str,
+    read: &dyn Fn(&str) -> io::Result<String>,
+) -> Result<Vec<Module>, DependencySetsError> {
+    let module_error = |detail: DxError| DependencySetsError::Module { detail };
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::include_rel("", label)
+            .map_err(|error| module_error(DxError::failure(error)))?;
+        read(&rel).map_err(read_or(&rel, |error| {
+            module_error(
+                DxError::failure(format!("{rel}: {error}"))
+                    .with_location(Some(Location::new(rel.as_str()))),
+            )
+        }))
+    };
+    let files = dx_module_bazel::load_with_includes_labeled(root, &read_include)
+        .map_err(|error| error.into_error(module_error))?;
+    Ok(files
+        .into_iter()
+        .map(|(label, file)| Module {
+            file,
+            rel: label
+                .and_then(|include| dx_module_bazel::label_path(&include).ok())
+                .unwrap_or_else(|| MODULE_BAZEL.to_owned()),
+        })
+        .collect())
 }
 
 #[inline]
@@ -42,17 +116,8 @@ pub fn discover_with_dirs(
     dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
 ) -> Result<Option<Registry>, DependencySetsError> {
-    let module_error = |detail: String| DependencySetsError::Module { detail };
-    let read_include = |label: &str| {
-        let rel = dx_module_bazel::include_rel("", label).map_err(module_error)?;
-        read(&rel).map_err(read_or(&rel, |error| {
-            module_error(format!("{rel}: {error}"))
-        }))
-    };
-    let modules = dx_module_bazel::load_with_includes(root, &read_include)
-        .map_err(|error| error.into_error(module_error))?;
     let mut sets = Vec::new();
-    for module in &modules {
+    for module in &modules_of(root, read)? {
         module_sets(module, read, dirs, files, &mut sets)?;
     }
     if sets.is_empty() {
@@ -64,7 +129,7 @@ pub fn discover_with_dirs(
 }
 
 fn module_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
@@ -78,19 +143,37 @@ fn module_sets(
     julia_swiftpm_nuget_sets(module, sets)
 }
 
-const fn module_failure(detail: String) -> DependencySetsError {
-    DependencySetsError::Module { detail }
+struct Module {
+    file: dx_module_bazel::ModuleFile,
+    rel: String,
+}
+
+impl Module {
+    fn label_path(&self, label: &str) -> Result<String, DependencySetsError> {
+        dx_module_bazel::label_path(label).map_err(|detail| self.failure(detail, None))
+    }
+
+    fn failure(&self, detail: String, line: Option<usize>) -> DependencySetsError {
+        DependencySetsError::Module {
+            detail: DxError::failure(detail)
+                .with_location(Some(Location::new(self.rel.as_str()).with_line(line))),
+        }
+    }
+
+    fn problem(&self, error: &ModuleError) -> DependencySetsError {
+        self.failure(error.to_string(), error.line())
+    }
 }
 
 fn cargo_maven_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
-    for cargo in module.cargo_hubs().map_err(hub)? {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
+    for cargo in module.file.cargo_hubs().map_err(hub)? {
         let (Some(cargo_lock), Some(cargo_toml)) = (cargo.cargo_lock, cargo.cargo_toml) else {
             continue;
         };
@@ -109,8 +192,8 @@ fn cargo_maven_sets(
             )?
         });
     }
-    let from_tomls = module.maven_from_tomls();
-    for install in module.maven_installs().map_err(hub)? {
+    let from_tomls = module.file.maven_from_tomls();
+    for install in module.file.maven_installs().map_err(hub)? {
         let Some(lock_label) = install.lock_file else {
             continue;
         };
@@ -130,12 +213,12 @@ fn cargo_maven_sets(
 }
 
 fn npm_uv_go_ruby_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
-    for npm in module.npm_translate_locks().map_err(hub)? {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
+    for npm in module.file.npm_translate_locks().map_err(hub)? {
         let Some(lock_label) = npm.pnpm_lock else {
             continue;
         };
@@ -148,7 +231,7 @@ fn npm_uv_go_ruby_sets(
             vec![lock],
         )?);
     }
-    for project in module.uv_projects().map_err(hub)? {
+    for project in module.file.uv_projects().map_err(hub)? {
         let manifest = path(project.pyproject)?;
         let dir = manifest_dir(slice::from_ref(&manifest));
         let name = match dir.rsplit('/').next() {
@@ -162,12 +245,12 @@ fn npm_uv_go_ruby_sets(
             vec![path(project.lock)?],
         )?);
     }
-    for go in module.go_deps_files().map_err(hub)? {
+    for go in module.file.go_deps_files().map_err(hub)? {
         let manifest = path(go.go_mod)?;
         let lock = beside(&manifest, lock_of("go")?);
         sets.push(hub_set("go", Ecosystem::Go, vec![manifest], vec![lock])?);
     }
-    for tag in module.ruby_locks().map_err(hub)? {
+    for tag in module.file.ruby_locks().map_err(hub)? {
         let lock = path(tag.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -181,13 +264,13 @@ fn npm_uv_go_ruby_sets(
 }
 
 fn cpan_pub_hex_composer_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
-    for cpan in module.cpan_installs().map_err(hub)? {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
+    for cpan in module.file.cpan_installs().map_err(hub)? {
         let lock = path(cpan.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -197,7 +280,7 @@ fn cpan_pub_hex_composer_sets(
             vec![in_dir(&dir, cpanfile_snapshot()?), lock],
         )?);
     }
-    for pub_lock in module.pub_locks().map_err(hub)? {
+    for pub_lock in module.file.pub_locks().map_err(hub)? {
         let dir = manifest_dir(slice::from_ref(&path(pub_lock.lock)?));
         let manifest = in_dir(&dir, manifest_of("pub")?);
         let unread = if_exists(read(&manifest))
@@ -213,7 +296,7 @@ fn cpan_pub_hex_composer_sets(
             )?
         });
     }
-    for entry in module.mix_locks().map_err(hub)? {
+    for entry in module.file.mix_locks().map_err(hub)? {
         let lock = path(entry.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         let mix = in_dir(&dir, manifest_of("hex")?);
@@ -230,7 +313,7 @@ fn cpan_pub_hex_composer_sets(
             vec![in_dir(&dir, state), lock],
         )?);
     }
-    for tag in module.composer_locks().map_err(hub)? {
+    for tag in module.file.composer_locks().map_err(hub)? {
         let lock = path(tag.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -244,13 +327,13 @@ fn cpan_pub_hex_composer_sets(
 }
 
 fn fpm_dub_zig_luarocks_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
-    for fpm in module.fpm_locks().map_err(hub)? {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
+    for fpm in module.file.fpm_locks().map_err(hub)? {
         let lock = path(fpm.lock)?;
         let manifest = in_dir(&manifest_dir(slice::from_ref(&lock)), manifest_of("fpm")?);
         sets.push(hub_set(
@@ -260,7 +343,7 @@ fn fpm_dub_zig_luarocks_sets(
             vec![lock],
         )?);
     }
-    for dub in module.dub_locks().map_err(hub)? {
+    for dub in module.file.dub_locks().map_err(hub)? {
         let lock = path(dub.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         let dub_manifest = manifest_of("dub")?;
@@ -275,7 +358,7 @@ fn fpm_dub_zig_luarocks_sets(
             vec![lock, in_dir(&dir, dub_selections()?)],
         )?);
     }
-    for zig in module.zig_locks().map_err(hub)? {
+    for zig in module.file.zig_locks().map_err(hub)? {
         let lock = path(zig.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -285,7 +368,7 @@ fn fpm_dub_zig_luarocks_sets(
             vec![lock],
         )?);
     }
-    for luarocks in module.luarocks_locks().map_err(hub)? {
+    for luarocks in module.file.luarocks_locks().map_err(hub)? {
         let lock = path(luarocks.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -299,14 +382,14 @@ fn fpm_dub_zig_luarocks_sets(
 }
 
 fn opam_cabal_ansible_bicep_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
     let list = |dir: &str| files(dir).map_err(read_failed(dir));
-    for opam in module.opam_packages().map_err(hub)? {
+    for opam in module.file.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         let names = list(&dir)?;
@@ -324,7 +407,7 @@ fn opam_cabal_ansible_bicep_sets(
         locks.push(lock);
         sets.push(hub_set(opam.name, Ecosystem::Opam, ending(".opam"), locks)?);
     }
-    for haskell in module.haskell_packages().map_err(hub)? {
+    for haskell in module.file.haskell_packages().map_err(hub)? {
         let deps = path(haskell.lock)?;
         let dir = manifest_dir(slice::from_ref(&deps));
         let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
@@ -338,7 +421,7 @@ fn opam_cabal_ansible_bicep_sets(
             locks,
         )?);
     }
-    for ansible in module.ansible_collections().map_err(hub)? {
+    for ansible in module.file.ansible_collections().map_err(hub)? {
         let lock = path(ansible.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -348,7 +431,7 @@ fn opam_cabal_ansible_bicep_sets(
             vec![lock],
         )?);
     }
-    for bicep in module.bicep_locks().map_err(hub)? {
+    for bicep in module.file.bicep_locks().map_err(hub)? {
         let lock = path(bicep.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -362,12 +445,12 @@ fn opam_cabal_ansible_bicep_sets(
 }
 
 fn julia_swiftpm_nuget_sets(
-    module: &dx_module_bazel::ModuleFile,
+    module: &Module,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
-    let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
-    for julia in module.julia_manifests().map_err(hub)? {
+    let path = |label: &str| module.label_path(label);
+    let hub = |error: ModuleError| module.problem(&error);
+    for julia in module.file.julia_manifests().map_err(hub)? {
         let dir = manifest_dir(slice::from_ref(&path(julia.lockfile)?));
         sets.push(hub_set(
             julia.name,
@@ -379,7 +462,7 @@ fn julia_swiftpm_nuget_sets(
             ],
         )?);
     }
-    for swift in module.swiftpm_locks().map_err(hub)? {
+    for swift in module.file.swiftpm_locks().map_err(hub)? {
         let lock = path(swift.lock)?;
         sets.push(hub_set(
             swift.name,
@@ -388,7 +471,7 @@ fn julia_swiftpm_nuget_sets(
             vec![beside(&lock, package_resolved()?), lock],
         )?);
     }
-    for nuget in module.nuget_locks().map_err(hub)? {
+    for nuget in module.file.nuget_locks().map_err(hub)? {
         let lock = path(nuget.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
         sets.push(hub_set(
@@ -435,6 +518,7 @@ pub(super) fn cargo_manifests(
                 .build()
                 .map_err(|error| DependencySetsError::InvalidToml {
                     detail: format!("workspace.members: {error}"),
+                    line: None,
                     rel: cargo_toml.to_owned(),
                 })?;
             glob_dirs(&dir, &glob, dirs)?

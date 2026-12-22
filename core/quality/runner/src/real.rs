@@ -1201,9 +1201,10 @@ mod tests {
     }
 
     #[test]
-    fn quality_page_lists_every_real_tool() {
-        const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
-        let listed: Vec<&str> = QUALITY_DOC
+    fn quality_tools_page_lists_every_real_tool() {
+        const QUALITY_TOOLS_DOC: &str =
+            include_str!("../../../../docs/cli/commands/quality-tools.md");
+        let listed: Vec<&str> = QUALITY_TOOLS_DOC
             .lines()
             .filter_map(|line| line.strip_prefix("| `"))
             .filter_map(|row| row.split_once(" |").map(|(names, _)| names))
@@ -1213,14 +1214,15 @@ mod tests {
         for &tool_id in REAL_TOOLS {
             assert!(
                 listed.contains(&tool_id),
-                "{tool_id} has no row in docs/cli/commands/quality.md"
+                "{tool_id} has no row in docs/cli/commands/quality-tools.md"
             );
         }
     }
 
     #[test]
-    fn quality_page_not_on_cells_match_the_tool_registry() {
-        const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
+    fn quality_tools_page_not_on_cells_match_the_tool_registry() {
+        const QUALITY_TOOLS_DOC: &str =
+            include_str!("../../../../docs/cli/commands/quality-tools.md");
         let text = std::fs::read_to_string(dx_testing::env_file("DX_TOOLS_SUPPORT_JSON"))
             .expect("tool support json");
         let support: BTreeMap<String, Vec<serde_json::Value>> =
@@ -1244,7 +1246,7 @@ mod tests {
             .collect();
         let mut in_table = false;
         let mut checked = 0;
-        for line in QUALITY_DOC.lines() {
+        for line in QUALITY_TOOLS_DOC.lines() {
             if line == "| Tool | Checks | Not on |" {
                 in_table = true;
                 continue;

@@ -82,7 +82,7 @@ name, so your editor and `dx` report the same findings. Start from
 `csc` reports only compiler diagnostics (`CS*`), from the same per-framework
 compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ## Coverage
 

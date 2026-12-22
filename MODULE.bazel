@@ -379,7 +379,7 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+# floor: equals tested; dev only, the Git and kcov source builds link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
 bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
@@ -925,7 +925,9 @@ register_toolchains("//toolchains/haskell:all")
 
 register_toolchains("@dx_cc_toolchains//:all")
 
-register_toolchains("//cc/private/toolchain/launcher:all")
+register_toolchains("//cc/private/toolchain/resource_compiler:all")
+
+register_toolchains("//core/exec:all")
 
 gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
 gcc_toolchains.toolchain(
@@ -2224,6 +2226,12 @@ dx_pins_dev.archive(
     pins = "//cc:pins.json",
 )
 dx_pins_dev.archive(
+    name = "git_source",
+    build = "//core/git:git.BUILD.bazel",
+    license = "GPL-2.0-only",
+    pins = "//core/git:pins.json",
+)
+dx_pins_dev.archive(
     name = "kcov",
     build = "//tools/coverage/kcov:kcov.BUILD",
     license = "GPL-2.0-only",
@@ -2254,6 +2262,7 @@ use_repo(
     "cpp_app_fmt",
     "erlang_app_thoas",
     "foreign_cmake_zlib",
+    "git_source",
     "kcov",
     "lua_app_inspect",
     "shared_tasks_adler2",
@@ -2393,10 +2402,12 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
+        "//patches/rules_flutter:dev_root_directories.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
+        "//patches/rules_flutter:dev_root_published_sky_engine.patch",
     ],
     version = "0.4.1",
 )

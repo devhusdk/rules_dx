@@ -1,4 +1,4 @@
-use super::lookup::{hub_of, lock_of, manifest_of, refuse};
+use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{dir_label, gazelle_excludes, root_label, root_match};
 use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::{declares_dependency, package_json};
@@ -9,7 +9,7 @@ use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
@@ -587,11 +587,13 @@ fn plan_with(
     };
     let read_include = |label: &str| -> Result<String, DxError> {
         let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
-        fs::read_to_string(root.join(&rel))
-            .map_err(|error| DxError::failure(format!("cannot read {rel}: {error}")))
+        fs::read_to_string(root.join(&rel)).map_err(|error| {
+            DxError::failure(format!("cannot read {rel}: {error}"))
+                .with_location(Some(Location::new(rel)))
+        })
     };
-    let loaded =
-        dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(refuse)?;
+    let loaded = dx_module_bazel::load_with_includes_labeled(&text, &read_include)
+        .map_err(|error| refuse_at(error.into_error(|problem| problem)))?;
     let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
     let mut plan = Planner {

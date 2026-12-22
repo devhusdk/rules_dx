@@ -35,12 +35,12 @@ the flags of every command on one page.
 
 ## Commands
 
-- [`dx build`](build-test-coverage.md): build targets.
-- [`dx test`](build-test-coverage.md): run tests.
-- [`dx coverage`](build-test-coverage.md): collect LCOV coverage.
+- [`dx build`](build.md): build targets.
+- [`dx test`](test.md): run tests.
+- [`dx coverage`](coverage.md): collect LCOV coverage.
 - [`dx bench`](bench.md): run `dx-bench` tests and print their numbers.
 - [`dx fetch`](fetch.md): download what targets need, for offline builds.
-- [`dx run`](build-test-coverage.md): build and run a target.
+- [`dx run`](run.md): build and run a target.
 - [`dx deploy`](deploy.md): dry run one deploy target or every release deployment in a pattern, or publish one with `--apply`.
 - [`dx lint`](quality.md): run linters.
 - [`dx typecheck`](quality.md): run type checkers.
@@ -50,9 +50,9 @@ the flags of every command on one page.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
-- [`dx security`](audit-update.md): run the security audit.
-- [`dx license`](audit-update.md): run the license audit.
-- [`dx update`](audit-update.md): update dependencies.
+- [`dx security`](audit.md): run the security audit.
+- [`dx license`](audit.md): run the license audit.
+- [`dx update`](update.md): check, list and apply dependency updates. [Dependency sets](dependency-sets.md) lists what it can update.
 - [`dx docs`](docs.md): build and serve the docs site.
 - [`dx fuzz`](fuzz.md): run fuzz targets for a time budget.
 - [`dx init`](init.md): set up a workspace.
@@ -116,8 +116,8 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
-| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build-test-coverage.md#platforms). | `build`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` passes some of these to the command it watches. See
@@ -127,7 +127,7 @@ pages list the rest.
 
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
-already exist.
+already exist. Two reports with the same path fail before anything runs.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif
@@ -163,6 +163,10 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
+- An `error` event has a `file` when the problem is in one, such as a `dx.toml`
+  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
+  is relative to the workspace root. A file outside the workspace has its
+  absolute path.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is

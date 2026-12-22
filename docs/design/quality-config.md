@@ -67,4 +67,4 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - Static analysis and infrastructure-as-code checks are lint.
 - Dependency, secret and image scans belong to `dx security`.
 - SBOM is a report format, not a check.
-- Advisory data is downloaded when `dx security` or `dx license` runs and cached for the day in `.cache/dx/advisory/<date>/`.
+- Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.

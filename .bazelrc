@@ -23,6 +23,11 @@ build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
 test:linux --sandbox_writable_path=/var/tmp
 build:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
 build:windows --test_env=DX_NESTED_SHARED=D:/dx-nested
+build:linux --sandbox_block_path=/usr/bin/git
+build:linux --sandbox_block_path=/usr/local/bin/git
+build:macos --sandbox_block_path=/usr/bin/git
+build:macos --sandbox_block_path=/usr/local/bin/git
+build:macos --sandbox_block_path=/opt/homebrew/bin/git
 common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build

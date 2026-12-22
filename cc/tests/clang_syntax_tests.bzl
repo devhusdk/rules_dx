@@ -113,6 +113,16 @@ def clang_syntax_unit_tests(name, **kwargs):
                 ["-resource-dir=r"],
             ),
             expect_equal(
+                "CUDA: clang-tidy gets its own resource dir when the compile command names none",
+                [arg for arg in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cuh"], "a.cuh", resource_dir = "t").argv if arg.startswith("-resource-dir")],
+                ["-resource-dir=t"],
+            ),
+            expect_equal(
+                "CUDA: clang-tidy keeps the resource dir of the compile command",
+                [arg for arg in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-resource-dir=r", "-c", "a.cu"], "a.cu", resource_dir = "t").argv if arg.startswith("-resource-dir")],
+                ["-resource-dir=r"],
+            ),
+            expect_equal(
                 "-c becomes -fsyntax-only and output flags are dropped",
                 _rewrite([_CLANG, "-MD", "-MF", "a.d", "-DX=1", "-c", "a.c", "-o", "a.o"]).argv,
                 [_CLANG, "-DX=1", "-fsyntax-only", "a.c", "-fno-caret-diagnostics", "-fno-color-diagnostics"],

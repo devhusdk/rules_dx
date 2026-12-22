@@ -244,18 +244,15 @@ pub(super) fn release_locked(
     if !slot_path.exists() {
         return gone_slot(pool, host, slot, record.branch, force);
     }
-    // Why: no lease takes a slot that keeps work, so without this mark nothing would use or delete it.
-    let work = if force {
-        keep_on_reuse(host, &pool.main, &slot_path).map(|kept| Work::new(host, &slot_path, kept))
-    } else {
-        None
-    };
+    if record.held {
+        return release_held(pool, host, who, &record, expected, force);
+    }
     let mut warnings = Vec::new();
-    if !record.held {
-        if let Some(found) = work {
-            let Some(_quiet) = pool.try_quiet(slot)? else {
-                return Err(busy_error(pool, slot));
-            };
+    if force && keep_on_reuse(host, &pool.main, &slot_path).is_some() {
+        let Some(_quiet) = pool.try_quiet(slot)? else {
+            return Err(busy_error(pool, slot));
+        };
+        if let Some(found) = kept_work(pool, host, slot) {
             clean_up(host, &slot_path)?;
             let given_up = found.give_up(host, &slot_path);
             stop_check(host)?;
@@ -266,18 +263,44 @@ pub(super) fn release_locked(
                 pool.write(&marked)?;
             }
         }
-        return Ok(Released {
-            already_free: true,
-            branch: None,
-            path: slot_path,
-            removed: false,
-            slot: Some(slot),
-            warnings,
-        });
     }
-    let Some(_quiet) = pool.try_quiet(slot)? else {
+    Ok(Released {
+        already_free: true,
+        branch: None,
+        path: slot_path,
+        removed: false,
+        slot: Some(slot),
+        warnings,
+    })
+}
+
+// Why: no lease takes a slot that keeps work, so without this mark nothing would use or delete it.
+fn kept_work(pool: &Pool, host: &dyn Host, slot: u32) -> Option<Work> {
+    let path = pool.slot_path(slot);
+    keep_on_reuse(host, &pool.main, &path).map(|kept| Work::new(host, &path, kept))
+}
+
+pub(crate) fn release_held(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    seen: &Record,
+    expected: Option<&Record>,
+    force: bool,
+) -> Result<Released, WorktreeError> {
+    let slot = seen.slot;
+    let slot_path = pool.slot_path(slot);
+    let mut warnings = Vec::new();
+    let Some(quiet) = pool.try_quiet(slot)? else {
         return Err(busy_error(pool, slot));
     };
+    // Why: a dx command that ended just before the lock has moved the last use of the slot.
+    let record = pool.record(slot).unwrap_or_else(|| seen.clone());
+    // Why: an `add` that fails gives the slot back without the pool lock, so it may be free or its earlier holder's by now.
+    if !same_lease(&record, seen) {
+        drop(quiet);
+        return release_locked(pool, host, who, slot, expected, force);
+    }
     let mut lingering = false;
     let reclaimable = force || record.held_by(who) || {
         let (hold, left) = settled_hold(pool, host, &record)?;
@@ -316,9 +339,12 @@ pub(super) fn release_locked(
         let gone = gone_slot(pool, host, slot, record.branch, force)?;
         return Ok(Released { warnings, ..gone });
     }
-    if !force {
+    let work = if force {
+        kept_work(pool, host, slot)
+    } else {
         ensure_pushed(pool, host, slot, &slot_path)?;
-    }
+        None
+    };
     clean_up(host, &slot_path)?;
     let given_up = work.as_ref().and_then(|found| {
         let given_up = found.give_up(host, &slot_path);

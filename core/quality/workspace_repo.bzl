@@ -17,7 +17,7 @@ _FLAG_RUNNERS = {
 
 _ALWAYS_ON = ["ast_grep", "avro", "helm", "opa", "tombi"]
 
-_CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
+CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
 
 _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
@@ -220,7 +220,7 @@ def _dx_workspace_repo_impl(rctx):
             if tool.id not in selected:
                 continue
             if tool.config.kind == "flags":
-                clippy_toml = _root_file(rctx, _CLIPPY_FILES)
+                clippy_toml = _root_file(rctx, CLIPPY_FILES)
             file = _root_file(rctx, config_candidates(tool.config))
             if file:
                 data, problems = _referenced_files(rctx, tool, file)

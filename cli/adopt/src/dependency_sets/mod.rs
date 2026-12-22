@@ -13,7 +13,9 @@ mod validation;
 #[cfg(test)]
 mod tests;
 pub use self::backends::{HexBackend, NpmBackend, hex_backend, npm_backend};
-pub use self::discovery::{discover, discover_with_dirs, load, unbuilt_cargo_packages};
+pub use self::discovery::{
+    UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
+};
 pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::hubs::{
     cargo_fetch_repository, check_lock_ready, flutter_pub_set, maven_resolver_set, resolver_applies,

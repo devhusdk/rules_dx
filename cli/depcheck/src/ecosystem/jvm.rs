@@ -13,7 +13,7 @@ use super::{keyed_strings, lock_json, normalize_lower};
 #[inline]
 pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
+    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")
@@ -71,6 +71,16 @@ pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
     Ok(deps)
 }
 
+pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
+    let has_library = data
+        .get("libraries")
+        .and_then(TomlValue::as_table)
+        .is_some_and(|libraries| !libraries.is_empty());
+    Ok(has_library || !parse_jvm_manifest(path)?.is_empty())
+}
+
 #[inline]
 pub fn parse_jvm_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(keyed_strings(
@@ -126,7 +136,7 @@ fn maven_install_artifacts(text: &str) -> Option<&str> {
 }
 
 fn catalog_coords(text: &str) -> Result<Vec<String>, DepcheckError> {
-    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::ManifestToml)?;
+    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::manifest_toml(text))?;
     let versions = data.get("versions").and_then(TomlValue::as_table);
     let Some(libraries) = data.get("libraries").and_then(TomlValue::as_table) else {
         return Ok(Vec::new());

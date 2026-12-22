@@ -151,6 +151,21 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "consumer_checks_step_test",
+    srcs = ["consumer_checks_step_test.rs"],
+    crate_name = "consumer_checks_step_test",
+    crate_root = "consumer_checks_step_test.rs",
+    data = ["//.github:workflows/reusable-consumer.yml"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "private_bzl_visibility_test",
     srcs = ["private_bzl_visibility_test.rs"],
     crate_name = "private_bzl_visibility_test",
@@ -246,6 +261,9 @@ rust_test(
         "DX_DENY_TOML": "$(rootpath deny.toml)",
     },
     deps = [
+        "//cli/archive:dx_archive",
+        "//cli/http:dx_http",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -280,6 +298,9 @@ rust_test(
         "requires-network",
     ],
     deps = [
+        "//cli/archive:dx_archive",
+        "//cli/http:dx_http",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

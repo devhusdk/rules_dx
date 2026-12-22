@@ -277,8 +277,12 @@ mod tests {
         let root = site(USER_SITE);
         let routes = every_html(&root);
         for page in [
-            "docs/cli/commands/build-test-coverage.html",
+            "docs/cli/commands/build.html",
+            "docs/cli/commands/coverage.html",
+            "docs/cli/commands/run.html",
+            "docs/cli/commands/test.html",
             "docs/cli/commands/quality.html",
+            "docs/cli/commands/quality-tools.html",
             "docs/cli/commands/check.html",
             "docs/cli/commands/clean.html",
             "docs/cli/commands/lock.html",
@@ -293,7 +297,9 @@ mod tests {
             "docs/cli/commands/watch.html",
             "docs/cli/commands/completion.html",
             "docs/cli/commands/scope-defaults.html",
-            "docs/cli/commands/audit-update.html",
+            "docs/cli/commands/audit.html",
+            "docs/cli/commands/dependency-sets.html",
+            "docs/cli/commands/update.html",
             "docs/cli/commands/sync.html",
         ] {
             assert!(

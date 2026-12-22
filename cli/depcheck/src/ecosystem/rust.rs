@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use core::iter;
 use std::path::Path;
 
 use toml::Value;
@@ -15,6 +16,28 @@ fn package_name(table: &Map<String, Value>) -> String {
         .and_then(toml_string)
         .unwrap_or_default()
         .to_lowercase()
+}
+
+pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
+    let data = parse_toml_file(path)?;
+    let targets = data
+        .get("target")
+        .and_then(Value::as_table)
+        .into_iter()
+        .flat_map(Map::values);
+    let is_local = |dep: &Value| {
+        dep.get("path").is_some() || dep.get("workspace").and_then(Value::as_bool) == Some(true)
+    };
+    Ok(iter::once(&data)
+        .chain(data.get("workspace"))
+        .chain(targets)
+        .flat_map(|table| {
+            ["dependencies", "dev-dependencies", "build-dependencies"]
+                .into_iter()
+                .filter_map(|key| table.get(key).and_then(Value::as_table))
+        })
+        .flat_map(Map::values)
+        .any(|dep| !is_local(dep)))
 }
 
 #[inline]

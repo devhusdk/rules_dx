@@ -168,6 +168,21 @@ fn staged_file_commit_as_names_dest_after_writing() {
 }
 
 #[test]
+fn staged_file_commit_new_keeps_a_file_that_is_already_there() {
+    use std::io::Write as _;
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let dest = scratch.path().join("a.txt");
+    for (text, created) in [("first", true), ("second", false)] {
+        let mut staged = StagedFile::create(&dest).expect("stage");
+        staged.file_mut().write_all(text.as_bytes()).expect("write");
+        assert_eq!(dest.exists(), !created, "{text}");
+        assert_eq!(staged.commit_new().expect("commit"), created, "{text}");
+        assert_eq!(fs::read_to_string(&dest).expect("read"), "first");
+        assert_eq!(dir_entries(scratch.path()), vec!["a.txt".to_owned()]);
+    }
+}
+
+#[test]
 fn seal_closes_the_write_handle_before_the_rename() {
     use std::io::Write as _;
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");

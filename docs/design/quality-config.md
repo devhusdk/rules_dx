@@ -58,9 +58,9 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## Files
 
 - A native root config file, when the user has one, wins.
-- Otherwise dx writes the base config to `.dx/config/<tool>/base.*`.
-- A user override is a copy next to the base. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
-- `.dx/` is committed. `.dx/local/` is gitignored and holds machine-local settings.
+- Otherwise dx writes the base config to `.dx/local/config/<tool>/base.*`.
+- A user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- `.dx/` is committed. `.dx/local/` is gitignored and holds the base configs and machine-local settings.
 
 ## Security scope and advisory data
 

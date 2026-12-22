@@ -251,7 +251,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let _unused206 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!merged.exists());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert!(open.exists());
     assert!(dirty.exists());
     assert!(fresh.exists());
@@ -359,7 +359,7 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let _unused220 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!old.exists());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     for path in [&fresh, &ahead, &side, &dirty] {
         assert!(path.exists(), "{}", path.display());
     }
@@ -482,8 +482,8 @@ fn prune_apply_still_removes_other_bases_of_an_external_worktree_with_a_stuck_ba
     assert_eq!(pruned.kept.len(), 1);
     assert_eq!(pruned.kept[0].reason, "busy");
     assert!(!hand.exists());
-    assert!(stuck.exists());
-    assert!(!freed.exists(), "the other base is still removed");
+    assert!(!emptied(&stuck));
+    assert!(emptied(&freed), "the other base is still removed");
 }
 
 fn assert_prune_keeps(blocker: Blocker, reason: &str) {

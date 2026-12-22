@@ -391,6 +391,10 @@ fn uv_inserts_a_lower_bound_requirement() {
         "[project]\nname = \"demo\"\ndependencies = [\"requests>=2\", \"numpy>=1.26.4\"]\n"
     );
     assert_declared("uv:numpy", &after, "pyproject.toml");
+    assert_eq!(
+        add("uv:packaging", "25.0", before).expect("two-part version"),
+        "[project]\nname = \"demo\"\ndependencies = [\"requests>=2\", \"packaging>=25.0\"]\n"
+    );
 }
 
 #[test]

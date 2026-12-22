@@ -244,7 +244,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(nil, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
@@ -253,7 +253,7 @@ func TestMergeStale(t *testing.T) {
 		rule.NewRule("filegroup", "keep"),
 	)
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(f, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}

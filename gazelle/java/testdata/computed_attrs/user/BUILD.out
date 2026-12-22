@@ -1,0 +1,12 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "user",
+    srcs = ["U.java"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//custom:mine",
+        "//lib",
+        "//sel",
+    ],
+)

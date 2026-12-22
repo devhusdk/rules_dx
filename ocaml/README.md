@@ -106,7 +106,9 @@ and every warning is an error.
 | --- | --- |
 | `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
 
-A target that sets its own `-w` replaces the rules_dx warning set.
+A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
+To use your own warning flags, for example on third-party code, set
+`warnings_as_errors = False`.
 
 ## Coverage
 

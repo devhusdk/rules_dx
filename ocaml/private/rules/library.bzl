@@ -7,7 +7,7 @@ load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "work_file")
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo", "OCamlLibraryInfo", "OCamlModuleInfo")
 
-visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
+visibility(["//ocaml/private"])
 
 def _members(targets):
     libraries = [target[OCamlLibraryInfo] for target in targets if OCamlLibraryInfo in target]

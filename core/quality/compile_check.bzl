@@ -347,7 +347,9 @@ def _compile_check_impl(target, ctx):
         if rewritten.error != "":
             fail("compile_check: " + str(target.label) + ": " + rewritten.error)
         steps = getattr(rewritten, "steps", None) or [rewritten.argv]
-        command = [log.path, status.path] + options + getattr(rewritten, "options", [])
+        outs = ctx.actions.args()
+        outs.add_all([log, status])
+        command = options + getattr(rewritten, "options", [])
         source = rewritten.source
         if spec.tool == "ghc":
             srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".lhs"))]
@@ -368,7 +370,7 @@ def _compile_check_impl(target, ctx):
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,
             executable = ctx.executable._dx,
-            arguments = ["compile_check"] + command,
+            arguments = ["compile_check", outs] + command,
             inputs = action.inputs,
             outputs = outputs + [log, status],
             env = action.env,

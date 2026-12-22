@@ -211,6 +211,7 @@ rust_test(
 		},
 	}
 	for _, crate := range []string{
+		":demo",
 		"demo",
 		"//crates/demo",
 		"//crates/demo:demo",
@@ -223,6 +224,20 @@ rust_test(
 			files: map[string]string{lib: tested, integration: tested},
 			build: "rust_test(\n    name = \"demo_test\",\n    args = [\"--ignored\"],\n    crate = \"" + crate + "\",\n)\n",
 			want:  map[string]string{"demo_test": ":demo", "demo_integration_test": "tests/demo.rs"},
+		}, testCase{
+			name:  "existing unit test with another name of crate " + crate,
+			files: map[string]string{lib: tested, integration: tested},
+			build: "rust_test(\n    name = \"demo_checks\",\n    args = [\"--ignored\"],\n    crate = \"" + crate + "\",\n)\n",
+			want:  map[string]string{"demo_checks": ":demo", "demo_test": "tests/demo.rs"},
+		}, testCase{
+			name: "existing unit test with another name of self-contained crate " + crate,
+			files: map[string]string{
+				lib:                         "#[cfg(test)]\nmod checks;\n",
+				"crates/demo/src/checks.rs": tested,
+				integration:                 tested,
+			},
+			build: "rust_test(\n    name = \"demo_checks\",\n    args = [\"--ignored\"],\n    crate = \"" + crate + "\",\n)\n",
+			want:  map[string]string{"demo_checks": "src/lib.rs", "demo_test": "tests/demo.rs"},
 		})
 	}
 	for _, tc := range cases {

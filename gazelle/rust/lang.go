@@ -397,7 +397,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
-	renamed := adoptExistingNames(args.File, result.Gen)
+	renamed := adoptExistingNames(args.Config, args.File, result.Gen)
 	separateTestNames(args.Config, args.File, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
@@ -482,7 +482,7 @@ func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
+func adoptExistingNames(c *config.Config, file *rule.File, gen []*rule.Rule) map[string]string {
 	if file == nil {
 		return nil
 	}
@@ -543,25 +543,26 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		}
 		if r.AttrString("crate_root") != "" {
 			if of != "" && !adopted[r] {
-				crate := ":" + of
 				adopt(r, func(existing *rule.Rule) bool {
-					return existing.AttrString("crate_root") == "" && existing.AttrString("crate") == crate
+					return existing.AttrString("crate_root") == "" && isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), of)
 				})
 			}
 			continue
 		}
-		crate := r.AttrString("crate")
-		if len(crate) < 2 || crate[0] != ':' {
+		crate, ok := strings.CutPrefix(r.AttrString("crate"), ":")
+		if !ok || crate == "" {
 			continue
 		}
-		if target, ok := renamed[crate[1:]]; ok {
-			crate = ":" + target
-			r.SetAttr("crate", crate)
+		if target, ok := renamed[crate]; ok {
+			crate = target
+			r.SetAttr("crate", ":"+crate)
 		}
-		if adopt(r, func(existing *rule.Rule) bool { return existing.AttrString("crate") == crate }) {
+		if adopt(r, func(existing *rule.Rule) bool {
+			return isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), crate)
+		}) {
 			continue
 		}
-		if lib := byName[crate[1:]]; lib != nil && of != "" {
+		if lib := byName[crate]; lib != nil && of != "" {
 			root := lib.AttrString("crate_root")
 			names := map[string]bool{lib.AttrString("crate_name"): true}
 			for _, existing := range file.Rules {

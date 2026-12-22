@@ -348,7 +348,9 @@ _MIRROR = "https://mirror.example.com/qt"
 
 def _module_fake(cell, module, unpacked = []):
     calls = []
+    deleted = []
     present = {}
+    programs = []
 
     def below(p):
         return [file for file in present if file.startswith(p + "/")]
@@ -363,13 +365,17 @@ def _module_fake(cell, module, unpacked = []):
             realpath = p,
         )
 
-    def delete(p):
+    def remove(p):
         name = p if type(p) == "string" else p.realpath
         for file in [name] + below(name):
             present.pop(file, None)
+        return name
+
+    def delete(p):
+        deleted.append(remove(p))
 
     def rename(source, target):
-        delete(source)
+        remove(source)
         present[target] = True
 
     def download(url, **_options):
@@ -377,6 +383,7 @@ def _module_fake(cell, module, unpacked = []):
         return struct(wait = lambda: None)
 
     def execute(command):
+        programs.append(command[0])
         calls.append("unpack " + command[-1].rpartition("/")[2])
         present.update({file: True for file in unpacked})
         return struct(return_code = 0)
@@ -394,6 +401,7 @@ def _module_fake(cell, module, unpacked = []):
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
         delete = delete,
+        deleted = deleted,
         download = download,
         download_and_extract = lambda **options: calls.append("fetch " + options["url"]),
         execute = execute,
@@ -402,6 +410,7 @@ def _module_fake(cell, module, unpacked = []):
         os = struct(arch = "amd64", name = "linux"),
         path = path,
         present = present,
+        programs = programs,
         read = lambda _path: json.encode({"version": QT_VERSION}),
         rename = rename,
         repo_metadata = lambda reproducible: reproducible,
@@ -438,6 +447,13 @@ def _module_checks():
             "wait for the required module",
             "copy lib",
         ]),
+        expect_true("a module deletes its scratch directory", "_extract" in ctx.deleted),
+        expect_equal("a module deletes no directory that holds a program it ran", [
+            path
+            for path in ctx.deleted
+            if [program for program in ctx.programs if "\"" + path + "/" in program]
+        ], []),
+        expect_contains("the program a module ran is the 7-Zip it fetched", ctx.programs[0], "\"_dx_7zip/7zzs\""),
     ]
 
 def _vcruntime_names(cell, shipped, versions = "VC_REDIST_VERSION = \"14.44.35112\"\n"):

@@ -74,7 +74,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.cc",
-    cross_platforms = "//qt",
+    cross_platforms = "//qt:qt_",
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "FAIL!  : FailTest::{case}()",

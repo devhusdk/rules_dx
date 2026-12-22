@@ -513,7 +513,7 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             kwargs,
         )
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms", size = "small", **kwargs):
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language."""
     if lang not in LANGS:
         fail("unknown lang %r" % lang)
@@ -574,7 +574,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     platform_transition_filegroup(
         name = prefix + "cross_binary",
         srcs = [binary],
-        target_platform = _cross_select(lambda target: Label(cross_platforms + ":" + target)),
+        target_platform = _cross_select(lambda target: Label(cross_platforms + target)),
         testonly = True,
         target_compatible_with = _compatible_with(lang, "cross_test", not_applicable) + cross_tests_compatible_with(runner = None),
         visibility = ["//visibility:private"],

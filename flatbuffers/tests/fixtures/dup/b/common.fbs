@@ -1,0 +1,5 @@
+namespace dx.dup.b;
+
+struct B {
+  y: int;
+}

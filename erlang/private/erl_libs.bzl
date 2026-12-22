@@ -1,7 +1,7 @@
 """Lays out Erlang applications as an ERL_LIBS directory."""
 
 load("//core:rlocation.bzl", "runfiles_path")
-load(":providers.bzl", "ErlangAppInfo")
+load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//elixir/private", "//erlang/private/quality"])
 
@@ -51,31 +51,34 @@ def erl_libs_root_path(root):
     """Returns the execution path of one ERL_LIBS root, for Args.map_each."""
     return root.file.root.path + "/" + root.path
 
-def app_lib(ctx, app_name, include, beam, priv):
-    """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares.
-
-    Returns the ErlangAppInfo lib_root, lib_runfiles_root and lib values. A
-    compile or test used to link every dependency's files into a tree of its
-    own, so the links grew with the square of the application graph; ERL_LIBS
-    takes a list of roots instead.
-    """
+def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = []):
+    """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
     root = "dx_erl_libs/" + ctx.label.name
     files = _link_app(ctx, ctx.label, app_name, include, beam, priv, path_join(root, app_name))
-    if not files:
-        return struct(lib_root = None, lib_runfiles_root = "", lib = depset())
     short_root = path_join(ctx.label.workspace_root.replace("external/", "../", 1), ctx.label.package, root)
-    return struct(
-        lib_root = erl_libs_root(ctx, files, root),
-        lib_runfiles_root = runfiles_path(ctx.workspace_name, short_root),
-        lib = depset(files),
-    )
+    return [
+        ErlangAppInfo(
+            app_name = app_name,
+            extra_apps = extra_apps,
+            include = include,
+            beam = beam,
+            beams = depset([f for f in beam if f.is_directory or f.extension == "beam"]),
+            priv = priv,
+            license_files = license_files,
+            srcs = srcs,
+            deps = flat_deps(deps),
+            lib_root = erl_libs_root(ctx, files, root) if files else None,
+            lib_runfiles_root = runfiles_path(ctx.workspace_name, short_root) if files else "",
+            lib = depset(files),
+        ),
+        DefaultInfo(
+            files = depset(beam),
+            runfiles = ctx.runfiles(beam + priv).merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
+        ),
+    ]
 
 def erl_libs_roots(apps):
-    """Returns the ERL_LIBS roots of `apps`, one per application that has files, and the depset of their files.
-
-    `roots` are for actions, which get their paths from erl_libs_root_path;
-    `runfiles_roots` are paths below the runfiles root for tests.
-    """
+    """Returns the ERL_LIBS roots of the `apps` that have files, as `roots` for actions and `runfiles_roots` below the runfiles root for tests, and the depset of their files."""
     infos = [app[ErlangAppInfo] for app in apps]
     return struct(
         roots = [info.lib_root for info in infos if info.lib_root],

@@ -23,7 +23,7 @@
 #include <mach-o/dyld.h>
 #elif defined(_WIN32)
 #include <windows.h>
-// psapi.h must follow windows.h.
+
 #include <psapi.h>
 #endif
 

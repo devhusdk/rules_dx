@@ -1,19 +1,7 @@
 # Lua
 
 This directory helps you build, run and test Lua code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//lua:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Lua page](https://devhusdk.github.io/rules_dx/docs/languages/lua.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Lua tests from a rules_dx checkout:
-
-```sh
-dx test //lua/...
-```
+The [Lua page](https://devhusdk.github.io/rules_dx/docs/languages/lua.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -185,7 +173,7 @@ format = ["+stylua"]
 ```
 
 The [config reference](../docs/cli/commands/config.md#dxtoml) covers
-`dx.toml`. Bind each tool's config with the rule of the same name from
+`dx.toml`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
 
 ### Format with StyLua

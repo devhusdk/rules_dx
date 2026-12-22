@@ -6,6 +6,8 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 
+visibility("private")
+
 _TYPE = str(Label("//haskell:toolchain_type"))
 
 _ResolvedInfo = provider(doc = "The libdir of the resolved GHC toolchain.", fields = ["toolchain"])

@@ -15,7 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang thoas @erlang_app_thoas//:erlang_app) or a dx_ignore_import"
+const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
 
 const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
 
@@ -55,12 +55,13 @@ func NewLanguage() language.Language {
 		Identity:       ModuleName,
 		IsImportSource: IsErlSource,
 		IsStdLib:       IsStdLib,
+		External:       "hex",
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
 }
 
-func appImport(app string) string { return "app:" + app }
+func appImport(app string) string { return common.ErlangAppImport + app }
 
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {

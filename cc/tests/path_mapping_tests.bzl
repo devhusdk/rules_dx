@@ -10,6 +10,8 @@ load("//core:platform_key.bzl", "except_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
+visibility("private")
+
 _PATH_MAPPING = "supports-path-mapping"
 
 _UNREAD_SETTING = str(Label(":path_mapping_unread"))

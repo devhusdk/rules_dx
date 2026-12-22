@@ -5,6 +5,7 @@ use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
     offline_summary, windows_env,
@@ -325,7 +326,7 @@ fn record_check_wrote(
         ),
     );
     if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some("check_wrote");
+        detail.failure_code = Some(ErrorCode::CheckWrote.name());
     }
 }
 

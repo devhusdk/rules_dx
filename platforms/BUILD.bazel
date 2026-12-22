@@ -7,6 +7,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "README.md",
     "defs.bzl",
     "extensions.bzl",
     "platforms.json",
@@ -38,6 +39,13 @@ exports_files([
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//android:README.md",
+        "//appimage:README.md",
+        "//apple:README.md",
+        "//deploy:README.md",
+        "//msix:README.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

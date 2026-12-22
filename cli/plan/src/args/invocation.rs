@@ -1,5 +1,7 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
+use dx_platform_names::PLATFORM_NAMES;
 use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
+use dx_process_core::state_loss;
 
 use super::Command;
 use super::build_mode::{BuildMode, resolve_build_mode};
@@ -346,6 +348,7 @@ pub struct Invocation {
     pub path_only: bool,
     pub piped: bool,
     pub plan_only: bool,
+    pub platform: Option<String>,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -481,6 +484,20 @@ impl Invocation {
                     destination: path.with_file_name(name).to_string_lossy().into_owned(),
                 }
             })
+    }
+
+    #[inline]
+    pub fn build_for_platform(&mut self) {
+        let Some(platform) = &self.platform else {
+            return;
+        };
+        let label = if PLATFORM_NAMES.contains(&platform.as_str()) {
+            plan::rules_dx_label(&format!("platforms:{platform}"))
+        } else {
+            platform.clone()
+        };
+        self.bazel_options.insert(0, format!("--platforms={label}"));
+        state_loss::expect_switch("--platforms");
     }
 
     #[inline]
@@ -822,6 +839,7 @@ mod tests {
             max_findings: None,
             unsafe_fixes: false,
             online: false,
+            platform: None,
             platforms: Vec::new(),
             coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),

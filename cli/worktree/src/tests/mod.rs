@@ -4,6 +4,7 @@ mod bazel_versions;
 mod external;
 mod gone;
 mod open;
+mod output_bases;
 mod prune;
 mod reclaim;
 mod release;

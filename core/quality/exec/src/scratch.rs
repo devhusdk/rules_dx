@@ -44,6 +44,14 @@ impl Scratch {
     }
 
     #[inline]
+    pub fn copy(&self, rel: &str, from: &Path) -> io::Result<PathBuf> {
+        let mut source = fs::File::open(from)?;
+        let absolute = self.place(rel)?;
+        let _bytes = io::copy(&mut source, &mut fs::File::create(&absolute)?)?;
+        Ok(absolute)
+    }
+
+    #[inline]
     pub fn create(parent: &Path) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
         for _ in 0..ATTEMPTS {
@@ -60,6 +68,20 @@ impl Scratch {
             }
         }
         Err(last)
+    }
+
+    fn place(&self, rel: &str) -> io::Result<PathBuf> {
+        let absolute = self.resolve(Path::new(rel))?;
+        if let Some(parent) = absolute.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if fs::symlink_metadata(&absolute).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("mirror path escapes scratch via symlink: {rel}"),
+            ));
+        }
+        Ok(absolute)
     }
 
     #[inline]
@@ -116,16 +138,7 @@ impl Scratch {
 
     #[inline]
     pub fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let absolute = self.resolve(Path::new(rel))?;
-        if let Some(parent) = absolute.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        if fs::symlink_metadata(&absolute).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("mirror path escapes scratch via symlink: {rel}"),
-            ));
-        }
+        let absolute = self.place(rel)?;
         fs::write(&absolute, bytes)?;
         Ok(absolute)
     }

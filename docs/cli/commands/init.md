@@ -301,7 +301,7 @@ import, and a missing hook in its `init` check.
 
 `dx init` writes no launcher, wrapper or pin file: no `dx`, `tools/dx.cmd`, `tools/bazel`, `tools/bazel.bat` and no `.dx/pins`.
 
-Install `dx` once. At start it reads the version of the one top-level `bazel_dep` named `rules_dx` in `MODULE.bazel`, downloads that release into `<cache>/bin/<version>/`, checks it against the sha256 in `MODULE.bazel.lock`, and runs it. No Bazel server starts. Commit `MODULE.bazel.lock`: without a sha256 for that version in it, `dx` runs through Bazel, which adds it.
+Install `dx` once. At start it reads the version of the `bazel_dep` named `rules_dx` in `MODULE.bazel`, downloads that release into `<cache>/bin/<version>/`, checks it against the sha256 in `MODULE.bazel.lock`, and runs it. No Bazel server starts. Commit `MODULE.bazel.lock`: without a sha256 for that version in it, `dx` runs through Bazel, which adds it.
 
 `<cache>` is `DX_CACHE_DIR`, else `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows).
 
@@ -316,7 +316,7 @@ Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
 If a cached binary changed, `dx` refuses to run it and prints the command that deletes it. Run that command, then run `dx` again.
 
-The `MODULE.bazel` dep may carry only a literal version. With no such dep, two of them, or a non-literal version, `dx` runs through Bazel.
+Write the version of the `rules_dx` dep as a plain string. With two such deps or a computed version, `dx` runs through Bazel, which is slower to start. With no such dep, `dx` stops and prints the line to add.
 
 In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 

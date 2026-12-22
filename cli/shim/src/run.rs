@@ -260,11 +260,21 @@ fn quality_options(workspace: &Path) -> Vec<String> {
         .collect()
 }
 
-fn source_argv(startup: Vec<String>, options: Vec<String>, args: Vec<OsString>) -> Vec<OsString> {
+fn dx_label(workspace: &Path) -> String {
+    let repo = dx_module_bazel::rules_dx_repo(workspace);
+    DX.replacen("@rules_dx//", &format!("@{repo}//"), 1)
+}
+
+fn source_argv(
+    startup: Vec<String>,
+    options: Vec<String>,
+    label: String,
+    args: Vec<OsString>,
+) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
     full.push(OsString::from("run"));
     full.extend(options.into_iter().map(OsString::from));
-    full.extend([OsString::from(DX), "--".into()]);
+    full.extend([label.into(), "--".into()]);
     full.extend(args);
     full
 }
@@ -279,7 +289,12 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
     exec(
         Path::new("bazel"),
-        source_argv(startup, quality_options(workspace), args),
+        source_argv(
+            startup,
+            quality_options(workspace),
+            dx_label(workspace),
+            args,
+        ),
     )
 }
 
@@ -349,6 +364,7 @@ mod tests {
             let shim = source_argv(
                 startup_args(&env, workspace, &none, lane),
                 Vec::new(),
+                DX.to_owned(),
                 Vec::new(),
             );
             let verb = dx.iter().position(|arg| arg == "run").expect("run verb");
@@ -368,10 +384,29 @@ mod tests {
         std::fs::write(&set, "rust,text\n").expect("set");
         let options = quality_options(workspace);
         let flag = OsString::from(quality_set_option("rust,text"));
-        let run = source_argv(Vec::new(), options, vec![OsString::from("check")]);
+        let run = source_argv(
+            Vec::new(),
+            options,
+            DX.to_owned(),
+            vec![OsString::from("check")],
+        );
         let verb = run.iter().position(|arg| arg == "run").expect("run verb");
         let dashes = run.iter().position(|arg| arg == "--").expect("dashes");
         assert!(run[verb..dashes].contains(&flag), "{run:?}");
+    }
+
+    #[test]
+    fn bazel_runs_dx_under_the_name_the_workspace_gives_rules_dx() {
+        for (extra, repo) in [("", "rules_dx"), ("repo_name = \"dx\",", "dx")] {
+            let scratch = dx_test_scratch::tempdir("dx-shim-repo-");
+            std::fs::write(
+                scratch.path().join("MODULE.bazel"),
+                format!("bazel_dep(\n    name = \"rules_dx\",\n    {extra}\n    version = \"1.2.3\",\n)\n"),
+            )
+            .expect("module");
+            let label = dx_label(scratch.path());
+            assert_eq!(label, DX.replace("rules_dx", repo));
+        }
     }
 
     #[test]

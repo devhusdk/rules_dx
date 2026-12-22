@@ -18,8 +18,9 @@ package at a time.
 2. Install `dx` as in the [tutorial](tutorial.md#install).
 
 3. Add rules_dx to `MODULE.bazel`. `MODULE.bazel` is the file at the repo root
-   that names your Bazel module and the modules it depends on. Use the version
-   that `dx --version` prints:
+   that names your Bazel module and the modules it depends on. Run
+   `dx --version`: it stops and prints the line to add, with the version filled
+   in:
 
    ```python
    bazel_dep(name = "rules_dx", version = "...")

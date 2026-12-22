@@ -665,21 +665,22 @@ mod tests {
     }
 
     #[test]
-    fn a_multi_line_dep_runs_bazel() {
+    fn a_module_without_a_rules_dx_dep_stops_with_the_next_step() {
         let fixture = Fixture::new();
         fs::write(
             fixture.workspace.path().join("MODULE.bazel"),
-            format!("bazel_dep(\n    name = \"rules_dx\",\n    version = \"{VERSION}\",\n)\n"),
+            "module(name = \"app\")\n",
         )
         .expect("module");
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["m"]);
-        dx_testing::assert_success(&output);
-        assert_eq!(stderr(&output), "");
-        assert_eq!(
-            fs::read_to_string(log).expect("log"),
-            "run @rules_dx//dx/launch:dx -- m\n"
+        dx_testing::assert_exit_code(&output, 1);
+        let text = stderr(&output);
+        assert!(
+            text.contains("MODULE.bazel") && text.contains("add bazel_dep(name = \"rules_dx\""),
+            "{text}"
         );
+        assert!(!log.exists(), "bazel ran");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 

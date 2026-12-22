@@ -419,6 +419,17 @@ pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
 }
 
 #[inline]
+#[must_use]
+pub fn last_stderr_line(phase_err: &[u8]) -> String {
+    String::from_utf8_lossy(phase_err)
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
+}
+
+#[inline]
 pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
     result.map_err(|error| stdout_io_code(&error))
 }

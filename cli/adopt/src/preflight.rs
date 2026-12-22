@@ -36,6 +36,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_kotlin", "2.5.0"),
     ("bazel_worker_api", "0.0.11"),
     ("bazel_lib", "3.9.0"),
+    ("rules_license", "1.0.0"),
     ("rules_jvm_external", "7.2"),
     ("bazel_features", "1.58.0"),
     ("rules_swift", "4.5.0"),

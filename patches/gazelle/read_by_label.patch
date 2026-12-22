@@ -104,61 +104,112 @@ Upstream: held (bazel-contrib/bazel-gazelle)
  
      if go_mod.go[0] != 1 or go_mod.go[1] < 17:
          # go.mod files only include entries for all transitive dependencies as
---- a/tests/bzlmod/go_mod_test.bzl
-+++ b/tests/bzlmod/go_mod_test.bzl
-@@ -1,5 +1,5 @@
- load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
--load("//internal/bzlmod:go_mod.bzl", "parse_go_mod", "parse_go_sum", "parse_go_work", "use_spec_to_label")
-+load("//internal/bzlmod:go_mod.bzl", "deps_from_go_mod", "go_work_from_label", "parse_go_mod", "parse_go_sum", "parse_go_work", "use_spec_to_label")
- 
- _GO_MOD_CONTENT = """ go 1.18
- 
-@@ -250,6 +250,41 @@
- 
- go_work_in_package_test = unittest.make(_go_work_in_package_test_impl)
- 
-+_GO_MOD_LABEL = Label("//:go.mod")
-+_GO_WORK_LABEL = Label("//:go.work")
+--- /dev/null
++++ b/tests/bzlmod/read_by_label/BUILD.bazel
+@@ -0,0 +1,5 @@
++load(":read_by_label_test.bzl", "read_by_label_test_suite")
 +
-+_GO_MOD_REQUIRE = "module example.com/a\ngo 1.24\nrequire example.com/b v1.2.3\n"
-+_GO_MOD_REPLACE = "replace example.com/b => ./b\n"
++package(default_visibility = ["//visibility:public"])
 +
-+def _read_by_label_test_impl(ctx):
++read_by_label_test_suite(name = "read_by_label_test")
+--- /dev/null
++++ b/tests/bzlmod/read_by_label/read_by_label_test.bzl
+@@ -0,0 +1,98 @@
++load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
++load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
++
++_GO_MOD = Label("//:go.mod")
++_GO_SUM = Label("//:go.sum")
++_GO_WORK = Label("//:go.work")
++_GO_WORK_SUM = Label("//:go.work.sum")
++
++_GO_MOD_CONTENT = """module example.com/a
++go 1.24
++require example.com/b v1.2.3
++require example.com/c v1.2.3
++"""
++_GO_WORK_CONTENT = "go 1.24\nuse .\n"
++_B_SUM = "example.com/b v1.2.3 h1:b\n"
++_C_SUM = "example.com/c v1.2.3 h1:c\n"
++
++def _go_repositories(files, directories = {}):
++    """Maps each Go module of a go.work file to the attributes go_deps gives its go_repository. Resolving a path outside directories fails."""
++    repos = {}
++    from_file = struct(fail_on_version_conflict = True, go_mod = None, go_work = _GO_WORK)
++    go_deps_impl(struct(
++        declare_repo = lambda _rule, name, **attrs: repos.update({name: attrs}),
++        getenv = {}.get,
++        is_dev_dependency = lambda _tag: False,
++        modules = [struct(
++            is_root = True,
++            name = "main",
++            tags = struct(
++                archive_override = [],
++                config = [],
++                from_file = [from_file],
++                gazelle_default_attributes = [],
++                gazelle_override = [],
++                module = [],
++                module_override = [],
++            ),
++            version = "",
++        )],
++        path = lambda label: struct(dirname = directories[label]),
++        read = lambda label: files[label],
++    ))
++    return {attrs["importpath"]: attrs for attrs in repos.values() if "importpath" in attrs}
++
++def _sums(repos):
++    return {path: attrs.get("sum") for path, attrs in repos.items()}
++
++def _no_path_test_impl(ctx):
 +    env = unittest.begin(ctx)
-+
-+    # This module_ctx has no path function, so resolving a path fails the test.
-+    module_ctx = struct(read = {_GO_MOD_LABEL: _GO_MOD_REQUIRE, _GO_WORK_LABEL: "go 1.24\nuse .\n"}.get)
-+
-+    module_path, deps, _, _ = deps_from_go_mod(module_ctx, _GO_MOD_LABEL)
-+    asserts.equals(env, "example.com/a", module_path)
-+    asserts.equals(env, ["example.com/b"], [dep.path for dep in deps])
-+
-+    go_work = go_work_from_label(module_ctx, _GO_WORK_LABEL)
-+    asserts.equals(env, [_GO_MOD_LABEL], [tag.go_mod for tag in go_work.from_file_tags])
++    repos = _go_repositories({
++        _GO_MOD: _GO_MOD_CONTENT,
++        _GO_SUM: _B_SUM + _C_SUM,
++        _GO_WORK: _GO_WORK_CONTENT,
++    })
++    asserts.equals(env, {"example.com/b": "h1:b", "example.com/c": "h1:c"}, _sums(repos))
 +    return unittest.end(env)
 +
-+read_by_label_test = unittest.make(_read_by_label_test_impl)
++no_path_test = unittest.make(_no_path_test_impl)
++
++def _go_work_sum_test_impl(ctx):
++    env = unittest.begin(ctx)
++    repos = _go_repositories(
++        {
++            _GO_MOD: _GO_MOD_CONTENT,
++            _GO_SUM: _B_SUM,
++            _GO_WORK: _GO_WORK_CONTENT,
++            _GO_WORK_SUM: _C_SUM,
++        },
++        {_GO_WORK: struct(get_child = {"go.work.sum": struct(exists = True)}.get)},
++    )
++    asserts.equals(env, {"example.com/b": "h1:b", "example.com/c": "h1:c"}, _sums(repos))
++    return unittest.end(env)
++
++go_work_sum_test = unittest.make(_go_work_sum_test_impl)
 +
 +def _local_replace_test_impl(ctx):
 +    env = unittest.begin(ctx)
-+    module_ctx = struct(
-+        path = {_GO_MOD_LABEL: struct(dirname = struct(get_child = "/module/{}".format))}.get,
-+        read = {_GO_MOD_LABEL: _GO_MOD_REQUIRE + _GO_MOD_REPLACE}.get,
++    repos = _go_repositories(
++        {
++            _GO_MOD: _GO_MOD_CONTENT + "replace example.com/b => ./b\n",
++            _GO_SUM: _C_SUM,
++            _GO_WORK: _GO_WORK_CONTENT,
++        },
++        {_GO_MOD: struct(get_child = "/module/{}".format)},
 +    )
-+
-+    _, _, replace_map, _ = deps_from_go_mod(module_ctx, _GO_MOD_LABEL)
-+    asserts.equals(env, ["/module/./b"], [replace.local_path for replace in replace_map.values()])
++    asserts.equals(env, "/module/./b", repos["example.com/b"]["local_path"])
++    asserts.equals(env, {"example.com/b": None, "example.com/c": "h1:c"}, _sums(repos))
 +    return unittest.end(env)
 +
 +local_replace_test = unittest.make(_local_replace_test_impl)
 +
- def go_mod_test_suite(name):
-     unittest.suite(
-         name,
-@@ -261,4 +296,6 @@
-         go_work_godebug_test,
-         go_work_in_package_test,
-         use_spec_test,
-+        read_by_label_test,
++def read_by_label_test_suite(name):
++    unittest.suite(
++        name,
++        no_path_test,
++        go_work_sum_test,
 +        local_replace_test,
-     )
++    )

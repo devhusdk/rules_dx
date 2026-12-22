@@ -7,8 +7,8 @@ exports_files(glob(
 ))
 
 test_suite(
-    name = "go_mod_test",
-    tests = ["@gazelle//tests/bzlmod:go_mod_test"],
+    name = "read_by_label_test",
+    tests = ["@gazelle//tests/bzlmod/read_by_label:read_by_label_test"],
 )
 
 real_source_target(

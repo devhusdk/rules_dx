@@ -46,14 +46,21 @@ def rid_tests(name, binary, **kwargs):
         binaries = [":" + platform for platform in _RIDS],
         tags = ["manual"],
     )
+    subject = "//{}:{}_subject".format(native.package_name(), name)
     starlark_test(
         name = name,
         size = "small",
         mode = "analysis",
-        subjects = [":" + name + "_subject"],
+        subjects = [subject],
         expected_observations = "\n".join(
-            ["subject //{}:{}_subject".format(native.package_name(), name)] +
-            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)],
+            ["subject " + subject] +
+            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)] +
+            [
+                "aspect_field aspect_seen=True",
+                "aspect_field field_count={}".format(len(_RIDS)),
+                "aspect_field has_subject=True",
+                "aspect_field subject_label=" + subject,
+                "aspect_field transitive_count=0",
+            ],
         ),
-        ignored_observations = ["aspect_field "],
     )

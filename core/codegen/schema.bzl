@@ -70,37 +70,6 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
         javac_opts = ["-Xlint:none", "-nowarn"],
     )
 
-def schema_java_aspect_outputs(ctx, target, info, aspect_info, subdir, generator, java_args, mnemonic, progress_message, tools = None):
-    """Returns the JavaInfo of one schema library's closure and its srcjar, None for a library without schemas."""
-    dep_infos = [dep[aspect_info].java_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[JavaInfo]
-    if not info.direct_srcs:
-        return java_common.merge(dep_infos + [runtime]), None
-    name = target.label.name
-    tree = ctx.actions.declare_directory(subdir + "/" + name + "_src")
-    ctx.actions.run(
-        executable = generator,
-        toolchain = None,
-        tools = tools or [],
-        inputs = info.staged,
-        outputs = [tree],
-        arguments = [java_args(ctx, info, tree)],
-        mnemonic = mnemonic,
-        progress_message = progress_message + " " + str(target.label),
-    )
-    srcjar = codegen_srcjar(ctx, [tree], subdir + "/" + name + ".srcjar", mnemonic + "Srcjar")
-    return schema_java_compile(ctx, srcjar, subdir + "/" + name + ".jar", dep_infos + [runtime]), srcjar
-
-def schema_java_library_providers(ctx, schema_kind, aspect_info):
-    """Providers of a <schema>_java_library: its deps' srcjars, their JavaInfo with the runtime, and the codegen plan."""
-    aspect_infos = [dep[aspect_info] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
-    return [
-        DefaultInfo(files = depset(srcjars)),
-        java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]]),
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, schema_kind, "java", [codegen_package_file(f) for f in srcjars])
-
 def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
     """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes). Without a runtime the C++ is headers only and is not compiled."""
 

@@ -36,6 +36,16 @@ The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.htm
 
 On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine.
 
+## Build for every listed platform
+
+`dx build` builds a target for one platform. In CI, build each target for every platform it lists:
+
+```sh
+dx build --all-platforms //...
+```
+
+[`dx build`](../docs/cli/commands/build-test-coverage.md#platforms) lists what it does with failures and skipped targets.
+
 ## Pick values per platform
 
 `platform_select` picks a value for the platform the target builds for:

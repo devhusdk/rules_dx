@@ -28,7 +28,7 @@ fn counting_probe(scratch: &Path) -> (KillOnDrop, PathBuf) {
     let mut command = Command::new(dx_testing::process_probe());
     let _: &mut Command = command
         .arg(format!("--count-sigint={}", log.display()))
-        .arg("--sleep-ms=30000")
+        .arg("--hold")
         .process_group(0);
     let child = KillOnDrop::new(command.spawn().expect("probe starts"));
     wait_armed(&log);
@@ -41,7 +41,7 @@ fn sigints(log: &Path, expected: usize) -> usize {
     dx_test_wait::watch_until(
         log,
         "the probe counting SIGINT",
-        Duration::from_secs(5),
+        dx_test_wait::time_left(),
         || count() >= expected,
     )
     .unwrap();
@@ -138,7 +138,7 @@ fn a_stop_seen_after_registering_sends_one_sigint() {
         vec![
             dx_testing::process_probe().into(),
             format!("--count-sigint={}", log.display()).into(),
-            "--sleep-ms=30000".into(),
+            "--hold".into(),
         ],
         &sink,
         StreamGroup::Owned,
@@ -148,7 +148,7 @@ fn a_stop_seen_after_registering_sends_one_sigint() {
         if calls.fetch_add(1, Ordering::SeqCst) == 0 {
             return None;
         }
-        dx_test_wait::path_appears(&log, Duration::from_secs(10)).unwrap();
+        dx_test_wait::path_appears(&log, dx_test_wait::time_left()).unwrap();
         Some(2i32)
     };
     assert_eq!(

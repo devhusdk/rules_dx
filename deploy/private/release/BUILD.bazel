@@ -555,6 +555,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -577,6 +578,7 @@ rust_test(
     deps = [
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -611,6 +613,7 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "release_tool_inventory_test",
+    size = "small",
     absent = [
         "allocative",
         "dx_audit",

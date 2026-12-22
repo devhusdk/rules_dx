@@ -47,8 +47,9 @@ from the host. Windows on Arm runs the x86_64 plugin.
 | Lint | `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. Without one, it reports unused
-private methods, fields, locals, parameters and assignments as info. See the
+`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
+ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
+and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ### Shipped config

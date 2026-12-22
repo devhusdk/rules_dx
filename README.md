@@ -82,10 +82,10 @@ It costs:
 
 ## Which dx binary runs
 
-In your module, `@rules_dx//:dx` runs the `dx` binary for your platform. It
-is checked against the sha256 in `cli/prebuilt/pins.bzl`. A release pins
-binaries for linux x86_64, linux aarch64, macos aarch64, macos x86_64,
-windows x86_64 and windows aarch64.
+In your module, `@rules_dx//dx/launch:dx` runs the `dx` binary for your
+platform. It is checked against the sha256 in `cli/prebuilt/pins.bzl`. A
+release pins binaries for linux x86_64, linux aarch64, macos aarch64,
+macos x86_64, windows x86_64 and windows aarch64.
 
 - A version with no pinned sha256 builds `dx` from source, with the Rust and
   C toolchains `dx init` sets up.
@@ -143,7 +143,7 @@ dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64", url = "https://
 
 or build it from source with `--@rules_dx//config:prebuilt=false`.
 
-A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
+A global `dx` shim for your `PATH` is built from `//cli/shim:dx_shim_bin`. It runs the
 `rules_dx` version that `MODULE.bazel` names. See
 [Global Shim](docs/cli/commands/README.md#global-shim).
 

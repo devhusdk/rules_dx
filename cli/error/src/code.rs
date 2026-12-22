@@ -648,6 +648,12 @@ error_codes! {
         explanation: "A package has no BUILD file, or a source uses something its target does not declare. That is common after you add a file or an import.",
         next: "run `dx generate --apply` and run the command again.",
     }
+    StarlarkFail = "starlark_fail" {
+        cause: Analysis,
+        summary: "A rule, macro or module extension stopped with its own message.",
+        explanation: "Bazel rules check what you give them and call `fail()` when they cannot go on. Bazel then prints the calls that led there and a line that starts with `Error:`. That line comes from the rule. It says what is wrong and often how to fix it.",
+        next: "fix what the `Error:` line above says and run the command again.",
+    }
     StatusCheckFailed = "status_check_failed" {
         cause: Operational,
         summary: "At least one `dx status` check failed.",
@@ -695,6 +701,12 @@ error_codes! {
         summary: "dx cannot read the directory you started it in.",
         explanation: "The directory was removed or replaced while your shell was in it, or you may not read it.",
         next: "change to a directory that exists and run the command again.",
+    }
+    UnreadableWorkspace = "unreadable_workspace" {
+        cause: Input,
+        summary: "dx cannot read the `MODULE.bazel` of this workspace.",
+        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found is a directory, or a symlink that leads nowhere. The message has its path. dx does not go on to a workspace in a directory above it.",
+        next: "fix the symlink, or put a regular `MODULE.bazel` file in its place, and run the command again.",
     }
     UnresolvedWorkspace = "unresolved_workspace" {
         cause: Input,

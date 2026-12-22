@@ -88,12 +88,16 @@ func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error)
 	if l.workspaceRoots == nil {
 		l.workspaceRoots = make(map[string]*cargoManifest)
 	}
-	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), cargoManifestFile))
+	manifestPath := path.Join(rel, cargoManifestFile)
+	content, err := common.ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(manifestPath)))
 	if err != nil {
+		return nil, fmt.Errorf("rust: %s: %w", manifestPath, err)
+	}
+	if content == nil {
 		l.workspaceRoots[rel] = nil
 		return nil, nil
 	}
-	m, err := parseCargoManifest(path.Join(rel, cargoManifestFile), content)
+	m, err := parseCargoManifest(manifestPath, content)
 	if err != nil {
 		return nil, err
 	}
@@ -109,15 +113,20 @@ func providerRelOf(rel, depPath string) string {
 	return providerRel
 }
 
-func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) {
+func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) error {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
-		for key, dep := range depMap {
+		for _, key := range slices.Sorted(maps.Keys(depMap)) {
+			dep := depMap[key]
 			if dep.external || !dep.renamed || dep.depPath == "" {
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
 			if !escapesRepo(providerRel) {
-				if provider, _ := l.cargoManifestAt(args.Config.RepoRoot, providerRel); provider != nil {
+				provider, err := l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+				if err != nil {
+					return err
+				}
+				if provider != nil {
 					dep.crate = provider.libCrateName()
 				}
 			}
@@ -127,6 +136,7 @@ func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoM
 			depMap[key] = dep
 		}
 	}
+	return nil
 }
 
 func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath string, m *cargoManifest) error {
@@ -140,7 +150,10 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 			providerPath := path.Join(providerRel, cargoManifestFile)
 			var provider *cargoManifest
 			if !escapesRepo(providerRel) {
-				provider, _ = l.cargoManifestAt(args.Config.RepoRoot, providerRel)
+				var err error
+				if provider, err = l.cargoManifestAt(args.Config.RepoRoot, providerRel); err != nil {
+					return err
+				}
 			}
 			if provider == nil {
 				return fmt.Errorf("rust: path dependency %q points at %s without a readable %s; fix the path", key, providerPath, cargoManifestFile)
@@ -180,7 +193,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	if manifest.virtual {
-		return l.finish(args, walked, language.GenerateResult{})
+		return l.finish(args, walked, manifest.edition, language.GenerateResult{})
 	}
 	existsSet := make(map[string]bool, len(files))
 	for _, name := range files {
@@ -198,7 +211,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	l.resolveRenamedProviders(args, manifest)
+	if err := l.resolveRenamedProviders(args, manifest); err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
 	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	})
@@ -211,7 +227,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	hub := hubForPackage(args.Config, args.File)
 	owned := manifestHubCrates(hub, manifest)
 	owners := make(map[string]sourceOwner)
-	publicLibs := common.ShouldSetVisibility(args)
 	for _, target := range manifest.targets {
 		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
@@ -233,12 +248,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
-		if manifest.edition != rulesDxEdition || r.Kind() == benchmarkKind {
-			r.SetAttr("edition", manifest.edition)
-		}
-		if isLibraryKind(r.Kind()) && publicLibs {
-			r.SetAttr("visibility", []string{"//visibility:public"})
-		}
+		setInitialAttrs(args, r, manifest.edition)
 		imports := importsForEdition(tree, manifest.edition, root)
 		if target.kind == exampleKind || target.kind == benchKind {
 			if err := validateExampleImports(args.Config, manifest, imports); err != nil {
@@ -252,7 +262,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		used := importedCrates(imports, includeDev)
 		crateLabels := exactCrateLabels(manifest, includeDev, used, libNameImports(args.Config, manifest, used, includeDev), hub, locked, false)
 		pending := importedCrates(imports, includeDev)
-		dropListedCrates(pending, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest, owned)
+		dropListedCrates(pending, existingDeps(args, manifest.edition, r), manifest, owned)
 		policy := setCargoAttrs(r, manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), owned, crateLabels != nil)
 		var resultImports targetImports
 		if target.kind == exampleKind || target.kind == benchKind {
@@ -283,15 +293,13 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
+			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
 			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub, locked, crateLabels != nil)
 			testPolicy := setCargoAttrs(t, manifest, true, testUsed, testLibNames, owned, testLabels != nil)
 			var testImports targetImports
 			if splitTests {
-				if manifest.edition != rulesDxEdition {
-					t.SetAttr("edition", manifest.edition)
-				}
 				testImports = localCargoImports(args.Config, manifest, imports, true)
 				testImports.siblingLib = resultImports.siblingLib
 			} else {
@@ -311,7 +319,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	if len(result.Gen) == 0 {
-		return l.finish(args, walked, result)
+		return l.finish(args, walked, manifest.edition, result)
 	}
 	if args.File == nil {
 		// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
@@ -324,7 +332,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			dropsCall[r] = true
 		}
 	}
-	result = l.finish(args, walked, result)
+	result = l.finish(args, walked, manifest.edition, result)
 	dropStaleAliasesCall(args.File, result.Gen)
 	followManifest(args.File, result.Gen, manifest)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
@@ -598,14 +606,10 @@ func claimSources(owners map[string]sourceOwner, owner string, shared bool, tree
 	return nil
 }
 
-func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Claimant {
+func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	claimants := make([]common.Claimant, 0, len(gen))
 	for _, r := range gen {
-		kind := r.Kind()
-		if mapped, ok := c.KindMap[kind]; ok {
-			kind = mapped.KindName
-		}
-		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: kind})
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: r.Kind()})
 	}
 	return claimants
 }
@@ -681,113 +685,14 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-type selectKeepingList struct {
-	items []string
-}
-
-func (c selectKeepingList) BzlExpr() bzl.Expr {
-	return rule.ExprFromValue(c.items)
-}
-
-func (c selectKeepingList) Merge(other bzl.Expr) bzl.Expr {
-	selects := handSelects(other, nil)
-	gated := selectLabels(selects)
-	items := make(map[string]bzl.Expr, len(c.items))
-	for _, item := range c.items {
-		if !gated[item] {
-			items[item] = &bzl.StringExpr{Value: item}
-		}
-	}
-	for _, kept := range keptStrings(other) {
-		items[kept.Value] = kept
-	}
-	names := slices.Sorted(maps.Keys(items))
-	var out bzl.Expr
-	if len(names) > 0 {
-		list := &bzl.ListExpr{}
-		for _, name := range names {
-			list.List = append(list.List, items[name])
-		}
-		out = list
-	}
-	for _, sel := range selects {
-		out = plusExpr(out, sel)
-	}
-	return out
-}
-
-func keptStrings(e bzl.Expr) []*bzl.StringExpr {
-	var out []*bzl.StringExpr
-	var walk func(e bzl.Expr)
-	walk = func(e bzl.Expr) {
-		switch e := e.(type) {
-		case *bzl.BinaryExpr:
-			walk(e.X)
-			walk(e.Y)
-		case *bzl.ListExpr:
-			for _, item := range e.List {
-				if str, ok := item.(*bzl.StringExpr); ok && hasKeepComment(str) {
-					out = append(out, str)
-				}
-			}
-		}
-	}
-	if e != nil {
-		walk(e)
-	}
-	return out
-}
-
-func hasKeepComment(e bzl.Expr) bool {
-	comments := e.Comment()
-	for _, group := range [][]bzl.Comment{comments.Before, comments.Suffix} {
-		for _, c := range group {
-			if strings.TrimSpace(strings.TrimPrefix(c.Token, "#")) == "keep" || strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(c.Token, "#")), "keep:") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func selectLabels(selects []bzl.Expr) map[string]bool {
 	labels := make(map[string]bool)
 	for _, sel := range selects {
-		call, ok := sel.(*bzl.CallExpr)
-		if !ok {
-			continue
-		}
-		for _, branch := range selectBranches(call) {
-			if list, ok := branch.(*bzl.ListExpr); ok {
-				for _, item := range list.List {
-					if str, ok := item.(*bzl.StringExpr); ok {
-						labels[str.Value] = true
-					}
-				}
-			}
+		for _, name := range common.ExprSources(nil, sel) {
+			labels[name] = true
 		}
 	}
 	return labels
-}
-
-func isSelectCall(call *bzl.CallExpr) bool {
-	id, ok := call.X.(*bzl.Ident)
-	return ok && (id.Name == "select" || id.Name == "on_windows")
-}
-
-func selectBranches(call *bzl.CallExpr) []bzl.Expr {
-	var out []bzl.Expr
-	for _, arg := range call.List {
-		dict, ok := arg.(*bzl.DictExpr)
-		if !ok {
-			out = append(out, arg)
-			continue
-		}
-		for _, kv := range dict.List {
-			out = append(out, kv.Value)
-		}
-	}
-	return out
 }
 
 type depsConcatExpr struct {
@@ -833,19 +738,12 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 			entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.ListExpr{List: items}})
 		}
 		entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: &bzl.ListExpr{}})
-		out = plusExpr(out, &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}})
+		out = common.Plus(out, &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}})
 	}
 	for _, sel := range c.selects {
-		out = plusExpr(out, sel)
+		out = common.Plus(out, sel)
 	}
 	return out
-}
-
-func plusExpr(x, y bzl.Expr) bzl.Expr {
-	if x == nil {
-		return y
-	}
-	return &bzl.BinaryExpr{X: x, Op: "+", Y: y}
 }
 
 func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
@@ -909,7 +807,7 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 				walk(e.Y)
 			}
 		case *bzl.CallExpr:
-			if isSelectCall(e) && !selectNamesManaged(e, managed) {
+			if common.IsSelect(e) && !selectNamesManaged(e, managed) {
 				out = append(out, e)
 			}
 		}
@@ -921,16 +819,7 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 }
 
 func selectNamesManaged(sel *bzl.CallExpr, managed map[string]bool) bool {
-	for _, branch := range selectBranches(sel) {
-		if list, ok := branch.(*bzl.ListExpr); ok {
-			for _, item := range list.List {
-				if s, ok := item.(*bzl.StringExpr); ok && managed[s.Value] {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(common.ExprSources(nil, sel), func(name string) bool { return managed[name] })
 }
 
 func handCrateDepsCall(e bzl.Expr) bzl.Expr {
@@ -1072,13 +961,22 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
 	}
 	sort.Strings(srcs)
-	r.SetAttr("srcs", selectKeepingList{items: srcs})
+	r.SetAttr("srcs", common.KeepSelects(pkg, srcs))
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
 	if kind == testKind {
 		common.SizeSmall(r)
 	}
 	return r
+}
+
+func setInitialAttrs(args language.GenerateArgs, r *rule.Rule, edition string) {
+	if isLibraryKind(r.Kind()) && common.ShouldSetVisibility(args) {
+		r.SetAttr("visibility", []string{"//visibility:public"})
+	}
+	if r.Attr("crate_root") != nil && (edition != rulesDxEdition || r.Kind() == benchmarkKind) {
+		r.SetAttr("edition", edition)
+	}
 }
 
 func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, pkg string, selfContained bool) *rule.Rule {
@@ -1305,13 +1203,13 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(file *rule.File, rel string, files []string, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	claimed := make(map[string]bool)
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
 		for _, src := range r.AttrStrings("srcs") {
-			claimed[path.Join(rel, src)] = true
+			claimed[path.Join(args.Rel, src)] = true
 		}
 	}
 	unclaimed := make(map[string]bool, len(files))
@@ -1320,9 +1218,12 @@ func mergeStale(file *rule.File, rel string, files []string, result language.Gen
 			unclaimed[name] = true
 		}
 	}
-	stale := staleRules(file, desired, func(r *rule.Rule) bool {
+	stale := staleRules(args, edition, desired, result.Gen, func(r *rule.Rule) bool {
+		if rivals[r] {
+			return true
+		}
 		for _, src := range r.AttrStrings("srcs") {
-			if unclaimed[path.Join(rel, src)] {
+			if unclaimed[path.Join(args.Rel, src)] {
 				return true
 			}
 		}
@@ -1332,10 +1233,21 @@ func mergeStale(file *rule.File, rel string, files []string, result language.Gen
 	return result
 }
 
-func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
+func staleRules(args language.GenerateArgs, edition string, desired map[string]bool, gen []*rule.Rule, keep func(*rule.Rule) bool) language.GenerateResult {
 	var result language.GenerateResult
+	file := args.File
 	if file == nil {
 		return result
+	}
+	consumesGenerated := common.ConsumesGenerated(args)
+	mayBeOutput := common.MayBeOutput(args, rustKinds)
+	missing := func(src string) bool {
+		name, local := common.LocalSource(args.Rel, src)
+		return local && !common.Exists(args.Config, path.Join(args.Rel, name))
+	}
+	gone := func(src string) bool {
+		name, _ := common.LocalSource(args.Rel, src)
+		return name == src && missing(src) && !mayBeOutput(name)
 	}
 	byName := make(map[string]*rule.Rule, len(file.Rules))
 	for _, existing := range file.Rules {
@@ -1343,40 +1255,70 @@ func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) 
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if _, owned := rustKinds[existing.Kind()]; !owned {
-			return true
-		}
-		if desired[existing.Kind()+"\x00"+existing.Name()] {
-			return false
-		}
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || common.ConsumesGenerated(file, existing) {
+		if common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
 			return true
 		}
-		crate := existing.AttrString("crate")
-		if crate != "" && crate[0] != ':' {
-			return true
-		}
-		if len(crate) < 2 || seen[existing.Name()] {
+		if existing.Kind() == corpusKind || lacksCrate(existing, gone) {
 			return false
 		}
+		if lacksCrate(existing, missing) {
+			return !couldHaveGenerated(args, edition, existing, gen)
+		}
+		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
+		if existing.Attr("crate") != nil && !local {
+			return true
+		}
 		seen[existing.Name()] = true
-		target := byName[crate[1:]]
-		return target != nil && stays(target, seen)
+		if target := byName[crate]; target != nil && !seen[target.Name()] {
+			if _, owned := rustKinds[target.Kind()]; !owned {
+				return true
+			}
+			if !desired[target.Kind()+"\x00"+target.Name()] {
+				return stays(target, seen)
+			}
+		}
+		return !couldHaveGenerated(args, edition, existing, gen)
 	}
 	for _, existing := range file.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
 		if stays(existing, map[string]bool{}) {
+			if !lacksCrate(existing, missing) {
+				dropSources(existing, gone)
+			}
 			continue
 		}
 		empty := rule.NewRule(existing.Kind(), existing.Name())
 		result.Empty = append(result.Empty, empty)
 	}
 	return result
+}
+
+func lacksCrate(r *rule.Rule, absent func(src string) bool) bool {
+	if root := effectiveCrateRoot(r); root != "" {
+		return absent(root)
+	}
+	srcs := common.ExprSources(nil, r.Attr("srcs"))
+	return r.Attr("crate") == nil && len(srcs) > 0 && !slices.ContainsFunc(srcs, func(src string) bool { return !absent(src) })
+}
+
+func dropSources(r *rule.Rule, drop func(src string) bool) {
+	list, ok := r.Attr("srcs").(*bzl.ListExpr)
+	if !ok || r.ShouldKeep() || keptAttr(r, "srcs") {
+		return
+	}
+	updated := *list
+	updated.List = slices.DeleteFunc(slices.Clone(list.List), func(item bzl.Expr) bool {
+		str, ok := item.(*bzl.StringExpr)
+		return ok && !rule.ShouldKeep(item) && drop(str.Value)
+	})
+	if len(updated.List) < len(list.List) {
+		r.SetAttr("srcs", &updated)
+	}
 }
 
 func siblingLib(manifest *cargoManifest) *cargoTarget {
@@ -1393,16 +1335,40 @@ func siblingLib(manifest *cargoManifest) *cargoTarget {
 	return nil
 }
 
-func existingDeps(file *rule.File, kind, root string) bzl.Expr {
-	if file == nil {
+func existingDeps(args language.GenerateArgs, edition string, r *rule.Rule) bzl.Expr {
+	root := r.AttrString("crate_root")
+	existing := closestRule(args, edition, r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
+	if existing == nil {
 		return nil
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == kind && effectiveCrateRoot(r) == root {
-			return r.Attr("deps")
+	return existing.Attr("deps")
+}
+
+func closestRule(args language.GenerateArgs, edition string, r *rule.Rule, match func(*rule.Rule) bool) *rule.Rule {
+	if args.File == nil {
+		return nil
+	}
+	var closest *rule.Rule
+	best := 0
+	for _, existing := range args.File.Rules {
+		if existing.Kind() != r.Kind() || !match(existing) {
+			continue
+		}
+		score := 1
+		if existing.Name() == r.Name() {
+			score += 4
+		}
+		if effectiveCrateName(existing) == effectiveCrateName(r) {
+			score += 2
+		}
+		if couldHaveGenerated(args, edition, existing, []*rule.Rule{r}) {
+			score++
+		}
+		if score > best {
+			closest, best = existing, score
 		}
 	}
-	return nil
+	return closest
 }
 
 func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
@@ -1451,16 +1417,46 @@ func importedCrates(imports targetImports, test bool) map[string]bool {
 	return used
 }
 
-func hasHandwrittenAttr(r *rule.Rule) bool {
-	for _, attr := range []string{"env", "rustc_env", "data", "compile_data", "rustc_flags", "args"} {
-		if r.Attr(attr) != nil {
-			return true
-		}
+func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule, gen []*rule.Rule) bool {
+	if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool {
+		name, _ := common.LocalSource(args.Rel, src)
+		return name != src
+	}) {
+		return false
 	}
-	for _, src := range r.AttrStrings("srcs") {
-		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
-			return true
-		}
+	fresh := crateRule(r.Kind(), "", "", "", nil, args.Rel, false)
+	setInitialAttrs(args, fresh, edition)
+	common.MarkFixtureTestonly(args, fresh)
+	root := effectiveCrateRoot(r)
+	copied := func(attr string) bool {
+		return root != "" && slices.ContainsFunc(gen, func(from *rule.Rule) bool {
+			if effectiveCrateRoot(from) != root {
+				return false
+			}
+			if from.Kind() != r.Kind() {
+				if r.Kind() != testKind || !slices.Contains(crateInheritedAttrs, attr) {
+					return false
+				}
+				if from = common.ExistingRule(args.File, from.Kind(), from.Name()); from == nil {
+					return false
+				}
+			}
+			return sameValue(from.Attr(attr), r.Attr(attr))
+		})
 	}
-	return false
+	info := rustKinds[r.Kind()]
+	return !slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		managed := attr == "name" || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
+		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
+	})
+}
+
+func sameValue(a, b bzl.Expr) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if x, y := plainStrings(a), plainStrings(b); x != nil && y != nil {
+		return slices.Equal(x, y)
+	}
+	return bzl.FormatString(a) == bzl.FormatString(b)
 }

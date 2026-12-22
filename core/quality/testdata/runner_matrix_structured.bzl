@@ -584,6 +584,19 @@ STRUCTURED_CASES = [
         toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
     ),
     matrix_case(
+        name = "matrix_dart_lint_guards",
+        capability = "lint",
+        tool = "dart",
+        binary = "//dart/private/tools:dart",
+        source_class = "dart",
+        generated = {
+            "matrix/dart_lint_guards.dart": "// ignore_for_file: unused_local_variable\n\nvoid main() {\n  // ignore: type=lint\n  print(1);\n}\n",
+        },
+        toolfile_tools = ["dart", "dart"],
+        toolfile_srcs = ["//core/quality/tests/testdata:dart_cfg/analysis_options.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
+        toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
+    ),
+    matrix_case(
         name = "matrix_dart_lint_include",
         capability = "lint",
         tool = "dart",

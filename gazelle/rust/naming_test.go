@@ -248,6 +248,28 @@ rust_test(
 			want:  map[string]string{"demo_test": crate, "demo_unit_test": ":demo", "demo_integration_test": "tests/demo.rs"},
 		})
 	}
+	for _, pair := range []struct {
+		checks, slow string
+		want         map[string]string
+	}{
+		{`":demo"`, `":demo"`, map[string]string{"demo_checks": ":demo", "demo_slow": ":demo"}},
+		{`":demo"`, `"//crates/demo"`, map[string]string{"demo_checks": ":demo", "demo_slow": "//crates/demo"}},
+		{`"//crates/demo"`, `":demo"`, map[string]string{"demo_checks": ":demo", "demo_slow": ":demo"}},
+		{`"//crates/demo:demo"`, `"@//crates/demo"`, map[string]string{"demo_checks": ":demo", "demo_slow": "@//crates/demo"}},
+		{`"demo"`, `"demo"`, map[string]string{"demo_checks": ":demo", "demo_slow": "demo"}},
+		{`select({"//conditions:default": ":demo"})`, `":demo"`, map[string]string{"demo_checks": "", "demo_slow": ":demo"}},
+		{`select({"//conditions:default": ":demo"})`, `select({"//conditions:default": "//crates/demo"})`, map[string]string{"demo_checks": "", "demo_slow": "", "demo_test": ":demo"}},
+		{`"//crates/other:demo"`, `"//crates/demo"`, map[string]string{"demo_checks": "//crates/other:demo", "demo_slow": ":demo"}},
+		{`"@other//crates/demo"`, `":demo"`, map[string]string{"demo_checks": "@other//crates/demo", "demo_slow": ":demo"}},
+		{`"//crates/other:demo"`, `"@other//crates/demo"`, map[string]string{"demo_checks": "//crates/other:demo", "demo_slow": "@other//crates/demo", "demo_test": ":demo"}},
+	} {
+		cases = append(cases, testCase{
+			name:  "two handwritten tests of crates " + pair.checks + " and " + pair.slow,
+			files: map[string]string{lib: tested},
+			build: "rust_test(\n    name = \"demo_checks\",\n    crate = " + pair.checks + ",\n)\n\nrust_test(\n    name = \"demo_slow\",\n    crate = " + pair.slow + ",\n)\n",
+			want:  pair.want,
+		})
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

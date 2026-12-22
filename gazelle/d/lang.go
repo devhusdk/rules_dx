@@ -64,9 +64,12 @@ func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporte
 	}
 	cfg := &dubConfig{rel: rel}
 	c.Exts[dubExt] = cfg
-	project, err := readDubProject(c, manifest)
-	if err != nil {
-		cfg.err = fmt.Errorf("cannot read the manifest: %w (%s)", err, manifest)
+	var project *dubProject
+	cfg.err = common.ReadManifest(c.RepoRoot, manifest, func(content []byte) (err error) {
+		project, err = parseDubProject(content)
+		return err
+	})
+	if project == nil {
 		return
 	}
 	cfg.project = project
@@ -122,11 +125,11 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) {
 			continue
 		}
-		declared, ok := l.declaredModule(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
+		declared, ok := l.declaredModule(f, src)
 		if !ok {
 			continue
 		}
@@ -140,13 +143,17 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	return specs
 }
 
-func (l *dLang) declaredModule(file string) (string, bool) {
+func (l *dLang) declaredModule(f *rule.File, src string) (string, bool) {
+	file := filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src))
 	if module, ok := l.declared[file]; ok {
 		delete(l.declared, file)
 		return module, true
 	}
-	content, err := common.ReadSource(file)
+	content, err := common.ReadOptional(file)
 	if err != nil {
+		l.FailRead(f.Pkg, src, err)
+	}
+	if content == nil {
 		return "", false
 	}
 	info, err := Analyze(content)

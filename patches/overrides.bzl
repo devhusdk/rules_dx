@@ -219,7 +219,8 @@ OVERRIDES = json.decode("""[
       "apple_support/compile_path_mapping.patch",
       "apple_support/http_dmg_reproducible.patch",
       "apple_support/zip7_macos_x86_64.patch",
-      "apple_support/host_actions_path_mapping.patch"
+      "apple_support/host_actions_path_mapping.patch",
+      "apple_support/shipped_xcode_locator.patch"
     ],
     "version": "2.14.0"
   },

@@ -128,6 +128,7 @@ rust_test(
 target_dx_tests(
     name = "target_dx",
     targets = {
+        "command_flags": "//cli/cli:command_flags",
         "completion_probe": "@dx_consumer_completion//:consumer_completion_probe",
         "dx_probe": "@dx_consumer_entry//:consumer_dx_probe",
         "env_tree": "//core/env:default_tree",

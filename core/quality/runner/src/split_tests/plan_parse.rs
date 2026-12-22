@@ -371,7 +371,7 @@ fn parse_rejects_malformed_flags() {
     ] {
         let args: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
         assert_eq!(
-            crate::split::parse_args(&args),
+            quality_parse::action::parse_args(&args),
             Err(wanted.to_owned()),
             "{argv:?}"
         );
@@ -410,7 +410,7 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         .unwrap();
     }
     crate::split::plan_args(&plan_flags).unwrap();
-    crate::split::parse_args(&parse_flags).unwrap();
+    quality_parse::action::parse_args(&parse_flags).unwrap();
     for shard in &shards {
         assert_eq!(
             fs::read(shard.root.join("grouped-plan.json")).unwrap(),

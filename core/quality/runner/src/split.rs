@@ -1,24 +1,14 @@
 use crate::FileInput;
-use crate::entry::{self, RunnerError, SourcePaths};
-use crate::real::{self, ParseSession, RealBackend, RealTool};
+use crate::entry::{self, SourcePaths};
+use crate::max_rounds_for_capability;
+use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
-use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cmp::Reverse;
 use quality_exec_schema::paths::directory_files;
-use quality_exec_schema::schema::{
-    self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports,
-};
-use quality_result::proto::QualityResult;
+use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
+use quality_parse::entry::{RunnerError, read_resolves, read_sources};
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
-
-fn bad(detail: impl Into<String>) -> RunnerError {
-    RunnerError::BadRequest {
-        detail: detail.into(),
-    }
-}
 
 fn split_tool(
     tool_id: &str,
@@ -165,20 +155,6 @@ fn write_output(output: &str, text: &str) -> Result<(), RunnerError> {
     })
 }
 
-fn read_input(path: &str) -> Result<Vec<u8>, RunnerError> {
-    fs::read(path).map_err(|error| RunnerError::UnreadableRequest {
-        detail: error.to_string(),
-        path: path.to_owned(),
-    })
-}
-
-fn pairs(mappings: &BTreeMap<String, String>) -> Vec<(String, String)> {
-    mappings
-        .iter()
-        .map(|(workspace, exec)| (workspace.clone(), exec.clone()))
-        .collect()
-}
-
 fn upstream_reports(entry: &RequestTool) -> UpstreamReports {
     UpstreamReports {
         files: entry
@@ -248,10 +224,10 @@ pub fn plan_request(
                 .filter(|pair| stage.source_paths.contains(&pair.0))
                 .cloned()
                 .collect();
-            entry::read_sources(&wanted)?
+            read_sources(&wanted)?
         };
         if real::reads_resolves(&stage.tool_id) {
-            read.extend(entry::read_resolves(&resolve_pairs)?);
+            read.extend(read_resolves(&resolve_pairs)?);
         }
         stages.push(
             real::split_stage(
@@ -340,105 +316,6 @@ pub fn plan_request(
     write_output(outputs.plan, &planned.to_json())
 }
 
-fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
-    match value.name() {
-        "iteration_limit" => Ok(Convergence::IterationLimit),
-        "oscillation" => Ok(Convergence::Oscillation),
-        "stable" => Ok(Convergence::Stable),
-        other => Err(bad(format!("unknown convergence {other}"))),
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct ParseInputs<'input> {
-    pub capture: &'input str,
-    pub parse_plan: &'input str,
-    pub scratch_parent: &'input Path,
-}
-
-#[inline]
-pub fn parse_request(
-    inputs: &ParseInputs<'_>,
-    output: &str,
-    shard: Option<&str>,
-    preread: Option<&[FileInput]>,
-) -> Result<(), RunnerError> {
-    let parse_plan = ParsePlan::from_json(&read_input(inputs.parse_plan)?)
-        .map_err(|error| bad(error.to_string()))?;
-    let capture =
-        Capture::from_json(&read_input(inputs.capture)?).map_err(|error| bad(error.to_string()))?;
-    let owned;
-    let files: &[FileInput] = if let Some(shared) = preread {
-        shared
-    } else {
-        owned = entry::read_sources(&pairs(&parse_plan.sources))?;
-        &owned
-    };
-    let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
-    let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
-    let session = ParseSession::new(
-        &parse_plan,
-        shard.unwrap_or_default(),
-        inputs.scratch_parent,
-    );
-    let mut result = session
-        .run(
-            (files, &siblings, &resolves),
-            (
-                capture.changed,
-                capture.rounds,
-                convergence(capture.convergence)?,
-            ),
-            capture.runs,
-        )
-        .map_err(|error| RunnerError::PipelineFailed {
-            detail: error.to_string(),
-        })?;
-    strip_scratch_roots(&mut result, &session.scratch_roots());
-    entry::write_result(&result, output)
-}
-
-fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {
-    let mut names: Vec<String> = roots
-        .iter()
-        .map(|root| root.to_string_lossy().into_owned())
-        .collect();
-    names.sort_by_key(|name| Reverse(name.len()));
-    let diagnostics = result
-        .initial_diagnostics
-        .iter_mut()
-        .chain(result.terminal_diagnostics.iter_mut());
-    for diagnostic in diagnostics {
-        diagnostic.message = without_scratch_roots(&diagnostic.message, &names);
-        for related in &mut diagnostic.related {
-            related.message = without_scratch_roots(&related.message, &names);
-        }
-    }
-}
-
-fn without_scratch_roots(text: &str, roots: &[String]) -> String {
-    let mut out = text.to_owned();
-    for root in roots {
-        let mut kept = String::with_capacity(out.len());
-        let mut rest = out.as_str();
-        while let Some((before, after)) = rest.split_once(root.as_str()) {
-            kept.push_str(before);
-            if after.starts_with(|next: char| next.is_ascii_alphanumeric() || next == '-') {
-                kept.push_str(root);
-                rest = after;
-            } else if let Some(relative) = after.strip_prefix(['/', '\\']) {
-                rest = relative;
-            } else {
-                kept.push('.');
-                rest = after;
-            }
-        }
-        kept.push_str(rest);
-        out = kept;
-    }
-    out
-}
-
 #[inline]
 pub fn plan_args(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
@@ -447,26 +324,6 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
             plan: invocation.flags.required("--output")?,
         };
         plan_request(&invocation.request, None, &outputs).map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
-
-#[inline]
-pub fn parse_args(args: &[String]) -> Result<(), String> {
-    let scratch_parent = env::temp_dir();
-    for flags in entry::flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {
-        let inputs = ParseInputs {
-            capture: flags.required("--capture")?,
-            parse_plan: flags.required("--parse-plan")?,
-            scratch_parent: &scratch_parent,
-        };
-        parse_request(
-            &inputs,
-            flags.required("--output")?,
-            flags.optional("--shard"),
-            None,
-        )
-        .map_err(|error| error.to_string())?;
     }
     Ok(())
 }

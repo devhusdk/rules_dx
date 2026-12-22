@@ -356,7 +356,7 @@ func StripBOM(content []byte) []byte {
 }
 
 func ReadSource(path string) ([]byte, error) {
-	if err := checkRegular(path); err != nil {
+	if err := CheckRegular(path); err != nil {
 		return nil, err
 	}
 	content, err := os.ReadFile(path)

@@ -292,7 +292,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	if !cargo && args.File == nil && ownedByAncestorCrate(args.Config, args.Rel) {
 		return l.finish(args, nil, language.GenerateResult{})
 	}
-	walked, err := sourceFiles(args.Config, args.Rel, func(dir string) bool { return common.ListsUnder(args.File, l.Kinds(), dir) })
+	walked, err := sourceFiles(args.Config, args.Rel, func(match func(src string) bool) bool { return common.Lists(args.File, l.Kinds(), match) })
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}

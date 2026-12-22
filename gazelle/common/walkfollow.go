@@ -71,12 +71,10 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	return nil
 }
 
-const specialFile = fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice
-
 func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, skip bool, err error) {
 	link := e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 	if !e.IsDir() && !link {
-		return nil, e.Type()&specialFile != 0, nil
+		return nil, !regular(e.Type()), nil
 	}
 	info, err = fs.Stat(fsys, name)
 	if err != nil {
@@ -86,7 +84,7 @@ func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, skip
 		return nil, false, err
 	}
 	if !info.IsDir() {
-		return nil, info.Mode()&specialFile != 0, nil
+		return nil, !regular(info.Mode()), nil
 	}
 	return info, false, nil
 }

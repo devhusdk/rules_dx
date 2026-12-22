@@ -36,10 +36,10 @@ func TestReadSourceReadsOnlyRegularFiles(t *testing.T) {
 	}{
 		{"file", "source", nil},
 		{"link to a file", "source-link", nil},
-		{"pipe", "pipe", errNotRegular},
-		{"link to a pipe", "pipe-link", errNotRegular},
-		{"link to a device", "device-link", errNotRegular},
-		{"directory", "directory", errNotRegular},
+		{"pipe", "pipe", ErrNotRegular},
+		{"link to a pipe", "pipe-link", ErrNotRegular},
+		{"link to a device", "device-link", ErrNotRegular},
+		{"directory", "directory", ErrNotRegular},
 		{"missing", "missing", fs.ErrNotExist},
 		{"dangling link", "missing-link", fs.ErrNotExist},
 	} {

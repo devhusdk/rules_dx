@@ -97,12 +97,16 @@ go_test(
         "lang_scopes_test.go",
         "lang_test.go",
         "layout_test.go",
+        "links_test.go",
         "naming_test.go",
         "parser_test.go",
     ],
     data = ["//core/modules:versions.bzl"],
     embed = [":rust"],
-    deps = ["//gazelle/common/fixture"],
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
+    ],
 )
 
 go_test(

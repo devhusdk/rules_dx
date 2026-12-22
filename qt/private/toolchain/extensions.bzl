@@ -1,10 +1,10 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
-load(":archives.bzl", "cell_repository_name", "effective_cells", "is_base_module", "qt_cell_repo")
+load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
-load(":pins.bzl", "MODULES", "QT_VERSION")
-load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
+load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
+load(":sdk.bzl", "MODULES", "QT_VERSION")
 
 visibility(["//qt"])
 
@@ -83,17 +83,11 @@ def _qt_impl(module_ctx):
     errors = errors + pin_errors(table)
     if len(errors) > 0:
         fail("qt: " + "; ".join(errors))
-    layouts = {tag.name: tag.layout for tag in tags}
     constraints = cell_constraints(tags)
     cells = {}
     for cell in qualified_cells(table):
         cells[cell] = cell_repository_name(cell)
-        entry = ""
-        if cell in consumer:
-            entry = json.encode({
-                "layout": layouts[cell],
-                "spec": cell_spec(consumer[cell]),
-            })
+        entry = json.encode({"layout": table[cell].layout.os, "spec": cell_spec(table[cell])})
         windows = {}
         if table[cell].layout.os == "windows" and msvc != None:
             windows = {"msvc_notice": msvc.notice, "msvc_runtime": msvc.runtime}

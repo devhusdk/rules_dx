@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 marker='<!-- blocked-on-missing -->'
+name='[A-Za-z0-9_.-]+'
+url="https://github\.com/(${name}/${name})/(pull|issues)/([0-9]+)"
+short="(${name}/${name})#([0-9]+)"
+bare='#([0-9]+)'
+release_word='(^|[^[:alnum:]_])release([^[:alnum:]_]|$)'
 
 ask_for_blocker() {
   local issue=$1 comments
@@ -36,6 +41,28 @@ check_closed() {
   how=closed
 }
 
+parse_refs() {
+  local rest=$1 pattern repo before
+  refs=()
+  release=false
+  for pattern in "${url}" "${short}" "${bare}"; do
+    before=
+    while [[ ${rest} =~ ${pattern} ]]; do
+      repo="${BASH_REMATCH[1]}"
+      if [[ ${repo} != */* ]]; then
+        repo="${GH_REPO:?}"
+      fi
+      refs+=("${repo} ${BASH_REMATCH[-1]} ${BASH_REMATCH[0]}")
+      before+="${rest%%"${BASH_REMATCH[0]}"*}"
+      rest="${rest#*"${BASH_REMATCH[0]}"}"
+    done
+    rest="${before}${rest}"
+  done
+  if [[ ${rest,,} =~ ${release_word} ]]; then
+    release=true
+  fi
+}
+
 issues="$(gh issue list --label blocked --state open --limit 1000 --json number,body \
   --jq '.[] | "\(.number)\t\(.body | gsub("\r"; "") | split("\n") | map(select(test("^Blocked on:"; "i"))) | first // "")"')"
 while IFS=$'\t' read -r issue line <&3; do
@@ -46,16 +73,17 @@ while IFS=$'\t' read -r issue line <&3; do
     ask_for_blocker "${issue}"
     continue
   fi
-  refs="$("${BLOCKER_REFS:?}" "${GH_REPO:?}" <<< "${line}")"
-  if [[ -z ${refs} ]]; then
+  parse_refs "${line}"
+  if [[ ${#refs[@]} == 0 ]]; then
     continue
   fi
   all_settled=true
   written=
-  while read -r repo number ref kind <&4; do
+  for entry in "${refs[@]}"; do
+    read -r repo number ref <<< "${entry}"
     settled=false
     how=
-    if [[ ${kind} == release ]]; then
+    if [[ ${release} == true && ${repo,,} != "${GH_REPO,,}" ]]; then
       check_release "${issue}" "${repo}" "${number}"
     else
       check_closed "${repo}" "${number}"
@@ -64,7 +92,7 @@ while IFS=$'\t' read -r issue line <&3; do
     if [[ ${settled} != true ]]; then
       all_settled=false
     fi
-  done 4<<< "${refs}"
+  done
   if [[ ${all_settled} == true ]]; then
     gh issue comment "${issue}" --body "Unblocked: ${written}"
     gh issue edit "${issue}" --remove-label blocked

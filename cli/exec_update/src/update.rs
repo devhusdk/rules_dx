@@ -800,9 +800,7 @@ mod tests {
             .join(format!("web/{}", Ecosystem::Npm.manifest_name()));
         let parent = manifest.parent().expect("manifest dir");
         fs::set_permissions(parent, Permissions::from_mode(0o555)).unwrap();
-        if fs::write(parent.join("probe"), b"").is_ok() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = prune_unused(
             &json_invocation("--prune"),

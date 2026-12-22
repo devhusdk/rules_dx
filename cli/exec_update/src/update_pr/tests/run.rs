@@ -1,4 +1,5 @@
 use crate::patch_drop;
+use crate::patch_drop::PatchDrops;
 use crate::test_env;
 use crate::test_env::Released;
 use crate::test_env::TestEnv;
@@ -17,6 +18,7 @@ use dx_audit::advisory;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_plan::args;
+use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
@@ -131,6 +133,14 @@ fn failed_branches(err: &str) -> Vec<&str> {
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
+    run_pr_for(&[], files, mirror)
+}
+
+fn run_pr_for(
+    selectors: &[&str],
+    files: &[(&str, &str)],
+    mirror: &[(&str, &str)],
+) -> (i32, String, String) {
     let fx = fixture("[]");
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
@@ -166,7 +176,11 @@ fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String,
         root,
         &["push", "-q", "origin", "main"],
     ));
-    let words = ["update".to_owned(), "--pr".to_owned()];
+    let words: Vec<String> = ["update", "--pr"]
+        .iter()
+        .chain(selectors)
+        .map(|word| (*word).to_owned())
+        .collect();
     let inv = args::parse(&words).expect("parse");
     let runner = TestEnv::runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -206,6 +220,77 @@ fn run_covers_workflow_pins_and_bazelversion() {
         ["dx-update/bazel", "dx-update/github-actions"],
         "{out}{err}"
     );
+}
+
+#[test]
+fn run_opens_module_pull_requests_only_for_named_modules() {
+    let module = "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\nbazel_dep(name = \"rules_y\", version = \"1.0.0\")\n";
+    let metadata = "{\"versions\":[\"1.0.0\",\"1.1.0\"]}";
+    let branches: [(&[&str], &[&str]); 4] = [
+        (&[], &[]),
+        (&["bazel:rules_x"], &["dx-update/bazel--rules_x"]),
+        (
+            &["bazel:rules_x", "bazel:rules_y"],
+            &["dx-update/bazel--rules_x", "dx-update/bazel--rules_y"],
+        ),
+        (&["bazel"], &["dx-update/bazel"]),
+    ];
+    for (selectors, expected) in branches {
+        let (_, out, err) = run_pr_for(
+            selectors,
+            &[("MODULE.bazel", module)],
+            &[
+                ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
+                ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
+            ],
+        );
+        assert_eq!(failed_branches(&err), expected, "{selectors:?} {out}{err}");
+    }
+}
+
+#[test]
+fn run_covers_container_digests() {
+    let digest = |digit: &str| format!("sha256:{}", digit.repeat(64));
+    let module = format!(
+        "oci.pull(name = \"base\", image = \"gcr.io/o/base\", digest = \"{}\")\n",
+        digest("1")
+    );
+    let (_, out, err) = run_pr_with(
+        &[("MODULE.bazel", module.as_str())],
+        &[("gcr.io/v2/o/base/manifests/latest", &digest("2"))],
+    );
+    assert_eq!(
+        failed_branches(&err),
+        ["dx-update/containers"],
+        "{out}{err}"
+    );
+}
+
+#[test]
+fn an_edit_of_module_bazel_refreshes_its_lock_before_the_check() {
+    use crate::patch_drop::tests::module_candidate;
+    let dir = dx_test_scratch::tempdir("dx-exec-update-test-module-lock-");
+    let groups = plan(
+        &[Item {
+            candidate: module_candidate("rules_x", "1.1.0"),
+            registry: Registry::Bcr,
+            untagged: false,
+        }],
+        &[],
+    );
+    let apply = || {
+        let mut seen: Vec<String> = Vec::new();
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            seen.push(words.join(" "));
+            Ok(())
+        };
+        apply_updates(dir.path(), &groups[0], &PatchDrops::default(), &mut step).expect("applied");
+        seen
+    };
+    let widen = "update bazel:rules_x 1.1.0 --apply";
+    assert_eq!(apply(), [widen, "check"]);
+    fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
+    assert_eq!(apply(), [widen, "lock", "check"]);
 }
 
 #[test]
@@ -259,7 +344,7 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
     let root = dir.path();
     let bumped = module_candidate("m", "1.1.0");
     let runner = Released::new(RELEASED, 0);
-    let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
+    let (drops, _) = patch_drop::find(&runner, &[], root, root, &[&bumped]);
     let groups = plan(
         &[Item {
             candidate: bumped,

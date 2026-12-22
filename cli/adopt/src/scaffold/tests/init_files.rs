@@ -19,6 +19,7 @@ use crate::scaffold::workflow::CONSUMER_WORKFLOW_PATH;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_REPO;
 use crate::scaffold::workflow::render_consumer_caller;
+use crate::source_tree::empty_configs;
 #[cfg(unix)]
 use dx_testing::CommandExt as _;
 use serde_json::{Value, from_str};
@@ -167,7 +168,7 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         template,
         "init rewrote the root BUILD.bazel"
     );
-    let planned = dx_generate::plan(root, &mut || {
+    let planned = dx_generate::plan(root, &empty_configs(), &mut || {
         crate::detected_families(&crate::SourceTree::changing(root))
     })
     .expect("generate");

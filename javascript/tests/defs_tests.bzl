@@ -219,4 +219,4 @@ _run_environment_forward_test = target_test(_run_environment_forward_impl)
 
 def javascript_run_environment_tests(name, target_under_test):
     """Asserts the Node forwarder merges the upstream RunEnvironmentInfo."""
-    _run_environment_forward_test(name = name, target_under_test = target_under_test)
+    _run_environment_forward_test(name = name, size = "small", target_under_test = target_under_test)

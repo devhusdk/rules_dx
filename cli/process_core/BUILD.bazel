@@ -51,7 +51,6 @@ rust_library(
         "//julia/private/tools:__pkg__",
         "//php/private/coverage:__pkg__",
         "//rego/private/launcher:__pkg__",
-        "//rust/private/tools/bench_report:__pkg__",
         "//rust/private/tools/cargo:__pkg__",
         "//rust/private/tools/shard_runner:__pkg__",
     ],

@@ -111,7 +111,11 @@ pub(crate) fn refresh(
         startup,
         workspace: tree.root(),
     };
-    match dx_ide::refresh(tree.root(), &dx_adopt::file_extensions(tree), &bazel) {
+    let extensions = match dx_adopt::file_extensions(tree) {
+        Ok(extensions) => extensions,
+        Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
+    };
+    match dx_ide::refresh(tree.root(), &extensions, &bazel) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),

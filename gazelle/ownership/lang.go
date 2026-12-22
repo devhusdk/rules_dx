@@ -3,7 +3,6 @@ package ownership
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -224,15 +223,7 @@ func (c *headCache) read(name string) fileHead {
 }
 
 func readHead(name string) (fileHead, error) {
-	if err := common.CheckRegular(name); err != nil {
-		return fileHead{}, err
-	}
-	file, err := os.Open(name)
-	if err != nil {
-		return fileHead{}, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, sniffBytes))
+	data, err := common.ReadHead(name, sniffBytes)
 	return fileHead{data: data, ok: err == nil}, err
 }
 

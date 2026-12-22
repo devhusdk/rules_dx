@@ -5,6 +5,7 @@ use crate::signing::app_bundles;
 use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
+pub const XCODE_SELECT: &str = "/usr/bin/xcode-select";
 pub const CODESIGN: &str = "/usr/bin/codesign";
 pub const SECURITY: &str = "/usr/bin/security";
 pub const PLUTIL: &str = "/usr/bin/plutil";

@@ -560,6 +560,20 @@ fn real_program_resolves_directory_links() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn real_program_resolves_file_links() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_file_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/real")).unwrap();
+    fs::write(tree.join("_main/real/tool"), "").unwrap();
+    std::os::unix::fs::symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let real = parse("real_program=_main/tool\n").unwrap();
+    let planned = plan(&resolver, &real, &|_| None).unwrap();
+    assert!(planned.program.ends_with("_main/real/tool"));
+}
+
 #[test]
 fn finds_the_exec_path_copy_of_a_runfile() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_exec_path_");

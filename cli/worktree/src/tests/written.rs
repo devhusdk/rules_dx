@@ -89,6 +89,15 @@ impl Slot {
         assert!(text.ends_with("# mine\n"), "{name}: {text}");
     }
 
+    fn save_while_add_makes_bazelrc(&self, before: fn(&Path), takes: fn(&Path) -> bool) {
+        let file = self.path.join("user.bazelrc");
+        fs::write(&file, "# mine\n").expect("save");
+        before(&file);
+        let wrote = ops::write_only_slot_settings(&self.host, &self.path, &|| takes(&file));
+        let text = fs::read_to_string(&file).expect("read");
+        assert_eq!((wrote.expect("write"), text.as_str()), (None, "# mine\n"));
+    }
+
     fn set_slot_rc(&self, lines: &[&str]) {
         *self.host.slot_rc.lock().expect("slot rc") =
             lines.iter().map(|line| (*line).to_owned()).collect();
@@ -289,13 +298,29 @@ fn release_names_each_file_a_person_made_or_changed() {
 
 #[test]
 fn release_names_a_file_edited_while_add_ran() {
-    let cases: [(&str, &str, Arrange); 5] = [
+    let cases: [(&str, &str, Arrange); 7] = [
         (
             "before add refreshes the settings",
             "user.bazelrc",
             |slot| {
                 slot.set_slot_rc(&[SLOT_RC_LINE, HEAP]);
                 slot.edit_during_add("user.bazelrc");
+            },
+        ),
+        ("just before add makes the file", "user.bazelrc", |slot| {
+            slot.save_while_add_makes_bazelrc(|_| {}, |_| true);
+        }),
+        (
+            "while add asks git about the file",
+            "user.bazelrc",
+            |slot| {
+                slot.save_while_add_makes_bazelrc(
+                    |file| fs::remove_file(file).expect("slot"),
+                    |file| {
+                        append(file, "# mine\n");
+                        true
+                    },
+                );
             },
         ),
         ("while add makes the file", "user.bazelrc", |slot| {

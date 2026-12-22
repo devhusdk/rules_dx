@@ -38,6 +38,7 @@ pub(crate) fn copy_includes(
     } else {
         git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?
     };
+    let takes = || slot_takes_user_bazelrc(dest, &patterns);
     let mut copied = Vec::new();
     for relative in ignored.split('\0').filter(|name| !name.is_empty()) {
         let from = main.join(relative);
@@ -60,7 +61,7 @@ pub(crate) fn copy_includes(
     }
     let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
         .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-    if main_rc_absent && let Some(text) = write_only_slot_settings(host, dest, &patterns)? {
+    if main_rc_absent && let Some(text) = write_only_slot_settings(host, dest, &takes)? {
         copied.push((USER_BAZELRC, dx_digest::sha256_hex(text.as_bytes())));
     }
     written::remember(dest, &copied).map_err(WorktreeError::from)?;
@@ -76,12 +77,13 @@ pub(super) fn refresh_slot_bazelrc(
     if !patterns.is_file() {
         return Ok(());
     }
+    let takes = || slot_takes_user_bazelrc(dest, &patterns);
     let to = dest.join(USER_BAZELRC);
     match fs::symlink_metadata(&to) {
         Ok(meta) if meta.is_file() => {
             let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
             let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
-            if slot_takes_user_bazelrc(dest, &patterns) {
+            if takes() {
                 let copies = written::copies(dest);
                 let recorded = copies.get(USER_BAZELRC).map(String::as_str);
                 let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
@@ -89,7 +91,10 @@ pub(super) fn refresh_slot_bazelrc(
                 if !dx_atomic_fs::holds(&to, text.as_bytes()) {
                     return Ok(());
                 }
-                dx_atomic_fs::write_scratch(&to, next.as_bytes()).map_err(WorktreeError::from)?;
+                if next != text {
+                    dx_atomic_fs::write_scratch(&to, next.as_bytes())
+                        .map_err(WorktreeError::from)?;
+                }
                 if ours {
                     remember_bazelrc(dest, &next)?;
                 }
@@ -97,7 +102,7 @@ pub(super) fn refresh_slot_bazelrc(
             Ok(())
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if let Some(text) = write_only_slot_settings(host, dest, &patterns)? {
+            if let Some(text) = write_only_slot_settings(host, dest, &takes)? {
                 remember_bazelrc(dest, &text)?;
             }
             Ok(())
@@ -112,15 +117,19 @@ fn remember_bazelrc(dest: &Path, text: &str) -> Result<(), WorktreeError> {
     written::remember(dest, &[(USER_BAZELRC, digest)]).map_err(WorktreeError::from)
 }
 
-fn write_only_slot_settings(
+pub(crate) fn write_only_slot_settings(
     host: &dyn Host,
     dest: &Path,
-    patterns: &Path,
+    takes: &dyn Fn() -> bool,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_scratch(&to, b"").map_err(WorktreeError::from)?;
-    if slot_takes_user_bazelrc(dest, patterns)
-        && let Some(text) = write_slot_bazelrc(host, dest, "")?.filter(|wrote| !wrote.is_empty())
+    match File::create_new(&to) {
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => return Ok(None),
+        Err(error) => return Err(WorktreeError::from(error)),
+    }
+    if takes()
+        && let Some(text) = add_slot_settings(host, dest, "")?.filter(|wrote| !wrote.is_empty())
     {
         return Ok(Some(text));
     }
@@ -137,6 +146,15 @@ fn write_slot_bazelrc(
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
     dx_atomic_fs::write_scratch(&to, user.as_bytes()).map_err(WorktreeError::from)?;
+    add_slot_settings(host, dest, user)
+}
+
+fn add_slot_settings(
+    host: &dyn Host,
+    dest: &Path,
+    user: &str,
+) -> Result<Option<String>, WorktreeError> {
+    let to = dest.join(USER_BAZELRC);
     let text = with_slot_block(&host.slot_rc(dest), user);
     if !dx_atomic_fs::holds(&to, user.as_bytes()) {
         return Ok(None);

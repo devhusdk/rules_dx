@@ -1,6 +1,5 @@
 extern crate alloc;
 
-mod evidence_inputs;
 mod release_cell;
 mod test_log_tails;
 
@@ -12,7 +11,6 @@ fn main() -> Result<(), String> {
         return Err("expected a mode flag".to_owned());
     };
     match mode.as_str() {
-        "--evidence-inputs" => evidence_inputs::check(rest),
         "--test-log-tails" => test_log_tails::print(rest),
         "--release-cell" => release_cell::cell(rest),
         other => Err(format!("unknown mode {other}")),

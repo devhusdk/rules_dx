@@ -6,17 +6,18 @@ pub mod preset_sync;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod umbrella;
+mod watch;
 #[cfg(test)]
 mod worktree_tests;
-use crate::adopt;
-use crate::adopt::AdoptEnv;
-use crate::adopt::watch;
 use core::time::Duration;
 use dx_adopt::SourceTree;
+use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
+use dx_shipped_configs::SHIPPED_CONFIGS;
+use dx_update::discover::Fetch as _;
 use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use dx_worktree::pool::Who;
@@ -269,7 +270,48 @@ fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     code
 }
 
+fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
+    dx_exec_adopt::execute_adoption(
+        invocation,
+        AdoptEnv {
+            err,
+            out,
+            refresh_ide: &|| {
+                dx_exec_sync::ide_refresh::refresh(
+                    &SourceTree::changing(workspace),
+                    query_runner,
+                    &invocation.bazel_startup_options,
+                )
+            },
+            registry: &|url: &str| {
+                dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
+            },
+            runner,
+            workspace,
+        },
+    )
+}
+
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let adopt_code = execute_adoption(
+        invocation,
+        Env {
+            out: &mut *env.out,
+            err: &mut *env.err,
+            ..env
+        },
+    );
+    if adopt_code != 0i32 {
+        return adopt_code;
+    }
     let Env {
         workspace,
         runner,
@@ -286,19 +328,6 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let adopt_code = adopt::execute_adoption(
-        invocation,
-        AdoptEnv {
-            err: &mut *err,
-            out: &mut *out,
-            query_runner: Some(query_runner),
-            runner,
-            workspace,
-        },
-    );
-    if adopt_code != 0i32 {
-        return adopt_code;
-    }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let tree = SourceTree::changing(&root);
@@ -327,7 +356,9 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, &mut || dx_adopt::detected_families(&tree)) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
+        dx_adopt::detected_families(&tree)
+    }) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(
@@ -349,34 +380,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Status
         | Command::Completion
         | Command::Explain
-        | Command::Config => {
-            let Env {
-                workspace,
-                runner,
-                query_runner,
-                out,
-                err,
-                temp_dir: _temp_dir,
-                tree: _tree,
-                pid: _pid,
-                nonce: _nonce,
-                ci: _ci,
-                audit_today: _audit_today,
-                actions: _actions,
-                proc_root: _proc_root,
-                edit_commit_json: _edit_commit_json,
-            } = env;
-            adopt::execute_adoption(
-                invocation,
-                AdoptEnv {
-                    err,
-                    out,
-                    query_runner: Some(query_runner),
-                    runner,
-                    workspace,
-                },
-            )
-        }
+        | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
         Command::Check => umbrella::execute_umbrella(invocation, env),
         Command::Bench => dx_exec_bench::execute_bench(invocation, env),

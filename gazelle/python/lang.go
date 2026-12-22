@@ -95,7 +95,7 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 	}
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !strings.HasSuffix(src, ".py") || IsTestFile(src) || IsConftest(src) {
 			continue
 		}
@@ -250,13 +250,20 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	ruff := ruffAt(args.Config)
+	if ruff != nil && ruff.err != nil {
+		if len(sources) > 0 || common.ExistingRule(args.File, ruffKind, ruffName) != nil {
+			rep.Fail(common.InPackage(ruff.rel), "python: %v", ruff.err)
+			return language.GenerateResult{}
+		}
+		ruff = nil
+	}
 	var result language.GenerateResult
 	if ruff != nil && ruff.rel == args.Rel && !ruff.initOwned {
 		result.Gen = append(result.Gen, ruffRule(ruff, args.Rel))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args.Dir, args.File, result)
+		return mergeStale(args, result)
 	}
 
 	depth := packageDepth(args.Config, args.Rel)
@@ -394,11 +401,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		existing := common.ExistingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, owned, p.srcs)
 		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
-		if expr := existingSrcsExpr(existing); expr != nil {
-			r.SetAttr("srcs", preservedExpr{expr})
-		} else {
-			r.SetAttr("srcs", srcs)
-		}
+		r.SetAttr("srcs", srcs)
 		r.SetAttr("imports", imports)
 		if p.plain {
 			r.SetAttr("runner", "plain")
@@ -432,7 +435,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
-	return mergeStale(args.Dir, args.File, result)
+	return mergeStale(args, result)
 }
 
 func keepsRunner(r *rule.Rule) bool {
@@ -500,37 +503,13 @@ func claimKind(c Claimant) string {
 	return libraryKind
 }
 
-type preservedExpr struct{ expr bzl.Expr }
-
-func (p preservedExpr) BzlExpr() bzl.Expr { return p.expr }
-
-func (p preservedExpr) Merge(dst bzl.Expr) bzl.Expr { return dst }
-
-func existingSrcsExpr(existing *rule.Rule) bzl.Expr {
-	if existing == nil {
-		return nil
-	}
-	expr := existing.Attr("srcs")
-	if _, ok := expr.(*bzl.ListExpr); ok || expr == nil {
-		return nil
-	}
-	return expr
-}
-
 func keptSources(args language.GenerateArgs, existing *rule.Rule, owned map[string]bool, srcs []string) []string {
 	if existing == nil {
 		return srcs
 	}
 	out := slices.Clone(srcs)
-	for _, src := range existing.AttrStrings("srcs") {
-		if slices.Contains(out, src) {
-			continue
-		}
-		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
-			out = append(out, src)
-			continue
-		}
-		if !owned[src] {
+	for _, src := range common.LocalSources(args.File, existing, "srcs") {
+		if slices.Contains(out, src) || !owned[src] {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
@@ -566,9 +545,9 @@ func ownedSources(file *rule.File) map[string]bool {
 	}
 	handwritten := common.ExportedFiles(file)
 	for _, r := range file.Rules {
-		srcs := r.AttrStrings("srcs")
+		srcs := common.LocalSources(file, r, "srcs")
 		if m := r.AttrString("main"); m != "" {
-			srcs = append(srcs, m)
+			srcs = append(srcs, strings.TrimPrefix(m, ":"))
 		}
 		switch {
 		case !isPythonKind(r.Kind()) && (strings.HasPrefix(r.Kind(), "py_") || strings.HasPrefix(r.Kind(), "python_")):
@@ -576,7 +555,7 @@ func ownedSources(file *rule.File) map[string]bool {
 				owned[s] = true
 			}
 		case r.Kind() == binaryKind:
-			for _, s := range r.AttrStrings("srcs") {
+			for _, s := range common.LocalSources(file, r, "srcs") {
 				handwritten[s] = true
 			}
 		case r.Kind() == testKind:
@@ -623,32 +602,18 @@ func ownerName(file *rule.File, kind, src string) string {
 		return ""
 	}
 	for _, r := range file.Rules {
-		if r.Kind() == kind && slices.Contains(r.AttrStrings("srcs"), src) {
+		if r.Kind() == kind && slices.Contains(common.LocalSources(file, r, "srcs"), src) {
 			return r.Name()
 		}
 	}
 	return ""
 }
 
-func handwrittenLibrary(dir string, r *rule.Rule) bool {
-	srcs := r.AttrStrings("srcs")
-	if len(srcs) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(srcs, func(src string) bool {
-		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, "//") {
-			return true
-		}
-		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
-		return err == nil
-	})
-}
-
-func mergeStale(dir string, file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, pythonKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, pythonKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
-			return !handwrittenLibrary(dir, r)
+			return common.OwnsByName(args, "")(r)
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:

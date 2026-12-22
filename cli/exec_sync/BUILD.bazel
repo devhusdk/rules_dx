@@ -67,6 +67,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//cli/tool_resolve:dx_tool_resolve",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use prepare::{map_commit_error, prepare_error_code, prepare_managed_sides};
 
 pub use codegen::empty_generated_id;
-pub use environment::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE, empty_env_id};
+pub use environment::empty_env_id;
 
 struct CollectionPlan {
     bep: PathBuf,

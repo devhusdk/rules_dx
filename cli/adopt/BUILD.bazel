@@ -66,7 +66,6 @@ rust_library(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -76,7 +75,6 @@ rust_library(
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
-        "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -212,7 +210,6 @@ rust_test(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -248,7 +245,6 @@ rust_test(
     },
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
-        "//core/modules:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
     ],

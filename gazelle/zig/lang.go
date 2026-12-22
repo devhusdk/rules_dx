@@ -85,7 +85,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return isSupported(file) && !IsTestSource(file) && !IsBuildScript(file)
 		},
 		DirName:      DirTargetName,
-		RootHint:     rootHint,
+		RootHint:     func(args language.GenerateArgs) string { return rootHint(args, rep) },
 		DefinesMain:  func(content []byte) bool { return facts(content).main },
 		MainRule:     "zig_binary",
 		MainPhrase:   "pub fn main sources",

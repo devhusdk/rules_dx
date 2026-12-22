@@ -289,3 +289,7 @@ func TestResolvePrefixAndStdlib(t *testing.T) {
 		t.Errorf("errors = %q", msg)
 	}
 }
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, AppKind, "srcs", "lib/a.ex")
+}

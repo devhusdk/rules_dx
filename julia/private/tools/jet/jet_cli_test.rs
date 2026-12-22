@@ -77,6 +77,31 @@ mod tests {
     }
 
     #[test]
+    fn branch_on_a_possibly_missing_comparison_is_reported() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let (out, report) = run(
+            scratch.path(),
+            "module Maybe\npick(x::Union{Int,Missing}) = x == 1 ? 1 : 2\nend\n",
+        );
+        assert_exit_code(&out, 0);
+        let body = fs::read_to_string(report).unwrap();
+        assert!(body.contains("\"kind\":\"NonBooleanCondError\""), "{body}");
+    }
+
+    #[test]
+    fn code_that_jet_only_approximates_is_reported() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        fs::write(scratch.path().join("part.jl"), "part() = 1\n").unwrap();
+        let (out, report) = run(
+            scratch.path(),
+            "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
+        );
+        assert_exit_code(&out, 0);
+        let body = fs::read_to_string(report).unwrap();
+        assert!(body.contains("\"kind\":\"UnsupportedFeature\""), "{body}");
+    }
+
+    #[test]
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_JET");
         let out = Command::new(bin).run_output().unwrap();

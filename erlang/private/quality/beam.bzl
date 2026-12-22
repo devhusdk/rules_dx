@@ -21,30 +21,25 @@ TOOLS = {
         "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
         "resources": "heavy",
-        "shard": "erlang",
     },
     "elixirc": {
         "kind": "upstream",
         "resources": "medium",
-        "shard": "erlang",
     },
     "elvis": {
         "config": real_config_flag("//config:config_elvis"),
         "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
-        "shard": "erlang",
     },
     "erlc": {
         "kind": "upstream",
         "resources": "medium",
-        "shard": "erlang",
     },
     "erlfmt": {
         "fallback": "@rules_dx//config:tool_erlfmt_default",
         "kind": "setting",
         "resources": "medium",
-        "shard": "erlang",
     },
     "mix_format": {
         "config": real_config_flag("//config:config_mix_format"),
@@ -59,18 +54,15 @@ SHARD_SPECS = {
     "real_erlang_format": {
         "capability": "format",
         "doc": "Additive Erlang format family aspect (erlfmt).",
-        "shard": "erlang",
     },
     "real_erlang_lint": {
         "capability": "lint",
         "doc": "Additive Erlang lint family aspect (elvis).",
-        "shard": "erlang",
     },
     "real_erlang_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Erlang typecheck family aspect (dialyzer, erlc and elixirc warnings).",
         "requires": [erlc_aspect, elixirc_aspect],
-        "shard": "erlang",
     },
     "real_elixir_format": {
         "capability": "format",
@@ -150,6 +142,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "erlang",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

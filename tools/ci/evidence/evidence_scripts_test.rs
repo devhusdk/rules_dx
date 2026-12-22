@@ -349,6 +349,10 @@ mod tests {
     ];
 
     fn relocated_on(os: &str, status: i32) -> Harness {
+        relocated_with(os, status, 0).0
+    }
+
+    fn relocated_with(os: &str, status: i32, removal_status: i32) -> (Harness, Output) {
         let harness = Harness::new("bazel", &format!("{INSTALLED}{TOOLS_AND_ENV}"));
         let bin = harness.work().join("bin");
         dx_testing::shell_script(
@@ -357,19 +361,21 @@ mod tests {
         );
         dx_testing::shell_script(
             &bin.join("subst.exe"),
-            "case \"$*\" in\n  'P: C:\\') ln -s / \"$RUNNER_TEMP/drive\" ;;\n  'P: /D') rm \"$RUNNER_TEMP/drive\" ;;\n  *) exit 1 ;;\nesac\n",
+            "case \"$*\" in\n  'P: C:\\') ln -s / \"$RUNNER_TEMP/drive\" ;;\n  'P: /D') rm \"$RUNNER_TEMP/drive\"; exit \"$REMOVAL_STATUS\" ;;\n  *) exit 1 ;;\nesac\n",
         );
         let relocated_status = status.to_string();
+        let drive_removal_status = removal_status.to_string();
         let mut env = vec![
             ("DX_RELOCATE", "true"),
             ("DX_TASK", "build"),
             ("RELOCATED_STATUS", relocated_status.as_str()),
+            ("REMOVAL_STATUS", drive_removal_status.as_str()),
             ("RUNNER_OS", os),
         ];
         env.extend_from_slice(&HOST);
         let done = task(&harness, &env);
         assert_eq!(done.status.code(), Some(status), "{os}: {done:?}");
-        harness
+        (harness, done)
     }
 
     #[test]
@@ -435,6 +441,23 @@ mod tests {
                 );
                 assert!(!link.is_symlink(), "{os}, status {status}");
             }
+        }
+    }
+
+    #[test]
+    fn a_drive_that_cannot_be_removed_is_reported_and_keeps_the_result() {
+        for status in [0, 3] {
+            let (_harness, done) = relocated_with("Windows", status, 1);
+            let shown = String::from_utf8_lossy(&done.stdout);
+            let warnings: Vec<&str> = shown
+                .lines()
+                .filter(|line| line.starts_with("::warning::"))
+                .collect();
+            assert_eq!(
+                warnings,
+                ["::warning::The drive P: was not removed."],
+                "{done:?}"
+            );
         }
     }
 

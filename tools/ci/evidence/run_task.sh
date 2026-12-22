@@ -27,9 +27,9 @@ build_or_test() {
 
 remove_other_paths() {
   local drive
-  rm -f "${other_root}"
+  rm -f "${other_root}" || echo "::warning::The link ${other_root} was not removed."
   for drive in "${other_drives[@]}"; do
-    MSYS2_ARG_CONV_EXCL='*' "${subst}" "${drive}" /D
+    MSYS2_ARG_CONV_EXCL='*' "${subst}" "${drive}" /D || echo "::warning::The drive ${drive} was not removed."
   done
 }
 

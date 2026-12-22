@@ -2,7 +2,7 @@
   <div class="hello">{{ message }}</div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { helper } from "./helper.js";
 
 const message = helper("world");

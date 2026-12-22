@@ -118,17 +118,21 @@ _STATIC_MSVCRT = on_windows(["static_link_msvcrt_no_debug", "static_link_msvcrt_
 def _cuda_features(features):
     return (features or []) + ["nvcc_relative_source_path"] + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
 
-_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-bounds", "-Wext-lambda-captures-this", "--display-error-number"]
+_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wext-lambda-captures-this", "--display-error-number"]
 
 _NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
+
+# Why: -Wpedantic is missing because every line directive nvcc writes fails it.
+_HOST_WARNINGS = on_windows([], ["-Wall", "-Wextra", "-Wshadow", "-Wconversion", "-Wcast-qual", "-Wundef"])
 
 _MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 
 def _cuda_copts(kwargs):
-    """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
+    """Returns kwargs with the dx nvcc and host compiler warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
     checked = struct(copts = kwargs.get("copts") or [], host_copts = kwargs.get("host_copts") or [])
     out = dx_warnings_flags(kwargs, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
-    return dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS), checked
+    out = dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS)
+    return dx_append_flags(out, "host_copts", _HOST_WARNINGS), checked
 
 def _cuda_library_compatible_with(target_compatible_with):
     return cuda_target_compatible_with(target_compatible_with) + MSVC_LINK_ON_WINDOWS

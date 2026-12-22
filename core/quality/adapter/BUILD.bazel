@@ -112,6 +112,7 @@ rust_library(
         "src/parsers/zig_compile.rs",
         "src/parsers/zig_fmt.rs",
         "src/parsers/zizmor.rs",
+        "src/perl_guard.rs",
         "src/severity.rs",
         "src/zig_guard.rs",
     ],

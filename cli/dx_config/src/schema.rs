@@ -44,7 +44,9 @@ fn tool_id_items(tools: &[&str]) -> Value {
 }
 
 fn add_tool_ids(schema: &mut Value) {
-    let any_family = schema["definitions"]["FamilyConfig"].clone();
+    let Some(any_family) = schema.pointer("/definitions/FamilyConfig").cloned() else {
+        return;
+    };
     for family in SUPPORTED {
         let mut table = any_family.clone();
         for capability in ["lint", "format", "typecheck", "audit"] {

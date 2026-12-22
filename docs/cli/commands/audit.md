@@ -82,10 +82,7 @@ JSON emits `command_started`, the events below and `command_finished`. Each find
 - Secret: tool `gitleaks`, the rule is the Gitleaks rule id, for example `aws-access-token`.
 - An accepted finding emits an `audit_accepted` notice, and each report a `report` event.
 - A clean run emits a `notice`: `audit_security_clean` or `audit_license_clean`.
-- A failed run emits an `error`. For `dx license` the code is always `audit_failed`. For `dx security` it is one of these:
-  - `advisory_refresh_failed`: advisory data for a lock file could not be downloaded or parsed.
-  - `offline_required`: `--offline` found no advisory data on disk for a lock file.
-  - `audit_failed`: everything else, such as a finding or a problem with the trivy database.
+- A failed run emits an `error`. The usual code is `audit_failed`, for example for a finding. [Advisory Data](#advisory-data) names the codes for missing advisory data.
 
 ## Reports
 

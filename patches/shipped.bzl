@@ -260,7 +260,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "grpc-java/proto_lang_toolchain.patch",
-      "grpc-java/prebuilt_plugin.patch"
+      "grpc-java/prebuilt_plugin.patch",
+      "grpc-java/register_toolchains_dev.patch"
     ],
     "version": "1.84.0"
   },

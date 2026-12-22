@@ -5,6 +5,7 @@ load(":toolchain_tests.bzl", "grpc_java_toolchain_tests")
 exports_files([
     "prebuilt_plugin.patch",
     "proto_lang_toolchain.patch",
+    "register_toolchains_dev.patch",
 ])
 
 real_source_target(

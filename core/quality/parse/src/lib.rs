@@ -95,6 +95,7 @@ use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
+use quality_adapter::perl_guard::perl_guard;
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
@@ -394,7 +395,15 @@ pub fn parse_output(
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
             });
         }
-        "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
+        "perlcritic" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_perlcritic(&out.stdout, out.code, names).map(|mut found| {
+                for (name, text) in inputs {
+                    found.extend(perl_guard(name, &String::from_utf8_lossy(text)));
+                }
+                found
+            })
+        }
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
         "pkl_eval" => {
             let module = sole_name(tool_id, batch)?;

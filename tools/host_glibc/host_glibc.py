@@ -1,9 +1,9 @@
-"""Check that every pinned Linux tool runs on the declared host glibc."""
+"""Check that every pinned Linux tool runs on the glibc declared for it."""
 
 import argparse
 import contextlib
+import functools
 import hashlib
-import io
 import json
 import os
 import shutil
@@ -11,10 +11,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import zipfile
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import IO, TypedDict
+from typing import IO, NotRequired, TypedDict
 
 import update
 
@@ -22,19 +21,27 @@ type Record = dict[str, str | None]
 
 _REFRESH = "dx run //tools/host_glibc:update"
 _MAGIC_SIZE = 8
-_DEB = b"!<arch>\n"
-_ZIP = b"PK\x03\x04"
-_ZSTD = b"\x28\xb5\x2f\xfd"
-_MEASURED = (update.ELF_MAGIC, _ZIP, _ZSTD, b"\x1f\x8b", b"\xfd7zXZ\x00", b"BZh")
-_AR_HEADER_SIZE = 60
-_AR_SIZE_FIELD = slice(48, 58)
+_MEASURED = (
+    update.ELF_MAGIC,
+    b"!<arch>\n",
+    b"PK\x03\x04",
+    b"\x28\xb5\x2f\xfd",
+    b"\x1f\x8b",
+    b"\xfd7zXZ\x00",
+    b"BZh",
+)
+
+
+class UnreadableError(Exception):
+    """A file that is no archive or a damaged one."""
 
 
 class Archive(TypedDict):
-    """One pinned Linux archive."""
+    """One pinned Linux archive, with a floor when it is not the host floor."""
 
     name: str
     url: str
+    floor: NotRequired[str]
 
 
 class Pins(TypedDict):
@@ -48,71 +55,61 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))
 
 
-def deb_data(path: Path) -> Iterator[IO[bytes]]:
-    """Yield the data part of a Debian package without its padding byte."""
-    with path.open("rb") as handle:
-        handle.seek(len(_DEB))
-        while header := handle.read(_AR_HEADER_SIZE):
-            size = int(header[_AR_SIZE_FIELD])
-            body = handle.read(size + size % 2)[:size]
-            if header.startswith(b"data.tar"):
-                yield io.BytesIO(body)
+def _members(path: Path, bsdtar: Path) -> Iterator[IO[bytes]]:
+    command = [str(bsdtar), "-cf", "-", f"@{path}"]
+    intact = False
+    with tempfile.TemporaryFile() as log:
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=log) as process:
+            with (
+                contextlib.suppress(tarfile.ReadError),
+                tarfile.open(fileobj=process.stdout, mode="r|") as archive,
+            ):
+                for member in archive:
+                    stream = archive.extractfile(member) if member.isfile() else None
+                    if stream is not None:
+                        yield stream
+                intact = True
+            process.communicate()
+        if process.returncode != 0 or not intact:
+            log.seek(0)
+            raise UnreadableError(log.read().decode(errors="replace").strip())
 
 
-def _members(path: Path, magic: bytes) -> Iterator[IO[bytes]]:
-    if magic == _DEB:
-        yield from deb_data(path)
-    elif magic.startswith(_ZIP):
-        with zipfile.ZipFile(path) as archive:
-            for name in archive.namelist():
-                with archive.open(name) as stream:
-                    yield stream
-    else:
-        with tarfile.open(path) as archive:
-            for member in archive:
-                stream = archive.extractfile(member) if member.isfile() else None
-                if stream is not None:
-                    yield stream
-
-
-def needed_glibc(path: Path) -> str | None:
+def needed_glibc(path: Path, bsdtar: Path) -> str | None:
     """Return the newest glibc an ELF file, or any program in an archive, needs."""
     with path.open("rb") as handle:
-        magic = handle.read(_MAGIC_SIZE)
-    if magic.startswith(update.ELF_MAGIC):
-        return update.abi_floor(path)["libc"]
+        if handle.read(_MAGIC_SIZE).startswith(update.ELF_MAGIC):
+            return update.abi_floor(path)["libc"]
     found: list[str | None] = []
     with tempfile.TemporaryDirectory() as directory:
         member = Path(directory) / "member"
-        if magic.startswith(_ZSTD):
-            zstd = update.require_tool("zstd")
-            subprocess.run([zstd, "-dqo", str(member), str(path)], check=True)
-            return needed_glibc(member)
-        for stream in _members(path, magic):
+        for stream in _members(path, bsdtar):
             head = stream.read(_MAGIC_SIZE)
             if not head.startswith(_MEASURED):
                 continue
             with member.open("wb") as copy:
                 copy.write(head)
                 shutil.copyfileobj(stream, copy)
-            with contextlib.suppress(tarfile.ReadError):
-                found.append(needed_glibc(member))
+            with contextlib.suppress(UnreadableError):
+                found.append(needed_glibc(member, bsdtar))
     return max(filter(None, found), key=_version, default=None)
 
 
 def problems(pins: Pins, tools: update.Spec, record: Record) -> list[str]:
-    """Return each tool above the floor and each gap between the pins and the record."""
+    """Return each tool above its floor and each gap between the pins and the record."""
     archives = pins["archives"]
-    floor = pins["floor"]
-    needs = [(pin["name"], record.get(sha256)) for sha256, pin in archives.items()]
+    needs = [
+        (pin["name"], record.get(sha256), pin.get("floor", pins["floor"]))
+        for sha256, pin in archives.items()
+    ]
     needs += [
-        (f"{tool}/{platform}", entry["abi_floor"]["libc"])
+        (f"{tool}/{platform}", entry["abi_floor"]["libc"], pins["floor"])
         for tool, platforms in tools.items()
         for platform, entry in platforms.items()
     ]
     above = [
-        f"{name} needs glibc {glibc}, but the host floor is {floor}"
-        for name, glibc in needs
+        f"{name} needs glibc {glibc}, but its floor is {floor}"
+        for name, glibc, floor in needs
         if glibc is not None and _version(glibc) > _version(floor)
     ]
     unmeasured = [
@@ -127,7 +124,7 @@ def problems(pins: Pins, tools: update.Spec, record: Record) -> list[str]:
     return sorted(above) + sorted(unmeasured) + sorted(unpinned)
 
 
-def _measure(sha256: str, url: str) -> str | None:
+def _measure(bsdtar: Path, sha256: str, url: str) -> str | None:
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "archive"
         update.download(url, path)
@@ -135,7 +132,7 @@ def _measure(sha256: str, url: str) -> str | None:
             found = hashlib.file_digest(handle, "sha256").hexdigest()
         if found != sha256:
             sys.exit(f"host_glibc: {url} has sha256 {found}, but the pin is {sha256}")
-        return needed_glibc(path)
+        return needed_glibc(path, bsdtar)
 
 
 def _save(path: Path, record: Record) -> None:
@@ -143,9 +140,7 @@ def _save(path: Path, record: Record) -> None:
     path.write_text(text + "\n", encoding="utf-8")
 
 
-def refresh(
-    pins: Pins, path: Path, measure: Callable[[str, str], str | None] = _measure
-) -> None:
+def refresh(pins: Pins, path: Path, measure: Callable[[str, str], str | None]) -> None:
     """Measure the pinned archives the record at path lacks and drop unpinned ones."""
     archives = pins["archives"]
     record: Record = json.loads(path.read_text(encoding="utf-8"))
@@ -158,22 +153,22 @@ def refresh(
 
 
 def main(argv: Sequence[str]) -> int:
-    """Check the record, or refresh it first, and return the process exit code."""
+    """Check the record, or refresh it and report, and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pins", type=Path)
     parser.add_argument("tools", type=Path)
     parser.add_argument("record", type=Path)
-    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--update", type=Path, metavar="BSDTAR")
     args = parser.parse_args(argv)
     pins: Pins = json.loads(args.pins.read_text(encoding="utf-8"))
     tools: update.Spec = json.loads(args.tools.read_text(encoding="utf-8"))
     path: Path = args.record
     if args.update:
         path = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"]) / path
-        refresh(pins, path)
+        refresh(pins, path, functools.partial(_measure, args.update.resolve()))
     found = problems(pins, tools, json.loads(path.read_text(encoding="utf-8")))
     sys.stderr.writelines(f"host_glibc: {problem}\n" for problem in found)
-    return 1 if found else 0
+    return 1 if found and not args.update else 0
 
 
 if __name__ == "__main__":

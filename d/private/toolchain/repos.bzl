@@ -7,7 +7,7 @@ load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "IMPORT_FLAGS")
 load(":pins.bzl", "LDC_CELLS")
 
-visibility(["//d/tests", "//tools/ci"])
+visibility(["//d/tests", "//tools/ci", "//tools/host_glibc"])
 
 HUB_NAME = "dx_d_toolchains"
 

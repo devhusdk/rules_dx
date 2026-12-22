@@ -14,6 +14,10 @@ pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
 pub const DATA_FILE: &str = "core/pins_data.bzl";
 
+pub const GLIBC_TARGET: &str = "//tools/host_glibc:update";
+
+pub const GLIBC_FILE: &str = "tools/host_glibc/measured.json";
+
 struct FollowedArchive<'input> {
     repo: String,
     tag_prefix: String,
@@ -55,6 +59,29 @@ pub fn listed(workspace: &Path) -> Vec<String> {
     }
     found.sort();
     found
+}
+
+#[inline]
+pub fn drops_measured(workspace: &Path, planned: &[(String, String)]) -> Result<bool, DxError> {
+    let path = workspace.join(GLIBC_FILE);
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|error| DxError::from_io(format!("cannot read {GLIBC_FILE}"), &error))?;
+    let measured: Map<String, Value> = serde_json::from_str(&text)
+        .map_err(|error| DxError::failure(format!("{GLIBC_FILE}: {error}")))?;
+    for &(ref manifest, ref new) in planned {
+        let old = fs::read_to_string(workspace.join(manifest))
+            .map_err(|error| DxError::from_io(format!("cannot read {manifest}"), &error))?;
+        if measured
+            .keys()
+            .any(|sha256| old.contains(sha256) && !new.contains(sha256))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[inline]
@@ -587,6 +614,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(listed(root), vec!["a/ok/pins.json"]);
+    }
+
+    #[test]
+    fn drops_measured_compares_the_pins_with_the_glibc_record() {
+        let scratch = dx_test_scratch::tempdir("pins_measured");
+        let root = scratch.path();
+        let planned = |text: &str| vec![("pins.json".to_owned(), text.to_owned())];
+        fs::write(root.join("pins.json"), "aa bb").unwrap();
+        assert!(!drops_measured(root, &planned("")).unwrap());
+        let record = root.join(GLIBC_FILE);
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        fs::write(&record, r#"{"aa":"2.17","cc":null}"#).unwrap();
+        assert!(!drops_measured(root, &planned("aa dd")).unwrap());
+        assert!(drops_measured(root, &planned("bb cc")).unwrap());
+        fs::write(&record, "[]").unwrap();
+        drop(drops_measured(root, &planned("aa")).expect_err("expected an error"));
     }
 
     #[cfg(not(target_os = "macos"))]

@@ -3,6 +3,7 @@
 import gzip
 import io
 import json
+import os
 import struct
 import sys
 import tarfile
@@ -16,10 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import host_glibc
 
+BSDTAR = Path(os.environ["DX_BSDTAR"]).resolve()
 PINS: host_glibc.Pins = {
     "floor": "2.35",
     "archives": {
-        "aa": {"name": "old", "url": "https://example.com/old"},
+        "aa": {"name": "old", "url": "https://example.com/old", "floor": "2.17"},
         "bb": {"name": "new", "url": "https://example.com/new"},
     },
 }
@@ -94,22 +96,20 @@ def test_needed_glibc(tmp_path: Path, content: bytes, expected: str | None) -> N
     """The newest version any program in the archive needs is found."""
     path = tmp_path / "archive"
     path.write_bytes(content)
-    assert host_glibc.needed_glibc(path) == expected
+    assert host_glibc.needed_glibc(path, BSDTAR) == expected
 
 
-def test_deb_data_has_no_padding(tmp_path: Path) -> None:
-    """The byte that pads an odd part is not read as part of it."""
-    path = tmp_path / "archive"
-    path.write_bytes(deb(b"odd data."))
-    assert [part.read() for part in host_glibc.deb_data(path)] == [b"odd data."]
-
-
-def test_unknown_format_is_an_error(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "content",
+    [b"not an archive", tar({"a": elf("2.31") + bytes(99_999)}, "w:")[:9_999]],
+    ids=["unknown", "cut_off"],
+)
+def test_unreadable_archive_is_an_error(tmp_path: Path, content: bytes) -> None:
     """An archive that cannot be read is not recorded as needing no glibc."""
     path = tmp_path / "archive"
-    path.write_bytes(b"not an archive")
-    with pytest.raises(tarfile.ReadError):
-        host_glibc.needed_glibc(path)
+    path.write_bytes(content)
+    with pytest.raises(host_glibc.UnreadableError, match="tar: "):
+        host_glibc.needed_glibc(path, BSDTAR)
 
 
 @pytest.mark.parametrize(
@@ -120,9 +120,14 @@ def test_unknown_format_is_an_error(tmp_path: Path) -> None:
             {"aa": None, "bb": "2.36"},
             "2.39",
             [
-                "new needs glibc 2.36, but the host floor is 2.35",
-                "lint/linux_x86_64 needs glibc 2.39, but the host floor is 2.35",
+                "new needs glibc 2.36, but its floor is 2.35",
+                "lint/linux_x86_64 needs glibc 2.39, but its floor is 2.35",
             ],
+        ),
+        (
+            {"aa": "2.18", "bb": "2.18"},
+            None,
+            ["old needs glibc 2.18, but its floor is 2.17"],
         ),
         (
             {"aa": "2.17", "cc": "2.17"},
@@ -133,12 +138,12 @@ def test_unknown_format_is_an_error(tmp_path: Path) -> None:
             ],
         ),
     ],
-    ids=["at_floor", "above_floor", "stale_record"],
+    ids=["at_floor", "above_floor", "above_own_floor", "stale_record"],
 )
 def test_problems(
     record: host_glibc.Record, tool: str | None, expected: list[str]
 ) -> None:
-    """Tools above the floor, unmeasured pins and unpinned records are named."""
+    """Tools above their floor, unmeasured pins and unpinned records are named."""
     tools = {"lint": {"linux_x86_64": {"abi_floor": {"libc": tool}}}}
     found = host_glibc.problems(PINS, tools, record)
     assert sorted(found) == sorted(expected)

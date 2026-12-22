@@ -361,6 +361,18 @@ pub(crate) fn write_and_refresh(
             }
         }
     }
+    let refreshes = match pin_refreshes(request, workspace, planned) {
+        Ok(refreshes) => refreshes,
+        Err(error) => {
+            return operational(
+                invocation,
+                out,
+                err,
+                verb.failure_code,
+                &format!("failed to {} {}: {error}", verb.noun, edit.selector),
+            );
+        }
+    };
     let batch: Vec<(&Path, &[u8])> = targets
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
@@ -372,8 +384,10 @@ pub(crate) fn write_and_refresh(
             .map_or("the manifests", |&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest);
     }
-    if request.set == UpdateSet::Pins
-        && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
+    let head = invocation.bazel_head();
+    if let Err(error) = refreshes
+        .iter()
+        .try_for_each(|target| run_target(runner, workspace, &head, target))
     {
         return operational(
             invocation,
@@ -444,15 +458,30 @@ pub(crate) fn write_and_refresh(
     )
 }
 
-fn regenerate_pins_data(
+fn pin_refreshes(
+    request: &DepTarget,
+    workspace: &Path,
+    planned: &[(String, String)],
+) -> Result<Vec<&'static str>, DxError> {
+    let mut refreshes = Vec::new();
+    if request.set != UpdateSet::Pins {
+        return Ok(refreshes);
+    }
+    if workspace.join(pins::DATA_FILE).is_file() {
+        refreshes.push(pins::DATA_TARGET);
+    }
+    if pins::drops_measured(workspace, planned)? {
+        refreshes.push(pins::GLIBC_TARGET);
+    }
+    Ok(refreshes)
+}
+
+fn run_target(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     head: &dx_process::BazelHead,
+    target: &str,
 ) -> Result<(), DxError> {
-    if !workspace.join(pins::DATA_FILE).is_file() {
-        return Ok(());
-    }
-    let target = pins::DATA_TARGET;
     let mut argv = head.argv("run");
     argv.push(target.to_owned());
     let status = runner
@@ -1114,6 +1143,35 @@ mod tests {
                 seen[0].1.contains("9.9.9"),
                 "pins.json is written before regenerating"
             );
+        }
+
+        #[test]
+        fn a_bump_of_a_measured_pin_refreshes_the_glibc_record() {
+            for (old, refreshed) in [("aa", true), ("bb", false)] {
+                let env = TestEnv::new("pins-glibc");
+                fs::create_dir_all(env.workspace.join("core")).unwrap();
+                fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+                fs::create_dir_all(env.workspace.join("tools/host_glibc")).unwrap();
+                fs::write(env.workspace.join(pins::GLIBC_FILE), "{\"aa\": \"2.17\"}\n").unwrap();
+                fs::write(
+                    env.workspace.join("pins.json"),
+                    format!("{{\"sha256\": \"{old}\"}}\n"),
+                )
+                .unwrap();
+                let runner = Regenerates {
+                    seen: RefCell::default(),
+                    code: 0,
+                };
+                assert_eq!(bump(&env.workspace, &runner), 0i32);
+                let seen = runner.seen.borrow();
+                let targets: Vec<&str> = seen
+                    .iter()
+                    .filter_map(|(argv, _)| argv.last().map(String::as_str))
+                    .collect();
+                let mut want = vec![pins::DATA_TARGET];
+                want.extend(refreshed.then_some(pins::GLIBC_TARGET));
+                assert_eq!(targets, want);
+            }
         }
 
         #[test]

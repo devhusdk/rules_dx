@@ -5,7 +5,7 @@ load("//core:fetch_files.bzl", "fetch_files")
 load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
 load(":modules.bzl", "LAYOUTS", "MODULES")
 
-visibility(["//qt/tests"])
+visibility(["//qt/tests", "//tools/host_glibc"])
 
 VC_REDIST_VERSION = "14.50.35710"
 

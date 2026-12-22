@@ -34,7 +34,7 @@ When the build is for none of the listed platforms, the target builds for the fi
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
 
-On Linux, `dx` runs only on distributions that use glibc, in the version the support matrix gives or newer. It does not run on musl distributions such as Alpine.
+On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine. The support matrix gives the oldest glibc `dx` runs on, and lists the tools that need a newer one.
 
 ## Build for every listed platform
 

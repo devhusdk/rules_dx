@@ -72,7 +72,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 
 | What | Hosts | Used by | Why it stays |
 | --- | --- | --- | --- |
-| glibc | Linux | Downloaded programs, such as GHC, Swift and Erlang | A program finds its loader at a fixed system path. `host_glibc` in `platforms/platforms.json` is the lowest version. |
+| glibc | Linux | Downloaded programs, such as GHC, Swift and Erlang | A program finds its loader at a fixed system path. The support matrix gives the version each tool needs. |
 | The Visual C++ runtime | Windows | Erlang | The upstream build of OTP does not hold it. |
 | `/bin/sh`, `bash` and the programs of `/bin` and `/usr/bin` | Linux, macOS | Genrules, `run_shell` actions and scripts of upstream rules | rules_dx pins no shell. "Conversion order" removes the uses in rules_dx. |
 | The programs of the Windows system directories | Windows | Upstream rules that call `cmd` or PowerShell | They are part of Windows. |
@@ -87,7 +87,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 
 - Each converted rule has a test that fails when a host directory returns to its `PATH`.
 - `//core/coreutils:applet_probe_test` runs one applet by name with only the applet directory on `PATH`.
-- `//tools/host_glibc:floor_test` fails when a pinned Linux archive or a quality tool needs a newer glibc than `host_glibc`. After a pin changes, `dx run //tools/host_glibc:update` downloads and measures only the new archives.
+- `//tools/host_glibc:floor_test` fails when a pinned Linux archive or a quality tool needs a newer glibc than `host_glibc` in `platforms/platforms.json`, or a Qt archive a newer one than its cell declares. `dx update` measures the archives of the pins it changes. After a hand edit, run `dx run //tools/host_glibc:update`.
 
 ## Conversion order
 

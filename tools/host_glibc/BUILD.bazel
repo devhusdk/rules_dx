@@ -18,6 +18,18 @@ write_file(
     newline = "unix",
 )
 
+alias(
+    name = "bsdtar",
+    actual = select({
+        "//core/env:linux_arm64": "@bsd_tar_toolchains_linux_arm64//:bsdtar_toolchain",
+        "//core/env:linux_x86_64": "@bsd_tar_toolchains_linux_amd64//:bsdtar_toolchain",
+        "//core/env:macos_arm64": "@bsd_tar_toolchains_darwin_arm64//:bsdtar_toolchain",
+        "//core/env:macos_x86_64": "@bsd_tar_toolchains_darwin_amd64//:bsdtar_toolchain",
+        "//core/env:windows_arm64": "@bsd_tar_toolchains_windows_arm64//:bsdtar_toolchain",
+        "//core/env:windows_x86_64": "@bsd_tar_toolchains_windows_amd64//:bsdtar_toolchain",
+    }),
+)
+
 python_binary(
     name = "update",
     srcs = ["host_glibc.py"],
@@ -26,8 +38,10 @@ python_binary(
         "$(rootpath //core/quality/artifacts:lock.json)",
         "tools/host_glibc/measured.json",
         "--update",
+        "$(rootpath :bsdtar)",
     ],
     data = [
+        ":bsdtar",
         ":pins.json",
         "//core/quality/artifacts:lock.json",
     ],
@@ -61,7 +75,9 @@ python_test(
         "host_glibc.py",
         "host_glibc_test.py",
     ],
+    data = [":bsdtar"],
     dep_group = "hello",
+    env = {"DX_BSDTAR": "$(rootpath :bsdtar)"},
     imports = ["."],
     deps = [
         "//core/quality/artifacts:update_lib",
@@ -79,6 +95,16 @@ real_source_target(
         "archives_tests.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "needs",
+    srcs = [
+        "measured.json",
+        ":pins.json",
+        "//core/quality/artifacts:lock.json",
+    ],
+    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

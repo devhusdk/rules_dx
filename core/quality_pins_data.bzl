@@ -15550,7 +15550,7 @@ def quality_data():
       "linux_arm64": {
         "abi_floor": {
           "kernel": "3.7.0",
-          "libc": "2.28",
+          "libc": "2.17",
           "libstdcxx": null
         },
         "archive": {
@@ -16285,7 +16285,7 @@ def quality_data():
       "linux_x86_64": {
         "abi_floor": {
           "kernel": "3.2.0",
-          "libc": "2.28",
+          "libc": "2.17",
           "libstdcxx": null
         },
         "archive": {

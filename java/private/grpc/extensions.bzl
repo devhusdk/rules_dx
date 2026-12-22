@@ -7,11 +7,15 @@ load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
 load(":repo.bzl", "grpc_java_plugin_repo")
 
-visibility("private")
+visibility(["//tools/host_glibc"])
 
 NAME = "dx_grpc_java_plugin"
 
 _CLOSURE_PACKAGES = ["gcc-12-base", "libgcc-s1", "libstdc++6"]
+
+def grpc_java_plugin_runtime(cell):
+    """Returns the .deb packages the plugin of one cell loads, none outside Linux."""
+    return jammy_packages(cell, _CLOSURE_PACKAGES if cell.startswith("linux_") else [])
 
 def _grpc_java_plugin_impl(mctx):
     cells = PINS[NAME]["cells"]
@@ -19,7 +23,7 @@ def _grpc_java_plugin_impl(mctx):
         linux = cell.startswith("linux_")
         grpc_java_plugin_repo(
             name = cell_repo(NAME, cell),
-            packages = json.encode(jammy_packages(cell, _CLOSURE_PACKAGES) if linux else []),
+            packages = json.encode(grpc_java_plugin_runtime(cell)),
             patchelf = json.encode(DATA["dx_patchelf"]["cells"] if linux else {}),
             pin = json.encode(pin),
         )

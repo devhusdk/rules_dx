@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 29;
+pub const SCHEMA_VERSION: u64 = 30;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -236,6 +236,12 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UpstreamReports {
+    pub files: Vec<(String, String)>,
+    pub reports: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParseStage {
     pub classes: Vec<String>,
     pub config: Option<String>,
@@ -244,6 +250,7 @@ pub struct ParseStage {
     pub per_file_on_failure: bool,
     pub subject: Option<String>,
     pub tool: String,
+    pub upstream: Option<UpstreamReports>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -579,11 +586,29 @@ impl Plan {
     }
 }
 
+impl UpstreamReports {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "upstream")?;
+        Ok(Self {
+            files: pairs(field(doc, "files")?, "files")?,
+            reports: texts(field(doc, "reports")?, "reports")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("files", pair_array(&self.files)),
+            ("reports", string_array(&self.reports)),
+        ])
+    }
+}
+
 impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
         let config = field(doc, "config")?;
         let subject = field(doc, "subject")?;
+        let upstream = field(doc, "upstream")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
             config: if config.is_null() {
@@ -600,6 +625,11 @@ impl ParseStage {
                 Some(text(subject, "subject")?)
             },
             tool: text(field(doc, "tool")?, "tool")?,
+            upstream: if upstream.is_null() {
+                None
+            } else {
+                Some(UpstreamReports::from_value(upstream)?)
+            },
         })
     }
 
@@ -618,6 +648,12 @@ impl ParseStage {
                 self.subject.clone().map_or(Value::Null, Value::String),
             ),
             ("tool", Value::String(self.tool.clone())),
+            (
+                "upstream",
+                self.upstream
+                    .as_ref()
+                    .map_or(Value::Null, UpstreamReports::to_value),
+            ),
         ])
     }
 }

@@ -108,6 +108,7 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
                 per_file_on_failure: false,
                 subject: None,
                 tool: "taplo".to_owned(),
+                upstream: None,
             }],
             ..ParsePlan::default()
         }

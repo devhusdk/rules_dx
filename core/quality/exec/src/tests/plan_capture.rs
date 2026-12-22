@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, stage, temp};
 use crate::schema::{
     Capture, CleanReport, Convergence, ParsePlan, ParseStage, Plan, Run, Runfiles, SCHEMA_VERSION,
-    SCRATCH, Step,
+    SCRATCH, Step, UpstreamReports,
 };
 use alloc::collections::BTreeMap;
 
@@ -108,6 +108,10 @@ fn a_parse_plan_round_trips_and_refuses_another_schema() {
                 per_file_on_failure: true,
                 subject: Some("layout".to_owned()),
                 tool: "taplo".to_owned(),
+                upstream: Some(UpstreamReports {
+                    files: vec![("dx-fsc/net8.0/exit".to_owned(), "out/exit".to_owned())],
+                    reports: vec!["out/net8.0.log".to_owned()],
+                }),
             },
             ParseStage::default(),
         ],

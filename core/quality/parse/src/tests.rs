@@ -1,3 +1,4 @@
+use crate::delegated;
 use crate::{
     Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
     TOMBI_REPORT_REL, ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed,
@@ -6,7 +7,7 @@ use crate::{
 use core::slice;
 use dx_path_core::host::Os;
 use quality_adapter::line_col_to_byte;
-use quality_exec_schema::schema::{ParseStage, Run};
+use quality_exec_schema::schema::{ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
 use quality_finding::common::{FileFinding, ParseError};
@@ -1863,5 +1864,122 @@ fn only_a_failure_in_dependencies_alone_fails_the_stage() {
             detail: "cue failed in dependencies before the owned files were checked: m/lib/g.cue:2:5: import failed".to_owned(),
             tool_id: "cue".to_owned(),
         }
+    );
+}
+
+#[test]
+fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
+    let staged = staged();
+    let files = texts(&[("a", "text\n")]);
+    let report = staged.scratch.root().join("up.log");
+    fs::write(&report, "").unwrap();
+    let report = report.to_str().unwrap().to_owned();
+    for (tool, capability, reports, status, want) in [
+        (
+            "clang_tidy",
+            "lint",
+            Vec::new(),
+            Vec::new(),
+            "requires upstream diagnostics",
+        ),
+        (
+            "staticcheck",
+            "lint",
+            Vec::new(),
+            Vec::new(),
+            "requires upstream diagnostics",
+        ),
+        (
+            "djlint",
+            "format",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for format",
+        ),
+        (
+            "rubocop",
+            "format",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for format",
+        ),
+        (
+            "taplo",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "rustc",
+            "typecheck",
+            vec![format!("{report}.absent")],
+            Vec::new(),
+            "upstream diagnostics: ",
+        ),
+        (
+            "fsc",
+            "typecheck",
+            vec![report.clone()],
+            Vec::new(),
+            "needs the fsc exit status for up",
+        ),
+        (
+            "fsc",
+            "typecheck",
+            vec![report.clone()],
+            vec![("dx-fsc/up/exit".to_owned(), format!("{report}.absent"))],
+            "read dx-fsc/up/exit: ",
+        ),
+    ] {
+        let planned = UpstreamReports {
+            files: status,
+            reports,
+        };
+        let refused = delegated::diagnose(tool, capability, &planned, &files, &staged.scratch);
+        let &Err(Failure::Execution {
+            ref detail,
+            ref tool_id,
+        }) = &refused
+        else {
+            panic!("{tool} {capability}: {refused:?}");
+        };
+        assert_eq!(tool_id, tool);
+        assert!(detail.contains(want), "{tool} {capability}: {detail}");
+    }
+}
+
+#[test]
+fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
+    let staged = staged();
+    let report = staged.scratch.root().join("rustc.json");
+    fs::write(
+        &report,
+        concat!(
+            r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"serde"}}"#,
+            "\n",
+            r#"{"$message_type":"diagnostic","message":"external crate `serde` unused in `lib`: remove the dependency or add `use serde as _;`","code":{"code":"unused_crate_dependencies"},"level":"warning","spans":[],"children":[]}"#,
+            "\n",
+            r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[{"file_name":"a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"error"}"#,
+        ),
+    )
+    .unwrap();
+    let planned = UpstreamReports {
+        files: Vec::new(),
+        reports: vec![report.to_str().unwrap().to_owned()],
+    };
+    let files = texts(&[("a.rs", "abcdefghij\nabcdefghij\n")]);
+    let found =
+        delegated::diagnose("rustc", "typecheck", &planned, &files, &staged.scratch).unwrap();
+    let seen: Vec<(&str, &str, Option<u64>)> = found
+        .iter()
+        .map(|each| (&*each.path, &*each.rule_id, each.start_byte))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("a.rs", "E0308", Some(11u64)),
+            ("", "unused_crate_dependencies", None),
+        ]
     );
 }

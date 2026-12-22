@@ -7,7 +7,7 @@ use crate::{
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::{mem, str};
-use quality_exec_schema::schema::{ParseStage, Run};
+use quality_exec_schema::schema::{ParseStage, Run, UpstreamReports};
 use quality_result::proto::Diagnostic;
 use std::env;
 
@@ -72,7 +72,6 @@ impl RealBackend {
     ) -> Result<Vec<Diagnostic>, RunnerError> {
         let tool_id = stage.tool.as_str();
         self.last_stderr.borrow_mut().clear();
-        let tool = self.tool(tool_id)?;
         let cwd =
             env::current_dir().map_err(|err| execution(tool_id, format!("exec root: {err}")))?;
         let execroot = cwd.to_str().ok_or_else(|| {
@@ -83,14 +82,28 @@ impl RealBackend {
         })?;
         let scratch = self.fresh_scratch(tool_id)?;
         let around: BTreeMap<&String, &String> = call.siblings.iter().chain(call.resolve).collect();
-        let mut diagnostics = quality_parse::diagnose(
+        let diagnostics = quality_parse::diagnose(
             stage, runs, call.files, &around, &scratch, execroot,
         )
         .map_err(|parse_failed| {
             *self.last_stderr.borrow_mut() = parse_failed.stderr;
             failed(parse_failed.failure)
         })?;
-        diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
+        cleaned(tool_id, scratch, diagnostics)
+    }
+
+    fn parse_upstream(
+        &self,
+        capability: &str,
+        reports: &UpstreamReports,
+        call: &StageCall<'_>,
+    ) -> Result<Vec<Diagnostic>, RunnerError> {
+        let tool_id = call.stage.tool_id.as_str();
+        self.last_stderr.borrow_mut().clear();
+        let scratch = self.fresh_scratch(tool_id)?;
+        let diagnostics =
+            quality_parse::delegated::diagnose(tool_id, capability, reports, call.files, &scratch)
+                .map_err(failed)?;
         cleaned(tool_id, scratch, diagnostics)
     }
 
@@ -191,11 +204,11 @@ pub(crate) fn run_replayed_pipeline(
             Ok((terminal, rounds, convergence))
         },
         |call| {
-            let Some(parse_stage) = parsed
-                .stages
-                .get(call.index)
-                .filter(|planned| !planned.parsers.is_empty())
-            else {
+            let planned = parsed.stages.get(call.index);
+            if let Some(reports) = planned.and_then(|stage| stage.upstream.as_ref()) {
+                return backend.parse_upstream(capability, reports, call);
+            }
+            let Some(parse_stage) = planned.filter(|stage| !stage.parsers.is_empty()) else {
                 return backend.diagnose_call(capability, call);
             };
             let (runs, rest): (Vec<Run>, Vec<Run>) = mem::take(&mut *pending.borrow_mut())

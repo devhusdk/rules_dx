@@ -50,7 +50,7 @@ pub(crate) use explicit_steps::{
 };
 pub(crate) use pipeline::{ParsedRuns, run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
-pub(crate) use split::split_stage;
+pub(crate) use split::{is_delegated, split_stage};
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";

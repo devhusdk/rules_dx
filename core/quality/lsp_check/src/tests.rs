@@ -60,7 +60,7 @@ fn options() -> Options {
     Options {
         language_id: "pkl".to_owned(),
         quiet: Duration::from_millis(100u64),
-        timeout: Duration::from_secs(5u64),
+        timeout: dx_test_wait::time_left(),
     }
 }
 
@@ -292,7 +292,7 @@ fn run_with_fake_server(text: &str) -> i32 {
         "--quiet-ms".to_owned(),
         "50".to_owned(),
         "--timeout-ms".to_owned(),
-        "20000".to_owned(),
+        dx_test_wait::time_left().as_millis().to_string(),
         "--".to_owned(),
         server.display().to_string(),
         "--".to_owned(),

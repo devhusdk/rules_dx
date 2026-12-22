@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 DOC = "docs/cli/commands/README.md"
-EXPORT = re.compile(r"^([a-z]\w*) = ", re.MULTILINE)
+EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
 EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
 _MANIFEST_ESCAPE = re.compile(r"\\([snb])")
 _UNESCAPED = {"s": " ", "n": "\n", "b": "\\"}

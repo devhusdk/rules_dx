@@ -302,6 +302,35 @@ mod tests {
         assert!(unused.is_empty(), "no lang.json lists {unused:?}");
     }
 
+    #[test]
+    fn every_limit_is_named_after_its_language_and_leaves_a_platform_out() {
+        let root = dx_testing::rules_dx_source().unwrap();
+        let mut problems = Vec::new();
+        for dir in language_dirs(&root) {
+            let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+            let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
+            let language: BTreeSet<String> =
+                platform_names(&manifest["platforms"]).into_iter().collect();
+            for (name, limit) in manifest["limits"].as_object().into_iter().flatten() {
+                let limited: BTreeSet<String> =
+                    platform_names(&limit["platforms"]).into_iter().collect();
+                if !name.starts_with(&format!("{}_", dir.display())) {
+                    problems.push(format!(
+                        "{0}: the name of {name} must start with {0}_",
+                        dir.display()
+                    ));
+                }
+                if !limited.is_subset(&language) || limited == language {
+                    problems.push(format!(
+                        "{}: {name} must run on some of {language:?}, but not on all",
+                        dir.display()
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
     fn bzl_label_path(label: &str) -> String {
         let (package, file) = label.split_once(':').expect("quality.bzl is package:file");
         format!("{package}/{file}")
@@ -349,7 +378,7 @@ mod tests {
         let root = dx_testing::rules_dx_source().unwrap();
         let tools = fs::read_to_string(root.join("tools/quality/family_tools.bzl"))
             .expect("family_tools.bzl");
-        let mut expected = BTreeSet::from(["//core/modules:platforms.bzl".to_owned()]);
+        let mut expected = BTreeSet::from(["//core/quality:tool_defs.bzl".to_owned()]);
         for dir in language_dirs(&root) {
             for file in tools_files(&root.join(&dir).join("private/quality")) {
                 expected.extend([format!("//{}/private/quality:{file}", dir.display())]);

@@ -31,7 +31,7 @@ class TestExports:
         texts = {
             "lang.json": "{}",
             "defs.bzl": "go_test = _go_test\ngo_library = _go_library\nGoInfo = _G\n",
-            "bench.bzl": "go_bench = _go_bench\n",
+            "bench.bzl": "def go_bench(name):\n    x = name\n\ndef _own():\n    pass\n",
             "extensions.bzl": "go = module_extension()\n",
         }
         (root / "go").mkdir()

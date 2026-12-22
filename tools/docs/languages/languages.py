@@ -26,7 +26,7 @@ LOAD = re.compile(
 )
 LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
 ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
-EXPORT = re.compile(r"^([a-z]\w*) = ", re.MULTILINE)
+EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
 EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)

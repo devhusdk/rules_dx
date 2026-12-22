@@ -41,6 +41,12 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "terraform_provider": {
+      "title": "This Terraform provider",
+      "reason": "the Terraform lock file has no archive of the provider for this platform"
+    }
+  },
   "pins": [],
   "quality": {
     "bzl": "terraform/private/quality:terraform.bzl",

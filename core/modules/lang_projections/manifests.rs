@@ -141,6 +141,18 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
 
 pub(super) fn json_decode_line(name: &str, value: &Value) -> Result<String, String> {
     let body = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    json_decode(name, &body)
+}
+
+pub(super) fn json_decode_rows(name: &str, rows: &Map<String, Value>) -> Result<String, String> {
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|(key, row)| format!("\n  {}: {row}", Value::from(key.as_str())))
+        .collect();
+    json_decode(name, &format!("{{{}\n}}", lines.join(",")))
+}
+
+fn json_decode(name: &str, body: &str) -> Result<String, String> {
     if body.contains('\\') || body.contains("\"\"\"") {
         return Err("langs.bzl cannot embed escapes or triple quotes".to_owned());
     }

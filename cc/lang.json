@@ -40,6 +40,24 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "cc_gcc": {
+      "title": "GCC",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "the pinned GCC runs on and builds for Linux x86_64 and Linux arm64 only"
+    },
+    "cc_msvc": {
+      "title": "MSVC",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only"
+    }
+  },
   "pins": [
     "pins.json"
   ],

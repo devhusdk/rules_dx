@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
 use toml_edit::Item;
 
@@ -89,10 +89,6 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
         }
     }
     best.ok_or_else(|| DxError::failure("no usable version"))
-}
-
-fn strip_build(version: &str) -> String {
-    version.split('+').next().unwrap_or(version).to_owned()
 }
 
 #[cfg(test)]

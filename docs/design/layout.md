@@ -111,6 +111,7 @@ examples/   tested examples
 
 - `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
+- A rule or a part of a language that runs on fewer platforms than its language has a row in `limits`, with its title, the platforms it runs on and the reason. The build error, the support matrix and `dx status` read the row. A row about a flag or a file of the user, not about the platform, has no `platforms`, and only the build error shows it. `compat_cases` and `unsupported` in `core/cells.bzl` take the name of the language or the row, so `dx` prints the reason when you ask for such a target.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
 - Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.

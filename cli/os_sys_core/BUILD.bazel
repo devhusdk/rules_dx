@@ -12,6 +12,7 @@ package(
 rust_library(
     name = "dx_os_sys_core",
     srcs = [
+        "src/args.rs",
         "src/fs.rs",
         "src/job_object.rs",
         "src/lib.rs",
@@ -30,6 +31,8 @@ rust_test(
     name = "dx_os_sys_core_test",
     size = "small",
     srcs = [
+        "src/args.rs",
+        "src/args_tests.rs",
         "src/fs.rs",
         "src/fs_tests.rs",
         "src/job_object.rs",

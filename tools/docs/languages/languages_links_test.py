@@ -52,7 +52,7 @@ class TestEntryPoints:
         root = Path(tempfile.mkdtemp())
         texts = {
             "defs.bzl": "go_library = _go_library\nGoInfo = _GoInfo\n",
-            "bench.bzl": "go_bench = _go_bench\n",
+            "bench.bzl": "def go_bench(name):\n    x = name\n\ndef _own():\n    pass\n",
             "extensions.bzl": "go = module_extension()\n",
         }
         (root / "go").mkdir()

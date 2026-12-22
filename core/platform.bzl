@@ -6,6 +6,8 @@ load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
+package_relative_label = native.package_relative_label
+
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
     fields = {
@@ -41,7 +43,7 @@ def platform_labels(platforms):
         error = platform_error(entry)
         if error:
             fail(error)
-    return [PLATFORM_LABELS.get(entry) or native.package_relative_label(entry) for entry in platforms]
+    return [PLATFORM_LABELS.get(entry) or package_relative_label(entry) for entry in platforms]
 
 _PLATFORMS = "//command_line_option:platforms"
 

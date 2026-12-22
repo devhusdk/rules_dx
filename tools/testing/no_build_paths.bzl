@@ -1,6 +1,6 @@
 """A test that fails when the outputs of a target name the directory they were built in."""
 
-visibility(["//ocaml/tests/fixtures/runtime", "//tools/docs/dotnet/fixture/csharp", "//tools/docs/elixir/fixture", "//tools/docs/python/fixture", "//tools/docs/typescript/fixture"])
+visibility(["//d/tests", "//ocaml/tests/fixtures/runtime", "//ruby/tests", "//tools/docs/dotnet/fixture/csharp", "//tools/docs/elixir/fixture", "//tools/docs/python/fixture", "//tools/docs/typescript/fixture"])
 
 def _files(target, groups):
     if not groups:

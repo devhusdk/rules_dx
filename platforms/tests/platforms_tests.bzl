@@ -12,6 +12,7 @@ load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
 load(":subject.bzl", "moved_subject", "platform_subject")
 
 visibility("private")
+
 def names_unit_tests(name, size):
     """Checks host names, full names and platforms list errors."""
     starlark_test(

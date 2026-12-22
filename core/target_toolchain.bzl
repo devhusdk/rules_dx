@@ -1,6 +1,6 @@
 """Toolchains a transition selects for its target configuration only, so exec tools keep the shared exec configuration; //core/tests/target_toolchains declares them."""
 
-visibility(["//cc/private/toolchain", "//cc/tests", "//core/quality", "//core/tests", "//core/tests/target_toolchains", "//rust/tests", "//swift/tests/windows_linker_inputs"])
+visibility(["//cc/private/toolchain", "//cc/tests", "//core/quality", "//core/tests", "//core/tests/target_toolchains", "//rust/tests", "//swift/tests/fixtures/windows_linker_inputs"])
 
 TARGET_TOOLCHAINS = str(Label("//config:target_toolchains"))
 

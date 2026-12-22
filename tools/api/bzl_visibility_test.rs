@@ -4,6 +4,7 @@ mod tests {
     use starlark_syntax::syntax::{AstModule, Dialect};
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
+    use std::path::Path;
 
     type Sources = BTreeMap<String, String>;
 
@@ -41,7 +42,8 @@ mod tests {
     fn undeclared(sources: &Sources, public: &BTreeSet<String>) -> Vec<String> {
         sources
             .iter()
-            .filter(|entry| entry.0.ends_with(".bzl") && !public.contains(entry.0))
+            .filter(|entry| Path::new(entry.0).extension().is_some_and(|ext| ext == "bzl"))
+            .filter(|entry| !public.contains(entry.0))
             .filter(|entry| !declares_visibility(entry.0, entry.1))
             .map(|entry| {
                 format!(

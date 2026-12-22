@@ -1,6 +1,6 @@
 """Creates @dx_rust_settings, whose defs.bzl says if the runtime reset names the rules_rust settings."""
 
-visibility("private")
+visibility(["//config/tests"])
 
 def rust_settings_bzl(value):
     """Returns defs.bzl for a DX_RUST_SETTINGS value, or None when the value is not unset or off."""

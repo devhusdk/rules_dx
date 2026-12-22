@@ -5,6 +5,7 @@ load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 visibility("private")
+
 def _platform_checks():
     return [
         expect_equal("device tuple", TUPLES["device"], struct(

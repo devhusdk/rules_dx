@@ -7,7 +7,7 @@ load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "tool_flag_default")
 
-visibility(["//tools/prebuilt", "@llvm//..."])
+visibility(["//config/tests", "//tools/prebuilt", "@llvm//..."])
 
 def transition_settings(table):
     """Returns the table keyed by transition setting names."""

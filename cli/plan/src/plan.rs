@@ -23,7 +23,8 @@ pub use generate::{
 pub use managed::{plan_managed, plan_managed_with_roots};
 pub use quality::{
     Bundles, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, command_aspects,
-    host_platform_key, known_families, plan_build, plan_build_with, plan_docs, plan_shared_build,
+    host_platform_key, known_families, plan_build, plan_build_with, plan_checks_with_tests,
+    plan_docs, plan_shared_build,
 };
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};

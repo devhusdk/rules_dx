@@ -104,6 +104,31 @@ mod tests {
         );
     }
 
+    #[test]
+    fn entries_are_read_whatever_their_spacing() {
+        let changes = [
+            (".mini = .{", ".mini=.{"),
+            (".mini = .{", ".mini\n=\n.{"),
+            (".mini = .{", ".@\"mini\" =.{"),
+            (
+                ".name = .app",
+                ".about = \".dependencies = .{}\", .name = .app",
+            ),
+        ];
+        let found = changes.map(|(from, to)| {
+            let dir = set(&MANIFEST.replace(from, to));
+            let archives = Archives::new();
+            (to, lock(dir.path(), &archives), archives.0.asked())
+        });
+        assert_eq!(
+            found,
+            changes.map(|(_, to)| {
+                let asked = vec![BASE.to_owned(), MINI.to_owned()];
+                (to, Ok(Outcome::Written), asked)
+            })
+        );
+    }
+
     fn other_format_lock(extension: &str, sha256: &str, inputs: &str) {
         let dir = set(&MANIFEST.replace("mini-1.tar.gz", &format!("mini-1.{extension}")));
         assert_eq!(

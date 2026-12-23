@@ -285,16 +285,22 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[inline]
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
-    root.canonicalize().is_ok_and(|dir| {
-        dir.ancestors().all(|above| {
-            above.join(".git").symlink_metadata().is_err_and(|error| {
-                matches!(
+    matches!(repository_above(root), Ok(None))
+}
+
+fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
+    for above in root.canonicalize()?.ancestors() {
+        match above.join(".git").symlink_metadata() {
+            Ok(_) => return Ok(Some(above.to_path_buf())),
+            Err(error)
+                if matches!(
                     error.kind(),
                     io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                )
-            })
-        })
-    })
+                ) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(None)
 }
 
 fn check_ignore(command: &mut Command, path: &Path) -> bool {

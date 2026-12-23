@@ -2,9 +2,9 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
 use dx_host::Os;
-use quality_adapter::parsers::cue;
 use quality_exec_schema::env_key;
 use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_plan_types::cue;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 

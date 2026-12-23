@@ -164,23 +164,6 @@ impl Report {
 }
 
 #[inline]
-#[must_use]
-pub fn reads_file(rel: &str) -> bool {
-    [
-        "dx-clang-syntax/",
-        "dx-compile-check/",
-        "dx-elixirc/",
-        "dx-erlc/",
-        "dx-fsc/",
-        "dx-nvcc-syntax/",
-        "dx-roslyn/",
-        "dx-tsc/",
-    ]
-    .iter()
-    .any(|dir| rel.starts_with(dir))
-}
-
-#[inline]
 pub fn diagnose(
     tool_id: &str,
     capability: &str,

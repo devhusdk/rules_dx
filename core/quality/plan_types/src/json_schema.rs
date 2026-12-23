@@ -232,6 +232,13 @@ pub fn declared_schema(bytes: &[u8], filetype: Filetype) -> Option<String> {
     }
 }
 
+#[inline]
+#[must_use]
+pub fn remote_schema(text: &[u8]) -> Option<String> {
+    declared_schema(text, Filetype::Toml)
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

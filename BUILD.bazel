@@ -664,6 +664,8 @@ real_source_target(
         "//gazelle/common/fixture:BUILD.bazel",
         "//gazelle/common/linktest:BUILD.bazel",
         "//gazelle/common/treetest:BUILD.bazel",
+        "//core/quality/testdata/steady_sources:BUILD.bazel",
+        "//core/quality/testdata/steady_sources:families.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = [

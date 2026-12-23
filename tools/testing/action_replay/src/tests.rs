@@ -4,6 +4,7 @@ use super::{
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
+use std::collections::HashSet;
 use std::fs;
 
 #[test]
@@ -128,8 +129,16 @@ fn an_output_bazel_did_not_stage_is_an_error() {
 #[test]
 fn every_job_runs_once_and_answers_in_order() {
     let squares: Vec<usize> = (0..100).map(|job| job * job).collect();
-    assert_eq!(run_each(100, |job| job * job), squares);
-    assert_eq!(run_each(0, |job| job), Vec::<usize>::new());
+    assert_eq!(run_each(4, 100, |job| job * job), squares);
+    assert_eq!(run_each(4, 0, |job| job), Vec::<usize>::new());
+}
+
+#[test]
+fn every_worker_runs_a_job_and_no_other_thread_does() {
+    let threads: HashSet<_> = run_each(2, 20, |_job| std::thread::current().id())
+        .into_iter()
+        .collect();
+    assert_eq!(threads.len(), 2);
 }
 
 #[cfg(unix)]

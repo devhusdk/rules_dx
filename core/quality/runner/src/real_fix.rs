@@ -746,6 +746,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "ty"
             | "pydoclint"
             | "clippy"
+            | "ast_grep"
             | "roslyn"
             | "csc"
             | "fsc"

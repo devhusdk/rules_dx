@@ -195,7 +195,7 @@ rust_binary(
     crate_root = "src/matrix_runner.rs",
     deps = [
         ":quality_runner_lib",
-        "//core/quality/adapter/spawn:quality_spawn",
+        ":quality_runner_live",
         "//core/quality/worker:quality_worker",
     ],
 )

@@ -192,6 +192,70 @@ versions = "=0.11.1"
 reason = "Pulled by taplo-common 0.6.0, whose keys are URLs with a Drop that does not panic; the fix needs lru 0.18."
 expires = "2027-05-03"
 
+[[exception]]
+advisory = "GHSA-8c42-7qj2-3j46"
+package = "io.netty:netty-codec-http"
+set = "maven"
+versions = "[4.2.16.Final]"
+reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-c4c3-7fpv-j4q5"
+package = "io.netty:netty-handler"
+set = "maven"
+versions = "[4.2.16.Final]"
+reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-fccg-mwvh-qqg4"
+package = "io.netty:netty-handler"
+set = "maven"
+versions = "[4.2.16.Final]"
+reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-w33c-445m-f8w7"
+package = "com.squareup.okio:okio"
+set = "maven"
+versions = "[2.10.0]"
+reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-2qp4-g3q3-f92w"
+package = "org.jetbrains.kotlin:kotlin-stdlib"
+set = "maven"
+versions = "[1.4.20]"
+reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-cqj8-47ch-rvvq"
+package = "org.jetbrains.kotlin:kotlin-stdlib"
+set = "maven"
+versions = "[1.4.20]"
+reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-5q95-hrpc-m3w3"
+package = "org.jline:jline-reader"
+set = "dx_scala3_test"
+versions = "[3.29.0]"
+reason = "Needs a crafted HISTORY_IGNORE variable in the Scala console. Only a test uses the compiler, and it never starts the console."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-735f-pc8j-v9w8"
+package = "com.google.protobuf:protobuf-java"
+set = "dx_scalafix"
+versions = "[3.19.6]"
+reason = "Needs a crafted protobuf message. scalafix reads only the SemanticDB files that the Scala compiler wrote in the same build."
+expires = "2027-06-01"
+
 [[uncovered]]
 set = "cli/depcheck/testdata/prettier_lock/*"
 reason = "Test inputs. No released artifact contains their packages."

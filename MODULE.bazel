@@ -845,21 +845,7 @@ maven.install(
         "org.bouncycastle:bcpkix-jdk18on:1.87",
         "org.bouncycastle:bcprov-jdk18on:1.87",
     ],
-    fail_if_repin_required = True,
-    known_contributing_modules = [
-        "rules_android",
-        "rules_flutter",
-    ],
-    lock_file = "//java/private/deps:rules_android_maven_install.json",
-    repositories = [
-        "https://maven.google.com",
-        "https://repo1.maven.org/maven2",
-    ],
-)
-maven.artifact(
-    name = "rules_android_maven",
-    artifact = "gradle",
-    exclusions = [
+    excluded_artifacts = [
         "com.android.tools.analytics-library:crash",
         "com.android.tools.analytics-library:tracker",
         "com.android.tools.build.jetifier:jetifier-processor",
@@ -880,8 +866,16 @@ maven.artifact(
         "net.sf.jopt-simple:jopt-simple",
         "org.tensorflow:tensorflow-lite-metadata",
     ],
-    group = "com.android.tools.build",
-    version = "8.7.0",
+    fail_if_repin_required = True,
+    known_contributing_modules = [
+        "rules_android",
+        "rules_flutter",
+    ],
+    lock_file = "//java/private/deps:rules_android_maven_install.json",
+    repositories = [
+        "https://maven.google.com",
+        "https://repo1.maven.org/maven2",
+    ],
 )
 maven.from_toml(
     name = "dx_scala3_test",

@@ -1,6 +1,6 @@
 use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, read_or};
-use super::lock_files::{self, cabal_freeze, composer_lock, julia_manifest};
+use super::lock_files::{self, cabal_freeze, composer_lock, json_locks, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
@@ -101,14 +101,6 @@ fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
         .any(|url| sources.contains(url))
 }
 
-fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
-    set.locks.iter().find(|lock| {
-        Path::new(lock)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-    })
-}
-
 #[inline]
 pub fn julia_target_label(
     workspace: &Path,
@@ -145,7 +137,7 @@ pub(super) fn check_cpan_layout(
     set: &ResolvedSet,
 ) -> Result<(), DependencySetsError> {
     check_pinned_lock(set, lock_files::cpanfile_snapshot()?)?;
-    let Some(lock) = cpan_json_lock(set) else {
+    let Some(lock) = json_locks(set).next() else {
         return Ok(());
     };
     let stale = |detail: String| DependencySetsError::StaleLock {

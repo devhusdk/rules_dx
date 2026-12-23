@@ -111,6 +111,20 @@ impl DepcheckError {
         }
     }
 
+    #[inline]
+    #[must_use]
+    pub const fn is_in_lock(&self) -> bool {
+        matches!(
+            *self,
+            Self::LockFile(_)
+                | Self::LockIo(_)
+                | Self::LockJson(_)
+                | Self::LockParse(_)
+                | Self::LockRegex(_)
+                | Self::LockToml { .. }
+        )
+    }
+
     pub(crate) fn lock_toml(text: &str) -> impl Fn(TomlError) -> Self {
         move |source| Self::LockToml {
             line: toml_line(text, &source),

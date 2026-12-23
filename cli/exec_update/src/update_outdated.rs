@@ -997,7 +997,8 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused19 = acc.registries.insert(name.to_owned(), Registry::Hex);
-    let pins = hub_pins(workspace, name, &target.set.locks, &mut acc.reads);
+    let locks: Vec<String> = dependency_sets::json_locks(&target.set).cloned().collect();
+    let pins = hub_pins(workspace, name, &locks, &mut acc.reads);
     acc.found.merge(hex::outdated(
         name,
         &pins,
@@ -2611,6 +2612,55 @@ pub(crate) mod tests {
                 )],
                 "{file}"
             );
+        }
+    }
+
+    #[test]
+    fn outdated_reads_only_the_hub_lock_of_a_hex_set() {
+        for (manifest, state, text) in [
+            (
+                "app/mix.exs",
+                "app/mix.lock",
+                "%{\n  \"jason\": {:hex, :jason, \"1.4.0\", \"aa\", [:mix], [], \"hexpm\", \"bb\"},\n}\n",
+            ),
+            (
+                "app/rebar.config",
+                "app/rebar.lock",
+                "{\"1.2.0\",\n[{<<\"jason\">>,{pkg,<<\"jason\">>,<<\"1.4.0\">>},0}]}.\n",
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let hub = "app/hex.lock.json";
+            dx_test_scratch::write_file(dir.path(), manifest, "");
+            dx_test_scratch::write_file(dir.path(), state, text);
+            dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
+            let target = dependency_sets::ResolvedTarget {
+                set: dependency_sets::ResolvedSet {
+                    name: "deps".into(),
+                    ecosystem: Ecosystem::Hex,
+                    dir: "app".into(),
+                    manifests: vec![manifest.to_owned()],
+                    locks: vec![state.to_owned(), hub.to_owned()],
+                    repository: None,
+                    unread: None,
+                },
+                request: Selection::Full,
+            };
+            let collected = collect(
+                dir.path(),
+                &[],
+                &[target],
+                &Builtins::default(),
+                false,
+                &DirFetch(dir.path().to_owned()),
+            );
+            let errors: Vec<_> = collected
+                .found
+                .errors
+                .into_iter()
+                .map(|error| (error.package, error.location))
+                .collect();
+            assert_eq!(errors, [], "{state}");
         }
     }
 

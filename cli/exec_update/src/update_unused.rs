@@ -492,23 +492,13 @@ fn depcheck_failed(
     lock: Option<&str>,
     error: dx_depcheck::DepcheckError,
 ) -> DxError {
-    use dx_depcheck::DepcheckError::{
-        LockFile, LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo,
-    };
+    use dx_depcheck::DepcheckError::SourcesIo;
     let (path, detail) = match (&error, lock) {
         (SourcesIo { path, source }, _) => (
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),
-        (
-            &(LockFile(_)
-            | LockIo(_)
-            | LockJson(_)
-            | LockParse(_)
-            | LockRegex(_)
-            | LockToml { .. }),
-            Some(lock),
-        ) => (lock.to_owned(), error.to_string()),
+        (_, Some(lock)) if error.is_in_lock() => (lock.to_owned(), error.to_string()),
         _ => (manifest.to_owned(), error.to_string()),
     };
     let line = error.line();

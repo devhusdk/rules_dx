@@ -4,7 +4,7 @@ use dx_nested_core as nested;
 use nested::record;
 use std::env;
 use std::fs;
-use std::io::{self, ErrorKind, Write as _};
+use std::io::{self, Write as _};
 
 const EXTRACTING: &str = "Extracting Bazel installation";
 const PROBE_MODULE: &str = "module(name = \"probe\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\n\nprobe(name = \"dx_probe\")\n";
@@ -40,11 +40,7 @@ fn fetched(case: &nested::Case) -> Result<Vec<String>, String> {
     if !query.status.success() {
         return Err(query.combined());
     }
-    match fs::read(&log) {
-        Ok(bytes) => Ok(record::contexts(&bytes)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(format!("read {}: {error}", log.display())),
-    }
+    record::contexts(&log)
 }
 
 fn run() -> Result<String, String> {

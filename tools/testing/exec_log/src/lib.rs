@@ -1,8 +1,11 @@
 extern crate alloc;
 
+mod wire;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use core::cmp::Reverse;
+use prost::Message as _;
 use ruzstd::decoding::StreamingDecoder;
 use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
@@ -36,11 +39,6 @@ enum Node {
     },
 }
 
-enum Value<'a> {
-    Bytes(&'a [u8]),
-    Varint(u64),
-}
-
 #[derive(Clone)]
 enum Why {
     ArgsOrEnv,
@@ -53,10 +51,6 @@ enum Why {
 pub struct ExecLog {
     nodes: BTreeMap<u64, Node>,
     spawns: Vec<Spawn>,
-}
-
-struct Fields<'a> {
-    bytes: &'a [u8],
 }
 
 #[derive(Debug, Default)]
@@ -130,45 +124,6 @@ impl Node {
     }
 }
 
-impl<'a> Iterator for Fields<'a> {
-    type Item = Result<(u64, Value<'a>), String>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.bytes.is_empty() {
-            return None;
-        }
-        Some(self.read())
-    }
-}
-
-impl<'a> Fields<'a> {
-    const fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes }
-    }
-
-    fn read(&mut self) -> Result<(u64, Value<'a>), String> {
-        let tag = varint(&mut self.bytes)?;
-        let value = match tag & 7 {
-            0 => Value::Varint(varint(&mut self.bytes)?),
-            1 => {
-                let _unused = take(&mut self.bytes, 8)?;
-                Value::Varint(0)
-            }
-            2 => {
-                let len =
-                    usize::try_from(varint(&mut self.bytes)?).map_err(|err| err.to_string())?;
-                Value::Bytes(take(&mut self.bytes, len)?)
-            }
-            5 => {
-                let _unused = take(&mut self.bytes, 4)?;
-                Value::Varint(0)
-            }
-            wire => return Err(format!("unsupported wire type {wire}")),
-        };
-        Ok((tag >> 3, value))
-    }
-}
-
 impl ExecLog {
     #[inline]
     pub fn inputs(&self, spawn: &Spawn) -> Result<BTreeMap<String, String>, String> {
@@ -228,28 +183,28 @@ impl ExecLog {
         let mut log = Self::default();
         let mut rest = raw.as_slice();
         while !rest.is_empty() {
-            let len = usize::try_from(varint(&mut rest)?).map_err(|err| err.to_string())?;
-            let entry = take(&mut rest, len)?;
-            let mut id = 0;
-            let mut node = None;
-            for field in Fields::new(entry) {
-                match field? {
-                    (1, Value::Varint(value)) => id = value,
-                    (3, Value::Bytes(value)) => {
-                        let (path, hash) = file(value)?;
-                        node = Some(Node::File { path, hash });
-                    }
-                    (4, Value::Bytes(value)) => node = Some(directory(value)?),
-                    (5, Value::Bytes(value)) => node = Some(symlink(value)?),
-                    (6, Value::Bytes(value)) => node = Some(input_set(value)?),
-                    (7, Value::Bytes(value)) => log.spawns.push(spawn(value)?),
-                    (10, Value::Bytes(value)) => node = Some(runfiles(value)?),
-                    _ => {}
+            let entry =
+                wire::Entry::decode_length_delimited(&mut rest).map_err(|err| err.to_string())?;
+            let node = match entry.kind {
+                Some(wire::Kind::Directory(found)) => directory(found),
+                Some(wire::Kind::File(found)) => {
+                    let (path, hash) = file(found);
+                    Node::File { path, hash }
                 }
-            }
-            if let Some(node) = node {
-                let _replaced = log.nodes.insert(id, node);
-            }
+                Some(wire::Kind::InputSet(wire::InputSet { direct, transitive })) => {
+                    Node::Set { direct, transitive }
+                }
+                Some(wire::Kind::Runfiles(found)) => runfiles(found),
+                Some(wire::Kind::Spawn(found)) => {
+                    log.spawns.push(spawn(found));
+                    continue;
+                }
+                Some(wire::Kind::Symlink(wire::Symlink { path, target })) => {
+                    Node::Symlink { path, target }
+                }
+                None => continue,
+            };
+            let _replaced = log.nodes.insert(entry.id, node);
         }
         Ok(log)
     }
@@ -482,74 +437,15 @@ fn digests(log: &ExecLog) -> BTreeMap<String, &str> {
     found
 }
 
-fn digest_hash(bytes: &[u8]) -> Result<String, String> {
-    let mut hash = String::new();
-    for field in Fields::new(bytes) {
-        if let (1, Value::Bytes(value)) = field? {
-            hash = text(value)?;
-        }
+fn directory(found: wire::Directory) -> Node {
+    Node::Directory {
+        path: found.path,
+        files: found.files.into_iter().map(file).collect(),
     }
-    Ok(hash)
 }
 
-fn directory(bytes: &[u8]) -> Result<Node, String> {
-    let (mut path, mut files) = (String::new(), Vec::new());
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(value)) => path = text(value)?,
-            (2, Value::Bytes(value)) => files.push(file(value)?),
-            _ => {}
-        }
-    }
-    Ok(Node::Directory { path, files })
-}
-
-fn file(bytes: &[u8]) -> Result<(String, String), String> {
-    let (mut path, mut hash) = (String::new(), String::new());
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(value)) => path = text(value)?,
-            (2, Value::Bytes(value)) => hash = digest_hash(value)?,
-            _ => {}
-        }
-    }
-    Ok((path, hash))
-}
-
-fn ids(value: &Value<'_>, into: &mut Vec<u64>) -> Result<(), String> {
-    match *value {
-        Value::Varint(id) => into.push(id),
-        Value::Bytes(mut packed) => {
-            while !packed.is_empty() {
-                into.push(varint(&mut packed)?);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn input_set(bytes: &[u8]) -> Result<Node, String> {
-    let (mut direct, mut transitive) = (Vec::new(), Vec::new());
-    for field in Fields::new(bytes) {
-        match field? {
-            (4, value) => ids(&value, &mut transitive)?,
-            (5, value) => ids(&value, &mut direct)?,
-            _ => {}
-        }
-    }
-    Ok(Node::Set { direct, transitive })
-}
-
-fn pair(bytes: &[u8]) -> Result<(String, String), String> {
-    let (mut name, mut value) = (String::new(), String::new());
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(part)) => name = text(part)?,
-            (2, Value::Bytes(part)) => value = text(part)?,
-            _ => {}
-        }
-    }
-    Ok((name, value))
+fn file(found: wire::File) -> (String, String) {
+    (found.path, found.digest.unwrap_or_default().hash)
 }
 
 #[must_use]
@@ -601,56 +497,41 @@ fn ran_here(spawn: &Spawn) -> bool {
     !spawn.cache_hit && spawn.runner != "remote"
 }
 
-fn runfiles(bytes: &[u8]) -> Result<Node, String> {
-    let (mut path, mut set, mut repo_mapping) = (String::new(), 0, None);
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(value)) => path = text(value)?,
-            (2, Value::Varint(id)) => set = id,
-            (6, Value::Bytes(value)) => repo_mapping = Some(file(value)?.1),
-            _ => {}
-        }
+fn runfiles(found: wire::Runfiles) -> Node {
+    Node::Runfiles {
+        path: found.path,
+        set: found.set,
+        repo_mapping: found.repo_mapping.map(|mapping| file(mapping).1),
     }
-    Ok(Node::Runfiles {
-        path,
-        set,
-        repo_mapping,
-    })
 }
 
 fn seconds(millis: u64) -> String {
     format!("{}.{}s", millis / 1000, millis % 1000 / 100)
 }
 
-fn spawn(bytes: &[u8]) -> Result<Spawn, String> {
-    let mut found = Spawn::default();
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(value)) => found.args.push(text(value)?),
-            (2, Value::Bytes(value)) => {
-                let (name, env_value) = pair(value)?;
-                let _unused = found.env.insert(name, env_value);
-            }
-            (4, Value::Varint(id)) => found.input_set = id,
-            (5, Value::Varint(id)) => found.tool_set = id,
-            (6, Value::Bytes(output)) => {
-                for inner in Fields::new(output) {
-                    if let (5, Value::Varint(id)) = inner? {
-                        found.outputs.push(id);
-                    }
-                }
-            }
-            (7, Value::Bytes(value)) => found.label = text(value)?,
-            (8, Value::Bytes(value)) => found.mnemonic = text(value)?,
-            (11, Value::Bytes(value)) => found.runner = text(value)?,
-            (12, Value::Varint(value)) => found.cache_hit = value != 0,
-            (15, Value::Varint(value)) => found.remote_cacheable = value != 0,
-            (16, Value::Bytes(value)) => found.digest = digest_hash(value)?,
-            (18, Value::Bytes(value)) => found.total_millis = total_millis(value)?,
-            _ => {}
-        }
+fn spawn(found: wire::Spawn) -> Spawn {
+    Spawn {
+        args: found.args,
+        cache_hit: found.cache_hit,
+        digest: found.digest.unwrap_or_default().hash,
+        env: found
+            .env
+            .into_iter()
+            .map(|variable| (variable.name, variable.value))
+            .collect(),
+        input_set: found.input_set,
+        label: found.label,
+        mnemonic: found.mnemonic,
+        outputs: found
+            .outputs
+            .into_iter()
+            .filter_map(|output| output.id)
+            .collect(),
+        remote_cacheable: found.remote_cacheable,
+        runner: found.runner,
+        tool_set: found.tool_set,
+        total_millis: total_millis(&found.metrics.unwrap_or_default()),
     }
-    Ok(found)
 }
 
 fn spawn_changes(tracer: &mut Tracer<'_>, old: &Spawn, new: &Spawn) -> Result<Vec<String>, String> {
@@ -671,58 +552,12 @@ fn spawn_changes(tracer: &mut Tracer<'_>, old: &Spawn, new: &Spawn) -> Result<Ve
     Ok(lines)
 }
 
-fn symlink(bytes: &[u8]) -> Result<Node, String> {
-    let (mut path, mut target) = (String::new(), String::new());
-    for field in Fields::new(bytes) {
-        match field? {
-            (1, Value::Bytes(value)) => path = text(value)?,
-            (2, Value::Bytes(value)) => target = text(value)?,
-            _ => {}
-        }
-    }
-    Ok(Node::Symlink { path, target })
-}
-
-fn take<'a>(bytes: &mut &'a [u8], len: usize) -> Result<&'a [u8], String> {
-    if bytes.len() < len {
-        return Err(format!("need {len} bytes, have {}", bytes.len()));
-    }
-    let (head, rest) = bytes.split_at(len);
-    *bytes = rest;
-    Ok(head)
-}
-
-fn text(bytes: &[u8]) -> Result<String, String> {
-    String::from_utf8(bytes.to_vec()).map_err(|err| err.to_string())
-}
-
-fn total_millis(metrics: &[u8]) -> Result<u64, String> {
-    let mut millis = 0;
-    for field in Fields::new(metrics) {
-        if let (1, Value::Bytes(duration)) = field? {
-            for part in Fields::new(duration) {
-                match part? {
-                    (1, Value::Varint(seconds)) => millis += seconds.saturating_mul(1000),
-                    (2, Value::Varint(nanos)) => millis += nanos / 1_000_000,
-                    _ => {}
-                }
-            }
-        }
-    }
-    Ok(millis)
-}
-
-fn varint(bytes: &mut &[u8]) -> Result<u64, String> {
-    let mut value = 0u64;
-    for shift in (0u32..64).step_by(7) {
-        let (&byte, rest) = bytes.split_first().ok_or("truncated varint")?;
-        *bytes = rest;
-        value |= u64::from(byte & 0x7f) << shift;
-        if byte & 0x80 == 0 {
-            return Ok(value);
-        }
-    }
-    Err("varint longer than 10 bytes".to_owned())
+fn total_millis(metrics: &wire::Metrics) -> u64 {
+    metrics.total_time.as_ref().map_or(0, |time| {
+        time.seconds
+            .saturating_mul(1000)
+            .saturating_add(time.nanos / 1_000_000)
+    })
 }
 
 fn view(map: &BTreeMap<String, String>) -> BTreeMap<String, &str> {
@@ -1010,10 +845,24 @@ mod tests {
 
     #[test]
     fn input_ids_read_packed_and_unpacked() {
-        let mut found = Vec::new();
-        ids(&Value::Bytes(&[0x07, 0x02]), &mut found).unwrap();
-        ids(&Value::Varint(9), &mut found).unwrap();
-        assert_eq!(found, [7, 2, 9]);
+        let bytes = [field(0x2a, &[0x07, 0x02]), vec![0x28, 0x09, 0x20, 0x03]].concat();
+        let found = wire::InputSet::decode(bytes.as_slice()).unwrap();
+        assert_eq!(found.direct, [7, 2, 9]);
+        assert_eq!(found.transitive, [3]);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_read_is_an_error() {
+        for (raw, reason) in [
+            (vec![0x80], "varint"),
+            (vec![0x02, 0x08, 0x80], "varint"),
+            (vec![0x02, 0x0e, 0x01], "wire type"),
+            (vec![0x05, 0x08, 0x01], "underflow"),
+        ] {
+            let zst = encoding::compress_to_vec(raw.as_slice(), CompressionLevel::Fastest);
+            let error = ExecLog::parse(&zst).unwrap_err();
+            assert!(error.contains(reason), "{raw:?}: {error}");
+        }
     }
 
     #[test]

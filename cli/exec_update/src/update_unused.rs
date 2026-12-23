@@ -3,7 +3,7 @@ use core::cell::{OnceCell, RefCell};
 use core::iter;
 use core::mem;
 use dx_adopt::dependency_sets::{
-    Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
+    self, Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
 use dx_atomic_fs::path_io::if_exists;
@@ -492,14 +492,21 @@ fn depcheck_failed(
     lock: Option<&str>,
     error: dx_depcheck::DepcheckError,
 ) -> DxError {
-    use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
+    use dx_depcheck::DepcheckError::{
+        LockFile, LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo,
+    };
     let (path, detail) = match (&error, lock) {
         (SourcesIo { path, source }, _) => (
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),
         (
-            &(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml { .. }),
+            &(LockFile(_)
+            | LockIo(_)
+            | LockJson(_)
+            | LockParse(_)
+            | LockRegex(_)
+            | LockToml { .. }),
             Some(lock),
         ) => (lock.to_owned(), error.to_string()),
         _ => (manifest.to_owned(), error.to_string()),
@@ -513,11 +520,12 @@ fn depcheck_failed(
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, DxError> {
-    if set.ecosystem == Ecosystem::Hex {
-        return dx_adopt::lock_hubs::lock_of("hex")
-            .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()));
+    match set.ecosystem {
+        Ecosystem::Dub => dependency_sets::dub_selections(),
+        Ecosystem::Hex => dx_adopt::lock_hubs::lock_of("hex"),
+        ecosystem => return Ok(ecosystem.lockfiles().first().map_or("", String::as_str)),
     }
-    Ok(set.ecosystem.lockfiles().first().map_or("", String::as_str))
+    .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()))
 }
 
 pub(super) fn find_missing(
@@ -1419,6 +1427,23 @@ mod tests {
             DxError::infra("read rs/src/lib.rs: unreadable sources: denied")
                 .with_location(Some(Location::new("rs/src/lib.rs")))
         );
+    }
+
+    #[test]
+    fn lists_a_d_import_that_only_the_selections_file_names() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = format!("d/{}", manifest_of(Ecosystem::Dub));
+        let locks = ["d/dub.lock.json", "d/dub.selections.json"];
+        write_file(root, &manifest, "{}\n");
+        write_file(root, locks[0], "{\"packages\": []}\n");
+        write_file(root, locks[1], "{\"versions\": {\"semver\": \"0.8.0\"}}\n");
+        write_file(root, "d/source/app.d", "module app;\n\nimport semver;\n");
+        let mut resolved = target("d", Ecosystem::Dub, &manifest);
+        resolved.set.locks = locks.map(str::to_owned).to_vec();
+        let found = find_missing(root, &[resolved], &NoQuery, &[]).expect("missing");
+        let named: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
+        assert_eq!(named, ["semver"]);
     }
 
     #[test]

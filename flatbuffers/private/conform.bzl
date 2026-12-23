@@ -48,5 +48,6 @@ def flatbuffers_conform_test(name, library, baseline, root = None, baseline_root
         baseline_root = baseline_root,
         tags = ["manual"],
         testonly = True,
+        visibility = kwargs.get("visibility"),
     )
     build_test(name = name, targets = [":" + name + "_conform"], **kwargs)

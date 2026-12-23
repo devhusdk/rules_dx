@@ -172,3 +172,34 @@ fn missing_patterns_are_added_and_the_rest_is_kept() {
         Err(ModuleError::ComputedIgnore { line: 1 })
     );
 }
+
+#[test]
+fn a_wanted_pattern_is_added_unless_the_file_covers_all_it_matches() {
+    for (existing, wanted, covered) in [
+        ("*/node_modules", "**/node_modules", false),
+        ("*", "**/node_modules", false),
+        ("node_modules", "**/node_modules", false),
+        ("a/**/node_modules", "**/node_modules", false),
+        ("**/node_modules/x", "**/node_modules", false),
+        ("**/node_modules", "**/node_modules", true),
+        ("**/node_*", "**/node_modules", true),
+        ("**/*", "**/node_modules", true),
+        ("**", "**/node_modules", true),
+        (".cache", ".cache/dx", true),
+        ("**/dx", ".cache/dx", true),
+        ("*/dx", ".cache/dx", true),
+        (".cache/dx/x", ".cache/dx", false),
+        ("bazel-?", "bazel-*", false),
+        ("bazel-*", "bazel-*", true),
+        ("*", "bazel-*", true),
+    ] {
+        let before = format!("ignore_directories([\"{existing}\"])\n");
+        let after = with_ignored_dirs(&before, &[wanted]).expect("adds");
+        assert_eq!(after == before, covered, "{existing} covers {wanted}");
+        assert!(after.contains(&format!("\"{existing}\"")), "{after}");
+        assert!(
+            covered || after.contains(&format!("\"{wanted}\"")),
+            "{after}"
+        );
+    }
+}

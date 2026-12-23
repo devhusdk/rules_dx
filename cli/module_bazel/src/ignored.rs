@@ -55,7 +55,7 @@ impl IgnoredDirs {
     #[inline]
     #[must_use]
     pub fn ignores(&self, dir: &str) -> bool {
-        let names: Vec<&str> = dir.split('/').collect();
+        let names = split(dir);
         !dir.is_empty()
             && (self.prefixes.iter().any(|prefix| {
                 dir.strip_prefix(prefix.as_str())
@@ -63,7 +63,13 @@ impl IgnoredDirs {
             }) || self
                 .patterns
                 .iter()
-                .any(|pattern| matches_prefix(&pattern.split('/').collect::<Vec<_>>(), &names)))
+                .any(|pattern| matches_prefix(&split(pattern), &names, matches_name)))
+    }
+
+    fn covers(&self, wanted: &str) -> bool {
+        self.patterns
+            .iter()
+            .any(|pattern| matches_prefix(&split(pattern), &split(wanted), covers_name))
     }
 
     #[inline]
@@ -80,7 +86,7 @@ pub fn with_ignored_dirs(source: &str, wanted: &[&str]) -> Result<String, Module
     let missing: Vec<&str> = wanted
         .iter()
         .copied()
-        .filter(|pattern| !ignored.ignores(pattern))
+        .filter(|pattern| !ignored.covers(pattern))
         .collect();
     if missing.is_empty() {
         return Ok(source.to_owned());
@@ -178,17 +184,29 @@ fn is_pattern(pattern: &str) -> bool {
         })
 }
 
-fn matches_prefix(pattern: &[&str], names: &[&str]) -> bool {
+fn split(path: &str) -> Vec<&str> {
+    path.split('/').collect()
+}
+
+fn matches_prefix(pattern: &[&str], names: &[&str], matches: fn(&str, &str) -> bool) -> bool {
     match pattern.split_first() {
         None => true,
         Some((&"**", rest)) => (0..=names.len()).any(|skip| {
             names
                 .get(skip..)
-                .is_some_and(|names| matches_prefix(rest, names))
+                .is_some_and(|names| matches_prefix(rest, names, matches))
         }),
-        Some((&first, rest)) => names
-            .split_first()
-            .is_some_and(|(name, names)| matches_name(first, name) && matches_prefix(rest, names)),
+        Some((&first, rest)) => names.split_first().is_some_and(|(name, names)| {
+            matches(first, name) && matches_prefix(rest, names, matches)
+        }),
+    }
+}
+
+fn covers_name(pattern: &str, wanted: &str) -> bool {
+    if wanted.contains(['*', '?']) {
+        wanted != "**" && (pattern == "*" || pattern == wanted)
+    } else {
+        matches_name(pattern, wanted)
     }
 }
 

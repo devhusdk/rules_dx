@@ -2,6 +2,8 @@ use super::parse;
 use crate::ModuleError;
 use crate::compare_module_versions;
 use crate::label_path;
+use crate::local_rules_dx;
+use std::path::Path;
 
 const PATCHED: &str = "bazel_dep(name = \"demo\", version = \"1.0.0\")\nsingle_version_override(\n    module_name = \"demo\",\n    patch_strip = 1,\n    patches = [\"//patches/demo:fix.patch\"],\n    version = \"1.0.0\",\n)\n";
 
@@ -248,5 +250,17 @@ fn a_name_bound_twice_or_to_a_non_list_stays_an_identifier() {
         let module = parse(source);
         let call = module.single_version_override("m").expect("found");
         assert!(call.str_list("patches").is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn local_rules_dx_reads_back_as_the_checkout_path() {
+    for checkout in ["/src/rules_dx", "C:\\src\\rules_dx", "/a\"b\\c"] {
+        let module = parse(&local_rules_dx(Path::new(checkout)));
+        let paths: Vec<_> = module
+            .calls_named("local_path_override")
+            .map(|call| (call.str("module_name"), call.str("path")))
+            .collect();
+        assert_eq!(paths, [(Some("rules_dx"), Some(checkout))]);
     }
 }

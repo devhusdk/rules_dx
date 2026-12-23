@@ -3,6 +3,7 @@ use super::discovery::{cargo_manifests, subdirs};
 use super::file_checks::{in_dir, read_failed, read_or};
 use super::lock_files::cargo_lock;
 use super::types::{DependencySetsError, ResolvedSet};
+use crate::includes::read_include;
 use crate::lock_hubs::{pinned_by_rules_jvm_external, root_match};
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
@@ -29,22 +30,21 @@ fn load_modules(
     workspace: &Path,
     refused: &dyn Fn(DxError) -> DependencySetsError,
 ) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {
-    let unreadable = |rel: &str, detail: String| {
-        refused(DxError::failure(detail).with_location(Some(Location::new(rel))))
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL)).map_err(read_or(
+        MODULE_BAZEL,
+        |error| {
+            refused(
+                DxError::failure(format!("cannot read {MODULE_BAZEL}: {error}"))
+                    .with_location(Some(Location::new(MODULE_BAZEL))),
+            )
+        },
+    ))?;
+    let include = |label: &str| {
+        read_include(workspace, label, refused, &|rel, error| {
+            read_failed(rel)(error)
+        })
     };
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(read_or(MODULE_BAZEL, |error| {
-            unreadable(MODULE_BAZEL, format!("cannot read {MODULE_BAZEL}: {error}"))
-        }))?;
-    let read_include = |label: &str| {
-        let rel = dx_module_bazel::include_rel("", label)
-            .map_err(|error| refused(DxError::failure(error)))?;
-        fs::read_to_string(workspace.join(&rel)).map_err(read_or(&rel, |error| {
-            unreadable(&rel, format!("cannot read included {label}: {error}"))
-        }))
-    };
-    dx_module_bazel::load_with_includes(&root, &read_include)
-        .map_err(|error| error.into_error(refused))
+    dx_module_bazel::load_with_includes(&root, &include).map_err(|error| error.into_error(refused))
 }
 
 pub(super) fn check_cargo_hub(

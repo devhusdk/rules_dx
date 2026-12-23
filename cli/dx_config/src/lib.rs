@@ -11,7 +11,7 @@ pub use config::{
     GenerateConfig, GitConfig, LargeFiles, LoadProblem, Scope, load,
 };
 pub use curated_defaults_gen::CROSS_FAMILY_TOOLS;
-pub use select::{FamilySelection, Selection, SelectionProblem, effective};
+pub use select::{FamilySelection, Selection, SelectionProblem, edit_distance, effective};
 
 #[cfg(test)]
 #[path = "config_tests.rs"]

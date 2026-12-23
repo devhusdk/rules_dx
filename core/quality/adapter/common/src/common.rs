@@ -1,4 +1,5 @@
 use dx_host::Os;
+use dx_path_core::percent_decoded;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -97,31 +98,8 @@ pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&current) = bytes.get(at) {
-        let escaped = (current == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .filter(|pair| pair.bytes().all(|digit| digit.is_ascii_hexdigit()))
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            out.push(byte);
-            at += 3;
-        } else {
-            out.push(current);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-#[must_use]
-#[inline]
 pub fn uri_path(path: &str) -> String {
-    let decoded = percent_decoded(path);
+    let decoded = String::from_utf8_lossy(&percent_decoded(path)).into_owned();
     match decoded.strip_prefix('/') {
         Some(rest) if dx_path_core::drive_rooted(rest) => rest.to_owned(),
         _ => decoded,
@@ -1107,9 +1085,9 @@ mod tests {
         FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, UnconfiguredPath,
         checked_source, code_name, columned, digits, exit_agrees, expect_harmless, extend_last,
         external_source, finding, json_position, known, known_native_for, known_relative,
-        last_lines, lines, located, missing, numbered, path_row_col, percent_decoded, prefixed,
-        prefixed_for, require_error, require_findings, row_col, severity_finding,
-        unconfigured_path, unplaced, uri_path,
+        last_lines, lines, located, missing, numbered, path_row_col, prefixed, prefixed_for,
+        require_error, require_findings, row_col, severity_finding, unconfigured_path, unplaced,
+        uri_path,
     };
     use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 
@@ -1207,23 +1185,6 @@ mod tests {
             assert!(extend_last("opa", &mut findings, line).err().is_none());
         }
         assert_eq!(findings[0].finding.message, "first second");
-    }
-
-    #[test]
-    fn a_percent_sign_that_starts_no_escape_stays_as_written() {
-        for (text, want) in [
-            ("a%20b", "a b"),
-            ("a%2520b", "a%20b"),
-            ("%c3%A6", "\u{e6}"),
-            ("50%", "50%"),
-            ("50%2", "50%2"),
-            ("%zz", "%zz"),
-            ("%+5", "%+5"),
-            ("%\u{e6}x", "%\u{e6}x"),
-            ("a%FFb", "a\u{fffd}b"),
-        ] {
-            assert_eq!(percent_decoded(text), want, "{text}");
-        }
     }
 
     #[test]

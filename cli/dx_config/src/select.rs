@@ -114,16 +114,21 @@ fn suggestion(closest: Option<&str>) -> String {
     }
 }
 
-fn closest(name: &str, candidates: impl Iterator<Item = &'static str>) -> Option<String> {
-    let limit = (name.len() / 3).max(2);
+pub(crate) fn closest(
+    name: &str,
+    candidates: impl Iterator<Item = &'static str>,
+) -> Option<String> {
+    let limit = (name.chars().count() / 3).max(2);
     candidates
-        .map(|candidate| (distance(name, candidate), candidate))
+        .map(|candidate| (edit_distance(name, candidate), candidate))
         .filter(|(distance, _)| *distance <= limit)
         .min()
         .map(|(_, candidate)| candidate.to_owned())
 }
 
-fn distance(source: &str, target: &str) -> usize {
+#[must_use]
+#[inline]
+pub fn edit_distance(source: &str, target: &str) -> usize {
     let b_chars: Vec<char> = target.chars().collect();
     let mut row: Vec<usize> = (0..=b_chars.len()).collect();
     for (i, ca) in source.chars().enumerate() {

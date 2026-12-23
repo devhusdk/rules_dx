@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use serde_json::{Value, json};
-use std::path::Path;
 
 const LICENSE_EXTENSION: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
@@ -54,19 +53,6 @@ impl Composed {
             "preset": self.preset,
         })
     }
-}
-
-fn starlark_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-#[must_use]
-#[inline]
-pub fn local_rules_dx(rules_dx: &Path) -> String {
-    format!(
-        "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
-        starlark_string(&rules_dx.to_string_lossy()),
-    )
 }
 
 #[must_use]
@@ -181,6 +167,8 @@ pub fn module_body(module: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_module_bazel::local_rules_dx;
+    use std::path::Path;
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
 
@@ -223,12 +211,6 @@ mod tests {
         assert_eq!(Composed::from_value(&composed.to_value()), Ok(composed));
         let error = Composed::from_value(&json!({"files": {"a": 1}})).expect_err("not a string");
         assert!(error.contains("a is not a string"), "{error}");
-    }
-
-    #[test]
-    fn local_rules_dx_escapes_quotes_in_the_override_path() {
-        let module = local_rules_dx(Path::new("/a\"b\\c"));
-        assert!(module.contains("path = \"/a\\\"b\\\\c\","), "{module}");
     }
 
     #[test]

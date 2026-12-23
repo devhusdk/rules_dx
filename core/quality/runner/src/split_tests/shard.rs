@@ -376,9 +376,13 @@ pub(super) fn made_file<'command>(command: &'command Command, path: &str) -> &'c
     made[0]
 }
 
-fn system_path() -> Option<String> {
-    let root = std::env::var("SystemRoot").ok()?;
-    cfg!(windows).then(|| slashed(&format!("{root}/System32")))
+fn system_path(id: &str) -> Option<String> {
+    (cfg!(windows) && id == "dialyzer").then(|| {
+        slashed(&format!(
+            "{}/System32",
+            std::env::var("SystemRoot").unwrap()
+        ))
+    })
 }
 
 fn assert_hermetic(id: &str, command: &Command) {
@@ -403,11 +407,14 @@ fn assert_hermetic(id: &str, command: &Command) {
             "{id}: {key} is outside scratch"
         );
     }
-    let system_path = system_path();
-    let passed: Vec<String> = command
+    let (paths, others): (Vec<_>, Vec<_>) = command
         .env
         .iter()
-        .filter(|pair| !(pair.0 == "PATH" && Some(slashed(&pair.1)) == system_path))
+        .partition(|pair| pair.0.eq_ignore_ascii_case("PATH"));
+    let paths: Vec<String> = paths.iter().map(|pair| slashed(&pair.1)).collect();
+    assert_eq!(paths, Vec::from_iter(system_path(id)), "{id}: PATH");
+    let passed: Vec<String> = others
+        .into_iter()
         .map(|pair| &pair.0)
         .chain(&command.inherit)
         .map(|key| key.to_ascii_uppercase())

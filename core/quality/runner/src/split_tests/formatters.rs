@@ -142,7 +142,7 @@ const OTHER_TREE: &str = "dx-zanuda/impl/pkg/other.ml.cmt";
 #[test]
 fn zanuda_lists_the_typed_trees_of_its_batch_only() {
     let row = |kind: &str, source: &str, tree: &str| {
-        format!("{kind}\t${{scratch}}/{source}\t${{scratch}}/{tree}")
+        format!("{kind}\t${{scratch}}/{source}\t${{scratch}}/{tree}\n")
     };
     let implementation = row("impl", "pkg/a.ml", IMPL_TREE);
     let interface = row("intf", "pkg/a.mli", INTF_TREE);
@@ -156,7 +156,7 @@ fn zanuda_lists_the_typed_trees_of_its_batch_only() {
         let command = &planned.stages[0].checks[0].command;
         assert_eq!(command.make_files.len(), 1);
         let mut rows: Vec<String> = made_file(command, "${scratch}/dx-zanuda/list.tsv")
-            .lines()
+            .split_inclusive('\n')
             .map(slashed)
             .collect();
         rows.sort();

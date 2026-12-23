@@ -265,7 +265,6 @@ rust_test(
         "src/real/tests/crash_runs.rs",
         "src/real/tests/finding_runs.rs",
         "src/real/tests/planned_paths.rs",
-        "src/real/tests/steady_output.rs",
         "src/real/tool_env.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",

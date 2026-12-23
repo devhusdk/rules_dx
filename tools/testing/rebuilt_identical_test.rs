@@ -25,12 +25,13 @@ mod tests {
         ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
         (
             "HIDDEN_TOOL",
-            &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
+            &["RebuiltIdenticalToy, and it cannot be replayed: tools has no "],
         ),
         ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
         ("NO_ACTION", &["no spawn action"]),
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
+        ("REPLAYED_RANDOM", &["_no_action.note (", REPLAY]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
@@ -86,7 +87,9 @@ mod tests {
             "FIXED",
             "FIXED_TREE",
             "LISTED_TOOL",
+            "LINK_INPUT",
             "MODE",
+            "REPLAYED_FIXED",
             "TWO_STABLE_CONFIGURATIONS",
             "UNSTABLE_INTERMEDIATE",
         ] {

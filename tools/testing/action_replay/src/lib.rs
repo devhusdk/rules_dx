@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
-use dx_os_sys_core::fs::{link_dir, link_file};
+use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use dx_process_core::capture::run_checked;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,6 +95,17 @@ fn stage_input(exec_path: &str, source: &Path, dest: &Path) -> io::Result<()> {
     fs::copy(source, dest).map(drop)
 }
 
+fn stage_link(runfile: &str, dest: &Path) -> io::Result<()> {
+    if is_link(dest) {
+        return Ok(());
+    }
+    let target = dx_testing::runfile_link_target(runfile)?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    link_dir(&target, dest)
+}
+
 fn copy_input(source: &Path, dest: &Path) -> io::Result<()> {
     if source.is_dir() {
         dx_testing::copy_tree(source, dest);
@@ -138,8 +149,13 @@ fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Resul
             .map(|input| mapped(&text(&input[0]), strip))
             .ok_or_else(|| format!("{tool} is not an input"))?;
         let base = root.join(format!("{executable}.runfiles"));
-        for path in list(&tools[&tool]) {
-            let path = text(path);
+        for entry in list(&tools[&tool]) {
+            let path = text(&entry[0]);
+            if entry[1].as_bool().unwrap_or_default() {
+                stage_link(&path, &base.join(&path))
+                    .map_err(|err| format!("stage {path}: {err}"))?;
+                continue;
+            }
             let source = dx_testing::rlocation(&path).map_err(|err| err.to_string())?;
             link(&source, &base.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
@@ -315,6 +331,11 @@ pub fn replay(
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);
+        if input[3].as_bool().unwrap_or_default() {
+            stage_link(&text(&input[1]), &root.join(&path))
+                .map_err(|err| format!("stage {path}: {err}"))?;
+            continue;
+        }
         let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
             .map_err(|err| err.to_string())?;
         let source = match *surroundings {

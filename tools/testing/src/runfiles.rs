@@ -96,14 +96,26 @@ pub fn rlocation(key: &str) -> IoResult<PathBuf> {
     Err(Error::new(ErrorKind::NotFound, detail))
 }
 
-#[inline]
-pub fn runfile_is_link(key: &str) -> IoResult<bool> {
+fn in_runfiles_tree<Found>(
+    key: &str,
+    read: impl FnOnce(&Path) -> IoResult<Found>,
+) -> IoResult<Found> {
     let tree = runfiles_tree()
         .ok_or_else(|| Error::new(ErrorKind::NotFound, "the test has no runfiles tree"))?;
     let path = tree.join(key);
-    fs::symlink_metadata(&path)
-        .map(|metadata| metadata.is_symlink())
-        .map_err(|error| Error::new(error.kind(), format!("{}: {error}", path.display())))
+    read(&path).map_err(|error| Error::new(error.kind(), format!("{}: {error}", path.display())))
+}
+
+#[inline]
+pub fn runfile_is_link(key: &str) -> IoResult<bool> {
+    in_runfiles_tree(key, |path| {
+        fs::symlink_metadata(path).map(|metadata| metadata.is_symlink())
+    })
+}
+
+#[inline]
+pub fn runfile_link_target(key: &str) -> IoResult<PathBuf> {
+    in_runfiles_tree(key, |path| fs::read_link(path))
 }
 
 #[must_use]

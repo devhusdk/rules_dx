@@ -5,7 +5,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
-visibility(["//core/env/private/proto", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
+visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
 
 ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
@@ -13,7 +13,7 @@ ReplayInfo = provider(
         "actions": "Depset of structs of a spawn action's label, repository, mnemonic, output files, JSON record and the depset of files it reads and writes.",
         "direct": "Depset of structs of the label, mnemonic, input depset and output files of an action Bazel runs itself, like a symlink.",
         "tool_runfiles": "Runfiles of the executables in the attributes of the visited rules whose runfiles trees an action reads.",
-        "tools": "Depset of structs of the runfiles path of such an executable and the tuple of runfiles paths in its tree.",
+        "tools": "Depset of structs of the runfiles path of such an executable and the tuple of the runfiles paths in its tree, each with whether it is a link Bazel does not resolve.",
     },
 )
 
@@ -54,6 +54,8 @@ STAGED = "_replay_files"
 
 def _param_file(action):
     """Returns how Bazel splits the arguments of action around its param file, or None."""
+    if action.argv[0].split("/")[-1].removesuffix(".exe") == "jvm_host":
+        return {"head": 0, "prefix": "@", "tail": 0}
     spec = _PARAM_FILES.get(action.mnemonic)
     if spec == None or type(spec["head"]) == "int":
         return spec
@@ -80,9 +82,9 @@ def replay_tool(ctx, tool):
     return struct(
         name = runfiles_path(ctx.workspace_name, tool[DefaultInfo].files_to_run.executable.short_path),
         paths = tuple(
-            [runfiles_path(ctx.workspace_name, f.short_path) for f in runfiles.files.to_list()] +
-            [ctx.workspace_name + "/" + link.path for link in runfiles.symlinks.to_list()] +
-            [link.path for link in runfiles.root_symlinks.to_list()],
+            [(runfiles_path(ctx.workspace_name, f.short_path), f.is_symlink) for f in runfiles.files.to_list()] +
+            [(ctx.workspace_name + "/" + link.path, False) for link in runfiles.symlinks.to_list()] +
+            [(link.path, False) for link in runfiles.root_symlinks.to_list()],
         ),
     )
 
@@ -143,7 +145,7 @@ def _replay_info(target, ctx, edges, info_of):
             record = json.encode({
                 "argv": action.argv,
                 "env": action.env,
-                "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory] for f in inputs],
+                "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
                 "label": str(target.label),
                 "mnemonic": action.mnemonic,
                 "outputs": [[f.path, f.is_directory] for f in outputs],
@@ -188,20 +190,28 @@ full_replay_aspect = aspect(
     attr_aspects = _ALL,
 )
 
-def replay_aspect_requiring(required):
-    """Returns an aspect that collects the actions action_replay_test sees and the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
+def replay_aspect_requiring(*required, attr_aspects = _EDGES):
+    """Returns an aspect that collects the actions action_replay_test sees and the actions of the aspects required, as the AspectReplayInfo that the rule applying it passes on.
+
+    It takes the required aspects along to the deps in attr_aspects."""
     return aspect(
         implementation = _requiring_aspect_impl,
-        doc = "Collects the actions of a target and its deps with those of another aspect.",
-        attr_aspects = _EDGES,
-        requires = [required],
+        doc = "Collects the actions of a target and its deps with those of other aspects.",
+        attr_aspects = attr_aspects,
+        requires = list(required),
+    )
+
+def staged_runfiles(ctx, manifest, files):
+    """Returns the runfiles that hold manifest and, for a replay, files. Bazel takes a link whose target it does not resolve only at the path it has in every runfiles tree."""
+    return ctx.runfiles(
+        files = [manifest] + [f for f in files if f.is_symlink],
+        symlinks = {STAGED + "/" + f.path: f for f in files if not f.is_symlink},
     )
 
 def skip_reason(record, tools):
     """Returns why the action cannot be replayed, or an empty string."""
-    if any([tree not in tools for tree in record["runfiles_trees"]]):
-        return "runfiles tree of a tool missing from tools"
-    return ""
+    missing = [tree for tree in record["runfiles_trees"] if tree not in tools]
+    return "tools has no " + ", ".join(missing) + ", whose runfiles tree it reads" if missing else ""
 
 def _action_replay_impl(ctx):
     """Writes the replay manifest and carries every action input and output."""
@@ -231,10 +241,9 @@ def _action_replay_impl(ctx):
         "staged": ctx.workspace_name + "/" + STAGED,
         "tools": tools,
     }))
-    staged = {STAGED + "/" + f.path: f for f in depset(transitive = [action.files for action in collected]).to_list()}
     return [DefaultInfo(
         files = depset([manifest]),
-        runfiles = ctx.runfiles(files = [manifest], symlinks = staged).merge_all(tool_runfiles),
+        runfiles = staged_runfiles(ctx, manifest, depset(transitive = [action.files for action in collected]).to_list()).merge_all(tool_runfiles),
     )]
 
 _action_replay = rule(

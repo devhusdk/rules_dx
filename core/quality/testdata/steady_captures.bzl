@@ -1,0 +1,122 @@
+"""Tests that every quality tool writes the same capture each time it runs."""
+
+load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
+load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//core:rlocation.bzl", "runfiles_path")
+load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
+load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "replay_aspect_requiring", "replay_tool")
+load("//tools/testing:rebuilt_identical.bzl", "replayed_identical_test")
+load(":all_languages.bzl", "real_asciidoctor_lint_aspect", "real_captured_tools", "real_rust_typecheck_aspect")
+load(":real_aspect_subject.bzl", "REAL_ASPECTS")
+load(":runner_matrix_tests.bzl", "compatible")
+
+visibility("private")
+
+_PLATFORMS = ["linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]
+
+_STAMPED_TOOL_CONFIG = "shellcheck_path_collision"
+
+_ToolsInfo = provider(
+    doc = "Tools the quality actions of a target may run.",
+    fields = {"tools": "List of executable targets."},
+)
+
+def _tools_aspect_impl(_target, ctx):
+    tools = [ctx.attr._dart_summary_analyzer, ctx.attr._jvm_host, ctx.attr._quality_exec, ctx.attr._quality_plan]
+    for name in TOOL_DEFAULTS:
+        flag = getattr(ctx.attr, "_" + name)
+        tools.append(flag[DxQualityToolInfo].binary if DxQualityToolInfo in flag else flag)
+    return [_ToolsInfo(tools = [tool for tool in tools if tool[DefaultInfo].files_to_run and tool[DefaultInfo].files_to_run.executable])]
+
+_tools_aspect = aspect(
+    implementation = _tools_aspect_impl,
+    doc = "Finds the tools of the quality actions, whose runfiles trees a replay stages.",
+    attrs = {
+        "_dart_summary_analyzer": attr.label(cfg = "exec", default = "@dart_analyzer_source//:summary_analyzer", executable = True),
+        "_jvm_host": attr.label(cfg = "exec", default = "@dx_prebuilt//:jvm_host", executable = True),
+        "_quality_exec": attr.label(cfg = "exec", default = "@dx_prebuilt//dx:quality_exec", executable = True),
+        "_quality_plan": attr.label(cfg = "exec", default = "@dx_prebuilt//dx:quality_plan", executable = True),
+    } | {"_" + name: attr.label(default = "//config:" + name) for name in TOOL_DEFAULTS},
+)
+
+_replay_aspect = replay_aspect_requiring(android_sdk_aspect, real_asciidoctor_lint_aspect, real_rust_typecheck_aspect, attr_aspects = [], *REAL_ASPECTS)
+
+def _captures_impl(ctx):
+    target = ctx.attr.target[0]
+    replay = target[AspectReplayInfo].replay
+    actions = [action for action in replay.actions.to_list() if action.mnemonic.startswith("DxRealQuality")]
+    if not actions:
+        fail("no tool runs on %s" % target.label)
+    trees = {tree: True for action in actions for tree in json.decode(action.record)["runfiles_trees"]}
+    tools = {}
+    for tool in target[_ToolsInfo].tools:
+        name = runfiles_path(ctx.workspace_name, tool[DefaultInfo].files_to_run.executable.short_path)
+        if name in trees:
+            tools[name] = tool
+    plans = [f for action in actions for f in action.files.to_list() if f.basename.endswith("-plan.json")]
+    return [DefaultInfo(files = depset(plans)), AspectReplayInfo(replay = ReplayInfo(
+        actions = depset(actions),
+        direct = depset(),
+        tool_runfiles = replay.tool_runfiles.merge_all([tool[DefaultInfo].default_runfiles for tool in tools.values()]),
+        tools = depset([replay_tool(ctx, tool) for tool in tools.values()], transitive = [replay.tools]),
+    ))]
+
+_captures = rule(
+    implementation = _captures_impl,
+    doc = "Carries the actions that run the quality tools on target under one TEST_CONFIGS entry.",
+    attrs = {
+        "config": config_attr(),
+        "target": attr.label(
+            doc = "Target the tools check.",
+            aspects = [_tools_aspect, _replay_aspect],
+            cfg = config_transition,
+            mandatory = True,
+        ),
+    },
+)
+
+def _checked_here(case):
+    """Returns whether case checks code of the host with a tool that Bazel can share between builds."""
+    return "target_compatible_with" not in case and case["config"] != _STAMPED_TOOL_CONFIG
+
+def steady_capture_tests(name, cases):
+    """Declares a test per tool and configuration in cases that runs the tool again on the target of each case, a test that they run every tool with a capture, and a test_suite named name over them."""
+    captured = real_captured_tools()
+    groups = {}
+    subjects = {}
+    for case in [case for case in cases if _checked_here(case) and case["tool"] in captured]:
+        key = (case["target"], case["config"])
+        if key not in subjects:
+            subjects[key] = "%s_%d" % (name, len(subjects))
+            _captures(name = subjects[key], testonly = True, config = case["config"], tags = ["manual"], target = case["target"])
+        groups.setdefault((case["tool"], case["config"]), []).append((":" + subjects[key], case))
+    tests = ["%s_run_every_tool_test" % name]
+    rust_test(
+        name = tests[0],
+        size = "small",
+        srcs = ["steady_captures_test.rs"],
+        data = [":" + subject for subject in subjects.values()],
+        env = {
+            "CAPTURED_TOOLS": " ".join(captured),
+            "PLANS": " ".join(["$(rootpaths :%s)" % subject for subject in subjects.values()]),
+        },
+        target_compatible_with = compatible({}),
+        deps = [
+            "//tools/testing:dx_testing",
+            "@dx_crates//serde_json",
+        ],
+    )
+    for (tool, config), used in groups.items():
+        tests.append("%s_%s_%s_test" % (name, tool, config))
+        replayed_identical_test(
+            name = tests[-1],
+            size = "medium",
+            target_compatible_with = compatible({
+                platform: all([case.get(platform, False) for _, case in used])
+                for platform in _PLATFORMS
+            }),
+            targets = {subject: True for subject, _ in used}.keys(),
+        )
+    native.test_suite(name = name, tests = [":" + test for test in tests])

@@ -52,8 +52,8 @@ pub use process::{
 pub use rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 pub use runfiles::{
     dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,
-    rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfiles_manifest,
-    runfiles_root,
+    rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfile_link_target,
+    runfiles_manifest, runfiles_root,
 };
 pub use seeded::Seeded;
 pub use snapshot::{snapshot_diff, update_expect};

@@ -123,6 +123,7 @@ quality_family(
 
 workspace_policy(
     name = "opt_in_policy",
+    extends = "//core/quality/testdata/steady_sources:policy",
     families = [
         ":terraform_trivy_family",
         ":tombi_family",

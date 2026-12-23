@@ -12,6 +12,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
+load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
@@ -29,13 +30,14 @@ load(":js_node_fixture.bzl", "ambiguous_nodes", "stub_launcher", "windows_failur
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_captures.bzl", "lua_typecheck_capture_test")
-load(":real_result_cases.bzl", "real_result_cases")
+load(":real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_rust_lint_subject", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_rust_lint_harness_tests", "real_typecheck_fixture_tests")
 load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
+load(":steady_captures.bzl", "steady_capture_tests")
 load(":target_tool_runfiles.bzl", "target_tool_runfiles_test")
 load(":test_configs_test.bzl", "test_configs_test")
 load(
@@ -1568,6 +1570,11 @@ java_library(
     name = "spotbugs_dirty",
     srcs = ["spotbugs_matrix/SpotbugsDirty.java"],
     tags = ["manual"],
+)
+
+steady_capture_tests(
+    name = "steady_captures",
+    cases = REAL_RESULT_CASES + STEADY_CASES,
 )
 
 real_result_cases(name = "real_results")

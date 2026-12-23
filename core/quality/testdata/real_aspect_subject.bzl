@@ -145,7 +145,7 @@ visibility(["//core/..."])
 def _label_text(label):
     return strip_canonical(str(label))
 
-_REAL_ASPECTS = [
+REAL_ASPECTS = [
     real_cc_format_aspect,
     real_cue_format_aspect,
     real_jsonnet_format_aspect,
@@ -277,7 +277,7 @@ _REAL_ASPECTS = [
     real_yaml_lint_aspect,
 ]
 
-_real_aspect_subject = real_subject_rule(_REAL_ASPECTS)
+_real_aspect_subject = real_subject_rule(REAL_ASPECTS)
 
 def real_aspect_subject(target, name = None, **kwargs):
     """Declares the all-aspects subject of target; name defaults to <target name>_subject."""

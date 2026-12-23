@@ -1,0 +1,32 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load(":families.bzl", "steady_families")
+
+package(default_visibility = ["//core/quality/testdata:__subpackages__"])
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "families.bzl",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
+steady_families(name = "policy")
+
+rust_library(
+    name = "rust_dirty",
+    srcs = ["dirty.rs"],
+    edition = "2021",
+    tags = ["manual"],
+)
+
+dx_tool_config(
+    name = "graphql_config",
+    src = "graphql.json",
+    data = ["dirty.graphql"],
+    tool = "graphql_eslint",
+)

@@ -3,7 +3,7 @@
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason")
+load(":action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason", "staged_runfiles")
 
 visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
 
@@ -198,9 +198,8 @@ def _compared_actions(variants, tools, given, unstable):
         problems.append("the targets have no spawn action to build twice")
     return struct(builds = builds, problems = problems, staged = staged, tools = tools)
 
-def _impl(ctx):
-    variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
+def _check_providers(ctx, compared, tool_runfiles):
+    """Returns the providers of a test that runs the check on the manifest of compared."""
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
@@ -210,15 +209,27 @@ def _impl(ctx):
     }))
     executable = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = executable, target_file = ctx.executable._check, is_executable = True)
-    runfiles = ctx.runfiles(
-        files = [manifest],
-        symlinks = {STAGED + "/" + f.path: f for f in depset(transitive = compared.staged).to_list()},
-    ).merge_all([ctx.attr._check[0][DefaultInfo].default_runfiles] + [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
+    runfiles = staged_runfiles(ctx, manifest, depset(transitive = compared.staged).to_list()).merge_all([ctx.attr._check[0][DefaultInfo].default_runfiles] + tool_runfiles)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         OutputGroupInfo(rebuilt_identical_manifest = depset([manifest])),
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_MANIFEST": rlocation_path(ctx, manifest)}),
     ]
+
+_CHECK_ATTRS = {
+    "_check": attr.label(
+        default = "//tools/testing:rebuilt_identical_check",
+        executable = True,
+        cfg = no_coverage_transition,
+        doc = "Compares the outputs.",
+    ),
+    "_windows_os": windows_os_attr(),
+}
+
+def _impl(ctx):
+    variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
+    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
+    return _check_providers(ctx, compared, [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
 
 rebuilt_identical_test = rule(
     implementation = _impl,
@@ -238,12 +249,36 @@ rebuilt_identical_test = rule(
         ),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
         "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or have one action key in both builds."),
-        "_check": attr.label(
-            default = "//tools/testing:rebuilt_identical_check",
-            executable = True,
+    } | _CHECK_ATTRS,
+)
+
+def _replayed_impl(ctx):
+    infos = [target[AspectReplayInfo].replay for target in ctx.attr.targets]
+    tools = {tool.name: tool.paths for tool in depset(transitive = [info.tools for info in infos]).to_list()}
+    builds = []
+    problems = []
+    staged = []
+    for action in depset(transitive = [info.actions for info in infos]).to_list():
+        record = json.decode(action.record)
+        reason = skip_reason(record, tools)
+        if reason:
+            problems.append("%s %s cannot be replayed: %s" % (action.label, action.mnemonic, reason))
+            continue
+        staged.append(action.files)
+        builds.append(_build(action.label, action.mnemonic, action.outputs, action.outputs, record))
+    return _check_providers(ctx, struct(builds = builds, problems = problems, staged = staged, tools = tools), [info.tool_runfiles for info in infos])
+
+replayed_identical_test = rule(
+    implementation = _replayed_impl,
+    doc = "Runs each action that targets carry in AspectReplayInfo again as another host would, and fails when an output differs from the one Bazel wrote or an action cannot run again.",
+    test = True,
+    attrs = {
+        "targets": attr.label_list(
+            allow_empty = False,
             cfg = no_coverage_transition,
-            doc = "Compares the outputs of both builds.",
+            mandatory = True,
+            providers = [AspectReplayInfo],
+            doc = "Targets that carry the actions.",
         ),
-        "_windows_os": windows_os_attr(),
-    },
+    } | _CHECK_ATTRS,
 )

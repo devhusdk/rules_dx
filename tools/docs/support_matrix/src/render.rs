@@ -199,12 +199,7 @@ fn compiler_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
         })
         .collect();
     table(
-        &[
-            "Compiler",
-            "Driver",
-            "Coverage",
-            "Not supported on",
-        ],
+        &["Compiler", "Driver", "Coverage", "Not supported on"],
         &rows,
     )
 }

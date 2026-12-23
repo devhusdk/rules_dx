@@ -278,6 +278,9 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	if len(args.OtherGen) > 0 {
+		common.MarkPackage(args.Config, args.Rel)
+	}
 	return result
 }
 

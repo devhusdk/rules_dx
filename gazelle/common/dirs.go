@@ -144,6 +144,18 @@ func HasBuildFile(c *config.Config, rel string) bool {
 	return slices.ContainsFunc(c.ValidBuildFileNames, func(name string) bool { return IsFile(c, path.Join(rel, name)) })
 }
 
+func MarkPackage(c *config.Config, rel string) {
+	if d, ok := c.Exts[dirCacheKey].(*dirCache); ok {
+		d.mu.Lock()
+		d.values[cacheKey{"package", rel}] = true
+		d.mu.Unlock()
+	}
+}
+
+func IsPackage(c *config.Config, rel string) bool {
+	return HasBuildFile(c, rel) || Cached(c, "package", rel, func() bool { return false })
+}
+
 func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {
 	info, err := os.Lstat(absPath(c, rel))
 	if err != nil {

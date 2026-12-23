@@ -595,7 +595,8 @@ func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
 func resolverIndex(lang *SingleLang, entries ...struct {
 	pkg  string
 	name string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := lang.Kinds()[r.Kind()]; ok {
 			return lang
@@ -1649,6 +1650,39 @@ func TestResolveSkipDep(t *testing.T) {
 	}
 	if len(l.errors) != 0 {
 		t.Errorf("errors = %v", l.errors)
+	}
+}
+
+func TestResolveAmbiguousImportPrefersExistingDep(t *testing.T) {
+	for _, tc := range []struct {
+		name, existing, directive, want string
+		failures                        int
+	}{
+		{name: "no dep", failures: 1},
+		{name: "unrelated dep", existing: "//lib/c:Shared", want: "//lib/c:Shared", failures: 1},
+		{name: "dep on one match", existing: "//lib/a:Shared", want: "//lib/a:Shared"},
+		{name: "dep with repo name", existing: "@demo_repo//lib/a:Shared", want: "@demo_repo//lib/a:Shared"},
+		{name: "resolve adds another", existing: "//lib/a:Shared", directive: "dot dot Shared //lib/b:Shared", want: "//lib/a:Shared,//lib/b:Shared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newDotLang()
+			index := resolverIndex(l, struct{ pkg, name string }{"lib/a", "Shared"}, struct{ pkg, name string }{"lib/b", "Shared"})
+			var directives []rule.Directive
+			if tc.directive != "" {
+				directives = append(directives, rule.Directive{Key: "resolve", Value: tc.directive})
+			}
+			r := rule.NewRule(dotKind, "app")
+			if tc.existing != "" {
+				r.SetAttr("deps", []string{tc.existing})
+			}
+			l.Resolve(resolverConfig(t, directives), index, nil, r, WrapImportSet([]string{"Shared"}), label.New("demo_repo", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if len(l.errors) != tc.failures {
+				t.Errorf("errors = %v, want %d", l.errors, tc.failures)
+			}
+		})
 	}
 }
 

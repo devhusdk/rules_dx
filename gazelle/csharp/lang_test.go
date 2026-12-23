@@ -144,6 +144,16 @@ csharp_binary(
 	fixture.Rerun(t, NewLanguage, "FRIENDS = [\"Handwritten\"]\n\ncsharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = FRIENDS,\n)\n",
 		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": "FRIENDS"}},
 	)
+	for attr, want := range map[string]string{
+		"": "",
+		"    internals_visible_to = [\"Handwritten, PublicKey=0024\"],\n": `["Handwritten,PublicKey=0024"]`,
+	} {
+		fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n"+attr+"    keyfile = \"demo.snk\",\n)\n",
+			fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n", "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
+				"demo.internals_visible_to": want, "library_test.deps": `[":demo"]`,
+			}},
+		)
+	}
 	fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = [\"Handwritten\"] + select({\"//:x\": [\"Other\"], \"//conditions:default\": []}),\n)\n",
 		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": `["Handwritten","Program"]+select({"//:x":["Other"],"//conditions:default":[]})`}},
 	)

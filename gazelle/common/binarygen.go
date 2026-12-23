@@ -207,8 +207,9 @@ func assemblyName(file *rule.File, kind, name string) string {
 
 func setFriends(args language.GenerateArgs, lib *rule.Rule, dependents, empty []*rule.Rule) {
 	var friends []string
-	if existing := ExistingRule(args.File, lib.Kind(), lib.Name()); existing != nil && existing.Attr(friendsAttr) != nil {
-		if _, _, listed := splitSelects(existing.Attr(friendsAttr)); !listed {
+	if existing := ExistingRule(args.File, lib.Kind(), lib.Name()); existing != nil {
+		_, _, listed := splitSelects(existing.Attr(friendsAttr))
+		if existing.Attr("keyfile") != nil || existing.Attr(friendsAttr) != nil && !listed {
 			CarryAttr(args.File, lib, friendsAttr)
 			return
 		}

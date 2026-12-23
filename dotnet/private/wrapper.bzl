@@ -95,7 +95,11 @@ def dotnet_with_defaults(kwargs):
     rest, warnings_as_errors = dx_warnings_as_errors(kwargs, True, False)
     friends = rest.get("internals_visible_to")
     if type(friends) == "list":
-        rest = rest | {"internals_visible_to": friends + [friend + "_upstream" for friend in friends]}
+        upstream = []
+        for friend in friends:
+            assembly, comma, key = friend.partition(",")
+            upstream.append(assembly + "_upstream" + comma + key)
+        rest = rest | {"internals_visible_to": friends + upstream}
     return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_tfm_forward_kwargs(name, kwargs):

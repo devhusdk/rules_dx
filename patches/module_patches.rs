@@ -4,10 +4,13 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::path::Path;
 use std::process::ExitCode;
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 use serde_json::{Map, json};
+
+type GoSdk = (String, BTreeMap<String, (String, String)>);
 
 struct Dep<'module> {
     dev: bool,
@@ -228,43 +231,139 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
     }))
 }
 
-fn overrides_bzl(found: &serde_json::Value) -> String {
-    let patched: Vec<&serde_json::Value> = found
-        .get("overrides")
+fn items<'value>(
+    value: &'value serde_json::Value,
+    key: &str,
+) -> impl Iterator<Item = &'value serde_json::Value> {
+    value
+        .get(key)
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|entry| {
+}
+
+fn string<'value>(value: &'value serde_json::Value, key: &str) -> &'value str {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+}
+
+fn root_only(patch: &str, content: &str) -> Result<bool, String> {
+    let scope = content
+        .lines()
+        .take_while(|line| !line.starts_with("--- ") && !line.starts_with("diff "))
+        .find_map(|line| line.strip_prefix("Scope:"))
+        .map(str::trim);
+    match scope {
+        None => Ok(false),
+        Some("root") => Ok(true),
+        Some(other) => Err(format!(
+            "patches/{patch}: the only Scope is root, not {other:?}"
+        )),
+    }
+}
+
+fn quoted(content: &str) -> String {
+    format!("\"{}\"", content.escape_default())
+}
+
+fn user_patches_rs(
+    found: &serde_json::Value,
+    go_sdk: &GoSdk,
+    read: impl Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    let mut modules = Vec::new();
+    for entry in items(found, "overrides") {
+        let mut listed = items(entry, "patches")
+            .filter_map(serde_json::Value::as_str)
+            .peekable();
+        if listed.peek().is_none() {
+            continue;
+        }
+        let mut shipped = Vec::new();
+        for patch in listed {
+            let content = read(patch)?;
+            if !root_only(patch, &content)? {
+                let file = patch.rsplit_once('/').map_or(patch, |path| path.1);
+                shipped.push(format!(
+                    "Patch {{ file: {}, text: {} }}",
+                    quoted(file),
+                    quoted(&content)
+                ));
+            }
+        }
+        modules.push(format!(
+            "Module {{ name: {}, opt_in: {}, patch_strip: {}, patches: &[{}], version: {} }}",
+            quoted(string(entry, "name")),
+            entry.get("opt_in").is_some(),
             entry
-                .get("patches")
-                .and_then(serde_json::Value::as_array)
-                .is_some_and(|applied| !applied.is_empty())
+                .get("patch_strip")
+                .map_or_else(|| "0".to_owned(), ToString::to_string),
+            shipped.join(", "),
+            quoted(string(entry, "version")),
+        ));
+    }
+    let (go_version, archives) = go_sdk;
+    let sdks: Vec<String> = archives
+        .iter()
+        .map(|(platform, (archive, sha))| {
+            format!(
+                "({}, {}, {})",
+                quoted(platform),
+                quoted(archive),
+                quoted(sha)
+            )
         })
         .collect();
-    format!(
-        r#""""Generated from MODULE.bazel by //patches:module_patches; refresh with `bazel run //patches:update_generated`."""
+    Ok(format!(
+        "pub const MODULES: &[Module] = &[{}];
 
-visibility("private")
+pub const GO_SDK_VERSION: &str = {};
 
-OVERRIDES = json.decode("""{:#}""")
-"#,
-        json!(patched)
-    )
+pub const GO_SDKS: &[(&str, &str, &str)] = &[{}];
+
+#[derive(Clone, Copy, Debug)]
+pub struct Patch {{
+    pub file: &'static str,
+    pub text: &'static str,
+}}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Module {{
+    pub name: &'static str,
+    pub opt_in: bool,
+    pub patch_strip: u32,
+    pub patches: &'static [Patch],
+    pub version: &'static str,
+}}
+",
+        modules.join(", "),
+        quoted(go_version),
+        sdks.join(", "),
+    ))
+}
+
+fn read_file(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let [module_path, json_out, bzl_out] = args else {
-        return Err("usage: module_patches <MODULE.bazel> <out.json> <out.bzl>".to_owned());
+    let [module_path, sdk_path, json_out, rust_out] = args else {
+        return Err(
+            "usage: module_patches <MODULE.bazel> <go_sdk.json> <out.json> <out.rs>".to_owned(),
+        );
     };
-    let source =
-        fs::read_to_string(module_path).map_err(|error| format!("{module_path}: {error}"))?;
+    let module_file = Path::new(module_path);
+    let source = read_file(module_file)?;
     let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
+    let sdk = serde_json::from_str(&read_file(Path::new(sdk_path))?)
+        .map_err(|error| format!("{sdk_path}: {error}"))?;
+    let patches_dir = module_file.with_file_name("patches");
     let found = module_patches(&module)?;
-    for (out, text) in [
-        (json_out, format!("{found:#}\n")),
-        (bzl_out, overrides_bzl(&found)),
-    ] {
-        fs::write(out, text).map_err(|error| format!("{out}: {error}"))?;
+    let rust = user_patches_rs(&found, &sdk, |patch| read_file(&patches_dir.join(patch)))?;
+    for (out, content) in [(json_out, format!("{found:#}\n")), (rust_out, rust)] {
+        fs::write(out, content).map_err(|error| format!("{out}: {error}"))?;
     }
     Ok(())
 }
@@ -345,16 +444,57 @@ single_version_override(
         );
     }
 
+    fn rust(read_patch: impl Fn(&str) -> Result<String, String>) -> Result<String, String> {
+        let archives = [(
+            "linux_amd64".to_owned(),
+            ("go.tar.gz".to_owned(), "abc".to_owned()),
+        )];
+        let sdk = ("1.2".to_owned(), BTreeMap::from(archives));
+        user_patches_rs(&good(MODULE), &sdk, read_patch)
+    }
+
     #[test]
-    fn the_bzl_holds_the_overrides_that_have_patches() {
-        let found = good(MODULE);
-        let text = overrides_bzl(&found);
-        let (_, rest) = text.split_once("json.decode(\"\"\"").expect("opens");
-        let (data, _) = rest.split_once("\"\"\")").expect("closes");
-        let decoded: serde_json::Value = serde_json::from_str(data).expect("decodes");
+    fn the_rust_source_holds_every_patch_but_the_root_only_ones() {
+        let source = rust(|patch| {
+            Ok(match patch {
+                "foo/a.patch" => "Scope: root\n--- a/x\n",
+                "foo/b.patch" => "Why: \"é\"\n--- a/x\nScope: root\n",
+                _ => "c\r\n",
+            }
+            .to_owned())
+        })
+        .expect("source");
+        let (constants, _types) = source.split_once("\n\n#[derive").expect("types");
         assert_eq!(
-            decoded,
-            json!([found["overrides"][0], found["overrides"][1]])
+            constants,
+            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", text: "Why: \"\u{e9}\"\n--- a/x\nScope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", text: "c\r\n" }], version: "3.0" }];
+
+pub const GO_SDK_VERSION: &str = "1.2";
+
+pub const GO_SDKS: &[(&str, &str, &str)] = &[("linux_amd64", "go.tar.gz", "abc")];"#
+        );
+    }
+
+    #[test]
+    fn a_module_with_only_root_only_patches_keeps_its_version() {
+        let source = rust(|_| Ok("Scope: root\n".to_owned())).expect("source");
+        assert!(
+            source.contains(
+                r#"Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[], version: "3.0" }"#
+            ),
+            "{source}"
+        );
+    }
+
+    #[test]
+    fn a_patch_with_another_scope_or_no_file_is_refused() {
+        assert_eq!(
+            rust(|_| Ok("Scope: rot\n".to_owned())),
+            Err("patches/foo/a.patch: the only Scope is root, not \"rot\"".to_owned())
+        );
+        assert_eq!(
+            rust(|patch| Err(format!("{patch}: gone"))),
+            Err("foo/a.patch: gone".to_owned())
         );
     }
 

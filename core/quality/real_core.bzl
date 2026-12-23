@@ -667,7 +667,7 @@ def real_upstream_direct_sources(recognizers, target, ctx):
             continue
         recognized = True
         if found.error != "":
-            if not holds_workspace_source(ctx.rule.files):
+            if not holds_workspace_source(ctx.rule.files, generated = False):
                 continue
             return (True, {}, found.error)
         files.extend(found.files)

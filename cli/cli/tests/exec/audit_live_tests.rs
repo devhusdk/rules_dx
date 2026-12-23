@@ -32,7 +32,8 @@ pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"gi
 const GO_PACKAGE: &str = "github.com/google/go-cmp";
 const GO_RULE: &str = "vuln/GHSA-go-test-0001";
 const GO_FINDING: &str = "github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0)";
-const ONE_VULNERABILITY: &str = "audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set";
+const ONE_VULNERABILITY: &str =
+    "audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs";
 const ONE_LICENSE_FINDING: &str = "audit license: 1 license finding";
 
 #[derive(Debug, Eq, PartialEq)]
@@ -425,13 +426,6 @@ pub(super) fn write_all_lock_families(harness: &Harness) {
     write_maven_lock(harness);
     write_nuget_lock(harness);
     write_go_mod(harness);
-    harness.write_source(
-        &format!(
-            "third_party/powershell/{}",
-            Ecosystem::PowerShell.lockfile()
-        ),
-        "{\n  \"modules\": {}\n}\n",
-    );
 }
 
 pub(super) fn write_all_lock_families_with_advisories(harness: &Harness) {
@@ -677,7 +671,8 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
     let (code, out, err) = run_with(&["security"], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
     });
-    let summary = "audit security: 1 secret finding, 0 vulnerability findings, 0 lock files without a dependency set";
+    let summary =
+        "audit security: 1 secret finding, 0 vulnerability findings, 0 uncovered files or hubs";
     let finding = "gitleaks/aws-key: gitleaks/aws-key detected in src/app.py";
     assert_eq!(
         (code, out.as_str(), err.as_str()),

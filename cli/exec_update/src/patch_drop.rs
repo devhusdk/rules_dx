@@ -1,4 +1,4 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use dx_error::{DxError, Location};
 use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_process::Runner;
@@ -12,7 +12,6 @@ const MODULE: &str = "MODULE.bazel";
 #[derive(Debug, Default)]
 pub(crate) struct PatchDrops {
     fixed: BTreeMap<(String, String), Vec<Patch>>,
-    patched: BTreeSet<(String, String)>,
 }
 
 impl PatchDrops {
@@ -26,10 +25,6 @@ impl PatchDrops {
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
         }
         Ok(())
-    }
-
-    pub(crate) fn patched(&self, candidate: &Candidate) -> bool {
-        self.patched.contains(&key(candidate))
     }
 
     pub(crate) fn urgent(&self, candidate: &Candidate) -> bool {
@@ -96,13 +91,6 @@ pub(crate) fn find(
     let patched: Vec<(&Candidate, &Vec<Patch>)> = candidates
         .iter()
         .filter_map(|candidate| Some((*candidate, overrides.get(&candidate.package)?)))
-        .collect();
-    drops.patched = patched
-        .iter()
-        .map(|candidate_row| {
-            let (candidate, _) = *candidate_row;
-            key(candidate)
-        })
         .collect();
     let paths: Vec<String> = patched
         .iter()

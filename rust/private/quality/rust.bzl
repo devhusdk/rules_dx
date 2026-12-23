@@ -108,12 +108,31 @@ def _crate_deps_files(target, ctx, tool):
     ctx.actions.write(out, line + "\n")
     return [out]
 
+def _linked_sources_files(target, ctx, tool):
+    """Writes the checked-in inputs of a crate that rules_rust compiles through links in bin, which tells them from generated files."""
+    if _rust_common.crate_info in target:
+        crate = target[_rust_common.crate_info]
+    elif _rust_common.test_crate_info in target:
+        crate = target[_rust_common.test_crate_info].crate
+    else:
+        return []
+    if all([f.is_source for f in crate.srcs.to_list() + crate.compile_data.to_list()]):
+        return []
+    declared = target[DxClippyInfo].sources if DxClippyInfo in target else []
+    data = [f for dep in crate.compile_data_targets.to_list() for f in dep[DefaultInfo].files.to_list()]
+    paths = {f.short_path: True for f in declared + data if f.is_source and f.owner.repo_name == ""}
+    if not paths:
+        return []
+    out = ctx.actions.declare_file(ctx.label.name + "." + tool + ".dx_linked_sources.json")
+    ctx.actions.write(out, json.encode({"$message_type": "dx_linked_sources", "paths": sorted(paths)}) + "\n")
+    return [out]
+
 def _clippy_hook(target, ctx, _resolved, _capability, what, shared):
     if not shared.has_toolchain:
         fail(what + ": clippy needs the Rust family aspect")
     diagnostics = []
     if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
-        diagnostics = target[DxClippyInfo].diagnostics + _crate_deps_files(target, ctx, "clippy")
+        diagnostics = target[DxClippyInfo].diagnostics + _crate_deps_files(target, ctx, "clippy") + _linked_sources_files(target, ctx, "clippy")
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
@@ -122,7 +141,7 @@ def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
     diagnostics = []
     if DxRustcInfo in target and target[DxRustcInfo].diagnostics:
         info = target[DxRustcInfo]
-        diagnostics = info.diagnostics + ([] if info.from_clippy else _crate_deps_files(target, ctx, "rustc"))
+        diagnostics = info.diagnostics + ([] if info.from_clippy else _crate_deps_files(target, ctx, "rustc")) + _linked_sources_files(target, ctx, "rustc")
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rust_sources(target, ctx):
@@ -143,8 +162,12 @@ def harness_sources(target, capability, direct_sources):
         harness = target[_rust_common.crate_info]
     if harness == None:
         return None
+    inherited = harness.srcs.to_list()
+    for provider in [DxClippyInfo, DxRustcInfo]:
+        if provider in target:
+            inherited = inherited + target[provider].sources
     return struct(
-        sources = merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust"),
+        sources = merge_inherited_sources(direct_sources, inherited, "rust"),
         tool = _HARNESS_TOOLS[capability],
     )
 

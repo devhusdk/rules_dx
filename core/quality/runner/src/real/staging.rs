@@ -419,13 +419,6 @@ fn add_qml_root(roots: &mut Vec<PathBuf>, qmldir: &Path, text: &str) {
     }
 }
 
-pub(super) fn staged_names(tool: &RealTool) -> Vec<&str> {
-    tool.tool_files
-        .iter()
-        .map(|entry| entry.0.as_str())
-        .collect()
-}
-
 pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClasspath {
     let jars = |prefix: &'static str| {
         staged

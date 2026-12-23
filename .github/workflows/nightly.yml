@@ -35,9 +35,27 @@ jobs:
       publish: false
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+  cross-lints:
+    name: cross-lints (every crate can be linted for the other hosts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          local-repo-contents-cache: false
+      - name: Fail if Bazel would skip a cross lint test
+        run: bash tools/ci/cross_lints.sh
   nightly-issue:
     name: nightly-issue (open, update or close the failure issue)
-    needs: [ci, docs]
+    needs: [ci, cross-lints, docs]
     if: ${{ (success() || failure()) && github.event_name == 'schedule' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim

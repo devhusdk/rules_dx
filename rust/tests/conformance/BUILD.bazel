@@ -54,6 +54,15 @@ rust_library(
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
+rust_library(
+    name = "lint_undeclared",
+    srcs = ["lint_undeclared.rs"],
+    crate_root = "lint_undeclared.rs",
+    edition = "2024",
+    tags = ["manual"],
+    deps = [":lint_not_windows"],
+)
+
 cross_lint_absent(
     name = "lint_runtime_input",
 )

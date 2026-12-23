@@ -593,6 +593,7 @@ rust_test(
     crate_root = "check_forwarding_test.rs",
     data = [
         "check.sh",
+        "cross_lints.sh",
         "disk_watch.sh",
         "remote_cache_rc.sh",
         "test_timings.sh",
@@ -668,6 +669,21 @@ rust_test(
 )
 
 rust_test(
+    name = "cross_lints_test",
+    size = "small",
+    srcs = ["cross_lints_test.rs"],
+    crate_name = "cross_lints_test",
+    crate_root = "cross_lints_test.rs",
+    data = ["cross_lints.sh"],
+    env = {"DX_CROSS_LINTS_SH": "$(rootpath cross_lints.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "disk_watch_test",
     size = "small",
     srcs = ["disk_watch_test.rs"],
@@ -726,6 +742,7 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "check.sh",
+        "cross_lints.sh",
         "disk_watch.sh",
         "memory_budget.sh",
         "remote_cache_rc.sh",

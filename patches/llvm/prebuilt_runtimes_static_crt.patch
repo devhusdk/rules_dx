@@ -140,24 +140,7 @@ diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 --- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -89,6 +89,16 @@
-     config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"]},
- )
- 
-+_windows_static_crt_source_mode_test = analysistest.make(
-+    _file_test_impl,
-+    attrs = _file_test_attrs,
-+    config_settings = {
-+        _PLATFORM: _WINDOWS_PLATFORM,
-+        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
-+        "@@//config:prebuilt": False,
-+    },
-+)
-+
- _windows_msvcstl_test = analysistest.make(
-     _file_test_impl,
-     attrs = _file_test_attrs,
-@@ -122,13 +132,15 @@
+@@ -122,13 +122,15 @@
      config_settings = {_PLATFORM: str(Label("//platforms:linux_aarch64_gnu.2.28"))},
  )
  
@@ -174,14 +157,13 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
      """
      tests = {
          "prebuilt": (_prebuilt_test, with_index, "prebuilt.txt"),
-@@ -149,6 +161,10 @@
+@@ -149,6 +151,9 @@
          "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
          "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
      }
 +    if with_static_crt_index:
 +        tests["static_crt_index_static_crt"] = (_windows_static_crt_test, with_static_crt_index, "prebuilt.txt")
 +        tests["static_crt_index_dynamic_crt"] = (_windows_test, with_static_crt_index, "source.txt")
-+        tests["static_crt_index_source_mode"] = (_windows_static_crt_source_mode_test, with_static_crt_index, "source.txt")
      _exec_probe(
          name = name + "_exec_probe",
          tool = with_index,

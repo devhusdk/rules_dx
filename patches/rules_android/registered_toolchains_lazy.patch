@@ -1,5 +1,5 @@
 Upstream: held (bazelbuild/rules_android)
-Why: rules_android registers its Android and SDK toolchains and `@androidsdk` only as dev dependencies and their toolchain types are aliases to `@rules_dx//android/private/toolchain`, which registers the toolchains, and its Go requirements are `go_deps.module` tags instead of `go_deps.from_file`, which reads its `go.mod` in every build that evaluates `go_deps`, so a build without Android targets does not fetch the rules_android archive
+Why: rules_android registers its Android and SDK toolchains and `@androidsdk` only as dev dependencies, and its Go requirements are `go_deps.module` tags instead of `go_deps.from_file`, which reads its `go.mod` in every build that evaluates `go_deps`, so a build without Android targets does not fetch the rules_android archive
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 5be4dae..382c521 100644
@@ -74,33 +74,3 @@ index 5be4dae..382c521 100644
  
  flag_alias(
      name = "android_fixed_resource_neverlinking",
-diff --git a/toolchains/android/BUILD b/toolchains/android/BUILD
-index 941fbe1..b70cc56 100644
---- a/toolchains/android/BUILD
-+++ b/toolchains/android/BUILD
-@@ -13,8 +13,9 @@ filegroup(
- )
- 
- # Android Toolchain Type
--toolchain_type(
-+alias(
-     name = "toolchain_type",
-+    actual = "@@//android/private/toolchain:android_toolchain_type",
-     visibility = ["//visibility:public"],
- )
- 
-diff --git a/toolchains/android_sdk/BUILD b/toolchains/android_sdk/BUILD
-index fda8241..d3b360f 100644
---- a/toolchains/android_sdk/BUILD
-+++ b/toolchains/android_sdk/BUILD
-@@ -11,8 +11,9 @@ filegroup(
- )
- 
- # Android SDK Toolchain Type
--toolchain_type(
-+alias(
-     name = "toolchain_type",
-+    actual = "@@//android/private/toolchain:android_sdk_toolchain_type",
-     visibility = ["//visibility:public"],
- )
- 

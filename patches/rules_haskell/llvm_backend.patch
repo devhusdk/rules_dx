@@ -1,4 +1,5 @@
-Upstream: none (rules_dx only: LLVM backend tied to hermetic LLVM)
+Upstream: held (tweag/rules_haskell)
+Why: `haskell_toolchain` takes `llc` and `opt`, with which GHC compiles through its LLVM backend
 --- a/haskell/toolchain.bzl
 +++ b/haskell/toolchain.bzl
 @@ -78,6 +78,19 @@ def _run_ghc(

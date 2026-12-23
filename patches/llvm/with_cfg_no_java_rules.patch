@@ -1,4 +1,4 @@
-Upstream: none (llvm only builds C++ rules with its own copy of with_cfg.bzl: other users of with_cfg.bzl need the providers of the Java rules)
+Upstream: held (hermeticbuild/hermetic-llvm)
 Why: llvm's own with_cfg.bzl no longer loads the providers of the Java rules. llvm uses it for C++ rules only, but the load made every build that reaches the llvm runtimes or tools fetch `rules_java`
 
 diff --git a/MODULE.bazel b/MODULE.bazel

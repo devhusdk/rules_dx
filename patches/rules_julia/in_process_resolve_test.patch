@@ -1,4 +1,5 @@
-Upstream: none (rules_dx only: startup speed of the lockfile test)
+Upstream: held (periareon/rules_julia)
+Why: The lockfile test checks a manifest in its own process when the process runs the Julia the manifest is for, which saves starting Julia again
 diff -ruN a/julia/pkg/private/pkg_tester_core.jl b/julia/pkg/private/pkg_tester_core.jl
 --- a/julia/pkg/private/pkg_tester_core.jl
 +++ b/julia/pkg/private/pkg_tester_core.jl

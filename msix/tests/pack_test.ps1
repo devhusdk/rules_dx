@@ -75,7 +75,7 @@ function Build-Spec {
     }
 }
 
-function New-FakePackage {
+function Write-FakePackage {
     param([string]$Path, [DateTimeOffset]$Time, [bool]$Zip64)
     $stream = [System.IO.File]::Create($Path)
     $zip = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create, $true)
@@ -148,7 +148,7 @@ function Invoke-Pack {
     $env:DX_FAKE_CAPTURE = $capture
     if (-not $FakePackage) {
         $FakePackage = Join-Path $dir 'fake.msix'
-        New-FakePackage -Path $FakePackage -Time $Time -Zip64 $Zip64
+        Write-FakePackage -Path $FakePackage -Time $Time -Zip64 $Zip64
     }
     $env:DX_FAKE_PACKAGE = $FakePackage
     $env:DX_FAKE_MAKEAPPX_FAIL = if ($Fail) { '1' } else { $null }

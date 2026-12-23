@@ -34,7 +34,6 @@ elixir_test(
         "test/catalog_test.exs",
         "test/test_helper.exs",
     ],
-    visibility = ["//tools/coverage/conformance:__pkg__"],
     deps = [":erlang_app"],
 )
 

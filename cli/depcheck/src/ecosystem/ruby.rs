@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use dx_lockfiles::gemfile_lock;
 use regex::Regex;
 use std::path::Path;
 
@@ -51,4 +52,15 @@ pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
         );
     }
     Ok(deps)
+}
+
+#[inline]
+pub fn parse_ruby_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(gemfile_lock::parse(&text)
+        .map_err(DepcheckError::LockFile)?
+        .gems
+        .iter()
+        .map(|gem| (normalize_lower(gem.name), gem.version.to_owned()))
+        .collect())
 }

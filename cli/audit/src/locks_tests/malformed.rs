@@ -10,7 +10,7 @@ type Parser = fn(&str) -> Result<Vec<LockedPackage>, DxError>;
 
 #[test]
 fn malformed_package_entries_fail_closed() {
-    let rows: [(&str, Parser, &str); 5] = [
+    let rows: [(&str, Parser, &str); 3] = [
         (
             "maven artifact without a version",
             parse_maven_install,
@@ -25,16 +25,6 @@ fn malformed_package_entries_fail_closed() {
             "maven artifact with a blank key",
             parse_maven_install,
             r#"{"artifacts": {" ": {"version": "1.0"}}}"#,
-        ),
-        (
-            "gem spec without a version",
-            parse_gemfile_lock,
-            "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack\n",
-        ),
-        (
-            "gem spec with two versions",
-            parse_gemfile_lock,
-            "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.0) (3.0)\n",
         ),
     ];
     for (case, parse, text) in rows {

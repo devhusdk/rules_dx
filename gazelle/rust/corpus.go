@@ -2,6 +2,8 @@ package rust
 
 import (
 	"bytes"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -58,6 +60,37 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 		Name:    "@" + rulesRepo + "//core/quality:fixtures.bzl",
 		Symbols: []string{"real_source_target"},
 	}
+}
+
+const (
+	moduleSrcsKind      = "module_srcs"
+	moduleSrcsName      = "module_srcs"
+	moduleSrcsDirective = "dx_module_srcs"
+)
+
+//go:embed unshipped_packages.json
+var unshippedPackagesJSON []byte
+
+var unshippedPackages = sync.OnceValue(func() []string {
+	var patterns []string
+	if err := json.Unmarshal(unshippedPackagesJSON, &patterns); err != nil {
+		panic("unshipped_packages.json: " + err.Error())
+	}
+	return patterns
+})
+
+func moduleSrcsLoads() rule.LoadInfo {
+	return rule.LoadInfo{Name: "//tools/testing:module_srcs.bzl", Symbols: []string{moduleSrcsKind}}
+}
+
+func planModuleSrcs(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
+	if args.File == nil && len(gen) == 0 && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
+		return nil
+	}
+	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
+		return nil
+	}
+	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}
 }
 
 type corpusPlan struct {

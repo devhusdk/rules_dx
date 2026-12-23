@@ -309,5 +309,10 @@ func TestGenerateMainRequiredBySibling(t *testing.T) {
 	}
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{Write: map[string]string{"greet.rb": main, "helper.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb","helper.rb"]`, "greet.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"helper.rb"}, Want: map[string]string{"demo": "", "greet": BinaryKind, "greet.srcs": `["greet.rb"]`, "greet.deps": ""}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"greet.rb": main, "greet_test.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"greet_test.rb"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`, "greet_test": ""}},
 	)
 }

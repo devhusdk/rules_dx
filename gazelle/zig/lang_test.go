@@ -365,4 +365,8 @@ func TestGenerateMainImportedByLibrary(t *testing.T) {
 		fixture.Step{Write: map[string]string{"root.zig": "const util = @import(\"util.zig\");\n", "util.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig","util.zig"]`, "cli.main": `"cli.zig"`, "cli.deps": `[":demo"]`}},
 		fixture.Step{Write: map[string]string{"util.zig": ""}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.main": `"cli.zig"`}},
 	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"root.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig"]`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"root.zig"}, Want: map[string]string{"demo": "", "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": ""}},
+	)
 }

@@ -712,6 +712,12 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
+	if lib.empty {
+		inner := owns
+		owns = func(r *rule.Rule) bool {
+			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner == nil || inner(r)
+		}
+	}
 	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))

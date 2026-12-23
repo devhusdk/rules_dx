@@ -163,6 +163,10 @@ func (e *Entries) withoutSources(name string) bool {
 	return managed && OwnsByName(e.args, "")(r)
 }
 
+func (e *Entries) brokenLibrary(r *rule.Rule, kind, name string) bool {
+	return r.Kind() == kind && r.Name() == name && slices.ContainsFunc(ruleSources(e.args.File, r), e.Gone)
+}
+
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
 	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }

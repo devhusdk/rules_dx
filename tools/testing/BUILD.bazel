@@ -8,6 +8,7 @@ load(":action_replay.bzl", "action_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
+load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
 load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -18,15 +19,7 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
     [
-        "action_replay_test.rs",
-        "bench_output_test.rs",
         "cc_windows_facts_test.rs",
-        "clang_diagnostics_test.rs",
-        "format_test.rs",
-        "gazelle_compile_test.rs",
-        "java_diagnostics_test.rs",
-        "kotlin_diagnostics_test.rs",
-        "node_diagnostics_test.rs",
         "rebuilt_identical.bzl",
         "web_app_logo.png",
         "web_app_site_client.test.js",
@@ -34,13 +27,36 @@ exports_files(
     visibility = VIS_TOOLS_PUBLIC,
 )
 
-exports_files(
-    [
-        "binary_exit_test.rs",
-        "subcommand_test.rs",
-    ],
-    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-)
+[
+    rust_library(
+        name = name + "_crate",
+        testonly = True,
+        srcs = [name + ".rs"],
+        visibility = visibility,
+    )
+    for name, visibility in [
+        ("action_replay_test", VIS_TOOLS_PUBLIC),
+        ("bench_output_test", VIS_TOOLS_PUBLIC),
+        (
+            "binary_exit_test",
+            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+        ),
+        ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
+        ("format_test", VIS_TOOLS_PUBLIC),
+        ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
+        (
+            "hello_output_test",
+            ["//visibility:public"],
+        ),
+        ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
+        ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
+        ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
+        (
+            "subcommand_test",
+            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+        ),
+    ]
+]
 
 rust_library(
     name = "dx_testing",
@@ -492,15 +508,28 @@ rust_binary(
     crate_name = "rebuilt_identical_check",
     crate_root = "rebuilt_identical_check.rs",
     visibility = VIS_TOOLS_PUBLIC,
-    deps = ["//cli/path_resolve:dx_path_resolve"],
+    deps = [
+        ":dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/action_replay:dx_testing_action_replay",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(
     name = "rebuilt_identical_check_test",
     size = "small",
     crate = ":rebuilt_identical_check",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
+
+rust_binary(
+    name = "rebuilt_identical_toy",
+    srcs = ["rebuilt_identical_toy.rs"],
+    crate_name = "rebuilt_identical_toy",
+    crate_root = "rebuilt_identical_toy.rs",
+)
+
+rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
 
 rust_binary(
     name = "locks",
@@ -587,7 +616,6 @@ rust_test(
 
 exports_files(
     [
-        "hello_output_test.rs",
         "runfiles_present_test.rs",
     ],
     visibility = ["//visibility:public"],
@@ -599,7 +627,7 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "child_runfiles.bzl",
@@ -614,7 +642,9 @@ real_source_target(
         "no_build_paths.bzl",
         "path_mapping.bzl",
         "rebuilt_identical.bzl",
+        "rebuilt_identical_tests.bzl",
         "platform_config.bzl",
+        "prost_crate.bzl",
         "stub_target.bzl",
         "test.bzl",
         "test_macros.bzl",
@@ -627,15 +657,10 @@ real_source_target(
         "subcommand_test.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 analysis_srcs_tests(name = "analysis_srcs_test")
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(name = "module_srcs")
 

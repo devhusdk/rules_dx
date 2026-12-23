@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary")
+load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -8,7 +8,6 @@ exports_files([
     "Cargo.toml",
     "README.md",
     "defs.bzl",
-    "verify_test.rs",
 ])
 
 rust_binary(
@@ -23,6 +22,13 @@ rust_binary(
     ],
 )
 
+rust_library(
+    name = "verify_test_crate",
+    testonly = True,
+    srcs = ["verify_test.rs"],
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
@@ -32,16 +38,7 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/deploy.md",
         "//examples/shared-rust:README.md",
@@ -50,11 +47,10 @@ real_source_target(
         "//qt:README.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

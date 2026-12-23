@@ -5,7 +5,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
     ":coverage_instrumentation_test.bzl",
@@ -344,11 +344,17 @@ _PARITY_BUILTINS = {
     for platform in _PARITY_BUILTINS
 ]
 
+rust_library(
+    name = "prebuilt_runtimes_parity_test_crate",
+    testonly = True,
+    srcs = ["prebuilt_runtimes_parity_test.rs"],
+)
+
 [
     rust_test(
         name = "prebuilt_runtimes_parity_{}_test".format(platform.replace(".", "_")),
         size = "small",
-        srcs = ["prebuilt_runtimes_parity_test.rs"],
+        crate = ":prebuilt_runtimes_parity_test_crate",
         data = [
             ":{}_archive".format(platform.replace(".", "_")),
             ":{}_source".format(platform.replace(".", "_")),
@@ -469,7 +475,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

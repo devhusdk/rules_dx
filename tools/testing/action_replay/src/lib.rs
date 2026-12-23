@@ -1,0 +1,495 @@
+#[cfg(target_os = "macos")]
+use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
+use dx_os_sys_core::fs::{link_dir, link_file};
+use dx_process_core::capture::run_checked;
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+
+#[cfg(test)]
+mod tests;
+
+pub type Outputs = BTreeMap<String, Vec<u8>>;
+
+#[derive(Debug, Clone, Copy)]
+pub enum Surroundings<'dir> {
+    AsBuilt,
+    MovedRepositories(&'dir Path),
+    OtherHost,
+}
+
+#[must_use]
+#[inline]
+pub fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn link(source: &Path, dest: &Path) -> io::Result<()> {
+    if source.is_dir() {
+        fs::create_dir_all(dest)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            link(&entry.path(), &dest.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if dest.exists() {
+        return Ok(());
+    }
+    link_file(&fs::canonicalize(source)?, dest)
+}
+
+// Why: Bazel stages a source directory as one link, and the macOS SDK that every C++ and Rust action reads holds thousands of files.
+fn link_input(source: &Path, dest: &Path) -> io::Result<()> {
+    if !source.is_dir() {
+        return link(source, dest);
+    }
+    let real = fs::canonicalize(source)?;
+    if fs::canonicalize(dest).is_ok_and(|staged| staged == real) {
+        return Ok(());
+    }
+    if dest.exists() {
+        for entry in fs::read_dir(&real)? {
+            let entry = entry?;
+            link_input(&entry.path(), &dest.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    link_dir(&real, dest)
+}
+
+// Why: a tool that resolves links sees the same source path in every sandbox of one checkout, so only a copy shows an output that depends on where the checkout is.
+fn stage_input(exec_path: &str, source: &Path, dest: &Path) -> io::Result<()> {
+    if exec_path.starts_with("bazel-out/") {
+        return link(source, dest);
+    }
+    if exec_path.starts_with("external/") || source.is_dir() {
+        return link_input(source, dest);
+    }
+    if dest.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source, dest).map(drop)
+}
+
+fn copy_input(source: &Path, dest: &Path) -> io::Result<()> {
+    if source.is_dir() {
+        dx_testing::copy_tree(source, dest);
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source, dest).map(drop)
+}
+
+fn read_output(path: &Path, name: String, outputs: &mut Outputs) -> io::Result<()> {
+    if !path.is_dir() {
+        let _new = outputs.insert(name, fs::read(path)?);
+        return Ok(());
+    }
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let child = format!("{name}/{}", entry.file_name().to_string_lossy());
+        read_output(&entry.path(), child, outputs)?;
+    }
+    Ok(())
+}
+
+fn mapped(path: &str, strip: bool) -> String {
+    match path
+        .strip_prefix("bazel-out/")
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((_, tail)) if strip => format!("bazel-out/cfg/{tail}"),
+        _ => path.to_owned(),
+    }
+}
+
+fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
+    for tree in list(&action["runfiles_trees"]) {
+        let tool = text(tree);
+        let executable = list(&action["inputs"])
+            .iter()
+            .find(|input| text(&input[1]) == tool)
+            .map(|input| mapped(&text(&input[0]), strip))
+            .ok_or_else(|| format!("{tool} is not an input"))?;
+        let base = root.join(format!("{executable}.runfiles"));
+        for path in list(&tools[&tool]) {
+            let path = text(path);
+            let source = dx_testing::rlocation(&path).map_err(|err| err.to_string())?;
+            link(&source, &base.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn xcode_query(developer_dir: Option<&str>, args: &[&str]) -> Result<String, String> {
+    static ANSWERS: Mutex<BTreeMap<Vec<String>, String>> = Mutex::new(BTreeMap::new());
+    let key: Vec<String> = developer_dir
+        .iter()
+        .chain(args)
+        .map(|&part| part.to_owned())
+        .collect();
+    let mut answers = ANSWERS.lock().map_err(|err| err.to_string())?;
+    if let Some(answer) = answers.get(&key) {
+        return Ok(answer.clone());
+    }
+    let (program, rest) = args.split_first().ok_or("empty Xcode query")?;
+    let variable = developer_dir.map(|dir| ("DEVELOPER_DIR", dir));
+    let mut command = Command::new(program);
+    let _command = command.args(rest).envs(variable);
+    let output =
+        run_checked(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+    let answer = output.stdout_text().trim().to_owned();
+    let _previous = answers.insert(key, answer.clone());
+    Ok(answer)
+}
+
+#[cfg(target_os = "macos")]
+fn developer_dir_of(version: &str) -> Result<String, String> {
+    let selected = xcode_query(None, &[XCODE_SELECT, "--print-path"])?;
+    developer_dir(version, Some(&selected), Path::new(APPLICATIONS))
+        .map(|dir| dir.display().to_string())
+        .map_err(|failure| failure.message)
+}
+
+fn runs_xcode_tool(argv: &[String]) -> bool {
+    argv.iter().any(|arg| arg.contains("__BAZEL_XCODE_"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn xcode_env(
+    vars: &Map<String, Value>,
+    argv: &[String],
+) -> Result<Vec<(&'static str, String)>, String> {
+    if vars.contains_key("XCODE_VERSION_OVERRIDE") || runs_xcode_tool(argv) {
+        return Err("the action needs Xcode, which only macOS has".to_owned());
+    }
+    Ok(Vec::new())
+}
+
+#[cfg(target_os = "macos")]
+fn xcode_env(
+    vars: &Map<String, Value>,
+    argv: &[String],
+) -> Result<Vec<(&'static str, String)>, String> {
+    let mut env = Vec::new();
+    let xcode_tool = runs_xcode_tool(argv);
+    let developer_dir = match vars.get("XCODE_VERSION_OVERRIDE") {
+        Some(version) => developer_dir_of(&text(version))?,
+        None if xcode_tool => xcode_query(None, &[XCODE_SELECT, "--print-path"])?,
+        None => return Ok(env),
+    };
+    let sdk = match (
+        vars.get("APPLE_SDK_PLATFORM"),
+        vars.get("APPLE_SDK_VERSION_OVERRIDE"),
+    ) {
+        (Some(platform), Some(version)) => Some(format!(
+            "{}{}",
+            text(platform).to_ascii_lowercase(),
+            text(version)
+        )),
+        _ => xcode_tool.then(|| "macosx".to_owned()),
+    };
+    if let Some(sdk) = sdk {
+        let query = [XCRUN, "--sdk", &sdk, "--show-sdk-path"];
+        let sdkroot = xcode_query(Some(&developer_dir), &query)?;
+        env.push(("SDKROOT", sdkroot));
+    }
+    if xcode_tool && !vars.contains_key("ZERO_AR_DATE") {
+        env.push(("ZERO_AR_DATE", "1".to_owned()));
+    }
+    env.push(("DEVELOPER_DIR", developer_dir));
+    Ok(env)
+}
+
+fn count(spec: &Map<String, Value>, key: &str) -> Result<usize, String> {
+    spec.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or_else(|| format!("param_file.{key} is not a count"))
+}
+
+#[derive(Debug)]
+pub struct Base(PathBuf);
+
+impl Base {
+    #[must_use]
+    #[inline]
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Base {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+#[cfg(windows)]
+#[inline]
+pub fn short_base(scratch: &Path, part: usize) -> Result<Base, String> {
+    let volume = scratch.ancestors().last().unwrap_or(scratch);
+    let base = volume.join(format!("dxr{}p{part}", std::process::id()));
+    fs::create_dir_all(&base).map_err(|err| format!("create {}: {err}", base.display()))?;
+    Ok(Base(base))
+}
+
+#[cfg(not(windows))]
+#[inline]
+pub fn short_base(scratch: &Path, _part: usize) -> Result<Base, String> {
+    Ok(Base(scratch.to_path_buf()))
+}
+
+fn staged_program(root: &Path, program: &str) -> PathBuf {
+    let staged = root.join(program);
+    let mut exe = staged.clone().into_os_string();
+    exe.push(env::consts::EXE_SUFFIX);
+    [staged, PathBuf::from(exe)]
+        .into_iter()
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from(program))
+}
+
+#[cfg(unix)]
+fn program_command(root: &Path, program: &str) -> Command {
+    let mut command = Command::new(staged_program(root, program));
+    let _named = std::os::unix::process::CommandExt::arg0(&mut command, program);
+    command
+}
+
+#[cfg(not(unix))]
+fn program_command(root: &Path, program: &str) -> Command {
+    Command::new(staged_program(root, program))
+}
+
+fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
+    let home = root.join("home");
+    fs::create_dir_all(&home).map_err(|err| format!("{}: {err}", home.display()))?;
+    Ok([
+        ("HOME", home.into_os_string()),
+        ("LANG", OsString::from("C.UTF-8")),
+        ("TZ", OsString::from("Pacific/Kiritimati")),
+        ("USER", OsString::from("replay")),
+    ])
+}
+
+#[inline]
+pub fn replay(
+    action: &Value,
+    manifest: &Value,
+    root: &Path,
+    surroundings: &Surroundings<'_>,
+) -> Result<Outputs, String> {
+    let tools = &manifest["tools"];
+    let staged = text(&manifest["staged"]);
+    let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
+    let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
+    for input in list(&action["inputs"]) {
+        let exec_path = text(&input[0]);
+        let path = mapped(&exec_path, strip);
+        let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+            .map_err(|err| err.to_string())?;
+        let source = match *surroundings {
+            Surroundings::MovedRepositories(dir) if exec_path.starts_with("external/") => {
+                let copy = dir.join(&exec_path);
+                copy_input(&source, &copy).map_err(|err| format!("copy {exec_path}: {err}"))?;
+                copy
+            }
+            _ => source,
+        };
+        let dest = root.join(&path);
+        stage_input(&exec_path, &source, &dest).map_err(|err| format!("stage {path}: {err}"))?;
+    }
+    stage_trees(action, tools, root, strip)?;
+    let outputs: Vec<(String, String)> = list(&action["outputs"])
+        .iter()
+        .map(|out| {
+            let exec_path = text(&out[0]);
+            let path = mapped(&exec_path, strip);
+            (exec_path, path)
+        })
+        .collect();
+    for (declared, (_, out)) in list(&action["outputs"]).iter().zip(&outputs) {
+        let path = root.join(out);
+        let is_directory = declared[1].as_bool().unwrap_or_default();
+        if let Some(dir) = path.ancestors().nth(usize::from(!is_directory)) {
+            fs::create_dir_all(dir).map_err(|err| format!("{out}: {err}"))?;
+        }
+    }
+    let (program, rest) = argv.split_first().ok_or("empty argv")?;
+    let mut command = program_command(root, program);
+    let tmp = root.join("tmp");
+    fs::create_dir_all(&tmp).map_err(|err| format!("{}: {err}", tmp.display()))?;
+    let _unused = command
+        .current_dir(root)
+        .env_clear()
+        .envs(["TMPDIR", "TMP", "TEMP"].map(|key| (key, &tmp)));
+    if matches!(surroundings, Surroundings::OtherHost) {
+        let _other = command.envs(other_host(root)?);
+    }
+    match action["param_file"].as_object() {
+        Some(spec) => {
+            let head = count(spec, "head")?;
+            let tail = count(spec, "tail")?;
+            let body_len = rest
+                .len()
+                .checked_sub(head + tail)
+                .ok_or("argv is shorter than its param file frame")?;
+            let (before, remainder) = rest.split_at(head);
+            let (body, after) = remainder.split_at(body_len);
+            fs::write(root.join("replay.params"), body.join("\n"))
+                .map_err(|err| format!("write params: {err}"))?;
+            let prefix = spec.get("prefix").map_or_else(String::new, text);
+            let _framed = command
+                .args(before)
+                .arg(format!("{prefix}replay.params"))
+                .args(after);
+        }
+        None => {
+            let _args = command.args(rest);
+        }
+    }
+    let no_vars = Map::new();
+    let vars = action["env"].as_object().unwrap_or(&no_vars);
+    let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
+    let _xcode = command.envs(xcode_env(vars, &argv)?);
+    let _ran =
+        run_checked(&mut command, dx_test_wait::time_left()).map_err(|err| err.to_string())?;
+    let mut written = Outputs::new();
+    for (exec_path, out) in outputs {
+        read_output(&root.join(&out), exec_path, &mut written)
+            .map_err(|err| format!("{out}: {err}"))?;
+    }
+    Ok(written)
+}
+
+fn config_stripped(bytes: &[u8]) -> Vec<u8> {
+    const OUT: &[u8] = b"bazel-out/";
+    let mut stripped = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(OUT.len()).position(|window| window == OUT) {
+        let (head, tail) = rest.split_at(at + OUT.len());
+        stripped.extend_from_slice(head);
+        rest = tail;
+        if let Some(end) = rest
+            .iter()
+            .position(|&byte| byte == b'/' || byte.is_ascii_whitespace())
+            .filter(|&end| rest.get(end) == Some(&b'/'))
+        {
+            stripped.extend_from_slice(b"cfg");
+            rest = rest.split_at(end).1;
+        }
+    }
+    stripped.extend_from_slice(rest);
+    stripped
+}
+
+#[must_use]
+#[inline]
+pub fn same_output(expected: &[u8], replayed: &[u8]) -> bool {
+    expected == replayed || config_stripped(expected) == config_stripped(replayed)
+}
+
+#[must_use]
+#[inline]
+pub fn different(
+    [expected, replayed]: &[Outputs; 2],
+    same: impl Fn(&[u8], &[u8]) -> bool,
+) -> Vec<&String> {
+    let paths: BTreeSet<&String> = expected.keys().chain(replayed.keys()).collect();
+    paths
+        .into_iter()
+        .filter(|path| {
+            !matches!(
+                (expected.get(*path), replayed.get(*path)),
+                (Some(left), Some(right)) if same(left, right)
+            )
+        })
+        .collect()
+}
+
+#[inline]
+pub fn keep_pair(
+    dir: &Path,
+    path: &str,
+    sides: [&str; 2],
+    outputs: &[Outputs; 2],
+) -> Result<(), String> {
+    let name = Path::new(path).file_name().unwrap_or_default();
+    for (side, files) in sides.into_iter().zip(outputs) {
+        let Some(bytes) = files.get(path) else {
+            continue;
+        };
+        let kept = dir.join(side);
+        fs::create_dir_all(&kept)
+            .and_then(|()| fs::write(kept.join(name), bytes))
+            .map_err(|err| format!("{}: {err}", kept.display()))?;
+    }
+    Ok(())
+}
+
+#[inline]
+pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, String> {
+    let staged = text(&manifest["staged"]);
+    let mut written = Outputs::new();
+    for out in list(&action["outputs"]) {
+        let exec_path = text(&out[0]);
+        let path = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+            .map_err(|err| err.to_string())?;
+        read_output(&path, exec_path, &mut written)
+            .map_err(|err| format!("{}: {err}", path.display()))?;
+    }
+    Ok(written)
+}
+
+#[inline]
+pub fn run_each<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let workers = thread::available_parallelism().map_or(1, usize::from);
+    let done = Mutex::new(Vec::with_capacity(count));
+    let take = || {
+        while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count)
+        {
+            let result = work(job);
+            done.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((job, result));
+        }
+    };
+    thread::scope(|scope| {
+        for _worker in 0..workers.min(count) {
+            let _running = scope.spawn(take);
+        }
+    });
+    let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    done.sort_unstable_by_key(|(job, _)| *job);
+    done.into_iter().map(|(_, result)| result).collect()
+}

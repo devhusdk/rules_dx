@@ -4,7 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 exports_files(["license.bzl"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "launcher.bzl",

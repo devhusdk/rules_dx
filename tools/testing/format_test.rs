@@ -1,9 +1,7 @@
-use dx_testing::{Staged, env_file, env_rootpaths, parse_rootpaths};
-use std::env;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use dx_testing::{Staged, env_file, env_rootpaths, parse_rootpaths};
+    use std::env;
 
     #[test]
     fn sources_match_the_pinned_formatter() {

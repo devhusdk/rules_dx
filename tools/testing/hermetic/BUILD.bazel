@@ -1,6 +1,6 @@
 load("@dx_crates//hermetic:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
@@ -12,12 +12,22 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "BUILD.bazel",
-        "compile_failures_test.rs",
-        "compiler_fixture_test.rs",
         "defs.bzl",
     ],
     visibility = VIS_TOOLS_CLI_TEST,
 )
+
+[
+    rust_library(
+        name = name + "_crate",
+        testonly = True,
+        srcs = [name + ".rs"],
+    )
+    for name in [
+        "compile_failures_test",
+        "compiler_fixture_test",
+    ]
+]
 
 WINDOWS = ["@platforms//os:windows"]
 
@@ -52,7 +62,7 @@ rust_binary(
 rust_test(
     name = "consumer_maven_pin_test",
     size = "small",
-    srcs = ["maven_pin.rs"],
+    crate = ":consumer_maven_pin",
     deps = [
         "//cli/families:dx_families",
         "//cli/test_wait:dx_test_wait",
@@ -144,18 +154,13 @@ compiler_fixture(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "compile_log.bzl",
         "compilers.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

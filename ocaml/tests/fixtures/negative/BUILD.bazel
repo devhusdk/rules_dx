@@ -1,12 +1,12 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature")
-load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_toolchain_options_test")
+load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_native_path_mapped_test", "ocaml_toolchain_options_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -243,6 +243,12 @@ action_input_test(
 
 ocaml_bytecode_path_mapped_test(
     name = "bytecode_module_is_path_mapped_test",
+    mnemonic = "CompileOCamlModule",
+    target = ":declared_dep_upstream",
+)
+
+ocaml_native_path_mapped_test(
+    name = "native_module_is_path_mapped_test",
     mnemonic = "CompileOCamlModule",
     target = ":declared_dep_upstream",
 )

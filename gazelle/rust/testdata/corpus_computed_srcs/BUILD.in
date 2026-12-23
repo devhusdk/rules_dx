@@ -3,7 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load(":corpora.bzl", "config_labels")
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
     tags = ["corpus"],
     toml_srcs = config_labels(["a"]),
 )

@@ -234,8 +234,8 @@ lint_results(
     name = "docs_lint_results",
     testonly = True,
     srcs = [
-        ":corpus_markdown",
-        "//docs:corpus_markdown",
+        ":corpus_sources",
+        "//docs:corpus_sources",
     ],
 )
 
@@ -315,7 +315,11 @@ site_user_file_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = [
+        "demo/demo_prose.md",
+        "demo/guide.md",
+    ],
     starlark_srcs = [
         "BUILD.bazel",
         "render.bzl",
@@ -324,20 +328,6 @@ real_source_target(
         "starlark_api.bzl",
         "user/book.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = [
-        "demo/demo_prose.md",
-        "demo/guide.md",
-    ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = [
         "demo/book.toml",

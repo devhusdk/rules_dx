@@ -65,7 +65,7 @@ java_binary(
 rust_test(
     name = "compile_test",
     size = "medium",
-    srcs = ["//tools/testing:gazelle_compile_test.rs"],
+    crate = "//tools/testing:gazelle_compile_test_crate",
     data = [
         "testdata/compile_external/WORKSPACE",
         ":generation_testdata",
@@ -132,7 +132,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/android_bridge/README.md",
         "testdata/android_keep/README.md",
@@ -144,11 +144,6 @@ real_source_target(
         "testdata/merge/README.md",
         "testdata/source_only/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

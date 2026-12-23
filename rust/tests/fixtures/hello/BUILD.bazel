@@ -216,7 +216,7 @@ archive_deploy(
 
 rust_test(
     name = "release_verify",
-    srcs = ["@rules_dx//deploy:verify_test.rs"],
+    crate = "@rules_dx//deploy:verify_test_crate",
     data = [
         ":release_archive",
         ":release_checksum",
@@ -239,15 +239,9 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

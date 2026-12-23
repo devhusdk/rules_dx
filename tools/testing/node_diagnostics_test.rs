@@ -1,40 +1,38 @@
-use dx_testing::{RootPath, Staged, env_file as file, env_text};
-
-fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
-    let path = dx_testing::path_text(&file(source));
-    let mut args = vec![
-        "--noEmit",
-        "--strict",
-        "--target",
-        "ES2022",
-        "--module",
-        "ESNext",
-        "--moduleResolution",
-        "Bundler",
-        "--typeRoots",
-        "node_modules/@types",
-    ];
-    args.extend_from_slice(extra);
-    args.push(path.as_str());
-    dx_testing::run(&file("DX_TSC"), &args, &[]).expect("tsc runs")
-}
-
-fn biome(command: &str, source: &str, config: &str) -> dx_testing::Run {
-    let inputs = [source, config, "DX_CONFIG_BASE"].map(|var| RootPath::new(&env_text(var)));
-    let staged = Staged::copy(&inputs);
-    let [path, config_path, _] = inputs.map(|input| staged.path(&input));
-    let config_arg = format!("--config-path={config_path}");
-    dx_testing::run(
-        &file("DX_BIOME"),
-        &[command, config_arg.as_str(), path.as_str()],
-        &[],
-    )
-    .expect("biome runs")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use dx_testing::{RootPath, Staged, env_file as file, env_text};
+
+    fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
+        let path = dx_testing::path_text(&file(source));
+        let mut args = vec![
+            "--noEmit",
+            "--strict",
+            "--target",
+            "ES2022",
+            "--module",
+            "ESNext",
+            "--moduleResolution",
+            "Bundler",
+            "--typeRoots",
+            "node_modules/@types",
+        ];
+        args.extend_from_slice(extra);
+        args.push(path.as_str());
+        dx_testing::run(&file("DX_TSC"), &args, &[]).expect("tsc runs")
+    }
+
+    fn biome(command: &str, source: &str, config: &str) -> dx_testing::Run {
+        let inputs = [source, config, "DX_CONFIG_BASE"].map(|var| RootPath::new(&env_text(var)));
+        let staged = Staged::copy(&inputs);
+        let [path, config_path, _] = inputs.map(|input| staged.path(&input));
+        let config_arg = format!("--config-path={config_path}");
+        dx_testing::run(
+            &file("DX_BIOME"),
+            &[command, config_arg.as_str(), path.as_str()],
+            &[],
+        )
+        .expect("biome runs")
+    }
 
     #[test]
     fn clean_source_typechecks_lints_and_formats() {

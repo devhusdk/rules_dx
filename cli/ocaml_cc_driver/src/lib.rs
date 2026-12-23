@@ -28,7 +28,7 @@ fn is_driver(argv0: &OsStr) -> bool {
 #[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
     if compile::is_compile(argv0) {
-        return exit_code(compile::run(args));
+        return exit_code(compile::run(argv0, args));
     }
     exit_code(driver::run(argv0, args))
 }

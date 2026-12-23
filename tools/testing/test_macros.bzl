@@ -17,7 +17,7 @@ def dx_format_test(name, tool, srcs, args, config = None, config_data = [], env 
         extra += [config] + config_data
     rust_test(
         name = name,
-        srcs = [Label("//tools/testing:format_test.rs")],
+        crate = Label("//tools/testing:format_test_crate"),
         data = extra,
         env = env,
         deps = [Label("//tools/testing:dx_testing")],
@@ -27,7 +27,7 @@ def dx_format_test(name, tool, srcs, args, config = None, config_data = [], env 
 def dx_diagnostics_test(name, language, data, env, **kwargs):
     rust_test(
         name = name,
-        srcs = [Label("//tools/testing:%s_diagnostics_test.rs" % language)],
+        crate = Label("//tools/testing:%s_diagnostics_test_crate" % language),
         data = data,
         env = env,
         deps = [Label("//tools/testing:dx_testing")] + ([Label("//cli/test_scratch:dx_test_scratch")] if language == "java" else []),

@@ -153,12 +153,12 @@ no_build_paths_test(
 rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
-    target = "@dx_d_libdparse//:dparse",
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    targets = ["@dx_d_libdparse//:dparse"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "dscanner_tests.bzl",
         "BUILD.bazel",

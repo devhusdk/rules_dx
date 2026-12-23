@@ -141,7 +141,7 @@ target_dx_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -149,6 +149,7 @@ real_source_target(
         "target_dx_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
@@ -159,13 +160,6 @@ real_source_target(
         "entrypoint_test.rs",
     ],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

@@ -5,7 +5,7 @@ use quality_result::decode_validated;
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 pub(super) struct Fixture {
     pub(super) _dir: dx_test_scratch::TempDir,
@@ -141,6 +141,10 @@ pub(super) fn scratch_path(root: &str, rel: &str) -> String {
         .to_str()
         .unwrap()
         .to_owned()
+}
+
+pub(super) fn slashed(text: &str) -> String {
+    text.replace(MAIN_SEPARATOR, "/")
 }
 
 pub(super) fn joined(rel: &str) -> String {

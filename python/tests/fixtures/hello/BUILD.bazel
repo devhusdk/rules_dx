@@ -132,18 +132,12 @@ thin_compare_subject(
 thin_compare_py_tests(name = "thin_py_test")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
+    visibility = ["//:__pkg__"],
 )
 
 dx_runner_attr_test(

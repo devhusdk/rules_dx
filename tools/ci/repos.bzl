@@ -145,7 +145,7 @@ test_tags_sources(
         json.encode_indent(paths),
         json.encode_indent(["snap/" + path + SNAP_SUFFIX for path in snapshot.sources]),
     ))
-    return rctx.repo_metadata(reproducible = True)
+    return rctx.repo_metadata(reproducible = False)
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,

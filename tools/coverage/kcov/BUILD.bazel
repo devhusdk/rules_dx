@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "on_aarch64", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 load(":kcov_tests.bzl", "dx_kcov_unpinned_test")
@@ -20,7 +20,7 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "kcov.bzl",
@@ -101,10 +101,16 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+rust_library(
+    name = "smoke_test_crate",
+    testonly = True,
+    srcs = ["smoke_test.rs"],
+)
+
 rust_test(
     name = "smoke_test",
     size = "small",
-    srcs = ["smoke_test.rs"],
+    crate = ":smoke_test_crate",
     data = [
         "smoke.c",
         ":kcov",
@@ -124,7 +130,7 @@ rust_test(
 rust_test(
     name = "static_smoke_test",
     size = "small",
-    srcs = ["smoke_test.rs"],
+    crate = ":smoke_test_crate",
     data = [
         "smoke.c",
         ":kcov_static",

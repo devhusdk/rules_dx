@@ -1,13 +1,18 @@
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "inspect_apk_test_crate",
+    testonly = True,
+    srcs = ["inspect_apk_test.rs"],
+)
 
 [
     rust_test(
         name = name,
         size = "small",
-        srcs = ["inspect_apk_test.rs"],
-        crate_root = "inspect_apk_test.rs",
+        crate = ":inspect_apk_test_crate",
         data = [apk],
         env = {
             "DX_APK": "$(rootpaths {})".format(apk),
@@ -60,7 +65,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

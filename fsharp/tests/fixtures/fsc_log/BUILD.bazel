@@ -11,7 +11,7 @@ package(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -40,8 +40,8 @@ fsc_logs(
 rebuilt_identical_test(
     name = "fsc_logs_identical_test",
     size = "small",
-    target = ":unused_logs",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":unused_logs"],
 )
 
 rust_test(

@@ -50,7 +50,7 @@ string_setting(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "platforms.json",
         "//android:README.md",
@@ -66,11 +66,6 @@ real_source_target(
         "//zig:README.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

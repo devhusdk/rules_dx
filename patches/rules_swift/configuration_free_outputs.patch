@@ -39,7 +39,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
 +    Returns:
 +        The flag that maps the output directory of `file` to a fixed name.
 +    """
-+    return "-Xwrapped-swift=-file-prefix-map-in-pwd={}=bazel-out/cfg/bin".format(file.root.path)
++    return "-Xwrapped-swift=-file-prefix-map-in-pwd={}=bazel-out/bin".format(file.root.path)
 +
 +def _file_prefix_bin_dir_configurator(prerequisites, args):
 +    """Maps the output directory, which names the configuration, to a fixed name."""

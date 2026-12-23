@@ -615,7 +615,7 @@ rust_test(
         "//tools/ci/maintenance:scripts",
         "//tools/ci/publish:scripts",
         "//tools/ci/release:scripts",
-        "//tools/prebuilt:build_twice.sh",
+        "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
         "//tools/prebuilt:resolve.sh",
     ],

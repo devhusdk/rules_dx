@@ -36,7 +36,7 @@ Each tool and host takes the first rule that applies.
 ## Release build
 
 - One release job per qualified host builds the tool on a native runner from the tree's lock with the source target's hermetic toolchain.
-- The source target stays in the tree as the job input. The job builds its recipe twice on each host. Rules and tests take the tool from the hub.
+- The source target stays in the tree as the job input. Two jobs build its recipe on each host. Rules and tests take the tool from the hub.
 - Linux artifacts are static.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
@@ -53,10 +53,9 @@ Each tool and host takes the first rule that applies.
 - Package metadata gives the other repos their texts:
   - A `pinned_archive`, such as a `dx_pins` archive, with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
-- `tools/prebuilt/build_twice.sh`, the only script that stages files to publish, builds every recipe of the host twice and stages nothing when a file differs. `//tools/prebuilt:build_twice_test` checks it with a stub `bazel`.
-  - The first build runs `recipe_tests` and may read the caches, which any branch job can write.
-  - The second build reads no remote, disk, repository or repository contents cache. It runs in a new output base after the first one is deleted, with another `HOME`, `USER`, `LANG` and `TZ`, so a poisoned cache entry, a random value or a path of the host shows as a difference.
-  - A failed run names each differing file and keeps both builds as an artifact. Only the files of the second build are staged.
+- `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it at the same time on separate runners, so neither can touch the other's files, and a cache entry that a branch job wrote reaches neither.
+  - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`, so a random value or a path of the host shows as a difference.
+  - `release plan` and `release verify` take both builds and fail when a file differs or is missing in one. The error names the tool, the platform, the file and both sha256s.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
@@ -68,16 +67,16 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 
 - `resolve` turns the branch into one commit, which every later job uses. It refuses a run on another ref than `main`, and `main` as the branch: pins reach `main` through a pull request. It reads the name of the release repository from `urls` in `main`'s `cli/prebuilt/prebuilt.json`.
 - `app` stops the run before any build when the update App cannot write the prebuilt repository. The error tells a wrong key, a missing installation and a missing permission apart and names the page and setting for each.
-- `build` runs the branch's code on every CI host: `build_twice.sh` builds the host's recipes twice and stages their assets.
-- `gather` runs `release plan` of the branch. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
+- `build` runs the branch's code: two jobs on every CI host each build the host's recipes with `build.sh` and stage their assets.
+- `gather` runs `release plan` of the branch, built without the remote cache. It compares both builds of every file. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
 - `publish` is the only job that writes. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` computes every hash and release name again and stops at the first difference.
   - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
   - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces. When GitHub limits the writes and names a time, the tool waits that long, 30 minutes in all, and sends the same request again. Any other refusal ends the run.
   - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
 - Only `app` and `publish` name the App secrets, in the `update-app` environment. No job that runs the branch's code does.
 - Pins name public files only, so a pull request, `main` and a consumer download the same bytes from the same URL without a token.
-- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `build_twice.sh` on every host, and its first build reads no remote cache either.
-- The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
+- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs both builds of `build.sh` on every host.
+- The `prebuilt-verify` job gathers both builds of every host's assets and runs `release verify`. It fails when the builds differ, when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
 
 ## Prebuilt archives

@@ -15,7 +15,7 @@ def _check_logs_impl(ctx):
         args = ctx.actions.args()
         args.use_param_file("@%s", use_always = True)
         args.set_param_file_format("multiline")
-        for line, content in spec["files"].items():
+        for line, content in spec["files"]:
             key, _, name = line.partition("=")
             file = ctx.actions.declare_file("%s/%s/%s" % (ctx.label.name, case, name))
             ctx.actions.write(file, content)
@@ -50,7 +50,7 @@ _check_logs = rule(
 
 def check_case(files, options = []):
     """One check: files maps a request line, such as source=A.kt, to the content of its file; options are further request lines."""
-    return json.encode({"files": files, "options": options})
+    return json.encode({"files": files.items(), "options": options})
 
 def check_logs(name, cases, **kwargs):
     """Writes <name>/<case>.json for each of cases, a dict from a name to a check_case."""

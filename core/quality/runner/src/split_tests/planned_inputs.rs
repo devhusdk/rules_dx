@@ -1,6 +1,7 @@
-use super::shard::Shard;
+use super::fixtures::scratch_path;
+use super::shard::{CLEAN, Shard, exit, staged};
 use super::tool_case::arguments;
-use quality_exec::schema::Command;
+use quality_exec::schema::{Command, FILES, SCRATCH};
 use serde_json::{Value, json};
 
 const LINT: Shard = Shard {
@@ -277,4 +278,115 @@ fn a_fix_is_unsafe_only_when_the_request_asks_for_it() {
             assert!(args.contains(&flag.to_owned()), "{}: {args:?}", shard.id);
         }
     }
+}
+
+#[test]
+fn a_format_stage_takes_all_its_files_in_one_check_and_one_fix() {
+    let shard = Shard {
+        capability: "format",
+        class: "rust",
+        config: Some(("rustfmt.toml", "")),
+        files: &[
+            ("src/a.rs", "x\n"),
+            ("src/b.rs", "x  \n"),
+            ("src/c.rs", "x\n"),
+        ],
+        id: "rustfmt",
+        ..LINT
+    };
+    let planned = shard.planned_with(|_, doc| doc["tools"]["rustfmt"]["edition"] = json!("2024"));
+    let names: Vec<String> = shard.files.iter().map(|file| file.0.to_owned()).collect();
+    assert_eq!(planned.batches(), [(0, names)]);
+    let fix = planned.fix();
+    assert!(fix.command.argv.contains(&FILES.to_owned()));
+    assert_eq!(fix.groups, []);
+    let fixed = planned
+        .settled(
+            &[exit(1, "Diff in ${scratch}/src/b.rs:1:\n-x  \n+x\n", "")],
+            &[("src/b.rs", "x\n")],
+            &[CLEAN],
+        )
+        .unwrap();
+    let rewritten: Vec<&str> = fixed
+        .replacements
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    assert_eq!(rewritten, ["src/b.rs"]);
+}
+
+#[test]
+fn a_tool_has_no_fix_for_a_capability_it_only_reports_on() {
+    let vale = Shard {
+        class: "markdown",
+        config: Some((".vale.ini", "")),
+        files: &[("a.md", "a  \n")],
+        id: "vale",
+        ..LINT
+    };
+    let shfmt = Shard {
+        capability: "typecheck",
+        class: "shell",
+        files: &[("a.sh", "a  \n")],
+        id: "shfmt",
+        ..LINT
+    };
+    let prettier = Shard {
+        class: "typescript",
+        files: &[("web/a.ts", "a  \n")],
+        id: "prettier",
+        ..LINT
+    };
+    for shard in [prettier, vale] {
+        for stage in &shard.planned().plan.stages {
+            assert!(stage.fix.is_none(), "{}", shard.id);
+        }
+    }
+    let error = shfmt.refused();
+    assert!(error.contains("has no split plan"), "{error}");
+}
+
+#[test]
+fn qmllint_reads_its_settings_beside_each_source_and_the_roots_the_modules_declare() {
+    let shard = Shard {
+        class: "qml",
+        config: Some(("cfg/qmllint.ini", "[General]\n")),
+        files: &[
+            ("app/Main.qml", "Item {}\n"),
+            ("app/Side.qml", "Item {}\n"),
+            ("top/Top.qml", "Item {}\n"),
+        ],
+        id: "qmllint",
+        ..LINT
+    };
+    let planned = shard.planned_with(|root, doc| {
+        doc["resolves"] = staged(
+            root,
+            &[
+                ("mods/Foo/qmldir", "module Foo\nBar 1.0 Bar.qml\n"),
+                ("libs/Acme/Ui/qmldir", "# comment\nmodule Acme.Ui\n"),
+                ("plain/qmldir", "Thing 1.0 Thing.qml\n"),
+                ("elsewhere/qmldir", "module Foo.Bar\n"),
+            ],
+        );
+    });
+    let command = planned.check();
+    let roots: Vec<&str> = command
+        .argv
+        .iter()
+        .zip(command.argv.iter().skip(1))
+        .filter(|pair| pair.0 == "-I")
+        .map(|pair| pair.1.as_str())
+        .collect();
+    assert_eq!(
+        roots,
+        [scratch_path(SCRATCH, "mods"), scratch_path(SCRATCH, "libs")]
+    );
+    let copies = ["app/.qmllint.ini", "top/.qmllint.ini"].map(|target| {
+        (
+            scratch_path(SCRATCH, "cfg/qmllint.ini"),
+            scratch_path(SCRATCH, target),
+        )
+    });
+    assert_eq!(command.make_copies, copies);
 }

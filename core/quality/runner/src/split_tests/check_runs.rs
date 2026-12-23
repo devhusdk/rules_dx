@@ -1,8 +1,11 @@
+use super::explicit_cases::EXPLICIT_CASES;
+use super::format_cases::FORMAT_CASES;
+use super::reporter_cases::REPORTER_CASES;
 use super::shard::{CLEAN, Out, Shard, exit, wrote};
 use super::tool_case::{Pairs, ToolCase, ToolFix};
 use quality_result::proto::Severity::{Error, Warning};
 
-const CHECK_ONLY: ToolCase = ToolCase {
+pub(super) const CHECK_ONLY: ToolCase = ToolCase {
     args: &[],
     clean: CLEAN,
     dirty: CLEAN,
@@ -37,7 +40,7 @@ const BICEP_ENV: Pairs = &[
     ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
 ];
 
-const BICEP_CLEAN: Out = exit(
+const BICEP_CLEAN: Out<'_> = exit(
     0,
     r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#,
     "",
@@ -682,30 +685,38 @@ const CASES: &[ToolCase] = &[
     CREDO_UNPARSED,
 ];
 
+fn cases() -> impl Iterator<Item = &'static ToolCase> {
+    CASES
+        .iter()
+        .chain(EXPLICIT_CASES)
+        .chain(FORMAT_CASES)
+        .chain(REPORTER_CASES)
+}
+
 #[test]
 fn the_planned_commands_carry_the_config_the_env_and_only_the_fixes_a_tool_has() {
-    for case in CASES {
+    for case in cases() {
         case.assert_plan();
     }
 }
 
 #[test]
 fn a_dirty_run_is_reported_on_its_file_and_a_clean_run_is_not() {
-    for case in CASES {
+    for case in cases() {
         case.assert_findings();
     }
 }
 
 #[test]
 fn a_failed_run_is_never_clean() {
-    for case in CASES {
+    for case in cases() {
         case.assert_failures();
     }
 }
 
 #[test]
 fn a_fixed_file_is_clean_when_it_is_checked_again() {
-    for case in CASES {
+    for case in cases() {
         case.assert_fix();
     }
 }

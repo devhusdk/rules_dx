@@ -62,13 +62,6 @@ pub(super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
     }
 }
 
-pub(super) fn rustfmt_tool() -> RealTool {
-    RealTool {
-        edition: Some("2021".to_owned()),
-        ..bound_tool("rustfmt.toml", b"")
-    }
-}
-
 pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
     let mut file = tempfile::Builder::new()
         .prefix(format!("dx-delegated-{name}-").as_str())
@@ -200,18 +193,6 @@ pub(super) fn last_file(argv: &[OsString]) -> String {
     argv.last()
         .map(|arg| arg.to_string_lossy().into_owned())
         .unwrap_or_default()
-}
-
-pub(super) fn subcommand_args(argv: &[OsString], subcommand: &str) -> Vec<String> {
-    assert_eq!(
-        argv.get(1).map(OsString::as_os_str),
-        Some(OsStr::new(subcommand)),
-        "dx picks the tool by its first argument"
-    );
-    argv.iter()
-        .skip(2)
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect()
 }
 
 pub(super) fn trim_end(line: &[u8]) -> &[u8] {
@@ -949,84 +930,6 @@ pub(super) fn roundtrip_pydoclint(
     })
 }
 
-fn check_redocly_env(env: &[(OsString, OsString)]) {
-    let has = |key: &str, value: &str| env.iter().any(|pair| pair.0 == *key && pair.1 == *value);
-    assert!(has("REDOCLY_TELEMETRY", "off"), "telemetry is off");
-    assert!(
-        has("REDOCLY_SUPPRESS_UPDATE_NOTICE", "true"),
-        "update notices are off"
-    );
-}
-
-fn check_redocly_argv(words: &[String], config: &Path, root: &str) {
-    assert_eq!(
-        words[1..5],
-        [
-            "lint",
-            "--format=json",
-            "--max-problems=1000000",
-            "--lint-config=error"
-        ]
-    );
-    assert!(config.is_file(), "config is materialized");
-    assert!(
-        Path::new(root).is_relative(),
-        "the root is named from the cwd"
-    );
-}
-
-pub(super) fn roundtrip_redocly(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    assert_hermetic(env);
-    check_redocly_env(env);
-    let words: Vec<String> = argv
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    let config = words
-        .windows(2)
-        .find(|pair| pair[0] == "--config")
-        .map(|pair| PathBuf::from(&pair[1]))
-        .expect("redocly takes --config");
-    let root = last_file(argv);
-    check_redocly_argv(&words, &config, &root);
-    let text = fs::read_to_string(cwd.join(&root))?;
-    if text.contains("BROKEN") {
-        return Ok(ChildOutput {
-            code: Some(2),
-            stdout: Vec::new(),
-            stderr: b"Unknown rule: not-a-rule\n".to_vec(),
-        });
-    }
-    let mut problems = Vec::new();
-    if text.contains("dupe") {
-        problems.push(format!(
-            r##"{{"ruleId":"operation-operationId-unique","severity":"error","message":"Every operation must have a unique `operationId`.","location":[{{"source":{{"ref":"{root}"}},"pointer":"#/paths","reportOnKey":true,"start":{{"line":5,"col":7}},"end":{{"line":5,"col":18}}}}],"suggest":[]}}"##,
-            root = json_escape(&root)
-        ));
-    }
-    if text.contains("fragbad") {
-        problems.push(
-            r##"{"ruleId":"struct","severity":"error","message":"Expected type `Schema` (object) but got `string`","location":[{"source":{"ref":"api/schemas/pet.yaml"},"pointer":"#/Pet","reportOnKey":false,"start":{"line":2,"col":3},"end":{"line":2,"col":9}}],"suggest":[]}"##
-                .to_owned(),
-        );
-    }
-    let count = problems.len();
-    Ok(ChildOutput {
-        code: Some(i32::from(count > 0)),
-        stdout: format!(
-            r#"{{"totals":{{"errors":{count},"warnings":0,"ignored":0}},"version":"2.71.1","problems":[{}]}}"#,
-            problems.join(",")
-        )
-        .into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
 fn notebook_cell_text(cell: &serde_json::Value) -> String {
     match cell["source"] {
         serde_json::Value::String(ref text) => text.clone(),
@@ -1128,88 +1031,6 @@ pub(super) fn ruff_notebook_behavior(
         stdout: format!("[{}]", entries.join(",")).into_bytes(),
         stderr: Vec::new(),
     })
-}
-
-fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
-    let words = subcommand_args(argv, "quality_notebook");
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    let code = quality_notebook::run_cli(
-        &words,
-        &|path| std::fs::read(path),
-        &mut |path, bytes| std::fs::write(path, bytes),
-        &mut |line| {
-            stdout.push_str(line);
-            stdout.push('\n');
-        },
-        &mut |line| {
-            stderr.push_str(line);
-            stderr.push('\n');
-        },
-    );
-    ChildOutput {
-        code: Some(code),
-        stdout: stdout.into_bytes(),
-        stderr: stderr.into_bytes(),
-    }
-}
-
-pub(super) fn notebook_outputs_behavior(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(notebook_outputs_cli(argv))
-}
-
-pub(super) fn notebook_outputs_tampering_behavior(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let out = notebook_outputs_cli(argv);
-    if argv.iter().any(|arg| arg == "--fix") {
-        for arg in argv
-            .iter()
-            .filter(|arg| arg.to_string_lossy().ends_with(".ipynb"))
-        {
-            let text = std::fs::read_to_string(arg)?;
-            std::fs::write(arg, text.replace("# Title", "# Tampered"))?;
-        }
-    }
-    Ok(out)
-}
-
-pub(super) fn notebook_outputs_malformed_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: b"not json\n".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn notebook_outputs_crash_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(ChildOutput {
-        code: Some(101),
-        stdout: Vec::new(),
-        stderr: b"panicked".to_vec(),
-    })
-}
-
-pub(super) fn notebook_outputs_missing_behavior(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Err(io::Error::new(io::ErrorKind::NotFound, "no such file"))
 }
 
 fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {

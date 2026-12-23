@@ -105,6 +105,7 @@ test_suite(
     tests = [
         "//javascript/tests/fixtures/args:args_test",
         "//javascript/tests/fixtures/bench:sum_bench_default_size",
+        "//javascript/tests/fixtures/bindir:bindir_test",
         "//javascript/tests/fixtures/entries:helper_test",
         "//javascript/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//javascript/tests/fixtures/fuzz:parse_fuzz_run_attrs",

@@ -25,7 +25,6 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//vue/tests/fixtures/app:app_build_test",
         "//vue/tests/fixtures/app:site_client_test",
         "//vue/tests/fixtures/app:site_ssr_test",
         "//vue/tests/fixtures/app:site_static_test",

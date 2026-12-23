@@ -1,28 +1,18 @@
 use super::{
-    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Ecosystem, Path, ResolvedSet,
-    Selection, UvClosure, cargo_repository, cargo_tools, configured_fetch_argv, dependency_sets,
-    set_dir, tool_cache,
+    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Ecosystem, Request, Selection,
+    cargo_repository, cargo_tools, configured_fetch_argv, dependency_sets, set_dir, tool_cache,
 };
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    _head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        closure,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
     let manifest = format!(
         "{}/{}",
         set_dir(workspace, set)?,
@@ -31,7 +21,7 @@ pub(super) fn plan(
     let (cargo, rustc) = cargo_tools(&set.name, closure)?;
     let home = tool_cache(set, "cargo", "home")?;
     let mut argv = vec![cargo, "update".to_owned()];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(ref packages) = *selection {
         for package in packages {
             argv.extend(["-p".to_owned(), package.clone()]);
         }
@@ -50,15 +40,16 @@ pub(super) fn plan(
     })
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        offline,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
             let repository = cargo_repository(set)?;
             let visible = dependency_sets::cargo_fetch_repository(workspace, set)

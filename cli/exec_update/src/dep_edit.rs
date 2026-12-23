@@ -1050,15 +1050,15 @@ fn refresh_plan(
             },
         ),
     };
-    let plan = backend::plan_configured(
+    let plan = backend::plan_configured(&backend::Request {
         workspace,
-        &set,
-        &request,
-        invocation.offline,
-        invocation.frozen,
-        &invocation.bazel_head(),
-        &closure,
-    );
+        set: &set,
+        selection: &request,
+        offline: invocation.offline,
+        frozen: invocation.frozen,
+        head: &invocation.bazel_head(),
+        closure: &closure,
+    });
     Some((name, plan.map(RefreshPlan::Backend)))
 }
 

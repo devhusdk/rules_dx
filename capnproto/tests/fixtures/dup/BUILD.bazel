@@ -1,6 +1,3 @@
-# gazelle:ignore
-# gazelle:exclude a
-# gazelle:exclude b
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 

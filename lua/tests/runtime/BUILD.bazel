@@ -4,7 +4,6 @@ load("@rules_dx//lua/tests:defs_tests.bzl", "lua_coverage_entry_tests")
 
 # gazelle:dx_ignore_import lua luacov.runner
 # gazelle:exclude lib.lua
-# gazelle:exclude pkg
 
 lua_library(
     name = "lib",

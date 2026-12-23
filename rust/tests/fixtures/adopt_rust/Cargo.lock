@@ -5,7 +5,6 @@ version = 4
 [[package]]
 name = "api"
 version = "0.1.0"
-edition = "2021"
 dependencies = [
     "support",
 ]
@@ -13,12 +12,10 @@ dependencies = [
 [[package]]
 name = "support"
 version = "0.1.0"
-edition = "2021"
 
 [[package]]
 name = "worker"
 version = "0.1.0"
-edition = "2021"
 dependencies = [
     "api",
 ]

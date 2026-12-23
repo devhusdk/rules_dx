@@ -5,7 +5,6 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-cargo-lock = "11"
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 globset = "0.4"
 mvn_version = "0.1"

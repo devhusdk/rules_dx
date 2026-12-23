@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
-load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT")
+load("//core:msvc_crt.bzl", "with_msvc_static_crt")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -168,10 +168,7 @@ path_mapping_doc_test_exec_test = target_test(
 _FEATURES = ["//command_line_option:features", "//command_line_option:host_features"]
 
 def _static_msvc_crt_impl(settings, _attr):
-    return {
-        setting: settings[setting] + [feature for feature in MSVC_STATIC_CRT if feature not in settings[setting]]
-        for setting in _FEATURES
-    }
+    return {setting: with_msvc_static_crt(settings[setting]) for setting in _FEATURES}
 
 _static_msvc_crt = transition(
     implementation = _static_msvc_crt_impl,

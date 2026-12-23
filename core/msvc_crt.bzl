@@ -32,10 +32,14 @@ def msvc_coverage_copts(copts, msvc, coverage):
         return copts + [MSVC_LEGACY_WIDE_STDIO]
     return copts
 
+def with_msvc_static_crt(features):
+    """Returns features with the static MSVC CRT added."""
+    return features + [f for f in MSVC_STATIC_CRT if f not in features]
+
 def msvc_crt_static_settings(features):
     """Returns the features and flag after a Rust target forces the static CRT on its subtree."""
     return {
-        _FEATURES: features + [f for f in MSVC_STATIC_CRT if f not in features],
+        _FEATURES: with_msvc_static_crt(features),
         MSVC_CRT_FROM_RUST: True,
     }
 

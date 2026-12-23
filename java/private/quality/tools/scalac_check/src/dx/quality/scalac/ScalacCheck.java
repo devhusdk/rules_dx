@@ -1,6 +1,6 @@
 package dx.quality.scalac;
 
-import dx.quality.worker.CompilerLoader;
+import dx.quality.host.CompilerRun;
 import dx.quality.worker.Diagnostics;
 import dx.quality.worker.Diagnostics.Entry;
 import dx.quality.worker.Request;
@@ -35,6 +35,9 @@ public final class ScalacCheck {
 
   /** The wartremover option. */
   private static final String WART_OPTION = "-P:wartremover:traverser:";
+
+  /** The property with which both compilers close each classpath jar once they read it. */
+  private static final String CLOSE_JARS = "scala.classpath.closeZip";
 
   /** The request keys a scalac check accepts. */
   private static final String[] KEYS = {
@@ -141,8 +144,9 @@ public final class ScalacCheck {
       final List<Entry> entries,
       final Map<String, String> names)
       throws IOException {
+    System.setProperty(CLOSE_JARS, "true");
     try {
-      return CompilerLoader.within(
+      return CompilerRun.within(
           compilerJars,
           loader -> {
             if (Scala3Frontend.present(loader)) {

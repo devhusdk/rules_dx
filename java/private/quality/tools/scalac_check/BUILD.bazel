@@ -12,7 +12,10 @@ java_library(
         "src/dx/quality/scalac/Scala3Frontend.java",
         "src/dx/quality/scalac/ScalacCheck.java",
     ],
-    deps = ["//java/private/quality/tools/worker"],
+    deps = [
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
+        "//java/private/quality/tools/worker",
+    ],
 )
 
 java_binary(

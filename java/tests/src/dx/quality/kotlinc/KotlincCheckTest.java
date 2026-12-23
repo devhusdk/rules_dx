@@ -11,6 +11,7 @@ import static dx.quality.checktest.CheckTestSupport.write;
 
 import dx.quality.checktest.CheckTestSupport;
 import dx.quality.checktest.CompilerChecks;
+import dx.quality.checktest.HeldInputs;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,12 +35,28 @@ public final class KotlincCheckTest {
         KotlincCheckTest::typeError,
         () -> werror(dir),
         () -> javaSource(dir),
-        () -> friend(dir));
+        () -> friend(dir),
+        () -> inputsAreReleased(dir));
     CheckTestSupport.ok();
   }
 
   private static String check(final List<String> request) throws IOException {
     return KotlincCheck.check(with(request, COMPILER));
+  }
+
+  private static void inputsAreReleased(final Path dir) throws IOException {
+    final Path held = dir.resolve("held");
+    final Path source =
+        write(held, "Held.kt", "annotation class Open\n@Open class Held\nclass Kept : Held()\n");
+    HeldInputs.releasedBy(
+        KotlincCheck::check,
+        held,
+        with(
+            List.of(
+                SOURCE + source,
+                "plugin=" + CompilerChecks.runfile("ALLOPEN_JAR"),
+                "pluginopt=plugin:org.jetbrains.kotlin.allopen:annotation=Open"),
+            COMPILER));
   }
 
   private static void strictFlags(final Path dir) throws IOException {

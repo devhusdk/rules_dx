@@ -23,6 +23,16 @@ public final class Scala3CheckTest {
   /** The jars. */
   private static final List<String> JARS = new ArrayList<>();
 
+  /** A macro, whose implementation the compiler loads from the classpath. */
+  private static final String MACRO =
+      """
+      package macros
+      import scala.quoted.*
+      object Hello:
+        inline def hello: String = ${ impl }
+        def impl(using Quotes): Expr[String] = Expr("hi")
+      """;
+
   private Scala3CheckTest() {}
 
   /** Runs the program. */
@@ -42,6 +52,9 @@ public final class Scala3CheckTest {
         () -> Scala3WarningCases.unused(dir),
         () -> Scala3WarningCases.guards(dir),
         () -> badOption(dir),
+        () ->
+            ScalacInputsCases.inputsAreReleased(
+                dir, JARS, "dotty.tools.dotc.Main", MACRO, "WARTS_SCALA3"),
         () -> srcjar(dir),
         () -> javaSource(dir),
         Scala3CheckTest::malformed);

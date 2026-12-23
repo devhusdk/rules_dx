@@ -10,6 +10,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.Reader;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,9 @@ import java.util.concurrent.FutureTask;
 
 /** Entry point of the JVM check drivers and the JVM tool host. */
 public final class Worker {
+  /** Whether the JDK keeps each jar it reads through a {@code jar:} URL open. */
+  private static final boolean KEEP_JARS = false;
+
   /** Whether the worker's print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
 
@@ -83,7 +87,11 @@ public final class Worker {
         });
   }
 
-  /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
+  /**
+   * Answers work requests from {@code in} on {@code out} until {@code in} ends. The JDK keeps every
+   * jar a jar URL was read from open unless its cache is off, and Windows deletes no open file, so
+   * Bazel could not replace the inputs of the last request.
+   */
   public static void serve(
       final String name, final InputStream input, final OutputStream out, final Check check)
       throws IOException {
@@ -93,6 +101,7 @@ public final class Worker {
   private static void serveJobs(
       final String name, final InputStream input, final OutputStream out, final Job job)
       throws IOException {
+    URLConnection.setDefaultUseCaches("jar", KEEP_JARS);
     final Reader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
     final ByteArrayOutputStream captured = new ByteArrayOutputStream();
     final PrintStream capture = new PrintStream(captured, AUTO_FLUSH, StandardCharsets.UTF_8);

@@ -106,6 +106,14 @@ public final class ToolHostTest {
         closedOnce.toString());
     Files.delete(source);
 
+    final HostedTool archives = HostedTool.of("dx.quality.host.FixtureTool.archives", List.of(jar));
+    run(archives, jar);
+    final Ran again = run(archives, jar);
+    expect(
+        again.stdout().equals("[] 3"),
+        "an archive or a class loader a run leaves open is closed at its end",
+        again.toString());
+
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));
     final Ran once = run(leaky, "set");
     final Ran twice = run(leaky, "set");

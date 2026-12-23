@@ -4,11 +4,17 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarFile;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 
 /** Entry methods {@link ToolHostTest} hosts the way it hosts PMD and google-java-format. */
 public final class FixtureTool {
@@ -20,6 +26,9 @@ public final class FixtureTool {
 
   /** The file the last run read, which nothing closes, as ktfmt closes none of its files. */
   private static final AtomicReference<FileInputStream> UNCLOSED = new AtomicReference<>();
+
+  /** The archives the last run read and the loader it loaded from, which nothing closes. */
+  private static final AtomicReference<Archives> ARCHIVES = new AtomicReference<>();
 
   private FixtureTool() {}
 
@@ -48,6 +57,38 @@ public final class FixtureTool {
     final FileInputStream last = UNCLOSED.getAndSet(opened(args[0], args[1]));
     System.out.print(last != null && last.getFD().valid());
     System.out.print((char) UNCLOSED.get().read());
+  }
+
+  /** Prints which archives the last run opened are still open, then how many its own read. */
+  public static void archives(final String... args) throws IOException {
+    final File jar = new File(args[0]);
+    final Archives last =
+        ARCHIVES.getAndSet(
+            new Archives(
+                new ZipFile(jar),
+                new JarFile(jar),
+                new URLClassLoader(new URL[] {jar.toURI().toURL()}, null)));
+    System.out.print((last == null ? List.of() : last.open()) + " " + ARCHIVES.get().open().size());
+  }
+
+  private record Archives(ZipFile zip, JarFile jar, URLClassLoader loader) {
+    /** The kinds that still read. */
+    private List<String> open() {
+      return Stream.of(
+              reads(zip) ? "zip" : "",
+              reads(jar) ? "jar" : "",
+              loader.findResource("dx/quality/host/FixtureTool.class") == null ? "" : "loader")
+          .filter(kind -> !kind.isEmpty())
+          .toList();
+    }
+
+    private static boolean reads(final ZipFile file) {
+      try {
+        return file.size() > 0;
+      } catch (IllegalStateException err) {
+        return false;
+      }
+    }
   }
 
   /** Opens and closes the file its argument names through a class that extends the stream. */

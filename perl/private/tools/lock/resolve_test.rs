@@ -87,12 +87,33 @@ fn requirements_become_distribution_deps() {
 }
 
 #[test]
-fn a_trial_release_keeps_its_suffix_in_the_version() {
-    let snapshot = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Moo-Role-2.0-TRIAL\n    pathname: A/Moo-Role-2.0-TRIAL.tar.gz\n";
-    let found = packages("", snapshot).expect("packages");
-    assert_eq!(found[0].name, "Moo-Role");
-    assert_eq!(found[0].version, "2.0-TRIAL");
-    assert_eq!(found[0].archives[0].strip_prefix, "Moo-Role-2.0-TRIAL");
+fn every_release_name_carton_writes_is_locked() {
+    for (release, name, version) in [
+        ("Moo-Role-2.0-TRIAL", "Moo-Role", "2.0-TRIAL"),
+        ("Unicode-Transliterate.0.3", "Unicode-Transliterate", "0.3"),
+        ("Business-BR-CNJ-Format", "Business-BR-CNJ-Format", "undef"),
+    ] {
+        let snapshot = format!(
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  {release}\n    pathname: A/{release}.tar.gz\n"
+        );
+        let found = packages("", &snapshot).expect(release);
+        assert_eq!(found[0].name, name);
+        assert_eq!(found[0].version, version);
+        assert_eq!(found[0].archives[0].strip_prefix, release);
+    }
+}
+
+#[test]
+fn a_snapshot_without_distributions_is_locked() {
+    let hub = dx_families::hub("cpan").expect("cpan is registered");
+    let dir = dx_lock_testing::dir_with(&[
+        (&hub.manifest, "requires 'perl', '5.036';\n"),
+        (
+            hub.state.as_deref().expect("state"),
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+        ),
+    ]);
+    assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
 }
 
 #[test]

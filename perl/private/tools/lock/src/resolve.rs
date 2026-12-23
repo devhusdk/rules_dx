@@ -85,7 +85,10 @@ pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Pack
                     .iter()
                     .map(|module| module.name.clone())
                     .collect(),
-                version: distribution.version.clone(),
+                version: distribution
+                    .version
+                    .clone()
+                    .unwrap_or_else(|| "undef".to_owned()),
                 ..Package::default()
             }
         })

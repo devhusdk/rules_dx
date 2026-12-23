@@ -532,6 +532,11 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
     ] {
         drop(parse_cpanfile_snapshot(broken).expect_err(broken));
     }
+    let empty = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n";
+    assert_eq!(parse_cpanfile_snapshot(empty), Ok(Vec::new()));
+    let unversioned = format!("{empty}  Acme-Thing\n    pathname: A/Acme-Thing.tar.gz\n");
+    let error = parse_cpanfile_snapshot(&unversioned).expect_err("no version");
+    assert!(error.message().contains("Acme-Thing"), "{error}");
 }
 
 #[test]

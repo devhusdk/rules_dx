@@ -713,12 +713,24 @@ fn cpan_layout_rejects_a_stale_lock_json() {
 }
 
 #[test]
+fn cpan_layout_accepts_a_snapshot_without_distributions() {
+    let (scratch, set) = cpan_workspace("{\"packages\":[]}");
+    let (_, [state_path, _]) = cpan_paths("perl");
+    fs::write(
+        scratch.path().join(&state_path),
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+    )
+    .expect("snapshot");
+    assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
+}
+
+#[test]
 fn cpan_layout_names_a_snapshot_it_cannot_read() {
     for (snapshot, reason) in [
         ("", "is not a carton snapshot of format version 1.0"),
         (
-            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
-            "pins no distribution",
+            "# carton snapshot format: version 1.0\n",
+            "has no DISTRIBUTIONS",
         ),
     ] {
         let (scratch, set) = cpan_workspace("{\"packages\":[]}");

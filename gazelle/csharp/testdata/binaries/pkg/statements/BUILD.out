@@ -1,13 +1,13 @@
 load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
 
-csharp_binary(
-    name = "Program",
-    srcs = ["Program.cs"],
-    deps = [":statements"],
-)
-
 csharp_library(
     name = "statements",
     srcs = ["Greeter.cs"],
     visibility = ["//visibility:public"],
+)
+
+csharp_binary(
+    name = "Program",
+    srcs = ["Program.cs"],
+    deps = [":statements"],
 )

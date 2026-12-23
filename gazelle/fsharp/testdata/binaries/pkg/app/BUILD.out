@@ -1,14 +1,14 @@
 load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library")
 
-fsharp_binary(
-    name = "app_bin",
-    srcs = ["app.fs"],
-    deps = [":app"],
-)
-
 fsharp_library(
     name = "app",
     # do not sort: F# compile order, dependencies first
     srcs = ["Greet.fs"],
     visibility = ["//visibility:public"],
+)
+
+fsharp_binary(
+    name = "app_bin",
+    srcs = ["app.fs"],
+    deps = [":app"],
 )

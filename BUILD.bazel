@@ -143,7 +143,6 @@ exports_files([
     ".vale.ini",
     "biome.json",
     "ruff.toml",
-    "rustfmt.toml",
     "clippy.toml",
     "pnpm-workspace.yaml",
     "license.toml",
@@ -477,7 +476,6 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "ruff.toml",
-        "rustfmt.toml",
         "license.toml",
         "security.toml",
         "dx.toml",

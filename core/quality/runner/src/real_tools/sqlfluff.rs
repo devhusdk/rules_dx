@@ -1,6 +1,5 @@
 use super::super::real_fixtures::*;
 use super::super::*;
-use super::cfn_lint::{cfn_lint_crash, cfn_lint_missing_binary};
 use super::common::*;
 use super::shared::fake_check;
 
@@ -132,6 +131,26 @@ fn sqlfluff_skips_every_file(
     })
 }
 
+fn sqlfluff_crash(
+    _argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Ok(ChildOutput {
+        code: None,
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
+}
+
+fn sqlfluff_missing_binary(
+    _argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    Err(io::Error::new(io::ErrorKind::NotFound, "no such file"))
+}
+
 #[test]
 fn sqlfluff_lints_every_file_in_one_run_and_stays_check_only() {
     let backend = backend_for("sqlfluff", sqlfluff_tool(SQLFLUFF_CONFIG), sqlfluff_fake);
@@ -202,8 +221,8 @@ fn sqlfluff_failures_are_never_clean() {
         sqlfluff_usage_error,
         sqlfluff_malformed,
         sqlfluff_skips_every_file,
-        cfn_lint_crash,
-        cfn_lint_missing_binary,
+        sqlfluff_crash,
+        sqlfluff_missing_binary,
     ] {
         let _unused_21 = backend_for("sqlfluff", sqlfluff_tool(SQLFLUFF_CONFIG), spawn)
             .diagnose("sqlfluff", "lint", &one)

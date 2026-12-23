@@ -9,7 +9,7 @@ load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//qt/private/toolchain:pins.bzl", QT_IDENTITIES = "IDENTITIES")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
 visibility("private")
 
@@ -78,21 +78,6 @@ def tool_not_applicable(records):
             if reasons.setdefault(platform, reason) != reason:
                 fail("support matrix: " + key + " gives two reasons for " + platform)
     return merged
-
-def compiler_blocker_problems(blockers, rows, platforms, not_applicable):
-    """Returns why each blocker is invalid: it must name a compiler row, a known platform, a reason and a supported cell."""
-    compiler_rows = {row["name"]: True for row in rows if row["section"] == "compilers"}
-    platform_ids = {platform["id"]: True for platform in platforms}
-    problems = []
-    for name, by_platform in blockers.items():
-        if name not in compiler_rows:
-            problems.append(name + " is not a compiler row")
-        for platform, reason in by_platform.items():
-            if platform not in platform_ids or not reason:
-                problems.append(name + " needs a known platform and a reason, got " + platform)
-            elif platform in not_applicable.get(name, {}):
-                problems.append(name + " on " + platform + " is both blocked and not applicable")
-    return problems
 
 def support_matrix_facts_dict():
     """Returns the validated facts as a dict."""
@@ -167,8 +152,6 @@ def support_matrix_facts_dict():
             for name in compiler_rows.get(compiler, []):
                 if platform in PLATFORM_NOT_APPLICABLE.get(name, {}):
                     fail("support matrix: COMPILER_PLATFORM_PROBES gives " + name + " a probe on " + platform + ", which does not apply")
-    for problem in compiler_blocker_problems(COMPILER_BLOCKERS, ROWS, PLATFORMS, PLATFORM_NOT_APPLICABLE):
-        fail("support matrix: COMPILER_BLOCKERS: " + problem)
     support = []
     for record in SUPPORT_RECORDS:
         support.append({
@@ -180,7 +163,6 @@ def support_matrix_facts_dict():
     return {
         "api_compat_tools": API_COMPAT_TOOLS,
         "bench": BENCH,
-        "compiler_blockers": COMPILER_BLOCKERS,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
         "glibc_floor": GLIBC_FLOOR,

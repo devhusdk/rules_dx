@@ -15,6 +15,7 @@
     "x86_64": "@platforms//cpu:x86_64"
   },
   "glibc": "2.28",
+  "host_glibc": "2.35",
   "min_os": {"android": "31", "ios": "17.0", "macos": "14.0"},
   "platforms": {
     "android_arm32": {"os": "android", "cpu": "arm32", "owner": "android", "host": false, "supported": false, "rust": "armv7-linux-androideabi", "c": "armv7a-linux-androideabi"},

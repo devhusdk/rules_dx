@@ -44,7 +44,7 @@ On Linux, `dx` runs only on distributions that use glibc. It does not run on mus
 dx build --all-platforms //...
 ```
 
-[`dx build`](../docs/cli/commands/build-test-coverage.md#platforms) lists what it does with failures and skipped targets.
+[`dx build`](../docs/cli/commands/build.md#platforms) lists what it does with failures and skipped targets.
 
 ## Pick values per platform
 

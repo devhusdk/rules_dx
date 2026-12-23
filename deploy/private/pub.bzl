@@ -56,12 +56,14 @@ def _pub_config_impl(ctx):
             ctx.attr._dart[DefaultInfo].default_runfiles,
         ])
         flutter = ctx.toolchains[FLUTTER_TOOLCHAIN]
-        if flutter:
+        flutter_kernels = ctx.files._flutter_dart_apitool
+        if flutter and flutter_kernels:
             sdk = flutter.flutter_sdk_info
+            values["flutter_apitool_rloc"] = rlocation_path(ctx, flutter_kernels[0])
             values["flutter_dart_rloc"] = rlocation_path(ctx, sdk.dart)
             values["flutter_root_rloc"] = rlocation_path(ctx, ctx.file._flutter_version_manifest)
             runfiles = runfiles.merge(ctx.runfiles(
-                files = [ctx.file._flutter_version_manifest],
+                files = [ctx.file._flutter_version_manifest] + flutter_kernels,
                 transitive_files = depset(
                     ctx.files._flutter_root,
                     transitive = [sdk.tool_files],
@@ -92,6 +94,10 @@ _pub_config = rule(
             default = Label("//dart/private/tools/dart_apitool"),
             cfg = "exec",
             providers = [DartCompileInfo],
+        ),
+        "_flutter_dart_apitool": attr.label(
+            default = Label("//dart/private/tools/dart_apitool:flutter_dart_apitool"),
+            cfg = "exec",
         ),
         "registry_url": attr.string(
             doc = "HTTPS URL of the pub server.",

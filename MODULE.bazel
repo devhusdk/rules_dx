@@ -1714,6 +1714,7 @@ dx_pins.archive(
         "//patches/rules_julia:fixed_working_directory.patch",
         "//patches/rules_julia:package_extensions.patch",
         "//patches/rules_julia:package_cpu_target.patch",
+        "//patches/rules_julia:runtime_directories.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2387,6 +2388,7 @@ single_version_override(
         "//patches/rules_dart:summary_analyzer_json.patch",
         "//patches/rules_dart:vm_service_snapshot.patch",
         "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_dart:fetch_pubspec_reader_inputs_in_parallel.patch",
     ],
     version = "0.12.1",
 )
@@ -2407,6 +2409,7 @@ single_version_override(
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
+        "//patches/rules_flutter:dev_root_published_sky_engine.patch",
     ],
     version = "0.4.1",
 )

@@ -80,11 +80,18 @@ struct PubRelease<'src> {
     version: &'src str,
 }
 
+struct FlutterTools {
+    apitool: PathBuf,
+    dart: PathBuf,
+    root: PathBuf,
+}
+
 #[derive(Debug)]
 pub(crate) struct PubApiCheck<'api> {
     pub apitool_rloc: &'api str,
     pub baseline: &'api str,
     pub dart_rloc: &'api str,
+    pub flutter_apitool_rloc: &'api str,
     pub flutter_dart_rloc: &'api str,
     pub flutter_root_rloc: &'api str,
     pub mode: &'api str,
@@ -391,7 +398,7 @@ fn pub_api_check(
     env: &Env,
     client: &dx_http::Client,
     (dart, apitool): (&Path, &Path),
-    flutter: Option<(&Path, &Path)>,
+    flutter: Option<&FlutterTools>,
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (&str, &str),
@@ -409,16 +416,15 @@ fn pub_api_check(
     }
     let work = tempfile_stage_dir("pub-api-").map_err(PubError::TempDir)?;
     let tools = match flutter {
-        Some((flutter_dart, root)) if needs_flutter => {
-            flutter_sdk_tree(flutter_dart, &work).map(|tree| (tree, Some(root)))
-        }
-        _ => Ok((dart.to_path_buf(), None)),
+        Some(sdk) if needs_flutter => flutter_sdk_tree(&sdk.dart, &work)
+            .map(|tree| (tree, sdk.apitool.as_path(), Some(sdk.root.as_path()))),
+        _ => Ok((dart.to_path_buf(), apitool, None)),
     };
-    let result = tools.and_then(|(tree, flutter_root)| {
+    let result = tools.and_then(|(tree, kernel, flutter_root)| {
         pub_api_compare(
             env,
             client,
-            (&tree, apitool, flutter_root),
+            (&tree, kernel, flutter_root),
             (package_name, version),
             (staging, registry_url),
             (parsed_baseline, package_dir),
@@ -456,12 +462,12 @@ fn write_flutter_shim(bin: &Path, dart: &Path, os: Os) -> io::Result<()> {
         }
         return fs::write(
             bin.join("flutter.bat"),
-            format!("@echo off\r\n\"{dart}\" pub %*\r\n"),
+            format!("@echo off\r\n\"{dart}\" %*\r\n"),
         );
     }
     let shim = bin.join("flutter");
     let quoted = dx_process_core::shell::quote(&dart);
-    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} pub \"$@\"\n"))?;
+    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} \"$@\"\n"))?;
     dx_os_sys_core::fs::set_executable(&shim)
 }
 
@@ -592,7 +598,7 @@ fn pub_tools(
     run: &DeployRun,
     mode: ApiCheckMode,
     api: &PubApiCheck<'_>,
-) -> (Option<Tools>, Option<Tools>) {
+) -> (Option<Tools>, Option<FlutterTools>) {
     let tools =
         if mode == ApiCheckMode::Off || api.dart_rloc.is_empty() || api.apitool_rloc.is_empty() {
             None
@@ -604,10 +610,15 @@ fn pub_tools(
         None
     } else {
         run.resolve(api.flutter_dart_rloc)
+            .zip(run.resolve(api.flutter_apitool_rloc))
             .zip(run.resolve(api.flutter_root_rloc))
-            .and_then(|(dart, manifest)| {
+            .and_then(|((dart, apitool), manifest)| {
                 let root = manifest.parent()?.parent()?.parent()?.to_path_buf();
-                Some((dart, root))
+                Some(FlutterTools {
+                    apitool,
+                    dart,
+                    root,
+                })
             })
     };
     (tools, flutter)
@@ -616,7 +627,7 @@ fn pub_tools(
 fn pub_api_gate(
     env: &Env,
     mode: ApiCheckMode,
-    (tools, flutter): (Option<&Tools>, Option<&Tools>),
+    (tools, flutter): (Option<&Tools>, Option<&FlutterTools>),
     api: &PubApiCheck<'_>,
     (package_name, registry_url): (&str, &str),
     (staging, version): (&Path, &str),
@@ -630,7 +641,7 @@ fn pub_api_gate(
                 env,
                 &client,
                 (dart, apitool),
-                flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
+                flutter,
                 (package_name, version),
                 (staging, registry_url),
                 (api.baseline, api.package_dir),
@@ -659,6 +670,7 @@ fn pub_main(
         baseline: "registry",
         dart_rloc: "",
         apitool_rloc: "",
+        flutter_apitool_rloc: "",
         flutter_dart_rloc: "",
         flutter_root_rloc: "",
         package_dir: "",
@@ -918,7 +930,7 @@ mod tests {
         write_flutter_shim(bin, Path::new("C:/dart/dart.exe"), Os::Windows).unwrap();
         assert_eq!(
             fs::read_to_string(bin.join("flutter.bat")).unwrap(),
-            "@echo off\r\n\"C:/dart/dart.exe\" pub %*\r\n"
+            "@echo off\r\n\"C:/dart/dart.exe\" %*\r\n"
         );
         assert!(!bin.join("flutter").exists());
         let unsafe_dart = write_flutter_shim(bin, Path::new("C:/100%/dart.exe"), Os::Windows);
@@ -1094,7 +1106,7 @@ mod tests {
         drop(dx_testing::write_at(&staging, manifest_name(), PUBSPEC));
         let client = http::test_client();
         let run_with =
-            |name: &str, version: &str, tree: &Path, flutter_sdk: Option<(&Path, &Path)>| {
+            |name: &str, version: &str, tree: &Path, flutter_sdk: Option<&FlutterTools>| {
                 let env = fake_env(&[
                     ("PUB_API_TOKEN", Some("sekret")),
                     (
@@ -1163,7 +1175,12 @@ mod tests {
         let pinned = stub_tool(&sdk.join("bin"), "dart");
         let root = scratch.path().join("flutter_root");
         fs::create_dir_all(&root).expect("root");
-        let pinned_sdk = Some((pinned.as_path(), root.as_path()));
+        let tools = FlutterTools {
+            apitool: PathBuf::from("flutter_dart_apitool.dill"),
+            dart: pinned,
+            root: root.clone(),
+        };
+        let pinned_sdk = Some(&tools);
         let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
         assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
         assert_eq!(fs::read_to_string(root.join("seen")).expect("seen"), "shim");

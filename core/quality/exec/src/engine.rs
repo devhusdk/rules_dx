@@ -682,7 +682,7 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv, self.timeout))
+            .map(|host| host.call(&os_argv, &cwd, self.timeout))
             .transpose()
             .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();

@@ -67,13 +67,13 @@ bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")
             r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")
 composer.lock(name = "vendor", lock = "//php:composer.lock.json")
 own = use_extension("//php:extensions.bzl", "composer")
-own.lock(name = "app", lock = "//app:composer.lock.json")
-other = use_extension("//x:repos.bzl", "composer")
-other.lock(name = "x", lock = "//x:composer.lock.json")
+own.lock(name = "own", lock = "//x:composer.lock.json")
+other = use_extension("//php:repos.bzl", "composer")
+other.lock(name = "x", lock = "//y:composer.lock.json")
 "#,
             &[
                 ("vendor", "//php:composer.lock.json"),
-                ("app", "//app:composer.lock.json"),
+                ("own", "//x:composer.lock.json"),
             ],
         ),
         (

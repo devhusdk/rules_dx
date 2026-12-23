@@ -78,6 +78,7 @@ def _config_content_test_impl(ctx):
     )
     flutter = ctx.attr.flutter_probe[_FlutterProbeInfo].present
     asserts.equals(env, flutter, "flutter_dart_rloc" in content, "config carries the pinned flutter dart iff a flutter toolchain resolves: " + content)
+    asserts.equals(env, flutter, "flutter_dart_apitool.dill" in content, "config carries the dart_apitool kernel of the flutter dart iff a flutter toolchain resolves: " + content)
     asserts.equals(env, flutter, "flutter.version.json" in content, "config carries the flutter root iff a flutter toolchain resolves: " + content)
     return analysistest.end(env)
 

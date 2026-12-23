@@ -1895,7 +1895,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_lua_selene",
         capability = "lint",
         tool = "selene",
-        binary = "//rust/private/quality/tools:selene",
+        binary = "//rust/private/quality/tools:selene_tool",
         source_class = "lua",
         generated = {
             "matrix/selene_profile.lua": "local unused = 1\n\nlocal function classify(value)\n    if (value < 0) then\n        return \"negative\"\n    elseif value == 0 then\n        return \"zero\"\n    elseif value < 10 then\n        return \"small\"\n    end\n    return \"large\"\nend\n\nprint(classify(2))\n",
@@ -2920,7 +2920,7 @@ FILE_FAMILY_CASES = [
         name = "matrix_ocaml_format_mixed",
         capability = "format",
         tool = "topiary",
-        binary = "//rust/private/quality/tools:topiary",
+        binary = "//rust/private/quality/tools:topiary_tool",
         source_class = "ocaml",
         generated = {
             "matrix/ocaml_format_mixed/dirty.ml": "let   x=1\nlet ()=print_int   x\n",

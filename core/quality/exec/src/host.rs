@@ -3,13 +3,14 @@ use core::cell::RefCell;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 
 type Answer = io::Result<Option<Output>>;
 
 pub(crate) trait Host {
-    fn call(&self, argv: &[OsString], limit: Duration) -> Answer;
+    fn call(&self, argv: &[OsString], cwd: &Path, limit: Duration) -> Answer;
 }
 
 pub(crate) struct Piped<W> {
@@ -37,16 +38,16 @@ impl<W: Write> Piped<W> {
 }
 
 impl<W: Write> Host for Piped<W> {
-    fn call(&self, argv: &[OsString], limit: Duration) -> Answer {
-        let Some(words) = argv
-            .iter()
-            .map(|arg| arg.to_str())
-            .collect::<Option<Vec<&str>>>()
-        else {
+    fn call(&self, argv: &[OsString], cwd: &Path, limit: Duration) -> Answer {
+        let words: Option<Vec<&str>> = argv.iter().map(|arg| arg.to_str()).collect();
+        let (Some(words), Some(cwd)) = (words, cwd.to_str()) else {
             return Ok(None);
         };
         let mut writer = self.requests.borrow_mut();
-        serde_json::to_writer(&mut *writer, &serde_json::json!({ "argv": words }))?;
+        serde_json::to_writer(
+            &mut *writer,
+            &serde_json::json!({ "argv": words, "cwd": cwd }),
+        )?;
         writer.write_all(b"\n")?;
         writer.flush()?;
         spawn::within(&self.answers, limit)?

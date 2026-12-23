@@ -63,7 +63,7 @@ def ruby_toolchain_contract_tests(name, size):
 def _ri_docs_impl(ctx):
     env = analysistest.begin(ctx)
     ri = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
-    asserts.true(env, [f for f in ri if "/dist/share/ri/" in f.short_path] != [], "ri runs without its documentation")
+    asserts.true(env, any([f.short_path.endswith("/dist/share/ri") for f in ri]), "ri runs without its documentation")
     shared = [f.short_path for f in ctx.files.toolchain_files if "/dist/share/" in f.short_path]
     asserts.equals(env, [], shared[:1])
     return analysistest.end(env)

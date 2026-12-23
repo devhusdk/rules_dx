@@ -376,7 +376,8 @@ OVERRIDES = json.decode("""[
       "rules_dart/launcher_config_output_group.patch",
       "rules_dart/summary_analyzer_json.patch",
       "rules_dart/vm_service_snapshot.patch",
-      "rules_dart/fetch_library_dependencies_in_parallel.patch"
+      "rules_dart/fetch_library_dependencies_in_parallel.patch",
+      "rules_dart/fetch_pubspec_reader_inputs_in_parallel.patch"
     ],
     "version": "0.12.1"
   },
@@ -389,7 +390,8 @@ OVERRIDES = json.decode("""[
       "rules_flutter/registered_toolchains_lazy.patch",
       "rules_flutter/fetch_spokes_in_parallel.patch",
       "rules_flutter/fetch_library_dependencies_in_parallel.patch",
-      "rules_flutter/web_sdk_without_dart_bin.patch"
+      "rules_flutter/web_sdk_without_dart_bin.patch",
+      "rules_flutter/dev_root_published_sky_engine.patch"
     ],
     "version": "0.4.1"
   },

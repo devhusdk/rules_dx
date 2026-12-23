@@ -317,14 +317,27 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 }
 
 func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	gen := appimageRules(args)
-	if r := msixRule(args, rep); r != nil {
+	removed := removedTargets(args)
+	binary := soleBinary(args, removed)
+	gen := appimageRules(args, binary)
+	if r := msixRule(args, binary, removed, rep); r != nil {
 		gen = append(gen, r)
 	}
 	result := language.GenerateResult{Gen: gen, Imports: make([]interface{}, len(gen))}
 	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles)
+		return appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed)
 	})
+}
+
+func removedTargets(args language.GenerateArgs) map[string]bool {
+	removed := make(map[string]bool)
+	for _, r := range common.RemovedRules(args) {
+		removed[r.Name()] = true
+	}
+	for _, r := range args.OtherGen {
+		delete(removed, r.Name())
+	}
+	return removed
 }
 
 type appxManifest struct {
@@ -337,7 +350,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs, rep common.Reporter) *rule.Rule {
+func msixRule(args language.GenerateArgs, binary string, removed map[string]bool, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -345,8 +358,7 @@ func msixRule(args language.GenerateArgs, rep common.Reporter) *rule.Rule {
 	if len(notices) == 0 {
 		return nil
 	}
-	binary := soleBinary(args)
-	if binary == "" || handwrittenMsix(args.File, binary) {
+	if binary == "" || handwrittenMsix(args, binary, removed) {
 		return nil
 	}
 	data, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, msixManifest)
@@ -375,21 +387,22 @@ func msixRule(args language.GenerateArgs, rep common.Reporter) *rule.Rule {
 	return r
 }
 
-func handwrittenMsix(file *rule.File, binary string) bool {
-	if file == nil {
+func handwrittenMsix(args language.GenerateArgs, binary string, removed map[string]bool) bool {
+	if args.File == nil {
 		return false
 	}
 	var names []string
-	for _, r := range file.Rules {
-		if r.Kind() == msixKind {
+	for _, r := range args.File.Rules {
+		if r.Kind() == msixKind && (r.ShouldKeep() || !msixStale(r, args.RegularFiles, removed)) {
 			names = append(names, r.Name())
 		}
 	}
 	return len(names) > 0 && !slices.Contains(names, binary+msixSuffix)
 }
 
-func msixStale(existing *rule.Rule, files []string) bool {
-	return existing.Kind() == msixKind && existing.Name() == strings.TrimPrefix(existing.AttrString("binary"), ":")+msixSuffix && !slices.Contains(files, msixManifest)
+func msixStale(existing *rule.Rule, files []string, removed map[string]bool) bool {
+	binary := strings.TrimPrefix(existing.AttrString("binary"), ":")
+	return existing.Kind() == msixKind && existing.Name() == binary+msixSuffix && (removed[binary] || !slices.Contains(files, msixManifest))
 }
 
 func noticeFiles(files []string) []string {
@@ -403,13 +416,9 @@ func noticeFiles(files []string) []string {
 	return notices
 }
 
-func appimageRules(args language.GenerateArgs) []*rule.Rule {
+func appimageRules(args language.GenerateArgs, binary string) []*rule.Rule {
 	notices := noticeFiles(args.RegularFiles)
-	if len(notices) == 0 {
-		return nil
-	}
-	binary := soleBinary(args)
-	if binary == "" {
+	if len(notices) == 0 || binary == "" {
 		return nil
 	}
 	var out []*rule.Rule
@@ -440,7 +449,7 @@ func appimageRules(args language.GenerateArgs) []*rule.Rule {
 	return out
 }
 
-func soleBinary(args language.GenerateArgs) string {
+func soleBinary(args language.GenerateArgs, removed map[string]bool) string {
 	names := map[string]bool{}
 	add := func(r *rule.Rule) {
 		if strings.HasSuffix(r.Kind(), "_binary") && r.Name() != "" {
@@ -449,7 +458,9 @@ func soleBinary(args language.GenerateArgs) string {
 	}
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			add(r)
+			if !removed[r.Name()] {
+				add(r)
+			}
 		}
 	}
 	for _, r := range args.OtherGen {
@@ -471,9 +482,10 @@ func handwrittenAppimage(file *rule.File, desktop string) bool {
 	})
 }
 
-func appimageStale(existing *rule.Rule, files []string) bool {
+func appimageStale(existing *rule.Rule, files []string, removed map[string]bool) bool {
+	binary := strings.TrimPrefix(existing.AttrString("binary"), ":")
 	desktop := existing.AttrString("desktop")
-	return existing.Kind() == appimageKind && existing.Name() == strings.TrimSuffix(desktop, ".desktop")+appimageSuffix && !slices.Contains(files, desktop)
+	return existing.Kind() == appimageKind && existing.Name() == strings.TrimSuffix(desktop, ".desktop")+appimageSuffix && (removed[binary] || !slices.Contains(files, desktop))
 }
 
 func ociImageNames(file *rule.File) []string {

@@ -80,6 +80,18 @@ async function build(
 	return { out, status, stderr };
 }
 
+function hostAllowsLinks() {
+	try {
+		fs.symlinkSync("f", path.join(scratchDir(), "rel"), "file");
+		return true;
+	} catch (error) {
+		if (process.platform === "win32" && error.code === "EPERM") {
+			return false;
+		}
+		throw error;
+	}
+}
+
 function tailwindClasses(out) {
 	const [sheet] = fs.readdirSync(path.join(out, "assets"));
 	return fs.readFileSync(path.join(out, "assets", sheet), "utf8");
@@ -197,4 +209,20 @@ test("two checkouts can build the same app at once", async () => {
 		);
 	}
 	expect(fs.readdirSync(shared)).toEqual([]);
+});
+
+const describeLinks = hostAllowsLinks() ? describe : describe.skip;
+
+describeLinks("on a host that allows symbolic links", () => {
+	test("a relative link in the output stays relative", async () => {
+		const { out, status, stderr } = await build(buildTree(), "output_link", [
+			"output_link/index.html",
+			"output_link/vite.config.mjs",
+		]);
+		expect(stderr).toBe("");
+		expect(status).toBe(0);
+		const link = path.join(out, "d/rel");
+		expect(fs.readlinkSync(link)).toBe("f");
+		expect(fs.readFileSync(link, "utf8")).toBe("linked");
+	});
 });

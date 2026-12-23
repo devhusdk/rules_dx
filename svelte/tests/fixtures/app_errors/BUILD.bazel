@@ -20,6 +20,7 @@ javascript_test(
     data = glob([
         "build_fail/**",
         "meeting/**",
+        "output_link/**",
         "shared_classes/**",
         "undeclared_input/**",
     ]) + ["//javascript/private:vite_tool_entry"] + _VITE,

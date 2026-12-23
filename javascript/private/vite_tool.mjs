@@ -334,7 +334,7 @@ async function main([builder, out, config, ssrEntry]) {
 	if (!ssrEntry && !fs.existsSync(path.join(built, "index.html"))) {
 		usage(`build produced no ${out}/index.html`);
 	}
-	fs.cpSync(built, outDir, { recursive: true });
+	fs.cpSync(built, outDir, { recursive: true, verbatimSymlinks: true });
 }
 
 await main(process.argv.slice(2));

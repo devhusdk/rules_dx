@@ -102,13 +102,14 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             continue
         flag = real_tool_flag(spec, tool)
         tool_target = _tool_binary(cfg, ctx, tool)
-        if kind == "file" and "fallback" in spec:
-            files = tool_target[DefaultInfo].files.to_list()
-            if len(files) != 1:
-                fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
-            binaries[tool] = files[0]
-        elif kind == "file":
-            binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+        if kind == "file":
+            if "fallback" in spec:
+                files = tool_target[DefaultInfo].files.to_list()
+                if len(files) != 1:
+                    fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
+                binaries[tool] = files[0]
+            else:
+                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
@@ -300,7 +301,7 @@ def _split_actions(ctx, splits):
     """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
 
     Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
-    names a tool's binary and toolchain files and the parse reads the tool's captured output, so both leave
+    names a tool's binary and runtime files and the parse reads the tool's captured output, so both leave
     out the source files among them and declare no tool: Bazel keys a worker on its action's tools, and
     one plan worker and one parse worker then serve every tool. The actions of a toolchain share every
     generated file but the runfiles trees of the tools, so Bazel's path mapping, which looks at no
@@ -998,7 +999,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             binary_path = _ref(refs, binary)
             (tool_sources if binary.is_source else inputs).append(binary)
             if tool in tool_extra:
-                only_sources = cfg.tools[tool]["kind"] == "toolchain" and all([f.is_source for f in tool_extra[tool].to_list()])
+                only_sources = all([f.is_source for f in tool_extra[tool].to_list()])
                 (tool_source_sets if only_sources else staged_inputs).append(tool_extra[tool])
                 dll_lists.append(_resolve_list(lists, tool_extra[tool], _dll_dir))
         tool_files = []

@@ -4,7 +4,8 @@ use crate::rc::BazelRcPolicy;
 use dx_path::host::Os;
 use std::path::PathBuf;
 
-const PRESET: &str = "common --repo_contents_cache_gc_max_size=80G\n";
+const PRESET: &str = "common --repo_contents_cache_gc_max_size=80G\n\
+common --repo_contents_cache_gc_min_free_space=20G\n";
 
 fn workspace(user_rc: &str) -> Machine {
     Machine::local()
@@ -26,58 +27,148 @@ fn on_disk(machine: &Machine, free_gib: u64, total_gib: u64) -> BazelRcPolicy {
     policy
 }
 
-fn cap(policy: &BazelRcPolicy, verb: &str, user_options: &[&str]) -> Option<String> {
+fn gc_option(
+    policy: &BazelRcPolicy,
+    verb: &str,
+    user_options: &[&str],
+    flag: &str,
+) -> Option<String> {
     let user: Vec<String> = user_options
         .iter()
         .map(|&option| option.to_owned())
         .collect();
     let options = policy.verb_options(verb, &user);
+    let prefix = format!("{flag}=");
     let mut values = options
         .iter()
-        .filter_map(|option| option.strip_prefix("--repo_contents_cache_gc_max_size="));
+        .filter_map(|option| option.strip_prefix(prefix.as_str()));
     let found = values.next().map(str::to_owned);
     assert_eq!(values.next(), None, "{options:?}");
     found
 }
 
+fn cap(policy: &BazelRcPolicy, verb: &str, user_options: &[&str]) -> Option<String> {
+    gc_option(
+        policy,
+        verb,
+        user_options,
+        "--repo_contents_cache_gc_max_size",
+    )
+}
+
+fn floor(policy: &BazelRcPolicy, verb: &str, user_options: &[&str]) -> Option<String> {
+    gc_option(
+        policy,
+        verb,
+        user_options,
+        "--repo_contents_cache_gc_min_free_space",
+    )
+}
+
 #[test]
-fn a_dev_host_keeps_a_quarter_of_the_cache_filesystem() {
-    let policy = on_disk(&workspace(""), 76, 457);
+fn every_command_gets_the_sizes_of_a_small_disk() {
+    let policy = on_disk(&workspace(""), 10, 72);
     for verb in ["build", "test", "fetch", "query", "info", "mod"] {
-        assert_eq!(cap(&policy, verb, &[]).as_deref(), Some("114G"), "{verb}");
+        assert_eq!(cap(&policy, verb, &[]).as_deref(), Some("18G"), "{verb}");
+        assert_eq!(floor(&policy, verb, &[]).as_deref(), Some("3G"), "{verb}");
     }
 }
 
 #[test]
-fn the_cap_does_not_follow_free_space() {
+fn the_cap_and_floor_do_not_follow_free_space() {
     for (machine, user_options) in [
         (workspace(""), vec![]),
         (workspace(""), vec!["--config=ci"]),
         (workspace("build --config=ci\n"), vec![]),
     ] {
-        let caps: Vec<Option<String>> = [400, 76, 10, 0]
+        let options: Vec<(Option<String>, Option<String>)> = [400, 76, 10, 0]
             .into_iter()
-            .map(|free| cap(&on_disk(&machine, free, 72), "build", &user_options))
+            .map(|free| {
+                let policy = on_disk(&machine, free, 72);
+                (
+                    cap(&policy, "build", &user_options),
+                    floor(&policy, "build", &user_options),
+                )
+            })
             .collect();
-        assert_eq!(caps, vec![Some("18G".to_owned()); 4], "{user_options:?}");
+        assert_eq!(
+            options,
+            vec![(Some("18G".to_owned()), Some("3G".to_owned())); 4],
+            "{user_options:?}"
+        );
     }
 }
 
 #[test]
-fn a_full_disk_still_gets_a_nonzero_cap() {
+fn the_preset_sizes_only_go_down_with_the_disk() {
+    let workspace = workspace("");
+    for (total, want_cap, want_floor) in [
+        (72, Some("18G"), Some("3G")),
+        (256, Some("64G"), Some("12G")),
+        (320, None, Some("16G")),
+        (400, None, None),
+        (2000, None, None),
+    ] {
+        let policy = on_disk(&workspace, 10, total);
+        assert_eq!(cap(&policy, "build", &[]).as_deref(), want_cap, "{total}");
+        assert_eq!(
+            floor(&policy, "build", &[]).as_deref(),
+            want_floor,
+            "{total}"
+        );
+    }
+}
+
+#[test]
+fn without_a_preset_floor_there_is_none() {
+    let workspace = Machine::local()
+        .env("USER", "u")
+        .env("USERPROFILE", "/home/u")
+        .file("/ws/.bazelrc", "");
+    let policy = on_disk(&workspace, 10, 72);
+    assert_eq!(cap(&policy, "build", &[]).as_deref(), Some("18G"));
+    assert_eq!(floor(&policy, "build", &[]), None);
+}
+
+#[test]
+fn a_full_disk_still_gets_a_nonzero_cap_and_floor() {
     let full = on_disk(&workspace(""), 0, 2);
     assert_eq!(cap(&full, "build", &["--config=ci"]).as_deref(), Some("1G"));
+    assert_eq!(
+        floor(&full, "build", &["--config=ci"]).as_deref(),
+        Some("1G")
+    );
+}
+
+#[test]
+fn a_user_floor_wins() {
+    let rc_floor = on_disk(
+        &workspace("common --repo_contents_cache_gc_min_free_space=5G\n"),
+        10,
+        72,
+    );
+    assert_eq!(floor(&rc_floor, "build", &[]), None);
+    assert_eq!(cap(&rc_floor, "build", &[]).as_deref(), Some("18G"));
+    let flag_floor = on_disk(&workspace(""), 10, 72);
+    assert_eq!(
+        floor(
+            &flag_floor,
+            "build",
+            &["--repo_contents_cache_gc_min_free_space=5G"]
+        ),
+        None
+    );
 }
 
 #[test]
 fn a_user_cap_wins() {
     let rc_cap = on_disk(
         &workspace("common --repo_contents_cache_gc_max_size=7G\n"),
-        76,
-        457,
+        10,
+        72,
     );
     assert_eq!(cap(&rc_cap, "build", &[]), None);
-    let flag_cap = on_disk(&workspace(""), 76, 457);
+    let flag_cap = on_disk(&workspace(""), 10, 72);
     assert_eq!(
         cap(
             &flag_cap,
@@ -89,8 +180,23 @@ fn a_user_cap_wins() {
 }
 
 #[test]
-fn a_user_cap_skips_the_disk_probe() {
-    let policy = workspace("common --repo_contents_cache_gc_max_size=7G\n").policy();
+fn a_user_cap_still_lowers_the_floor_on_a_small_disk() {
+    let policy = on_disk(
+        &workspace("common --repo_contents_cache_gc_max_size=7G\n"),
+        10,
+        72,
+    );
+    assert_eq!(cap(&policy, "build", &[]), None);
+    assert_eq!(floor(&policy, "build", &[]).as_deref(), Some("3G"));
+}
+
+#[test]
+fn a_user_cap_and_floor_skip_the_disk_probe() {
+    let policy = workspace(
+        "common --repo_contents_cache_gc_max_size=7G\n\
+         common --repo_contents_cache_gc_min_free_space=20G\n",
+    )
+    .policy();
     assert_eq!(policy.repo_contents_cache, None);
 }
 
@@ -123,7 +229,7 @@ fn the_cap_follows_the_filesystem_that_holds_the_contents() {
         ("common --repo_contents_cache=\n", None),
     ];
     for (user_rc, want) in cases {
-        let policy = on_disk(&workspace(user_rc), 76, 457);
+        let policy = on_disk(&workspace(user_rc), 10, 72);
         assert_eq!(policy.repo_contents_cache, want, "{user_rc}");
         assert_eq!(
             cap(&policy, "build", &[]).is_some(),

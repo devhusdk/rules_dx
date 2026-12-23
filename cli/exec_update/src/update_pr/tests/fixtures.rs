@@ -182,6 +182,11 @@ pub(super) fn fixture_failing(
         fs::create_dir_all(&work).expect("mkdir");
         dx_test_git::init_bare(&origin, root);
         dx_test_git::init_main(&work, &work);
+        drop(dx_test_git::git_ok(
+            &work,
+            &work,
+            &["config", "core.autocrlf", "false"],
+        ));
         fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
         drop(dx_test_git::git_ok(&work, &work, &["add", "-A"]));
         drop(dx_test_git::git_ok(

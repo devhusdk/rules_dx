@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use quality_parse::action::parse_upstream;
-use quality_parse::entry::{RunnerError, read_sources};
+use quality_plan_types::entry::{RunnerError, read_sources};
 use quality_runner::request::RealRequest;
 use quality_runner::{entry, split};
 use std::env;

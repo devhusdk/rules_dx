@@ -139,6 +139,15 @@ texts = [
 ]
 
 [[inventory]]
+package = "jsonschema"
+set = "cargo"
+license = "MIT"
+versions = "=0.17.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/Stranger6667/jsonschema-rs/8a2fa1f5a6783b3f531a1b30f5f0eaa1ad465dbd/LICENSE", sha256 = "1f20c5f6df32fedf6f8451ea6b3246842fc56debf14b6a6761a06e2b13f46a1f" },
+]
+
+[[inventory]]
 package = "lcov"
 set = "cargo"
 license = "MIT/Apache-2.0"
@@ -166,6 +175,35 @@ versions = "=0.1.4"
 texts = [
   { url = "https://raw.githubusercontent.com/facebook/buck2/4f1406cb6be4dfa5537c859a3414782287218bca/LICENSE-MIT", sha256 = "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93" },
   { url = "https://raw.githubusercontent.com/facebook/buck2/4f1406cb6be4dfa5537c859a3414782287218bca/LICENSE-APACHE", sha256 = "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a" },
+]
+
+[[inventory]]
+package = "logos"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.12.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-MIT", sha256 = "112fcdb9f4935988cc2313e4cc38faaeccfff53eb1296499e618932d472908e0" },
+  { url = "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-APACHE", sha256 = "f30735c11407534952947e1c7b7457ddf28847000bb038402495ad66f3d020a4" },
+]
+
+[[inventory]]
+package = "logos-derive"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.12.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-MIT", sha256 = "112fcdb9f4935988cc2313e4cc38faaeccfff53eb1296499e618932d472908e0" },
+  { url = "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-APACHE", sha256 = "f30735c11407534952947e1c7b7457ddf28847000bb038402495ad66f3d020a4" },
+]
+
+[[inventory]]
+package = "lsp-async-stub"
+set = "cargo"
+license = "MIT"
+versions = "=0.7.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/tamasfe/taplo/a613e543fd9fd95824d1d3f401ef78f6564b15d6/LICENSE", sha256 = "b23690ab205e06bf09725ef88e0b321175cbc2dd4d9f8ec7f7cd0577302c244d" },
 ]
 
 [[inventory]]
@@ -281,6 +319,53 @@ versions = "=0.1.0"
 texts = [
   { url = "https://raw.githubusercontent.com/facebook/buck2/af3200de22dadb3a87c6ef19ad87e4c3ee877179/LICENSE-MIT", sha256 = "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93" },
   { url = "https://raw.githubusercontent.com/facebook/buck2/af3200de22dadb3a87c6ef19ad87e4c3ee877179/LICENSE-APACHE", sha256 = "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a" },
+]
+
+[[inventory]]
+package = "system-configuration"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.5.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/56e415eb24b0897bef96a9a38fe7883cfbe2bb94/LICENSE-MIT", sha256 = "35b228510156c3d7bf94b129c81b7e3cc72d347586e632be15686232b342562a" },
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/56e415eb24b0897bef96a9a38fe7883cfbe2bb94/LICENSE-APACHE", sha256 = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2" },
+]
+
+[[inventory]]
+package = "system-configuration-sys"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.5.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/1bc323a12552359f5e26b56d52aa29b3449c09ec/LICENSE-MIT", sha256 = "35b228510156c3d7bf94b129c81b7e3cc72d347586e632be15686232b342562a" },
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/1bc323a12552359f5e26b56d52aa29b3449c09ec/LICENSE-APACHE", sha256 = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2" },
+]
+
+[[inventory]]
+package = "taplo"
+set = "cargo"
+license = "MIT"
+versions = "=0.14.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/tamasfe/taplo/15963fcb555af6bb543e79caf664c3daa110f2ad/LICENSE", sha256 = "b23690ab205e06bf09725ef88e0b321175cbc2dd4d9f8ec7f7cd0577302c244d" },
+]
+
+[[inventory]]
+package = "taplo-cli"
+set = "cargo"
+license = "MIT"
+versions = "=0.10.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/tamasfe/taplo/20a9145169437bb1a5629577094f20c01e83369b/LICENSE", sha256 = "b23690ab205e06bf09725ef88e0b321175cbc2dd4d9f8ec7f7cd0577302c244d" },
+]
+
+[[inventory]]
+package = "taplo-common"
+set = "cargo"
+license = "MIT"
+versions = "=0.6.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/tamasfe/taplo/bd26d062a4288eb74ee7d26bf817a0d1f027e9d6/LICENSE", sha256 = "b23690ab205e06bf09725ef88e0b321175cbc2dd4d9f8ec7f7cd0577302c244d" },
 ]
 
 [[inventory]]

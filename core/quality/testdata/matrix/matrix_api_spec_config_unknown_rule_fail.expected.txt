@@ -1,1 +1,1 @@
-pipeline failed: tool execution failed for redocly: core/quality/testdata/api_spec/openapi.yaml: exit 2: [1] core/quality/testdata/redocly_cfg/unknown_rule.yaml:4:3 at #/rules/not-a-redocly-rule
+exec failed: redocly: check exited 2, not a result code [0, 1] (config core/quality/testdata/redocly_cfg/unknown_rule.yaml): [1] core/quality/testdata/redocly_cfg/unknown_rule.yaml:4:3 at #/rules/not-a-redocly-rule

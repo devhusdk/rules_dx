@@ -2,7 +2,7 @@ use super::tools::TAPLO;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, SCRATCH};
 use quality_result::decode_validated;
-use quality_result::proto::QualityResult;
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,7 @@ pub(super) struct Upstream {
     pub(super) capability: &'static str,
     pub(super) class: &'static str,
     pub(super) file: &'static str,
+    pub(super) found: (&'static str, Severity, &'static str, (u64, u64)),
     pub(super) id: &'static str,
     pub(super) log: &'static str,
     pub(super) source: &'static str,

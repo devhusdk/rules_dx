@@ -1,10 +1,12 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//python:defs.bzl", "python_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_CLI_TEST")
+load(":clock_probe.bzl", "clock_probe", "exec_copy")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -85,6 +87,30 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+clock_probe(name = "clock_in_target")
+
+exec_copy(
+    name = "clock_in_exec",
+    src = ":clock_in_target",
+)
+
+rust_test(
+    name = "action_clock_test",
+    size = "small",
+    srcs = ["action_clock_test.rs"],
+    crate_name = "action_clock_test",
+    crate_root = "action_clock_test.rs",
+    data = [
+        ":clock_in_exec",
+        ":clock_in_target",
+    ],
+    env = {
+        "DX_EXEC_PROBE": "$(rootpaths :clock_in_exec)",
+        "DX_TARGET_PROBE": "$(rootpaths :clock_in_target)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
 nested_bazel_test(
     name = "contributor_remote_cache_test",
     srcs = ["contributor_remote_cache_test.rs"],
@@ -155,6 +181,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "clock_probe.bzl",
         "repos.bzl",
         "extensions.bzl",
     ],
@@ -168,3 +195,9 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+python_library(
+    name = "clock_probe",
+    srcs = ["clock_probe.py"],
+    imports = ["."],
+)

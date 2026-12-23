@@ -1,0 +1,85 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_rust//rust:defs.bzl", upstream_rust_library = "rust_library", upstream_rust_test = "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+write_file(
+    name = "data",
+    out = "data.txt",
+    content = ["data"],
+)
+
+write_file(
+    name = "generated_source",
+    out = "generated.rs",
+    content = [
+        "pub fn is_blank(text: &str) -> bool {",
+        "    text.len() == 0",
+        "}",
+        "",
+    ],
+)
+
+rust_library(
+    name = "library",
+    srcs = ["library.rs"],
+    compile_data = [":data"],
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "library_test",
+    size = "small",
+    crate = ":library",
+    tags = ["manual"],
+)
+
+rust_binary(
+    name = "binary",
+    srcs = ["binary.rs"],
+    compile_data = [":data"],
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "includes_generated",
+    srcs = [
+        "includes_generated.rs",
+        ":generated_source",
+    ],
+    crate_root = "includes_generated.rs",
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "includes_checked_in",
+    srcs = ["includes_checked_in.rs"],
+    compile_data = [
+        "included.rs",
+        ":data",
+    ],
+    crate_root = "includes_checked_in.rs",
+    tags = ["manual"],
+)
+
+upstream_rust_library(
+    name = "native_library",
+    srcs = ["library.rs"],
+    compile_data = [":data"],
+    edition = "2024",
+    tags = ["manual"],
+)
+
+upstream_rust_test(
+    name = "native_library_test",
+    size = "small",
+    crate = ":native_library",
+    edition = "2024",
+    tags = ["manual"],
+)

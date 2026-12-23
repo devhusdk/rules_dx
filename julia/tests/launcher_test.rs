@@ -30,8 +30,8 @@ mod tests {
         files
     }
 
-    fn launcher(mode: &str, root: &Path, scratch: &Path) -> String {
-        let run = dx_testing::run(
+    fn run_launcher(mode: &str, root: &Path, tmpdir: &Path) -> dx_testing::Run {
+        dx_testing::run(
             &dx_testing::env_rlocation("DX_JULIA"),
             &[
                 "--startup-file=no",
@@ -42,10 +42,14 @@ mod tests {
             ],
             &[
                 ("HOME", "/nonexistent"),
-                ("TMPDIR", &scratch.to_string_lossy()),
+                ("TMPDIR", &tmpdir.to_string_lossy()),
             ],
         )
-        .expect("spawn julia");
+        .expect("spawn julia")
+    }
+
+    fn launcher(mode: &str, root: &Path, scratch: &Path) -> String {
+        let run = run_launcher(mode, root, scratch);
         assert!(run.status.success(), "julia failed: {}", run.stderr);
         run.stdout
     }
@@ -61,11 +65,19 @@ mod tests {
     }
 
     #[test]
-    fn a_second_build_of_an_action_waits_for_the_same_launcher() {
+    fn two_builds_of_an_action_take_turns_with_one_launcher() {
         let scratch = dx_test_scratch::tempdir("julia_launcher");
         let root = installation(scratch.path());
         let seen = launcher("shared", &root, scratch.path());
-        assert_eq!(seen, "true\ntrue\n");
+        assert_eq!(seen, "true\n".repeat(5));
+    }
+
+    #[test]
+    fn an_unusable_temporary_directory_fails_the_build() {
+        let scratch = dx_test_scratch::tempdir("julia_launcher");
+        let run = run_launcher("home", scratch.path(), &scratch.path().join("missing"));
+        assert!(!run.status.success());
+        assert!(run.stderr.contains("cannot be used"), "{}", run.stderr);
     }
 
     #[test]

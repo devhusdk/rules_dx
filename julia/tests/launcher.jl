@@ -6,23 +6,27 @@ if mode == "files"
         println(first(make_launcher(args, root, pwd())))
     end
 elseif mode == "shared"
-    first_launcher, claim = make_launcher(String[], root, pwd())
-    in_use = joinpath(first_launcher, "in_use")
-    touch(in_use)
-    command = `$(Base.julia_cmd()) --startup-file=no $PROGRAM_FILE second $common $root`
-    second = open(command)
-    blocked = Regex("-> FLOCK .* $(getpid(second)) ")
-    while process_running(second) && !occursin(blocked, read("/proc/locks", String))
-        sleep(0.05)
-    end
-    println(isfile(in_use))
-    remove_launcher(first_launcher, claim)
-    println(first_launcher == readline(second))
-    success(second) || error("the second process failed")
-elseif mode == "second"
+    ccall(:umask, Cuint, (Cuint,), 0o077)
     launcher, claim = make_launcher(String[], root, pwd())
-    println(launcher)
+    left_over = joinpath(launcher, "left_over")
+    path = lock_path(launcher)
+    println(filemode(path) & 0o777 == 0o644)
+    other = open_lock(path)
+    lock_nb = Cint(4)
+    try_lock() = ccall(:flock, Cint, (Cint, Cint), fd(other), LOCK_EX | lock_nb)
+    println(try_lock() == -1 && Libc.errno() == Libc.EAGAIN)
     remove_launcher(launcher, claim)
+    println(try_lock() == 0 && !ispath(path))
+    close(other)
+
+    mkdir(launcher)
+    touch(left_over)
+    touch(path)
+    chmod(path, 0o444)
+    again, claim = make_launcher(String[], root, pwd())
+    println(again == launcher && !ispath(left_over))
+    remove_launcher(again, claim)
+    println(!ispath(launcher) && !ispath(path))
 elseif mode == "home"
     fixed_heap_addresses!()
     println(homedir() == joinpath(dirname(dirname(Sys.BINDIR)), "home"))

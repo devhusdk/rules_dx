@@ -19,21 +19,23 @@ Why: gives every build of an action the same launcher path and home directory. A
  
  # Collector flags for the re-run process, on Julia 1.13 and later. They make
  # every collection depend only on what the process allocated: one collector
-@@ -216,9 +217,11 @@
+@@ -216,9 +217,12 @@
      !isempty(COLLECTOR_FLAGS) && Base.JLOptions().heap_target_increment != 0
  
  # The directory the process is re-run from. The drivers keep paths under it out
 -# of what they write, but a package can store `Sys.BINDIR` while it precompiles.
+-# So it is named after the command line: the same in every build of an action,
+-# and different for actions that run at the same time.
 +# of what they write, but a package can store `Sys.BINDIR` while it precompiles,
 +# and Julia keeps paths under it as `Dict` keys, whose hashes decide when a `Dict`
 +# grows and so where later objects lie in the heap.
- # So it is named after the command line: the same in every build of an action,
--# and different for actions that run at the same time.
-+# and different for the other actions of a build.
++# So it is named after the command line without the configuration: the same in
++# every build of an action, also in two configurations of one build, and different
++# for actions with other command lines.
  launcher_path(key::UInt64) =
      joinpath(tempdir(), "rules_julia_" * string(key; base = 16, pad = 16))
  
-@@ -227,21 +230,56 @@
+@@ -227,21 +231,88 @@
  without_configuration(args::Vector{String}) =
      [replace(arg, r"bazel-out/[^/]+/" => "bazel-out/") for arg in args]
  
@@ -41,6 +43,33 @@ Why: gives every build of an action the same launcher path and home directory. A
 -function launcher_owner(launcher::String)
 +# The file whose lock gives a process the directory `launcher`.
 +lock_path(launcher::String) = launcher * ".lock"
++
++"""
++    open_lock(path) -> Base.Filesystem.File
++
++Open the lock file `path`, and make it if there is none.
++
++The file can be another user's, so it is opened for reading, which is enough for
++a lock, and any user can read it whatever the `umask` is.
++"""
++function open_lock(path::String)
++    make = Base.Filesystem.JL_O_CREAT | Base.Filesystem.JL_O_EXCL
++    while true
++        try
++            return Base.Filesystem.open(path, Base.Filesystem.JL_O_RDONLY)
++        catch err
++            (err isa Base.IOError && err.code == Base.UV_ENOENT) || rethrow()
++        end
++        try
++            file = Base.Filesystem.open(path, Base.Filesystem.JL_O_RDONLY | make, 0o644)
++            failed = ccall(:fchmod, Cint, (Cint, Cuint), fd(file), 0o644) == -1
++            systemerror("fchmod $path", failed)
++            return file
++        catch err
++            (err isa Base.IOError && err.code == Base.UV_EEXIST) || rethrow()
++        end
++    end
++end
 +
 +"""
 +    lock_launcher(launcher) -> Base.Filesystem.File
@@ -53,9 +82,8 @@ Why: gives every build of an action the same launcher path and home directory. A
 +"""
 +function lock_launcher(launcher::String)
 +    path = lock_path(launcher)
-+    flags = Base.Filesystem.JL_O_RDWR | Base.Filesystem.JL_O_CREAT
 +    while true
-+        file = Base.Filesystem.open(path, flags, 0o644)
++        file = open_lock(path)
 +        while ccall(:flock, Cint, (Cint, Cint), fd(file), LOCK_EX) == -1
 +            errno = Libc.errno()
 +            errno == Libc.EINTR && continue
@@ -73,6 +101,9 @@ Why: gives every build of an action the same launcher path and home directory. A
 +    remove_launcher(launcher, lock)
 +
 +Remove what `make_launcher` made and let the next process have the directory.
++
++The lock file stays when a killed run of another user left it and the temporary
++directory lets only that user remove it. The next process then locks it again.
 +"""
 +function remove_launcher(launcher::String, lock::Base.Filesystem.File)
      try
@@ -81,6 +112,9 @@ Why: gives every build of an action the same launcher path and home directory. A
 -        return nothing
 +        rm(launcher; force = true, recursive = true)
 +        rm(lock_path(launcher); force = true)
++    catch err
++        ispath(launcher) && rethrow()
++        (err isa Base.IOError && err.code in (Base.UV_EPERM, Base.UV_EACCES)) || rethrow()
 +    finally
 +        close(lock)
      end
@@ -98,13 +132,14 @@ Why: gives every build of an action the same launcher path and home directory. A
  
  Julia derives `Sys.BINDIR` from the real path of `libjulia` and opens the system
  image by its real path, so the installation holds copies of `bin/julia`,
-@@ -250,28 +288,16 @@
+@@ -250,28 +321,17 @@
  directory, is a symbolic link.
  
  A directory left by a killed run is replaced. One in use, by the same action
 -in another build that shares the temporary directory, leaves this run a random
 -name of the same length, so the heap has the same layout.
-+in another build that shares the temporary directory, is waited for.
++in another build or configuration that shares the temporary directory, is waited
++for.
  """
  function make_launcher(args::Vector{String}, root::String, cwd::String)
      launcher = launcher_path(hash(join(args, '\0')))
@@ -132,7 +167,7 @@ Why: gives every build of an action the same launcher path and home directory. A
          julia = mkdir(joinpath(launcher, "julia"))
          for name in readdir(root)
              name in ("bin", "lib") || symlink(joinpath(root, name), joinpath(julia, name))
-@@ -296,10 +322,10 @@
+@@ -296,10 +356,10 @@
              symlink(joinpath(cwd, name), joinpath(mirror, name))
          end
      catch
@@ -145,7 +180,7 @@ Why: gives every build of an action the same launcher path and home directory. A
  end
  
  """
-@@ -351,7 +377,9 @@
+@@ -351,7 +411,9 @@
  every build. A single-threaded Julia lays out its heap the same way each run
  once the address space is fixed and the strings it allocates have the same
  lengths. The installation path and the working directory are among those
@@ -156,7 +191,18 @@ Why: gives every build of an action the same launcher path and home directory. A
  Child processes, such as the one `Base.require` starts to precompile a
  package, inherit the address space and the installation. Their working directory
  is another one in the launcher, which the drivers change to first
-@@ -391,11 +419,11 @@
+@@ -368,8 +430,8 @@
+ run's status. It skips its own exit hooks, which under `--output-o` would write
+ an image over the one the run wrote. Where `personality` is not allowed (the
+ default Docker seccomp profile rejects `ADDR_NO_RANDOMIZE`), the build goes on
+-with randomized addresses, and where the temporary directory is not writable,
+-from the installation path and the real working directory.
++with randomized addresses. Where the launcher cannot be made, the build fails,
++because a run from another path would write another image.
+ """
+ function fixed_heap_addresses!()
+     Sys.islinux() || return
+@@ -391,31 +453,26 @@
      argv = [argv[1]; COLLECTOR_FLAGS; args]
      # The launcher is named after `args`.
      args = without_configuration(args)
@@ -166,12 +212,25 @@ Why: gives every build of an action the same launcher path and home directory. A
      catch err
 -        err isa Base.IOError || rethrow()
 -        nothing
+-    end
+-    if launcher === nothing
+-        ptrs = [pointer.(argv); Ptr{UInt8}(C_NULL)]
+-        GC.@preserve argv ccall(
+-            :execv,
+-            Cint,
+-            (Cstring, Ptr{Ptr{UInt8}}),
+-            "/proc/self/exe",
+-            ptrs,
 +        err isa Union{Base.IOError,SystemError} || rethrow()
-+        nothing, nothing
++        error(
++            "Julia images are built from a directory in `$(tempdir())` with a fixed " *
++            "name, and this one cannot be used: $(sprint(showerror, err)). Make the " *
++            "temporary directory writable, or remove what a killed build of another " *
++            "user left there.",
+         )
+-        systemerror("execv /proc/self/exe")
      end
-     if launcher === nothing
-         ptrs = [pointer.(argv); Ptr{UInt8}(C_NULL)]
-@@ -412,10 +440,11 @@
+     status = try
          julia = joinpath(launcher, "julia", "bin", "julia")
          args = number_configurations(argv[2:end], launcher)
          cmd = Cmd(Cmd([julia; args]); dir = joinpath(launcher, "cwd"))

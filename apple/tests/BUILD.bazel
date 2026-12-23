@@ -13,8 +13,10 @@ load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
+load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
@@ -1201,6 +1203,17 @@ failure_test(
     size = "small",
     expected_failure_substring = "//apple/tests:files' is not a macOS application",
     target = ":notarize_files",
+)
+
+apple_rebuilt_identical_test(
+    name = "lint_hosts_identical_test",
+    size = "small",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    targets = ["//apple/private/tools/ops:fake"],
 )
 
 test_suite(

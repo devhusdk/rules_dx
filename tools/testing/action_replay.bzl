@@ -205,12 +205,16 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
+def _walked(ctx):
+    """Returns the attributes of the visited rule to follow: none of lint_hosts, whose crate is configured for every other host."""
+    return [] if ctx.rule.qualified_kind.rule_name == "lint_hosts" else dir(ctx.rule.attr)
+
 def full_replay_aspect_requiring(required):
     """Returns an aspect that collects the actions of a target and of everything behind its attributes but the tools, with those of the aspects required."""
     return aspect(
         implementation = _full_replay_aspect_impl,
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
-        attr_aspects = _ALL,
+        attr_aspects = _walked,
         apply_to_generating_rules = True,
         required_aspect_providers = [[SchemaCcInfo], [SchemaJavaInfo]],
         requires = required,

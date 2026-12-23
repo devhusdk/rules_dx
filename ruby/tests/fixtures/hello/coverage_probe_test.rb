@@ -11,7 +11,7 @@ end
 
 def hello_record(lcov)
   lcov.split("end_of_record").find do |record|
-    record.lines.any? { |line| line.chomp.sub(%r{\ASF:(\./)?}, "SF:") == "SF:#{HELLO_SF}" }
+    record.lines.any? { |line| line.chomp == "SF:#{HELLO_SF}" }
   end
 end
 

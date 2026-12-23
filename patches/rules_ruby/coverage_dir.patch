@@ -1,10 +1,18 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: Bazel 10 merges the reports in COVERAGE_DIR in a second action, and the report a test writes to COVERAGE_OUTPUT_FILE is lost
+Why: Bazel 10 merges the reports in COVERAGE_DIR in a second action, loses the report a test writes to COVERAGE_OUTPUT_FILE, and drops each record whose SF: line is not the exact path in the coverage manifest, as with the ./ that simplecov-lcov adds
 diff --git a/ruby/private/coverage/rules_ruby_coverage.rb b/ruby/private/coverage/rules_ruby_coverage.rb
 --- a/ruby/private/coverage/rules_ruby_coverage.rb
 +++ b/ruby/private/coverage/rules_ruby_coverage.rb
-@@ -18,7 +18,7 @@
+@@ -16,9 +16,15 @@
+     require 'simplecov'
+     require 'simplecov-lcov'
  
++    SimpleCov::Formatter::LcovFormatter.prepend(Module.new do
++      def format_file(file)
++        super.sub('SF:./', 'SF:')
++      end
++    end)
++
      SimpleCov::Formatter::LcovFormatter.config do |config|
        config.report_with_single_file = true
 -      config.single_report_path = ENV['COVERAGE_OUTPUT_FILE']

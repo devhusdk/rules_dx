@@ -26,6 +26,7 @@ mod tests {
 
     struct Case {
         envs: Vec<(String, String)>,
+        manifest: String,
         raw: PathBuf,
         runfiles: String,
         script: Vec<String>,
@@ -114,6 +115,7 @@ mod tests {
         }
         let report = collect_report(case).replace('\\', "/");
         let source = format!("/{text}");
+        let manifest = fs::read_to_string(&case.manifest).expect("coverage manifest must be readable");
         if mode == "coverage_off" {
             assert_eq!(
                 hits(&report, &source),
@@ -123,8 +125,10 @@ mod tests {
             return;
         }
         assert!(
-            sources(&report).iter().any(|name| name.ends_with(&source)),
-            "no SF: for {text} in:\n{report}"
+            sources(&report)
+                .iter()
+                .any(|name| name.ends_with(&source) && manifest.lines().any(|line| line == *name)),
+            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}"
         );
         assert!(
             hits(&report, &source) > 0u64,
@@ -491,6 +495,7 @@ mod tests {
         }
         Case {
             envs,
+            manifest: listing.coverage_manifest,
             raw,
             runfiles,
             script,

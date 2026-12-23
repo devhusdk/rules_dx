@@ -179,7 +179,7 @@ def _qt_executable_forward_impl(ctx):
     gui = _links_gui(upstream)
     extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_collect_cc_coverage"):
+    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_collect_native"):
         toolchain = find_cc_toolchain(ctx, mandatory = False)
         compiler = toolchain.compiler if toolchain else ""
         reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)

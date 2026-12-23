@@ -42,7 +42,7 @@ pub const REBAR_CONFIG: &str = "rebar.config";
 
 pub const REBAR_LOCK: &str = "rebar.lock";
 
-pub const STACK_LOCK: &str = "stack.yaml.lock";
+pub const STACK_LOCK: &str = dx_lockfiles::stack::LOCK;
 
 pub const YARN_LOCK: &str = "yarn.lock";
 

@@ -24,6 +24,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
+use dx_lockfiles::stack;
 use dx_path::host::host_filename;
 pub use freeze::Freeze;
 pub use ghc::{
@@ -32,8 +33,6 @@ pub use ghc::{
 use serde_json::{Value, json};
 
 pub const HACKAGE: &str = "https://hackage.haskell.org";
-
-pub const STACK_LOCK: &str = "stack.yaml.lock";
 
 const BUILT: &str = "dist-newstyle";
 
@@ -48,19 +47,6 @@ pub type Fetched = BTreeMap<String, Tarball>;
 pub struct Tarball {
     pub path: PathBuf,
     pub sha256: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StackPackage {
-    pub cabal_sha256: Option<String>,
-    pub name: String,
-    pub version: String,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct StackLock {
-    pub packages: Vec<StackPackage>,
-    pub snapshots: Vec<(String, String)>,
 }
 
 type ByCell = BTreeMap<String, BTreeSet<String>>;
@@ -85,29 +71,6 @@ pub struct Cabal {
     pub ghc: PathBuf,
     pub ghc_version: PathBuf,
     pub sources: Vec<String>,
-}
-
-impl StackPackage {
-    #[inline]
-    #[must_use]
-    pub const fn new(name: String, version: String, cabal_sha256: Option<String>) -> Self {
-        Self {
-            cabal_sha256,
-            name,
-            version,
-        }
-    }
-}
-
-impl StackLock {
-    #[inline]
-    #[must_use]
-    pub const fn new(snapshots: Vec<(String, String)>, packages: Vec<StackPackage>) -> Self {
-        Self {
-            packages,
-            snapshots,
-        }
-    }
 }
 
 impl Cabal {
@@ -139,23 +102,23 @@ impl Cabal {
         scratch: &Scratch,
         tree: &GhcTree,
         freeze: &Path,
-        stack: Option<(&StackLock, &str)>,
+        pinned: Option<(&stack::Lock, &str)>,
     ) -> Result<(Value, Freeze), Error> {
         let built = scratch.set().join(BUILT);
         remove_dir(&built)?;
-        if stack.is_none() {
+        if pinned.is_none() {
             self.run(scratch, tree, &["freeze"])?;
         }
         self.run(scratch, tree, &["build", "--dry-run", "all"])?;
         let plan: Value = serde_json::from_slice(&read(&built.join("cache/plan.json"))?)
             .map_err(|error| Error::new(format!("plan.json: {error}")))?;
-        let frozen = if let Some((locked, state)) = stack {
+        let frozen = if let Some((locked, state)) = pinned {
             check_stack_pins(&plan, locked)?;
             freeze_text(&plan_pins(&plan), Some(state))
         } else {
             String::from_utf8_lossy(&read(freeze)?).into_owned()
         };
-        Ok((plan, Freeze::parse(&frozen)))
+        Ok((plan, Freeze::parse(&frozen)?))
     }
 
     fn run(&self, scratch: &Scratch, tree: &GhcTree, args: &[&str]) -> Result<(), Error> {
@@ -189,10 +152,10 @@ impl Resolver for Cabal {
         )?;
         fs::write(set.join(&hub.manifest), localized)
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let stack = match fs::read(set.join(STACK_LOCK)) {
+        let stack_locked = match fs::read(set.join(stack::LOCK)) {
             Ok(bytes) => Some(stack_lock(&String::from_utf8_lossy(&bytes))?),
             Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => return Err(Error::new(format!("{STACK_LOCK}: {error}"))),
+            Err(error) => return Err(Error::new(format!("{}: {error}", stack::LOCK))),
         };
         let state_file = hub
             .state
@@ -211,7 +174,7 @@ impl Resolver for Cabal {
             &version,
             scratch.tmp().with_file_name("ghc"),
         )?;
-        let base = if let Some(locked) = stack.as_ref() {
+        let base = if let Some(locked) = stack_locked.as_ref() {
             freeze_text(&stack_pins(locked, &|url| http.bytes(url))?, None)
         } else {
             match fs::read_to_string(&freeze) {
@@ -221,7 +184,7 @@ impl Resolver for Cabal {
                         .flat_map(|lock| &lock.packages)
                         .map(|package| package.name.as_str())
                         .collect();
-                    pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)
+                    pins_follow_ghc(&frozen, &boot_versions(&platforms), &locked)?
                 }
                 Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
                 Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
@@ -248,7 +211,7 @@ impl Resolver for Cabal {
                 scratch,
                 &tree,
                 &freeze,
-                stack.as_ref().map(|locked| (locked, state.as_str())),
+                stack_locked.as_ref().map(|locked| (locked, state.as_str())),
             ) {
                 Ok((mut plan, frozen)) => {
                     remote_tarballs(&mut plan, &fetched);
@@ -518,103 +481,26 @@ pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
     }
 }
 
-fn stack_hackage(line: &str) -> Option<StackPackage> {
-    let value = line
-        .trim_start()
-        .trim_start_matches('-')
-        .trim_start()
-        .strip_prefix("hackage:")?
-        .trim();
-    let (id, pin) = value.split_once('@').unwrap_or((value, ""));
-    let (name, version) = id.rsplit_once('-')?;
-    if name.is_empty() || !version.starts_with(|ch: char| ch.is_ascii_digit()) {
-        return None;
-    }
-    let cabal_sha256 = pin
-        .strip_prefix("sha256:")
-        .map(|rest| rest.split(',').next().unwrap_or_default().to_owned());
-    Some(StackPackage::new(
-        name.to_owned(),
-        version.to_owned(),
-        cabal_sha256,
-    ))
-}
-
-fn flush(url: &mut Option<String>, digest: &mut Option<String>, lock: &mut StackLock) {
-    if let (Some(snapshot), Some(pin)) = (url.take(), digest.take()) {
-        lock.snapshots.push((snapshot, pin));
-    }
-}
-
-fn yaml_value<'line>(line: &'line str, key: &str) -> Option<&'line str> {
-    line.trim_start()
-        .trim_start_matches('-')
-        .trim_start()
-        .strip_prefix(key)?
-        .strip_prefix(':')
-        .map(str::trim)
-}
-
 #[inline]
-pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
-    let mut lock = StackLock::default();
-    let mut section = "";
-    let mut completed = false;
-    let mut url: Option<String> = None;
-    let mut digest: Option<String> = None;
-    for line in text.lines() {
-        if line.starts_with('#') || line.trim().is_empty() {
-            continue;
-        }
-        if !line.starts_with([' ', '\t', '-']) {
-            flush(&mut url, &mut digest, &mut lock);
-            section = line.split(':').next().unwrap_or_default();
-            completed = false;
-            continue;
-        }
-        let item = line.trim_start();
-        if item.starts_with('-') && !line.starts_with([' ', '\t']) {
-            flush(&mut url, &mut digest, &mut lock);
-        }
-        let key = item.trim_start_matches('-').trim_start();
-        if key.starts_with("completed:") {
-            completed = true;
-        }
-        if key.starts_with("original:") {
-            completed = false;
-        }
-        if !completed {
-            continue;
-        }
-        match section {
-            "snapshots" => {
-                if let Some(value) = yaml_value(line, "url") {
-                    url = Some(value.to_owned());
-                }
-                if let Some(value) = yaml_value(line, "sha256") {
-                    digest = Some(value.to_owned());
-                }
-            }
-            "packages" => lock.packages.extend(stack_hackage(line)),
-            _ => {}
-        }
-    }
-    flush(&mut url, &mut digest, &mut lock);
-    if lock.snapshots.is_empty() {
-        return Err(Error::new(format!(
-            "{STACK_LOCK} names no completed snapshot"
+pub fn stack_lock(text: &str) -> Result<stack::Lock, Error> {
+    let refused = |message: String| Error::new(format!("{}: {message}", stack::LOCK));
+    let lock = stack::lock(text).map_err(|error| refused(error.to_string()))?;
+    if let Some(file) = lock.snapshot_files.first() {
+        return Err(refused(format!(
+            "the snapshot {file} is a file, and only a snapshot with an https URL locks"
         )));
     }
-    for entry in &lock.snapshots {
-        let (snapshot, pin) = (&entry.0, &entry.1);
-        if !is_url(snapshot) {
-            return Err(Error::new(format!(
-                "{STACK_LOCK}: {snapshot} is not an https URL"
-            )));
+    if lock.snapshots.is_empty() {
+        return Err(refused("names no completed snapshot".to_owned()));
+    }
+    for snapshot in &lock.snapshots {
+        if !is_url(&snapshot.url) {
+            return Err(refused(format!("{} is not an https URL", snapshot.url)));
         }
-        if !dx_digest::is_sha256_hex(pin) {
-            return Err(Error::new(format!(
-                "{STACK_LOCK}: {snapshot} has the pin {pin:?}, not a sha256"
+        if !dx_digest::is_sha256_hex(&snapshot.sha256) {
+            return Err(refused(format!(
+                "{} has the pin {:?}, not a sha256",
+                snapshot.url, snapshot.sha256
             )));
         }
     }
@@ -624,8 +510,8 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
             .as_ref()
             .filter(|pin| !dx_digest::is_sha256_hex(pin))
         {
-            return Err(Error::new(format!(
-                "{STACK_LOCK}: {}-{} has the pin {pin:?}, not a sha256",
+            return Err(refused(format!(
+                "{}-{} has the pin {pin:?}, not a sha256",
                 package.name, package.version
             )));
         }
@@ -635,23 +521,22 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
 
 #[inline]
 pub fn stack_pins(
-    lock: &StackLock,
+    lock: &stack::Lock,
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut pins = BTreeMap::new();
-    for entry in &lock.snapshots {
-        let (snapshot, pin) = (&entry.0, &entry.1);
-        let bytes =
-            download(snapshot).map_err(|error| Error::new(format!("{snapshot}: {error}")))?;
+    for snapshot in &lock.snapshots {
+        let (url, pin) = (&snapshot.url, &snapshot.sha256);
+        let bytes = download(url).map_err(|error| Error::new(format!("{url}: {error}")))?;
         let sha256 = dx_digest::sha256_hex(&bytes);
         if sha256 != *pin {
             return Err(Error::new(format!(
-                "{snapshot} has the sha256 {sha256}, {STACK_LOCK} has {pin}"
+                "{url} has the sha256 {sha256}, {} has {pin}",
+                stack::LOCK
             )));
         }
-        for package in String::from_utf8_lossy(&bytes)
-            .lines()
-            .filter_map(stack_hackage)
+        for package in stack::snapshot(&String::from_utf8_lossy(&bytes))
+            .map_err(|error| Error::new(format!("{url}: {error}")))?
         {
             drop(pins.insert(package.name, package.version));
         }
@@ -663,26 +548,31 @@ pub fn stack_pins(
 }
 
 #[inline]
-#[must_use]
 pub fn pins_follow_ghc(
-    freeze: &str,
+    text: &str,
     installed: &BTreeMap<String, String>,
     locked: &BTreeSet<&str>,
-) -> String {
-    freeze
-        .split_inclusive('\n')
-        .map(|line| {
-            let pinned = line.split_once("any.").and_then(|(head, rest)| {
-                let (name, tail) = rest.split_once(" ==")?;
-                let version = installed.get(name).filter(|_| !locked.contains(name))?;
-                let after = tail
-                    .find([',', '\n'])
-                    .map_or("", |end| tail.split_at(end).1);
-                Some(format!("{head}any.{name} =={version}{after}"))
-            });
-            pinned.unwrap_or_else(|| line.to_owned())
-        })
-        .collect()
+) -> Result<String, Error> {
+    let mut found = freeze::read(text)?;
+    for constraint in &mut found.constraints {
+        if constraint.scope == freeze::ANY
+            && !constraint.versions().is_empty()
+            && !locked.contains(constraint.name.as_str())
+            && let Some(version) = installed.get(&constraint.name)
+        {
+            constraint.value = format!("=={version}");
+        }
+    }
+    let items = found
+        .constraints
+        .iter()
+        .map(|item| format!("{}{} {}", item.scope, item.name, item.value));
+    Ok(format!(
+        "{}{}{}",
+        found.before,
+        freeze::constraints(items),
+        found.after
+    ))
 }
 
 #[inline]
@@ -690,7 +580,7 @@ pub fn pins_follow_ghc(
 pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
     let mut out = freeze::constraints(
         pins.iter()
-            .map(|(name, version)| format!("any.{name} =={version}")),
+            .map(|(name, version)| format!("{}{name} =={version}", freeze::ANY)),
     );
     if let Some(index) = state {
         out.push_str("index-state: hackage.haskell.org ");
@@ -718,7 +608,7 @@ pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
 }
 
 #[inline]
-pub fn check_stack_pins(plan: &Value, lock: &StackLock) -> Result<(), Error> {
+pub fn check_stack_pins(plan: &Value, lock: &stack::Lock) -> Result<(), Error> {
     let entries = plan
         .get("install-plan")
         .and_then(Value::as_array)
@@ -738,7 +628,8 @@ pub fn check_stack_pins(plan: &Value, lock: &StackLock) -> Result<(), Error> {
         let cabal = text(entry, "pkg-cabal-sha256");
         if cabal != pin {
             return Err(Error::new(format!(
-                "{name}-{version} has the .cabal sha256 {cabal}, {STACK_LOCK} has {pin}"
+                "{name}-{version} has the .cabal sha256 {cabal}, {} has {pin}",
+                stack::LOCK
             )));
         }
     }

@@ -31,13 +31,17 @@ QualityToolsInfo = provider(
 
 KNOWN_SEMANTIC_FILE_CLASSES = TAXONOMY_CLASSES
 
+def _lang_extensions(lang):
+    """Returns the file extensions of one lang.json, without the leading dot."""
+    return [extension.removeprefix(".") for extension in LANGS[lang]["quality"]["file_extensions"]]
+
 RUST = "rust"
 
-UPSTREAM_RUST_EXTENSIONS = ["rs"]
+UPSTREAM_RUST_EXTENSIONS = _lang_extensions(RUST)
 
 GO = "go"
 
-UPSTREAM_GO_EXTENSIONS = ["go"]
+UPSTREAM_GO_EXTENSIONS = _lang_extensions(GO)
 
 PROTOBUF = "protobuf"
 

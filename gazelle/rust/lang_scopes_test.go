@@ -444,6 +444,60 @@ func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	}
 }
 
+func TestGenerateCargoClaimFailuresNameTheLanguageOnce(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string
+		files    []string
+		want     string
+	}{
+		{
+			name:     "required features",
+			manifest: "[package]\nname = \"app\"\n[[test]]\nname = \"slow\"\npath = \"tests/slow.rs\"\nrequired-features = [\"net\"]\n",
+			files:    []string{"tests/slow.rs"},
+			want:     `rust: Cargo.toml: the Cargo target slow(rust_test) requires features "net"; required-features stay opt-in: keep a handwritten testonly target selecting them`,
+		},
+		{
+			name:     "libtest bench",
+			manifest: "[package]\nname = \"app\"\n[[bench]]\nname = \"speed\"\npath = \"benches/speed.rs\"\n",
+			files:    []string{"benches/speed.rs"},
+			want:     "rust: Cargo.toml: the Cargo bench speed leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target",
+		},
+		{
+			name:     "shared name",
+			manifest: "[package]\nname = \"app\"\n[[bin]]\nname = \"same\"\npath = \"a.rs\"\n[[bin]]\nname = \"same\"\npath = \"b.rs\"\n",
+			files:    []string{"a.rs", "b.rs"},
+			want:     `rust: Cargo.toml: the Cargo target name "same" is claimed by rust_binary and rust_binary; use distinct authoritative names`,
+		},
+		{
+			name:     "shared path",
+			manifest: "[package]\nname = \"app\"\n[[bin]]\nname = \"one\"\npath = \"a.rs\"\n[[bin]]\nname = \"two\"\npath = \"a.rs\"\n",
+			files:    []string{"a.rs"},
+			want:     `rust: Cargo.toml: the Cargo target path "a.rs" is claimed by one and two; one source may have only one owner`,
+		},
+		{
+			name:     "undeclared build script",
+			manifest: "[package]\nname = \"app\"\n",
+			files:    []string{"src/lib.rs", "build.rs"},
+			want:     `rust: Cargo.toml: build.rs exists without a [package] build key; declare build = "build.rs" or build = false`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "Cargo.toml", tc.manifest)
+			for _, name := range tc.files {
+				fixture.Write(t, root, name, "")
+			}
+			l := &rustLang{}
+			l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+			if messages := common.Messages(l.errors); len(messages) != 1 || messages[0] != tc.want {
+				t.Errorf("errors = %q, want %q", messages, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateCargoSliceFailures(t *testing.T) {
 	cases := []struct {
 		name     string

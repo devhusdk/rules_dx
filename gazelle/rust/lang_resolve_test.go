@@ -265,7 +265,7 @@ func TestGenerateCargoImplicitFailure(t *testing.T) {
 	fixture.Write(t, root, "tests/---.rs", "")
 	l := &rustLang{}
 	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
-	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "empty target name") {
+	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "empty target name") || strings.Count(l.errors[0].Message, "rust: ") != 1 {
 		t.Errorf("implicit target errors = %v", l.errors)
 	}
 }

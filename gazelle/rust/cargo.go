@@ -180,7 +180,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 			}
 			target := cargoTarget{kind: kind, path: root.path, harness: true, discovered: true}
 			if err := target.setName(root.name); err != nil {
-				return fmt.Errorf("rust: Cargo target root %s: %w", path.Join(packagePath, root.path), err)
+				return fmt.Errorf("the Cargo target root %s: %w", path.Join(packagePath, root.path), err)
 			}
 			if kind == testKind {
 				target.name = IntegrationTestName(target.name)
@@ -194,7 +194,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 		m.targets[i].excluded = excluded(path.Join(packagePath, m.targets[i].path))
 	}
 	if m.build == nil && files[path.Join(packagePath, "build.rs")] {
-		return fmt.Errorf("rust: %s/build.rs exists without a [package] build key; declare build = \"build.rs\" or build = false", packagePath)
+		return fmt.Errorf("%s/build.rs exists without a [package] build key; declare build = \"build.rs\" or build = false", packagePath)
 	}
 	m.disambiguateLibBin()
 	return m.validateTargetClaims()
@@ -229,20 +229,20 @@ func (m *cargoManifest) validateTargetClaims() error {
 			continue
 		}
 		if len(target.requiredFeatures) > 0 {
-			return fmt.Errorf("rust: Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
+			return fmt.Errorf("the Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
 		}
 		if target.kind == benchKind && target.harness {
-			return fmt.Errorf("rust: Cargo bench %s leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target", target.logical)
+			return fmt.Errorf("the Cargo bench %s leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target", target.logical)
 		}
 		if previous, ok := seenNames[target.name]; ok {
-			return fmt.Errorf("rust: Cargo target name %q is claimed by %s and %s; use distinct authoritative names", target.name, previous, target.kind)
+			return fmt.Errorf("the Cargo target name %q is claimed by %s and %s; use distinct authoritative names", target.name, previous, target.kind)
 		}
 		seenNames[target.name] = target.kind
 		if target.path == "" {
 			continue
 		}
 		if previous, ok := seenPaths[target.path]; ok {
-			return fmt.Errorf("rust: Cargo target path %q is claimed by %s and %s; one source may have only one owner", target.path, previous, target.name)
+			return fmt.Errorf("the Cargo target path %q is claimed by %s and %s; one source may have only one owner", target.path, previous, target.name)
 		}
 		seenPaths[target.path] = target.name
 	}

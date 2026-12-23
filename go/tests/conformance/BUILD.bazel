@@ -1,4 +1,5 @@
-load("@rules_go//go:def.bzl", upstream_go_library = "go_library")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_go//go:def.bzl", upstream_go_library = "go_library", upstream_go_test = "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
@@ -41,6 +42,27 @@ upstream_go_library(
     name = "upstream_lint_dirty",
     srcs = ["lint_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/upstreamlintdirty",
+    tags = ["manual"],
+)
+
+upstream_go_test(
+    name = "upstream_test",
+    size = "small",
+    srcs = ["pass_test.go"],
+    embed = [":conformance"],
+    tags = ["manual"],
+)
+
+write_file(
+    name = "upstream_generated_source",
+    out = "upstream_generated.go",
+    content = ["package upstreamgenerated"],
+)
+
+upstream_go_library(
+    name = "upstream_generated",
+    srcs = [":upstream_generated_source"],
+    importpath = "rules_dx/go/tests/conformance/upstreamgenerated",
     tags = ["manual"],
 )
 

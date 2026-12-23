@@ -9,7 +9,8 @@ const PACKAGE = "svelte/tests/fixtures/app_errors";
 const BINDIR = "bazel-out/config/bin";
 const READ_ONLY_DIR = 0o555;
 const WRITABLE_DIR = 0o755;
-const RUN_DETAILS = /(?<=\b(?:build|vite-tool)-)\w{6}\b|\bin [\d.]+m?s$|^ +at .*\n/gm;
+const RUN_DETAILS =
+	/(?<=\b(?:build|vite-tool)-)\w{6}\b|\bin [\d.]+m?s$|^ +at .*\n/gm;
 const VITE = [
 	"node_modules/.aspect_rules_js",
 	"node_modules/@tailwindcss/vite",
@@ -204,8 +205,7 @@ const CASES = {
 			: null,
 	read_only_input: buildReadOnlyInput,
 	two_checkouts: buildTwoCheckouts,
-	undeclared_input: () =>
-		build(buildTree(), "undeclared_input", TAILWIND_APP),
+	undeclared_input: () => build(buildTree(), "undeclared_input", TAILWIND_APP),
 };
 
 try {

@@ -202,6 +202,8 @@ NATIVE_CASES = [
     split_case("fortitude", "lint", "fortran", "dirty", "//fortran/tests/conformance:lint_dirty", "fortran/tests/conformance/lint_dirty.f90", "C001"),
     split_case("swift_format", "format", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "file is not formatted"),
     split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
+    split_case("swift_format", "format", "swift", "upstream_unformatted", "//swift/tests/conformance:upstream_format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
+    split_case("swift_lint", "lint", "swift", "upstream_dirty", "//swift/tests/conformance:upstream_lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
     split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find"),
     split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find"),
 ]

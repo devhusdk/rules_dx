@@ -349,6 +349,45 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
 }
 
 #[test]
+fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_shell() {
+    for (id, capability) in [("shellcheck", "lint"), ("shfmt", "format")] {
+        let shell = Tool {
+            class: "shell",
+            file: "a.sh",
+            id,
+        };
+        let mixed = batched_fixture(
+            &shell,
+            capability,
+            &[
+                ("a.sh", "echo a\n"),
+                ("bin/bash", "#!/usr/bin/env -S bash -eu\necho a\n"),
+                ("bin/elf", "\u{7f}ELF\u{2}\u{1}\u{1}\0\0"),
+                ("bin/plain", "echo a\n"),
+                ("bin/python", "#!/usr/bin/env python3\nprint('a')\n"),
+                ("bin/sh", "#! /bin/sh\r\necho a\r\n"),
+            ],
+        );
+        let plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+        assert_eq!(
+            plan.stages[0].files,
+            ["a.sh", "bin/bash", "bin/sh"],
+            "{id}: {:?}",
+            plan.stages[0]
+        );
+        let binary = batched_fixture(&shell, capability, &[("bin/elf", "\u{7f}ELF")]);
+        let empty = Plan::from_json(&fs::read(&binary.plan).unwrap()).unwrap();
+        assert!(empty.stages[0].checks.is_empty(), "{id}: {empty:?}");
+        assert!(empty.stages[0].files.is_empty(), "{id}: {empty:?}");
+        let mut none = capture(Vec::new());
+        none.convergence = Convergence::Stable;
+        none.rounds = 1;
+        let result = parsed(&binary, &none).unwrap();
+        assert!(result.initial_diagnostics.is_empty(), "{id}: {result:?}");
+    }
+}
+
+#[test]
 fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
     let fortran = Tool {
         class: "fortran",

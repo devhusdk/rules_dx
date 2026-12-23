@@ -24,8 +24,13 @@ RoslynInfo = provider(
     },
 )
 
-def _is_csharp_compilation(attrs):
+def is_csharp_compilation(attrs):
+    """Reports whether the attributes are those of a C# rule that compiles."""
     return hasattr(attrs, "additionalfiles") and hasattr(attrs, "analyzer_configs") and hasattr(attrs, "_targeting_pack")
+
+def is_analyzer(attrs):
+    """Reports whether a C# target is itself a compiler analyzer, which roslyn_aspect leaves out."""
+    return getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False)
 
 def _analysis_level(csc, tfm):
     marker = "/sdk/"
@@ -45,10 +50,10 @@ def _bound_config(attrs, ctx, label):
 
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
-    if not _is_csharp_compilation(attrs):
+    if not is_csharp_compilation(attrs):
         merged = merged_tfm_info(attrs, RoslynInfo)
         return [merged] if merged != None else []
-    if getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False):
+    if is_analyzer(attrs):
         return []
 
     toolchain = ctx.toolchains[_TOOLCHAIN]

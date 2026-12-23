@@ -3,9 +3,8 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use dx_deploy_tools::Env;
@@ -181,12 +180,6 @@ fn dry_of(value: Option<&str>) -> bool {
     value.unwrap_or("1") != "0"
 }
 
-fn workspace_dir_of(value: Option<OsString>) -> Option<PathBuf> {
-    value
-        .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
-}
-
 fn live_with(
     tag: &str,
     commit: Option<&str>,
@@ -229,7 +222,7 @@ fn run(argv: &[String], env: &Env) -> i32 {
 // LCOV_EXCL_START - reason: publishes with the caller's GitHub token, so no test may run it, issue: 1055
 fn publish(argv: &[String], env: &Env, tag: &str, approve: &str) -> i32 {
     let commit = resolve_commit(argv);
-    let dir = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
+    let dir = dx_release_tools::workspace_dir(env);
     let dir = dir.as_deref();
     let backend = GhBackend {
         program: "gh".to_owned(),
@@ -263,6 +256,7 @@ fn main() {
 mod tests {
     use super::*;
     use dx_release_tools::{RELEASE_REMOTE, TagError};
+    use std::path::PathBuf;
 
     const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
 
@@ -504,19 +498,6 @@ mod tests {
         assert_eq!(code, 1i32);
         assert_eq!(states(&text), [("tag-local".into(), "failed".into())]);
         assert!(!fake_gh_args(&program).exists());
-    }
-
-    #[test]
-    fn workspace_dir_must_be_absolute() {
-        assert_eq!(workspace_dir_of(None), None);
-        assert_eq!(workspace_dir_of(Some(OsString::new())), None);
-        assert_eq!(workspace_dir_of(Some(OsString::from("repo"))), None);
-        let scratch = dx_test_scratch::tempdir("dx-release-");
-        let absolute = scratch.path().to_path_buf();
-        assert_eq!(
-            workspace_dir_of(Some(absolute.clone().into_os_string())),
-            Some(absolute)
-        );
     }
 
     #[test]

@@ -1,8 +1,9 @@
 use core::fmt::Write as _;
 use dx_error::DxError;
+use dx_lockfiles::paket;
 use dx_merge::block::eol;
 
-use crate::edit::request::plans::{JsonScan, NPM_SECTIONS, paket_tokens};
+use crate::edit::request::plans::{JsonScan, NPM_SECTIONS};
 use core::slice::SliceIndex;
 use serde_json::Map;
 use serde_json::Value;
@@ -239,7 +240,7 @@ pub(super) fn insert_paket_dependency(
     for line in content.split_inclusive('\n') {
         let start = offset;
         offset = offset.saturating_add(line.len());
-        let tokens = paket_tokens(line);
+        let tokens = paket::words(line);
         let Some(first) = tokens.first() else {
             continue;
         };

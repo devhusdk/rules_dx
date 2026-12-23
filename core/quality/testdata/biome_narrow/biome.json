@@ -1,0 +1,6 @@
+{
+	"extends": ["../../configs/biome/config.json"],
+	"files": {
+		"includes": ["**/biome_narrow_src/**"]
+	}
+}

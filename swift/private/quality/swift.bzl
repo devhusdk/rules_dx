@@ -1,7 +1,10 @@
 """Swift real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
+load("//swift/private:defs.bzl", "SWIFT_QUALITY_TOOLS", "SWIFT_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -26,7 +29,13 @@ TOOLS = {
     },
 }
 
+_KINDS = ["swift_binary", "swift_compiler_plugin", "swift_library", "swift_test"]
+
+swift_plain_tools_aspect = plain_tools_aspect(_KINDS, SWIFT_QUALITY_TOOLS)
+
 SHARD_SPECS = {
+    "real_swift_format": {"capability": "format", "requires": [swift_plain_tools_aspect]},
+    "real_swift_lint": {"capability": "lint", "requires": [swift_plain_tools_aspect]},
     "real_swift_typecheck": {
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
         "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
@@ -34,12 +43,21 @@ SHARD_SPECS = {
     },
 }
 
+def _swift_sources(_target, ctx):
+    """Recognizes a plain target of the swift_* rules that compile."""
+    if ctx.rule.kind not in _KINDS:
+        return None
+    return upstream_files(getattr(ctx.rule.files, "srcs", None), "swift", SWIFT_SOURCE_SPECS)
+
+RECOGNIZER = _swift_sources
+
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
     shard = "swift",
     hook_order = ["swiftc"],
     context_hooks = {"swiftc": compile_check_hook("swiftc")},
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

@@ -15,10 +15,10 @@ const PRERELEASE_MARKERS: [&str; 9] = [
     "milestone",
 ];
 
-fn dart_range(spec: &str) -> String {
+pub(crate) fn comma_bounds(spec: &str) -> String {
     let mut out = String::new();
     for word in spec.split_whitespace() {
-        let bound = word.starts_with(['<', '>', '=']);
+        let bound = word.starts_with(['<', '>', '=', '~']);
         if !out.is_empty() && bound {
             out.push_str(", ");
         } else if !out.is_empty() {
@@ -61,7 +61,7 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     }
     if eco.uses_semver_grammar() {
         let spec = if eco == Language::Dart {
-            dart_range(spec)
+            comma_bounds(spec)
         } else {
             spec.to_owned()
         };

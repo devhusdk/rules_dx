@@ -14,10 +14,14 @@ const READERS: &[&str] = &[
     "notebook_outputs",
     "pkl",
     "ruff",
+    "shellcheck",
+    "shfmt",
     "sqlfluff",
     "taplo",
     "ty",
 ];
+
+const SHELLS: &[&str] = &["ash", "bash", "dash", "ksh", "mksh", "sh"];
 
 const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
 
@@ -37,6 +41,24 @@ pub(crate) fn plans_search_paths(tool_id: &str) -> bool {
 
 pub(crate) fn reads_sources(tool_id: &str) -> bool {
     READERS.contains(&tool_id)
+}
+
+fn has_shell_shebang(bytes: &[u8]) -> bool {
+    let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or(bytes);
+    let Some(command) = line
+        .strip_prefix(b"#!")
+        .and_then(|command| core::str::from_utf8(command).ok())
+    else {
+        return false;
+    };
+    let mut words = command
+        .split_ascii_whitespace()
+        .map(|word| word.rsplit('/').next().unwrap_or(word));
+    let program = match words.next() {
+        Some("env") => words.find(|word| !word.starts_with('-') && !word.contains('=')),
+        program => program,
+    };
+    program.is_some_and(|name| SHELLS.contains(&name))
 }
 
 pub(super) fn facts(
@@ -63,6 +85,19 @@ pub(super) fn facts(
                 documents: Vec::new(),
                 spawns: !linted.is_empty(),
                 files: linted,
+            })
+        }
+        "shellcheck" | "shfmt" => {
+            let mut scripts = Vec::with_capacity(files.len());
+            for file in files {
+                if Path::new(&file).extension().is_some() || has_shell_shebang(bytes_of(&file)?) {
+                    scripts.push(file);
+                }
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                spawns: !scripts.is_empty(),
+                files: scripts,
             })
         }
         "kubeconform" => {

@@ -1,5 +1,0 @@
-extends: existence
-message: "Do not name 'tools/dx.bat'; dx is a global command."
-level: error
-tokens:
-  - 'dx\.bat'

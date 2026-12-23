@@ -3,7 +3,7 @@ function Get-DxPesterConfiguration {
     .SYNOPSIS
         Builds the Pester configuration for the test files in -Path.
     .DESCRIPTION
-        Turns on code coverage for the sources the target declares when COVERAGE_OUTPUT_FILE is set.
+        Turns on code coverage for the sources the target declares when COVERAGE_DIR is set.
     #>
     [CmdletBinding()]
     param(
@@ -14,7 +14,7 @@ function Get-DxPesterConfiguration {
     $config.Run.Path = $Path
     $config.Run.PassThru = $true
     $sources = @(Get-DxCoverageSource)
-    if ($env:COVERAGE_OUTPUT_FILE -and $sources.Count -gt 0) {
+    if ($env:COVERAGE_DIR -and $sources.Count -gt 0) {
         $config.CodeCoverage.Enabled = $true
         $config.CodeCoverage.Path = @($sources | ForEach-Object { $_.Path })
     }
@@ -64,7 +64,7 @@ function Get-DxRunfilesPath {
 function Write-DxPesterCoverage {
     <#
     .SYNOPSIS
-        Writes the LCOV coverage of a Pester run to COVERAGE_OUTPUT_FILE.
+        Writes the LCOV coverage of a Pester run to COVERAGE_DIR.
     .DESCRIPTION
         Does nothing outside a coverage run or when the Pester result holds no coverage.
     #>
@@ -73,7 +73,7 @@ function Write-DxPesterCoverage {
         [Parameter(Mandatory)]
         $Result
     )
-    if (-not $env:COVERAGE_OUTPUT_FILE -or -not $Result.CodeCoverage) {
+    if (-not $env:COVERAGE_DIR -or -not $Result.CodeCoverage) {
         return
     }
     $executed = @($Result.CodeCoverage.CommandsExecuted)
@@ -96,7 +96,7 @@ function Write-DxPesterCoverage {
         $out.Add("LH:$(@($hits.Values | Where-Object { $_ -gt 0 }).Count)")
         $out.Add('end_of_record')
     }
-    [System.IO.File]::WriteAllLines($env:COVERAGE_OUTPUT_FILE, $out)
+    [System.IO.File]::WriteAllLines((Join-Path $env:COVERAGE_DIR 'powershell.dat'), $out)
 }
 
 Export-ModuleMember -Function Get-DxPesterConfiguration, Write-DxPesterCoverage

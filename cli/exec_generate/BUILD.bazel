@@ -12,6 +12,7 @@ rust_library(
         "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
+        "src/targets.rs",
         "src/wiring.rs",
     ],
     compile_data = ["//cli:clippy.toml"],
@@ -21,6 +22,7 @@ rust_library(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
@@ -43,6 +45,7 @@ rust_test(
         "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
+        "src/targets.rs",
         "src/test_support.rs",
         "src/tests/differential.rs",
         "src/tests/exit_and_witness.rs",
@@ -50,6 +53,7 @@ rust_test(
         "src/tests/lock_resolvers.rs",
         "src/tests/lock_wiring.rs",
         "src/tests/mod.rs",
+        "src/tests/targets.rs",
         "src/wiring.rs",
     ],
     compile_data = ["//cli:clippy.toml"],
@@ -66,6 +70,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
         "//cli/digest:dx_digest",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
@@ -91,21 +96,16 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

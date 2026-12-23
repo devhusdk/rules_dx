@@ -1,7 +1,8 @@
 """Cap'n Proto real quality aspects."""
 
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core:stage.bzl", "schema_exec_line")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -17,7 +18,7 @@ def _capnp_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if CapnprotoInfo not in target:
         return real_context()
     info = target[CapnprotoInfo]
-    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = real_exec_line, strip_roots = info.stage_roots)])
+    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = schema_exec_line, entries = info.transitive_imports)])
 
 HOOK_ORDER = ["capnp"]
 

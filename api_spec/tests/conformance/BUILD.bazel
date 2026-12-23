@@ -53,6 +53,7 @@ dx_conformance_suite(
         "coverage_test": "api_spec has no test rule",
         "cross_test": "api_spec has no binary rule",
         "fail_test": "api_spec has no test rule",
+        "identical_test": "api_spec has only lint and format; nothing is built",
         "lock_test": "api_spec has no package manager",
         "pass_test": "api_spec has no test rule",
         "runfiles_test": "api_spec has no binary rule",
@@ -70,7 +71,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

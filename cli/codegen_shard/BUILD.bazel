@@ -19,9 +19,7 @@ rust_library(
     crate_name = "codegen_shard",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
-        "//cli/output:dx_output",
         "//cli/path:dx_path",
-        "//cli/path_resolve:dx_path_resolve",
         "//cli/shard_writer:dx_shard_writer",
         "//core/codegen/proto:codegen_proto_rs",
     ],
@@ -30,7 +28,7 @@ rust_library(
 subcommand_binary(
     name = "codegen_shard_writer",
     args_as = "os",
-    entry = "codegen_shard::writer::run_os_process",
+    entry = "codegen_shard::writer::run_process",
     lib = ":codegen_shard",
 )
 
@@ -58,16 +56,11 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

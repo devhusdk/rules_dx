@@ -71,6 +71,13 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["FortranCompile"],
+        "given_toolchains": [
+            "cc",
+            "fortran",
+        ],
+    },
     lang = "fortran",
     lock = {
         "binary": ":lock_hello",
@@ -102,7 +109,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

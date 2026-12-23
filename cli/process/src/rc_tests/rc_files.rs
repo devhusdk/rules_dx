@@ -399,11 +399,12 @@ const MIRROR: &str = "# mine\ncommon --registry=file:///mirror\n";
 const PRIVATE: &str = "common --registry=file:///private\n";
 const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc\n";
 
+fn rc_line(dir: &str, file: &str, number: usize) -> String {
+    format!("{}:{number}", Path::new(dir).join(file).display())
+}
+
 fn home_line(number: usize) -> String {
-    format!(
-        "{}:{number}",
-        Path::new("/home/u").join(".bazelrc").display()
-    )
+    rc_line("/home/u", ".bazelrc", number)
 }
 
 #[test]
@@ -412,7 +413,8 @@ fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its
     let (first, second, third) = (home_line(1), home_line(2), home_line(3));
     let imported_first = format!("{USER_IMPORT}{PRIVATE}");
     let imported_last = format!("{PRIVATE}{USER_IMPORT}");
-    let user = "/ws/user.bazelrc:2";
+    let ignored = rc_line("/ws", "ignored.bazelrc", 2);
+    let user = rc_line("/ws", "user.bazelrc", 2);
     let cases: [(&str, RcFiles<'_>, Option<&str>); 19] = [
         (
             "no registry",
@@ -458,12 +460,12 @@ fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its
                 ("/ws/.bazelrc", "import %workspace%/ignored.bazelrc\n"),
                 ("/ws/ignored.bazelrc", MIRROR),
             ],
-            Some("/ws/ignored.bazelrc:2"),
+            Some(&ignored),
         ),
         (
             "mirror in user.bazelrc",
             &[("/ws/.bazelrc", USER_IMPORT), ("/ws/user.bazelrc", MIRROR)],
-            Some(user),
+            Some(&user),
         ),
         (
             "mirror in user.bazelrc before the private registry",
@@ -471,7 +473,7 @@ fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its
                 ("/ws/.bazelrc", &imported_first),
                 ("/ws/user.bazelrc", MIRROR),
             ],
-            Some(user),
+            Some(&user),
         ),
         (
             "mirror in user.bazelrc after the private registry",

@@ -7,7 +7,7 @@ exports_files(glob(
 ))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
@@ -24,5 +24,13 @@ test_suite(
     tests = [
         "@rules_cuda//tests/toolchain_configs:nvcc_msvc_default_tmp_test",
         "@rules_cuda//tests/toolchain_configs:nvcc_msvc_tmp_test",
+    ],
+)
+
+test_suite(
+    name = "host_debug_prefix_map_test",
+    tests = [
+        "@rules_cuda//tests/toolchain_configs:nvcc_host_debug_prefix_map_test",
+        "@rules_cuda//tests/toolchain_configs:nvcc_msvc_host_debug_prefix_map_test",
     ],
 )

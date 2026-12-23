@@ -1,29 +1,17 @@
-use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure, pub_argv,
-    pub_env,
-};
+use super::{BackendError, BackendPlan, CheckPlan, Request, Selection, pub_argv, pub_env};
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
     let mut command = vec!["upgrade"];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(ref packages) = *selection {
         command.extend(packages.iter().map(String::as_str));
     }
     Ok(BackendPlan::Run {
@@ -32,15 +20,16 @@ pub(super) fn plan(
     })
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        offline,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
             let mut command = vec!["get", "--enforce-lockfile"];
             if offline {

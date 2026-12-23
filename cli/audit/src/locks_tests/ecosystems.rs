@@ -2,8 +2,7 @@ use crate::locks::{
     cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
     parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
-    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_pnpm_key,
-    split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
+    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -103,25 +102,6 @@ fn lock_fallback_parsers_match_normal_paths() {
         ("node_modules/@scope/deep/", None),
     ] {
         assert_eq!(package_lock_name(path).as_deref(), expected, "{path}");
-    }
-    for key in [
-        "@scope/demo@1.0.0",
-        "@scope/demo@",
-        "@scope/demo",
-        "@scope/demo@1.0.0-beta",
-    ] {
-        assert_eq!(
-            split_pnpm_scoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
-    }
-    for key in ["demo@1.0.0", "demo@", "demo", "@", "demo@1.0.0-beta"] {
-        assert_eq!(
-            split_pnpm_unscoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
     }
     drop(
         parse_cargo_lock(
@@ -509,16 +489,26 @@ fn dx_lock_lists_the_versions_of_its_set() {
 
 #[test]
 fn dub_selections_list_versions() {
-    let text =
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}}}"#;
+    let text = r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}, "near": {"path": "../near"}, "forked": {"version": "0123abc", "repository": "git+https://example.com/forked.git"}}}"#;
     let packages = parse_dub_selections(text).expect("parses");
     let pairs: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+        .map(|pkg| {
+            (
+                pkg.set.as_str(),
+                pkg.name.as_str(),
+                pkg.version.as_str(),
+                pkg.is_git,
+            )
+        })
         .collect();
     assert_eq!(
         pairs,
-        [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
+        [
+            ("dub", "forked", "0123abc", true),
+            ("dub", "semver", "0.8.0", false),
+            ("dub", "vibe-d", "0.9.6", false)
+        ]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
         drop(parse_dub_selections(case).expect_err(case));
@@ -535,19 +525,18 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
         .collect();
     assert_eq!(found, [("Text-CSV", "2.06"), ("Try-Tiny", "v0.31")]);
     assert!(packages.iter().all(|package| package.set == "cpan"));
-    drop(parse_cpanfile_snapshot("").unwrap_err());
-}
-
-#[test]
-fn cpanfile_snapshot_rejects_a_distribution_without_a_version() {
-    for entry in ["Acme-\u{dc}ber", "Acme-\u{dc}", "-1.0"] {
-        let error = parse_cpanfile_snapshot(&format!("DISTRIBUTIONS\n  {entry}\n"))
-            .expect_err("no version");
-        assert_eq!(
-            error.message(),
-            format!("invalid lock distribution: {entry}")
-        );
+    for broken in [
+        "",
+        "# carton snapshot format: version 2.0\nDISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n",
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n",
+    ] {
+        drop(parse_cpanfile_snapshot(broken).expect_err(broken));
     }
+    let empty = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n";
+    assert_eq!(parse_cpanfile_snapshot(empty), Ok(Vec::new()));
+    let unversioned = format!("{empty}  Acme-Thing\n    pathname: A/Acme-Thing.tar.gz\n");
+    let error = parse_cpanfile_snapshot(&unversioned).expect_err("no version");
+    assert!(error.message().contains("Acme-Thing"), "{error}");
 }
 
 #[test]
@@ -633,7 +622,9 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
             ("packagist", "d/dev", "0.5.1"),
         ]
     );
-    drop(parse_composer_lock("[").unwrap_err());
+    for broken in ["[", "[]", "{}"] {
+        drop(parse_composer_lock(broken).expect_err(broken));
+    }
 }
 
 #[test]
@@ -716,7 +707,7 @@ fn text_locks_ignore_a_leading_byte_order_mark() {
     let gem = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n";
     let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    My.Pkg (1.2.3)\n";
     let cabal = "constraints: any.base ==4.18.0.0\n";
-    let cpan = "DISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
+    let cpan = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
     let json = "{\"packages\": [], \"packages-dev\": []}";
     assert_eq!(
         parse_gemfile_lock(&format!("{bom}{gem}")).expect("gem"),

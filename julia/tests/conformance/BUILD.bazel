@@ -68,6 +68,10 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "{case}: Test Failed",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["JuliaPrecompile"],
+        "given_toolchains": ["julia"],
+    },
     lang = "julia",
     lock = {
         "binary": "//julia/tests/conformance/lock:lock_hello",
@@ -96,15 +100,9 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = [
         "Manifest.stale.toml",

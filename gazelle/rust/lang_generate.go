@@ -1222,15 +1222,17 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 		}
 	}
 	refs := [2]map[string]bool{{}, {}}
+	declared := make(map[string]bool)
 	for _, facts := range tree {
 		names := fileNames(facts)
+		maps.Copy(declared, names)
 		for _, ref := range facts.PathRefs {
 			if pathRefCandidate(ref.Path, names) {
 				addImport(refs, ref.Path, ref.CfgTest)
 			}
 		}
 	}
-	result := targetImports{}
+	result := targetImports{declared: declared}
 	for imp := range sets[0] {
 		result.production = append(result.production, imp)
 	}
@@ -1440,14 +1442,14 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
+		if existing.Kind() == corpusKind {
 			return true
 		}
 		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) ||
 			slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] }) {
 			return true
 		}
-		if existing.Kind() == corpusKind || lacksCrate(existing, gone) {
+		if lacksCrate(existing, gone) {
 			return false
 		}
 		if lacksCrate(existing, missing) {

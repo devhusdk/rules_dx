@@ -10,6 +10,8 @@ use serde_json::Value;
 
 const LINTED_ENV: &str = "DX_CLIPPY_LINTED";
 
+const INCOMPATIBLE_ENV: &str = "DX_CLIPPY_INCOMPATIBLE";
+
 const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
 
 type Counts = BTreeMap<String, u64>;
@@ -41,11 +43,15 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
         return Err("usage: clippy_findings, with no arguments".to_owned());
     }
     let linted = targets(&env::var(LINTED_ENV).unwrap_or_default())?;
-    if linted.is_empty() {
+    let incompatible = env::var(INCOMPATIBLE_ENV).unwrap_or_default();
+    let mut messages: Vec<String> = incompatible
+        .split_whitespace()
+        .map(|host| format!("{host}: not linted, the target is incompatible with this host"))
+        .collect();
+    if linted.is_empty() && messages.is_empty() {
         return Err(format!("{LINTED_ENV} names no host"));
     }
     let mut passed = true;
-    let mut messages = Vec::new();
     for target in &linted {
         let counts = measure(&target.diagnostics)?;
         if counts.is_empty() {

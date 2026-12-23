@@ -19,7 +19,7 @@ android_system(
     core_jars = ["@dx_androidsdk//:core-for-system-modules-jar"],
     tags = ["manual"],
     target_compatible_with = SDK_HOST_COMPATIBLE_WITH,
-    visibility = ["//visibility:private"],
+    visibility = ["//android/tests:__pkg__"],
 )
 
 android_sdk_api(
@@ -31,7 +31,7 @@ android_sdk_api(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

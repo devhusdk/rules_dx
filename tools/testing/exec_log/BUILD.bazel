@@ -14,10 +14,13 @@ filegroup(
 rust_library(
     name = "dx_testing_exec_log",
     testonly = True,
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/wire.rs",
+    ],
     crate_name = "dx_testing_exec_log",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True),
+    deps = all_crate_deps(normal = True) + ["//rust:prost"],
 )
 
 rust_test(
@@ -28,7 +31,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/digest:dx_digest"],
+    ) + [
+        "//cli/digest:dx_digest",
+        "//rust:prost",
+    ],
 )
 
 exports_files(
@@ -37,13 +43,8 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

@@ -32,7 +32,6 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/java",
         "@gazelle//language",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -64,12 +63,13 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/android_bridge/README.md",
         "testdata/keep_handwritten_library/README.md",
         "testdata/android_keep/README.md",
         "testdata/android_upstream/README.md",
+        "testdata/binaries/README.md",
         "testdata/compile_external/README.md",
         "testdata/computed_attrs/README.md",
         "testdata/entries/README.md",
@@ -81,12 +81,9 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/static_import/README.md",
         "testdata/test_owner/README.md",
+        "testdata/external_imports/README.md",
+        "testdata/external_maven/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

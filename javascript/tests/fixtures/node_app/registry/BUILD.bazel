@@ -8,12 +8,8 @@ package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackage
 exports_files(
     [
         "VERSION",
-        "jest.config.cjs",
         "package.json",
         "packages.json",
-        "plain_test.ts",
-        "registry.ts",
-        "registry_test.ts",
         "tsconfig.json",
     ] + glob(["malformed/*"]),
     visibility = ["//visibility:public"],
@@ -87,17 +83,13 @@ typescript_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
+    name = "corpus_sources",
+    javascript_srcs = ["jest.config.cjs"],
     json_srcs = [
         "package.json",
         "packages.json",
         "tsconfig.json",
     ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

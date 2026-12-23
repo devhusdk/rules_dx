@@ -4,7 +4,7 @@ load("@llvm//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "MS
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//cc/private/toolchain/msvc:layout.bzl", "SUPPORTED_CELLS")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
-load("//core:toolchain_hub.bzl", "toolchain_target")
+load("//core/private:toolchain_target.bzl", "toolchain_target")
 
 visibility(["//cc/tests"])
 

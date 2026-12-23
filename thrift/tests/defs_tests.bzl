@@ -2,11 +2,13 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/codegen:codegen_tests.bzl", "codegen_shared_schema_test")
+load("//core:stage.bzl", "schema_root")
+load("//core/codegen:codegen_tests.bzl", "codegen_files_test", "codegen_shared_schema_test")
 load("//core/testing:defs.bzl", "target_test")
-load("//thrift/private:codegen.bzl", "thrift_cc_library", "thrift_rust_library")
+load("//thrift/private:codegen.bzl", "thrift_cc_aspect", "thrift_cc_library", "thrift_java_aspect", "thrift_rust_library")
 load("//thrift/private:defs.bzl", "ThriftInfo", "thrift_library")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule", "path_mapped_actions_test")
 
 visibility("private")
 
@@ -24,15 +26,13 @@ def _chain_impl(env, target):
     symlinks = actions_with_mnemonic(env, "Symlink")
     asserts.equals(env, ["leaf.thrift"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     asserts.equals(env, ["base.thrift", "leaf.thrift", "top.thrift"], sorted([f.basename for f in info.staged.to_list()]))
-    asserts.equals(env, 1, len(info.stage_roots.to_list()))
+    asserts.equals(env, 1, len({schema_root(entry): None for entry in info.transitive_imports.to_list()}))
 
 _chain_test = target_test(_chain_impl)
 
-def _modules_impl(env, target):
-    files = target[DefaultInfo].files.to_list()
-    asserts.equals(env, env.ctx.attr.files, sorted([f.basename for f in files]))
+_cc_path_mapping_test = path_mapped_actions_rule(aspects = [thrift_cc_aspect])
 
-_modules_test = target_test(_modules_impl, attrs = {"files": attr.string_list(mandatory = True, doc = "Sorted names of the files of the crate.")})
+_java_path_mapping_test = path_mapped_actions_rule(aspects = [thrift_java_aspect])
 
 def thrift_library_tests(name):
     """Instantiates the thrift_library analysis tests."""
@@ -48,10 +48,10 @@ def thrift_library_tests(name):
     failure_test(name = name + "_external_test", size = "small", target = ":" + name + "_external", expected_failure_substring = "cross-repo thrift schemas are unsupported")
     thrift_library(name = name + "_camel", srcs = ["fixtures/naming/SharedTypes.thrift"], tags = ["manual"])
     thrift_rust_library(name = name + "_camel_rs", library = ":" + name + "_camel", tags = ["manual"])
-    _modules_test(name = name + "_camel_module_test", target_under_test = ":" + name + "_camel_rs_generated", files = ["lib.rs", "shared_types.rs"], size = "small")
+    codegen_files_test(name = name + "_camel_module_test", target_under_test = ":" + name + "_camel_rs_generated", files = ["lib.rs", "shared_types.rs"], size = "small")
     thrift_library(name = name + "_shared", deps = [":" + name + "_base", ":" + name + "_base_again"], tags = ["manual"])
     thrift_rust_library(name = name + "_shared_rs", library = ":" + name + "_shared", tags = ["manual"])
-    _modules_test(name = name + "_shared_module_test", target_under_test = ":" + name + "_shared_rs_generated", files = ["base.rs", "common.rs", "lib.rs"], size = "small")
+    codegen_files_test(name = name + "_shared_module_test", target_under_test = ":" + name + "_shared_rs_generated", files = ["base.rs", "common.rs", "lib.rs"], size = "small")
     thrift_library(name = name + "_clash", srcs = ["fixtures/naming/common.thrift"], deps = ["//thrift/tests/fixtures/base"], tags = ["manual"])
     thrift_rust_library(name = name + "_clash_rs", library = ":" + name + "_clash", tags = ["manual"])
     failure_test(name = name + "_clash_rs_test", size = "small", target = ":" + name + "_clash_rs_generated", expected_failure_substring = "both generate common.rs")
@@ -60,4 +60,7 @@ def thrift_library_tests(name):
     thrift_library(name = name + "_dotted", srcs = ["fixtures/naming/v1.2.thrift"], tags = ["manual"])
     thrift_rust_library(name = name + "_dotted_rs", library = ":" + name + "_dotted", tags = ["manual"])
     failure_test(name = name + "_dotted_module_test", size = "small", target = ":" + name + "_dotted_rs_generated", expected_failure_substring = "generates module v1.2, which is not a Rust identifier")
-    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_camel_module_test", ":" + name + "_shared_module_test", ":" + name + "_clash_rs_test", ":" + name + "_clash_cc_test", ":" + name + "_dotted_module_test"])
+    _cc_path_mapping_test(name = name + "_cc_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["ThriftCpp"], size = "small")
+    _java_path_mapping_test(name = name + "_java_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["ThriftJava", "ThriftJavaSrcjar"], size = "small")
+    path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_camel_rs_generated", mnemonics = ["ThriftRust"], size = "small")
+    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_camel_module_test", ":" + name + "_shared_module_test", ":" + name + "_clash_rs_test", ":" + name + "_clash_cc_test", ":" + name + "_dotted_module_test", ":" + name + "_cc_path_mapping_test", ":" + name + "_java_path_mapping_test", ":" + name + "_rs_path_mapping_test"])

@@ -43,26 +43,19 @@ go_test(
     data = ["//elixir:pins.json"],
     embed = [":elixir"],
     deps = [
-        "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 
 real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["testdata/mix/README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = [
+        "testdata/mix/README.md",
+        "testdata/root/README.md",
+    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

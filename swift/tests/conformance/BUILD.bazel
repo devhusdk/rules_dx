@@ -86,6 +86,13 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "Test {case}() recorded an issue",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["SwiftCompile"],
+        "given_toolchains": [
+            "cc",
+            "coreutils",
+        ],
+    },
     lang = "swift",
     lock = {
         "binary": ":lock_hello",
@@ -118,7 +125,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -149,7 +149,7 @@ fn capability_line(capability: &CapabilityEvent) -> String {
 fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
     let drift = match init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
     {
-        Ok(files) => init_files::drift(workspace, &files),
+        Ok(files) => init_files::drift(workspace, "", &files),
         Err(error) => Drift {
             other: vec![error.to_string()],
             ..Default::default()
@@ -179,7 +179,7 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
 fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
     let files = init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
         .map_err(|error| super::from_adopt("", &error))?;
-    let drift = init_files::drift(workspace, &files);
+    let drift = init_files::drift(workspace, "", &files);
     let named = |list: &[String], path: &str| {
         list.iter().any(|entry| {
             entry == path
@@ -194,6 +194,8 @@ fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxErro
             let owns = file.ownership();
             let state = if named(&drift.missing, &file.path) {
                 "missing"
+            } else if named(&drift.unread, &file.path) {
+                "unreadable"
             } else if named(&drift.absent, &file.path) {
                 "absent"
             } else if named(&drift.stale, &file.path) {
@@ -390,9 +392,8 @@ fn remote_cache_check(
         RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
         RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
     };
-    let hits = remote_cache::last_run(workspace).map_or_else(
-        || "no run recorded yet".to_owned(),
-        |run| {
+    let hits = match remote_cache::last_run(workspace) {
+        Ok(Some(run)) => {
             let percent = run
                 .remote
                 .saturating_mul(100)
@@ -403,8 +404,10 @@ fn remote_cache_check(
                 run.remote,
                 counted(run.actions(), "action", "actions")
             )
-        },
-    );
+        }
+        Ok(None) => "no run recorded yet".to_owned(),
+        Err(error) => error.to_string(),
+    };
     if reachable(&state) {
         let hint = if dx_process::rc::current().rc_names_other_remote_cache("build", &[]) {
             "your rc files set another --remote_cache, so builds use that cache instead"
@@ -793,6 +796,17 @@ mod tests {
             (ok.status.as_str(), ok.detail.clone()),
             ("ok", format!("{reached}; {last_run}"))
         );
+        let record = dx_path::state::local_dir(root).join(dx_path::state::REMOTE_CACHE_LAST_RUN);
+        let recorded = fs::read(&record).expect("record");
+        fs::remove_file(&record).expect("remove");
+        fs::create_dir_all(&record).expect("a directory as the record");
+        let unread = remote_cache_check(root, &env, &|_| true).detail;
+        assert!(
+            unread.starts_with(&format!("{reached}; cannot read {}: ", record.display())),
+            "{unread}"
+        );
+        fs::remove_dir(&record).expect("remove");
+        fs::write(&record, recorded).expect("record");
         let down = remote_cache_check(root, &env, &|_| false);
         assert_eq!(
             (
@@ -871,6 +885,7 @@ mod tests {
         fs::create_dir_all(root.join(".codex")).expect("dir");
         fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
         let lacks = setup::workspace_missing(root)
+            .0
             .into_iter()
             .find(|entry| entry.0 == CODEX.path)
             .map(|entry| entry.1.join("; "))
@@ -885,6 +900,28 @@ mod tests {
         );
         fs::write(root.join(".codex/hooks.json"), setup::settings_text(&CODEX)).expect("codex");
         assert_eq!(init_check(root).status, "ok");
+    }
+
+    #[test]
+    fn an_unreadable_hooks_file_is_named_beside_what_the_other_one_lacks() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-unreadable-hooks-");
+        let root = scratch.path();
+        let apply = invocation(&["init", "--apply", "--agents=claude,codex"]);
+        assert_eq!(run(&apply, root).0, 0i32);
+        assert_eq!(init_check(root).status, "ok");
+        fs::write(root.join(CODEX.path), "{}\n").expect("codex");
+        let settings = root.join(CLAUDE.path);
+        fs::write(&settings, b"{} \xff").expect("not UTF-8");
+        let unread = format!("cannot read {}", settings.display());
+        let lacks = format!("stale {} (lacks hooks: ", CODEX.path);
+        let status = init_check(root);
+        assert_eq!(status.status, "warn");
+        let (code, _out, err) = run(&invocation(&["init"]), root);
+        assert_eq!(code, 1i32, "{err}");
+        for shown in [&status.detail, &err] {
+            assert!(shown.contains(&unread), "{shown}");
+            assert!(shown.contains(&lacks), "{shown}");
+        }
     }
 
     #[test]
@@ -1168,6 +1205,47 @@ mod tests {
                 && event["owns"] == "pin"
                 && event["state"] == "stale"
         }));
+    }
+
+    #[test]
+    fn unreadable_files_are_named_by_init_and_status() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-unreadable-files-");
+        for prefix in ["", "svc/"] {
+            let dir = prefix.trim_end_matches('/');
+            let words = |head: &[&str]| {
+                let mut words = head.to_vec();
+                words.extend((!dir.is_empty()).then_some(dir));
+                invocation(&words)
+            };
+            let root = scratch.path().join(dir);
+            let apply = words(&["init", "--apply", "--agents=claude,codex"]);
+            let (applied, _apply_out, apply_err) = run(&apply, scratch.path());
+            assert_eq!(applied, 0i32, "{apply_err}");
+            let generated = root.join(".dx/bazelrc");
+            fs::remove_file(&generated).expect("remove");
+            fs::create_dir_all(&generated).expect("a directory as the generated file");
+            let settings = root.join(CLAUDE.path);
+            fs::write(&settings, b"{} \xff").expect("not UTF-8");
+            for path in ["AGENTS.md", ".bazelrc"] {
+                fs::write(root.join(path), b"\xff").expect("not UTF-8");
+            }
+            let (code, _out, err) = run(&words(&["init"]), scratch.path());
+            assert_eq!(code, 1i32, "{err}");
+            for whole in [
+                format!("; cannot read {}: ", generated.display()),
+                format!("cannot read {}: ", settings.display()),
+                format!("; {prefix}AGENTS.md: "),
+                format!("{prefix}.bazelrc: read .bazelrc: "),
+            ] {
+                assert!(err.contains(&whole), "{whole}: {err}");
+            }
+            assert!(!err.contains("svc/cannot read"), "{err}");
+            let (_code, out, _err) = run(&invocation(&["status", "--files"]), &root);
+            for path in [".dx/bazelrc", CLAUDE.path, "AGENTS.md", ".bazelrc"] {
+                let state = state_of(&out, path);
+                assert!(state.ends_with(" unreadable"), "{path}: {state}");
+            }
+        }
     }
 
     #[test]

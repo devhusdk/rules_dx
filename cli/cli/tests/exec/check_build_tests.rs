@@ -13,26 +13,28 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+const ANALYSIS_KEEPING_HEAP: &str = "64000MB\n";
+const SMALL_HEAP: &str = "4294MB\n";
+
 type Events = Vec<(Option<&'static str>, String)>;
 
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
-struct KilledSharedBuild<R> {
+struct EndedSharedBuild<R> {
+    code: Option<i32>,
     inner: R,
     writes_events: bool,
 }
 
-impl<R: Runner> Runner for KilledSharedBuild<R> {
+impl<R: Runner> Runner for EndedSharedBuild<R> {
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let shared = argv.iter().any(|arg| arg.starts_with("--aspects="));
+        let ended = ChildStatus::new(self.code, None);
         if shared && !self.writes_events {
-            return Ok(ChildStatus::signalled(None));
+            return Ok(ended);
         }
         let status = self.inner.run(argv, cwd, env)?;
-        if shared {
-            return Ok(ChildStatus::signalled(None));
-        }
-        Ok(status)
+        Ok(if shared { ended } else { status })
     }
 
     fn vars(&self) -> Vec<(OsString, OsString)> {
@@ -378,7 +380,8 @@ fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
     harness.build_metrics = Some(String::from(
         r#"{"id":{"buildMetrics":{}},"buildMetrics":{"targetMetrics":{"targetsConfigured":"82361"},"actionSummary":{"runnerCount":[{"name":"total","count":"9"},{"name":"linux-sandbox","count":"9"}]}},"lastMessage":true}"#,
     ));
-    let runner = KilledSharedBuild {
+    let runner = EndedSharedBuild {
+        code: None,
         inner: harness.runner(),
         writes_events: true,
     };
@@ -404,10 +407,23 @@ fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
     );
 }
 
-fn killed_check(name: &str, scope: &str, writes_events: bool) -> (i32, Vec<Value>, String) {
-    let (harness, mut events) = mixed_findings(name, true);
-    events.retain(|&(aspect, _)| aspect != Some(TYPECHECK_ASPECT));
-    let runner = KilledSharedBuild {
+struct Checked {
+    code: i32,
+    err: String,
+    events: Vec<Value>,
+    launched: Vec<Vec<String>>,
+    out: String,
+    quality: Vec<Vec<String>>,
+}
+
+fn check_ended_by(
+    code: Option<i32>,
+    (harness, events): (Harness, Events),
+    words: &[&str],
+    writes_events: bool,
+) -> Checked {
+    let runner = EndedSharedBuild {
+        code,
         inner: AspectRunner {
             inner: harness.runner(),
             events,
@@ -415,23 +431,53 @@ fn killed_check(name: &str, scope: &str, writes_events: bool) -> (i32, Vec<Value
         },
         writes_events,
     };
-    let inv = umbrella_invocation(&harness, &["check", scope, "--output=json"]);
-    let (code, out, err) = harness.execute_with(&inv, &runner);
-    assert_eq!(
-        runner.inner.builds.borrow().len(),
-        usize::from(writes_events),
-        "no quality build starts after the stop: {out}{err}"
-    );
-    assert_eq!(
-        harness.build_argv.borrow().len(),
-        1,
-        "only generate runs besides the stopped build: {out}{err}"
-    );
+    let inv = umbrella_invocation(&harness, words);
+    let (exit, out, err) = harness.execute_with(&inv, &runner);
     assert!(
         leftover_events(&harness).is_empty(),
         "no bep event files are left behind"
     );
-    (code, json_events(&out), out)
+    Checked {
+        code: exit,
+        err,
+        events: json_events(&out),
+        launched: harness.build_argv.take(),
+        out,
+        quality: runner.inner.builds.take(),
+    }
+}
+
+fn without_typecheck((harness, mut events): (Harness, Events)) -> (Harness, Events) {
+    events.retain(|&(aspect, _)| aspect != Some(TYPECHECK_ASPECT));
+    (harness, events)
+}
+
+fn killed_check(
+    setup: (Harness, Events),
+    scope: &str,
+    writes_events: bool,
+) -> (i32, Vec<Value>, String) {
+    let ran = check_ended_by(
+        None,
+        without_typecheck(setup),
+        &["check", scope, "--output=json"],
+        writes_events,
+    );
+    assert_eq!(
+        ran.quality.len(),
+        usize::from(writes_events),
+        "no quality build starts after the stop: {}{}",
+        ran.out,
+        ran.err
+    );
+    assert_eq!(
+        ran.launched.len(),
+        1,
+        "only generate runs besides the stopped build: {}{}",
+        ran.out,
+        ran.err
+    );
+    (ran.code, ran.events, ran.out)
 }
 
 fn by_phase<'event>(
@@ -454,7 +500,11 @@ fn by_phase<'event>(
 
 #[test]
 fn a_stopped_shared_build_reports_the_findings_it_finished() {
-    let (code, events, out) = killed_check("stopped-build-findings", "//test:corpus", true);
+    let (code, events, out) = killed_check(
+        mixed_findings("stopped-build-findings", true),
+        "//test:corpus",
+        true,
+    );
     assert_eq!(code, 1i32, "{out}");
     assert_eq!(
         by_phase(&events, "diagnostic", "message"),
@@ -493,7 +543,9 @@ fn a_stopped_shared_build_reports_the_findings_it_finished() {
 
 #[test]
 fn no_test_starts_after_a_stopped_shared_build() {
-    let (code, events, out) = killed_check("stopped-build-tests", "//...", true);
+    let setup = mixed_findings("stopped-build-tests", true);
+    setup.0.query.script_info(ANALYSIS_KEEPING_HEAP);
+    let (code, events, out) = killed_check(setup, "//...", true);
     assert_eq!(code, 1i32, "{out}");
     let skipped: Vec<&Value> = events
         .iter()
@@ -509,7 +561,11 @@ fn no_test_starts_after_a_stopped_shared_build() {
 
 #[test]
 fn a_stopped_shared_build_without_events_skips_the_later_phases() {
-    let (code, events, out) = killed_check("stopped-build-no-events", "//test:corpus", false);
+    let (code, events, out) = killed_check(
+        mixed_findings("stopped-build-no-events", true),
+        "//test:corpus",
+        false,
+    );
     assert_eq!(code, 1i32, "{out}");
     assert_eq!(
         by_phase(&events, "phase_finished", "exit_code"),
@@ -524,4 +580,362 @@ fn a_stopped_shared_build_without_events_skips_the_later_phases() {
         [("format", &Value::from("bazel_signalled"))],
         "{out}"
     );
+}
+
+const PASSING: &str = "//a:passes";
+const FAILING: &str = "//a:fails";
+const UNFINISHED: &str = "//a:unfinished";
+
+fn test_target(label: &str, builds: bool) -> Events {
+    let summary = serde_json::json!({"testSummary": {"label": label}});
+    let result = serde_json::json!({"testResult": {"label": label, "run": 1i32, "shard": 1i32, "attempt": 1i32}});
+    [
+        serde_json::json!({
+            "id": {"targetConfigured": {"label": label}},
+            "configured": {"targetKind": "rust_test rule", "testSize": "SMALL"},
+        }),
+        if builds {
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": label}},
+                "completed": {"success": true},
+                "children": [result, summary],
+            })
+        } else {
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": label}},
+                "completed": {"success": false},
+            })
+        },
+    ]
+    .map(|event| (None, event.to_string()))
+    .into()
+}
+
+fn finished_test(harness: &Harness, label: &str, passes: bool) -> Events {
+    let (status, case) = if passes {
+        ("PASSED", "")
+    } else {
+        ("FAILED", r#"<failure message="no"/>"#)
+    };
+    let xml = write_bep_artifact(
+        harness,
+        &format!("{}.xml", label.trim_start_matches("//a:")),
+        format!(
+            r#"<testsuites><testsuite name="s"><testcase name="c">{case}</testcase></testsuite></testsuites>"#
+        )
+        .as_bytes(),
+    );
+    let mut events = test_target(label, true);
+    events.extend([
+        (
+            None,
+            test_result_full_line(&TestResultArgs {
+                attempt: 1,
+                cached: None,
+                configuration: None,
+                duration_millis: None,
+                entries: &[("test.xml".to_owned(), xml)],
+                label,
+                run: 1,
+                shard: 1,
+                status,
+            }),
+        ),
+        (
+            None,
+            serde_json::json!({
+                "id": {"testSummary": {"label": label}},
+                "testSummary": {"overallStatus": status},
+            })
+            .to_string(),
+        ),
+    ]);
+    events
+}
+
+fn tests_beside(
+    (harness, mut events): (Harness, Events),
+    finished: &[(&str, bool)],
+) -> (Harness, Events) {
+    for &(label, passes) in finished {
+        events.extend(finished_test(&harness, label, passes));
+    }
+    (harness, events)
+}
+
+fn outcomes(events: &[Value]) -> Vec<(&str, &str)> {
+    events_of_kind(events, "test_outcome")
+        .into_iter()
+        .map(|event| {
+            (
+                event["target"].as_str().unwrap_or_default(),
+                event["outcome"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+fn passed_and_failed(events: &[Value]) -> Vec<(&str, u64, u64)> {
+    by_phase(events, "phase_finished", "tests")
+        .into_iter()
+        .filter_map(|(phase, tests)| {
+            Some((phase, tests["passed"].as_u64()?, tests["failed"].as_u64()?))
+        })
+        .collect()
+}
+
+fn phase_exits(events: &[Value]) -> Vec<(&str, i64)> {
+    by_phase(events, "phase_finished", "exit_code")
+        .into_iter()
+        .map(|(phase, code)| (phase, code.as_i64().unwrap_or(-1)))
+        .collect()
+}
+
+fn build_failure_phases(events: &[Value]) -> Vec<&str> {
+    by_phase(events, "build_failure", "phase")
+        .into_iter()
+        .map(|(phase, _)| phase)
+        .collect()
+}
+
+const WHOLE_CHECK: [&str; 3] = ["check", "//...", "--output=json"];
+
+#[test]
+fn a_check_that_drops_the_analysis_runs_the_tests_in_the_quality_build() {
+    let setup = tests_beside(
+        mixed_findings("joined-findings-and-failure", true),
+        &[(PASSING, true), (FAILING, false)],
+    );
+    let ran = check_ended_by(Some(3), setup, &WHOLE_CHECK, true);
+    let context = format!("{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, 1i32, "{context}");
+    assert_eq!(ran.launched.len(), 1, "generate only: {:?}", ran.launched);
+    let [joined] = ran.quality.as_slice() else {
+        panic!("one Bazel command: {:?}", ran.quality);
+    };
+    expect_args_contain(joined, &["test", "--build_tests_only=false", "//..."]);
+    let findings: Vec<&str> = events_of_kind(&ran.events, "diagnostic")
+        .into_iter()
+        .filter_map(|event| event["message"].as_str())
+        .collect();
+    assert_eq!(findings, ["format finding", "lint finding"], "{context}");
+    assert_eq!(outcomes(&ran.events), [(FAILING, "failed")], "{context}");
+    assert_eq!(
+        passed_and_failed(&ran.events),
+        [("test", 1, 1)],
+        "{context}"
+    );
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 1),
+            ("lint", 1),
+            ("typecheck", 0),
+            ("test", 3),
+        ],
+        "{context}"
+    );
+    let started: Vec<&str> = by_phase(&ran.events, "phase_started", "phase")
+        .into_iter()
+        .map(|(phase, _)| phase)
+        .collect();
+    assert_eq!(
+        started,
+        ["generate", "format", "lint", "typecheck", "test"],
+        "{context}"
+    );
+    let finished = ran.events.last().expect("last event");
+    let walls: Vec<&Value> = finished["phases"]
+        .as_array()
+        .expect("phases")
+        .iter()
+        .map(|phase| &phase["phase"])
+        .collect();
+    assert_eq!(
+        walls,
+        ["generate", "build", "format", "lint", "typecheck", "test"],
+        "{context}"
+    );
+}
+
+#[test]
+fn a_quality_failure_in_the_joined_build_fails_no_test() {
+    let setup = tests_beside(
+        mixed_findings("joined-lint-fails", false),
+        &[(PASSING, true)],
+    );
+    let ran = check_ended_by(Some(1), setup, &WHOLE_CHECK, true);
+    let context = format!("{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, 1i32, "{context}");
+    assert_eq!(
+        passed_and_failed(&ran.events),
+        [("test", 1, 0)],
+        "{context}"
+    );
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 1),
+            ("lint", 1),
+            ("typecheck", 0),
+            ("test", 0),
+        ],
+        "{context}"
+    );
+    assert_eq!(build_failure_phases(&ran.events), ["lint"], "{context}");
+}
+
+#[test]
+fn a_test_that_does_not_build_fails_only_the_test_phase() {
+    let harness = Harness::umbrella_clean("joined-test-unbuilt");
+    let mut events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
+        .into_iter()
+        .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
+        .collect();
+    events.extend(test_target(FAILING, false));
+    let stderr = stderr_file(&harness, "unbuilt", "error: no such name\n");
+    events.push((
+        None,
+        failed_action(FAILING, "c1", "Rustc", "out/fails", &stderr),
+    ));
+    let ran = check_ended_by(
+        Some(1),
+        tests_beside((harness, events), &[(PASSING, true)]),
+        &WHOLE_CHECK,
+        true,
+    );
+    let context = format!("{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, 1i32, "{context}");
+    assert_eq!(build_failure_phases(&ran.events), ["test"], "{context}");
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 0),
+            ("lint", 0),
+            ("typecheck", 0),
+            ("test", 1),
+        ],
+        "{context}"
+    );
+}
+
+#[test]
+fn a_stopped_joined_build_reports_its_findings_and_finished_tests() {
+    let (harness, mut events) = tests_beside(
+        without_typecheck(mixed_findings("joined-stopped", true)),
+        &[(PASSING, true), (FAILING, false)],
+    );
+    events.extend(test_target(UNFINISHED, true));
+    let ran = check_ended_by(None, (harness, events), &WHOLE_CHECK, true);
+    let context = format!("{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, 1i32, "{context}");
+    assert_eq!(ran.quality.len(), 1, "{context}");
+    assert_eq!(ran.launched.len(), 1, "generate only: {context}");
+    assert_eq!(
+        by_phase(&ran.events, "diagnostic", "message"),
+        [
+            ("format", &Value::from("format finding")),
+            ("lint", &Value::from("lint finding")),
+        ],
+        "{context}"
+    );
+    assert_eq!(outcomes(&ran.events), [(FAILING, "failed")], "{context}");
+    assert!(
+        ran.err
+            .contains(&format!("dx: test: not finished: {UNFINISHED}\n")),
+        "{context}"
+    );
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 1),
+            ("lint", 1),
+            ("typecheck", 1),
+            ("test", 1),
+        ],
+        "{context}"
+    );
+    let finished = ran.events.last().expect("last event");
+    assert_eq!(finished["results_complete"], false, "{context}");
+}
+
+#[test]
+fn every_host_that_drops_the_analysis_joins_the_tests_whatever_its_heap() {
+    for (heap, ci) in [
+        ("", false),
+        (SMALL_HEAP, false),
+        (SMALL_HEAP, true),
+        (ANALYSIS_KEEPING_HEAP, true),
+    ] {
+        let harness = Harness::umbrella_clean("tests-joined-by-heap");
+        harness.query.script_info(heap);
+        let (_, out, err) = harness.run_with_ci(&WHOLE_CHECK, ci);
+        let builds = harness.build_argv.take();
+        let [_, joined] = builds.as_slice() else {
+            panic!("generate and one joined command: {heap:?} {ci} {builds:?} {out}{err}");
+        };
+        expect_args_contain(joined, &["test", "//..."]);
+        assert!(
+            joined.iter().any(|arg| arg.starts_with("--aspects=")),
+            "{heap:?} {ci} {joined:?}"
+        );
+    }
+}
+
+#[test]
+fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
+    let filtered = ["check", "//...", "--output=json", "--", "--test_filter=one"];
+    for (words, large_heap) in [(&WHOLE_CHECK[..], true), (&filtered[..], false)] {
+        let harness = Harness::umbrella_clean("tests-on-their-own");
+        if large_heap {
+            harness.query.script_info(ANALYSIS_KEEPING_HEAP);
+        } else {
+            harness.query.script_stdout("");
+        }
+        let events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
+            .into_iter()
+            .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
+            .collect();
+        let ran = check_ended_by(Some(0), (harness, events), words, true);
+        let context = format!("{words:?}: {}{}", ran.out, ran.err);
+        let [quality] = ran.quality.as_slice() else {
+            panic!("{context}");
+        };
+        expect_args_contain(quality, &["build"]);
+        let [_, tests] = ran.launched.as_slice() else {
+            panic!("generate and the tests: {context}");
+        };
+        expect_args_contain(tests, &["test", "//..."]);
+    }
+}
+
+#[test]
+fn the_joined_build_leaves_the_tests_without_coverage_to_the_coverage_phase() {
+    let setup = tests_beside(mixed_findings("joined-coverage", true), &[(PASSING, true)]);
+    let ran = check_ended_by(
+        Some(0),
+        setup,
+        &["check", "--coverage", "//...", "--output=json"],
+        true,
+    );
+    let context = format!("{}{}", ran.out, ran.err);
+    let filters = |argv: &[String]| -> Vec<String> {
+        argv.iter()
+            .filter_map(|arg| arg.strip_prefix("--test_tag_filters="))
+            .map(str::to_owned)
+            .collect()
+    };
+    let [joined, coverage] = ran.quality.as_slice() else {
+        panic!("the checks with the tests, then coverage: {context}");
+    };
+    expect_args_contain(joined, &["test", "//..."]);
+    expect_args_contain(coverage, &["coverage", "//..."]);
+    let tags = dx_plan::args::COVERAGE_EXCLUDED_TAGS;
+    assert_eq!(filters(joined), [tags.join(",")], "{joined:?}");
+    let excluded: Vec<String> = tags.iter().map(|tag| format!("-{tag}")).collect();
+    assert_eq!(filters(coverage), [excluded.join(",")], "{coverage:?}");
 }

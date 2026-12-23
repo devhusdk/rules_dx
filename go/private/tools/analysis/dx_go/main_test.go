@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 )
 
 func TestMain(m *testing.M) {

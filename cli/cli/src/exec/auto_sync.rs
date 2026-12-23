@@ -1,8 +1,8 @@
-use std::fs;
 use std::io;
 use std::io::Write;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
@@ -32,8 +32,11 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     let before = setup_hex(workspace);
     let mut sync = invocation.clone();
     sync.command = Command::Sync;
-    sync.targets = fs::read_to_string(state::sync_targets_path(workspace))
-        .unwrap_or_default()
+    let targets = match read_to_string_if_exists(&state::sync_targets_path(workspace)) {
+        Ok(targets) => targets.unwrap_or_default(),
+        Err(error) => return warn(env.err, &error.to_string()),
+    };
+    sync.targets = targets
         .lines()
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
@@ -104,6 +107,7 @@ fn warn(err: &mut dyn Write, message: &str) {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+    use std::fs;
 
     fn is_sync(argv: &[String]) -> bool {
         argv.iter()
@@ -215,6 +219,25 @@ mod tests {
         assert!(
             matches!(stderr_diagnostics(&err_2)[..], [("sync_failed", _)]),
             "{err_2}"
+        );
+    }
+
+    #[test]
+    fn unreadable_sync_targets_warn_without_a_sync() {
+        let harness = synced("auto-sync-targets");
+        let targets = dx_path::state::sync_targets_path(&harness.workspace);
+        drop(fs::remove_file(&targets));
+        fs::create_dir_all(&targets).expect("a directory as the target list");
+        let (code, out, err) = harness.run(&["build"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(syncs(&harness), 0);
+        let expected = format!("cannot read {}: ", targets.display());
+        assert!(
+            matches!(
+                stderr_diagnostics(&err)[..],
+                [("sync_failed", message)] if message.starts_with(&expected)
+            ),
+            "{err}"
         );
     }
 

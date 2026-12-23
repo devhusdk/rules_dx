@@ -48,6 +48,7 @@ dx_conformance_suite(
         "coverage_test": "sql has no test rule",
         "cross_test": "sql has no binary rule",
         "fail_test": "sql has no test rule",
+        "identical_test": "sql has only lint and format; nothing is built",
         "lock_test": "sql has no package manager",
         "pass_test": "sql has no test rule",
         "runfiles_test": "sql has no binary rule",
@@ -65,7 +66,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

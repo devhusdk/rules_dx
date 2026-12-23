@@ -9,7 +9,8 @@ load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
-load(":failure_tests.bzl", "flatbuffers_chain_stage_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_rust_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load(":failure_tests.bzl", "flatbuffers_cc_path_mapping_test", "flatbuffers_chain_stage_test", "flatbuffers_java_path_mapping_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -28,6 +29,7 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [":shapes_cc"],
 )
 
@@ -98,6 +100,7 @@ java_test(
     tags = ["no-lint"],
     test_class = "flatbuffers.tests.JavaRoundtripTest",
     use_testrunner = False,
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [":shapes_java"],
 )
 
@@ -118,6 +121,7 @@ flatbuffers_conform_test(
     name = "conform_added_field_test",
     baseline = "//flatbuffers/tests/fixtures/conform/v1:shape",
     library = "//flatbuffers/tests/fixtures/conform/v2:shape",
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
 )
 
 flatbuffers_rust_library(
@@ -182,7 +186,7 @@ flatbuffers_rust_library(
 
 failure_test(
     name = "rust_hyphen_root_test",
-    expected_failure_substring = "which is no Rust identifier",
+    expected_failure_substring = "which is not a Rust identifier",
     target = ":hyphen_rs_generated",
 )
 
@@ -204,6 +208,37 @@ flatbuffers_stage_args_test(
     target_under_test = ":shapes_rs_generated",
 )
 
+flatbuffers_cc_path_mapping_test(
+    name = "cc_path_mapping_test",
+    size = "small",
+    mnemonics = ["FlatcCpp"],
+    target_under_test = "//flatbuffers/tests/fixtures/api",
+)
+
+flatbuffers_java_path_mapping_test(
+    name = "java_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "FlatcJava",
+        "FlatcJavaSrcjar",
+    ],
+    target_under_test = "//flatbuffers/tests/fixtures/api",
+)
+
+path_mapped_actions_test(
+    name = "rs_path_mapping_test",
+    size = "small",
+    mnemonics = ["FlatcRust"],
+    target_under_test = ":shapes_rs_generated",
+)
+
+path_mapped_actions_test(
+    name = "conform_path_mapping_test",
+    size = "small",
+    mnemonics = ["FlatcConform"],
+    target_under_test = ":conform_added_field_test_conform",
+)
+
 flatbuffers_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
@@ -211,19 +246,21 @@ flatbuffers_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
         ":shapes_rs",
         "//flatbuffers:runtime_rust",
@@ -254,13 +291,6 @@ rust_test(
     srcs = ["conform_schema_paths_test.rs"],
     data = [":conform_added_field_test_conform"],
     env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

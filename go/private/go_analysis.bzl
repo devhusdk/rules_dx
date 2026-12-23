@@ -5,7 +5,7 @@ load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "policy_config_targets")
 
 visibility(["//core/quality", "//go/private/quality"])
@@ -171,7 +171,7 @@ go_analysis_aspect = aspect(
     implementation = _go_analysis_impl,
     doc = "Runs the dx Go analysis drivers once per rules_go package against the compiled export data of its direct dependencies.",
     attr_aspects = ["upstream"],
-    propagation_predicate = language_helper_admits("go"),
+    propagation_predicate = quality_helper_admits("go"),
     attrs = {
         "_policy": attr.label(
             default = "//config:workspace",

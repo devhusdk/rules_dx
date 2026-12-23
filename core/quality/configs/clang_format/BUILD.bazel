@@ -1,33 +1,15 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/quality/private:shipped_config.bzl", "shipped_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files(
-    glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "files",
-    srcs = glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//visibility:public"],
-)
-
-dx_tool_config(
+shipped_config(
     name = "config",
     src = "config.clang-format",
     tool = "clang_format",
-    visibility = ["//visibility:public"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -13,15 +13,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
 
-exports_files(
-    [
-        "Cli.java",
-        "CliTest.java",
-        "Main.java",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 java_library(
     name = "cli",
     testonly = True,
@@ -83,7 +74,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

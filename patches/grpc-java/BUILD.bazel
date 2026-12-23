@@ -8,7 +8,7 @@ exports_files(glob(
 ))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "toolchain_tests.bzl",
@@ -17,15 +17,6 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
-
-filegroup(
-    name = "patches",
-    srcs = glob(
-        ["*.patch"],
-        allow_empty = True,
-    ),
-    visibility = ["//:__subpackages__"],
-)
 
 grpc_java_toolchain_tests(
     name = "toolchain_test",

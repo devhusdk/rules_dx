@@ -78,6 +78,10 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "FAIL  {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["FlutterDart2JS"],
+        "targets": ["//flutter/tests/fixtures/flutter_app/app:web"],
+    },
     lang = "flutter",
     not_applicable = {
         "build_test": "flutter has no binary rule that prints to stdout",
@@ -100,7 +104,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

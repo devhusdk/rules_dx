@@ -81,7 +81,7 @@ android_apk(
     testonly = True,
     activity = "com.example.dxapp.App",
     app_id = "com.example.dxjvmapp",
-    visibility = ["//visibility:private"],
+    visibility = ["//android/tests/conformance:__pkg__"],
     deps = [
         ":app_resources",
         ":java_app",
@@ -155,6 +155,25 @@ compiled_resources_test(
     name = "generated_data_binding_resources_build",
     size = "small",
     library = ":bound_banner",
+)
+
+android_resources(
+    name = "bound_mixed",
+    testonly = True,
+    custom_package = "com.example.dxaar",
+    enable_data_binding = True,
+    manifest = "aar/AndroidManifest.xml",
+    resource_files = [
+        "generated/res/values/strings.xml",
+        ":bound_layout",
+    ],
+    tags = ["manual"],
+)
+
+compiled_resources_test(
+    name = "mixed_data_binding_resources_build",
+    size = "small",
+    library = ":bound_mixed",
 )
 
 android_library_providers_test(

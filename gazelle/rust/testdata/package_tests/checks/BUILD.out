@@ -1,0 +1,47 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load(":defs.bzl", "wrapper_test")
+
+filegroup(
+    name = "sources",
+    srcs = glob(["*.rs"]),
+)
+
+rust_test(
+    name = "handwritten",
+    size = "large",
+    srcs = ["named_test.rs"],
+    crate_root = "named_test.rs",
+    data = [":sources"],
+    env = {"MODE": "full"},
+    tags = ["manual"],
+    deps = ["//lib:helpers"],
+)
+
+wrapper_test(
+    name = "wrapped",
+    srcs = ["wrapped_test.rs"],
+)
+
+[
+    rust_test(
+        name = "looped_" + mode,
+        srcs = ["looped_test.rs"],
+        env = {"MODE": mode},
+    )
+    for mode in [
+        "fast",
+        "full",
+    ]
+]
+
+rust_test(
+    name = "new_test",
+    size = "small",
+    srcs = [
+        "module_test.rs",
+        "new_test.rs",
+    ],
+    crate_name = "new_test",
+    crate_root = "new_test.rs",
+    deps = ["//lib:helpers"],
+)

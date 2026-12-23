@@ -30,7 +30,7 @@ failure_test(
 dialect_unit_tests(name = "dialect_unit")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

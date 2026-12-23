@@ -1,11 +1,12 @@
 use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, read_or};
-use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_manifest};
+use super::lock_files::{self, cabal_freeze, composer_lock, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::{DxError, Location};
+use dx_lockfiles::cpanfile_snapshot;
 use std::fs;
 use std::path::Path;
 
@@ -143,7 +144,7 @@ pub(super) fn check_cpan_layout(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<(), DependencySetsError> {
-    check_pinned_lock(set, cpanfile_snapshot()?)?;
+    check_pinned_lock(set, lock_files::cpanfile_snapshot()?)?;
     let Some(lock) = cpan_json_lock(set) else {
         return Ok(());
     };
@@ -152,7 +153,7 @@ pub(super) fn check_cpan_layout(
         lock: lock.clone(),
         name: set.name.clone(),
     };
-    let snapshot = in_dir(&set.dir, cpanfile_snapshot()?);
+    let snapshot = in_dir(&set.dir, lock_files::cpanfile_snapshot()?);
     let snapshot_text = fs::read_to_string(workspace.join(&snapshot))
         .map_err(read_or(&snapshot, |error| {
             stale(format!("cannot read {snapshot}: {error}"))
@@ -175,18 +176,16 @@ pub(super) fn check_cpan_layout(
                 .as_str()
         })
         .collect();
-    let mut in_snapshot = BTreeSet::new();
-    let mut distributions = false;
-    for line in snapshot_text.lines() {
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        match indent {
-            0 => distributions = line.trim() == "DISTRIBUTIONS",
-            2 if distributions => {
-                let _inserted = in_snapshot.insert(line.trim());
-            }
-            _ => {}
+    let distributions = cpanfile_snapshot::distributions(&snapshot_text).map_err(|error| {
+        DependencySetsError::Read {
+            detail: error.to_string(),
+            rel: snapshot.clone(),
         }
-    }
+    })?;
+    let in_snapshot: BTreeSet<&str> = distributions
+        .iter()
+        .map(|item| item.release.as_str())
+        .collect();
     if let Some(missing) = in_snapshot.difference(&in_lock).next() {
         return Err(stale(format!(
             "{snapshot} has {missing}, which the lock lacks"

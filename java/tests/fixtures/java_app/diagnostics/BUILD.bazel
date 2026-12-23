@@ -5,7 +5,7 @@
 # gazelle:exclude UnusedImport.java
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_library")
-load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test", "dx_format_test")
+load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 load("@rules_java//java:defs.bzl", "java_binary")
 
 package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
@@ -62,31 +62,8 @@ dx_diagnostics_test(
     language = "java",
 )
 
-dx_format_test(
-    name = "format_test",
-    srcs = [
-        "//java/tests/fixtures/java_app/billing:ClasspathTest.java",
-        "//java/tests/fixtures/java_app/billing:Invoice.java",
-        "//java/tests/fixtures/java_app/billing:InvoiceException.java",
-        "//java/tests/fixtures/java_app/billing:InvoiceReader.java",
-        "//java/tests/fixtures/java_app/billing:InvoiceReaderTest.java",
-        "//java/tests/fixtures/java_app/billing:LineItem.java",
-        "//java/tests/fixtures/java_app/billing:Totals.java",
-        "//java/tests/fixtures/java_app/billing:TotalsTest.java",
-        "//java/tests/fixtures/java_app/cli:Cli.java",
-        "//java/tests/fixtures/java_app/cli:CliTest.java",
-        "//java/tests/fixtures/java_app/cli:Main.java",
-    ],
-    args = [
-        "--dry-run",
-        "--set-exit-if-changed",
-        "{srcs}",
-    ],
-    tool = "@rules_dx//java/private/quality/tools:google_java_format",
-)
-
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

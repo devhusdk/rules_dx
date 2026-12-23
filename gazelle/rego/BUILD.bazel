@@ -28,7 +28,7 @@ go_library(
 language_generation_test(name = "generation_test")
 
 go_test(
-    name = "rego_go_test",
+    name = "rego_test",
     size = "small",
     srcs = [
         "naming_test.go",
@@ -39,13 +39,8 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = glob(["testdata/*/README.md"]),
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

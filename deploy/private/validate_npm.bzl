@@ -1,39 +1,16 @@
 """Validators for the npm deploy rule."""
 
-load(":validate.bzl", "NAME_CHARS", "charset_error", "https_url_error")
+load(":validate.bzl", "NAME_CHARS", "charset_check", "https_url_check")
 
 visibility("private")
 
-_VALID_TAG_CHARS = NAME_CHARS
+_WANT_REGISTRY_URL = "an https:// URL (for example 'https://registry.npmjs.org')"
 
-_VALID_PACKAGE_CHARS = _VALID_TAG_CHARS + "@/"
+npm_tag_error = charset_check("npm_deploy", "dist_tag", NAME_CHARS, "a non-empty tag (for example 'latest')", "only [A-Za-z0-9._-]")
 
-def npm_tag_error(tag):
-    """Validates one npm dist-tag value."""
-    return charset_error(
-        "npm_deploy",
-        "dist_tag",
-        tag,
-        _VALID_TAG_CHARS,
-        "a non-empty tag (for example 'latest')",
-        "only [A-Za-z0-9._-]",
-    )
+npm_package_error = charset_check("npm_deploy", "package", NAME_CHARS + "@/", "a non-empty package name (for example 'npm-demo')", "only [A-Za-z0-9@/_.-]")
 
-def npm_package_error(package):
-    """Validates one npm package name value."""
-    return charset_error(
-        "npm_deploy",
-        "package",
-        package,
-        _VALID_PACKAGE_CHARS,
-        "a non-empty package name (for example 'npm-demo')",
-        "only [A-Za-z0-9@/_.-]",
-    )
-
-def npm_registry_url_error(registry_url):
-    """Validates one npm registry URL value."""
-    want = "an https:// URL (for example 'https://registry.npmjs.org')"
-    return https_url_error("npm_deploy", "registry_url", registry_url, want, want)
+npm_registry_url_error = https_url_check("npm_deploy", "registry_url", _WANT_REGISTRY_URL, _WANT_REGISTRY_URL)
 
 def npm_access_error(package, access):
     """Validates one npm access value against the package scope."""

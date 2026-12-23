@@ -101,6 +101,14 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}_test (module 'hello_tests')...*failed*",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["ERLC"],
+        "given_toolchains": [
+            "cc",
+            "coreutils",
+            "rust",
+        ],
+    },
     lang = "erlang",
     lock = {
         "binary": "//erlang/tests/conformance/lock:lock_hello",
@@ -129,7 +137,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

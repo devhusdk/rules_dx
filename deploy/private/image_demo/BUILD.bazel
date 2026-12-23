@@ -13,6 +13,8 @@ load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//zig:defs.bzl", "zig_binary")
 
+package(default_visibility = ["//deploy/private:__pkg__"])
+
 rust_binary(
     name = "hello",
     srcs = ["hello.rs"],
@@ -157,17 +159,12 @@ oci_image_from_binary(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)

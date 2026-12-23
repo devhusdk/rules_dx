@@ -10,6 +10,7 @@ load("//go:defs.bzl", "go_library")
 load("//python:defs.bzl", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 load(":codegen_tests.bzl", "go_client_action_test", "python_client_config_test")
 
@@ -288,18 +289,46 @@ failure_test(
     target = ":wrong_root_rust_client",
 )
 
+path_mapped_actions_test(
+    name = "client_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "OpenapiPreflight",
+        "OpenapiTypescriptClient",
+        "OpenapiTypescriptIsolate",
+    ],
+    target_under_test = ":client",
+)
+
+path_mapped_actions_test(
+    name = "petstore_go_path_mapping_test",
+    size = "small",
+    mnemonics = ["OpenapiGoClient"],
+    target_under_test = ":petstore_go",
+)
+
+path_mapped_actions_test(
+    name = "petstore_py_path_mapping_test",
+    size = "small",
+    mnemonics = ["OpenapiPythonClient"],
+    target_under_test = ":petstore_py",
+)
+
+path_mapped_actions_test(
+    name = "petstore_rs_path_mapping_test",
+    size = "small",
+    mnemonics = ["OpenapiRustClient"],
+    target_compatible_with = _NEEDS_PROGENITOR,
+    target_under_test = ":petstore_rs",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "codegen_tests.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

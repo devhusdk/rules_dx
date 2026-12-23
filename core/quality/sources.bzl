@@ -1,7 +1,7 @@
 """Quality source-ownership boundary."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/modules:quality_members.bzl", "QUALITY_INERT")
+load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
 
@@ -223,16 +223,26 @@ _INERT_RULE_FILES = {Label(f): True for f in QUALITY_INERT["rule_files"]}
 
 _FIXTURE_RULE_FILE = Label("//core/quality:fixtures.bzl")
 
-def quality_admits(ctx):
-    """Propagation predicate for the bundle aspects: skips only rule kinds known to carry no QualitySourcesInfo and no source provider a recognizer reads."""
-    kind = ctx.rule.qualified_kind
+OWN_REPO = Label("//core").repo_name
+
+def _is_inert(kind):
     if kind.file_label == None:
-        return kind.rule_name not in _INERT_NATIVE_KINDS
-    return kind.file_label not in _INERT_RULE_FILES
+        return kind.rule_name in _INERT_NATIVE_KINDS
+    return kind.file_label in _INERT_RULE_FILES
+
+def unregistered_kind(ctx):
+    """Propagation predicate of the guard aspect: a rule of rules_dx whose .bzl file is neither inert nor a registered carrier of quality sources."""
+    kind = ctx.rule.qualified_kind
+    return kind.file_label != None and kind.file_label.repo_name == OWN_REPO and kind.file_label not in _CARRIER_RULE_FILES and not _is_inert(kind)
+
+def quality_admits(ctx):
+    """Propagation predicate for the bundle aspects: visits the rules_dx rule files registered as carriers, and every other repository's rule kinds except those known to carry no sources."""
+    return not _is_inert(ctx.rule.qualified_kind) and not unregistered_kind(ctx)
 
 def helper_admits(ctx):
-    """Propagation predicate for helper aspects: also skips the QualitySourcesInfo fixtures, whose sources no helper reads."""
-    return quality_admits(ctx) and ctx.rule.qualified_kind.file_label != _FIXTURE_RULE_FILE
+    """Propagation predicate for docs aspects: visits every rule kind except those known to carry no sources and the QualitySourcesInfo fixtures."""
+    kind = ctx.rule.qualified_kind
+    return not _is_inert(kind) and kind.file_label != _FIXTURE_RULE_FILE
 
 _RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
     ("cc",): [
@@ -293,11 +303,22 @@ _RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
     ],
 }.items() for f in files}
 
+_CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
+
 def language_helper_admits(language):
     """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""
 
     def admits(ctx):
         return helper_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
+
+    return admits
+
+def quality_helper_admits(language):
+    """Returns the propagation predicate of a helper aspect of the bundles: it also skips unregistered rule kinds, except the upstream targets that a registered forwarder reads the helper's result from."""
+    language_admits = language_helper_admits(language)
+
+    def admits(ctx):
+        return language_admits(ctx) and (ctx.rule.label.name.endswith("_upstream") or not unregistered_kind(ctx))
 
     return admits
 

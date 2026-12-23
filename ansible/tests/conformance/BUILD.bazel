@@ -48,6 +48,7 @@ dx_conformance_suite(
         "coverage_test": "ansible has no test rule",
         "cross_test": "ansible has no binary rule",
         "fail_test": "ansible has no test rule",
+        "identical_test": "ansible has only lint and format; nothing is built",
         "pass_test": "ansible has no test rule",
         "runfiles_test": "ansible has no binary rule",
     },
@@ -64,7 +65,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

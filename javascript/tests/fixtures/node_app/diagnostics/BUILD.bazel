@@ -1,6 +1,6 @@
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:test_macros.bzl", "dx_diagnostics_test", "dx_format_test")
+load("//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
@@ -59,31 +59,8 @@ dx_diagnostics_test(
     language = "node",
 )
 
-dx_format_test(
-    name = "format_test",
-    srcs = [
-        "//javascript/tests/fixtures/node_app/cli:cli.ts",
-        "//javascript/tests/fixtures/node_app/cli:cli_test.ts",
-        "//javascript/tests/fixtures/node_app/cli:jest.config.cjs",
-        "//javascript/tests/fixtures/node_app/cli:main.js",
-        "//javascript/tests/fixtures/node_app/registry:jest.config.cjs",
-        "//javascript/tests/fixtures/node_app/registry:plain_test.ts",
-        "//javascript/tests/fixtures/node_app/registry:registry.ts",
-        "//javascript/tests/fixtures/node_app/registry:registry_test.ts",
-    ],
-    args = [
-        "check",
-        "--config-path={config}",
-        # Why: with several files in one run, biome skips one it cannot check and still succeeds.
-        "{src}",
-    ],
-    config = "//:biome.json",
-    config_data = ["//core/quality/configs/biome:config.json"],
-    tool = ":biome",
-)
-
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

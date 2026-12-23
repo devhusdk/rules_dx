@@ -13,6 +13,7 @@ rust_library(
     crate_name = "dx_exec_fuzz",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
@@ -31,6 +32,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -38,6 +40,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
@@ -48,21 +51,16 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,5 +1,5 @@
 use super::fixtures::{
-    Fixture, Tool, capture, edited, parsed, plan, planned_from, scratch_path, tool_request,
+    Fixture, Tool, capture, edited, parsed, plan, planned_from, scratch_path, slashed, tool_request,
 };
 use super::tool_case::arguments;
 use alloc::collections::BTreeMap;
@@ -198,7 +198,7 @@ impl Planned {
             .iter()
             .flat_map(|step| &step.command.make_files)
             .filter_map(|file| {
-                let rel = file.0.replace('\\', "/");
+                let rel = slashed(&file.0);
                 rel.strip_prefix(&format!("{SCRATCH}/")).map(str::to_owned)
             })
             .collect();
@@ -208,6 +208,7 @@ impl Planned {
             .chain(&made)
             .map(String::as_str)
             .chain(self.tool_files())
+            .chain(self.plan.context.keys().map(String::as_str))
             .fold(text.replace(SCRATCH_URL, &url), |text, rel| {
                 let escaped = scratch_path(SCRATCH_JSON, rel).replace('\\', "\\\\");
                 text.replace(&format!("{SCRATCH_JSON}/{rel}"), &escaped)
@@ -352,12 +353,36 @@ pub(super) fn commands(plan: &Plan) -> Vec<&Command> {
         .collect()
 }
 
-pub(super) fn env_value<'command>(command: &'command Command, key: &str) -> Option<&'command str> {
+pub(super) fn env_value(command: &Command, key: &str) -> Option<String> {
     command
         .env
         .iter()
         .find(|pair| pair.0.eq_ignore_ascii_case(key))
-        .map(|pair| pair.1.as_str())
+        .map(|pair| slashed(&pair.1))
+}
+
+pub(super) fn made_dirs(command: &Command) -> Vec<String> {
+    command.make_dirs.iter().map(|dir| slashed(dir)).collect()
+}
+
+pub(super) fn made_file<'command>(command: &'command Command, path: &str) -> &'command str {
+    let made: Vec<&str> = command
+        .make_files
+        .iter()
+        .filter(|file| slashed(&file.0) == path)
+        .map(|file| file.1.as_str())
+        .collect();
+    assert_eq!(made.len(), 1, "{path}");
+    made[0]
+}
+
+fn system_path(id: &str) -> Option<String> {
+    (cfg!(windows) && id == "dialyzer").then(|| {
+        slashed(&format!(
+            "{}/System32",
+            std::env::var("SystemRoot").unwrap()
+        ))
+    })
 }
 
 fn assert_hermetic(id: &str, command: &Command) {
@@ -370,7 +395,11 @@ fn assert_hermetic(id: &str, command: &Command) {
     .into_iter()
     .chain(exec::FIXED_ENV)
     {
-        assert_eq!(env_value(command, key), Some(value), "{id}: {key}");
+        assert_eq!(
+            env_value(command, key).as_deref(),
+            Some(value),
+            "{id}: {key}"
+        );
     }
     for key in ["HOME", "USERPROFILE"] {
         assert!(
@@ -378,9 +407,14 @@ fn assert_hermetic(id: &str, command: &Command) {
             "{id}: {key} is outside scratch"
         );
     }
-    let passed: Vec<String> = command
+    let (paths, others): (Vec<_>, Vec<_>) = command
         .env
         .iter()
+        .partition(|pair| pair.0.eq_ignore_ascii_case("PATH"));
+    let paths: Vec<String> = paths.iter().map(|pair| slashed(&pair.1)).collect();
+    assert_eq!(paths, Vec::from_iter(system_path(id)), "{id}: PATH");
+    let passed: Vec<String> = others
+        .into_iter()
         .map(|pair| &pair.0)
         .chain(&command.inherit)
         .map(|key| key.to_ascii_uppercase())

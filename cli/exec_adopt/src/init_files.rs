@@ -7,7 +7,8 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_error::DxError;
+use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
+use dx_error::{DxError, Location};
 
 use super::claude_md::State;
 use super::{agents, claude_md, copilot_md, from_adopt};
@@ -70,6 +71,14 @@ pub(super) struct Drift {
     pub(super) missing: Vec<String>,
     pub(super) other: Vec<String>,
     pub(super) stale: Vec<String>,
+    pub(super) unread: Vec<String>,
+}
+
+impl Drift {
+    fn unreadable(&mut self, path: &str, message: String) {
+        self.unread.push(path.to_owned());
+        self.other.push(message);
+    }
 }
 
 fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
@@ -329,8 +338,8 @@ pub(super) fn apply(
         .collect();
     let mut own = Applied::default();
     let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
-    if fs::read_to_string(root.join(".bazelignore"))
-        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
+    if let Ok(Some(text)) = read_to_string_if_exists(&root.join(".bazelignore"))
+        && !dx_adopt::bazelignore_covers_dx(&text)
     {
         notes.push(format!(
             "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
@@ -489,11 +498,25 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
         && file.path != "MODULE.bazel"
 }
 
-pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
+pub(super) fn drift(root: &Path, prefix: &str, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
     let preset = dx_adopt::preset_drift(root);
-    let hooks = setup::workspace_missing(root);
-    drift.other.extend(preset.other);
+    let (hooks, unread) = setup::workspace_missing(root);
+    drift
+        .other
+        .extend(preset.other.iter().map(|note| format!("{prefix}{note}")));
+    if let Some(error) = preset.unread {
+        match error.location() {
+            Some(place) => {
+                drift.unreadable(place.file(), format!("{prefix}{}: {error}", place.file()));
+            }
+            None => drift.other.push(error.to_string()),
+        }
+    }
+    for error in unread {
+        let place = Location::within(root, error.path());
+        drift.unreadable(place.file(), error.to_string());
+    }
     for file in files {
         let path = file.path.as_str();
         if !root.join(path).exists() {
@@ -514,7 +537,7 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                 match dx_adopt::owned_file_drift(root, &owned) {
                     Ok(false) => {}
                     Ok(true) => drift.stale.push(file.path.clone()),
-                    Err(error) => drift.other.push(error.to_string()),
+                    Err(error) => drift.unreadable(path, format!("{prefix}{error}")),
                 }
                 if path == ".bazelignore"
                     && fs::read_to_string(root.join(path))
@@ -528,11 +551,13 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                     drift.stale.push(file.path.clone());
                 }
             }
-            Kind::Generated => {
-                if fs::read(root.join(path)).is_ok_and(|bytes| bytes != file.content.as_bytes()) {
+            Kind::Generated => match read_if_exists(&root.join(path)) {
+                Ok(Some(bytes)) if bytes != file.content.as_bytes() => {
                     drift.stale.push(file.path.clone());
                 }
-            }
+                Ok(_) => {}
+                Err(error) => drift.unreadable(path, error.to_string()),
+            },
             Kind::Hooks => {
                 if let Some((_, lacks)) = hooks.iter().find(|entry| {
                     let hook = &entry.0;
@@ -546,19 +571,19 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
             Kind::AgentsBlock => match agents::planned(root, true) {
                 Ok(None) => {}
                 Ok(Some(_)) => drift.stale.push(file.path.clone()),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
             Kind::ClaudeImport => match claude_md::state(root) {
                 Ok(State::Imported | State::Linked) => {}
                 Ok(State::Missing | State::Absent) => drift
                     .stale
                     .push(format!("{path} (lacks @{})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
             Kind::CopilotInstructions => match copilot_md::imported(root) {
                 Ok(true) => {}
                 Ok(false) => drift.stale.push(format!("{path} (lacks {})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
         }
     }
@@ -933,7 +958,7 @@ mod tests {
             };
             let mode = fs::metadata(&full).expect("metadata").permissions();
             fs::remove_file(&full).expect("remove");
-            let drift = super::drift(root, slice::from_ref(file));
+            let drift = super::drift(root, "", slice::from_ref(file));
             assert_eq!(
                 drift.missing.contains(&file.path),
                 file.essential,

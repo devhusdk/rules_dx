@@ -34,21 +34,11 @@ go_test(
     size = "small",
     srcs = ["lang_test.go"],
     embed = [":ocaml"],
-    deps = [
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//v2/rule",
-    ],
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = glob(["testdata/*/README.md"]),
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

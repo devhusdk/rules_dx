@@ -1,19 +1,14 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
+load("//core/modules:versions.bzl", "GO_SDK_SDKS", "GO_SDK_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":users.bzl", "USER_PATCHES", "user_patches_rs")
 
 # gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
-
-_AUDITED_PATCHES = USER_PATCHES + [
-    "//patches/rules_rust:patches",
-    "//patches/rules_scala:patches",
-]
 
 _PATCH_DIRS = subpackages(include = ["*"])
 
@@ -33,17 +28,33 @@ rust_test(
     crate = ":module_patches",
 )
 
+write_file(
+    name = "go_sdk",
+    out = "go_sdk.json",
+    content = [json.encode([
+        GO_SDK_VERSION,
+        GO_SDK_SDKS,
+    ])],
+)
+
 run_binary(
     name = "module_patches_data",
-    srcs = ["//:MODULE.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "go_sdk.json",
+        ":module_srcs",
+        "@dx_module_file//:module_file.txt",
+    ],
     outs = [
-        "module_patches.bzl",
         "module_patches.json",
+        "user_patches.rs",
     ],
     args = [
-        "$(execpath //:MODULE.bazel)",
+        "$(execpath @dx_module_file//:module_file.txt)",
+        "$(execpath BUILD.bazel)",
+        "$(execpath go_sdk.json)",
         "$(execpath module_patches.json)",
-        "$(execpath module_patches.bzl)",
+        "$(execpath user_patches.rs)",
     ],
     tool = ":module_patches",
 )
@@ -53,18 +64,15 @@ python_test(
     size = "small",
     srcs = ["applied_patches_test.py"],
     data = [
-        "overrides.bzl",
         ":module_patches.json",
         ":module_srcs",
         "//core/quality/artifacts:pins.json",
-    ] + USER_PATCHES,
+    ],
     dep_group = "dx-python-tools-test",
     env = {
         "MODULE_PATCHES": "$(rootpath :module_patches.json)",
-        "PATCHES_BZL": "$(rootpath overrides.bzl)",
         "PATCH_DIRS": " ".join(_PATCH_DIRS),
         "PINS": "$(rootpath //core/quality/artifacts:pins.json)",
-        "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in USER_PATCHES]),
     },
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
@@ -107,9 +115,12 @@ python_test(
     name = "reproducible_repos_test",
     size = "small",
     srcs = ["reproducible_repos_test.py"],
-    data = _AUDITED_PATCHES,
+    data = [
+        ":module_patches.json",
+        ":module_srcs",
+    ],
     dep_group = "dx-python-tools-test",
-    env = {"PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _AUDITED_PATCHES])},
+    env = {"MODULE_PATCHES": "$(rootpath :module_patches.json)"},
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
@@ -132,45 +143,19 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
-write_source_files(
-    name = "update_generated",
-    files = {
-        "overrides.bzl": ":module_patches.bzl",
-    },
-    visibility = ["//core/modules:__pkg__"],
-)
-
-user_patches_rs(name = "user_patches_rs")
-
 module_srcs(name = "module_srcs")
-
-filegroup(
-    name = "user_patch_files",
-    srcs = [":user_patches_rs"],
-    output_group = "patches",
-)
 
 rust_library(
     name = "dx_user_patches",
-    srcs = [":user_patches_rs"],
-    compile_data = [":user_patch_files"],
+    srcs = ["user_patches.rs"],
     crate_name = "dx_user_patches",
-    crate_root = ":user_patches_rs",
+    crate_root = "user_patches.rs",
     visibility = ["//cli/adopt:__pkg__"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "users.bzl",
-        "overrides.bzl",
-    ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -13,7 +13,7 @@ go_library(
         "govet.go",
         "insecuretls.go",
     ],
-    importpath = "rules_dx/go/private/tools/analysis/govet",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/analysis/govet",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
     deps = [
         "//go/private/tools/analysis/unit",
@@ -85,13 +85,6 @@ go_test(
         "govet_test.go",
     ],
     embed = [":govet"],
-    deps = [
-        "//go/private/tools/analysis/unit",
-        "@org_golang_x_tools//go/analysis",
-        "@org_golang_x_tools//go/analysis/passes/inspect",
-        "@org_golang_x_tools//go/analysis/passes/shadow",
-        "@org_golang_x_tools//go/ast/inspector",
-    ],
 )
 
 module_srcs(name = "module_srcs")

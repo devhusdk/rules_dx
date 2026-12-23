@@ -137,9 +137,7 @@ rust_binary(
 rust_test(
     name = "stage_test",
     size = "small",
-    srcs = ["stage.rs"],
-    crate_name = "stage",
-    crate_root = "stage.rs",
+    crate = ":stage",
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
@@ -185,7 +183,7 @@ source_mode_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "pin.bzl",

@@ -124,3 +124,15 @@ def ocaml_bytecode_path_mapped_test(name, target, mnemonic):
         mnemonics = [mnemonic],
         target_compatible_with = LINUX_X86_64,
     )
+
+_native_path_mapped_test = path_mapped_actions_rule({_EMITTER: "sys"})
+
+def ocaml_native_path_mapped_test(name, target, mnemonic):
+    """Checks the native action with mnemonic is path mapped."""
+    _native_path_mapped_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        mnemonics = [mnemonic],
+        target_compatible_with = LINUX_X86_64,
+    )

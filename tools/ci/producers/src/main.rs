@@ -1,5 +1,6 @@
 extern crate alloc;
 
+mod lost_tests;
 mod release_cell;
 mod test_log_tails;
 
@@ -12,6 +13,7 @@ fn main() -> Result<(), String> {
     };
     match mode.as_str() {
         "--test-log-tails" => test_log_tails::print(rest),
+        "--lost-tests" => lost_tests::check(rest),
         "--release-cell" => release_cell::cell(rest),
         other => Err(format!("unknown mode {other}")),
     }

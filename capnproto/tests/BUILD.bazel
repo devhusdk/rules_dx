@@ -30,6 +30,8 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
+    linkstatic = True,
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [":shapes_cc"],
 )
 
@@ -122,6 +124,7 @@ java_test(
     tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [":shapes_java"],
 )
 
@@ -163,7 +166,7 @@ capnp_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -171,24 +174,19 @@ real_source_target(
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [
         ":api_rs",
         ":base_rs",
         "//capnproto:runtime_rust",
     ],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

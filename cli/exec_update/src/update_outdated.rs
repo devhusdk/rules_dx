@@ -611,10 +611,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Cpan => {
             let _unused6 = acc.registries.insert(name.to_owned(), Registry::Metacpan);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let cpanfiles = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::cpanfile::requirements,
+            );
             acc.found.merge(cpan::outdated(
                 name,
-                &texts,
+                &cpanfiles,
                 only,
                 prereleases,
                 cpan::DEFAULT_BASE,
@@ -735,7 +741,13 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused11 = acc.registries.insert(name.to_owned(), Registry::Packagist);
-    let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+    let manifests = read_files(
+        workspace,
+        name,
+        &target.set.manifests,
+        &mut acc.reads,
+        dx_lockfiles::composer::requirements,
+    );
     let Some(lock_name) = hub_name(dependency_sets::composer_lock(), name, &mut acc.reads) else {
         return;
     };
@@ -748,8 +760,14 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         .collect();
     acc.found.merge(composer::outdated(
         name,
-        &texts,
-        &read_texts(workspace, name, &locks, &mut acc.reads),
+        &manifests,
+        &read_files(
+            workspace,
+            name,
+            &locks,
+            &mut acc.reads,
+            dx_lockfiles::composer::packages,
+        ),
         only,
         prereleases,
         composer::DEFAULT_BASE,
@@ -895,9 +913,16 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(lock_name))
         .cloned()
         .collect();
+    let selections = read_files(
+        workspace,
+        name,
+        &locks,
+        &mut acc.reads,
+        dx_lockfiles::dub::selections,
+    );
     acc.found.merge(dub::outdated(
         name,
-        &read_texts(workspace, name, &locks, &mut acc.reads),
+        &selections,
         only,
         prereleases,
         dub::DEFAULT_BASE,
@@ -1032,6 +1057,30 @@ fn read_texts(
         }
     }
     texts
+}
+
+fn read_files<T>(
+    workspace: &Path,
+    set: &str,
+    files: &[String],
+    reads: &mut Findings,
+    parse: fn(&str) -> Result<T, dx_lockfiles::Error>,
+) -> Vec<T> {
+    let mut parsed = Vec::new();
+    for file in files {
+        for text in read_texts(workspace, set, slice::from_ref(file), reads) {
+            match parse(&text) {
+                Ok(value) => parsed.push(value),
+                Err(error) => reads.fail(
+                    set,
+                    file,
+                    &DxError::failure(format!("cannot read {file}: {error}"))
+                        .with_location(Some(Location::new(file.as_str()).with_line(error.line()))),
+                ),
+            }
+        }
+    }
+    parsed
 }
 
 fn unreadable(path: &str, error: &io::Error) -> DxError {
@@ -2443,6 +2492,113 @@ pub(crate) mod tests {
         let (code, out) = outdated_json(&test);
         assert_eq!(code, dx_error::EXIT_FAILURE, "{out}");
         assert!(out.contains("\"code\":\"update_failed\""), "{out}");
+    }
+
+    #[test]
+    fn a_lock_outdated_cannot_parse_is_named_with_its_line() {
+        for (ecosystem, lock, broken) in [
+            (
+                Ecosystem::Composer,
+                "app/composer.lock",
+                "{\n  \"packages\": [\n",
+            ),
+            (
+                Ecosystem::Dub,
+                "app/dub.selections.json",
+                "{\n  \"versions\": [\n",
+            ),
+        ] {
+            let hub = HUBS
+                .iter()
+                .find(|hub| hub.ecosystem == ecosystem)
+                .expect("hub");
+            let test = TestEnv::new("outdated-broken-lock");
+            test.hub_set(hub, &Content::Bytes(b"{}"));
+            dx_test_scratch::write_file(&test.workspace, lock, broken);
+            let (code, out) = outdated_json(&test);
+            assert_eq!(code, dx_error::EXIT_FAILURE, "{out}");
+            let places: Vec<_> = out
+                .lines()
+                .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("event"))
+                .filter(|event| event["event"] == "error")
+                .map(|event| (event["file"].clone(), event["line"].clone()))
+                .collect();
+            assert_eq!(places, [(lock.into(), 3i32.into())], "{out}");
+        }
+    }
+
+    #[test]
+    fn a_lookup_names_the_file_it_cannot_parse() {
+        for (ecosystem, manifest, lock, file, broken) in [
+            (
+                Ecosystem::Composer,
+                "app/composer.json",
+                "app/composer.lock",
+                "app/composer.lock",
+                "{\n  \"packages\": [\n",
+            ),
+            (
+                Ecosystem::Composer,
+                "app/composer.json",
+                "app/composer.lock",
+                "app/composer.json",
+                "{\n  \"require\": {\n",
+            ),
+            (
+                Ecosystem::Cpan,
+                "app/cpanfile",
+                "app/cpanfile.snapshot",
+                "app/cpanfile",
+                "requires 'A';\n\nrequires 'B;\n",
+            ),
+            (
+                Ecosystem::Dub,
+                "app/dub.json",
+                "app/dub.selections.json",
+                "app/dub.selections.json",
+                "{\n  \"versions\": [\n",
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            for valid in [manifest, lock] {
+                dx_test_scratch::write_file(dir.path(), valid, "{\"packages\": []}");
+            }
+            dx_test_scratch::write_file(dir.path(), file, broken);
+            let target = dependency_sets::ResolvedTarget {
+                set: dependency_sets::ResolvedSet {
+                    name: "deps".into(),
+                    ecosystem,
+                    dir: "app".into(),
+                    manifests: vec![manifest.to_owned()],
+                    locks: vec![lock.to_owned()],
+                    repository: None,
+                    unread: None,
+                },
+                request: Selection::Full,
+            };
+            let collected = collect(
+                dir.path(),
+                &[],
+                &[target],
+                &Builtins::default(),
+                false,
+                &DirFetch(dir.path().to_owned()),
+            );
+            let places: Vec<_> = collected
+                .found
+                .errors
+                .into_iter()
+                .map(|error| (error.package, error.location))
+                .collect();
+            assert_eq!(
+                places,
+                [(
+                    file.to_owned(),
+                    Some(Location::new(file).with_line(Some(3)))
+                )],
+                "{file}"
+            );
+        }
     }
 
     #[test]

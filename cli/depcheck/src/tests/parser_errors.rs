@@ -208,6 +208,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         ("d", flat(parse_d_lock)),
         ("julia", flat(parse_julia_lock)),
         ("jvm", flat(parse_jvm_lock)),
+        ("perl", flat(parse_perl_lock)),
         ("php", flat(parse_php_lock)),
         ("python", versions(parse_python_lock)),
         ("rust", versions(parse_rust_lock)),
@@ -216,7 +217,11 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         assert!(
             matches!(
                 malformed,
-                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml { .. })
+                Some(
+                    DepcheckError::LockFile(_)
+                        | DepcheckError::LockJson(_)
+                        | DepcheckError::LockToml { .. }
+                )
             ),
             "{name}: {malformed:?}"
         );

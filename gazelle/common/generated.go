@@ -120,16 +120,17 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	entries := NewEntries(args, kinds)
 	if entries.Gone(srcs[0]) {
 		target, generated := strings.CutSuffix(r.Name(), BinaryName(""))
-		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target))
+		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target, nil))
 	}
 	return own || entries.classify(srcs[0]) != FileEntry
 }
 
 var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
 
-func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
+func (e *Entries) editedBinary(r *rule.Rule, target string, generated func(attr string, value build.Expr) bool) bool {
 	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
+		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr) &&
+			(generated == nil || !generated(attr, r.Attr(attr)))
 	}) {
 		return true
 	}

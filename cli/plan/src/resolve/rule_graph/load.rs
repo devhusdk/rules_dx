@@ -96,7 +96,9 @@ impl RuleGraph {
             kinds: HashMap::new(),
             filter_tags: HashMap::new(),
             sets_min_os: HashSet::new(),
+            source_users: HashMap::new(),
             unloaded,
+            upstream_users: HashMap::new(),
             upstreams: HashMap::new(),
         };
         for record in parse_records(&result.stdout, expression)?
@@ -111,6 +113,7 @@ impl RuleGraph {
                 manual,
                 kind,
                 sets_min_os,
+                sources_of,
                 upstream,
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
@@ -123,6 +126,12 @@ impl RuleGraph {
             }
             for input in &inputs {
                 add_user(&mut graph.users, input, &shared);
+            }
+            for source in &sources_of {
+                add_user(&mut graph.source_users, source, &shared);
+            }
+            for wrapped in &upstream {
+                add_user(&mut graph.upstream_users, wrapped, &shared);
             }
             if !aspect_only.is_empty() {
                 let _unused = graph.aspect_only.insert(name.clone(), aspect_only);

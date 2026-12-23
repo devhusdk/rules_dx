@@ -79,6 +79,11 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "FAIL!  : FailTest::{case}()",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["CppCompile"],
+        "given_toolchains": ["cc"],
+        "targets": [":pass_subject_test"],
+    },
     lang = "qt",
     not_applicable = {
         "coverage_test:windows_arm64": "Qt on Windows builds with MSVC, which has no coverage",
@@ -105,7 +110,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

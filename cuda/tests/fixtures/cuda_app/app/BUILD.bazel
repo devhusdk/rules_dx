@@ -25,13 +25,8 @@ cc_test(
     deps = ["@rules_cc//cc/runfiles"],
 )
 
-filegroup(
-    name = "format_srcs",
-    srcs = ["main.cc"],
-)
-
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

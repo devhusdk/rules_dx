@@ -487,6 +487,37 @@ fn a_consumer_on_gcc_toolchain_gets_its_patches() {
     );
 }
 
+#[test]
+fn every_shipped_patch_reaches_a_consumer_of_its_module() {
+    let mut module = CONSUMER.to_owned();
+    for Module { name, version, .. } in MODULES {
+        writeln!(
+            module,
+            "bazel_dep(name = \"{name}\", version = \"{version}\")"
+        )
+        .unwrap();
+    }
+    let (_dir, plan) = plan_for(&module, MODULES);
+    for patch in MODULES.iter().flat_map(|shipped| shipped.patches) {
+        let given = consumer_text(patch.text);
+        assert!(
+            plan.edits.iter().any(|edit| edit.new == given),
+            "{} is not planned",
+            patch.file
+        );
+    }
+}
+
+#[test]
+fn no_shipped_patch_is_marked_for_the_root_module() {
+    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+        assert!(
+            !text.lines().any(|line| line.starts_with("Scope:")),
+            "{file} is only for rules_dx itself"
+        );
+    }
+}
+
 fn llvm_include(module: &str) -> ModuleFile {
     let (_dir, plan) = plan_for(module, &[LLVM]);
     ModuleFile::parse(edited(&plan, INCLUDE)).expect("parses")

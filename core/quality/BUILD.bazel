@@ -26,7 +26,7 @@ exports_files([
 write_source_files(
     name = "tools_registry",
     files = {"tools_registry.bzl": "//tools/quality:tools_registry"},
-    visibility = ["//visibility:private"],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 rust_test(
@@ -86,7 +86,7 @@ dx_tool_config(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"] + glob([
         "*.bzl",
         "families/*.bzl",

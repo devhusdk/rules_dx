@@ -29,7 +29,6 @@ rust_test(
         "fake_github.sh",
         "merge_tested.sh",
         "missing_labels.sh",
-        "nightly_issue.sh",
         "not_merged.sh",
         "publish_update.sh",
         "publish_updates.sh",
@@ -46,7 +45,6 @@ rust_test(
         "DX_FAKE_GITHUB_SH": "$(rootpath fake_github.sh)",
         "DX_MERGE_TESTED_SH": "$(rootpath merge_tested.sh)",
         "DX_MISSING_LABELS_SH": "$(rootpath missing_labels.sh)",
-        "DX_NIGHTLY_ISSUE_SH": "$(rootpath nightly_issue.sh)",
         "DX_PUBLISH_UPDATES_SH": "$(rootpath publish_updates.sh)",
         "DX_START_ROUND_SH": "$(rootpath start_round.sh)",
         "DX_UNLABELLED_ISSUES_SH": "$(rootpath unlabelled_issues.sh)",
@@ -72,7 +70,7 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

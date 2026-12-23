@@ -1,0 +1,49 @@
+load("@dx_crates//dx_lockfiles:data.bzl", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
+
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
+
+rust_library(
+    name = "dx_lockfiles",
+    srcs = [
+        "src/composer.rs",
+        "src/cpanfile.rs",
+        "src/cpanfile_snapshot.rs",
+        "src/dub.rs",
+        "src/lib.rs",
+        "src/perl.rs",
+        "src/pnpm.rs",
+        "src/scan.rs",
+        "src/zon.rs",
+    ],
+    crate_name = "dx_lockfiles",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + ["//cli/lock:dx_conflict"],
+)
+
+rust_test(
+    name = "dx_lockfiles_test",
+    size = "small",
+    crate = ":dx_lockfiles",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

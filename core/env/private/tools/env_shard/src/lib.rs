@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod writer;
 use alloc::collections::BTreeSet;
 use dx_path::proto_validate;
+use dx_shard_writer::check::{exec_path_problem, is_producer_label};
 
 use prost as _;
 
@@ -84,32 +85,11 @@ fn check_value(producer: &str, key: &str, value: &str) -> Result<(), Error> {
 }
 
 fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
-    if path.is_empty() {
-        return Ok(());
-    }
-    if path.ends_with(".dxenv.pb") {
-        return Err(Error::BadExecPath {
-            path: path.to_owned(),
-            producer: producer.to_owned(),
-            reason: "must not use the reserved shard suffix",
-        });
-    }
-    let reason = match dx_path::classify(path) {
-        None | Some(dx_path::PathProblem::Empty | dx_path::PathProblem::EmptyComponent) => None,
-        Some(dx_path::PathProblem::Absolute) => Some("must not be absolute"),
-        Some(dx_path::PathProblem::Backslash) => Some("must not contain '\\'"),
-        Some(dx_path::PathProblem::ControlCharacter) => {
-            Some("must not contain a control character")
-        }
-        Some(dx_path::PathProblem::Dot | dx_path::PathProblem::DotDot) => {
-            Some("must not contain '.' or '..' segments")
-        }
-    };
-    reason.map_or(Ok(()), |why| {
+    exec_path_problem(path, ".dxenv.pb").map_or(Ok(()), |reason| {
         Err(Error::BadExecPath {
             path: path.to_owned(),
             producer: producer.to_owned(),
-            reason: why,
+            reason,
         })
     })
 }
@@ -119,7 +99,7 @@ pub fn validate(shard: &DxEnvShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
         return Err(Error::EmptyProducer);
     }
-    if !(shard.producer.starts_with("//") || shard.producer.starts_with('@')) {
+    if !is_producer_label(&shard.producer) {
         return Err(Error::BadProducer {
             value: shard.producer.clone(),
         });
@@ -243,6 +223,28 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_producer_with_spaces() {
+        let mut shard = sample();
+        shard.producer = "//my app:env".into();
+        assert_eq!(validate(&shard), Ok(()));
+    }
+
+    #[test]
+    fn rejects_producers_that_are_not_labels() {
+        for producer in ["//", "@", "//env:alpha\n", "@\u{0}x"] {
+            let mut shard = sample();
+            shard.producer = producer.into();
+            assert_eq!(
+                validate(&shard),
+                Err(Error::BadProducer {
+                    value: producer.into(),
+                }),
+                "producer {producer:?}"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_empty_integration_and_empty_entries() {
         let mut shard = sample();
         shard.integration.clear();
@@ -303,6 +305,7 @@ mod tests {
             ("src/./rustc", "must not contain '.' or '..' segments"),
             ("src/../rustc", "must not contain '.' or '..' segments"),
             ("a.dxenv.pb", "must not use the reserved shard suffix"),
+            ("out/b.DxEnv.Pb", "must not use the reserved shard suffix"),
         ] {
             let mut bad = sample();
             bad.entries[0].exec_path = path.into();

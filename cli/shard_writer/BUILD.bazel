@@ -9,25 +9,24 @@ package(default_visibility = VIS_CLI_ENV_GENERATION_QUALITY)
 exports_files(["src/lib.rs"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
 
 rust_library(
     name = "dx_shard_writer",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/check.rs",
+        "src/lib.rs",
+    ],
     crate_name = "dx_shard_writer",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/output:dx_output",
+        "//cli/path:dx_path",
     ],
 )
 
@@ -41,6 +40,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/output:dx_output",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )

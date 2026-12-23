@@ -19,11 +19,17 @@ rust_test(
         "//python/tests/fixtures/adopt_python:uv.lock",
         "//rust/tests/fixtures/adopt_rust:Cargo.lock",
         "//rust/tests/fixtures/adopt_rust:Cargo.toml",
+        "//rust/tests/fixtures/adopt_rust/crates/api:Cargo.toml",
+        "//rust/tests/fixtures/adopt_rust/crates/support:Cargo.toml",
+        "//rust/tests/fixtures/adopt_rust/crates/worker:Cargo.toml",
     ],
     env = {
         "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
         "DX_POLYGLOT_CARGO_LOCK": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.lock)",
         "DX_POLYGLOT_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.toml)",
+        "DX_POLYGLOT_CRATES_API_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust/crates/api:Cargo.toml)",
+        "DX_POLYGLOT_CRATES_SUPPORT_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust/crates/support:Cargo.toml)",
+        "DX_POLYGLOT_CRATES_WORKER_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust/crates/worker:Cargo.toml)",
         "DX_POLYGLOT_PACKAGE_JSON": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:package.json)",
         "DX_POLYGLOT_PNPM_LOCK_YAML": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml)",
         "DX_POLYGLOT_PYPROJECT_TOML": "$(rootpath //python/tests/fixtures/adopt_python:pyproject.toml)",
@@ -39,7 +45,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -6,12 +6,11 @@ package(default_visibility = ["//dart:__subpackages__"])
 exports_files(["defs.bzl"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "platforms.bzl",
-        "providers.bzl",
         "dart_config.bzl",
     ],
     tags = ["corpus"],

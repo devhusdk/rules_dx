@@ -177,6 +177,38 @@ mod tests {
     }
 
     #[test]
+    fn a_selected_version_is_kept_in_either_form() {
+        const LIB: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        let catalog = Catalog(&[("lib", "1.0.0", LIB), ("lib", "2.0.0", LIB)]);
+        for (selected, want) in [
+            (r#""1.0.0""#, "lib 1.0.0"),
+            (r#"{"version": "1.0.0"}"#, "lib 1.0.0"),
+            (r#"{"path": "../lib"}"#, "lib 2.0.0"),
+        ] {
+            let dir = set(r#"{"name": "app", "dependencies": {"lib": "*"}}"#);
+            fs::write(
+                dir.path().join("dub.selections.json"),
+                format!(r#"{{"fileVersion": 1, "versions": {{"lib": {selected}}}}}"#),
+            )
+            .expect("state");
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+            assert_eq!(locked(dir.path()), [want], "{selected}");
+        }
+    }
+
+    #[test]
+    fn a_broken_selections_file_is_refused() {
+        const LIB: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        let catalog = Catalog(&[("lib", "1.0.0", LIB)]);
+        for broken in [&b"{\"versions\": {"[..], b"{}", b"\xff"] {
+            let dir = set(r#"{"name": "app", "dependencies": {"lib": "*"}}"#);
+            fs::write(dir.path().join("dub.selections.json"), broken).expect("state");
+            let error = lock(dir.path(), &catalog).expect_err("refused").to_string();
+            assert!(error.contains("dub.selections.json: "), "{error}");
+        }
+    }
+
+    #[test]
     fn a_manifest_that_cannot_be_locked_says_why() {
         for (dependency, want) in [
             (

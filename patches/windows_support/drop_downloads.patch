@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#33, hermeticbuild/windows_support#34
+Scope: root
 Why: `@msvc_runtime` and `@dx_msvc_asan` delete the VSIX archives and the installer manifest once they are extracted, so `@dx_msvc_runtime` is about 1 GB smaller on every host. (upstream: hermeticbuild/windows_support#33, fixed for `@msvc_runtime` by hermeticbuild/windows_support#34; the `_download_vsix_packages` hunk follows `asan_packages.patch`; drop when a windows_support release has both)
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl

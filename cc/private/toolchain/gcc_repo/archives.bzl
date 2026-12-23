@@ -250,7 +250,6 @@ def _gcc_toolchain_impl(rctx):
         extra_enabled_features = [str(feature_label) for feature_label in rctx.attr.extra_enabled_features],
         extra_known_features = [str(feature_label) for feature_label in rctx.attr.extra_known_features],
         path_env = path_env,
-        supports_param_files = 1 if rctx.attr.supports_param_files else 0,
         target_libc = rctx.attr.target_libc,
         target_system_name = "{}-linux-gnu".format(rctx.attr.target_arch),
     ))
@@ -296,14 +295,6 @@ _FEATURE_ATTRS = {
                "to rule-based toolchain configurations, or sharing of simple argument sets " +
                "with older toolchains."),
         default = [],
-    ),
-    "supports_param_files": attr.bool(
-        doc = "Set `supports_param_files = 1` on the generated `cc_toolchain`," +
-              " which lets Bazel pass linker arguments via an `@params` file." +
-              " Enable this when link command lines for large targets overflow `ARG_MAX`" +
-              " (e.g. `collect2: posix_spawn: Argument list too long`)." +
-              " Off by default to preserve historical behavior.",
-        default = False,
     ),
     "gcc_version": attr.string(
         doc = "The version of GCC.",
@@ -372,7 +363,7 @@ cc_toolchain(
     objcopy_files = ":objcopy_files",
     strip_files = ":strip_files",
     coverage_files = ":coverage_files",
-    supports_param_files = {supports_param_files},
+    supports_param_files = 0,
     dynamic_runtime_lib = ":dx_dynamic_runtime_lib",
     static_runtime_lib = ":dx_static_runtime_lib",
     toolchain_config = ":cc_toolchain_config",

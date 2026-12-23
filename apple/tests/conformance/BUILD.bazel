@@ -55,6 +55,13 @@ dx_conformance_suite(
     expected = "hello world",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["ObjcCompile"],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
+    },
     lang = "apple",
     not_applicable = {
         "coverage_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",
@@ -123,7 +130,7 @@ dx_quality_error_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

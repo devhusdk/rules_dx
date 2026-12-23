@@ -20,7 +20,7 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "flags.bzl",
@@ -46,7 +46,7 @@ echo ']'
 write_source_files(
     name = "update_flags",
     files = {"flags.bzl": ":flags_generated"},
-    visibility = ["//visibility:private"],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

@@ -34,6 +34,7 @@ pub const STOP_GRACE_SECS: u64 = 30 * 60;
 const LINGER_STEP: Duration = Duration::from_millis(50);
 
 const HIDDEN: &str = "hidden processes";
+const UNREADABLE: &str = "unreadable";
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";

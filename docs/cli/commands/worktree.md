@@ -177,7 +177,9 @@ each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
 `server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
 build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
-`kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
+`kept external worktree <branch> (<reason>): <path>`. While dx cannot read a file of
+Bazelisk's download list, it deletes no Bazel version and prints `kept every Bazel version (unreadable): <path>`.
+An unused Bazel install that a process dx cannot see may
 use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
 container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
 `dx init`, Bazel itself deletes installs unused for 7 days.
@@ -232,13 +234,10 @@ With `ignored_files`, `release` names the files that block it.
 These ignored files do not count:
 
 - `bazel-*` links.
-- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. In a slot
-  without that record, a copy must match the file in the main checkout.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. A copy
+  without that record must match the file in the main checkout.
 - `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
   `remote_cache.bazelrc`.
-- In `.dx/local/`, where an older dx kept its state: `dx_build`, `quality_set`, an empty `sync.lock` and the stat
-  caches, while each still has the form dx gives it. Other files there count, also those an older dx wrote, such as
-  `generate_clean` and `results.json`: nothing in them shows whether you changed them.
 
 A copy counts again when its original in the main checkout is gone.
 

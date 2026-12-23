@@ -34,6 +34,7 @@ public final class JavacCheckTest {
         () -> sorted(dir),
         () -> JavacErrorProneCases.errorProneAcceptsCleanCode(dir),
         () -> JavacErrorProneCases.errorProneFindings(dir),
+        () -> JavacInputsCases.inputsAreReleased(dir),
         () -> JavacErrorProneCases.errorProneConsumerOff(dir),
         JavacErrorProneCases::errorProneConfigAccountsForEveryCheck);
     CheckTestSupport.ok();

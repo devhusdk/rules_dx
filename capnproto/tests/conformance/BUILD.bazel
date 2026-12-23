@@ -29,6 +29,29 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "CapnpCpp",
+            "CapnpJava",
+            "CapnpJavaSrcjar",
+            "CapnpRust",
+            "CppCompile",
+            "Javac",
+            "Rustc",
+        ],
+        "given_toolchains": [
+            "cc",
+            "java",
+            "rust",
+        ],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+            "//capnproto/tests:JavaRoundtripTest",
+            "//capnproto/tests:cc_roundtrip_test",
+            "//capnproto/tests:rust_roundtrip_test",
+        ],
+    },
     lang = "capnproto",
     not_applicable = {
         "build_test": "capnproto has no binary rule",
@@ -66,7 +89,7 @@ capnproto_java_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -1,0 +1,55 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: Scalac writes the paths of its jars to the `.sdeps` file, so two configurations of one target had different outputs and shared no cache entry. All paths in its arguments are `File`s, except those in compiler options, where the target root of SemanticDB is one.
+--- a/scala/private/rule_impls.bzl
++++ b/scala/private/rule_impls.bzl
+@@ -99,7 +99,16 @@
+     args.add_all("--ResourceTargets", [p[0] for p in resource_paths])
+     args.add_all("--ResourceSources", [p[1] for p in resource_paths])
+     args.add_all("--ResourceJars", resource_jars)
+-    args.add_all("--ScalacOpts", scalacopts_expanded)
++
++    # Why: options are strings, such as the target root of SemanticDB, so the output root in them is mapped here.
++    output_root = output.root.path
++    if scalacopts_expanded:
++        args.add_all(
++            "--ScalacOpts",
++            [output],
++            map_each = lambda jar: [opt.replace(output_root, jar.root.path) for opt in scalacopts_expanded],
++            allow_closure = True,
++        )
+     args.add_all("--SourceJars", all_srcjars)
+ 
+     if dependency_info.need_direct_info:
+@@ -126,7 +135,13 @@
+     # TODO: scalac worker is run with @bazel_tools//tools/jdk:runtime_toolchain_type
+     # which is different from rules_java where compilation runtime is used from
+     # @bazel_tools//tools/jdk:toolchain_type
+-    final_scalac_jvm_flags = first_non_empty(scalac_jvm_flags, toolchain.scalac_jvm_flags)
++    final_scalac_jvm_flags = expand_location(ctx, first_non_empty(scalac_jvm_flags, toolchain.scalac_jvm_flags))
++
++    # Why: an option that names another output root, or a JVM flag that names any, needs the real paths.
++    unmapped = [opt.replace(output_root, "") for opt in scalacopts_expanded] + final_scalac_jvm_flags
++    execution_requirements = {"supports-workers": "1"}
++    if not any(["bazel-out/" in opt for opt in unmapped]):
++        execution_requirements["supports-path-mapping"] = "1"
+ 
+     ctx.actions.run(
+         inputs = ins,
+@@ -135,7 +150,7 @@
+         exec_group = "scalac",
+         mnemonic = "Scalac",
+         progress_message = "scala %s" % target_label,
+-        execution_requirements = {"supports-workers": "1"},
++        execution_requirements = execution_requirements,
+         #  when we run with a worker, the `@argfile.path` is removed and passed
+         #  line by line as arguments in the protobuf. In that case,
+         #  the rest of the arguments are passed to the process that
+@@ -146,7 +161,7 @@
+         # consume the flags on startup.
+         arguments = [
+             "--jvm_flag=%s" % f
+-            for f in expand_location(ctx, final_scalac_jvm_flags)
++            for f in final_scalac_jvm_flags
+         ] + [args],
+     )
+ 

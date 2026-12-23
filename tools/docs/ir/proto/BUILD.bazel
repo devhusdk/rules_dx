@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -23,7 +22,7 @@ rust_prost_library(
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],

@@ -956,7 +956,8 @@ mod tests {
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n- first\n"));
         let outdir = scratch.path().join("out");
         let argv = vec!["launcher".to_owned(), outdir.display().to_string()];
-        let env = Env::from([("PATH", "")]);
+        let runfiles = dx_testing::path_text(scratch.path());
+        let env = Env::from([("PATH", ""), ("RUNFILES_DIR", runfiles.as_str())]);
         assert_eq!(
             pub_main(
                 &env,
@@ -1012,7 +1013,8 @@ mod tests {
             "launcher".to_owned(),
             scratch.path().join("out").display().to_string(),
         ];
-        let env = Env::from([("PATH", "")]);
+        let runfiles = dx_testing::path_text(scratch.path());
+        let env = Env::from([("PATH", ""), ("RUNFILES_DIR", runfiles.as_str())]);
         assert_eq!(
             pub_main(
                 &env,
@@ -1034,11 +1036,13 @@ mod tests {
             "launcher".to_owned(),
             scratch.path().join("out").display().to_string(),
         ];
+        let runfiles = dx_testing::path_text(scratch.path());
         let env = Env::from([
             ("PUB_API_TOKEN", "secret-token"),
             ("PUB_PUBLISH_APPROVED", "1"),
             ("DX_DEPLOY_LIVE", "1"),
             ("PATH", ""),
+            ("RUNFILES_DIR", runfiles.as_str()),
         ]);
         assert_eq!(
             pub_main(

@@ -249,7 +249,7 @@ const CHECKMAKE: ToolCase = ToolCase {
 };
 
 const CHECKMAKE_READ_CONFIG: &str =
-    "2026/10/28 00:00:00 Using configuration file: \"${scratch}/cfg/checkmake.ini\"\n";
+    "2026/10/28 00:00:00 Using configuration file: \"${scratch_json}/cfg/checkmake.ini\"\n";
 
 const CMAKELINT: ToolCase = ToolCase {
     args: &["--config=${scratch}/cmake/.cmakelintrc", "--", "${files}"],

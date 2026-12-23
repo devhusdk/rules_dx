@@ -66,6 +66,12 @@ lua_binary(
     main = "runfiles_main.lua",
 )
 
+filegroup(
+    name = "syntax_check",
+    srcs = [":conformance"],
+    output_group = "_validation",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -75,6 +81,18 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = ": {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxDocsLDoc",
+            "DxDocsLuaExtract",
+            "LuacCheck",
+        ],
+        "given_toolchains": ["lua"],
+        "targets": [
+            ":syntax_check",
+            "//tools/docs/lua/fixture:shapes_docs",
+        ],
+    },
     lang = "lua",
     lock = {
         "binary": ":lock_hello",
@@ -108,7 +126,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

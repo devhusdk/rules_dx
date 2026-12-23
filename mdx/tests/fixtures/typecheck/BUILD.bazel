@@ -34,7 +34,7 @@ bad.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to para
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

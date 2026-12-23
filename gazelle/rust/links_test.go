@@ -15,7 +15,7 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 	const (
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    visibility = [\"//visibility:public\"],\n)\n"
 		smoke    = "rust_test(\n    name = \"smoke\",\n    srcs = [\"tests/smoke.rs\"],\n    crate_root = \"tests/smoke.rs\",\n    deps = [\"//hand:x\"],\n)\n"
-		markdown = "# gazelle:dx_rust_corpus true\nreal_source_target(\n    name = \"corpus_markdown\",\n    markdown_srcs = [\"a.md\"],\n    tags = [\"corpus\", \"hand\"],\n)\n"
+		markdown = "# gazelle:dx_rust_corpus true\nreal_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n    tags = [\"corpus\", \"hand\"],\n)\n"
 		fixtures = "real_source_target(\n    name = \"fixtures\",\n    markdown_srcs = [\"a.md\"],\n)\n"
 		data     = "filegroup(\n    name = \"docs\",\n    srcs = [\"a.md\"],\n)\n"
 		manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
@@ -60,11 +60,8 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 			args.File = file
 			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
-			result := l.GenerateRules(args)
-			var got []string
-			for _, e := range l.errors {
-				got = append(got, e.Message)
-			}
+			result := fixture.GenerateAndFinish(l, args)
+			got := fixture.Refusals(t, l)
 			if !slices.EqualFunc(got, tc.want, func(message, prefix string) bool {
 				return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, "not a regular file")
 			}) {

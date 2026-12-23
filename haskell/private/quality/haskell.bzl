@@ -1,6 +1,6 @@
 """Haskell real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -35,9 +35,11 @@ TOOLS = {
 SHARD_SPECS = {
     "real_haskell_typecheck": {
         "doc": "Additive Haskell typecheck family aspect (ghc -fno-code replay of the compile action).",
+        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
     "real_haskell_lint": {
+        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }

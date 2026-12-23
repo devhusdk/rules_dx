@@ -5,16 +5,18 @@ import path from "node:path";
 
 const RUN_DETAILS = /^\d\d:\d\d:\d\d |\bin [\d.]+m?s$|^ +at .*\n/gm;
 
-const [app, out] = process.argv.slice(2);
+const [app, out, ...inputs] = process.argv.slice(2);
 const tool = path.resolve(
 	process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES,
 	process.env.VITE_TOOL,
 );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "record-build-"));
+const list = path.join(tmp, "inputs");
+fs.writeFileSync(list, inputs.join("\n"));
 try {
 	const { error, signal, status, stderr } = spawnSync(
 		process.execPath,
-		[tool, "astro", path.join(tmp, "o"), "astro.config.mjs"],
+		[tool, "astro", "o", "astro.config.mjs"],
 		{
 			cwd: app,
 			encoding: "utf8",
@@ -23,7 +25,7 @@ try {
 				TEMP: tmp,
 				TMP: tmp,
 				TMPDIR: tmp,
-				VITE_TOOL_PACKAGE: app,
+				VITE_TOOL_INPUTS: list,
 			},
 		},
 	);
@@ -35,7 +37,7 @@ try {
 	}
 	const leftovers = fs
 		.readdirSync(tmp)
-		.filter((name) => /^(astro-src|vite-tool)-/.test(name));
+		.filter((name) => /^vite-tool-/.test(name));
 	fs.writeFileSync(
 		out,
 		JSON.stringify({

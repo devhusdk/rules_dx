@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//lua:defs.bzl", "lua_test")
 
@@ -16,7 +17,13 @@ lua_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "rocks_lua.tests.luarocks_lock_check",
+    ecosystem = "luarocks",
+    set = "rocks_lua.tests.luarocks",
 )

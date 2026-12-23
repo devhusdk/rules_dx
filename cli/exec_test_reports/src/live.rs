@@ -247,6 +247,7 @@ impl<'input> LiveTests<'input> {
                 &REPORT_ARTIFACTS,
                 Evidence::default(),
                 Sources::default(),
+                &mut io::sink(),
             )
             .reported
         } else {

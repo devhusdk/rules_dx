@@ -27,6 +27,8 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestClass      bool
+	Binary         bool
+	FileClass      func(stem string) string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -60,6 +62,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 		tests = &t
 	}
+	var binaries *BinarySpec
+	if s.Binary {
+		binaries = &BinarySpec{MainClass: true, FileClass: s.FileClass}
+	}
 	spec := SingleLangSpec{
 		LanguageName:   s.LanguageName,
 		LibraryKind:    s.LibraryKind,
@@ -89,6 +95,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
+				Binaries:     binaries,
 				Parsed:       parsed,
 			}, rep)
 		},
@@ -100,6 +107,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
+	}
+	if s.Binary {
+		spec.Kinds[s.MainRule] = rule.KindInfo{
+			NonEmptyAttrs:  map[string]bool{"main_class": true},
+			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
+		}
+		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.ClassIDs {
 		spec.Identity = identity

@@ -20,5 +20,6 @@ lock_tool(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )

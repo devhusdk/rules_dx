@@ -10,6 +10,8 @@ load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
 
 lang_platform_setting(name = "dart")
 
+lang_platform_setting(name = "erlang")
+
 lang_platform_setting(name = "flutter")
 
 lang_platform_setting(name = "julia")
@@ -134,7 +136,7 @@ config_setting(
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "limits.bzl",

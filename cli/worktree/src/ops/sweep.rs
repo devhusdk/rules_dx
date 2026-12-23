@@ -6,7 +6,7 @@ use crate::host::{
 use crate::pool::Pool;
 use core::hash::Hash;
 use dx_atomic_fs::lease::try_lock_file;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{self, PathIoError, if_exists};
 use dx_error::notice::NoticeCode;
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -109,13 +109,14 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     }
     let mut versions = 0usize;
     let mut maybe_used = 0usize;
-    for binary in unpinned_bazel(pool, host) {
-        if !unused(bazelisk::last_used(&binary, &labels)) {
+    let binaries = unpinned_bazel(pool, host);
+    for binary in binaries.iter().flatten() {
+        if !unused(bazelisk::last_used(binary, &labels)) {
             continue;
         }
         if !unknown.is_empty() {
             maybe_used = maybe_used.saturating_add(1);
-        } else if host.interrupted().is_none() && drop_binary(host, &binary) {
+        } else if host.interrupted().is_none() && drop_binary(host, binary) {
             versions = versions.saturating_add(1);
         }
     }
@@ -204,6 +205,9 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
             unread.join(", ")
         ));
     }
+    if let Err(error) = &binaries {
+        parts.push(format!("kept every Bazel version, because dx {error}"));
+    }
     if maybe_used > 0 {
         parts.push(format!(
             "kept {maybe_used} Bazel version(s), because dx cannot tell which version these recently used install bases have: {}",
@@ -286,8 +290,8 @@ fn installs_in(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Installs {
     found
 }
 
-fn root_label(install: &Path) -> io::Result<Option<RootLabel>> {
-    let text = if_exists(fs::read_to_string(install.join(LABEL_FILE)))?.unwrap_or_default();
+fn root_label(install: &Path) -> Result<Option<RootLabel>, PathIoError> {
+    let text = path_io::read_to_string_if_exists(&install.join(LABEL_FILE))?.unwrap_or_default();
     let label = text.trim();
     Ok(install
         .parent()

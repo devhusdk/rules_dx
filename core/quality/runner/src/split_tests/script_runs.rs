@@ -128,7 +128,10 @@ fn eslint_launches_the_declared_program_with_the_declared_env() {
     for command in commands(&planned.plan) {
         assert_eq!(command.argv[0], "external/eslint/eslint");
         assert_eq!(arguments(command).last().unwrap(), FILES);
-        assert_eq!(env_value(command, "JS_BINARY__NO_CD_BINDIR"), Some("1"));
+        assert_eq!(
+            env_value(command, "JS_BINARY__NO_CD_BINDIR").as_deref(),
+            Some("1")
+        );
     }
     assert_eq!(planned.plan.stages[0].files, ["src dir/my file.js"]);
     let error = ESLINT.refused_with(|_, doc| doc["tools"]["eslint"]["binary"] = json!(""));

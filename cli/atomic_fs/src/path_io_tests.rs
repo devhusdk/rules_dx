@@ -63,13 +63,50 @@ fn only_an_absent_file_reads_as_none() {
     let at = |name: &str| dir.path().join(name);
     write_scratch(&at("text"), b"x").expect("write text");
     write_scratch(&at("latin1"), b"caf\xe9").expect("write latin1");
+    write_scratch(&at("denied"), b"x").expect("write denied");
     create_dir_all(&at("dir")).expect("create dir");
-    let text = |name: &str| if_exists(fs::read_to_string(at(name))).map_err(|error| error.kind());
-    assert_eq!(text("text"), Ok(Some("x".to_owned())));
-    assert_eq!(text("missing"), Ok(None));
-    assert_eq!(text("text/below"), Ok(None));
-    assert_eq!(text("latin1"), Err(io::ErrorKind::InvalidData));
-    let _directory = text("dir").expect_err("a directory is not a missing file");
+    let mut cases = vec![
+        ("text", Some(Some("x")), Some(Some(b"x".as_slice()))),
+        ("missing", Some(None), Some(None)),
+        ("text/below", Some(None), Some(None)),
+        ("latin1", None, Some(Some(b"caf\xe9".as_slice()))),
+        ("dir", None, None),
+    ];
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(at("denied"), fs::Permissions::from_mode(0o000)).expect("deny");
+        if fs::File::open(at("denied")).is_err() {
+            cases.push(("denied", None, None));
+        }
+    }
+    for (name, text, bytes) in cases {
+        let path = at(name);
+        let named = |error: PathIoError| {
+            assert_eq!(error.path(), path, "{name}");
+            let shown = error.to_string();
+            let start = format!("cannot read {}: ", path.display());
+            assert!(shown.starts_with(&start), "{name}: {shown}");
+            let source_kind = fs::read_to_string(&path)
+                .expect_err("std refuses too")
+                .kind();
+            let converted = io::Error::from(error);
+            assert_eq!(converted.kind(), source_kind, "{name}");
+            assert_eq!(converted.to_string(), shown, "{name}");
+        };
+        let read_text = read_to_string_if_exists(&path).map_err(named).ok();
+        assert_eq!(
+            read_text,
+            text.map(|found| found.map(str::to_owned)),
+            "{name}"
+        );
+        let read_bytes = read_if_exists(&path).map_err(named).ok();
+        assert_eq!(
+            read_bytes,
+            bytes.map(|found| found.map(<[u8]>::to_vec)),
+            "{name}"
+        );
+    }
     for kind in [
         io::ErrorKind::PermissionDenied,
         io::ErrorKind::Interrupted,

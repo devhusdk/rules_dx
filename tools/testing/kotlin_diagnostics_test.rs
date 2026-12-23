@@ -1,33 +1,31 @@
-use dx_testing::env_file as file;
-use std::path::PathBuf;
-
-fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
-    dx_testing::compile_jvm(
-        "DX_KOTLINC",
-        label,
-        &["-Werror", "-no-stdlib", "-no-reflect"],
-        sources,
-        vars,
-    )
-}
-
-fn kotlinc(label: &str, source: &str) -> dx_testing::Run {
-    compile(label, &[file(source)], &["DX_STDLIB"])
-}
-
-fn ktfmt(sources: &[&str]) -> dx_testing::Run {
-    let paths: Vec<String> = sources
-        .iter()
-        .map(|source| dx_testing::path_text(&file(source)))
-        .collect();
-    let mut args = vec!["--kotlinlang-style", "--dry-run", "--set-exit-if-changed"];
-    args.extend(paths.iter().map(String::as_str));
-    dx_testing::run(&file("DX_KTFMT"), &args, &[]).expect("ktfmt runs")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use dx_testing::env_file as file;
+    use std::path::PathBuf;
+
+    fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
+        dx_testing::compile_jvm(
+            "DX_KOTLINC",
+            label,
+            &["-Werror", "-no-stdlib", "-no-reflect"],
+            sources,
+            vars,
+        )
+    }
+
+    fn kotlinc(label: &str, source: &str) -> dx_testing::Run {
+        compile(label, &[file(source)], &["DX_STDLIB"])
+    }
+
+    fn ktfmt(sources: &[&str]) -> dx_testing::Run {
+        let paths: Vec<String> = sources
+            .iter()
+            .map(|source| dx_testing::path_text(&file(source)))
+            .collect();
+        let mut args = vec!["--kotlinlang-style", "--dry-run", "--set-exit-if-changed"];
+        args.extend(paths.iter().map(String::as_str));
+        dx_testing::run(&file("DX_KTFMT"), &args, &[]).expect("ktfmt runs")
+    }
 
     #[test]
     fn compiler_syntax_error_is_rejected() {

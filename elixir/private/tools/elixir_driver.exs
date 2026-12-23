@@ -1,17 +1,17 @@
 defmodule DxElixirDriver do
   @moduledoc false
 
+  def main(["check", log, status_file | rest]) do
+    out = log <> ".beams"
+    File.rm_rf!(out)
+    {output, status} = elixirc(out, rest)
+    File.rm_rf!(out)
+    File.write!(log, DxBeamScrub.relative(output, File.cwd!()))
+    File.write!(status_file, "#{status}\n")
+  end
+
   def main(["compile", out, app_file, warnings_as_errors | rest]) do
-    {erl_libs, rest} = erl_libs(rest, [])
-    {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
-    env = [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)]
-
-    {output, status} =
-      System.cmd(erl(), elixir_args(["+elixirc", "-o", out | opts ++ srcs]),
-        env: env,
-        stderr_to_stdout: true
-      )
-
+    {output, status} = elixirc(out, rest)
     IO.write(:stderr, output)
 
     cond do
@@ -70,6 +70,16 @@ defmodule DxElixirDriver do
       true ->
         System.halt(0)
     end
+  end
+
+  defp elixirc(out, args) do
+    {erl_libs, rest} = erl_libs(args, [])
+    {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
+
+    System.cmd(erl(), elixir_args(["+elixirc", "-o", out | opts ++ srcs]),
+      env: [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)],
+      stderr_to_stdout: true
+    )
   end
 
   defp write_app(out, app_file, beams) do
@@ -178,6 +188,9 @@ defmodule DxBeamScrub do
     File.write!(beam, binary)
   end
 
+  def relative(cwd, cwd), do: "."
+  def relative(string, cwd), do: String.replace(string, cwd <> "/", "")
+
   defp chunk(~c"LitT", <<0::32, literals::binary>>, cwd), do: <<0::32, literals(literals, cwd)::binary>>
 
   defp chunk(~c"LitT", <<_::32, packed::binary>>, cwd) do
@@ -241,9 +254,6 @@ defmodule DxBeamScrub do
   defp scrub(term, cwd) when is_tuple(term), do: term |> Tuple.to_list() |> Enum.map(&scrub(&1, cwd)) |> List.to_tuple()
   defp scrub(term, cwd) when is_map(term), do: :maps.map(fn _key, value -> scrub(value, cwd) end, term)
   defp scrub(term, _), do: term
-
-  defp relative(cwd, cwd), do: "."
-  defp relative(string, cwd), do: String.replace(string, cwd <> "/", "")
 end
 
 DxElixirDriver.main(System.argv())

@@ -1,7 +1,6 @@
 use crate::proto::{DxCodegenEntry, DxCodegenShard};
-use dx_shard_writer::{ShardKind, WriterError};
+use dx_shard_writer::ShardKind;
 use std::ffi::OsString;
-use std::io;
 
 struct CodegenKind;
 
@@ -29,46 +28,16 @@ impl ShardKind for CodegenKind {
 }
 
 #[inline]
-pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
-    args.iter()
-        .map(|arg| {
-            arg.to_str().map(str::to_owned).ok_or_else(|| {
-                WriterError::Usage(format!(
-                    "argument {:?} is not valid UTF-8\n{}",
-                    arg.to_string_lossy(),
-                    CodegenKind::USAGE
-                ))
-            })
-        })
-        .collect()
-}
-
-#[inline]
 #[must_use]
-pub fn run_process(args: &[String]) -> i32 {
+pub fn run_process(args: &[OsString]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
-}
-
-#[inline]
-#[must_use]
-pub fn run_os_process(args: &[OsString]) -> i32 {
-    match utf8_args(args) {
-        Ok(text) => run_process(&text),
-        Err(error) => {
-            dx_output::write_stderr(
-                &mut io::stderr(),
-                format_args!("{}: {error}\n", CodegenKind::PROGRAM),
-            );
-            error.exit_code()
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decode_validated;
-    use dx_shard_writer::run;
+    use dx_shard_writer::{WriterError, run};
     use dx_testing::{CommandExt as _, assert_exit_code};
     use std::fs;
     use std::path::PathBuf;
@@ -180,21 +149,6 @@ mod tests {
             path: "src/a.rs".into(),
         };
         assert_eq!(error, WriterError::Codec(expected.to_string()));
-    }
-
-    #[test]
-    fn a_non_utf8_argument_is_rejected() {
-        let argv = vec![
-            OsString::from("--producer=//gen:alpha"),
-            OsString::from("--language=rust"),
-            dx_test_scratch::non_utf8_name("--entry=src/", ".rs|src|a"),
-        ];
-        let error = utf8_args(&argv).expect_err("non-UTF-8 is rejected");
-        assert!(
-            matches!(&error, WriterError::Usage(text) if text.contains("is not valid UTF-8")),
-            "got {error:?}"
-        );
-        assert_eq!(error.exit_code(), 2i32);
     }
 
     #[test]

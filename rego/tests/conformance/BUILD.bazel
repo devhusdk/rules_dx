@@ -71,6 +71,7 @@ dx_conformance_suite(
         "build_test": "rego has no binary rule",
         "coverage_test": "rego_test has no coverage instrumentation",
         "cross_test": "rego has no binary rule",
+        "identical_test": "rego has only lint and format; nothing is built",
         "lock_test": "rego has no package manager",
         "runfiles_test": "rego has no binary rule",
     },
@@ -87,7 +88,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

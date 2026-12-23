@@ -4,7 +4,7 @@ load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -278,6 +278,8 @@ _SPECS = {
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
 
+COMPILE_CHECK_MNEMONICS = _SPECS.keys()
+
 _LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
 
 def _forwarded(info):
@@ -367,7 +369,7 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["upstream"]
 
-_cc_admits = language_helper_admits("cc")
+_cc_admits = quality_helper_admits("cc")
 
 def _admits(ctx):
     return real_in_main_repo(ctx) and _cc_admits(ctx)

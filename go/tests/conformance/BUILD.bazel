@@ -3,12 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-# gazelle:exclude main.go
-# gazelle:exclude runfiles_main.go
-# gazelle:exclude lock_main.go
-# gazelle:exclude lint_dirty.go
-# gazelle:exclude format_dirty.go
-# gazelle:exclude lock_type_dirty.go
 
 package(
     default_testonly = True,
@@ -89,6 +83,10 @@ dx_conformance_suite(
     expected = "hello world",
     failing_case = "TestFailingCase",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["GoCompilePkg"],
+        "given_toolchains": ["cc"],
+    },
     lang = "go",
     lock = {
         "binary": ":lock_hello",
@@ -117,7 +115,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],

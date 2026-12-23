@@ -36,6 +36,7 @@ dx_conformance_suite(
         "fail_test": "asciidoc has no test rule",
         "format_error_test": "no maintained AsciiDoc formatter exists",
         "format_test": "no maintained AsciiDoc formatter exists",
+        "identical_test": "asciidoc has only lint and format; nothing is built",
         "lock_test": "asciidoc has no package manager",
         "pass_test": "asciidoc has no test rule",
         "runfiles_test": "asciidoc has no binary rule",
@@ -51,7 +52,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

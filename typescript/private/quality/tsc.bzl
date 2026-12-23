@@ -4,7 +4,7 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_node_resources")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 
 visibility(["//core/quality", "//javascript/private/quality"])
 
@@ -166,7 +166,7 @@ tsc_aspect = aspect(
     implementation = _tsc_impl,
     doc = "Runs the project's own tsc with --noEmit over a TypeScript library, test or binary and records stdout and the exit code without failing the build.",
     attr_aspects = _PROJECT_ATTRS,
-    propagation_predicate = language_helper_admits("javascript"),
+    propagation_predicate = quality_helper_admits("javascript"),
     attrs = {
         "_astro_tsc": attr.label(
             default = "//javascript/private/quality/bin:astro_tsc_tool",

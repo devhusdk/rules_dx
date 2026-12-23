@@ -7,10 +7,6 @@ package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackage
 
 exports_files(
     [
-        "cli.ts",
-        "cli_test.ts",
-        "main.js",
-        "jest.config.cjs",
         "tsconfig.json",
     ],
     visibility = ["//visibility:public"],
@@ -71,7 +67,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    javascript_srcs = ["jest.config.cjs"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

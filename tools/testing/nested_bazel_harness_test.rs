@@ -136,6 +136,111 @@ link = rule(implementation = _impl)
     }
 
     #[test]
+    fn outputs_stay_current_in_every_windows_symlink_mode_the_outer_bazel_allows() {
+        let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
+        let modes: &[nested::WindowsSymlinks] = match config.windows_symlinks {
+            Some(nested::WindowsSymlinks::Off) => &[nested::WindowsSymlinks::Off],
+            _ => &[
+                nested::WindowsSymlinks::On,
+                nested::WindowsSymlinks::Off,
+                nested::WindowsSymlinks::On,
+            ],
+        };
+        let case = nested::case("switch");
+        case.write("MODULE.bazel", "module(name = \"switch\")\n");
+        case.write(
+            "copy.bzl",
+            r##"_BATCH = "@type \"%~f1\" > \"%~f2\"\r\n"
+_SHELL = "#!/bin/sh\nread -r line < \"$1\"\nprintf '%s\\n' \"$line\" > \"$2\"\n"
+
+def _reader_impl(ctx):
+    script = ctx.actions.declare_file(ctx.label.name + (".bat" if ctx.attr.windows else ".sh"))
+    ctx.actions.write(script, _BATCH if ctx.attr.windows else _SHELL, is_executable = True)
+    return DefaultInfo(executable = script, runfiles = ctx.runfiles([ctx.file.data]))
+
+reader = rule(
+    implementation = _reader_impl,
+    attrs = {
+        "data": attr.label(allow_single_file = True),
+        "windows": attr.bool(),
+    },
+    executable = True,
+)
+
+def _copies_impl(ctx):
+    link = ctx.actions.declare_file("link")
+    ctx.actions.symlink(output = link, target_file = ctx.file.data)
+    read = ctx.actions.declare_file("read")
+    reader = ctx.executable.reader
+    ctx.actions.run(
+        executable = reader,
+        arguments = [reader.path + ".runfiles/_main/" + ctx.file.data.short_path, read.path],
+        outputs = [read],
+    )
+    return DefaultInfo(files = depset([link, read]))
+
+copies = rule(
+    implementation = _copies_impl,
+    attrs = {
+        "data": attr.label(allow_single_file = True),
+        "reader": attr.label(cfg = "exec", executable = True),
+    },
+)
+"##,
+        );
+        case.write(
+            "BUILD.bazel",
+            &format!(
+                r#"load(":copy.bzl", "copies", "reader")
+
+reader(
+    name = "reader",
+    data = "data.txt",
+    windows = {},
+)
+
+copies(
+    name = "copies",
+    data = "data.txt",
+    reader = ":reader",
+)
+"#,
+                if cfg!(windows) { "True" } else { "False" }
+            ),
+        );
+        let info = case.bazel(&["info", "bazel-bin"]);
+        assert!(info.status.success(), "{}", info.combined());
+        let bin = PathBuf::from(info.stdout.trim());
+        for (step, mode) in modes.iter().enumerate() {
+            for change in ["first", "second"] {
+                let text = format!("{change} text of step {step}");
+                case.write("data.txt", &format!("{text}\n"));
+                let build = case.bazel(&[
+                    mode.startup_option(),
+                    "build",
+                    "--enable_runfiles",
+                    "--nobuild_runfile_links",
+                    "--disk_cache=",
+                    "//:copies",
+                ]);
+                assert!(build.status.success(), "{}", build.combined());
+                let link = bin.join("link");
+                assert_eq!(
+                    fs::symlink_metadata(&link).expect("link").is_symlink(),
+                    !cfg!(windows) || *mode == nested::WindowsSymlinks::On,
+                    "{} with {mode:?}",
+                    link.display()
+                );
+                for output in ["link", "read"] {
+                    let actual = fs::read_to_string(bin.join(output))
+                        .unwrap_or_else(|error| panic!("read {output}: {error}"));
+                    assert_eq!(actual.trim(), text, "{output} with {mode:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_program_that_finds_bazel_on_path_uses_the_server_of_the_test() {
         let case = nested::case("path");
         case.write("MODULE.bazel", "module(name = \"path\")\n");

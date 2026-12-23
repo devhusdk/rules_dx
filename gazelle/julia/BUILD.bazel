@@ -63,28 +63,32 @@ go_test(
     ],
     embed = [":julia"],
     deps = [
-        "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 
 real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["testdata/root/README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = [
+        "testdata/root/README.md",
+        "testdata/packages/README.md",
+    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/packages/env/Project.toml",
+        "testdata/packages/nested/Project.toml",
+        "testdata/packages/nested/src/sub/Project.toml",
+        "testdata/packages/pkg/App/Project.toml",
+        "testdata/packages/pkg/App/test/Project.toml",
+        "testdata/packages/pkg/Stats/Project.toml",
+        "testdata/packages/stale/Project.toml",
+        "testdata/packages/starter/Project.toml",
+        "testdata/root/Project.toml",
+    ],
 )
 
 module_srcs(name = "module_srcs")

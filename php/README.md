@@ -186,7 +186,7 @@ release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_doc_shard` from `@rules_dx//core:defs.bzl` turns the public
+`php_doc_shard` from `@rules_dx//php:defs.bzl` turns the public
 API of a `php_library` into a DocIr shard. The pinned phpDocumentor 3.10.0
 phar reads the library's own `srcs` on the pinned PHP.
 
@@ -219,7 +219,7 @@ That builds every prebuilt rules_dx tool from source.
 
 1. Download each archive from `dl.static-php.dev` and check its SHA-256 against the upstream `.sha256` sidecar.
 2. Update `php/pins.json` with the `dl.static-php.dev` URLs only.
-3. Run `dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
+3. Run `dx generate --apply`. `dx update` does this itself, but a hand edit does not.
 
 ## License
 

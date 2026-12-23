@@ -6,7 +6,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_generated_path_env_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
@@ -88,12 +87,6 @@ filegroup(
     output_group = "gems",
 )
 
-rebuilt_identical_test(
-    name = "bundle_install_rebuilt_identical_test",
-    size = "medium",
-    target = ":installed_gems",
-)
-
 no_build_paths_test(
     name = "bundle_install_paths_test",
     size = "small",
@@ -145,7 +138,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

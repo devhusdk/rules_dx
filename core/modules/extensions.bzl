@@ -1,6 +1,7 @@
-"""The dx_langs module extension."""
+"""The dx_langs and dx_module_file module extensions."""
 
 load(":langs_repo.bzl", "langs_repo")
+load(":module_file_repo.bzl", "module_file_repo")
 
 visibility("private")
 
@@ -34,4 +35,13 @@ def _dx_langs_impl(mctx):
 dx_langs = module_extension(
     implementation = _dx_langs_impl,
     doc = "Writes the @dx_langs repository.",
+)
+
+def _dx_module_file_impl(mctx):
+    module_file_repo(name = "dx_module_file", module_file = Label("//:MODULE.bazel"))
+    return mctx.extension_metadata(reproducible = True)
+
+dx_module_file = module_extension(
+    implementation = _dx_module_file_impl,
+    doc = "Writes the @dx_module_file repository.",
 )

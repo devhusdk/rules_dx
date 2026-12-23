@@ -469,14 +469,13 @@ pub fn library_targets(
 }
 
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
-    old.packages.iter().find(|package| {
-        package.name == pin.identity
-            && package.version == pin.version
-            && matches!(
-                package.archives.as_slice(),
-                [archive] if archive.urls == [pin.url.as_str()] && archive.strip_prefix == pin.strip_prefix
-            )
-    })
+    old.locked(&pin.identity, &pin.version, &pin.url)
+        .filter(|package| {
+            package
+                .archives
+                .iter()
+                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+        })
 }
 
 fn product_owners<'a>(

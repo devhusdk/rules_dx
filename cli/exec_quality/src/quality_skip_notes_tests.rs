@@ -1,6 +1,5 @@
 use super::{note_lines, read_skip_notes, skip_notice};
 use crate::results::SkipNotes;
-use alloc::collections::BTreeSet;
 use dx_exec_core::common::read_output_events;
 use std::fs;
 use std::path::Path;
@@ -69,7 +68,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     .expect("bep");
     let foreign = dx_bep::Foreign {
         aspects: ["q:a.bzl%real_lint_aspect".to_owned()].into(),
-        labels: BTreeSet::new(),
+        ..dx_bep::Foreign::default()
     };
     let events = read_output_events(&bep).expect("events");
     assert_eq!(

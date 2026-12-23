@@ -104,7 +104,8 @@ func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
 
 func (m *macroOutputs) languageKind(kind string) bool {
 	_, own := m.kinds[kind]
-	return own || registeredKinds()[kind]
+	_, registered := registeredKinds()[kind]
+	return own || registered
 }
 
 func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[string]string, depth int) {

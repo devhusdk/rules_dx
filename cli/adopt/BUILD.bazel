@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/cargo_members.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
@@ -98,6 +99,7 @@ rust_library(
         "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/ide:dx_ide",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
@@ -121,6 +123,7 @@ rust_test(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/cargo_members.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
@@ -269,6 +272,7 @@ rust_test(
         "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/ide:dx_ide",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -305,13 +309,8 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

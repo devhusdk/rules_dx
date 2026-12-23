@@ -20,15 +20,6 @@ package(
     default_visibility = ["//kotlin/tests/fixtures/kotlin_app:__subpackages__"],
 )
 
-exports_files(
-    [
-        "Cli.kt",
-        "CliTest.kt",
-        "Main.kt",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 kotlin_library(
     name = "cli",
     testonly = True,
@@ -87,7 +78,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

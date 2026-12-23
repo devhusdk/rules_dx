@@ -12,6 +12,7 @@ use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
 use crate::update_pr::tests::fixtures::fixture;
 use crate::update_pr::tests::fixtures::manifest_of;
+use crate::update_pr::tests::fixtures::publish_main;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
@@ -58,25 +59,7 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
     if let Some(index_next) = index {
         fs::write(dir.join("serde"), index_next).expect("index");
     }
-    dx_test_git::init_main(root, root);
-    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "-q", "-m", "init"],
-    ));
-    let origin = harness.temp.join("origin.git");
-    dx_test_git::init_bare(&origin, &harness.temp);
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["remote", "add", "origin", origin.to_str().expect("utf8")],
-    ));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["push", "-q", "origin", "main"],
-    ));
+    publish_main(root, &harness.temp.join("origin.git"));
     let mut words = vec!["update".to_owned(), "--pr".to_owned()];
     if json {
         words.push("--output=json".to_owned());
@@ -181,25 +164,7 @@ fn run_pr_steps(
 ) -> (i32, String, String) {
     let fx = fixture("[]");
     let root = &harness.workspace;
-    dx_test_git::init_main(root, root);
-    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "-q", "-m", "init"],
-    ));
-    let origin = harness.temp.join("origin.git");
-    dx_test_git::init_bare(&origin, &harness.temp);
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["remote", "add", "origin", origin.to_str().expect("utf8")],
-    ));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["push", "-q", "origin", "main"],
-    ));
+    publish_main(root, &harness.temp.join("origin.git"));
     let words: Vec<String> = ["update", "--pr"]
         .iter()
         .chain(selectors)

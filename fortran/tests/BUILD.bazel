@@ -183,12 +183,12 @@ rust_test(
 rebuilt_identical_test(
     name = "fortran_compile_rebuilt_identical_test",
     size = "small",
-    target = "//fortran/tests/conformance:greet",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = ["//fortran/tests/conformance:greet"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

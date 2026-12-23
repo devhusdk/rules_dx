@@ -21,6 +21,7 @@ rust_library(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_setup",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -47,6 +48,7 @@ rust_test(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
+    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_setup",
     crate_name = "dx_setup",
     crate_root = "src/lib.rs",
@@ -73,13 +75,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

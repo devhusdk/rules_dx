@@ -15,6 +15,8 @@ pub enum DepcheckError {
     #[error("jvm dep entry without group/artifact")]
     JvmEntry,
     #[error("unreadable lock: {0}")]
+    LockFile(#[source] dx_lockfiles::Error),
+    #[error("unreadable lock: {0}")]
     LockIo(#[source] IoError),
     #[error("unreadable lock: {0}")]
     LockJson(#[source] serde_json::Error),
@@ -28,6 +30,8 @@ pub enum DepcheckError {
         #[source]
         source: TomlError,
     },
+    #[error("unreadable manifest: {0}")]
+    ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
     ManifestIo(#[source] IoError),
     #[error("unreadable manifest: {0}")]
@@ -101,6 +105,7 @@ impl DepcheckError {
     pub fn line(&self) -> Option<usize> {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
+            Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
             Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
             _ => None,
         }
@@ -135,11 +140,13 @@ impl From<DepcheckError> for dx_error::DxError {
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
+            | DepcheckError::ManifestFile(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
             | DepcheckError::ManifestVersion(_)
             | DepcheckError::LockToml { .. }
+            | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockRegex(_)
             | DepcheckError::LockParse(_)

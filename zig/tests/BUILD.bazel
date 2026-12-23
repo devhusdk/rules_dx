@@ -147,8 +147,19 @@ opt_files(
 rebuilt_identical_test(
     name = "opt_identical_test",
     size = "small",
-    target = ":opt_binaries",
-    target_compatible_with = ["@platforms//os:macos"],
+    given_toolchains = [
+        "cc",
+        "zig",
+    ],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    targets = [":opt_binaries"],
+    unstable_mnemonics = select({
+        "@platforms//os:macos": [
+            "ZigBuildExe",
+            "ZigBuildTest",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 opt_files(
@@ -258,7 +269,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

@@ -5,7 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//visibility:private"])
 
 go_library(
-    name = "godoc_lib",
+    name = "godoc",
     srcs = ["driver.go"],
     importpath = "github.com/devhusdk/rules_dx/tools/docs/go/godoc",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
@@ -15,11 +15,11 @@ go_test(
     name = "godoc_test",
     size = "small",
     srcs = ["driver_test.go"],
-    embed = [":godoc_lib"],
+    embed = [":godoc"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -1,5 +1,5 @@
 use core::fmt::{self, Display, Formatter};
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{self, PathIoError, if_exists};
 use dx_path::host::Os;
 use std::collections::HashMap;
 use std::fs;
@@ -137,7 +137,7 @@ fn commit(version: &str) -> bool {
 
 pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
     let read = |name: &str| {
-        if_exists(fs::read_to_string(checkout.join(name)))
+        path_io::read_to_string_if_exists(&checkout.join(name))
             .ok()
             .map(Option::unwrap_or_default)
     };
@@ -163,18 +163,18 @@ pub fn release_pin(checkout: &Path) -> Option<Pin> {
     checkout_pin(checkout).filter(|pin| !pin.version.is_empty() && !commit(&pin.version))
 }
 
-pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
+pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Result<Vec<Binary>, PathIoError> {
     let downloads = home.join("downloads");
     let mut entries = Vec::new();
-    for fork in read_dir(&downloads.join("metadata")) {
+    for fork in read_dir(&downloads.join("metadata"))? {
         let Some(fork_name) = file_name(&fork) else {
             continue;
         };
-        for path in read_dir(&fork) {
+        for path in read_dir(&fork)? {
             let Some(version) = file_name(&path).as_deref().and_then(version_of) else {
                 continue;
             };
-            let Ok(text) = fs::read_to_string(&path) else {
+            let Some(text) = path_io::read_to_string_if_exists(&path)? else {
                 continue;
             };
             let modified = modified(&path).unwrap_or(now);
@@ -225,7 +225,7 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
         }
     }
     binaries.sort_by(|left, right| left.dir.cmp(&right.dir));
-    binaries
+    Ok(binaries)
 }
 
 pub(crate) fn pinned_labels(pins: &[Pin], labels: &[String]) -> Vec<String> {
@@ -282,15 +282,17 @@ fn numbers(version: &str) -> Vec<u64> {
         .collect()
 }
 
-fn read_dir(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .collect()
-        })
-        .unwrap_or_default()
+fn read_dir(dir: &Path) -> Result<Vec<PathBuf>, PathIoError> {
+    let list = |source| PathIoError::List {
+        path: dir.to_path_buf(),
+        source,
+    };
+    if_exists(fs::read_dir(dir))
+        .map_err(list)?
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.map(|found| found.path()).map_err(list))
+        .collect()
 }
 
 fn file_name(path: &Path) -> Option<String> {
@@ -490,6 +492,7 @@ mod tests {
         let candidate = install(home, "bazelbuild", "bazel-10.0.0rc1-linux-x86_64", "a4", 0);
         let dirs = |pins: &[Pin]| -> Vec<PathBuf> {
             unpinned(home, pins, now)
+                .expect("read")
                 .into_iter()
                 .map(|binary| binary.dir)
                 .collect()
@@ -513,7 +516,11 @@ mod tests {
             }
             let metadata = home.join("downloads/metadata/bazelbuild/bazel-7.0.0-linux-x86_64");
             fs::write(&metadata, hash).unwrap();
-            assert_eq!(unpinned(home, &[], u64::MAX), Vec::new(), "{hash:?}");
+            assert_eq!(
+                unpinned(home, &[], u64::MAX).expect("read"),
+                Vec::new(),
+                "{hash:?}"
+            );
         }
     }
 
@@ -526,7 +533,7 @@ mod tests {
             install(home, "devhusdk", "bazel-7.0.0-linux-x86_64", "aa", 0),
             dir
         );
-        let found = unpinned(home, &[], 100 * DAY);
+        let found = unpinned(home, &[], 100 * DAY).expect("read");
         let offered: Vec<(&Path, usize)> = found
             .iter()
             .map(|binary| (binary.dir.as_path(), binary.metadata.len()))
@@ -565,7 +572,7 @@ mod tests {
         );
         let _unused1 = install(home, "bazelbuild", "bazel-7.0.0-linux-x86_64", "aa", 0);
         let pins = vec![pin("devhusdk/9.4.0-dx14").unwrap()];
-        let found = unpinned(home, &pins, now);
+        let found = unpinned(home, &pins, now).expect("read");
         let dirs: Vec<PathBuf> = found.iter().map(|binary| binary.dir.clone()).collect();
         let mut want = vec![older, other_fork, prefix];
         want.sort();

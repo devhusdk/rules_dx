@@ -5,6 +5,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_tool_env")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
+load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
@@ -146,14 +147,18 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-[
-    dx_dune_bootstrap(
-        name = "dune_" + copy,
-        testonly = True,
-        srcs = ["@dx_ocaml_dune//:srcs"],
-    )
-    for copy in ("first", "second")
-]
+exec_tool(
+    name = "dune_first",
+    testonly = True,
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    tool = "//ocaml/private/toolchain:dune",
+)
+
+dx_dune_bootstrap(
+    name = "dune_second",
+    testonly = True,
+    srcs = ["@dx_ocaml_dune//:srcs"],
+)
 
 rust_test(
     name = "dune_bootstrap_test",
@@ -248,7 +253,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

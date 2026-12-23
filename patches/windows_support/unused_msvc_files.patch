@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/windows_support)
+Scope: root
 Why: `@msvc_runtime` skips the Visual Studio packages whose files it deletes again after unpacking: other host and target architectures, OneCore, the vc_redist installers, the DIA SDK, FxCop and the IDE analysis. It also deletes the `enclave`, `store` and `uwp` library directories, which only UWP apps and enclaves link. `@dx_msvc_asan` keeps only the files its targets name, for the architectures the `cc` extension asks for.
 diff --git a/windows/private/extensions/msvc_asan.BUILD.bazel b/windows/private/extensions/msvc_asan.BUILD.bazel
 --- a/windows/private/extensions/msvc_asan.BUILD.bazel

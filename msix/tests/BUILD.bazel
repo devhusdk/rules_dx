@@ -12,8 +12,6 @@ load(":cell_tests.bzl", "arch_on_arm64_test", "arch_on_x64_test", "arm64_action_
 load(":toolchain_tests.bzl", "msix_metadata_tests")
 load(":transition.bzl", "msix_variant")
 
-# gazelle:exclude argv_signtool.c
-# gazelle:exclude fake_makeappx.c
 # gazelle:resolve powershell Runfiles @rules_powershell//powershell/runfiles
 
 _WINDOWS = ["@platforms//os:windows"]
@@ -680,7 +678,7 @@ msix_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

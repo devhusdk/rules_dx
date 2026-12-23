@@ -101,6 +101,7 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "{case} (",
     failing_test = ":fail_subject_test",
+    identical = {"compiles_nothing": "the binary is its sources and files that Bazel writes"},
     lang = "javascript",
     lock = {
         "binary": ":lock_hello",
@@ -129,7 +130,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],

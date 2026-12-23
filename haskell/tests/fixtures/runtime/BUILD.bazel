@@ -6,7 +6,7 @@ load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test")
+load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test", "hsc_coverage_source_test")
 load("//rust:defs.bzl", "rust_test")
 
 cc_library(
@@ -56,6 +56,12 @@ haskell_library(
 
 hsc2hs_inputs_test(
     name = "hsc2hs_inputs_test",
+    library = ":char_bits_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+hsc_coverage_source_test(
+    name = "hsc_coverage_source_test",
     library = ":char_bits_upstream",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
@@ -137,7 +143,7 @@ haskell_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

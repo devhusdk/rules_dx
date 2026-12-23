@@ -1,0 +1,32 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
+
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
+
+rust_library(
+    name = "dx_lockfiles",
+    srcs = [
+        "src/lib.rs",
+        "src/scan.rs",
+        "src/zon.rs",
+    ],
+    crate_name = "dx_lockfiles",
+    crate_root = "src/lib.rs",
+    deps = ["//cli/lock:dx_conflict"],
+)
+
+rust_test(
+    name = "dx_lockfiles_test",
+    size = "small",
+    crate = ":dx_lockfiles",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

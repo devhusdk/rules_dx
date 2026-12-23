@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS")
@@ -6,13 +7,15 @@ load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "jvm_platforms_name_android")
-load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
+load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load(":check_log.bzl", "check_logs")
+load(":compiler_cases.bzl", "KOTLINC_CASES", "SCALA2_CASES", "SCALA3_CASES")
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
@@ -175,20 +178,39 @@ java_test(
     deps = ["//java/private/quality/tools/jvm_host:jvm_host_lib"],
 )
 
+check_logs(
+    name = "kotlinc_check_logs",
+    cases = KOTLINC_CASES,
+    check = "//java/private/quality/tools/kotlinc_check",
+    compiler = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
+    libraries = ["kotlin-stdlib.jar"],
+)
+
 java_test(
     name = "kotlinc_check_test",
     size = "small",
     srcs = ["src/dx/quality/kotlinc/KotlincCheckTest.java"],
+    data = [":kotlinc_check_logs"],
+    env = {"CHECK_LOGS": "$(rlocationpaths :kotlinc_check_logs)"},
+    main_class = "dx.quality.kotlinc.KotlincCheckTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/kotlinc_check:kotlinc_check_lib",
+    ],
+)
+
+java_test(
+    name = "kotlinc_inputs_test",
+    size = "small",
+    srcs = ["src/dx/quality/kotlinc/KotlincInputsTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = [
         "//java/private/quality/tools/kotlinc_check:compiler_jars",
         "@com_github_jetbrains_kotlin//:allopen-compiler-plugin",
     ],
-    env = {
-        "ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)",
-        "STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS),
-    },
-    main_class = "dx.quality.kotlinc.KotlincCheckTest",
+    env = {"ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)"},
+    main_class = "dx.quality.kotlinc.KotlincInputsTest",
     use_testrunner = False,
     deps = [
         ":tests",
@@ -203,14 +225,64 @@ runtime_jars_rule(
     deps = ["@dx_scala3_test//:org_scala_lang_scala3_compiler_3"],
 )
 
+write_file(
+    name = "scala_error_source",
+    out = "scala_error/G.scala",
+    content = ["object G { val n: Int = \"s\" }"],
+)
+
+genrule(
+    name = "scala_error_srcjar",
+    testonly = True,
+    srcs = [":scala_error_source"],
+    outs = ["scala_error/gen.srcjar"],
+    cmd = "$(execpath @bazel_tools//tools/zip:zipper) c $@ pkg/G.scala=$<",
+    tools = ["@bazel_tools//tools/zip:zipper"],
+)
+
+check_logs(
+    name = "scalac_check_logs",
+    cases = SCALA2_CASES,
+    check = "//java/private/quality/tools/scalac_check",
+    compiler = [":scalac_compiler_jars"],
+    data = [
+        ":scala_error_srcjar",
+        "//core/quality/configs/wartremover:config.txt",
+        "//core/quality/configs/wartremover:scala2.txt",
+        "@dx_wartremover_2_13_18//jar",
+    ],
+    libraries = [
+        "scala-library",
+        "scala_library",
+    ],
+)
+
 java_test(
     name = "scalac_check_test",
     size = "small",
     srcs = [
+        "src/dx/quality/scalac/ScalaCheckLogs.java",
         "src/dx/quality/scalac/ScalacCheckTest.java",
-        "src/dx/quality/scalac/ScalacInputsCases.java",
         "src/dx/quality/scalac/ScalacSettleCases.java",
         "src/dx/quality/scalac/ScalacWarningCases.java",
+    ],
+    data = [":scalac_check_logs"],
+    env = {"CHECK_LOGS": "$(rlocationpaths :scalac_check_logs)"},
+    main_class = "dx.quality.scalac.ScalacCheckTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/scalac_check:scalac_check_lib",
+        "//java/private/quality/tools/worker",
+    ],
+)
+
+java_test(
+    name = "scalac_inputs_test",
+    size = "small",
+    srcs = [
+        "src/dx/quality/scalac/ScalacInputsCases.java",
+        "src/dx/quality/scalac/ScalacInputsTest.java",
     ],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [
@@ -222,18 +294,33 @@ java_test(
     ],
     env = {
         "ANALYZER_JARS": "$(rlocationpaths :dependency_analyzer_jars)",
-        "STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS),
         "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_2_13_18//jar)",
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
-        "WARTS_SCALA2": "$(rlocationpath //core/quality/configs/wartremover:scala2.txt)",
+        "WARTS_EXTRA": "$(rlocationpath //core/quality/configs/wartremover:scala2.txt)",
     },
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
-    main_class = "dx.quality.scalac.ScalacCheckTest",
+    main_class = "dx.quality.scalac.ScalacInputsTest",
     use_testrunner = False,
     deps = [
         ":tests",
         "//java/private/quality/tools/scalac_check:scalac_check_lib",
-        "//java/private/quality/tools/worker",
+    ],
+)
+
+check_logs(
+    name = "scala3_check_logs",
+    cases = SCALA3_CASES,
+    check = "//java/private/quality/tools/scalac_check",
+    compiler = [":scala3_compiler_jars"],
+    data = [
+        ":scala_error_srcjar",
+        "//core/quality/configs/wartremover:config.txt",
+        "//core/quality/configs/wartremover:scala3.txt",
+        "@dx_wartremover_3_3_9//jar",
+    ],
+    libraries = [
+        "scala-library",
+        "scala3-library",
     ],
 )
 
@@ -243,6 +330,23 @@ java_test(
     srcs = [
         "src/dx/quality/scalac/Scala3CheckTest.java",
         "src/dx/quality/scalac/Scala3WarningCases.java",
+        "src/dx/quality/scalac/ScalaCheckLogs.java",
+    ],
+    data = [":scala3_check_logs"],
+    env = {"CHECK_LOGS": "$(rlocationpaths :scala3_check_logs)"},
+    main_class = "dx.quality.scalac.Scala3CheckTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/scalac_check:scalac_check_lib",
+    ],
+)
+
+java_test(
+    name = "scala3_inputs_test",
+    size = "small",
+    srcs = [
+        "src/dx/quality/scalac/Scala3InputsTest.java",
         "src/dx/quality/scalac/ScalacInputsCases.java",
     ],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
@@ -253,13 +357,12 @@ java_test(
         "@dx_wartremover_3_3_9//jar",
     ],
     env = {
-        "STRICT_FLAGS": " ".join(SCALA3_STRICT_FLAGS),
         "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_3_3_9//jar)",
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
-        "WARTS_SCALA3": "$(rlocationpath //core/quality/configs/wartremover:scala3.txt)",
+        "WARTS_EXTRA": "$(rlocationpath //core/quality/configs/wartremover:scala3.txt)",
     },
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
-    main_class = "dx.quality.scalac.Scala3CheckTest",
+    main_class = "dx.quality.scalac.Scala3InputsTest",
     use_testrunner = False,
     deps = [
         ":tests",
@@ -331,6 +434,8 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "check_log.bzl",
+        "compiler_cases.bzl",
         "jmh_tests.bzl",
         "jvm_compile_tests.bzl",
         "unused_deps_map_test.bzl",

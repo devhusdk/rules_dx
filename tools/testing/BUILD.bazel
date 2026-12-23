@@ -42,7 +42,6 @@ exports_files(
             VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
         ),
         ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("format_test", VIS_TOOLS_PUBLIC),
         ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
         (
             "hello_output_test",

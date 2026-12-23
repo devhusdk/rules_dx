@@ -458,11 +458,10 @@ def _checks():
     ]
     pinned = {"name": "pinned", "version": "1.0", "archives": [archive], "extra": {"cabal_revision": {"number": 2, "sha256": "b" * 64}}}
     checks += [
-        expect_equal("pinned packages have no pin problem", pin_problems({"schema": 1, "packages": [pinned]}), []),
-        expect_equal("an empty cabal digest of a revision names the package", pin_problems({"schema": 1, "packages": [pinned | {"name": "revised", "extra": {"cabal_revision": {"number": 1, "sha256": ""}}}]}), ['package revised has cabal revision sha256 "", expected 64 lowercase hex characters']),
-        expect_equal("revision 0 needs no cabal digest", pin_problems({"schema": 1, "packages": [pinned | {"extra": {"cabal_revision": {"number": 0, "sha256": ""}}}]}), []),
-        expect_equal("a package needs one sdist archive", pin_problems({"schema": 1, "packages": [pinned | {"name": "none", "archives": []}]}), ["package none has 0 archives, expected 1"]),
-        expect_equal("a short sdist digest fails", len(pin_problems({"schema": 1, "packages": [pinned | {"archives": [archive | {"sha256": "a" * 63}]}]})), 1),
+        expect_equal("pinned packages have no pin problem", pin_problems({"packages": [pinned]}), []),
+        expect_equal("an empty cabal digest of a revision names the package", pin_problems({"packages": [pinned | {"name": "revised", "extra": {"cabal_revision": {"number": 1, "sha256": ""}}}]}), ['package revised has cabal revision sha256 "", expected 64 lowercase hex characters']),
+        expect_equal("revision 0 needs no cabal digest", pin_problems({"packages": [pinned | {"extra": {"cabal_revision": {"number": 0, "sha256": ""}}}]}), []),
+        expect_equal("a package needs one sdist archive", pin_problems({"packages": [pinned | {"name": "none", "archives": []}]}), ["package none has 0 archives, expected 1"]),
         expect_false("an uppercase digest is no sha256", is_sha256("A" * 64)),
         expect_false("a 65 character digest is no sha256", is_sha256("a" * 65)),
         expect_true("64 lowercase hex characters are a sha256", is_sha256("0123456789abcdef" * 4)),

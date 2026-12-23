@@ -1,6 +1,6 @@
 """The cached hex repository: the locked Hex releases of one dx lock."""
 
-load("//core:fetch.bzl", "fetch_pin")
+load("//elixir/private:hex.bzl", "hex_extract")
 
 visibility(["//elixir/..."])
 
@@ -28,14 +28,16 @@ def build_file(package, lang = "elixir"):
     ])
 
 def _hex_repo_impl(rctx):
-    lock = json.decode(rctx.attr.lock)
-    for package in lock["packages"]:
+    packages = json.decode(rctx.attr.lock)["packages"]
+    hex_extract(rctx, [struct(
+        output = package["name"],
+        package = package["name"],
+        sha256 = archive["sha256"],
+        urls = archive["urls"],
+        version = package["version"],
+    ) for package in packages for archive in package["archives"]])
+    for package in packages:
         name = package["name"]
-        scratch = "_hex_" + name
-        for archive in package["archives"]:
-            fetch_pin(rctx, archive, output = scratch, type = "tar")
-            rctx.extract(scratch + "/contents.tar.gz", output = name)
-            rctx.delete(scratch)
         lang = "elixir" if rctx.path(name + "/" + rctx.attr.manifest).exists else "erlang"
         rctx.file(name + "/BUILD.bazel", build_file(package, lang))
     rctx.file("BUILD.bazel", "")

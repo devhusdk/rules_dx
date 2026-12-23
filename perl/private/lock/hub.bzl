@@ -18,4 +18,4 @@ def build_file(package):
         "",
     ])
 
-cpan = lock_extension(build_file)
+cpan = lock_extension("cpan", build_file)

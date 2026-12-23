@@ -871,6 +871,7 @@ mod tests {
         fs::create_dir_all(root.join(".codex")).expect("dir");
         fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
         let lacks = setup::workspace_missing(root)
+            .0
             .into_iter()
             .find(|entry| entry.0 == CODEX.path)
             .map(|entry| entry.1.join("; "))
@@ -885,6 +886,28 @@ mod tests {
         );
         fs::write(root.join(".codex/hooks.json"), setup::settings_text(&CODEX)).expect("codex");
         assert_eq!(init_check(root).status, "ok");
+    }
+
+    #[test]
+    fn an_unreadable_hooks_file_is_named_beside_what_the_other_one_lacks() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-unreadable-hooks-");
+        let root = scratch.path();
+        let apply = invocation(&["init", "--apply", "--agents=claude,codex"]);
+        assert_eq!(run(&apply, root).0, 0i32);
+        assert_eq!(init_check(root).status, "ok");
+        fs::write(root.join(CODEX.path), "{}\n").expect("codex");
+        let settings = root.join(CLAUDE.path);
+        fs::write(&settings, b"{} \xff").expect("not UTF-8");
+        let unread = format!("cannot read {}", settings.display());
+        let lacks = format!("stale {} (lacks hooks: ", CODEX.path);
+        let status = init_check(root);
+        assert_eq!(status.status, "warn");
+        let (code, _out, err) = run(&invocation(&["init"]), root);
+        assert_eq!(code, 1i32, "{err}");
+        for shown in [&status.detail, &err] {
+            assert!(shown.contains(&unread), "{shown}");
+            assert!(shown.contains(&lacks), "{shown}");
+        }
     }
 
     #[test]

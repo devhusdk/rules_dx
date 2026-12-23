@@ -90,6 +90,7 @@ rust_library(
         "//cli/module_bazel:dx_module_bazel",
         "//cli/process:dx_process",
         "//cli/sarif:dx_sarif",
+        "//cli/version_order:dx_version_order",
     ],
 )
 
@@ -199,6 +200,7 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/sarif:dx_sarif",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/version_order:dx_version_order",
         "//tools/testing:dx_testing",
     ],
 )

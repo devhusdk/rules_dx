@@ -4,10 +4,11 @@ pub(super) const KEEP_SORTED_CHECK_ARGS: &[&str] = &["--mode", "lint"];
 
 pub(super) const KEEP_SORTED_FIX_ARGS: &[&str] = &["--mode", "fix"];
 
-const TYPOS_CHECK_ARGS: &[&str] = &["--isolated", "--format", "json", "--"];
+const TYPOS_CHECK_ARGS: &[&str] = &["--isolated", "--force-exclude", "--format", "json", "--"];
 
 const TYPOS_FIX_ARGS: &[&str] = &[
     "--isolated",
+    "--force-exclude",
     "--write-changes",
     "--no-check-filenames",
     "--format",

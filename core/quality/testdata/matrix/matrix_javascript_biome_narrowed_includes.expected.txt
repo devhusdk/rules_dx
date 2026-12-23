@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_javascript_biome_narrowed_includes
+capability LINT
+stages 1
+stage biome classes=javascript sources=matrix/biome_narrow_other/skipped.js,matrix/biome_narrow_src/checked.js
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING biome lint/suspicious/noDebugger matrix/biome_narrow_src/checked.js 0 9 fixable=false "This is an unexpected use of the debugger statement."
+terminal 1
+terminal WARNING biome lint/suspicious/noDebugger matrix/biome_narrow_src/checked.js 0 9 fixable=false "This is an unexpected use of the debugger statement."
+replacements 0

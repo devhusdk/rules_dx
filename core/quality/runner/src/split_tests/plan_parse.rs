@@ -477,6 +477,7 @@ fn batched_tools_plan_a_check_budget() {
             &[
                 "external/typos/typos",
                 "--isolated",
+                "--force-exclude",
                 "--format",
                 "json",
                 "--",
@@ -543,7 +544,7 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     assert_eq!(
         error,
         format!(
-            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
+            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--force-exclude", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
         )
     );
 }

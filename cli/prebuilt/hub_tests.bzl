@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -400,6 +400,8 @@ def _prebuilt_file_checks():
         expect_contains("prebuilt.json keys are the tool's platforms", _prebuilt_error({"kcov": {"release": "r", "sha256": {"macos_arm64": _HASH}}}), "kcov: platform keys are among"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_equal("an archive entry is checked but pins no hub tool", _read({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
+        expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n"),
+        expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names its key", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes a key, a release name"),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),

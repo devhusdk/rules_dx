@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 
@@ -140,10 +141,32 @@ rust_test(
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
+rust_binary(
+    name = "pin_check",
+    testonly = True,
+    srcs = ["pin_check.rs"],
+    crate_name = "pin_check",
+    crate_root = "pin_check.rs",
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/path_resolve:dx_path_resolve",
+    ],
+)
+
+rust_test(
+    name = "pin_check_test",
+    size = "small",
+    crate = ":pin_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+prebuilt_pin_tests(name = "pin_tests")
+
 prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
     name = "recipe_tests",
+    recipes = ":recipes",
     tools = [
         "deadnix",
         "flatc",
@@ -163,6 +186,8 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "pin.bzl",
+        "pin_tests.bzl",
         "recipe.bzl",
         "recipe_tests.bzl",
     ],

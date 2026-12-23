@@ -44,7 +44,10 @@ Each tool and host takes the first rule that applies.
 - `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
+- On a macOS host a recipe compiles and links with `@llvm` and the pinned `@macos_sdk`, not with Xcode: `FIXED_SETTINGS` turns on `//cc/private/toolchain:macos_llvm`, which puts that toolchain ahead of the Xcode one. The Xcode of the runner image therefore does not reach the shipped bytes or the cache keys.
+- `FIXED_SETTINGS` also sets the minimum macOS of every recipe to `min_os` in `platforms/platforms.json`. The rc files set it only on a macOS host, so a Linux host would build for another version.
 - `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
+- `recipe_tests_no_xcode`, on a macOS host, fails when an action of any recipe names an Xcode in its environment.
 - A recipe writes four assets:
   - `<asset>`: the binary.
   - `<asset>.source.tar.gz`: every source file the recipe's targets list, under its repo name, plus `<asset>.SOURCE`. Prebuilt imports such as GHC's libraries and toolchains, including the macOS SDK a Rust rule links against through `macos_sdkroot`, are left out.
@@ -53,6 +56,7 @@ Each tool and host takes the first rule that applies.
 - Package metadata gives the other repos their texts:
   - A `pinned_archive`, such as a `dx_pins` archive, with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
+- `<recipe>_pin_test`, from `//tools/prebuilt:pin.bzl`, takes the recipe's ordinary cached build and fails when its sha256 is not the one `cli/prebuilt/prebuilt.json` pins, or when an archive's key is not the pinned key. A change that alters the shipped bytes therefore turns the check job red until a dispatch pins the new file. A recipe without a pin fails too, and the message names the recipe, the platform and that dispatch.
 - `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it at the same time on separate runners, so neither can touch the other's files, and a cache entry that a branch job wrote reaches neither.
   - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`, so a random value or a path of the host shows as a difference.
   - Every `release` command takes both builds and fails when a file differs or is missing in one. The error names the tool, the platform, the file and both sha256s.

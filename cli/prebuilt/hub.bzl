@@ -68,12 +68,12 @@ def _is_release_url(url):
     return "{" not in rest and "}" not in rest
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, pins, urls), the sha256 by tool and platform key and the {asset} URL templates of each tool's release."""
+    """Checks decoded prebuilt.json: returns struct(error, entries, pins, urls), the checked entries, the sha256 by tool and platform key and the {asset} URL templates of each tool's release."""
     if type(prebuilt) != "dict" or sorted(prebuilt.keys()) != ["tools", "urls"] or type(prebuilt["tools"]) != "dict":
-        return struct(error = "cli/prebuilt/prebuilt.json: takes tools, an entry by tool, and urls", pins = {}, urls = {})
+        return struct(error = "cli/prebuilt/prebuilt.json: takes tools, an entry by tool, and urls", entries = {}, pins = {}, urls = {})
     templates = prebuilt["urls"]
     if type(templates) != "list" or not templates or [url for url in templates if not _is_release_url(url)]:
-        return struct(error = "cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}", pins = {}, urls = {})
+        return struct(error = "cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}", entries = {}, pins = {}, urls = {})
     pins = {}
     urls = {}
     for tool, entry in sorted(prebuilt["tools"].items()):
@@ -91,11 +91,11 @@ def read_prebuilt(prebuilt):
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
-            return struct(error = error, pins = {}, urls = {})
+            return struct(error = error, entries = {}, pins = {}, urls = {})
         if not archive:
             pins[tool] = entry["sha256"]
             urls[tool] = [url.replace("{release}", entry["release"]) for url in templates]
-    return struct(error = "", pins = pins, urls = urls)
+    return struct(error = "", entries = prebuilt["tools"], pins = pins, urls = urls)
 
 def release_pins(plan, pins):
     """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""
@@ -128,6 +128,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
+            "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
         },
     )
 
@@ -330,6 +331,10 @@ def downloads_bzl(native_tools):
     else:
         lines.append("DOWNLOADED = {}")
     return "\n".join(lines + [""])
+
+def prebuilt_bzl(entries):
+    """Returns the hub prebuilt.bzl text: PREBUILT is entries, the decoded cli/prebuilt/prebuilt.json, which a .bzl file cannot read itself."""
+    return '"""The pins of cli/prebuilt/prebuilt.json."""\n\nPREBUILT = {}\n'.format(json.encode_indent(entries, indent = "    "))
 
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""

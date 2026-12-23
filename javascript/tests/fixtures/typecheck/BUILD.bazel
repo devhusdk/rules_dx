@@ -34,6 +34,7 @@ js_library(
         "lib.js",
         "page.mdx",
     ],
+    tags = ["manual"],
     deps = ["//:node_modules/vue"],
 )
 

@@ -251,13 +251,27 @@ def _unrecognized_impl(expected):
 
     return check
 
+def _tool_sources(target, tool):
+    """Returns the sources of each stage that runs the tool on the target."""
+    plans = [request for action in target.actions if action.mnemonic == "DxQualityPlan" for request in action_requests(action)]
+    return [stage["sources"] for request in plans for stage in request.doc["stages"] if stage["tool"] == tool]
+
+def _biome_impl(source):
+    def check(env, target):
+        asserts.equals(env, [[source]], _tool_sources(target, "biome"))
+
+    return check
+
+_JS_LINT_BUNDLE = real_make_bundle_aspect("lint", [_BIOME_MEMBER, _JS_MEMBER])
+_plain_js_library_test = target_test(_biome_impl("javascript/tests/conformance/format_dirty.js"), extra_target_under_test_aspects = [_JS_BUNDLE])
+_plain_js_binary_test = target_test(_biome_impl("javascript/tests/conformance/lint_dirty.js"), extra_target_under_test_aspects = [_JS_LINT_BUNDLE])
+_plain_ts_project_test = target_test(_biome_impl("typescript/tests/conformance/format_dirty.ts"), extra_target_under_test_aspects = [_JS_BUNDLE])
+
 def _cgo_impl(env, target):
     """Checks typos reads every source of a plain cgo target and the C files that get no clang-tidy are named."""
     text = [f.basename for f in target[OutputGroupInfo].dx_results.to_list() if f.basename.endswith("-text.pb")]
     asserts.equals(env, ["upstream_cgo-real-lint-text.pb"], text)
-    plans = [request for action in target.actions if action.mnemonic == "DxQualityPlan" for request in action_requests(action)]
-    typos = [stage["sources"] for request in plans for stage in request.doc["stages"] if stage["tool"] == "typos"]
-    asserts.equals(env, [["go/tests/fixtures/cgo/add.c", "go/tests/fixtures/cgo/add.h", "go/tests/fixtures/cgo/cgo.go"]], typos)
+    asserts.equals(env, [["go/tests/fixtures/cgo/add.c", "go/tests/fixtures/cgo/add.h", "go/tests/fixtures/cgo/cgo.go"]], _tool_sources(target, "typos"))
     asserts.equals(
         env,
         ["clang_tidy on go/tests/fixtures/cgo/add.c go/tests/fixtures/cgo/add.h: skipped, the target has no C or C++ compile command\n"],
@@ -266,7 +280,8 @@ def _cgo_impl(env, target):
 
 _cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
 
-_names_unrecognized_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_unrecognized_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_web_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.graphql\nattribute_shapes\tcore/quality/testdata/real_clean.html\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
 _names_every_shape_test = target_test(
     _unrecognized_impl(["".join(["attribute_shapes\tcore/quality/testdata/" + name + "\n" for name in ["real_clean.js", "real_clean.jsx", "real_clean.ts", "real_clean.tsx", "real_dirty.js"]])]),
     extra_target_under_test_aspects = [_JS_BUNDLE],
@@ -280,6 +295,7 @@ def _unrecognized_tests(name):
     _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
     _names_every_shape_test(name = name + "_shapes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_shapes")
+    _names_web_test(name = name + "_web_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_web")
     silent = {
         "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
         "data": "//core/quality/testdata:fixture_unrecognized_js_data",
@@ -289,7 +305,7 @@ def _unrecognized_tests(name):
     }
     for case, target in silent.items():
         _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["dependency", "named", "shapes", "unselected"] + silent.keys()]
+    return [name + "_" + case + "_test" for case in ["dependency", "named", "shapes", "unselected", "web"] + silent.keys()]
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
@@ -352,4 +368,7 @@ def bundle_analysis_tests(name):
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
     _cgo_test(name = name + "_plain_cgo", size = "small", target_under_test = "//go/tests/fixtures/cgo:upstream_cgo")
-    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_plain_cgo", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    _plain_js_library_test(name = name + "_plain_js_library", size = "small", target_under_test = "//javascript/tests/conformance:upstream_format_dirty")
+    _plain_js_binary_test(name = name + "_plain_js_binary", size = "small", target_under_test = "//javascript/tests/conformance:upstream_lint_dirty")
+    _plain_ts_project_test(name = name + "_plain_ts_project", size = "small", target_under_test = "//typescript/tests/conformance:upstream_format_dirty")
+    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

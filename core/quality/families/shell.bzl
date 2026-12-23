@@ -18,11 +18,14 @@ TOOLS = {
     },
 }
 
+_SCRIPT_SPECS = [("shell", ["bash", "sh", ""])]
+
 def _shell_sources(target, ctx):
+    """Recognizes a plain shell target; the script of a sh_binary or sh_test, unlike the files of a sh_library, is a shell script also without an extension."""
     if ShBinaryInfo not in target and ShInfo not in target:
         return None
     srcs = getattr(ctx.rule.files, "srcs", None)
-    return None if srcs == None else upstream_files(srcs, "shell")
+    return None if srcs == None else upstream_files(srcs, "shell", _SCRIPT_SPECS if ShBinaryInfo in target else None)
 
 RECOGNIZER = _shell_sources
 

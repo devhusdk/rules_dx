@@ -26,6 +26,12 @@ upstream_sh_binary(
     tags = ["manual"],
 )
 
+upstream_sh_binary(
+    name = "upstream_extensionless_dirty",
+    srcs = ["extensionless_dirty"],
+    tags = ["manual"],
+)
+
 upstream_sh_library(
     name = "upstream_library",
     srcs = ["clean.sh"],

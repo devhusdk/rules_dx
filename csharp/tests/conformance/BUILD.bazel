@@ -1,3 +1,4 @@
+load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_library = "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
@@ -28,6 +29,20 @@ csharp_library(
     srcs = ["quality/FormatDirty.cs"],
     out = "FormatDirty",
     tags = ["manual"],
+)
+
+upstream_csharp_library(
+    name = "upstream_format_dirty",
+    srcs = ["quality/FormatDirty.cs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
+)
+
+upstream_csharp_library(
+    name = "upstream_lint_dirty",
+    srcs = ["quality/LintDirty.cs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
 )
 
 csharp_binary(

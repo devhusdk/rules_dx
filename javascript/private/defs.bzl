@@ -12,6 +12,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
+load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_SPECS")
 
 visibility(["//..."])
 
@@ -28,11 +29,7 @@ _JS_ENTRY_EXTS = [".js", ".mjs", ".cjs"]
 
 _JS_LIBRARY_EXTS = _JS_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json", ".json5", ".jsonc"]
 
-_DX_JS_SOURCE_SPECS = [("javascript", ["js", "mjs", "cjs"]), ("jsx", "jsx")]
-
-_DX_JS_LIBRARY_SOURCE_SPECS = _DX_JS_SOURCE_SPECS + [("css", "css"), ("scss", "scss"), ("less", "less"), ("html", "html"), ("graphql", ["graphql", "gql"]), ("json5", "json5"), ("jsonc", "jsonc")]
-
-_JAVASCRIPT = dx_language_spec(what = "javascript_*", quality_specs = _DX_JS_LIBRARY_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS)
+_JAVASCRIPT = dx_language_spec(what = "javascript_*", quality_specs = JS_LIBRARY_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS)
 
 _javascript_library_forward = dx_library_forward_rule(
     _JAVASCRIPT,
@@ -154,7 +151,7 @@ def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kw
         upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, kwargs.get("data"))
     dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
-_javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, _DX_JS_SOURCE_SPECS)
+_javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SPECS)
 
 javascript_forward_test = _javascript_test
 

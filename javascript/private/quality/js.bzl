@@ -1,8 +1,10 @@
 """JavaScript and TypeScript real quality aspects."""
 
-load("//core/quality:family_hooks.bzl", "default_files_hook", "without")
+load("@aspect_rules_js//js:providers.bzl", "JsInfo")
+load("//core/quality:family_hooks.bzl", "default_files_hook", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
+load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOURCE_SPECS")
+load("//typescript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
 
 visibility(["//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -103,9 +105,11 @@ SHARD_SPECS = {
     },
 }
 
-def _tsc_hook(target, _ctx, resolved, _capability, _what, _shared):
+_PROGRAM_KINDS = ["js_binary", "js_test"]
+
+def _tsc_hook(target, ctx, resolved, _capability, _what, _shared):
     if TscInfo not in target:
-        return without(resolved, "tsc")
+        return without(resolved, "tsc", "list them in a js_library or ts_project to type-check them" if ctx.rule.kind in _PROGRAM_KINDS else "")
     info = target[TscInfo]
     return real_context(
         upstream = info.logs,
@@ -129,11 +133,26 @@ HOOKS = {
     "redocly": default_files_hook(["yaml", "yml", "json"]),
 }
 
+_SPECS = JS_LIBRARY_SOURCE_SPECS + TS_SOURCE_SPECS + [(framework, framework) for framework in FRAMEWORKS]
+
+def _js_sources(target, ctx):
+    """Recognizes a plain js_library, ts_project, js_binary or js_test."""
+    if ctx.rule.kind in _PROGRAM_KINDS:
+        srcs = getattr(ctx.rule.files, "entry_point", None)
+    elif JsInfo in target and (ctx.rule.kind == "js_library" or is_ts_project(ctx.rule.attr)):
+        srcs = ctx.rule.files.srcs
+    else:
+        return None
+    return None if srcs == None else upstream_files(srcs, "js", _SPECS)
+
+RECOGNIZER = _js_sources
+
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

@@ -259,8 +259,8 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "an extension names a language unless the language shares one with another",
-                [language_source_class(e) for e in ["js", "pl", "py", "sh", "yaml", "template", "txt"]],
-                ["javascript", "perl", "python", "shell", "", "", ""],
+                [language_source_class(e) for e in ["css", "graphql", "html", "js", "less", "pl", "py", "scss", "sh", "yaml", "template", "txt"]],
+                ["css", "graphql", "html", "javascript", "less", "perl", "python", "scss", "shell", "", "", ""],
             ),
             expect_equal(
                 "upstream unknown extension maps to empty",

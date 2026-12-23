@@ -1,3 +1,4 @@
+load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_library = "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
@@ -28,6 +29,22 @@ fsharp_library(
     name = "format_dirty",
     srcs = ["quality/FormatDirty.fs"],
     tags = ["manual"],
+    deps = ["@nuget//fsharp.core"],
+)
+
+upstream_fsharp_library(
+    name = "upstream_format_dirty",
+    srcs = ["quality/FormatDirty.fs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
+    deps = ["@nuget//fsharp.core"],
+)
+
+upstream_fsharp_library(
+    name = "upstream_lint_dirty",
+    srcs = ["quality/LintDirty.fs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
     deps = ["@nuget//fsharp.core"],
 )
 

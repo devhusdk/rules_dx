@@ -43,6 +43,7 @@ xdescribe = "xdescribe"
 writeable = "writeable"
 vertica = "vertica"
 thr = "thr"
+leafs = "leafs"
 
 [files]
 extend-exclude = [

@@ -96,6 +96,10 @@ subject //core/quality/testdata:upstream_go_test_subject
 field error=(none)
 field ownership=go:pass_test.go
 field recognized=True
+subject //core/quality/testdata:upstream_perl_binary_subject
+field error=(none)
+field ownership=perl:real_clean_perl
+field recognized=True
 subject //core/quality/testdata:upstream_python_binary_subject
 field error=(none)
 field ownership=python:real_clean.py
@@ -115,6 +119,10 @@ field recognized=True
 subject //core/quality/testdata:upstream_shell_binary_subject
 field error=(none)
 field ownership=shell:lint_dirty.sh
+field recognized=True
+subject //core/quality/testdata:upstream_shell_extensionless_subject
+field error=(none)
+field ownership=shell:extensionless_dirty
 field recognized=True
 subject //core/quality/testdata:upstream_shell_library_subject
 field error=(none)

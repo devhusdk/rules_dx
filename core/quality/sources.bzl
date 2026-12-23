@@ -86,18 +86,19 @@ _UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extensio
 )
 
 def _language_class_by_extension():
-    """Maps each file extension to a class of its language, leaving out the languages that share an extension, such as Kubernetes and Ansible: their extensions do not show what a file holds."""
+    """Maps each file extension to a class of the family that claims it, else to the class with its name, such as .scss. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
     claims = {}
     by_class = {}
-    for row in LANGS.values():
-        quality = row.get("quality", {})
+    for quality in CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]:
         extensions = _bare(quality.get("file_extensions", []))
         if quality.get("classes"):
             by_class[quality["classes"][0]] = extensions
-        for extension in extensions:
+        named = [name.rpartition(".")[2] for name in quality.get("file_names", []) if "." in name]
+        for extension in extensions + named:
             claims[extension] = claims.get(extension, 0) + 1
     distinct = {class_id: extensions for class_id, extensions in by_class.items() if all([claims[e] == 1 for e in extensions])}
-    return _class_by_extension(distinct) | _UPSTREAM_CLASS_BY_EXTENSION
+    unclaimed = {class_id: class_id for class_id in TAXONOMY_CLASSES if class_id not in claims}
+    return unclaimed | _class_by_extension(distinct) | _UPSTREAM_CLASS_BY_EXTENSION
 
 _LANGUAGE_CLASS_BY_EXTENSION = _language_class_by_extension()
 
@@ -108,6 +109,12 @@ def upstream_source_class(extension):
 def language_source_class(extension):
     """Returns a class of the language the extension names, or "" when the extension does not name one."""
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
+
+def spec_source_files(files, spec):
+    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches."""
+    extensions = spec[1] if type(spec[1]) == "list" else [spec[1]]
+    excluded = tuple(spec[2]) if len(spec) > 2 else ()
+    return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
 
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""

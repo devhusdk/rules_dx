@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -669,7 +669,7 @@ def real_policy_error(cfg, policy, capability, what):
 def real_upstream_direct_sources(recognizers, target, ctx):
     """Derives directly owned sources for an ordinary upstream native target."""
     recognized = False
-    files = []
+    buckets = {}
     for recognize in recognizers:
         found = recognize(target, ctx)
         if found == None:
@@ -679,21 +679,18 @@ def real_upstream_direct_sources(recognizers, target, ctx):
             if not holds_workspace_source(ctx.rule.files, generated = False):
                 continue
             return (True, {}, found.error)
-        files.extend(found.files)
+        specs = getattr(found, "specs", None)
+        if specs != None:
+            for spec in specs:
+                buckets.setdefault(spec[0], []).extend(spec_source_files(found.files, spec))
+            continue
+        for f in found.files:
+            class_id = upstream_source_class(f.extension)
+            if f.is_source and class_id != "":
+                buckets.setdefault(class_id, []).append(f)
     if not recognized:
         return (False, {}, "")
-    buckets = {}
-    for f in files:
-        if not f.is_source:
-            continue
-        class_id = upstream_source_class(f.extension)
-        if class_id == "":
-            continue
-        buckets.setdefault(class_id, []).append(f)
-    direct_sources = {}
-    for class_id in buckets.keys():
-        if len(buckets[class_id]) > 0:
-            direct_sources[class_id] = depset(buckets[class_id])
+    direct_sources = {class_id: depset(files) for class_id, files in buckets.items() if files}
     check_direct_sources(direct_sources, str(target.label))
     return (True, direct_sources, "")
 

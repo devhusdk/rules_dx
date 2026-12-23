@@ -5,6 +5,7 @@ load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
 visibility(["//core/quality", "//javascript/private/quality"])
 
@@ -28,12 +29,15 @@ def bin_relative(ctx, file):
         fail("tsc: " + file.path + " is not under " + prefix)
     return file.path[len(prefix):]
 
-def _is_ts_project(attrs):
+def is_ts_project(attrs):
+    """Reports whether the attributes are those of a ts_project."""
     return hasattr(attrs, "tsc") and hasattr(attrs, "_options") and hasattr(attrs, "tsconfig")
 
-_FRAMEWORKS = ["astro", "svelte", "vue", "mdx"]
+FRAMEWORKS = ["astro", "svelte", "vue", "mdx"]
 
-_JS_EXTENSIONS = ("js", "jsx", "mjs", "cjs")
+_DECLARATIONS = tuple(TS_DECLARATION_SUFFIXES)
+
+_EXTENSIONS = ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts")
 
 def _launcher(ctx, framework):
     return {
@@ -59,6 +63,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
     defaults = ctx.actions.declare_file("dx_tsc/%s.defaults.json" % name)
     ctx.actions.write(defaults, json.encode({"compilerOptions": {
+        "jsx": "preserve",
         "module": "ESNext",
         "moduleResolution": "Bundler",
         "skipLibCheck": True,
@@ -103,14 +108,14 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
 
 def _tsc_js_impl(target, ctx):
     """Type-checks a js_library's sources with one checker per framework, extending the project tsconfig."""
-    sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _JS_EXTENSIONS + tuple(_FRAMEWORKS)]
+    sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _EXTENSIONS + tuple(FRAMEWORKS) and not f.path.endswith(_DECLARATIONS)]
     if len(sources) == 0:
         return []
     base = _project_tsconfig(target) or ctx.file._default_tsconfig
 
-    declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(".d.ts")]
-    present = [fw for fw in _FRAMEWORKS if any([f.extension == fw for f in sources])]
-    plain = [f for f in sources if f.extension in _JS_EXTENSIONS] + declarations
+    declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
+    present = [fw for fw in FRAMEWORKS if any([f.extension == fw for f in sources])]
+    plain = [f for f in sources if f.extension in _EXTENSIONS] + declarations
     outputs = []
     if len(present) == 0:
         outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base))
@@ -126,7 +131,7 @@ def _tsc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind == "js_library" and JsInfo in target:
         return _tsc_js_impl(target, ctx)
-    if not _is_ts_project(attrs):
+    if not is_ts_project(attrs):
         for name in _PROJECT_ATTRS:
             project = single_target(getattr(attrs, name, None))
             if project != None and TscInfo in project:

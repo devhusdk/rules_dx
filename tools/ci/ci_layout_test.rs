@@ -10,6 +10,7 @@ mod tests {
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/prebuilt-pins.yml:attested",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -29,7 +30,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_only_the_check_and_the_docs() {
+    fn changes_run_only_the_check_the_docs_and_the_check_of_the_prebuilt_pins() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -377,6 +378,68 @@ mod tests {
     }
 
     #[test]
+    fn the_prebuilt_files_are_attested_before_they_are_public_by_a_job_that_runs_no_code() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let document = ci_workflow::document(PATH).expect("workflow parses");
+        let mut signers = Vec::new();
+        for (job, body) in ci_workflow::jobs_of(&document) {
+            if granted(&document, body)["id-token"] != "write" {
+                continue;
+            }
+            for step in ci_workflow::steps_of(body) {
+                let uses = text_at(step, "/uses");
+                assert!(
+                    ["actions/attest@", "actions/download-artifact@"]
+                        .iter()
+                        .any(|action| uses.starts_with(action)),
+                    "{job}: {step}"
+                );
+            }
+            signers.push(job);
+        }
+        assert_eq!(signers, ["attest"]);
+        let needs = &document["jobs"]["publish"]["needs"];
+        assert!(
+            needs
+                .as_array()
+                .is_some_and(|needs| needs.contains(&Value::from("attest")))
+        );
+    }
+
+    #[test]
+    fn the_digests_that_are_attested_come_only_from_a_job_that_runs_the_code_of_main() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let attest = ci_workflow::job(PATH, "attest").expect("attest job");
+        let ids: Vec<&Value> = ci_workflow::steps_of(&attest)
+            .iter()
+            .filter(|step| text_at(step, "/uses").starts_with("actions/download-artifact@"))
+            .map(|step| &step["with"]["artifact-ids"])
+            .collect();
+        assert_eq!(ids, ["${{ needs.check.outputs.sums }}"]);
+        let check = ci_workflow::job(PATH, "check").expect("check job");
+        assert_eq!(
+            check["outputs"]["sums"],
+            "${{ steps.sums.outputs.artifact-id }}"
+        );
+        let steps = ci_workflow::steps_of(&check);
+        let upload = steps
+            .iter()
+            .find(|step| step["id"] == "sums")
+            .expect("the step that uploads the digests");
+        assert!(text_at(upload, "/uses").starts_with("actions/upload-artifact@"));
+        let checkouts: Vec<&Value> = steps
+            .iter()
+            .filter(|step| {
+                step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("actions/checkout@"))
+            })
+            .collect();
+        assert_eq!(checkouts.len(), 1);
+        assert!(checkouts[0]["with"].get("ref").is_none());
+    }
+
+    #[test]
     fn the_prebuilt_cleanup_holds_the_app_key_only_when_it_is_told_to_delete() {
         const PATH: &str = ".github/workflows/prebuilt-clean.yml";
         let triggers = ci_workflow::triggers(PATH).expect("workflow has triggers");
@@ -411,7 +474,7 @@ mod tests {
             (
                 ".github/workflows/prebuilt.yml",
                 "build",
-                &["gather", "publish"][..],
+                &["gather", "check", "publish"][..],
             ),
             (
                 ".github/workflows/release.yml",

@@ -34,6 +34,7 @@ java_test(
     srcs = [
         "src/dx/quality/javac/JavacCheckTest.java",
         "src/dx/quality/javac/JavacErrorProneCases.java",
+        "src/dx/quality/javac/JavacInputsCases.java",
     ],
     data = [
         "//core/quality/configs/errorprone:config.flags",
@@ -68,6 +69,21 @@ java_test(
     deps = ["//java/private/quality/tools/worker"],
 )
 
+java_test(
+    name = "jar_copies_test",
+    size = "small",
+    srcs = [
+        "src/dx/quality/worker/JarCopiesTest.java",
+        "src/dx/quality/worker/JarRequestCases.java",
+    ],
+    main_class = "dx.quality.worker.JarCopiesTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/worker",
+    ],
+)
+
 java_binary(
     name = "host_fixture_tool",
     srcs = [
@@ -98,6 +114,58 @@ java_test(
     ],
 )
 
+runtime_jars_rule(
+    name = "dependency_analyzer_jars",
+    testonly = True,
+    deps = ["@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer"],
+)
+
+runtime_jars_rule(
+    name = "scala_fixture_jars",
+    testonly = True,
+    deps = ["//scala/tests/fixtures/adopt_scala/solo"],
+)
+
+_HOSTED_TOOLS = [
+    "detekt",
+    "google_java_format",
+    "ktfmt",
+    "pmd",
+    "scalafix",
+    "spotbugs",
+]
+
+java_test(
+    name = "hosted_inputs_test",
+    size = "medium",
+    srcs = ["src/dx/quality/host/HostedInputsTest.java"],
+    args = JVM_HOST_FLAGS,
+    data = [
+        ":scala_fixture_jars",
+        "//core/quality/configs/detekt:config.yml",
+        "//core/quality/configs/pmd:config.xml",
+        "//core/quality/tests/testdata/spotbugs_owned:dep",
+        "//scala/tests/fixtures/adopt_scala/solo:Pure.scala",
+    ] + ["//java/private/quality/tools:%s_hosted" % tool for tool in _HOSTED_TOOLS],
+    env = {
+        "DETEKT_CONFIG": "$(rlocationpath //core/quality/configs/detekt:config.yml)",
+        "DIRTY_JAR": "$(rlocationpath //core/quality/tests/testdata/spotbugs_owned:dep)",
+        "PMD_CONFIG": "$(rlocationpath //core/quality/configs/pmd:config.xml)",
+        "SCALA_JARS": "$(rlocationpaths :scala_fixture_jars)",
+        "SCALA_SOURCE": "$(rlocationpath //scala/tests/fixtures/adopt_scala/solo:Pure.scala)",
+    } | {
+        tool.upper() + "_JARS": "$(rlocationpaths //java/private/quality/tools:%s_hosted)" % tool
+        for tool in _HOSTED_TOOLS
+    },
+    main_class = "dx.quality.host.HostedInputsTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
+        "//java/private/quality/tools/worker",
+    ],
+)
+
 java_test(
     name = "tool_jars_test",
     size = "small",
@@ -112,8 +180,14 @@ java_test(
     size = "small",
     srcs = ["src/dx/quality/kotlinc/KotlincCheckTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
-    data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
-    env = {"STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS)},
+    data = [
+        "//java/private/quality/tools/kotlinc_check:compiler_jars",
+        "@com_github_jetbrains_kotlin//:allopen-compiler-plugin",
+    ],
+    env = {
+        "ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)",
+        "STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS),
+    },
     main_class = "dx.quality.kotlinc.KotlincCheckTest",
     use_testrunner = False,
     deps = [
@@ -134,17 +208,20 @@ java_test(
     size = "small",
     srcs = [
         "src/dx/quality/scalac/ScalacCheckTest.java",
+        "src/dx/quality/scalac/ScalacInputsCases.java",
         "src/dx/quality/scalac/ScalacSettleCases.java",
         "src/dx/quality/scalac/ScalacWarningCases.java",
     ],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [
+        ":dependency_analyzer_jars",
         ":scalac_compiler_jars",
         "//core/quality/configs/wartremover:config.txt",
         "//core/quality/configs/wartremover:scala2.txt",
         "@dx_wartremover_2_13_18//jar",
     ],
     env = {
+        "ANALYZER_JARS": "$(rlocationpaths :dependency_analyzer_jars)",
         "STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS),
         "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_2_13_18//jar)",
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
@@ -166,6 +243,7 @@ java_test(
     srcs = [
         "src/dx/quality/scalac/Scala3CheckTest.java",
         "src/dx/quality/scalac/Scala3WarningCases.java",
+        "src/dx/quality/scalac/ScalacInputsCases.java",
     ],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
     data = [
@@ -738,6 +816,8 @@ java_library(
     srcs = [
         "src/dx/quality/checktest/CheckTestSupport.java",
         "src/dx/quality/checktest/CompilerChecks.java",
+        "src/dx/quality/checktest/HeldInputs.java",
     ],
     visibility = ["//visibility:public"],
+    deps = ["//java/private/quality/tools/worker"],
 )

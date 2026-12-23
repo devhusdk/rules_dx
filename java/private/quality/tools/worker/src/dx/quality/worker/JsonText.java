@@ -20,7 +20,8 @@ public final class JsonText {
     return new JsonParser(source).value();
   }
 
-  static String quote(final String text) {
+  /** {@code text} as a JSON string. */
+  public static String quote(final String text) {
     final StringBuilder out = new StringBuilder(text.length() + 2).append('"');
     for (int i = 0; i < text.length(); i++) {
       final char letter = text.charAt(i);

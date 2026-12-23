@@ -17,6 +17,7 @@ pub mod dub;
 pub mod hub;
 pub mod julia;
 pub mod opam;
+pub mod package_resolved;
 pub mod paket;
 mod perl;
 pub mod pnpm;

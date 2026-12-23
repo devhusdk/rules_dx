@@ -226,21 +226,27 @@ dependencies = ["upper>=1.0,<2.0", "excluded!=1.2", "compatible~=1.4", "any"]
     dx_testing::write(
         &lock,
         r#"
+version = 1
+
 [[package]]
 name = "upper"
 version = "2.5.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "excluded"
 version = "1.3.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "compatible"
 version = "1.5.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "any"
 version = "0.1.0rc1"
+source = { registry = "https://pypi.org/simple" }
 "#,
     );
     let mut out = String::new();

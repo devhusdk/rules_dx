@@ -1026,10 +1026,16 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
-    let texts = read_texts(workspace, name, &target.set.locks, &mut acc.reads);
+    let locks = read_files(
+        workspace,
+        name,
+        &target.set.locks,
+        &mut acc.reads,
+        dx_lockfiles::pubspec_lock::packages,
+    );
     acc.found.merge(pub_dev::outdated(
         name,
-        &texts,
+        &locks,
         only,
         prereleases,
         pub_dev::DEFAULT_BASE,
@@ -2558,6 +2564,11 @@ pub(crate) mod tests {
                 "app/dub.selections.json",
                 "{\n  \"versions\": [\n",
             ),
+            (
+                Ecosystem::Pub,
+                "app/pubspec.lock",
+                "packages:\n  a:\n    source: hosted\n    version: \"1.0.0\"\n",
+            ),
         ] {
             let hub = HUBS
                 .iter()
@@ -2650,6 +2661,13 @@ pub(crate) mod tests {
                 "app/luarocks.lock.json",
                 "app/luarocks.lock.json",
                 "{\n  \"packages\": [\n",
+            ),
+            (
+                Ecosystem::Pub,
+                "app/pubspec.yaml",
+                "app/pubspec.lock",
+                "app/pubspec.lock",
+                "packages:\n  a:\n    source: hosted\n    version: \"1.0.0\"\n",
             ),
         ] {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");

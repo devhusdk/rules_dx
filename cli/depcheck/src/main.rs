@@ -193,7 +193,7 @@ mod tests {
             "version = 4\n\n[[package]]\nname = \"hello\"\nversion = \"0.0.0\"\n\n\
              [[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n\
              source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
-             checksum = \"fixture\"\n",
+             checksum = \"f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d\"\n",
         )
         .expect("lock");
         let result = run_from([

@@ -87,6 +87,7 @@ version = "2.0.48"
 [[package]]
 name = "syn"
 version = "2.0.48"
+source = "git+https://example.com/syn#abc"
 "#,
     );
     let pkgs = parse_rust_lock(&lock).expect("parse");

@@ -128,7 +128,7 @@ url {
             ),
             (
                 format!("{ours}{theirs}"),
-                "pins fmt-lite at both 0.9.0 and 0.10.0",
+                "pins fmt-lite at both 0.9.0 and 0.10.0 on line 8",
             ),
         ] {
             let locked = LOCKED.replace(ours, &pins);

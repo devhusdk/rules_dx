@@ -347,13 +347,14 @@ use_repo(opam, "opam")
 An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
-- They also fail, and name the file, when it has no `depends:` list or a package in it has no single `= "<version>"`. Run `opam lock`.
+- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Run `opam lock`.
 - `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
 - A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit, or with `v` and a digit, and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0`, `v0.17.0` or `0.9.0~rc1`.
 - With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
-- `dx security` matches the locked packages, without the OCaml compiler and dune, against the `opam` advisories.
+- `dx security` matches the locked packages against the `opam` advisories.
+- `dx security` and `dx license` leave out the OCaml compiler packages and dune, because the hub skips them and builds use the versions that rules_dx pins.
 
 ## swiftpm
 

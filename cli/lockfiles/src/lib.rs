@@ -29,6 +29,13 @@ impl Error {
         }
     }
 
+    pub(crate) fn at(line: usize, problem: &str) -> Self {
+        Self {
+            line: Some(line),
+            message: format!("{problem} on line {line}"),
+        }
+    }
+
     #[inline]
     #[must_use]
     pub const fn line(&self) -> Option<usize> {

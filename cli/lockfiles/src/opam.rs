@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use alloc::collections::btree_map::Entry;
+use alloc::collections::btree_map;
 
 use dx_conflict::is_conflict_marker;
 
@@ -48,17 +48,44 @@ enum Kind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Token {
     kind: Kind,
+    line: usize,
     text: String,
 }
 
 impl Token {
-    const fn new(kind: Kind, text: String) -> Self {
-        Self { kind, text }
-    }
-
     fn is(&self, kind: Kind, text: &str) -> bool {
         self.kind == kind && self.text == text
     }
+
+    fn is_sign(&self) -> bool {
+        self.kind == Kind::Word && self.text.starts_with(is_sign)
+    }
+
+    fn is_comparison(&self) -> bool {
+        self.kind == Kind::Word
+            && matches!(self.text.as_str(), "=" | "!=" | "<" | "<=" | ">" | ">=")
+    }
+
+    fn is_joint(&self) -> bool {
+        self.is(Kind::Word, "&") || self.is(Kind::Word, "|")
+    }
+
+    fn unexpected(&self) -> Error {
+        Error::at(self.line, &format!("has an unexpected {}", self.render()))
+    }
+
+    fn render(&self) -> String {
+        match self.kind {
+            Kind::Str => format!("\"{}\"", self.text),
+            Kind::Close | Kind::Open | Kind::Word => self.text.clone(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Entry<'token> {
+    filter: &'token [Token],
+    name: &'token Token,
 }
 
 #[inline]
@@ -71,26 +98,29 @@ pub fn is_toolchain(name: &str) -> bool {
 
 #[inline]
 pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
-    let list =
-        field(&tokens(text)?, "depends")?.ok_or_else(|| Error::new("has no depends field"))?;
+    let all = tokens(text)?;
+    let list = field(&all, "depends")?.ok_or_else(|| Error::new("has no depends field"))?;
     let mut out = BTreeMap::new();
-    for (name, filter) in entries(&list)? {
-        let version = version(&filter)
-            .ok_or_else(|| Error::new(format!("has no = version for {name}")))?
+    for Entry { filter, name } in entries(list, false)? {
+        let version = version(filter)
+            .ok_or_else(|| Error::at(name.line, &format!("has no = version for {}", name.text)))?
             .to_owned();
-        let dev = is_dev(&filter);
-        match out.entry(name) {
-            Entry::Vacant(slot) => {
+        let dev = is_dev(filter);
+        match out.entry(name.text.clone()) {
+            btree_map::Entry::Vacant(slot) => {
                 let _pin = slot.insert(Pin { dev, version });
             }
-            Entry::Occupied(slot) if slot.get().version != version => {
-                return Err(Error::new(format!(
-                    "pins {} at both {} and {version}",
-                    slot.key(),
-                    slot.get().version
-                )));
+            btree_map::Entry::Occupied(slot) if slot.get().version != version => {
+                return Err(Error::at(
+                    name.line,
+                    &format!(
+                        "pins {} at both {} and {version}",
+                        slot.key(),
+                        slot.get().version
+                    ),
+                ));
             }
-            Entry::Occupied(mut slot) => slot.get_mut().dev &= dev,
+            btree_map::Entry::Occupied(mut slot) => slot.get_mut().dev &= dev,
         }
     }
     Ok(out)
@@ -98,31 +128,34 @@ pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
 
 #[inline]
 pub fn dependencies(text: &str, key: &str) -> Result<Vec<Dependency>, Error> {
-    let Some(list) = field(&tokens(text)?, key)? else {
+    let all = tokens(text)?;
+    let Some(list) = field(&all, key)? else {
         return Ok(Vec::new());
     };
-    Ok(entries(&list)?
+    Ok(entries(list, true)?
         .into_iter()
-        .map(|(name, filter)| Dependency {
-            dev: is_dev(&filter),
-            filter: render(&filter),
-            name,
+        .map(|Entry { filter, name }| Dependency {
+            dev: is_dev(filter),
+            filter: filter
+                .iter()
+                .map(Token::render)
+                .collect::<Vec<_>>()
+                .join(" "),
+            name: name.text.clone(),
         })
         .collect())
 }
 
 #[inline]
 pub fn source(text: &str) -> Result<Source, Error> {
-    let section = field(&tokens(text)?, "url")?.ok_or_else(|| Error::new("has no url section"))?;
-    let body = inside(&section);
-    let src = field(body, "src")?
-        .and_then(|found| {
-            found
-                .first()
-                .filter(|token| token.kind == Kind::Str)
-                .map(|token| token.text.clone())
-        })
-        .ok_or_else(|| Error::new("has a url section without src"))?;
+    let all = tokens(text)?;
+    let section = field(&all, "url")?.ok_or_else(|| Error::new("has no url section"))?;
+    let body = inside(section);
+    let src = match field(body, "src")? {
+        Some([found]) if found.kind == Kind::Str => found.text.clone(),
+        Some([found, ..]) => return Err(found.unexpected()),
+        Some([]) | None => return Err(Error::new("has a url section without src")),
+    };
     if !src.starts_with("https://") {
         return Err(Error::new(format!(
             "has the source {src}, which is not https"
@@ -140,30 +173,29 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
     let text = source.strip_prefix('\u{feff}').unwrap_or(source);
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
-    let mut idx = 0usize;
-    while let Some(&ch) = chars.get(idx) {
-        let rest = chars.get(idx..).unwrap_or_default();
-        if ch.is_whitespace() {
-            idx = idx.saturating_add(1);
+    let mut open: Vec<Token> = Vec::new();
+    let mut rest = chars.as_slice();
+    let mut line = 1usize;
+    while let Some(&ch) = rest.first() {
+        let (length, found) = if ch.is_whitespace() {
+            (1, None)
         } else if ch == '#' {
-            idx = idx.saturating_add(run(rest, |next| next != '\n'));
+            (run(rest, |next| next != '\n'), None)
         } else if rest.starts_with(&['(', '*']) {
             let end = rest
                 .windows(2)
                 .skip(2)
                 .position(|pair| pair == ['*', ')'])
-                .ok_or_else(|| Error::new("has an unterminated comment"))?;
-            idx = idx.saturating_add(end).saturating_add(4);
+                .ok_or_else(|| Error::at(line, "has an unterminated comment"))?;
+            (end.saturating_add(4), None)
         } else if ch == '"' {
-            let (value, length) = string(rest)?;
-            out.push(Token::new(Kind::Str, value));
-            idx = idx.saturating_add(length);
+            let (value, length) =
+                string(rest).ok_or_else(|| Error::at(line, "has an unterminated string"))?;
+            (length, Some((Kind::Str, value)))
         } else if matches!(ch, '[' | '{' | '(') {
-            out.push(Token::new(Kind::Open, ch.to_string()));
-            idx = idx.saturating_add(1);
+            (1, Some((Kind::Open, ch.to_string())))
         } else if matches!(ch, ']' | '}' | ')') {
-            out.push(Token::new(Kind::Close, ch.to_string()));
-            idx = idx.saturating_add(1);
+            (1, Some((Kind::Close, ch.to_string())))
         } else {
             let length = if is_sign(ch) {
                 run(rest, |next| {
@@ -174,12 +206,6 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
             };
             let word: String = rest.iter().take(length).collect();
             if is_conflict_marker(&word) {
-                let line = chars
-                    .iter()
-                    .take(idx)
-                    .filter(|before| **before == '\n')
-                    .count()
-                    .saturating_add(1);
                 return Err(Error {
                     line: Some(line),
                     message: format!(
@@ -187,11 +213,41 @@ fn tokens(source: &str) -> Result<Vec<Token>, Error> {
                     ),
                 });
             }
-            out.push(Token::new(Kind::Word, word));
-            idx = idx.saturating_add(length);
+            (length, Some((Kind::Word, word)))
+        };
+        if let Some((kind, word)) = found {
+            let token = Token {
+                kind,
+                line,
+                text: word,
+            };
+            match kind {
+                Kind::Open => open.push(token.clone()),
+                Kind::Close => {
+                    if !open.pop().is_some_and(|start| {
+                        matches!(
+                            (start.text.as_str(), token.text.as_str()),
+                            ("[", "]") | ("{", "}") | ("(", ")")
+                        )
+                    }) {
+                        return Err(token.unexpected());
+                    }
+                }
+                Kind::Str | Kind::Word => {}
+            }
+            out.push(token);
         }
+        let (read, tail) = rest.split_at_checked(length).unwrap_or((rest, &[]));
+        line = line.saturating_add(read.iter().filter(|next| **next == '\n').count());
+        rest = tail;
     }
-    Ok(out)
+    match open.pop() {
+        Some(start) => Err(Error::at(
+            start.line,
+            &format!("has an unclosed {}", start.text),
+        )),
+        None => Ok(out),
+    }
 }
 
 fn run(chars: &[char], wanted: impl Fn(char) -> bool) -> usize {
@@ -212,7 +268,7 @@ const fn is_word(ch: char) -> bool {
         || matches!(ch, '"' | '[' | ']' | '{' | '}' | '(' | ')' | '#'))
 }
 
-fn string(chars: &[char]) -> Result<(String, usize), Error> {
+fn string(chars: &[char]) -> Option<(String, usize)> {
     let quote: &[char] = if chars.starts_with(&['"', '"', '"']) {
         &['"', '"', '"']
     } else {
@@ -222,51 +278,84 @@ fn string(chars: &[char]) -> Result<(String, usize), Error> {
     let mut idx = quote.len();
     while let Some(rest) = chars.get(idx..).filter(|rest| !rest.is_empty()) {
         if rest.starts_with(quote) {
-            return Ok((value, idx.saturating_add(quote.len())));
+            return Some((value, idx.saturating_add(quote.len())));
         }
         let escaped = rest.starts_with(&['\\']);
         value.extend(rest.get(usize::from(escaped)));
         idx = idx.saturating_add(if escaped { 2 } else { 1 });
     }
-    Err(Error::new("has an unterminated string"))
-}
-
-fn field(all: &[Token], key: &str) -> Result<Option<Vec<Token>>, Error> {
-    let mut depth = 0usize;
-    let wanted = format!("{key}:");
-    for (idx, token) in all.iter().enumerate() {
-        match token.kind {
-            Kind::Open => depth = depth.saturating_add(1),
-            Kind::Close => depth = depth.saturating_sub(1),
-            Kind::Word if depth == 0 && (token.text == wanted || token.text == key) => {
-                let rest = all.get(idx.saturating_add(1)..).unwrap_or_default();
-                let start = usize::from(rest.first().is_some_and(|next| next.is(Kind::Word, ":")));
-                return value(rest.get(start..).unwrap_or_default())
-                    .map(|found| Some(found.to_vec()))
-                    .ok_or_else(|| Error::new(format!("has an unterminated {key} field")));
-            }
-            Kind::Str | Kind::Word => {}
-        }
-    }
-    Ok(None)
-}
-
-fn value(rest: &[Token]) -> Option<&[Token]> {
-    let mut depth = 0usize;
-    for (idx, token) in rest.iter().enumerate() {
-        match token.kind {
-            Kind::Open => depth = depth.saturating_add(1),
-            Kind::Close => depth = depth.saturating_sub(1),
-            Kind::Str | Kind::Word => {}
-        }
-        let end = idx.saturating_add(1);
-        let filtered =
-            token.kind == Kind::Str && rest.get(end).is_some_and(|next| next.is(Kind::Open, "{"));
-        if depth == 0 && !filtered {
-            return rest.get(..end);
-        }
-    }
     None
+}
+
+fn field<'token>(all: &'token [Token], key: &str) -> Result<Option<&'token [Token]>, Error> {
+    let mut found = None;
+    let mut rest = all;
+    while let Some(first) = rest.first() {
+        let (name, body) = field_start(rest).ok_or_else(|| first.unexpected())?;
+        let (value, tail) = body
+            .split_at_checked(field_end(body)?)
+            .unwrap_or((body, &[]));
+        if name == key {
+            if value.is_empty() {
+                return Err(Error::at(first.line, &format!("has no value for {key}")));
+            }
+            if found.replace(value).is_some() {
+                return Err(Error::at(first.line, &format!("has a second {key} field")));
+            }
+        }
+        rest = tail;
+    }
+    Ok(found)
+}
+
+fn field_start(rest: &[Token]) -> Option<(&str, &[Token])> {
+    let (first, tail) = rest.split_first()?;
+    if first.kind != Kind::Word || first.is_sign() || first.text == ":" {
+        return None;
+    }
+    if let Some(name) = first.text.strip_suffix(':') {
+        return Some((name, tail));
+    }
+    match *tail {
+        [ref colon, ref body @ ..] if colon.is(Kind::Word, ":") => Some((&first.text, body)),
+        [ref open, ..] if open.is(Kind::Open, "{") => Some((&first.text, tail)),
+        [ref label, ref open, ..] if label.kind == Kind::Str && open.is(Kind::Open, "{") => {
+            Some((&first.text, tail))
+        }
+        _ => None,
+    }
+}
+
+fn field_end(body: &[Token]) -> Result<usize, Error> {
+    let mut end = 0usize;
+    let mut ended = false;
+    while let Some((first, tail)) = body.get(end..).and_then(<[_]>::split_first) {
+        let rest = body.get(end..).unwrap_or_default();
+        let named =
+            first.text.ends_with(':') || tail.first().is_some_and(|next| next.is(Kind::Word, ":"));
+        if field_start(rest).is_some() && (named || end > 0) {
+            break;
+        }
+        if ended && !first.is_sign() && !first.is(Kind::Open, "{") {
+            return Err(first.unexpected());
+        }
+        ended = first.kind != Kind::Word;
+        end = end.saturating_add(group(rest).len());
+    }
+    Ok(end)
+}
+
+fn group(rest: &[Token]) -> &[Token] {
+    let mut depth = 0usize;
+    let end = rest.iter().position(|token| {
+        match token.kind {
+            Kind::Open => depth = depth.saturating_add(1),
+            Kind::Close => depth = depth.saturating_sub(1),
+            Kind::Str | Kind::Word => {}
+        }
+        depth == 0
+    });
+    end.and_then(|last| rest.get(..=last)).unwrap_or(rest)
 }
 
 fn inside(group: &[Token]) -> &[Token] {
@@ -276,36 +365,118 @@ fn inside(group: &[Token]) -> &[Token] {
         .map_or(&[], |(_, inner)| inner)
 }
 
-fn entries(list: &[Token]) -> Result<Vec<(String, Vec<Token>)>, Error> {
-    let bracketed = list.first().is_some_and(|token| token.is(Kind::Open, "["));
-    let mut rest = if bracketed { inside(list) } else { list };
-    let mut out: Vec<(String, Vec<Token>)> = Vec::new();
-    while let Some(token) = rest.first() {
-        let mut length = 1usize;
-        if token.kind == Kind::Str {
-            out.push((token.text.clone(), Vec::new()));
-        } else if token.is(Kind::Open, "{") {
-            let group =
-                value(rest).ok_or_else(|| Error::new("has an unterminated dependency filter"))?;
-            if let Some(last) = out.last_mut() {
-                last.1 = inside(group).to_vec();
+fn entries(value: &[Token], manifest: bool) -> Result<Vec<Entry<'_>>, Error> {
+    let mut out = Vec::new();
+    let rest = match value.split_first() {
+        Some((open, mut rest)) if open.is(Kind::Open, "[") => {
+            while rest.first().is_some_and(|token| token.kind != Kind::Close) {
+                rest = formula(rest, manifest, &mut out)?;
             }
-            length = group.len();
+            rest.get(1..).unwrap_or_default()
         }
-        rest = rest.get(length..).unwrap_or_default();
-    }
-    Ok(out)
+        _ => formula(value, manifest, &mut out)?,
+    };
+    rest.first()
+        .map_or(Ok(out), |token| Err(token.unexpected()))
 }
 
-fn render(tokens: &[Token]) -> String {
-    tokens
-        .iter()
-        .map(|token| match token.kind {
-            Kind::Str => format!("\"{}\"", token.text),
-            Kind::Close | Kind::Open | Kind::Word => token.text.clone(),
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+fn formula<'token>(
+    value: &'token [Token],
+    manifest: bool,
+    out: &mut Vec<Entry<'token>>,
+) -> Result<&'token [Token], Error> {
+    let mut rest = value;
+    loop {
+        let Some((first, tail)) = rest.split_first() else {
+            return Ok(rest);
+        };
+        rest = if manifest && first.is(Kind::Open, "(") {
+            let mut inner = formula(tail, manifest, out)?;
+            while inner.first().is_some_and(|token| token.kind != Kind::Close) {
+                inner = formula(inner, manifest, out)?;
+            }
+            closed(inner)?
+        } else if first.kind == Kind::Str && !first.text.is_empty() {
+            let (filter, after) = match tail.split_first() {
+                Some((open, body)) if open.is(Kind::Open, "{") => {
+                    let found = group(tail);
+                    if found.len() > 2 {
+                        let _after = closed(condition(body, manifest)?)?;
+                    }
+                    (inside(found), tail.get(found.len()..).unwrap_or_default())
+                }
+                _ => (Default::default(), tail),
+            };
+            out.push(Entry {
+                filter,
+                name: first,
+            });
+            after
+        } else {
+            return Err(first.unexpected());
+        };
+        match rest.split_first() {
+            Some((joint, next)) if manifest && joint.is_joint() => {
+                if next.is_empty() {
+                    return Err(joint.unexpected());
+                }
+                rest = next;
+            }
+            _ => return Ok(rest),
+        }
+    }
+}
+
+fn closed(rest: &[Token]) -> Result<&[Token], Error> {
+    match rest.split_first() {
+        Some((token, _)) if token.kind != Kind::Close => Err(token.unexpected()),
+        Some((_, tail)) => Ok(tail),
+        None => Ok(rest),
+    }
+}
+
+fn condition(value: &[Token], manifest: bool) -> Result<&[Token], Error> {
+    let mut rest = term(value, manifest)?;
+    while let Some((next, tail)) = rest.split_first() {
+        rest = if next.is_joint() {
+            term(tail, manifest)?
+        } else if manifest && next.kind != Kind::Close {
+            term(rest, manifest)?
+        } else {
+            break;
+        };
+    }
+    Ok(rest)
+}
+
+fn term(value: &[Token], manifest: bool) -> Result<&[Token], Error> {
+    let Some((first, tail)) = value.split_first() else {
+        return Ok(value);
+    };
+    if first.is(Kind::Word, "!") || first.is(Kind::Word, "?") {
+        return term(tail, manifest);
+    }
+    if first.is_comparison() {
+        return operand(tail, manifest);
+    }
+    let rest = operand(value, manifest)?;
+    match rest.split_first() {
+        Some((sign, right)) if sign.is_comparison() => operand(right, manifest),
+        _ => Ok(rest),
+    }
+}
+
+fn operand(value: &[Token], manifest: bool) -> Result<&[Token], Error> {
+    match value.split_first() {
+        Some((open, tail)) if open.is(Kind::Open, "(") => closed(condition(tail, manifest)?),
+        Some((token, tail))
+            if token.kind == Kind::Str || (token.kind == Kind::Word && !token.is_sign()) =>
+        {
+            Ok(tail)
+        }
+        Some((token, _)) => Err(token.unexpected()),
+        None => Ok(value),
+    }
 }
 
 fn split<'filter>(filter: &'filter [Token], sign: &str) -> Vec<&'filter [Token]> {
@@ -326,7 +497,7 @@ fn is_group(filter: &[Token]) -> bool {
     filter
         .first()
         .is_some_and(|token| token.is(Kind::Open, "("))
-        && value(filter).is_some_and(|group| group.len() == filter.len())
+        && group(filter).len() == filter.len()
 }
 
 fn is_dev(filter: &[Token]) -> bool {
@@ -358,7 +529,9 @@ fn version(filter: &[Token]) -> Option<&str> {
         return versions.all(|other| other == first).then_some(first);
     }
     match *filter {
-        [ref sign, ref found] if sign.is(Kind::Word, "=") && found.kind == Kind::Str => {
+        [ref sign, ref found]
+            if sign.is(Kind::Word, "=") && found.kind == Kind::Str && !found.text.is_empty() =>
+        {
             Some(&found.text)
         }
         _ => None,
@@ -415,27 +588,27 @@ mod tests {
         (
             "one package pinned at two versions",
             "depends: [\"fmt\" {= \"1\"} \"fmt\" {= \"2\"}]\n",
-            Err("pins fmt at both 1 and 2"),
+            Err("pins fmt at both 1 and 2 on line 1"),
         ),
         (
             "no filter",
             "depends: [\"fmt\"]\n",
-            Err("has no = version for fmt"),
+            Err("has no = version for fmt on line 1"),
         ),
         (
             "a range",
             "depends: [\"fmt\" {>= \"1\"}]\n",
-            Err("has no = version for fmt"),
+            Err("has no = version for fmt on line 1"),
         ),
         (
             "a choice of versions",
             "depends: [\"fmt\" {= \"1\" | = \"2\"}]\n",
-            Err("has no = version for fmt"),
+            Err("has no = version for fmt on line 1"),
         ),
         (
             "two versions at once",
             "depends: [\"fmt\" {= \"1\" & = \"2\"}]\n",
-            Err("has no = version for fmt"),
+            Err("has no = version for fmt on line 1"),
         ),
         (
             "no list",
@@ -445,17 +618,97 @@ mod tests {
         (
             "a list cut short",
             "depends: [\"fmt\" {= \"1\"}\n",
-            Err("has an unterminated depends field"),
+            Err("has an unclosed [ on line 1"),
         ),
         (
             "a string cut short",
             "depends: [\"fmt\" {= \"1\"}]\nsynopsis: \"a\n",
-            Err("has an unterminated string"),
+            Err("has an unterminated string on line 2"),
         ),
         (
             "a comment cut short",
             "depends: [\"fmt\" {= \"1\"}]\n(* a\n",
-            Err("has an unterminated comment"),
+            Err("has an unterminated comment on line 2"),
+        ),
+        (
+            "a closing bracket of the wrong type",
+            "depends: [\n  \"a\" {= \"1\"}} \"b\" {= \"2\"}]\n",
+            Err("has an unexpected } on line 2"),
+        ),
+        (
+            "a second package without brackets",
+            "depends: \"a\" {= \"1\"}\n\"b\" {= \"2\"}\n",
+            Err("has an unexpected \"b\" on line 2"),
+        ),
+        (
+            "a field without a value",
+            "name: \"a\"\ndepends:\nbuild: [\"dune\"]\n",
+            Err("has no value for depends on line 2"),
+        ),
+        (
+            "a second filter",
+            "depends: [\n  \"a\" {= \"1\"} {= \"2\"}\n]\n",
+            Err("has an unexpected { on line 2"),
+        ),
+        (
+            "a value after the list",
+            "depends: [\"a\" {= \"1\"}]\n[\"b\" {= \"2\"}]\n",
+            Err("has an unexpected [ on line 2"),
+        ),
+        (
+            "a value after another field",
+            "depends: [\"a\" {= \"1\"}]\nbuild: [\"dune\"]\n\"b\" {= \"2\"}\n",
+            Err("has an unexpected \"b\" on line 3"),
+        ),
+        (
+            "a value before the first field",
+            "\"b\" {= \"2\"}\ndepends: [\"a\" {= \"1\"}]\n",
+            Err("has an unexpected \"b\" on line 1"),
+        ),
+        (
+            "a second list",
+            "depends: [\"a\" {= \"1\"}]\ndepends: [\"b\" {= \"2\"}]\n",
+            Err("has a second depends field on line 2"),
+        ),
+        (
+            "a word in the list",
+            "depends: [\"a\" {= \"1\"}\n  b {= \"2\"}]\n",
+            Err("has an unexpected b on line 2"),
+        ),
+        (
+            "a list in the list",
+            "depends: [\n  [\"a\" {= \"1\"}]\n]\n",
+            Err("has an unexpected [ on line 2"),
+        ),
+        (
+            "a filter without a package",
+            "depends: [\n  {= \"1\"}\n]\n",
+            Err("has an unexpected { on line 2"),
+        ),
+        (
+            "a choice of packages",
+            "depends: [\"a\" {= \"1\"}\n  | \"b\" {= \"2\"}]\n",
+            Err("has an unexpected | on line 2"),
+        ),
+        (
+            "a filter with a stray value",
+            "depends: [\n  \"a\" {= \"1\" & build \"2\"}\n]\n",
+            Err("has an unexpected \"2\" on line 2"),
+        ),
+        (
+            "two constraints without a sign between them",
+            "depends: [\n  \"a\" {= \"1\" < \"2\"}\n]\n",
+            Err("has an unexpected < on line 2"),
+        ),
+        (
+            "a filter with a missing term",
+            "depends: [\n  \"a\" {= \"1\" &}\n]\n",
+            Err("has an unexpected } on line 2"),
+        ),
+        (
+            "an empty version",
+            "depends: [\n  \"a\" {= \"\"}\n]\n",
+            Err("has no = version for a on line 2"),
         ),
         (
             "a merge conflict",
@@ -483,7 +736,7 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_file_in_the_repository_is_read() {
+    fn every_locked_file_in_the_repository_is_read() {
         let path = env::var("OPAM_LOCKED").expect("OPAM_LOCKED");
         let found = pins(&fs::read_to_string(path).expect("lock")).expect("pins");
         let read: Vec<_> = found
@@ -498,6 +751,41 @@ mod tests {
                 ("ocaml", "5.5.2", false)
             ]
         );
+        let fuzz = env::var("OPAM_LOCKED_FUZZ").expect("OPAM_LOCKED_FUZZ");
+        let names = pins(&fs::read_to_string(fuzz).expect("lock")).expect("pins");
+        assert_eq!(
+            names.into_keys().collect::<Vec<_>>(),
+            ["afl-persistent", "cmdliner", "crowbar", "ocaml"]
+        );
+    }
+
+    #[test]
+    fn a_manifest_formula_is_read_whole_or_refused() {
+        for (text, expected) in [
+            ("depends: \"a\" & \"b\"\n", Ok(vec!["a", "b"])),
+            (
+                "setenv: PATH += \"x\"\ndepends: [\"a\" {!(os = \"x\") & >= version} \"b\" {}]\nurl { src: \"x\" }\n",
+                Ok(vec!["a", "b"]),
+            ),
+            (
+                "depends: [\"a\" {>= \"1\" < \"2\"} | (\"b\" \"c\")]\n",
+                Ok(vec!["a", "b", "c"]),
+            ),
+            ("depends: [\"a\" |]\n", Err("has an unexpected ] on line 1")),
+            ("depends: \"a\" |\n", Err("has an unexpected | on line 1")),
+            ("depends: [()]\n", Err("has an unexpected ) on line 1")),
+        ] {
+            let found = dependencies(text, "depends")
+                .map(|items| items.into_iter().map(|item| item.name).collect::<Vec<_>>())
+                .map_err(|error| error.to_string());
+            assert_eq!(
+                found,
+                expected
+                    .map(|names| names.into_iter().map(str::to_owned).collect())
+                    .map_err(str::to_owned),
+                "{text}"
+            );
+        }
     }
 
     #[test]
@@ -550,7 +838,7 @@ mod tests {
             ("url { }", Err(Error::new("has a url section without src"))),
             (
                 "url { src: \"https://x.test/a.tbz\"",
-                Err(Error::new("has an unterminated url field")),
+                Err(Error::at(1, "has an unclosed {")),
             ),
             (
                 "url { src: \"http://x.test/a.tbz\" }",

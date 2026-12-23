@@ -12,10 +12,7 @@ const tool = path.resolve(
 );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "record-build-"));
 const list = path.join(tmp, "inputs");
-fs.writeFileSync(
-	list,
-	inputs.map((input) => path.relative(app, input)).join("\n"),
-);
+fs.writeFileSync(list, inputs.join("\n"));
 try {
 	const { error, signal, status, stderr } = spawnSync(
 		process.execPath,
@@ -41,7 +38,7 @@ try {
 	}
 	const leftovers = fs
 		.readdirSync(tmp)
-		.filter((name) => /^(astro-src|vite-tool)-/.test(name));
+		.filter((name) => /^vite-tool-/.test(name));
 	fs.writeFileSync(
 		out,
 		JSON.stringify({

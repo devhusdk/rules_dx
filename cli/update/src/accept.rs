@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, Value, value};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
@@ -27,9 +27,10 @@ pub fn append_entries(
         }
         comment
     });
-    let mut added = false;
+    let mut changed = false;
     for entry in entries {
-        if holds(&doc, entry) {
+        if let Some(renewed) = renew(&mut doc, entry) {
+            changed |= renewed;
             continue;
         }
         let mut table = Table::new();
@@ -47,21 +48,39 @@ pub fn append_entries(
             DxError::failure(format!("{} is not an array of tables", entry.table))
         })?;
         tables.push(table);
-        added = true;
+        changed = true;
     }
-    Ok(added.then(|| doc.to_string()))
+    Ok(changed.then(|| doc.to_string()))
 }
 
-fn holds(doc: &DocumentMut, entry: &Entry) -> bool {
-    let Some(tables) = doc.get(entry.table).and_then(Item::as_array_of_tables) else {
-        return false;
-    };
-    tables.iter().any(|table| {
-        entry
-            .identity
-            .iter()
-            .all(|pair| table.get(pair.0).and_then(Item::as_str) == Some(pair.1.as_str()))
-    })
+fn holds(table: &Table, pair: &(&'static str, String)) -> bool {
+    table.get(pair.0).and_then(Item::as_str) == Some(pair.1.as_str())
+}
+
+fn renew(doc: &mut DocumentMut, entry: &Entry) -> Option<bool> {
+    let tables = doc.get_mut(entry.table)?.as_array_of_tables_mut()?;
+    let mut renewed = None;
+    for table in tables
+        .iter_mut()
+        .filter(|table| entry.identity.iter().all(|pair| holds(table, pair)))
+    {
+        let mut changed = false;
+        for pair in &entry.rest {
+            if holds(table, pair) {
+                continue;
+            }
+            changed = true;
+            let mut fresh = Value::from(pair.1.as_str());
+            if let Some(old) = table.get_mut(pair.0).and_then(Item::as_value_mut) {
+                *fresh.decor_mut() = old.decor().clone();
+                *old = fresh;
+            } else {
+                drop(table.insert(pair.0, Item::Value(fresh)));
+            }
+        }
+        renewed = Some(renewed.unwrap_or(false) || changed);
+    }
+    renewed
 }
 
 #[cfg(test)]
@@ -137,6 +156,20 @@ mod tests {
             .expect("appends")
             .expect("changed");
         assert!(out.starts_with(before));
+    }
+
+    #[test]
+    fn an_entry_with_a_new_reason_or_expiry_is_renewed_in_place() {
+        let before = "[[exception]]\nadvisory = \"A-1\"\npackage = \"left-pad\"\nset = \"npm\"\nversions = \"=1.0.0\"\nreason = \"old\"\n# reviewed yearly\nexpires = \"2020-01-01\" # soon\n\n[[exception]]\nadvisory = \"A-2\"\n";
+        let out = append_entries(Some(before), "", &[exception("A-1")]).expect("renews");
+        let after = before
+            .replace("old", "waiting on upstream")
+            .replace("2020", "2030");
+        assert_eq!(out.as_deref(), Some(after.as_str()));
+        assert_eq!(
+            append_entries(Some(&after), "", &[exception("A-1")]).expect("keeps"),
+            None
+        );
     }
 
     #[test]

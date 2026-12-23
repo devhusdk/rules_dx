@@ -153,7 +153,42 @@ reason = "Pinned to an older major by build and lint tool dependencies; the fix 
 expires = "2027-01-28"
 
 [[uncovered]]
-set = "**/{fixture,fixtures,testdata}/**"
+set = "cli/depcheck/testdata/prettier_lock/*"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "core/tests/fixtures/lock_check/{fresh,stale}/*"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "e2e/**"
+reason = "Test module of this repository. No released artifact contains its packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "gazelle/*/testdata/**"
+reason = "Golden inputs that only Gazelle reads. Their packages are never installed."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "powershell/private/deps/powershell.lock.json"
+reason = "The PowerShell Gallery has no advisory source. The lock holds only Pester, the test runner."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "tools/docs/components/tests/fixture/consumer/pnpm-lock.yaml"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "tools/testing/fixtures/consumer_maven/maven_install.json"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{go,javascript,python,ruby,rust}/tests/fixtures/adopt_*/*"
 reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
 

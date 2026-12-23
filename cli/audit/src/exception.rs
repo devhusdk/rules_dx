@@ -139,6 +139,10 @@ pub enum ExceptionProblem {
     UncoveredBadPattern { detail: String, set: String },
     #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { set: String, value: String },
+    #[error(
+        "uncovered acceptance for {set} matches no uncovered set, hub or file; remove it explicitly"
+    )]
+    UncoveredObsolete { set: String },
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -234,7 +238,7 @@ pub fn live_exceptions_for_set<'a>(
 }
 
 fn path_glob(set: &str) -> Option<Result<Glob, globset::Error>> {
-    set.contains('*')
+    set.contains(['*', '{'])
         .then(|| GlobBuilder::new(set).literal_separator(true).build())
 }
 
@@ -289,6 +293,7 @@ pub fn validate_uncovered(
             set,
             today: expired_today,
         },
+        ExceptionProblem::UncoveredObsolete { set } => ExceptionProblem::UncoveredObsolete { set },
         ExceptionProblem::Obsolete { advisory, package } => {
             ExceptionProblem::Obsolete { advisory, package }
         }

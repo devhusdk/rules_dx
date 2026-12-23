@@ -550,6 +550,8 @@ fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
         ("**/testdata/**", "go/testdata2/go.sum", false),
         ("app/*", "app/Cargo.lock", true),
         ("app/*", "app/web/Cargo.lock", false),
+        ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
+        ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
     ] {
         assert_eq!(entry(set).covers_file(path), covered, "{set} {path}");
         assert_eq!(

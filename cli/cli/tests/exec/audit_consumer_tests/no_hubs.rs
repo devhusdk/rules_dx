@@ -3,6 +3,7 @@ use crate::audit_live_tests::{AuditRunner, Reported, reported};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::AuditFamily;
+use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
 use std::fs;
 
@@ -234,6 +235,16 @@ fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
         ),
         ("paket.dependencies", "nuget Foo // optional\n", true),
         (
+            "PSGallery.requirements.psd1",
+            "@{\n    # Exact versions are locked.\n    Pester = '5.7.1'\n}\n",
+            true,
+        ),
+        (
+            "PSGallery.requirements.psd1",
+            "@{\n    # Pester = '5.7.1'\n}\n",
+            false,
+        ),
+        (
             "requirements.yml",
             "roles:\n  - name: geerlingguy.nginx\n",
             true,
@@ -317,12 +328,6 @@ fn excluded_and_ignored_files_are_not_audited() {
 
     let ignored = hubless("ignored");
     ignored.write_source(&format!("out/{lock}"), "");
-    ignored.write_source(
-        "security.toml",
-        &format!(
-            "[[uncovered]]\nset = \"out/{lock}\"\nreason = \"Generated.\"\nexpires = \"2999-01-01\"\n"
-        ),
-    );
     for _ in 0i32..4i32 {
         ignored.query.script_git(0, "out/\0");
     }
@@ -330,21 +335,32 @@ fn excluded_and_ignored_files_are_not_audited() {
 }
 
 #[test]
-fn files_dx_never_audits_and_nested_modules_are_skipped() {
+fn powershell_files_need_an_uncovered_entry() {
     for path in [
         Ecosystem::PowerShell.lockfile().to_owned(),
         format!("app/{}", Ecosystem::PowerShell.manifest_name()),
     ] {
-        let harness = hubless("unaudited");
-        harness.write_source(&path, "{\"dependencies\": {\"Pester\": \"5.0.0\"}}");
+        let harness = hubless("powershell");
+        harness.write_source(&path, "@{ Pester = '5.0.0' }\n");
+        assert_uncovered(&harness, &path);
+        let (_code, out) = audit(&harness, &clean_runner(), &["security"]);
+        let (_name, message) = error_event(&out);
+        assert!(message.contains("[[uncovered]]"), "{message}");
+        assert!(!message.contains("from_cargo"), "{message}");
+        harness.write_source("security.toml", &uncovered_entry(&path, "2999-01-01"));
         assert_clean(&harness, &path);
     }
+}
+
+#[test]
+fn files_in_a_nested_module_need_an_uncovered_entry() {
+    let lock = format!("e2e/app/{}", Ecosystem::Cargo.lockfile());
     for marker in ["MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"] {
         let harness = hubless("nested-module");
-        let lock = format!("e2e/app/{}", Ecosystem::Cargo.lockfile());
         harness.write_source(&lock, "");
-        assert_uncovered(&harness, &lock);
         harness.write_source(&format!("e2e/{marker}"), "");
+        assert_uncovered(&harness, &lock);
+        harness.write_source("security.toml", &uncovered_entry("e2e/**", "2999-01-01"));
         assert_clean(&harness, marker);
     }
 }
@@ -384,6 +400,44 @@ fn a_live_uncovered_entry_accepts_a_file_or_a_hub() {
 }
 
 #[test]
+fn an_uncovered_entry_that_matches_nothing_fails_a_whole_run() {
+    let lock = format!("app/{}", Ecosystem::Cargo.lockfile());
+    let hub = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = JARS)\n";
+    for (module, file, set) in [
+        ("", "", "**/testdata/**"),
+        ("", lock.as_str(), "other"),
+        (hub, "", "jar*"),
+    ] {
+        let harness = hubless("stale");
+        let mut policy = uncovered_entry(set, "2999-01-01");
+        if !file.is_empty() {
+            harness.write_source(file, "");
+            policy.push_str(&uncovered_entry(file, "2999-01-01"));
+        }
+        if !module.is_empty() {
+            harness.write_source("MODULE.bazel", module);
+            policy.push_str(&uncovered_entry("jars", "2999-01-01"));
+        }
+        harness.write_source("security.toml", &policy);
+        assert_stale(&harness, set);
+    }
+}
+
+fn assert_stale(harness: &Harness, set: &str) {
+    let (code, out) = audit(harness, &clean_runner(), &["security", "//..."]);
+    let (name, message) = error_event(&out);
+    assert_eq!(
+        (code, name.as_str()),
+        (1i32, ErrorCode::AuditFailed.name()),
+        "{set}: {out}"
+    );
+    let problem = ExceptionProblem::UncoveredObsolete {
+        set: set.to_owned(),
+    };
+    assert!(message.contains(&problem.to_string()), "{set}: {message}");
+}
+
+#[test]
 fn a_broken_security_toml_is_reported_before_an_uncovered_file() {
     let harness = hubless("broken-policy");
     harness.write_source(Ecosystem::Cargo.lockfile(), "");
@@ -401,7 +455,7 @@ fn a_broken_security_toml_is_reported_before_an_uncovered_file() {
 }
 
 #[test]
-fn accept_covers_an_uncovered_file_and_is_a_no_op_twice() {
+fn accept_covers_an_uncovered_file_once_and_renews_an_expired_entry() {
     let lock = Ecosystem::Cargo.lockfile();
     let harness = hubless("accept");
     harness.write_source(lock, "");
@@ -430,6 +484,11 @@ fn accept_covers_an_uncovered_file_and_is_a_no_op_twice() {
 
     let (again, again_out) = accept(lock);
     assert_eq!(again, 0i32, "{again_out}");
+    assert_eq!(fs::read_to_string(&policy).expect("security.toml"), written);
+
+    harness.write_source("security.toml", &written.replace("2999", "2000"));
+    let (renewed, renewed_out) = accept(lock);
+    assert_eq!(renewed, 0i32, "{renewed_out}");
     assert_eq!(fs::read_to_string(&policy).expect("security.toml"), written);
 }
 

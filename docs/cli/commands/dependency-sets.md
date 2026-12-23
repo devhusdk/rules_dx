@@ -57,7 +57,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
-- A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update`, `dx security` and `dx license` do not read it.
+- A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update` does not read it. dx has no advisories for it, so `dx security` reports the lock file until an [`[[uncovered]]`](audit.md#securitytoml) entry accepts it.
 
 ## npm
 

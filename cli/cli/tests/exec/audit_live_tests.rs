@@ -425,13 +425,6 @@ pub(super) fn write_all_lock_families(harness: &Harness) {
     write_maven_lock(harness);
     write_nuget_lock(harness);
     write_go_mod(harness);
-    harness.write_source(
-        &format!(
-            "third_party/powershell/{}",
-            Ecosystem::PowerShell.lockfile()
-        ),
-        "{\n  \"modules\": {}\n}\n",
-    );
 }
 
 pub(super) fn write_all_lock_families_with_advisories(harness: &Harness) {

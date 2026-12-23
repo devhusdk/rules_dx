@@ -236,18 +236,13 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
 }
 
 #[test]
-fn pin_owner_covers_pinned_manifests_and_skips_unaudited_ecosystems() {
+fn pin_owner_covers_pinned_manifests_and_every_lock() {
     for (name, owner) in [
         (Ecosystem::Cargo.lockfile(), Some("cargo")),
         (Ecosystem::Zig.manifest_name(), Some("zig")),
         (Ecosystem::Cargo.manifest_name(), None),
-        (Ecosystem::PowerShell.lockfile(), None),
+        (Ecosystem::PowerShell.lockfile(), Some("powershell")),
     ] {
         assert_eq!(pin_owner(name), owner, "{name}");
     }
-    assert_eq!(
-        lock_owner(Ecosystem::PowerShell.lockfile()),
-        Some(Ecosystem::PowerShell.name())
-    );
-    assert_eq!(audited_lock_owner(Ecosystem::PowerShell.lockfile()), None);
 }

@@ -41,7 +41,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) sets: &'input [AuditTarget<'input>],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
-    pub(crate) uncovered: &'input [String],
+    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
     pub(crate) workspace: &'input Path,
 }
@@ -136,6 +136,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         scopes: audit.effective,
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
+        uncovered: audit.uncovered,
         unowned: audit.unowned,
         today: audit.today,
         offline: invocation.offline,
@@ -147,8 +148,8 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         let uncovered: Vec<&str> = result
             .uncovered_sets
             .iter()
-            .chain(audit.uncovered)
             .map(String::as_str)
+            .chain(audit.uncovered.iter().map(audit_uncovered::Uncovered::name))
             .collect();
         run.accepted = Some(accept_security(
             audit.workspace,

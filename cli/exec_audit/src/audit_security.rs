@@ -18,9 +18,11 @@ use crate::audit_thresholds::severity_for_level;
 use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::DEFAULT_SCOPE;
 use dx_audit::advisory;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
+use dx_audit::exception::ExceptionProblem;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::UncoveredAcceptance;
@@ -68,6 +70,7 @@ pub(crate) struct SecurityInputs<'input> {
     pub(crate) startup: &'input [String],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
+    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
     pub(crate) workspace: &'input Path,
 }
@@ -289,11 +292,23 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
     }
 }
 
-fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyChecks<'input> {
+fn check_policy<'input>(
+    policy: &'input SecurityPolicy,
+    today: &str,
+    is_stale: &dyn Fn(&UncoveredAcceptance) -> bool,
+) -> PolicyChecks<'input> {
     let mut accepted_uncovered: Vec<&UncoveredAcceptance> = Vec::new();
     let mut exception_problems: Vec<DxError> = Vec::new();
     for acceptance in &policy.uncovered {
-        match exception::validate_uncovered(acceptance, today) {
+        let checked = exception::validate_uncovered(acceptance, today).and_then(|()| {
+            if is_stale(acceptance) {
+                return Err(ExceptionProblem::UncoveredObsolete {
+                    set: acceptance.set.clone(),
+                });
+            }
+            Ok(())
+        });
+        match checked {
             Ok(()) => accepted_uncovered.push(acceptance),
             Err(problem) => exception_problems.push(entry_problem(
                 "security.toml",
@@ -504,7 +519,11 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         accepted_uncovered,
         live_exceptions,
         problems: exception_problems,
-    } = check_policy(&policy, today);
+    } = check_policy(&policy, today, &|entry| {
+        inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE)
+            && !uncovered.contains(&entry.set.as_str())
+            && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
+    });
     let incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         workspace,

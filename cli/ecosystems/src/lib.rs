@@ -531,23 +531,12 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn audited_lock_owner(name: &str) -> Option<&'static str> {
-    lock_owner(name).filter(|owner| Ecosystem::parse(owner).is_none_or(Ecosystem::is_audited))
-}
-
-#[must_use]
-#[inline]
 pub fn pin_owner(name: &str) -> Option<&'static str> {
-    audited_lock_owner(name).or_else(|| {
-        audited_manifest_ecosystems(name)
+    lock_owner(name).or_else(|| {
+        manifest_ecosystems(name)
             .find(|ecosystem| ecosystem.row().is_some_and(|row| row.pinned_manifest))
             .map(Ecosystem::name)
     })
-}
-
-#[inline]
-pub fn audited_manifest_ecosystems(name: &str) -> impl Iterator<Item = Ecosystem> {
-    manifest_ecosystems(name).filter(|ecosystem| ecosystem.is_audited())
 }
 
 #[inline]

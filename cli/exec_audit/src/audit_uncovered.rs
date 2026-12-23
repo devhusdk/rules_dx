@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use super::{AuditTree, find_unaudited, find_unowned};
+    use super::{AuditTree, find_unowned};
     use dx_adopt::dependency_sets;
     use std::collections::BTreeSet;
     use std::fs;
@@ -94,6 +94,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_unreadable_directory_is_an_error_that_names_it() {
+        use super::find_unaudited;
         use std::os::unix::fs::PermissionsExt as _;
         let dir = dx_test_scratch::tempdir("dx-audit-denied-");
         let denied = dir.path().join("app/denied");
@@ -126,6 +127,7 @@ use dx_adopt::dependency_sets::{self, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::exception::UncoveredAcceptance;
 use dx_depcheck::DepcheckError;
+use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location, docs_url};
 use dx_path::state::is_dx_dir;
 use dx_plan::resolve::{QueryRunner, exclude};
@@ -135,14 +137,6 @@ use std::io;
 use std::path::Path;
 
 const SKIPPED_DIRS: &[&str] = &["node_modules", ".git"];
-
-const MODULE_MARKERS: &[&str] = &["MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"];
-
-fn is_bazel_root(dir: &Path) -> bool {
-    MODULE_MARKERS
-        .iter()
-        .any(|marker| dir.join(marker).is_file())
-}
 
 pub(super) struct AuditTree<'input> {
     excludes: &'input [String],
@@ -195,7 +189,6 @@ impl<'input> AuditTree<'input> {
             if kind.is_dir() {
                 if !SKIPPED_DIRS.contains(&name.as_str())
                     && !is_dx_dir(&entry.path())
-                    && !is_bazel_root(&entry.path())
                     && !exclude::covered(self.excludes, &format!("//{path}/..."))
                 {
                     self.collect(&path, wanted, found)?;
@@ -252,11 +245,9 @@ fn file_name(path: &str) -> &str {
 }
 
 fn is_dependency_file(name: &str) -> bool {
-    dx_ecosystems::audited_lock_owner(name).is_some()
+    dx_ecosystems::lock_owner(name).is_some()
         || dx_ecosystems::unmanaged_manifest(name).is_some()
-        || dx_ecosystems::audited_manifest_ecosystems(name)
-            .next()
-            .is_some()
+        || dx_ecosystems::manifest_ecosystems(name).next().is_some()
 }
 
 fn file_problem(workspace: &Path, path: &str) -> Option<DxError> {
@@ -264,7 +255,7 @@ fn file_problem(workspace: &Path, path: &str) -> Option<DxError> {
     let at = |message: String, line| {
         DxError::failure(message).with_location(Some(Location::new(path).with_line(line)))
     };
-    if let Some(owner) = dx_ecosystems::audited_lock_owner(name) {
+    if let Some(owner) = dx_ecosystems::lock_owner(name) {
         return Some(at(
             format!("no dependency set covers the lock file {path} ({owner})"),
             None,
@@ -286,7 +277,7 @@ fn file_problem(workspace: &Path, path: &str) -> Option<DxError> {
         let answer = dx_depcheck::declares_unmanaged(owner, &file);
         return declares(owner, answer);
     }
-    dx_ecosystems::audited_manifest_ecosystems(name).find_map(|ecosystem| {
+    dx_ecosystems::manifest_ecosystems(name).find_map(|ecosystem| {
         declares(
             ecosystem.name(),
             dx_depcheck::declares_any(ecosystem, &file),
@@ -294,20 +285,44 @@ fn file_problem(workspace: &Path, path: &str) -> Option<DxError> {
     })
 }
 
-pub(super) struct Unaudited {
-    pub error: DxError,
-    pub is_file: bool,
-    pub name: String,
+fn advice(name: &str) -> String {
+    let can_audit = dx_ecosystems::lock_owner(name)
+        .and_then(Ecosystem::parse)
+        .into_iter()
+        .chain(dx_ecosystems::manifest_ecosystems(name))
+        .all(Ecosystem::is_audited);
+    if can_audit {
+        no_dependency_sets()
+    } else {
+        "dx has no advisories for it; accept it with an [[uncovered]] entry in security.toml"
+            .to_owned()
+    }
 }
 
-impl Unaudited {
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum Uncovered {
+    File(String),
+    Hub(String),
+}
+
+impl Uncovered {
     pub(super) fn is_accepted(&self, acceptance: &UncoveredAcceptance) -> bool {
-        if self.is_file {
-            acceptance.covers_file(&self.name)
-        } else {
-            acceptance.set == self.name
+        match self {
+            Self::File(path) => acceptance.covers_file(path),
+            Self::Hub(name) => acceptance.set == *name,
         }
     }
+
+    pub(super) const fn name(&self) -> &str {
+        match self {
+            Self::File(name) | Self::Hub(name) => name.as_str(),
+        }
+    }
+}
+
+pub(super) struct Unaudited {
+    pub error: DxError,
+    pub item: Uncovered,
 }
 
 pub(super) fn find_unaudited(tree: &AuditTree<'_>) -> Result<Vec<Unaudited>, DependencySetsError> {
@@ -323,19 +338,17 @@ pub(super) fn find_unaudited(tree: &AuditTree<'_>) -> Result<Vec<Unaudited>, Dep
             );
             Unaudited {
                 error: DxError::failure(message).with_location(Some(hub.location)),
-                is_file: false,
-                name: hub.name,
+                item: Uncovered::Hub(hub.name),
             }
         });
     let paths = tree.files(&is_dependency_file)?;
     let files = paths.into_iter().filter_map(|path| {
         let problem = file_problem(tree.workspace, &path)?;
         let location = problem.location().cloned();
-        let message = format!("{problem}\n\n{}", no_dependency_sets());
+        let message = format!("{problem}\n\n{}", advice(file_name(&path)));
         Some(Unaudited {
             error: DxError::failure(message).with_location(location),
-            is_file: true,
-            name: path,
+            item: Uncovered::File(path),
         })
     });
     Ok(hubs.chain(files).collect())

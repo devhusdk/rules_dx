@@ -99,6 +99,11 @@ pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, De
         .collect())
 }
 
+pub(crate) fn declares(requirements: &Path) -> Result<bool, DepcheckError> {
+    let raw = dx_conflict::read_to_string(requirements).map_err(DepcheckError::ManifestIo)?;
+    Ok(strip_comments(&raw).contains('='))
+}
+
 fn strip_comments(text: &str) -> String {
     text.lines()
         .map(|line| {

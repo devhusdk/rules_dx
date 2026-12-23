@@ -242,3 +242,71 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     assert_eq!(package_licenses(&out_11), [], "{out_11}");
     assert!(results_complete(&out_11), "{out_11}");
 }
+
+fn dub_harness(name: &str) -> Harness {
+    let harness = consumer_harness(
+        name,
+        "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n",
+        false,
+    );
+    for (path, text) in [
+        ("d/dub.sdl", ""),
+        ("d/dub.lock.json", "{}"),
+        (
+            "d/dub.selections.json",
+            r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6"}}"#,
+        ),
+    ] {
+        harness.write_source(path, text);
+    }
+    harness
+}
+
+fn security_accepting(harness: &Harness, scope: &str, sets: &[&str]) -> (i32, String, String) {
+    let entries: Vec<String> = sets
+        .iter()
+        .map(|set| {
+            format!(
+                "[[uncovered]]\nset = \"{set}\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n"
+            )
+        })
+        .collect();
+    harness.write_source("security.toml", &entries.concat());
+    run_with(
+        &["security", "--output=json", scope],
+        &clean_runner(),
+        harness,
+    )
+}
+
+#[test]
+fn a_powershell_lock_beside_a_set_is_reported_until_accepted() {
+    let harness = dub_harness("powershell-lock");
+    let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
+    harness.write_source(&lock, "{}");
+    let (open, open_out, _) = security_accepting(&harness, "//...", &["dub_deps"]);
+    assert_eq!(open, 1i32, "{open_out}");
+    assert_eq!(
+        findings(&open_out),
+        [("vuln/unowned-lock".to_owned(), lock.clone())],
+        "{open_out}"
+    );
+    let (code, out, err) = security_accepting(&harness, "//...", &["dub_deps", &lock]);
+    assert_eq!(code, 0i32, "{out}{err}");
+}
+
+#[test]
+fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
+    let harness = dub_harness("stale-entry");
+    let (clean, clean_out, clean_err) = security_accepting(&harness, "//...", &["dub_deps"]);
+    assert_eq!(clean, 0i32, "{clean_out}{clean_err}");
+    let stale = ["dub_deps", "gone/*"];
+    let (failed, failed_out, _) = security_accepting(&harness, "//...", &stale);
+    assert_eq!(failed, 1i32, "{failed_out}");
+    assert!(
+        error_event(&failed_out).1.contains("gone/* matches no"),
+        "{failed_out}"
+    );
+    let (named_scope, named_out, named_err) = security_accepting(&harness, "dub_deps", &stale);
+    assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
+}

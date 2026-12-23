@@ -50,7 +50,7 @@ use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
-use crate::audit_uncovered::{AuditTree, Unaudited};
+use crate::audit_uncovered::{AuditTree, Unaudited, Uncovered};
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -79,7 +79,7 @@ use std::path::Path;
 struct LoadedAudit {
     configured_sets: Vec<ResolvedSet>,
     excludes: Vec<String>,
-    uncovered: Vec<String>,
+    uncovered: Vec<Uncovered>,
     unowned: Vec<audit_uncovered::UnownedLock>,
 }
 
@@ -103,12 +103,14 @@ fn check_unaudited(workspace: &Path, found: &[Unaudited], today: &str) -> Result
         .iter()
         .filter(|entry| validate_uncovered(entry, today).is_ok())
         .collect();
-    let open = found
-        .iter()
-        .find(|item| !accepted.iter().any(|entry| item.is_accepted(entry)));
-    open.map_or(Ok(()), |item| {
-        Err(Failure::invalid_arguments(&item.error.to_string())
-            .with_location(item.error.location().cloned()))
+    let open = found.iter().find(|unaudited| {
+        !accepted
+            .iter()
+            .any(|entry| unaudited.item.is_accepted(entry))
+    });
+    open.map_or(Ok(()), |unaudited| {
+        Err(Failure::invalid_arguments(&unaudited.error.to_string())
+            .with_location(unaudited.error.location().cloned()))
     })
 }
 
@@ -136,7 +138,7 @@ fn load_audit(
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),
             excludes,
-            uncovered: found.into_iter().map(|item| item.name).collect(),
+            uncovered: found.into_iter().map(|unaudited| unaudited.item).collect(),
             unowned: Vec::new(),
         });
     };
@@ -148,17 +150,23 @@ fn load_audit(
         .flat_map(|set| set.locks.iter().chain(&set.manifests))
         .map(String::as_str)
         .collect();
-    let unowned = if invocation.command == Command::Security {
+    let (unowned, hubs) = if invocation.command == Command::Security {
         let tree = AuditTree::new(workspace, &excludes, query_runner);
         audit_uncovered::find_unowned(&tree, &owned)
+            .and_then(|locks| Ok((locks, dependency_sets::unlocked_hubs(workspace)?)))
             .map_err(|error| Failure::dependency_sets(&error))?
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
+    let uncovered = unowned
+        .iter()
+        .map(|lock| Uncovered::File(lock.path.clone()))
+        .chain(hubs.into_iter().map(|hub| Uncovered::Hub(hub.name)))
+        .collect();
     Ok(LoadedAudit {
         configured_sets,
         excludes,
-        uncovered: unowned.iter().map(|lock| lock.path.clone()).collect(),
+        uncovered,
         unowned,
     })
 }

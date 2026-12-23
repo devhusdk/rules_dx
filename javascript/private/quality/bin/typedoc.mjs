@@ -1,5 +1,7 @@
+import fs from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { isAbsolute, relative } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { inspect } from "node:util";
 import * as td from "typedoc";
 
@@ -50,6 +52,53 @@ class FilteredTSConfigReader {
     }
     return result;
   }
+}
+
+function declaredPaths(list, root) {
+  const fromRoot = (path) => relative(root, String(path)).split(sep).join("/");
+  const listed = fs.readFileSync(list, "utf8").split("\n").filter(Boolean);
+  const directories = new Set([""]);
+  for (const file of listed) {
+    for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
+      directories.add(file.slice(0, end));
+    }
+  }
+  const files = new Set(listed);
+  for (const file of listed) {
+    try {
+      files.add(fromRoot(fs.realpathSync(join(root, file))));
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+    }
+  }
+  return (path) => {
+    const segments = fromRoot(path).split("/");
+    return (
+      segments.includes("node_modules") ||
+      directories.has(segments.join("/")) ||
+      segments.some((_, index) => files.has(segments.slice(0, index + 1).join("/")))
+    );
+  };
+}
+
+function hideUndeclaredFiles(isDeclared) {
+  const { existsSync, readFileSync, readdirSync, statSync } = fs;
+  const original = { existsSync, readFileSync, readdirSync, statSync };
+  const refusing = (read) => (path, ...rest) => {
+    if (!isDeclared(path)) {
+      throw Object.assign(new Error(`ENOENT: ${path} is not an input of this action`), { code: "ENOENT" });
+    }
+    return read(path, ...rest);
+  };
+  fs.existsSync = (path) => isDeclared(path) && existsSync(path);
+  fs.readFileSync = refusing(readFileSync);
+  fs.statSync = refusing(statSync);
+  fs.readdirSync = (path, ...rest) =>
+    refusing(readdirSync)(path, ...rest).filter((entry) => isDeclared(join(String(path), entry.name ?? entry)));
+  syncBuiltinESMExports();
+  Object.assign(fs, original);
 }
 
 function relativeSymbolPaths(json, cwd) {
@@ -116,6 +165,8 @@ async function run(app) {
 
 async function main() {
   let app;
+  const [list, root] = process.argv.splice(2, 2);
+  hideUndeclaredFiles(declaredPaths(list, root));
   try {
     app = await td.Application.bootstrap({}, [
       new td.ArgumentsReader(0),

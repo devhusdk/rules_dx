@@ -1,0 +1,9 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "smoke_test",
+    size = "small",
+    srcs = ["tests/smoke_test.rs"],
+    crate_name = "smoke_test",
+    crate_root = "tests/smoke_test.rs",
+)

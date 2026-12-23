@@ -23,6 +23,7 @@ rust_test(
     name = "sancov_launcher_test",
     size = "small",
     srcs = ["sancov_launcher_test.rs"],
+    crate_root = "sancov_launcher_test.rs",
     data = [
         "sources.txt",
         ":sancov_subject_test_upstream",

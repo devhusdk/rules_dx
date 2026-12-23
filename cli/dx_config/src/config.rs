@@ -187,8 +187,6 @@ pub enum LoadProblem {
     Invalid { at: At, message: String },
     #[error("{at}: invalid TOML: {message}")]
     InvalidToml { at: At, message: String },
-    #[error("dx.toml: `paths` is not supported yet")]
-    PathsNotSupported,
     #[error("cannot read {path}: {message}")]
     Read { message: String, path: String },
 }
@@ -198,7 +196,7 @@ impl LoadProblem {
     pub fn location(&self) -> Location {
         let line = match *self {
             Self::Invalid { at, .. } | Self::InvalidToml { at, .. } => at.0.map(|(line, _)| line),
-            Self::Convention(_) | Self::PathsNotSupported | Self::Read { .. } => None,
+            Self::Convention(_) | Self::Read { .. } => None,
         };
         Location::new(FILE).with_line(line)
     }
@@ -250,15 +248,12 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
 }
 
 fn parse_text(text: &str) -> Result<DxConfig, LoadProblem> {
-    let table: toml::Table =
+    let _table: toml::Table =
         text.parse()
             .map_err(|error: toml::de::Error| LoadProblem::InvalidToml {
                 at: At::of(text, &error),
                 message: error.message().to_owned(),
             })?;
-    if table.contains_key("paths") {
-        return Err(LoadProblem::PathsNotSupported);
-    }
     let config: DxConfig =
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
             at: At::of(text, &error),

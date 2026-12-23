@@ -1,6 +1,7 @@
 """Validators for the homebrew deploy rule."""
 
-load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS", "only_chars")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS")
 
 visibility("private")
 

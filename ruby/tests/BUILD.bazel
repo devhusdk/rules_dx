@@ -118,6 +118,7 @@ rust_test(
     name = "bundle_install_exit_status_test",
     size = "small",
     srcs = ["bundle_install_exit_status_test.rs"],
+    crate_root = "bundle_install_exit_status_test.rs",
     data = [":bundle_install_template"],
     env = {"TEMPLATE": "$(rlocationpath :bundle_install_template)"},
     deps = [

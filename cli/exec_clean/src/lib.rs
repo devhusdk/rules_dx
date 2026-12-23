@@ -2,6 +2,7 @@ use core::time::Duration;
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
+use dx_atomic_fs::path_io::{PathIoError, if_exists};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -208,7 +209,13 @@ fn remove_empty_dir(path: &Path) {
 }
 
 fn remove_dead_leases(root: &Path, display: &str, removed: &mut Vec<Removed>) -> io::Result<()> {
-    let Ok(kinds) = fs::read_dir(root) else {
+    let list = |path: &Path| {
+        if_exists(fs::read_dir(path)).map_err(|source| PathIoError::List {
+            path: path.to_path_buf(),
+            source,
+        })
+    };
+    let Some(kinds) = list(root)? else {
         return Ok(());
     };
     for kind in kinds {
@@ -216,7 +223,7 @@ fn remove_dead_leases(root: &Path, display: &str, removed: &mut Vec<Removed>) ->
         if !kind_dir.file_type()?.is_dir() {
             continue;
         }
-        for file in fs::read_dir(kind_dir.path())? {
+        for file in list(&kind_dir.path())?.into_iter().flatten() {
             let file_entry = file?;
             let path = file_entry.path();
             let Some(held) = lease::try_lock_file(&path, false)? else {
@@ -429,6 +436,18 @@ mod tests {
         let dir = local(&harness, "leases/environments");
         assert!(dir.join(format!("{held}.lock")).exists());
         assert!(!dir.join(format!("{dead}.lock")).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clean_names_a_lease_directory_it_cannot_read() {
+        let harness = Harness::new("clean-unreadable-leases");
+        fs::create_dir_all(local(&harness, "")).expect("local");
+        let leases = local(&harness, "leases");
+        std::os::unix::fs::symlink("leases", &leases).expect("link to itself");
+        let (code, out, err) = harness.run(&["clean"]);
+        assert_ne!(code, 0i32, "{out}{err}");
+        assert!(err.contains(&leases.display().to_string()), "{err}");
     }
 
     #[test]

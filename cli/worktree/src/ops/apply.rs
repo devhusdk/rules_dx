@@ -22,7 +22,7 @@ use super::release::{
 use super::slot::delete_slot;
 use super::{
     Applied, BaseOwner, DAY_SECS, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase,
-    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedSlot,
+    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedSlot, UNREADABLE,
 };
 
 pub(super) fn apply_releases(
@@ -139,7 +139,7 @@ pub(super) fn apply_bases(
     let binaries = if plan.bases.iter().any(|base| base.owner == BaseOwner::Bazel) {
         unpinned_bazel(pool, host)
     } else {
-        Vec::new()
+        Ok(Vec::new())
     };
     for base in &plan.bases {
         stop_check(host)?;
@@ -180,7 +180,11 @@ pub(super) fn apply_bases(
             continue;
         }
         if base.owner == BaseOwner::Bazel {
-            match binaries.iter().find(|binary| binary.dir == base.dir) {
+            let Ok(found) = &binaries else {
+                skipped.push(skip(UNREADABLE));
+                continue;
+            };
+            match found.iter().find(|binary| binary.dir == base.dir) {
                 None => skipped.push(skip("pinned")),
                 Some(binary) if !drop_binary(host, binary) => skipped.push(skip("busy")),
                 Some(_) => {}

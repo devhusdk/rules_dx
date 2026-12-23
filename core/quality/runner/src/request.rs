@@ -1,7 +1,7 @@
-use crate::StageSpec;
 pub use crate::real::PathTool;
 use crate::real::REAL_TOOLS;
 use alloc::collections::{BTreeMap, BTreeSet};
+use quality_plan_types::outcome::StageSpec;
 use serde::Deserialize;
 use std::path::PathBuf;
 

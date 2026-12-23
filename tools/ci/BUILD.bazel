@@ -248,6 +248,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -280,6 +281,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -618,6 +620,7 @@ rust_test(
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
+        "//tools/prebuilt:release_repo.sh",
         "//tools/prebuilt:resolve.sh",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},

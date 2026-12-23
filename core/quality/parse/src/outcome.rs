@@ -1,51 +1,9 @@
 use alloc::collections::BTreeMap;
 use dx_digest::blake3 as digest;
+use quality_plan_types::outcome::{FileInput, RunnerError, StageSpec};
 use quality_result::proto::{
     Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Stage,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StageSpec {
-    pub class_ids: Vec<String>,
-    pub source_paths: Vec<String>,
-    pub tool_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileInput {
-    pub bytes: Vec<u8>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum RunnerError {
-    #[error("duplicate file {path:?}")]
-    DuplicateFile { path: String },
-    #[error("empty class ids at stage {stage}")]
-    EmptyClassIds { stage: usize },
-    #[error("empty producer: want a non-empty producer")]
-    EmptyProducer,
-    #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources { stage: usize },
-    #[error("empty stages: want at least one stage")]
-    EmptyStages,
-    #[error("empty tool id at stage {stage}")]
-    EmptyToolId { stage: usize },
-    #[error("invalid UTF-8 for {path:?}: {reason}")]
-    InvalidUtf8 { path: String, reason: String },
-    #[error("missing file {path:?}")]
-    MissingFile { path: String },
-    #[error("tool execution failed for {tool_id}: {detail}")]
-    ToolExecution { detail: String, tool_id: String },
-    #[error("invalid tool output for {tool_id}: {detail}")]
-    ToolOutput { detail: String, tool_id: String },
-    #[error("unknown capability {capability:?}: want lint, typecheck, or format")]
-    UnknownCapability { capability: String },
-    #[error("unknown tool {tool_id:?}")]
-    UnknownTool { tool_id: String },
-    #[error("unplaceable finding for {tool_id}: {detail}")]
-    UnplaceableFinding { detail: String, tool_id: String },
-}
 
 fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
     match capability {

@@ -6,20 +6,27 @@ use osv::schema::Event;
 use osv::schema::RangeType;
 
 const OPAM_SET: &str = "opam";
+const PACKAGIST: &str = "Packagist";
 
 #[inline]
 pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
     if let Ok(vulns) = serde_json::from_str::<Vec<schema::Vulnerability>>(text) {
         return Ok(project_osv_snapshot(&vulns));
     }
-    if let Ok(advisories) = parse_with_opam(text) {
+    if let Ok(advisories) = parse_with_unmodelled_ecosystems(text) {
         return Ok(advisories);
     }
     serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid advisory snapshot: {error}")))
 }
 
-fn parse_with_opam(text: &str) -> serde_json::Result<Vec<Advisory>> {
+fn is_packagist_repository(ecosystem: &str) -> bool {
+    ecosystem
+        .strip_prefix(PACKAGIST)
+        .is_some_and(|rest| rest.starts_with(':'))
+}
+
+fn parse_with_unmodelled_ecosystems(text: &str) -> serde_json::Result<Vec<Advisory>> {
     let entries: Vec<serde_json::Value> = serde_json::from_str(text)?;
     let mut out = Vec::new();
     for mut entry in entries {
@@ -27,6 +34,14 @@ fn parse_with_opam(text: &str) -> serde_json::Result<Vec<Advisory>> {
             .get_mut("affected")
             .and_then(serde_json::Value::as_array_mut)
             .map(|affected| {
+                for ecosystem in affected
+                    .iter_mut()
+                    .filter_map(|item| item.pointer_mut("/package/ecosystem"))
+                {
+                    if ecosystem.as_str().is_some_and(is_packagist_repository) {
+                        *ecosystem = serde_json::Value::from(PACKAGIST);
+                    }
+                }
                 let (opam, rest) = std::mem::take(affected).into_iter().partition(|item| {
                     item.pointer("/package/ecosystem")
                         .and_then(serde_json::Value::as_str)

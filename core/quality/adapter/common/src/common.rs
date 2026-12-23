@@ -144,6 +144,64 @@ pub fn known<'input>(
         })
 }
 
+fn exec_path(posix: &str) -> &str {
+    let below = posix
+        .rsplit_once("/execroot/")
+        .and_then(|(_, tail)| tail.split_once('/'))
+        .map_or(posix, |(_, rest)| rest);
+    below.strip_prefix("./").unwrap_or(below)
+}
+
+fn below_bin(exec_path: &str) -> Option<&str> {
+    let (_, output) = exec_path.strip_prefix("bazel-out/")?.split_once('/')?;
+    output.strip_prefix("bin/")
+}
+
+#[must_use]
+#[inline]
+pub fn checked_source<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    [Some(posix.as_str()), Some(relative), below_bin(relative)]
+        .into_iter()
+        .flatten()
+        .find_map(|wanted| {
+            files
+                .iter()
+                .copied()
+                .find(|file| dx_path_core::posix_str(file) == wanted)
+        })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnconfiguredPath {
+    BelowBin(String),
+    Source(String),
+}
+
+#[must_use]
+#[inline]
+pub fn unconfigured_path(path: &str) -> UnconfiguredPath {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    below_bin(relative).map_or_else(
+        || UnconfiguredPath::Source(relative.to_owned()),
+        |below| UnconfiguredPath::BelowBin(below.to_owned()),
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn external_source(path: &str) -> bool {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    let below = below_bin(relative).unwrap_or(relative);
+    below.starts_with('/')
+        || dx_path_core::drive_rooted(below)
+        || below.starts_with("external/")
+        || below.starts_with("../")
+}
+
 #[inline]
 pub fn known_relative<'input>(
     tool: &'static str,
@@ -988,13 +1046,74 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, code_name, columned,
-        expect_harmless, extend_last, finding, json_position, known, known_native_for,
-        known_relative, last_lines, lines, located, missing, numbered, path_row_col,
-        percent_decoded, prefixed, prefixed_for, require_error, require_findings, row_col,
-        unplaced, uri_path,
+        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, UnconfiguredPath,
+        checked_source, code_name, columned, expect_harmless, extend_last, external_source,
+        finding, json_position, known, known_native_for, known_relative, last_lines, lines,
+        located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
+        require_error, require_findings, row_col, unconfigured_path, unplaced, uri_path,
     };
     use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_link_below_bin_is_the_checked_source_and_a_generated_file_is_none() {
+        let files = ["pkg/lib.rs", r"pkg\win.rs", "/s/lib.rs"];
+        for (path, checked) in [
+            ("pkg/lib.rs", Some("pkg/lib.rs")),
+            ("./pkg/lib.rs", Some("pkg/lib.rs")),
+            (r"pkg\lib.rs", Some("pkg/lib.rs")),
+            ("pkg/win.rs", Some(r"pkg\win.rs")),
+            ("/s/lib.rs", Some("/s/lib.rs")),
+            ("bazel-out/k8-fastbuild/bin/pkg/lib.rs", Some("pkg/lib.rs")),
+            (r"bazel-out\x64\bin\pkg\lib.rs", Some("pkg/lib.rs")),
+            ("/b/execroot/_main/pkg/lib.rs", Some("pkg/lib.rs")),
+            (
+                "/b/execroot/_main/bazel-out/k8-fastbuild/bin/pkg/lib.rs",
+                Some("pkg/lib.rs"),
+            ),
+            ("bazel-out/k8-fastbuild/bin/pkg/generated.rs", None),
+            ("bazel-out/k8-fastbuild/bin/other/pkg/lib.rs", None),
+            ("bazel-out/k8-fastbuild/bin/external/dep/pkg/lib.rs", None),
+            ("bazel-out/k8-fastbuild/testlogs/pkg/lib.rs", None),
+            ("external/dep/pkg/lib.rs", None),
+            ("other/pkg/lib.rs", None),
+        ] {
+            assert_eq!(checked_source(&files, path), checked, "{path}");
+        }
+    }
+
+    #[test]
+    fn an_unconfigured_path_does_not_name_the_configuration() {
+        let below = || UnconfiguredPath::BelowBin("pkg/x.rs".to_owned());
+        let source = || UnconfiguredPath::Source("pkg/x.rs".to_owned());
+        for (path, want) in [
+            ("bazel-out/k8-fastbuild/bin/pkg/x.rs", below()),
+            ("bazel-out/k8-opt-ST-1a2b/bin/pkg/x.rs", below()),
+            (r"bazel-out\x64\bin\pkg\x.rs", below()),
+            ("/b/execroot/_main/bazel-out/cfg/bin/pkg/x.rs", below()),
+            ("pkg/x.rs", source()),
+            ("/b/execroot/_main/pkg/x.rs", source()),
+        ] {
+            assert_eq!(unconfigured_path(path), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn only_a_file_outside_the_workspace_is_external() {
+        for (path, external) in [
+            ("/rustc/abc/library/core/src/x.rs", true),
+            (r"C:\toolchain\x.rs", true),
+            ("external/dep/lib.rs", true),
+            ("../dep/lib.rs", true),
+            ("bazel-out/k8-fastbuild/bin/external/dep/lib.rs", true),
+            ("/b/execroot/_main/external/dep/lib.rs", true),
+            ("/b/execroot/_main/pkg/lib.rs", false),
+            ("bazel-out/k8-fastbuild/bin/pkg/generated.rs", false),
+            ("pkg/external/lib.rs", false),
+            ("clippy.toml", false),
+        ] {
+            assert_eq!(external_source(path), external, "{path}");
+        }
+    }
 
     #[test]
     fn a_line_that_is_not_known_to_be_harmless_is_an_error() {

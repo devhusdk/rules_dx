@@ -129,11 +129,13 @@ fn first_reusable(
     pool: &Pool,
     host: &dyn Host,
     ranked: &[&Record],
+    refused: &mut Vec<u32>,
 ) -> Result<Option<Taken>, WorktreeError> {
     for record in ranked {
         if let Take::Ready(taken) = take_reusable(pool, host, record)? {
             return Ok(Some(*taken));
         }
+        refused.push(record.slot);
     }
     Ok(None)
 }
@@ -522,6 +524,7 @@ fn choose(
     branch: &str,
     digest: Option<&str>,
     skip: &[u32],
+    refused: &mut Vec<u32>,
 ) -> Result<Option<Taken>, WorktreeError> {
     let procs = Snapshot::new(host);
     let mut free: Vec<&Record> = records
@@ -529,7 +532,7 @@ fn choose(
         .filter(|record| !skip.contains(&record.slot) && vacant(pool, record, &procs))
         .collect();
     rank(&mut free, branch, digest);
-    if let Some(taken) = first_reusable(pool, host, &free)? {
+    if let Some(taken) = first_reusable(pool, host, &free, refused)? {
         return Ok(Some(taken));
     }
     let mut candidates: Vec<&Record> = records
@@ -538,7 +541,7 @@ fn choose(
         .collect();
     stop_check(host)?;
     rank(&mut candidates, branch, digest);
-    first_reusable(pool, host, &candidates)
+    first_reusable(pool, host, &candidates, refused)
 }
 
 pub(super) fn pool_room(
@@ -728,6 +731,7 @@ pub(super) fn lease_once(
         .transpose()?;
     ensure_not_checked_out(pool, &checkouts, branch, takeover)?;
     let (start, digest) = resolve_start(pool, branch, request.create.as_deref())?;
+    let mut refused = Vec::new();
     let taken = match taken_over {
         Some(taken) => Some(taken),
         None => choose(
@@ -737,6 +741,7 @@ pub(super) fn lease_once(
             branch,
             digest.as_deref(),
             skip,
+            &mut refused,
         )?,
     };
     let chosen = taken.as_ref().map(|found| &found.record);
@@ -820,7 +825,9 @@ pub(super) fn lease_once(
     let mut record = placeholder;
     record.lock_digest = digest;
     pool.write(&record)?;
-    delete_surplus(pool, host, slot, low_now);
+    // Why: a slot that this `add` could not reuse cannot be deleted either, and to check it again takes several git processes.
+    refused.push(slot);
+    delete_surplus(pool, host, &refused, low_now);
     Ok(Added {
         base: match start {
             Start::Create(base) => Some(base.name),

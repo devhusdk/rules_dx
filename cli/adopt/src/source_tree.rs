@@ -286,7 +286,7 @@ impl SourceTree {
     }
 }
 
-fn outside_repository(root: &Path) -> bool {
+pub(crate) fn outside_repository(root: &Path) -> bool {
     root.canonicalize().is_ok_and(|dir| {
         dir.ancestors()
             .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))

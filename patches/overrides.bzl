@@ -273,7 +273,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_java/cc_common_bzl_library.patch",
-      "rules_java/registered_toolchains_lazy.patch"
+      "rules_java/registered_toolchains_lazy.patch",
+      "rules_java/jdk25_without_jmods.patch"
     ],
     "version": "10.0.0"
   },
@@ -437,7 +438,8 @@ OVERRIDES = json.decode("""[
       "rules_py/cc_layer_path_mapping.patch",
       "rules_py/default_python_version.patch",
       "rules_py/registered_toolchains_lazy.patch",
-      "rules_py/wheel_platform_floors.patch"
+      "rules_py/wheel_platform_floors.patch",
+      "rules_py/stdlib_bytecode.patch"
     ],
     "version": "2.0.0-rc1"
   },

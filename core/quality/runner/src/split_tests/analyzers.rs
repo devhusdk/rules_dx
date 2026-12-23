@@ -372,7 +372,7 @@ fn perltidy_reads_no_profile_and_its_fix_keeps_a_file_it_could_not_parse() {
     assert_eq!(stage.check_budget, Some(0));
     assert_eq!(stage.checks[0].command.argv[1], "--noprofile");
     let fix = stage.fix.as_ref().unwrap();
-    assert_eq!(fix.command.argv[1..3], ["--noprofile", "-b"]);
+    assert_eq!(fix.command.argv[1..4], ["--noprofile", "-nst", "-b"]);
     let refusal = b"a.pm:1: final indentation level: 1\n";
     assert_eq!(fix.results.crash(2, &[refusal], &stage.files), None);
 }

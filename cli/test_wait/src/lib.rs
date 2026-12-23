@@ -1,8 +1,11 @@
 use std::fs::File;
+use std::io::{self, Write as _};
+use std::panic;
 use std::path::Path;
 use std::process::{Child, ExitStatus};
 use std::sync::LazyLock;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 const RECHECK_EVERY: Duration = Duration::from_millis(50);
@@ -11,7 +14,26 @@ const REPORT_MARGIN: Duration = Duration::from_secs(5);
 
 const LIMIT_OUTSIDE_BAZEL: Duration = Duration::from_secs(300);
 
-static FIRST_WAIT: LazyLock<Instant> = LazyLock::new(Instant::now);
+static FIRST_WAIT: LazyLock<Instant> = LazyLock::new(|| {
+    if !thread::panicking() {
+        print_late_panics_at_once();
+    }
+    Instant::now()
+});
+
+// Why: the test runner prints a panic only after the last test ends. Bazel can end the process before that, and the log then names no failure.
+fn print_late_panics_at_once() {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        previous(info);
+        if time_left().is_zero() {
+            let current = thread::current();
+            let name = current.name().unwrap_or("<unnamed>");
+            let text = format!("\nthread '{name}' {info}\n");
+            drop(io::stderr().write_all(text.as_bytes()));
+        }
+    }));
+}
 
 #[derive(Debug, Clone, Copy)]
 pub enum Exit {
@@ -44,7 +66,6 @@ pub fn within<T>(
 where
     T: Send + 'static,
 {
-    use std::thread;
     let (sender, receiver) = mpsc::sync_channel(1);
     let _unused = thread::spawn(move || drop(sender.send(work())));
     receiver.recv_timeout(limit).map_err(|error| match error {
@@ -79,7 +100,7 @@ pub fn watch_until(
             events.recv_timeout(pause),
             Err(RecvTimeoutError::Disconnected)
         ) {
-            std::thread::sleep(pause);
+            thread::sleep(pause);
         }
     }
     Ok(())
@@ -170,7 +191,7 @@ pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, Str
 }
 
 #[inline]
-pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
+pub fn exit_within(mut child: Child, limit: Duration) -> io::Result<Exit> {
     use dx_os_sys::exit;
     if exit::wait_gone(child.id(), limit)? {
         return child.wait().map(Exit::Exited);
@@ -199,14 +220,52 @@ mod tests {
         }
     }
 
-    fn holder() -> Child {
-        std::process::Command::new(std::env::current_exe().expect("exe"))
-            .args(["--exact", "tests::holds_until_stdin_closes"])
+    #[test]
+    fn panics_and_holds_until_stdin_closes() {
+        if std::env::var_os(HOLD).is_some() {
+            let late = panic::catch_unwind(|| {
+                assert!(!time_left().is_zero(), "the late failure");
+            });
+            assert!(late.is_err());
+            holds_until_stdin_closes();
+        }
+    }
+
+    fn holder_running(test: &str) -> std::process::Command {
+        let mut command = std::process::Command::new(std::env::current_exe().expect("exe"));
+        command
+            .args(["--exact", test])
             .env(HOLD, "1")
             .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null());
+        command
+    }
+
+    fn holder() -> Child {
+        holder_running("tests::holds_until_stdin_closes")
             .spawn()
             .expect("spawn")
+    }
+
+    #[test]
+    fn a_panic_after_the_limit_is_printed_while_the_test_run_goes_on() {
+        let mut child = holder_running("tests::panics_and_holds_until_stdin_closes")
+            .env("TEST_TIMEOUT", "0")
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let stdin = child.stdin.take();
+        let stderr = io::BufReader::new(child.stderr.take().expect("stderr"));
+        let printed = within("the panic text", time_left(), move || {
+            io::BufRead::lines(stderr)
+                .map_while(Result::ok)
+                .any(|line| line.contains("the late failure"))
+        });
+        let running = child.try_wait().expect("child").is_none();
+        drop(stdin);
+        assert_eq!(printed, Ok(true));
+        assert!(running);
+        assert!(child_exits(&mut child, time_left()).unwrap().success());
     }
 
     #[test]

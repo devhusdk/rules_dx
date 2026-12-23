@@ -153,7 +153,7 @@ CONFIGS_CASES = _lint_cases() + [
     ),
     _fixpoint_case("matrix_configs_javascript_format_pass", "biome", "@dx_tools//:biome", "javascript", CONFIG_JAVASCRIPT, **_ROOT_BIOME),
     _fixpoint_case("matrix_configs_json_format_pass", "biome", "@dx_tools//:biome", "json", CONFIG_JSON, **_ROOT_BIOME),
-    _fixpoint_case("matrix_configs_toml_format_pass", "taplo", "@dx_tools//:taplo", "toml", CONFIG_TOML),
+    _fixpoint_case("matrix_configs_toml_format_pass", "taplo", "//core/quality/tools/taplo:taplo", "toml", CONFIG_TOML),
     _fixpoint_case("matrix_configs_toml_tombi_format_pass", "tombi", "@dx_tools//:tombi", "toml", CONFIG_TOML),
     _fixpoint_case("matrix_configs_yaml_format_pass", "yamlfmt", "@dx_tools//:yamlfmt", "yaml", CONFIG_YAML, args_tool = "yamlfmt", args_values = ["document_start"]),
 ]

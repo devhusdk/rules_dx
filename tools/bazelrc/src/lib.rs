@@ -102,6 +102,33 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     ),
 ];
 
+const ACTION_ENV_FLAGS: [Flag; 6] = [
+    (
+        "common --action_env=TZ=UTC",
+        "Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.",
+    ),
+    (
+        "common --host_action_env=TZ=UTC",
+        "Run host-tool actions in UTC too.",
+    ),
+    (
+        "common --action_env=SOURCE_DATE_EPOCH=315532800",
+        "Give tools that stamp their output the start of 1980, the first time a zip file can hold, in place of the current time.",
+    ),
+    (
+        "common --host_action_env=SOURCE_DATE_EPOCH=315532800",
+        "Give host-tool actions that time too.",
+    ),
+    (
+        "common --action_env=PYTHONHASHSEED=0",
+        "Give Python actions a fixed hash seed, so the order of a set is the same in every build.",
+    ),
+    (
+        "common --host_action_env=PYTHONHASHSEED=0",
+        "Give host-tool Python actions that seed too.",
+    ),
+];
+
 const LINUX_FLAGS: [Flag; 4] = [
     (
         "common:linux --action_env=PATH=/bin:/usr/bin",
@@ -500,6 +527,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &STRICTNESS_FLAGS,
             &TOOLCHAIN_FLAGS,
             &COVERAGE_FLAGS,
+            &ACTION_ENV_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,
             &WINDOWS_FLAGS,

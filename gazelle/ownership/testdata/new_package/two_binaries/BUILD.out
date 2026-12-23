@@ -1,0 +1,21 @@
+load("@rules_dx//go:defs.bzl", "go_binary")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+go_binary(
+    name = "two_binaries",
+    srcs = ["main.go"],
+)
+
+python_library(
+    name = "main",
+    srcs = ["main.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "main_bin",
+    imports = ["."],
+    main = "main.py",
+    deps = [":main"],
+)

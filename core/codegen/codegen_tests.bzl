@@ -428,3 +428,12 @@ codegen_shared_schema_test = target_test(
     doc = "Checks that two schema libraries of one package that own the same schema each generate it to their own path.",
     attrs = {"output": attr.string(mandatory = True, doc = "Path suffix of the file generated for the shared schema.")},
 )
+
+def _files_impl(env, target):
+    asserts.equals(env, env.ctx.attr.files, sorted([f.basename for f in target[DefaultInfo].files.to_list()]))
+
+codegen_files_test = target_test(
+    _files_impl,
+    doc = "Checks the names of the files a codegen rule generates.",
+    attrs = {"files": attr.string_list(mandatory = True, doc = "Sorted names of the files.")},
+)

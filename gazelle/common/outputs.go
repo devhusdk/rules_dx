@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -17,12 +18,10 @@ func declaresOutputs(kind string) bool {
 	return slices.Contains(outputlessKinds, kind) || strings.HasSuffix(kind, "_binary") || strings.HasSuffix(kind, "_test")
 }
 
-var registeredKinds = sync.OnceValue(func() map[string]bool {
-	kinds := make(map[string]bool)
+var registeredKinds = sync.OnceValue(func() map[string]rule.KindInfo {
+	kinds := make(map[string]rule.KindInfo)
 	for _, lang := range RegisteredLanguages() {
-		for kind := range lang.Kinds() {
-			kinds[kind] = true
-		}
+		maps.Copy(kinds, lang.Kinds())
 	}
 	return kinds
 })

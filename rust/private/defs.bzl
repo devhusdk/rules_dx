@@ -20,7 +20,7 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_exe
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
-load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
+load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
@@ -296,7 +296,7 @@ def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_t
         features = features,
         toolchains = toolchains,
         use_cc_toolchain = use_cc_toolchain,
-        **kwargs,
+        **with_lint_hosts(name, kwargs),
     )
 
 def _with_linkopts(name, kwargs, testonly = None):

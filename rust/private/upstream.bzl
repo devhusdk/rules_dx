@@ -2,7 +2,7 @@
 
 load("@rules_rust//rust/private:rust.bzl", _rust_binary = "rust_binary", _rust_binary_without_process_wrapper = "rust_binary_without_process_wrapper", _rust_cdylib_library = "rust_cdylib_library", _rust_test = "rust_test")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
-load("//core:no_coverage.bzl", "COVERAGE_SETTINGS")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "WASM_COVERAGE_ATTRS", "wasm_coverage_settings")
 load("//core:platform.bzl", "msvc_crt_static_flag")
 
 visibility(["//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -13,11 +13,12 @@ _EXTRA_EXEC_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_exec_rustc_
 _IS_EXEC = "//command_line_option:is exec configuration"
 _COVERAGE = "//command_line_option:collect_code_coverage"
 _COPT = "//command_line_option:copt"
-CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COPT] + COVERAGE_SETTINGS
-CRT_OUTPUTS = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COPT]
+_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COPT] + COVERAGE_SETTINGS
+_OUTPUTS = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COPT] + COVERAGE_SETTINGS
 
-def cpp_runtime_settings(settings, attr, coverage):
-    """Returns the C++ runtime, MSVC CRT and MSVC coverage stdio settings of a Rust subtree."""
+def _cpp_runtime_settings(settings, attr):
+    """Returns the C++ runtime, MSVC CRT, coverage and MSVC coverage stdio settings of a Rust subtree."""
+    coverage = wasm_coverage_settings(settings, attr)
     features = settings["//command_line_option:features"]
     from_rust = settings[MSVC_CRT_FROM_RUST]
     if attr.libstdcxx and _NO_STATIC_CPP_RUNTIMES not in features:
@@ -27,19 +28,16 @@ def cpp_runtime_settings(settings, attr, coverage):
         out = msvc_crt_static_settings(features)
     else:
         out = {"//command_line_option:features": features, MSVC_CRT_FROM_RUST: from_rust}
-    out[_COPT] = msvc_coverage_copts(settings[_COPT], attr.msvc, coverage)
-    return out
-
-def _cpp_runtime_transition_impl(settings, attr):
-    return cpp_runtime_settings(settings, attr, settings[_COVERAGE])
+    out[_COPT] = msvc_coverage_copts(settings[_COPT], attr.msvc, coverage[_COVERAGE])
+    return out | coverage
 
 cpp_runtime_transition = transition(
-    implementation = _cpp_runtime_transition_impl,
-    inputs = CRT_INPUTS,
-    outputs = CRT_OUTPUTS,
+    implementation = _cpp_runtime_settings,
+    inputs = _INPUTS,
+    outputs = _OUTPUTS,
 )
 
-RUST_LIBSTDCXX_ATTRS = {
+RUST_LIBSTDCXX_ATTRS = WASM_COVERAGE_ATTRS | {
     "libstdcxx": attr.bool(doc = "Whether the target platform uses libstdc++."),
     "msvc": attr.bool(doc = "Whether the target uses the MSVC ABI (cl.exe or clang-cl)."),
     "crt_static": attr.bool(doc = "Whether the target's own rustc_flags set +crt-static."),
@@ -47,12 +45,12 @@ RUST_LIBSTDCXX_ATTRS = {
 
 def _linked_crate_transition_impl(settings, attr):
     out = msvc_crt_reset_settings(settings["//command_line_option:features"], settings[MSVC_CRT_FROM_RUST])
-    return cpp_runtime_settings(settings | out, attr, settings[_COVERAGE])
+    return _cpp_runtime_settings(settings | out, attr)
 
 _linked_crate_transition = transition(
     implementation = _linked_crate_transition_impl,
-    inputs = CRT_INPUTS,
-    outputs = CRT_OUTPUTS,
+    inputs = _INPUTS,
+    outputs = _OUTPUTS,
 )
 
 def _super_impl(ctx):

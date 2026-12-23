@@ -1,9 +1,8 @@
-"""Analysis tests that no_coverage_transition turns coverage off on its edge, and moved_platform_transition on WebAssembly."""
+"""Analysis tests that no_coverage_transition turns coverage off on its edge."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "moved_platform_transition")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "dep_targets")
 
@@ -17,15 +16,6 @@ def _reader_impl(ctx):
 _reader = rule(
     implementation = _reader_impl,
     attrs = {"coverage_defaults": attr.bool()},
-)
-
-_moved_reader = rule(
-    implementation = _reader_impl,
-    attrs = PLATFORMS_ATTRS | {
-        "coverage_defaults": attr.bool(),
-        "_wasm": attr.bool(default = True),
-    },
-    cfg = moved_platform_transition(),
 )
 
 def _probe_impl(ctx):
@@ -44,14 +34,6 @@ def _off_impl(env, target):
 
 _off_test = target_test(
     _off_impl,
-    config_settings = coverage_subject_settings(),
-)
-
-def _on_impl(env, target):
-    asserts.true(env, target[_CoverageSeenInfo].enabled, "target built with coverage off")
-
-_on_test = target_test(
-    _on_impl,
     config_settings = coverage_subject_settings(),
 )
 
@@ -122,26 +104,16 @@ def no_coverage_tests(name):
             "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
         },
     )
-    coverage_defaults = select({
-        ":" + name + "_coverage_defaults": True,
-        "//conditions:default": False,
-    })
-    _reader(name = name + "_reader", coverage_defaults = coverage_defaults)
+    _reader(
+        name = name + "_reader",
+        coverage_defaults = select({
+            ":" + name + "_coverage_defaults": True,
+            "//conditions:default": False,
+        }),
+    )
     _probe(name = name + "_probe", dep = ":" + name + "_reader")
     _off_test(name = name + "_edge", size = "small", target_under_test = ":" + name + "_probe")
     _defaults_test(name = name + "_defaults", size = "small", target_under_test = ":" + name + "_probe")
     _launcher_probe(name = name + "_launcher_probe")
     _launcher_test(name = name + "_launcher", size = "small", target_under_test = ":" + name + "_launcher_probe")
-    tests = [":" + name + "_edge", ":" + name + "_defaults", ":" + name + "_launcher"]
-    for platform, checks in {
-        "linux_arm64": {"on": _on_test},
-        "wasip1_wasm32": {"off": _off_test, "defaults": _defaults_test},
-        "web_wasm32": {"off": _off_test, "defaults": _defaults_test},
-    }.items():
-        label = str(PLATFORM_LABELS[platform])
-        subject = name + "_" + platform
-        _moved_reader(name = subject, coverage_defaults = coverage_defaults, platforms = [label], platforms_move_to = label)
-        for check, test in checks.items():
-            test(name = subject + "_" + check, size = "small", target_under_test = ":" + subject)
-            tests.append(":" + subject + "_" + check)
-    native.test_suite(name = name, tests = tests)
+    native.test_suite(name = name, tests = [":" + name + "_edge", ":" + name + "_defaults", ":" + name + "_launcher"])

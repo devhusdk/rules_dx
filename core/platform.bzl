@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@dx_platforms//:host.bzl", "HOST")
-load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_value")
@@ -197,7 +196,7 @@ def check_library_min_os(ctx):
     ))
 
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os, turns coverage off on WebAssembly, where no profile runtime can write counters, and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
     too_old_build = str(_LIBRARY_TOO_OLD_BUILD)
     if library:
         outputs = outputs + [too_old_build]
@@ -209,17 +208,15 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
         target_os = platform_os(moved) if moved else current_os
         min_os = getattr(attr, "min_os", {})
         only_checks = library and not moved and not attr.sets_min_os
-        out = {name: settings[name] for name in COVERAGE_SETTINGS} | implementation(settings, attr, moved) | min_os_settings(settings, {} if only_checks else min_os, current_os, target_os)
-        if any([str(platform) in _WASM_PLATFORMS for platform in moved or settings[_PLATFORMS]]):
-            out |= coverage_settings(settings)
+        out = implementation(settings, attr, moved) | min_os_settings(settings, {} if only_checks else min_os, current_os, target_os)
         if library:
             out[too_old_build] = library_too_old_build(out, min_os, target_os)
         return out
 
     return platforms_transition(
         _impl,
-        inputs = [setting for setting in inputs if setting not in COVERAGE_SETTINGS] + COVERAGE_SETTINGS + [_HOST_PLATFORM] + _MIN_OS_SETTINGS.values(),
-        outputs = [setting for setting in outputs if setting not in COVERAGE_SETTINGS] + COVERAGE_SETTINGS + _MIN_OS_SETTINGS.values(),
+        inputs = inputs + [_HOST_PLATFORM] + _MIN_OS_SETTINGS.values(),
+        outputs = outputs + _MIN_OS_SETTINGS.values(),
         platforms = _buildable_platform,
     )
 

@@ -11,6 +11,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
+load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
@@ -52,6 +53,8 @@ _cc_binary_forward = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
         quiet_providers = [CcInfo],
+        extra_attrs = WASM_COVERAGE_ATTRS,
+        upstream_cfg = wasm_coverage_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         cfg = dx_msvc_crt_reset_transition,
@@ -283,7 +286,7 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, linkopts = build_id + linkopts, **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""

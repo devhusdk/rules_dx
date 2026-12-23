@@ -20,9 +20,27 @@ cc_binary(
     deps = [":area"],
 )
 
+platform(
+    name = "own_wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:wasi",
+    ],
+)
+
+cc_binary(
+    name = "print_area_own_platform",
+    srcs = ["main.c"],
+    platforms = [":own_wasm32"],
+    deps = [":area"],
+)
+
 build_test(
     name = "print_area_build_test",
-    targets = [":print_area"],
+    targets = [
+        ":print_area",
+        ":print_area_own_platform",
+    ],
 )
 
 cc_test(

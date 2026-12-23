@@ -26,3 +26,17 @@ no_coverage_transition = transition(
     inputs = COVERAGE_SETTINGS,
     outputs = COVERAGE_SETTINGS,
 )
+
+WASM_COVERAGE_ATTRS = {"wasm": attr.bool(doc = "Whether the target builds for WebAssembly, where no profile runtime can write counters.")}
+
+WASM_COVERAGE_KWARGS = {"wasm": select({Label("@platforms//cpu:wasm32"): True, "//conditions:default": False})}
+
+def wasm_coverage_settings(settings, attr):
+    """Returns the COVERAGE_SETTINGS values of the upstream edge of a wrapper that holds WASM_COVERAGE_ATTRS and sets WASM_COVERAGE_KWARGS: coverage stays on except on a wasm32 platform. The edge decides, because a rule transition that moves the target reads select() on the platform it leaves."""
+    return coverage_settings(settings, not attr.wasm)
+
+wasm_coverage_transition = transition(
+    implementation = wasm_coverage_settings,
+    inputs = COVERAGE_SETTINGS,
+    outputs = COVERAGE_SETTINGS,
+)

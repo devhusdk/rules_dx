@@ -39,6 +39,6 @@ def _chain_stage_impl(env, target):
 
 flatbuffers_chain_stage_test = target_test(_chain_stage_impl)
 
-flatbuffers_cc_path_mapping_test = path_mapped_actions_rule(aspects = [flatbuffers_cc_aspect])
+flatbuffers_cc_path_mapping_test = path_mapped_actions_rule(aspects = [flatbuffers_cc_aspect], attrs = {"gen_object_api": attr.bool(default = False)})
 
 flatbuffers_java_path_mapping_test = path_mapped_actions_rule(aspects = [flatbuffers_java_aspect])

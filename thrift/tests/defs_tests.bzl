@@ -62,5 +62,5 @@ def thrift_library_tests(name):
     failure_test(name = name + "_dotted_module_test", size = "small", target = ":" + name + "_dotted_rs_generated", expected_failure_substring = "generates module v1.2, which is not a Rust identifier")
     _cc_path_mapping_test(name = name + "_cc_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["ThriftCpp"], size = "small")
     _java_path_mapping_test(name = name + "_java_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["ThriftJava", "ThriftJavaSrcjar"], size = "small")
-    path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_shared_rs_generated", mnemonics = ["ThriftRust"], size = "small")
+    path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_camel_rs_generated", mnemonics = ["ThriftRust"], size = "small")
     native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_camel_module_test", ":" + name + "_shared_module_test", ":" + name + "_clash_rs_test", ":" + name + "_clash_cc_test", ":" + name + "_dotted_module_test", ":" + name + "_cc_path_mapping_test", ":" + name + "_java_path_mapping_test", ":" + name + "_rs_path_mapping_test"])

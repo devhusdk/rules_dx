@@ -23,6 +23,8 @@ import {
 
 const SHIMS = ["svelte-shims-v4.d.ts", "svelte-jsx-v4.d.ts"];
 
+const svelteFileOf = (generatedName) => generatedName.slice(0, -".ts".length);
+
 function errorLine(error) {
   return error?.start?.line ?? error?.loc?.line ?? 0;
 }
@@ -75,15 +77,15 @@ async function main() {
   const shims = SHIMS.map((name) => posix(path.join(shimDir, name)));
 
   const host = ts.createCompilerHost(options);
-  const isGenerated = (name) => name.endsWith(".svelte.ts") && fs.existsSync(name.slice(0, -3));
+  const isGenerated = (name) => name.endsWith(".svelte.ts") && fs.existsSync(svelteFileOf(name));
   const readFile = host.readFile.bind(host);
-  host.readFile = (name) => (isGenerated(name) ? generate(name.slice(0, -3), name.slice(0, -3)).code : readFile(name));
+  host.readFile = (name) => (isGenerated(name) ? generate(svelteFileOf(name), svelteFileOf(name)).code : readFile(name));
   const fileExists = host.fileExists.bind(host);
   host.fileExists = (name) => isGenerated(name) || fileExists(name);
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (name, languageVersion, ...rest) => {
     if (isGenerated(name)) {
-      return ts.createSourceFile(name, generate(name.slice(0, -3), name.slice(0, -3)).code, languageVersion, true, ts.ScriptKind.TS);
+      return ts.createSourceFile(name, generate(svelteFileOf(name), svelteFileOf(name)).code, languageVersion, true, ts.ScriptKind.TS);
     }
     return getSourceFile(name, languageVersion, ...rest);
   };
@@ -110,7 +112,7 @@ async function main() {
     const item = declaration.getSourceFile();
     const start = declaration.getStart(item);
     if (generated.has(item.fileName)) {
-      return { file: relative(item.fileName.slice(0, -3), cwd), line: original(item, start) };
+      return { file: relative(svelteFileOf(item.fileName), cwd), line: original(item, start) };
     }
     const shown = relative(item.fileName, cwd);
     if (shown === "") {

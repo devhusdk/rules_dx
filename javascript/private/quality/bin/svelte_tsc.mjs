@@ -3,6 +3,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { errorLine, fail, fromTypeScript, projectArg, reportAndExit } from "./tsc_common.mjs";
 
+const MAX_OUTPUT_BYTES = 268_435_456;
+const STDERR_LIMIT = 500;
+
 const require = createRequire(import.meta.url);
 
 const project = projectArg("svelte_tsc");
@@ -11,7 +14,7 @@ const cli = join(dirname(require.resolve("svelte-check/package.json")), "bin", "
 const run = spawnSync(
   process.execPath,
   [cli, "--workspace", ".", "--tsconfig", project, "--output", "machine-verbose", "--threshold", "error"],
-  { encoding: "utf8", maxBuffer: 2 ** 28 },
+  { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES },
 );
 if (run.error) {
   fail("svelte_tsc", run.error.message);
@@ -48,7 +51,7 @@ for (const row of run.stdout.split(/\r?\n/)) {
 }
 
 if (!completed) {
-  fail("svelte_tsc", `svelte-check did not complete (${run.signal ?? `exit ${run.status}`}): ${run.stderr.trim().slice(0, 500)}`);
+  fail("svelte_tsc", `svelte-check did not complete (${run.signal ?? `exit ${run.status}`}): ${run.stderr.trim().slice(0, STDERR_LIMIT)}`);
 }
 if (lines.length === 0 && run.status !== 0) {
   fail("svelte_tsc", `svelte-check exited ${run.status} without diagnostics`);

@@ -487,6 +487,32 @@ fn a_consumer_on_gcc_toolchain_gets_its_patches() {
     );
 }
 
+#[test]
+fn a_root_only_patch_never_reaches_a_consumer() {
+    let mut module = CONSUMER.to_owned();
+    for Module { name, version, .. } in MODULES {
+        writeln!(
+            module,
+            "bazel_dep(name = \"{name}\", version = \"{version}\")"
+        )
+        .unwrap();
+    }
+    let (_dir, plan) = plan_for(&module, MODULES);
+    let reaches = |text: &str| {
+        let given = consumer_text(text);
+        plan.edits.iter().any(|edit| edit.new == given)
+    };
+    for patch in MODULES.iter().flat_map(|shipped| shipped.patches) {
+        assert!(reaches(patch.text), "{} is not planned", patch.file);
+    }
+    let root_only = dx_testing::env_files("DX_ROOT_ONLY_PATCHES");
+    assert!(!root_only.is_empty(), "no root-only patches were listed");
+    for path in root_only {
+        let text = fs::read_to_string(&path).expect("patch");
+        assert!(!reaches(&text), "a consumer gets {}", path.display());
+    }
+}
+
 fn llvm_include(module: &str) -> ModuleFile {
     let (_dir, plan) = plan_for(module, &[LLVM]);
     ModuleFile::parse(edited(&plan, INCLUDE)).expect("parses")

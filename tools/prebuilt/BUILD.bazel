@@ -137,7 +137,6 @@ rust_test(
     name = "stage_test",
     size = "small",
     crate = ":stage",
-    crate_name = "stage",
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 

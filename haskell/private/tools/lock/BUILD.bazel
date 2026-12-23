@@ -16,6 +16,7 @@ lock_tool(
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
         "//cli/digest:dx_digest",
+        "//cli/lockfiles:dx_lockfiles",
         "//tools/testing:dx_testing",
     ],
     test_files = {
@@ -26,6 +27,7 @@ lock_tool(
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/path:dx_path",
     ],
 )

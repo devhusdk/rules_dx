@@ -267,7 +267,7 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         Language::Elixir | Language::Erlang => single(beam::parse_hex_lock(lock)),
         Language::Fortran => single(fortran::parse_fortran_lock(lock)),
         Language::Dlang => single(dlang::parse_d_lock(lock)),
-        Language::Haskell => single(haskell::parse_haskell_lock(lock)),
+        Language::Haskell => haskell::parse_haskell_lock(lock),
         Language::Swift => single(swift::parse_swift_lock(lock)),
         Language::Powershell => single(powershell::parse_powershell_lock(lock)),
         Language::Lua => single(lua::parse_lua_lock(lock)),

@@ -1,6 +1,11 @@
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 
+use dx_lock::Error;
+use dx_lockfiles::cabal_freeze::{self, Constraint};
+
+pub(crate) const ANY: &str = "any.";
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Freeze {
     after: String,
@@ -34,37 +39,21 @@ impl Freeze {
     }
 
     #[inline]
-    #[must_use]
-    pub fn parse(text: &str) -> Self {
-        let mut freeze = Self::default();
-        let mut field = false;
-        for line in text.split_inclusive('\n') {
-            if !line.starts_with([' ', '\t']) {
-                field = line.starts_with("constraints:");
-            }
-            if !field {
-                if freeze.versions.is_empty() {
-                    freeze.before.push_str(line);
-                } else {
-                    freeze.after.push_str(line);
-                }
-                continue;
-            }
-            let item = line
-                .strip_prefix("constraints:")
-                .unwrap_or(line)
-                .trim()
-                .trim_end_matches(',');
-            let Some((name, value)) = item.split_once(' ') else {
-                continue;
-            };
-            if let Some(package) = name.strip_prefix("any.") {
-                drop(freeze.versions.insert(package.to_owned(), value.to_owned()));
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let found = read(text)?;
+        let mut freeze = Self {
+            after: found.after,
+            before: found.before,
+            ..Self::default()
+        };
+        for Constraint { name, scope, value } in found.constraints {
+            if scope == ANY {
+                drop(freeze.versions.insert(name, value));
             } else {
-                drop(freeze.flags.insert(name.to_owned(), Some(value.to_owned())));
+                drop(freeze.flags.insert(format!("{scope}{name}"), Some(value)));
             }
         }
-        freeze
+        Ok(freeze)
     }
 
     #[inline]
@@ -73,7 +62,7 @@ impl Freeze {
         constraints(
             self.versions
                 .iter()
-                .map(|(name, version)| format!("any.{name} {version}")),
+                .map(|(name, version)| format!("{ANY}{name} {version}")),
         )
     }
 
@@ -85,7 +74,7 @@ impl Freeze {
             let version = self.versions.get(name);
             let flags = self.flags.get(name).and_then(Option::as_ref);
             [
-                version.map(|found| format!("any.{name} {found}")),
+                version.map(|found| format!("{ANY}{name} {found}")),
                 flags.map(|found| format!("{name} {found}")),
             ]
         });
@@ -108,4 +97,14 @@ where
         return body;
     }
     format!("constraints: {body}\n")
+}
+
+pub(crate) fn read(text: &str) -> Result<cabal_freeze::Freeze, Error> {
+    cabal_freeze::freeze(text).map_err(|error| {
+        let line = error.line().map(|at| format!(" on line {at}"));
+        Error::new(format!(
+            "the freeze file: {error}{}",
+            line.unwrap_or_default()
+        ))
+    })
 }

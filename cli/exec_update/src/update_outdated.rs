@@ -785,7 +785,13 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused12 = acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = cabal::cabal_files(workspace, &target.set.manifests);
+    let cabal_files = match cabal::cabal_files(workspace, &target.set.manifests) {
+        Ok(files) => files,
+        Err(error) => {
+            acc.reads.fail(name, name, &error);
+            return;
+        }
+    };
     let freezes: Vec<String> = target
         .set
         .locks
@@ -800,8 +806,20 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
     }
     acc.found.merge(cabal::outdated(
         name,
-        &read_texts(workspace, name, &cabal_files, &mut acc.reads),
-        &read_texts(workspace, name, &freezes, &mut acc.reads),
+        &read_files(
+            workspace,
+            name,
+            &cabal_files,
+            &mut acc.reads,
+            dx_lockfiles::cabal::package,
+        ),
+        &read_files(
+            workspace,
+            name,
+            &freezes,
+            &mut acc.reads,
+            dx_lockfiles::cabal_freeze::pins,
+        ),
         only,
         cabal::DEFAULT_BASE,
         fetch,
@@ -2543,6 +2561,13 @@ pub(crate) mod tests {
                 "app/composer.lock",
                 "app/composer.json",
                 "{\n  \"require\": {\n",
+            ),
+            (
+                Ecosystem::Cabal,
+                "app/cabal.project",
+                "app/cabal.project.freeze",
+                "app/cabal.project.freeze",
+                "constraints: any.a ==1,\n  any.b ==2,\n  any.c\n",
             ),
             (
                 Ecosystem::Cpan,

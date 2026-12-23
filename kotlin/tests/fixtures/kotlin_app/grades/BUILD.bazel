@@ -12,11 +12,8 @@ package(
 
 exports_files(
     [
-        "ClasspathTest.kt",
         "GradeException.kt",
-        "GradeReaderTest.kt",
         "GradeReader.kt",
-        "StatsTest.kt",
         "Stats.kt",
         "Student.kt",
         "VERSION",

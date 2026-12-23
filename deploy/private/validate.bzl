@@ -56,6 +56,18 @@ def suffix_error(rule, what, value, suffix, want_empty, want_suffix):
         return rule + ": invalid " + what + " '" + value + "': want " + want_suffix
     return ""
 
+def charset_check(rule, what, chars, want_empty, want_chars):
+    """Returns the one-argument validator that calls charset_error with these texts."""
+    return lambda value: charset_error(rule, what, value, chars, want_empty, want_chars)
+
+def https_url_check(rule, what, want_empty, want_scheme):
+    """Returns the one-argument validator that calls https_url_error with these texts."""
+    return lambda value: https_url_error(rule, what, value, want_empty, want_scheme)
+
+def suffix_check(rule, what, suffix, want_empty, want_suffix):
+    """Returns the one-argument validator that calls suffix_error with these texts."""
+    return lambda value: suffix_error(rule, what, value, suffix, want_empty, want_suffix)
+
 def size_budget_error(value):
     """Validates one size_budget such as '25MB'; '' means no budget."""
     if value == "":

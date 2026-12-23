@@ -1,27 +1,9 @@
 """Validators for the luarocks deploy rule."""
 
-load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error")
+load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_check")
 
 visibility("private")
 
-def luarocks_name_error(package):
-    """Validates one rock package name value."""
-    return charset_error(
-        "luarocks_deploy",
-        "package name",
-        package,
-        NAME_CHARS,
-        "a non-empty name (for example 'luarocks_demo')",
-        "only [A-Za-z0-9._-]",
-    )
+luarocks_name_error = charset_check("luarocks_deploy", "package name", NAME_CHARS, "a non-empty name (for example 'luarocks_demo')", "only [A-Za-z0-9._-]")
 
-def luarocks_version_error(version):
-    """Validates one rock version value."""
-    return charset_error(
-        "luarocks_deploy",
-        "version",
-        version,
-        VERSION_CHARS,
-        "a non-empty version (for example '0.1.0' or '0.1.0-1')",
-        "only [A-Za-z0-9._-+]",
-    )
+luarocks_version_error = charset_check("luarocks_deploy", "version", VERSION_CHARS, "a non-empty version (for example '0.1.0' or '0.1.0-1')", "only [A-Za-z0-9._-+]")

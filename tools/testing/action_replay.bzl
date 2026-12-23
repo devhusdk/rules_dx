@@ -24,6 +24,7 @@ AspectReplayInfo = provider(
 
 _PARAM_FILES = {
     "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
+    "CSharpCompile": {"head": "/csc.dll", "prefix": "@", "tail": 0},
     "FSharpCompile": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "FSharpFsc": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},

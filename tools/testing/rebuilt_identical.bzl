@@ -29,6 +29,7 @@ _MAX_DEPTH = 10000
 _TOOLCHAINS = {
     "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
     "coreutils": ["@@+dx_pins+dx_coreutils__"],
+    "d": ["@@//d/private/toolchain:"],
     "fortran": ["@@+fortran+dx_fortran_flang_rt//"],
     "haskell": ["@@+haskell+dx_haskell_toolchains__"],
     "java": ["@@%s//toolchains:" % Label("@rules_java").repo_name, "@@//java/private/toolchain:"],

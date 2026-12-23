@@ -35,6 +35,7 @@ dx_conformance_suite(
     failing_test = ":conformance",
     identical = {
         "compiles": ["DxMsix"],
+        "given_toolchains": ["cc"],
         "targets": [":conformance"],
     },
     lang = "msix",

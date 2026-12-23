@@ -521,6 +521,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         &EmptyReports,
         Evidence::default(),
         Sources::default(),
+        &mut Vec::new(),
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
@@ -543,6 +544,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         &EmptyReports,
         Evidence::default(),
         Sources::default(),
+        &mut Vec::new(),
     );
     assert_eq!(failed_collected.empty_coverage, 0);
     assert!(failed_collected.gap.is_some(), "{:?}", failed_collected.gap);

@@ -6,7 +6,7 @@ use super::{
     is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest,
     read_or_record, result_where, stable_exec_path, tally_cases, validate_lcov,
 };
-use core::str;
+use core::{mem, str};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::report_problems;
@@ -104,6 +104,60 @@ fn read_test_xml(
         .collect()
 }
 
+fn tally_test_xml(
+    result: &TestResultRecord,
+    xmls: Vec<io::Result<TestXml>>,
+    outcome: &mut TestOutcome,
+    evidence: &mut Evidence,
+    err: &mut dyn Write,
+) -> Vec<JunitCase> {
+    let mut suite: Vec<JunitCase> = Vec::new();
+    for (file, read) in test_xml_files(result).zip(xmls) {
+        let where_ = result_where(
+            &result.label,
+            &file.name,
+            result.run,
+            result.shard,
+            result.attempt,
+        );
+        let Some(xml) = read_or_record(read, file, &where_, outcome, evidence) else {
+            continue;
+        };
+        match xml.cases {
+            Ok(cases) => {
+                if xml.lossy {
+                    dx_output::write_stderr(
+                        err,
+                        format_args!(
+                            "dx: warning: {where_} has invalid UTF-8; replaced invalid bytes\n"
+                        ),
+                    );
+                }
+                outcome.artifacts_collected += 1;
+                let mut cases_seen: Vec<TestCase> = mem::take(&mut outcome.cases);
+                tally_cases(outcome, &cases, &mut cases_seen);
+                outcome.cases = cases_seen;
+                suite.extend(cases);
+            }
+            Err(error) => {
+                outcome.artifacts_invalid += 1;
+                evidence.record(format!(
+                    "invalid {where_} at {}: {error}",
+                    stable_exec_path(&file.exec_path)
+                ));
+            }
+        }
+    }
+    suite
+}
+
+fn close_outcome(outcome: &mut TestOutcome, result: &TestResultRecord) {
+    if outcome.evidence_complete && outcome.outcome == "passed" && outcome.cases_total == Some(0) {
+        "no_cases".clone_into(&mut outcome.outcome);
+    }
+    attach_log(outcome, result);
+}
+
 pub(super) fn collect_test_xml(
     events: &TestEvents,
     summaries: &Summaries<'_>,
@@ -116,45 +170,13 @@ pub(super) fn collect_test_xml(
     let read = par_map(&events.results, |result| read_test_xml(result, reader));
     for (result, xmls) in events.results.iter().zip(read) {
         let mut outcome = outcome_for(result, summaries);
-        let mut cases_seen: Vec<TestCase> = Vec::new();
-        let mut reports = 0usize;
-        for (file, xml) in test_xml_files(result).zip(xmls) {
-            reports += 1;
-            let where_ = result_where(
-                &result.label,
-                &file.name,
-                result.run,
-                result.shard,
-                result.attempt,
-            );
-            let Some(xml) = read_or_record(xml, file, &where_, &mut outcome, &mut evidence) else {
-                continue;
-            };
-            match xml.cases {
-                Ok(cases) => {
-                    if xml.lossy {
-                        dx_output::write_stderr(
-                            err,
-                            format_args!(
-                                "dx: warning: {where_} has invalid UTF-8; replaced invalid bytes\n"
-                            ),
-                        );
-                    }
-                    outcome.artifacts_collected += 1;
-                    tally_cases(&mut outcome, &cases, &mut cases_seen);
-                    grouped
-                        .entry(result.label.clone())
-                        .or_default()
-                        .extend(cases);
-                }
-                Err(error) => {
-                    outcome.artifacts_invalid += 1;
-                    evidence.record(format!(
-                        "invalid {where_} at {}: {error}",
-                        stable_exec_path(&file.exec_path)
-                    ));
-                }
-            }
+        let reports = xmls.len();
+        let suite = tally_test_xml(result, xmls, &mut outcome, &mut evidence, err);
+        if outcome.artifacts_collected > 0 {
+            grouped
+                .entry(result.label.clone())
+                .or_default()
+                .extend(suite);
         }
         if reports == 0 {
             outcome.artifacts_missing += 1;
@@ -172,14 +194,7 @@ pub(super) fn collect_test_xml(
         outcome.evidence_complete = outcome.artifacts_collected > 0
             && outcome.artifacts_missing == 0
             && outcome.artifacts_invalid == 0;
-        if outcome.evidence_complete
-            && outcome.outcome == "passed"
-            && outcome.cases_total == Some(0)
-        {
-            "no_cases".clone_into(&mut outcome.outcome);
-        }
-        attach_log(&mut outcome, result);
-        outcome.cases = cases_seen;
+        close_outcome(&mut outcome, result);
         reported.push(outcome);
     }
     account_stream(events, &mut evidence, &mut reported);
@@ -201,15 +216,17 @@ pub(super) fn collect_test_xml(
 pub(super) fn collect_lcov(
     events: &TestEvents,
     summaries: &Summaries<'_>,
-    reader: &dyn ArtifactReader,
+    reader: &(dyn ArtifactReader + Sync),
     mut evidence: Evidence,
     sources: Sources,
+    err: &mut dyn Write,
 ) -> Collected {
     let finals = final_coverage_attempts(&events.results);
     let mut lcov_documents: Vec<String> = Vec::new();
     let mut reported: Vec<TestOutcome> = Vec::new();
     let mut empty_reports = 0usize;
-    for result in &events.results {
+    let read = par_map(&events.results, |result| read_test_xml(result, reader));
+    for (result, xmls) in events.results.iter().zip(read) {
         let mut required = Vec::new();
         for file in &result.files {
             if !is_coverage_output(&file.name) {
@@ -269,23 +286,10 @@ pub(super) fn collect_lcov(
                 }
             }
         }
-        outcome.evidence_complete = (outcome.artifacts_collected > 0
-            && outcome.artifacts_missing == 0
-            && outcome.artifacts_invalid == 0)
-            || !result.files.iter().any(is_coverage_file);
-        if outcome.outcome != "passed" {
-            let mut cases_seen: Vec<TestCase> = Vec::new();
-            for file in result.files.iter().filter(|file| file.name == "test.xml") {
-                let Ok(bytes) = reader.read_artifact(&file.exec_path) else {
-                    continue;
-                };
-                if let Ok(cases) = parse_cases(result, &bytes) {
-                    tally_cases(&mut outcome, &cases, &mut cases_seen);
-                }
-            }
-            outcome.cases = cases_seen;
-            attach_log(&mut outcome, result);
-        }
+        let _suite = tally_test_xml(result, xmls, &mut outcome, &mut evidence, err);
+        outcome.evidence_complete =
+            outcome.artifacts_missing == 0 && outcome.artifacts_invalid == 0;
+        close_outcome(&mut outcome, result);
         reported.push(outcome);
     }
     account_stream(events, &mut evidence, &mut reported);
@@ -295,10 +299,12 @@ pub(super) fn collect_lcov(
     let no_collector = no_collector_labels(events);
     let empty_coverage = if lcov_documents.is_empty()
         && empty_reports > 0
-        && reported
-            .iter()
-            .all(|outcome| matches!(outcome.outcome.as_str(), "passed" | "passed_after_retry"))
-    {
+        && reported.iter().all(|outcome| {
+            matches!(
+                outcome.outcome.as_str(),
+                "passed" | "passed_after_retry" | "no_cases"
+            )
+        }) {
         reported.len()
     } else {
         0

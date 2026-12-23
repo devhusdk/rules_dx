@@ -25,4 +25,12 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 `.github/rulesets/main.json` names the check jobs that main requires.
 
+To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
+
+```sh
+bazel run //tools/ci/producers:producers_bin -- --lost-tests before/ after/
+```
+
+It fails when a test of the first run is missing from the second, was skipped or not built there, or ran there with a missing shard, a missing configuration or fewer executed cases. It ignores whether a test passed. A test that writes no `test.xml` of its own, such as a Rust test binary, counts as one case, so a case lost inside it does not show. Coverage gives every configuration another ID. A label that ran in one configuration in each run is compared across that change. It fails on a label with several configurations, skipped ones included, whose IDs differ, because it cannot tell which one was lost. A label that is in one configuration per report, and ran in only one of the reports of a run, counts as one configuration. It rejects a run that dx marked as incomplete, and one whose results lack case counts, as coverage results of older dx versions do.
+
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.

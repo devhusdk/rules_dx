@@ -13,6 +13,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load(":worker_jars_tests.bzl", "worker_jars_tests")
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
@@ -97,6 +98,8 @@ java_test(
         "//java/private/quality/tools/worker",
     ],
 )
+
+worker_jars_tests(name = "worker_jars_tests")
 
 java_test(
     name = "tool_jars_test",
@@ -257,6 +260,7 @@ real_source_target(
         "jvm_compile_tests.bzl",
         "unused_deps_map_test.bzl",
         "jvm_aspects.bzl",
+        "worker_jars_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

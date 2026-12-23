@@ -345,7 +345,7 @@ def _split_actions(ctx, splits):
             if not part:
                 continue
             part_shards = [splits[index].shard for index in part]
-            run = _exec_run(ctx, kind, [(plans[index], captures[index]) for index in part], hosted, tools)
+            run = real_exec_run(ctx, kind, [(plans[index], captures[index]) for index in part], hosted, tools)
             ctx.actions.run(
                 executable = run.executable,
                 inputs = depset([plans[index] for index in part], transitive = [inputs]),
@@ -379,12 +379,14 @@ def _split_actions(ctx, splits):
 
 _HOSTED_ENV = {"LANG": "C.UTF-8", "TZ": "UTC"}
 
-def _exec_run(ctx, kind, pairs, hosted, tools):
+def real_exec_run(ctx, kind, pairs, hosted, tools):
     """The executable, arguments, tools and environment of an exec over (plan, capture) pairs.
 
     A hosted exec is the JVM host running quality_exec, which asks the host to run each hosted
     tool in the host's JVM. The host starts with the locale and time zone quality_exec gives a
-    spawned tool, so a hosted tool's defaults match those of the JVM it replaces.
+    spawned tool, so a hosted tool's defaults match those of the JVM it replaces. It keeps the
+    jars of a hosted tool open between requests, so they are tools of the action: Bazel deletes
+    the other inputs of a worker before its next request, and Windows deletes no open file.
     """
     args = _worker_args(ctx)
     if kind == "exec":
@@ -403,7 +405,7 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     return struct(
         executable = ctx.executable._jvm_host,
         args = [args],
-        tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run],
+        tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run] + [tool.classpath for tool in hosted.values()],
         env = _HOSTED_ENV,
     )
 

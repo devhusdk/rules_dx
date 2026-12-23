@@ -1,11 +1,12 @@
 # gazelle:ignore
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:module_srcs.bzl", "UNSHIPPED_PACKAGES", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -18,6 +19,12 @@ exports_files(
         "//:__pkg__",
         "//visibility:private",
     ],
+)
+
+write_file(
+    name = "unshipped_packages",
+    out = "unshipped_packages.json",
+    content = [json.encode(UNSHIPPED_PACKAGES)],
 )
 
 go_library(
@@ -37,6 +44,7 @@ go_library(
         "parser.go",
         "tsnode.go",
     ],
+    embedsrcs = ["unshipped_packages.json"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/rust",
     visibility = [
         "//gazelle/dispatch:__pkg__",

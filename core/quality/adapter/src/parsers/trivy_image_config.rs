@@ -1,40 +1,7 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, unplaced};
-use crate::ToolSeverity;
+use super::common::{FileFinding, ParseError, unplaced};
+use super::trivy::{entries, report, severity, text};
 
 const TOOL: &str = "trivy_image_config";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .filter(|text| !text.is_empty())
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
-
-fn severity(entry: &serde_json::Value) -> Result<ToolSeverity, ParseError> {
-    match text(entry, "Severity")? {
-        "CRITICAL" | "HIGH" => Ok(ToolSeverity::Error),
-        "MEDIUM" => Ok(ToolSeverity::Warning),
-        "LOW" | "UNKNOWN" => Ok(ToolSeverity::Info),
-        other => Err(ParseError::shape(
-            TOOL,
-            format!("unknown severity {other:?}"),
-        )),
-    }
-}
-
-fn entries<'input>(
-    result: &'input serde_json::Value,
-    key: &str,
-) -> Result<&'input [serde_json::Value], ParseError> {
-    match result.get(key) {
-        None | Some(&serde_json::Value::Null) => Ok(&[]),
-        Some(list) => list
-            .as_array()
-            .map(Vec::as_slice)
-            .ok_or_else(|| ParseError::shape(TOOL, format!("{key} is not an array"))),
-    }
-}
 
 #[inline]
 pub fn parse_trivy_image_config(
@@ -45,30 +12,11 @@ pub fn parse_trivy_image_config(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if code != Some(0i32) {
-        return Err(ParseError::shape(
-            TOOL,
-            format!(
-                "exit {}: {}",
-                code_name(code),
-                String::from_utf8_lossy(stderr).trim()
-            ),
-        ));
-    }
-    let report: serde_json::Value =
-        serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            detail: err.to_string(),
-            tool: TOOL,
-        })?;
-    let results = match report.get("Results") {
-        None | Some(&serde_json::Value::Null) => return Ok(Vec::new()),
-        Some(results) => results
-            .as_array()
-            .ok_or_else(|| ParseError::shape(TOOL, "Results is not an array"))?,
-    };
+    let report = report(TOOL, stdout, stderr, code)?;
+    let results = entries(TOOL, &report, "Results")?.unwrap_or_default();
     let mut findings = Vec::new();
     for result in results {
-        let target = text(result, "Target")?;
+        let target = text(TOOL, result, "Target")?;
         let place = if target == input {
             String::new()
         } else {
@@ -78,16 +26,16 @@ pub fn parse_trivy_image_config(
             findings.push(unplaced(
                 TOOL,
                 &[file],
-                text(entry, rule)?.to_owned(),
-                format!("{name}: {}{place}", text(entry, "Title")?.trim()),
-                severity(entry)?,
+                text(TOOL, entry, rule)?.to_owned(),
+                format!("{name}: {}{place}", text(TOOL, entry, "Title")?.trim()),
+                severity(TOOL, entry)?,
             )?);
             Ok(())
         };
-        for entry in entries(result, "Misconfigurations")? {
+        for entry in entries(TOOL, result, "Misconfigurations")?.unwrap_or_default() {
             push(entry, "ID")?;
         }
-        for entry in entries(result, "Secrets")? {
+        for entry in entries(TOOL, result, "Secrets")?.unwrap_or_default() {
             push(entry, "RuleID")?;
         }
     }
@@ -97,7 +45,7 @@ pub fn parse_trivy_image_config(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Place;
+    use crate::{Place, ToolSeverity};
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"/out/image","Class":"config","Type":"dockerfile","Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH"},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW"}]},{"Target":"/out/image","Class":"secret","Secrets":[{"RuleID":"aws-access-key-id","Title":"AWS Access Key ID","Severity":"CRITICAL","StartLine":28}]},{"Target":"etc/key.pem","Class":"secret","Secrets":[{"RuleID":"private-key","Title":"Asymmetric Private Key","Severity":"HIGH"}]}]}"#;
 

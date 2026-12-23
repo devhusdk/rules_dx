@@ -3,7 +3,7 @@ use dx_host::Os;
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, located_for};
+use super::common::{FileFinding, ParseError, as_text, exit_agrees, finding, located_for};
 
 const TOOL: &str = "swift_lint";
 
@@ -33,15 +33,7 @@ pub fn parse_swift_lint_for(
     for line in text.lines() {
         out.push(diagnostic(line, files, os)?);
     }
-    match (code, out.is_empty()) {
-        (Some(0), true) | (Some(1), false) => Ok(out),
-        (Some(0), false) => Err(shape(format!(
-            "exit 0 with {} diagnostic lines (want none)",
-            out.len()
-        ))),
-        (Some(1), true) => Err(shape("exit 1 without a diagnostic line".to_owned())),
-        _ => Err(shape(format!("exit {} (want 0 or 1)", code_name(code)))),
-    }
+    exit_agrees(TOOL, out, code, 1, "diagnostic")
 }
 
 fn shape(detail: String) -> ParseError {

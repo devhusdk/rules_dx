@@ -4,7 +4,7 @@ load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//erlang/private/toolchain:pins.bzl", OTP_CELLS = "CELLS")
 
-visibility(["//elixir/tests"])
+visibility(["//elixir/private/tools", "//elixir/tests"])
 
 PLATFORM_SUPPORT = lang_support("elixir", OTP_CELLS, "//erlang/private/toolchain")
 

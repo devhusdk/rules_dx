@@ -1,7 +1,6 @@
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:exclude BenchTest.php
-# gazelle:exclude Runfiles.php
 
 package(default_visibility = ["//php:__subpackages__"])
 

@@ -1061,6 +1061,14 @@ dx_wrapper_contract_tests(
             "dx_gpu_device_driver(void) { return \"13.4\"; }" in gpu_device_source("12.0", "13.4"),
         ),
         expect_equal(
+            "the device code of a GPU test is built and checked under //... without a GPU",
+            [tag for tag in existing_rule("saxpy_gpu_test_cuda")["tags"] if tag in [
+                "manual",
+                "requires-gpu",
+            ]],
+            [],
+        ),
+        expect_equal(
             "gpu env pins the runtime",
             cuda_gpu_env("8.9", "13.0"),
             {

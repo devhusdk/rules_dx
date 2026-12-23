@@ -58,6 +58,13 @@ func (t *Tree) FirstChild(n *Node, kind string) *Node {
 	return nil
 }
 
+func (t *Tree) Following(n *Node, kind string) *Node {
+	if c := t.FirstChild(n, kind); c != nil {
+		return c.NextSibling()
+	}
+	return nil
+}
+
 func Walk(n *Node, fn func(*Node) bool) {
 	if n == nil || !fn(n) {
 		return

@@ -20,12 +20,11 @@ def std_import_path(short_path):
 
 def _std_stage_impl(ctx):
     entries = [struct(path = std_import_path(f.short_path), file = f) for f in ctx.files.srcs]
-    stage = stage_own(ctx, "_capnp_std", entries)
+    staged = stage_own(ctx, "_capnp_std", entries)
     return [CapnprotoInfo(
-        stage_roots = depset([stage.root]),
-        staged = depset(stage.staged),
+        staged = depset([entry.staged for entry in staged]),
         transitive_srcs = depset(),
-        transitive_imports = depset([struct(path = e.path, file = e.file, staged = link) for e, link in zip(entries, stage.staged)]),
+        transitive_imports = depset(staged),
     )]
 
 capnproto_std_stage = rule(

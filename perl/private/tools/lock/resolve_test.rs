@@ -1,6 +1,7 @@
-use dx_lock::{Error, Outcome, Spec};
+use dx_lock::{Error, Outcome, Package, Spec};
 use dx_lock_testing::FixtureFetch;
-use perl_lock::{Cpan, packages, parse_requires};
+use dx_lockfiles::cpanfile;
+use perl_lock::Cpan;
 
 const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\nrequires \"Clone::PP\", '== 1.09';\n";
 
@@ -22,6 +23,13 @@ DISTRIBUTIONS
       Text::CSV_PP 0
       perl 5.006
 ";
+
+fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
+    perl_lock::packages(
+        &cpanfile::requirements(manifest).expect("cpanfile"),
+        snapshot,
+    )
+}
 
 fn archives() -> FixtureFetch {
     FixtureFetch::new(&[
@@ -80,22 +88,29 @@ fn requirements_become_distribution_deps() {
 
 #[test]
 fn a_module_outside_the_snapshot_is_refused() {
-    let error = packages("requires 'perl', '5.036';\nrequires 'Moo';\n", SNAPSHOT)
-        .expect_err("Moo is not pinned");
-    assert_eq!(
-        error.to_string(),
-        "Moo is in no distribution of the snapshot; run carton install"
-    );
+    for manifest in [
+        "requires 'perl', '5.036';\nrequires 'Moo';\n",
+        "requires('Moo', '2.0');\n",
+        "on 'test' => sub { requires 'Moo'; };\n",
+    ] {
+        let error = packages(manifest, SNAPSHOT).expect_err(manifest);
+        assert_eq!(
+            error.to_string(),
+            "Moo is in no distribution of the snapshot; run carton install"
+        );
+    }
 }
 
 #[test]
-fn a_cpanfile_requires_its_quoted_modules() {
-    assert_eq!(
-        parse_requires(
-            "requires 'A::B', '1';\non test => sub {\n  requires \"C\";\n};\n# requires 'D'\nrequires $module;\n"
-        ),
-        ["A::B", "C"]
+fn a_broken_cpanfile_is_named() {
+    let hub = dx_families::hub("cpan").expect("cpan is registered");
+    let dir = set();
+    dx_testing::write(
+        &dir.path().join(&hub.manifest),
+        "requires 'Clone::PP';\nrequires 'Text::CSV;\n",
     );
+    let error = lock(dir.path(), &archives()).expect_err("unclosed string");
+    assert_eq!(error.to_string(), "cpanfile: unclosed string on line 2");
 }
 
 #[test]

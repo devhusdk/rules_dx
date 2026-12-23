@@ -1,0 +1,4 @@
+filegroup(
+    name = "notice",
+    srcs = ["NOTICE.txt"],
+)

@@ -376,7 +376,12 @@ pub(crate) fn write_and_refresh(
         .collect();
     let pins_guard = (request.set == UpdateSet::Pins).then(|| {
         let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
-        FileGuard::take(workspace, manifests.chain([pins::QUALITY_LOCK]))
+        let data = pins::data_files(workspace);
+        let generated = data.iter().map(String::as_str);
+        FileGuard::take(
+            workspace,
+            manifests.chain([pins::QUALITY_LOCK]).chain(generated),
+        )
     });
     if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
@@ -481,6 +486,7 @@ pub(crate) fn regenerate_pins(
     }
     if workspace.join(pins::DATA_FILE).is_file() {
         generators.push(vec![pins::DATA_TARGET]);
+        generators.push(vec![pins::GENERATED_TARGET]);
     }
     for args in &generators {
         run_generator(runner, workspace, head, args)?;
@@ -1202,7 +1208,8 @@ mod tests {
             };
             assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             let seen = runner.seen.borrow();
-            assert_eq!(seen.len(), 1, "{seen:?}");
+            let generators: Vec<_> = seen.iter().map(|run| generator_of(&run.0)).collect();
+            assert_eq!(generators, [[pins::DATA_TARGET], [pins::GENERATED_TARGET]]);
             assert_eq!(
                 seen[0].0.first().map(String::as_str),
                 dx_process::BazelHead::default()
@@ -1211,10 +1218,6 @@ mod tests {
                     .map(String::as_str)
             );
             assert!(seen[0].0.contains(&"run".to_owned()), "{seen:?}");
-            assert_eq!(
-                seen[0].0.last().map(String::as_str),
-                Some(pins::DATA_TARGET)
-            );
             assert!(
                 seen[0].1.contains("9.9.9"),
                 "pins.json is written before regenerating"
@@ -1258,7 +1261,8 @@ mod tests {
         fn a_quality_tool_bump_locks_that_tool_before_it_regenerates_pins_data() {
             let lock = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
             let data = cli::strings(&[pins::DATA_TARGET]);
-            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, data]));
+            let generated = cli::strings(&[pins::GENERATED_TARGET]);
+            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, data, generated]));
         }
 
         #[test]
@@ -1313,6 +1317,46 @@ mod tests {
                 assert!(!err.contains("kept"), "{err}");
                 assert_eq!(fs::read_to_string(&manifest).unwrap(), "{}\n");
                 assert_eq!(fs::read_to_string(&lock).unwrap(), "old lock\n");
+            }
+        }
+
+        struct FailsAfterPinsData;
+
+        impl dx_process::Runner for FailsAfterPinsData {
+            fn run(
+                &self,
+                argv: &[String],
+                cwd: &Path,
+                _env: &[(&str, &str)],
+            ) -> io::Result<dx_process::ChildStatus> {
+                let writes = argv.iter().any(|arg| arg == pins::DATA_TARGET);
+                if writes {
+                    for file in PINS_DATA {
+                        fs::write(cwd.join(file), "new\n")?;
+                    }
+                }
+                Ok(dx_process::ChildStatus::exited(i32::from(!writes)))
+            }
+        }
+
+        const PINS_DATA: [&str; 3] = [
+            "core/pins/dx_php.bzl",
+            pins::DATA_FILE,
+            "core/quality_pins_data.bzl",
+        ];
+
+        #[test]
+        fn a_generator_that_fails_after_pins_data_puts_pins_data_back() {
+            let env = TestEnv::new("pins-data-rollback");
+            for file in PINS_DATA.iter().chain(&["pins.json"]) {
+                dx_test_scratch::write_file(&env.workspace, file, "old\n");
+            }
+            let (exit, err) = bump_with_errors(&env.workspace, &FailsAfterPinsData, "php");
+            assert_eq!(exit, dx_process::operational_code());
+            assert!(err.contains(pins::GENERATED_TARGET), "{err}");
+            for file in PINS_DATA.iter().chain(&["pins.json"]) {
+                let text = fs::read_to_string(env.workspace.join(file)).unwrap();
+                assert_eq!(text, "old\n", "{file}");
             }
         }
 

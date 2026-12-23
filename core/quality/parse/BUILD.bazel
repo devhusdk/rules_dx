@@ -48,6 +48,7 @@ rust_test(
         "src/entry.rs",
         "src/lib.rs",
         "src/outcome.rs",
+        "src/result_tests.rs",
         "src/session.rs",
         "src/tests.rs",
     ],

@@ -5,6 +5,7 @@ use super::{
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -61,6 +62,7 @@ fn held(tag: &str, files: &[PathBuf], draft: bool) -> Release {
             .collect(),
         draft,
         id: format!("id-{tag}"),
+        published: None,
         tag: tag.to_owned(),
     }
 }
@@ -389,7 +391,7 @@ fn publish_refuses_a_public_binary_with_another_or_no_digest_before_it_creates_a
 fn publish_refuses_a_public_release_that_lacks_any_file() {
     let dir = tempdir("release-lacks");
     let built = built_from(dir.path());
-    for suffix in [""].into_iter().chain(SIDECARS) {
+    for suffix in iter::once("").chain(SIDECARS) {
         let name = format!("dx-deadnix-linux-x86_64{suffix}");
         let mut gh = public(&built);
         for release in &mut gh.releases {
@@ -412,7 +414,7 @@ fn publish_keeps_and_reports_a_public_sidecar_that_differs() {
     assert_eq!(gh.calls, Vec::<String>::new());
     assert_eq!(published.created, Vec::<String>::new());
     assert!(
-        matches!(&published.kept[..], [line] if line.contains(name)),
+        matches!(published.kept.as_slice(), [line] if line.contains(name)),
         "{published:?}"
     );
 }
@@ -503,13 +505,13 @@ fn a_plan_with_a_forged_release_or_hash_or_other_bytes_is_refused() {
         "{forged_name}"
     );
 
-    let _built = write_plan(dir.path());
+    drop(write_plan(dir.path()));
     let sha = dx_digest::sha256_hex(b"linux");
     replace(&dir.path().join(SUMS), &sha, &"0".repeat(64));
     let forged_hash = read_plan(dir.path()).expect_err("a forged hash");
     assert!(forged_hash.contains(&sha), "{forged_hash}");
 
-    let _built = write_plan(dir.path());
+    drop(write_plan(dir.path()));
     write_file(
         dir.path(),
         "assets/dx-deadnix-linux-x86_64.source.tar.gz",
@@ -521,7 +523,7 @@ fn a_plan_with_a_forged_release_or_hash_or_other_bytes_is_refused() {
         "{other_sidecar}"
     );
 
-    let _built = write_plan(dir.path());
+    drop(write_plan(dir.path()));
     write_file(dir.path(), "assets/dx-deadnix-linux-x86_64", "other bytes");
     drop(read_plan(dir.path()).expect_err("other bytes"));
 }
@@ -601,7 +603,7 @@ fn a_plan_names_only_plain_assets_and_tools_once() {
 
 #[test]
 fn a_listed_release_keeps_its_id_and_a_digest_github_does_not_have() {
-    let line = r#"{"id": 7, "tag": "t", "draft": true, "assets": [{"name": "a", "digest": "sha256:1"}, {"name": "b", "digest": null}]}"#;
+    let line = r#"{"id": 7, "tag": "t", "draft": true, "published": 9, "assets": [{"name": "a", "digest": "sha256:1"}, {"name": "b", "digest": null}]}"#;
     assert_eq!(
         parse_release(line),
         Ok(Release {
@@ -612,6 +614,7 @@ fn a_listed_release_keeps_its_id_and_a_digest_github_does_not_have() {
             .into(),
             draft: true,
             id: "7".to_owned(),
+            published: Some(9),
             tag: "t".to_owned(),
         })
     );

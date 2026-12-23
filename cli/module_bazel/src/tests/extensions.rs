@@ -124,10 +124,15 @@ other.from_manifest(name = "x", lockfile = "//x:Manifest.bazel.json")
             |file| pairs(file.luarocks_locks(), |entry| (entry.name, entry.lock)),
             r#"luarocks = use_extension("@rules_dx//lua:extensions.bzl", "luarocks")
 luarocks.lock(name = "rocks", lock = "//lua:luarocks.lock.json")
-other = use_extension("//lua:extensions.bzl", "luarocks")
+own = use_extension("//lua:extensions.bzl", "luarocks")
+own.lock(name = "app", lock = "//app:luarocks.lock.json")
+other = use_extension("//x:repos.bzl", "luarocks")
 other.lock(name = "x", lock = "//x:luarocks.lock.json")
 "#,
-            &[("rocks", "//lua:luarocks.lock.json")],
+            &[
+                ("rocks", "//lua:luarocks.lock.json"),
+                ("app", "//app:luarocks.lock.json"),
+            ],
         ),
         (
             |file| pairs(file.mix_locks(), |entry| (entry.name, entry.lock)),

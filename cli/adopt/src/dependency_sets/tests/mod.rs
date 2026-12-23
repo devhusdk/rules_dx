@@ -12,6 +12,7 @@ mod hubs;
 #[cfg(unix)]
 mod link_confinement;
 mod maven_sets;
+mod members;
 mod module_loading;
 mod npm_sets;
 mod nuget_sets;

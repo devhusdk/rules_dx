@@ -41,22 +41,6 @@ reason = "Pulled by elliptic-curve 0.13.8 and cx448 0.1.1, which need crypto-big
 expires = "2027-01-24"
 
 [[exception]]
-advisory = "GHSA-7mx3-vvmw-hjmv"
-package = "@graphql-tools/utils"
-set = "dx_npm"
-versions = "=10.11.0"
-reason = "Pulled only by @graphql-eslint/eslint-plugin 4.4.2, the latest release, which requires ^10; lint-time tool over repo-owned schemas, not shipped; the fix exists only in 12.x."
-expires = "2027-01-28"
-
-[[exception]]
-advisory = "GHSA-c4qx-w738-7hr3"
-package = "@graphql-tools/utils"
-set = "dx_npm"
-versions = "=10.11.0"
-reason = "Pulled only by @graphql-eslint/eslint-plugin 4.4.2, the latest release, which requires ^10; lint-time tool over repo-owned schemas, not shipped; the fix exists only in 12.x."
-expires = "2027-01-28"
-
-[[exception]]
 advisory = "GHSA-g6cj-pr64-35w5"
 package = "cryptography"
 set = "dx_quality_pypi-python"
@@ -156,22 +140,6 @@ expires = "2027-01-28"
 advisory = "GHSA-g3hv-75wg-m249"
 package = "minimatch"
 set = "dx_npm"
-versions = "=3.1.5"
-reason = "Pinned to an older major by build and lint tool dependencies; the fix is minimatch 11.0.1, a newer major they do not accept. Not shipped."
-expires = "2027-01-28"
-
-[[exception]]
-advisory = "GHSA-g3hv-75wg-m249"
-package = "minimatch"
-set = "dx_npm"
-versions = "=5.1.9"
-reason = "Pinned to an older major by build and lint tool dependencies; the fix is minimatch 11.0.1, a newer major they do not accept. Not shipped."
-expires = "2027-01-28"
-
-[[exception]]
-advisory = "GHSA-g3hv-75wg-m249"
-package = "minimatch"
-set = "dx_npm"
 versions = "=9.0.9"
 reason = "Pinned to an older major by build and lint tool dependencies; the fix is minimatch 11.0.1, a newer major they do not accept. Not shipped."
 expires = "2027-01-28"
@@ -223,3 +191,113 @@ set = "dx_taplo_crates"
 versions = "=0.11.1"
 reason = "Pulled by taplo-common 0.6.0, whose keys are URLs with a Drop that does not panic; the fix needs lru 0.18."
 expires = "2027-05-03"
+
+[[uncovered]]
+set = "cli/depcheck/testdata/prettier_lock/*"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "core/tests/fixtures/lock_check/{fresh,stale}/*"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "e2e/**"
+reason = "Test module of this repository. No released artifact contains its packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "gazelle/*/testdata/**"
+reason = "Golden inputs that only Gazelle reads. Their packages are never installed."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "powershell/private/deps/{powershell.lock.json,PSGallery.requirements.psd1}"
+reason = "The PowerShell Gallery has no advisory source. The files hold only Pester, the test runner."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "tools/docs/components/tests/fixture/consumer/{package.json,pnpm-lock.yaml}"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "tools/testing/fixtures/consumer_maven/maven_install.json"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{go,javascript,powershell,python,ruby,rust}/tests/fixtures/adopt_*/*"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "deploy/private/sbom_demo/*"
+reason = "Sample inputs of the SBOM demo. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "dart/tests/fixtures/adopt_dart/packages/*/pubspec.yaml"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{astro,mdx,svelte,vue}/tests/fixtures/{app,app_config}/package.json"
+reason = "The build takes these packages from the dx_npm set, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{csharp,dotnet,fsharp}/tests/conformance/paket.dependencies"
+reason = "Input of the stale lock test. The build takes its packages from dotnet/private/deps/paket.lock, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "bicep/tests/fixtures/module/registry_*.bicep"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "core/quality/testdata/split_sources/mod_dirty/go.mod"
+reason = "Unformatted input of a format test. Its packages are never installed."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{deploy/tests/fixtures/pub_package/flutter,flutter/tests/consumer}/pubspec.yaml"
+reason = "Declares only the Flutter SDK, which comes from the toolchain."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "julia/tests/fixtures/{extension,extension/*,hello/app}/Project.toml"
+reason = "Declares only packages of the same test tree or the Julia standard library."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "julia/tests/fixtures/julia_app/{archive,cli,stats}/Project.toml"
+reason = "The build takes the registry packages from the julia_app_pkgs set, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "lua/private/tools/lock/testdata/*.rockspec"
+reason = "Test inputs of the lock tool. Their packages do not exist."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "dub_d.tests.fixtures.d_app"
+reason = "OSV has no DUB ecosystem, so there are no advisories to check. Test inputs, not shipped."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "dub_d.tests.fixtures.dub"
+reason = "OSV has no DUB ecosystem, so there are no advisories to check. Test inputs, not shipped."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "fpm_fortran.tests.fixtures.fpm_deps"
+reason = "OSV has no fpm ecosystem, so there are no advisories to check. Test inputs, not shipped."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "rocks_lua.tests.luarocks"
+reason = "OSV has no LuaRocks ecosystem, so there are no advisories to check. Test inputs, not shipped."
+expires = "2027-06-01"

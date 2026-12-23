@@ -1,3 +1,5 @@
+use alloc::collections::BTreeMap;
+
 use quality_finding::common::FileFinding;
 use quality_parse::delegated::{self, Upstream};
 use quality_result::proto::Diagnostic;
@@ -254,9 +256,11 @@ pub(super) fn findings(
     })
 }
 
-pub(super) fn build_dep_diagnostics(
+pub(super) fn pathless_diagnostics(
     tool_id: &str,
     tool: &RealTool,
+    files: &BTreeMap<String, String>,
 ) -> Result<Vec<Diagnostic>, RunnerError> {
-    delegated::build_dep_diagnostics(tool_id, &read_upstream(tool_id, tool)?).map_err(failed)
+    let rels: Vec<&str> = files.keys().map(String::as_str).collect();
+    delegated::pathless_diagnostics(tool_id, &read_upstream(tool_id, tool)?, &rels).map_err(failed)
 }

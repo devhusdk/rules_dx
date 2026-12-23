@@ -11,6 +11,7 @@ use std::fs::File;
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;
 use std::process::{self, Command, Stdio};
+use std::time::Instant;
 
 pub(crate) fn child(code: Option<i32>) -> Command {
     let [system, _] = system_dirs().expect("system dirs");
@@ -131,6 +132,18 @@ fn a_running_process_times_out_and_is_still_active() {
     let me = open(process::id(), Access::Wait).expect("open self");
     assert!(!wait(me.as_handle(), Some(Duration::from_millis(1))).expect("wait"));
     assert_eq!(exit_code(me.as_handle()).expect("exit code"), 259);
+}
+
+#[test]
+fn a_wait_that_times_out_used_up_its_whole_limit() {
+    let me = open(process::id(), Access::Wait).expect("open self");
+    let limit = Duration::from_micros(1_900);
+    for _ in 0..20 {
+        let start = Instant::now();
+        assert!(!wait(me.as_handle(), Some(limit)).expect("wait"));
+        let waited = start.elapsed();
+        assert!(waited >= limit, "{waited:?} of {limit:?}");
+    }
 }
 
 #[test]

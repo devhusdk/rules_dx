@@ -12,11 +12,7 @@ fi
 if [ "${BRANCH:?}" = main ]; then
   fail "the pins reach main only through a pull request; create a branch, dispatch with -f branch=<branch> and open a pull request for it"
 fi
-pins=cli/prebuilt/prebuilt.json
-prebuilts="$(sed -nE "s#^.*\"https://github\.com/${owner}/([A-Za-z0-9._-]+)/releases/download/.*\$#\1#p" "$pins")"
-if [[ ! "$prebuilts" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  fail "${pins} does not name exactly one release URL of a ${owner} repository"
-fi
+prebuilts="$(bash "$(dirname "$0")/release_repo.sh" "$owner")"
 commit="$(
   gh api graphql \
     -F query=@- \
@@ -34,5 +30,5 @@ if [ -z "$commit" ]; then
 fi
 {
   echo "commit=$commit"
-  echo "prebuilts=$prebuilts"
+  echo "$prebuilts"
 } >> "${GITHUB_OUTPUT:?}"

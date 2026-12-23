@@ -118,18 +118,18 @@ pub fn plan_init_files_at(
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
-    let (branch, extensions, tools) = if root.is_dir() {
+    let branch = if provider == CiProvider::Github && root.is_dir() {
+        detect_default_branch(root)
+    } else {
+        DEFAULT_BRANCH_FALLBACK.to_owned()
+    };
+    let (extensions, tools) = if root.is_dir() {
         (
-            detect_default_branch(root),
             families::file_extensions(&tree).map_err(|error| AdoptError::path_io(root, &error))?,
             EditorTools::detect(&tree)?,
         )
     } else {
-        (
-            DEFAULT_BRANCH_FALLBACK.to_owned(),
-            BTreeSet::new(),
-            EditorTools::default(),
-        )
+        (BTreeSet::new(), EditorTools::default())
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
     if !families::has_deployment(&tree)? {

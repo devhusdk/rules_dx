@@ -204,7 +204,6 @@ function Get-ZipLocalOffset([System.IO.BinaryReader]$Reader, [long]$Entry) {
     throw "the package entry at byte $Entry has no 64-bit offset"
 }
 
-# Why: makeappx stores the current time in every entry, and the block map covers the size of the headers but not their bytes.
 function Clear-ZipTimes([string]$Path) {
     $midnight1980 = [uint32]0x00210000
     $stream = [System.IO.File]::Open([System.IO.Path]::GetFullPath($Path), [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)

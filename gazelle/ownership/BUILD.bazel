@@ -90,6 +90,8 @@ real_source_target(
         "testdata/by_name/README.md",
         "testdata/oci_image/README.md",
         "testdata/yaml/README.md",
+        "testdata/new_package/README.md",
+        "testdata/removed_binary/README.md",
     ],
     tags = ["corpus"],
 )

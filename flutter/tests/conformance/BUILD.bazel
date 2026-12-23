@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library", "flutter_test")
+load("//tools/testing:flutter_rebuilt_identical.bzl", "flutter_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
@@ -92,6 +93,18 @@ dx_conformance_suite(
             "//tools/testing/conformance:macos_arm64": ["//flutter/tests/fixtures/flutter_app:ios_app"],
             "//conditions:default": [],
         }),
+        "given_toolchains": [
+            "android",
+            "java",
+        ],
+        "rule": flutter_rebuilt_identical_test,
+        "tools": [
+            "@dx_androidsdk//:aapt2",
+            "@flutter_outline_tool//:outline_tool",
+            "@rules_android//src/tools/ak",
+            "@rules_android//tools/android:aar_embedded_jars_extractor",
+            "@rules_android//tools/android:aar_resources_extractor",
+        ],
     },
     lang = "flutter",
     not_applicable = {

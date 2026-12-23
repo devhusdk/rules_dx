@@ -2535,6 +2535,7 @@ flutter.toolchain(flutter_version = "3.50.0")
 use_repo(
     flutter,
     "flutter_dev_root",
+    "flutter_outline_tool",
     "flutter_sdk",
     "flutter_toolchains",
     "flutter_web_sdk",

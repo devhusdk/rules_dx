@@ -34,6 +34,7 @@ apple_ios_xcframework(
     ],
     resources = ["rates.txt"],
     version = "1.4",
+    visibility = ["//apple/tests/conformance:__pkg__"],
 )
 
 build_test(

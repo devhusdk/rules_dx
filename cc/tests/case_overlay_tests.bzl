@@ -72,6 +72,13 @@ _overlay_root_subject = rule(
     attrs = {"root": attr.label(mandatory = True, providers = [DirectoryInfo])},
 )
 
+def _tree_artifact_impl(ctx):
+    output = ctx.actions.declare_directory(ctx.label.name + "/um")
+    ctx.actions.run_shell(outputs = [output], command = "exit 1")
+    return [DefaultInfo(files = depset([output]))]
+
+_tree_artifact = rule(implementation = _tree_artifact_impl)
+
 def _tree(name, files):
     for file in files:
         write_file(
@@ -127,15 +134,29 @@ def case_overlay_tests(name):
         target_compatible_with = platform_constraints("linux_x86_64"),
     )
 
-    ambiguous = _tree(name + "_ambiguous", ["um/Windows.h", "um/WINDOWS.h"])
-    _overlay_root_subject(
-        name = name + "_ambiguous_root",
+    _tree_artifact(
+        name = name + "_artifact",
         testonly = True,
-        root = ambiguous[0],
         tags = ["manual"],
     )
-    failure_test(
-        name = name + "_ambiguous_test",
-        target = ":" + name + "_ambiguous_root",
-        expected_failure_substring = "ambiguous case-insensitive entries WINDOWS.h, Windows.h",
+    directory(
+        name = name + "_artifact_directory",
+        testonly = True,
+        srcs = [":" + name + "_artifact"],
+        tags = ["manual"],
     )
+    for case, root, error in [
+        ("ambiguous", _tree(name + "_ambiguous", ["um/Windows.h", "um/WINDOWS.h"])[0], "ambiguous case-insensitive entries WINDOWS.h, Windows.h"),
+        ("tree_artifact", ":" + name + "_artifact_directory", "//cc/tests:{}_artifact: tree artifact ".format(name)),
+    ]:
+        _overlay_root_subject(
+            name = "{}_{}_root".format(name, case),
+            testonly = True,
+            root = root,
+            tags = ["manual"],
+        )
+        failure_test(
+            name = "{}_{}_test".format(name, case),
+            target = ":{}_{}_root".format(name, case),
+            expected_failure_substring = error,
+        )

@@ -28,10 +28,7 @@ def _file_text(name, file, indent, end):
     ])
 
 def overlay_root(directory):
-    """Returns the overlay entry of a directory with everything below it.
-
-    Names that differ only in case give one entry, the lowercase one.
-    """
+    """Returns the overlay entry of a directory and everything below it, with the lowercase name where names differ only in case."""
     text = []
     pending = [(directory.path, directory, "    ", "")]
     for _ in range(_MAX_STEPS):
@@ -42,6 +39,8 @@ def overlay_root(directory):
             text.append(name)
             continue
         if type(entry) == "File":
+            if entry.is_directory:
+                fail("{}: tree artifact {} has no file paths to list".format(entry.owner, entry.path))
             text.append(_file_text(name, entry, indent, end))
             continue
         text.append("\n".join([

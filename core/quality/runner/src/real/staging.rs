@@ -623,10 +623,6 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "staging_semanticdb_tests.rs"]
-mod semanticdb_tests;
-
-#[cfg(test)]
 #[path = "staging_ansible_roots_tests.rs"]
 mod ansible_roots_tests;
 

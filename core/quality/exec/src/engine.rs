@@ -45,6 +45,7 @@ struct Engine<'plan> {
     context: Texts,
     exec_root: PathBuf,
     host: Option<&'plan dyn Host>,
+    os: Os,
     plan: &'plan Plan,
     scratch_parent: PathBuf,
     timeout: Duration,
@@ -604,7 +605,7 @@ impl Engine<'_> {
     ) -> Result<Spawned, ExecError> {
         let root = utf8_root(scratch)?;
         let argv = self.expand(command, root, files)?;
-        if let Some(max) = enforced_argv_limit(Os::HOST, command.argv_limit) {
+        if let Some(max) = enforced_argv_limit(self.os, command.argv_limit) {
             let units = argv_units(&argv)
                 .1
                 .saturating_add(argv.len().saturating_mul(2));
@@ -629,7 +630,7 @@ impl Engine<'_> {
                 )
             })
             .collect();
-        if inherits_host_env(Os::HOST) {
+        if inherits_host_env(self.os) {
             for key in &command.inherit {
                 if let (false, Some(value)) = (env_key::has(&env, key), env::var_os(key)) {
                     env.push((OsString::from(key), value));
@@ -651,7 +652,7 @@ impl Engine<'_> {
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
-        let short_tmp = if uses_short_tmp(Os::HOST, command.short_tmp) {
+        let short_tmp = if uses_short_tmp(self.os, command.short_tmp) {
             let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
             for pair in &mut env {
                 if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.to_string_lossy().as_ref()) {
@@ -1126,11 +1127,23 @@ pub(crate) fn execute(
     timeout: Duration,
     host: Option<&dyn Host>,
 ) -> Result<Capture, ExecError> {
+    execute_on(Os::HOST, plan, exec_root, scratch_parent, timeout, host)
+}
+
+pub(crate) fn execute_on(
+    os: Os,
+    plan: &Plan,
+    exec_root: &Path,
+    scratch_parent: &Path,
+    timeout: Duration,
+    host: Option<&dyn Host>,
+) -> Result<Capture, ExecError> {
     let initial = read_texts(&plan.sources, "")?;
     let engine = Engine {
         context: read_texts(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
         host,
+        os,
         plan,
         scratch_parent: scratch_parent.to_path_buf(),
         timeout,

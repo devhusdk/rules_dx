@@ -52,6 +52,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["exit_codes_test.rs"],
+    crate_root = "exit_codes_test.rs",
     data = [
         ":invoice",
         "//java/tests/fixtures/java_app/billing:invoices.json",

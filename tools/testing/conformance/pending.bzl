@@ -39,11 +39,6 @@ java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps
 java identical_test macos_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_x86_64 #19942 Javac:hello_upstream.jdeps
-javascript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream
 julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
@@ -60,9 +55,4 @@ thrift identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api
 thrift identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test windows_arm64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib CppCompile:.d Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test windows_x86_64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib CppCompile:.d Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
-typescript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream
 """

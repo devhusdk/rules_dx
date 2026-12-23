@@ -29,6 +29,7 @@ rust/tests/fixtures/consumer_abi/repo
 rust/tests/fixtures/wasm_bindgen/repo
 rust/tests/fixtures/shared_rust_checks/repo
 tools/docs/rust/fixture/consumer/repo
+tools/docs/typescript/fixture/consumer/repo
 cli/tests/entrypoint/consumer_sets/repo
 cli/tests/entrypoint/consumer_scaffold/repo
 cli/tests/entrypoint/consumer_completion/repo

@@ -54,6 +54,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["exit_codes_test.rs"],
+    crate_root = "exit_codes_test.rs",
     data = [
         ":grades",
         "//kotlin/tests/fixtures/kotlin_app/grades:grades.json",

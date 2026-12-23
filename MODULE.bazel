@@ -3184,6 +3184,7 @@ single_version_override(
         "//patches/rules_js:share_package_repos.patch",
         "//patches/rules_js:coverage_report_cjs.patch",
         "//patches/rules_js:hub_links_text.patch",
+        "//patches/rules_js:launcher_bindir.patch",
     ],
     version = "3.6.1",
 )
@@ -3776,6 +3777,12 @@ _fixture_repo(
     name = "dx_docs_consumer",
     dev_dependency = True,
     path = "tools/docs/rust/fixture/consumer/repo",
+)
+
+_fixture_repo(
+    name = "dx_typescript_docs_consumer",
+    dev_dependency = True,
+    path = "tools/docs/typescript/fixture/consumer/repo",
 )
 
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")

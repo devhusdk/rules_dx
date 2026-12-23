@@ -686,6 +686,7 @@ real_source_target(
         "subcommand_test.bzl",
         "android_rebuilt_identical.bzl",
         "flutter_rebuilt_identical.bzl",
+        "typescript_rebuilt_identical.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

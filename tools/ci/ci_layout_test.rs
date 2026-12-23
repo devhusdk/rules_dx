@@ -377,6 +377,35 @@ mod tests {
     }
 
     #[test]
+    fn the_prebuilt_cleanup_holds_the_app_key_only_when_it_is_told_to_delete() {
+        const PATH: &str = ".github/workflows/prebuilt-clean.yml";
+        let triggers = ci_workflow::triggers(PATH).expect("workflow has triggers");
+        assert_eq!(
+            triggers["workflow_dispatch"]["inputs"]["delete"]["default"],
+            false
+        );
+        let job = ci_workflow::job(PATH, "clean").expect("clean job");
+        assert_eq!(job["environment"], "update-app");
+        let keyed: Vec<&Value> = ci_workflow::steps_of(&job)
+            .iter()
+            .filter(|step| names_app_secret(step))
+            .collect();
+        assert_eq!(keyed.len(), 1);
+        let publish =
+            ci_workflow::job(".github/workflows/prebuilt.yml", "publish").expect("publish job");
+        let publishing = text_at(&publish, "/concurrency/group");
+        for (delete, deletes) in [("", false), ("true", true)] {
+            let context = [("inputs.delete", delete), ("github.run_id", "1")];
+            assert_eq!(
+                truthy(&evaluate(text_at(keyed[0], "/if"), &context)),
+                deletes
+            );
+            let group = interpolate(text_at(&job, "/concurrency/group"), &context);
+            assert_ne!(group, publishing, "a cleanup can cancel a waiting publish");
+        }
+    }
+
+    #[test]
     fn the_prebuilt_downloads_take_no_artifact_that_the_builds_do_not_name() {
         for (path, builder, readers) in [
             (

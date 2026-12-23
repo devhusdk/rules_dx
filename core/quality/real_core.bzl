@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "is_workspace_file", "language_source_class", "quality_admits", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -1110,7 +1110,7 @@ def real_tool_table_error(cfg):
         return cfg.merge_error
     return real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
 
-_OUTPUT_GROUPS = ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]
+_OUTPUT_GROUPS = ["dx_results", "dx_skips", "dx_unrecognized", "dx_link_requests", "dx_inputs"]
 
 def real_merged_output_groups(groups):
     """Merges the dx output groups of several targets, declaring each one even when empty so requesting it never warns."""
@@ -1250,6 +1250,32 @@ def _owned_sources(cfgs, target, ctx, what):
                 paths[path] = True
     return sorted(paths.keys())
 
+def _unrecognized_paths(cfgs, tools, target, ctx, capability):
+    """Returns the source files the capability would check if a dx rule owned them, for a target whose rule no recognizer knows."""
+    if QualitySourcesInfo in target or target.label.repo_name != "" or target.label.name.endswith("_upstream") or aspect_capability_blocked(ctx.rule.attr, capability):
+        return []
+    sources = {}
+    for name in dir(ctx.rule.files):
+        if name.startswith("_") or name == "data":
+            continue
+        for f in getattr(ctx.rule.files, name):
+            class_id = language_source_class(f.extension)
+            if class_id != "" and f.is_source and is_workspace_file(f):
+                sources.setdefault(class_id, {})[f.short_path] = True
+    if len(sources) == 0 or any([recognize(target, ctx) != None for cfg in cfgs for recognize in cfg.source_recognizers]):
+        return []
+    paths = {class_id: sorted(found.keys()) for class_id, found in sources.items()}
+    stages = resolve_pipeline(sorted(paths.keys()), paths, capability, ctx.attr._policy[QualityPolicyInfo].selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+    return ordered_pipeline_paths(filter_pipeline_by_tools(stages, tools))
+
+def _unrecognized_groups(paths, target, ctx, stem):
+    """Writes the rule kind and path of each unrecognized source for the CLI, which knows whether another target checks it."""
+    if len(paths) == 0:
+        return []
+    out = ctx.actions.declare_file(target.label.name + stem + "-unrecognized.txt")
+    ctx.actions.write(out, "".join([ctx.rule.kind + "\t" + path + "\n" for path in paths]))
+    return [OutputGroupInfo(dx_unrecognized = depset([out]))]
+
 def _guard_admits(ctx):
     return real_in_main_repo(ctx) and unregistered_kind(ctx)
 
@@ -1293,6 +1319,9 @@ def real_make_bundle_aspect(capability, members, guard = None):
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
     live = _live_pairs(pairs)
+    cfgs = [member.cfg for member in members]
+    tools = _union_unique([shard["tools"] for shard in shards])
+    unrecognized_stem = "-real-" + capability + shards[0]["suffix"]
 
     def _impl(target, ctx):
         found = []
@@ -1303,6 +1332,7 @@ def real_make_bundle_aspect(capability, members, guard = None):
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         if len(splits) > 0:
             found += _split_actions(ctx, splits)
+        found += _unrecognized_groups(_unrecognized_paths(cfgs, tools, target, ctx, capability), target, ctx, unrecognized_stem)
         found = [OutputGroupInfo(**real_merged_output_groups(found))]
         return _follow_crate(found, ctx) if follows_crate else found
 

@@ -146,9 +146,9 @@ def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
     return real_context(resolve_pairs = pairs)
 
 def _cc_sources(target, ctx):
-    if CcInfo not in target:
-        return None
     srcs = getattr(ctx.rule.files, "srcs", None)
+    if CcInfo not in target:
+        return struct(files = srcs, error = "") if srcs != None and getattr(ctx.rule.attr, "cgo", False) else None
     hdrs = getattr(ctx.rule.files, "hdrs", None)
     non_arc_srcs = getattr(ctx.rule.files, "non_arc_srcs", None)
     if srcs == None and hdrs == None and non_arc_srcs == None:

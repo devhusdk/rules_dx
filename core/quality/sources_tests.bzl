@@ -1,7 +1,7 @@
 """Tests of the semantic file classes: name matchers, extension lookup and the aspect admission predicates."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -258,8 +258,13 @@ def sources_registry_tests(name):
                 "'CMakeLists.txt.in' is not a cmake file name",
             ),
             expect_equal(
+                "an extension names a language unless the language shares one with another",
+                [language_source_class(e) for e in ["js", "pl", "py", "sh", "yaml", "template", "txt"]],
+                ["javascript", "perl", "python", "shell", "", "", ""],
+            ),
+            expect_equal(
                 "upstream unknown extension maps to empty",
-                [upstream_source_class("py"), upstream_source_class("")],
+                [upstream_source_class("txt"), upstream_source_class("")],
                 ["", ""],
             ),
         ],

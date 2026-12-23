@@ -86,6 +86,8 @@ pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 
+pub const UNRECOGNIZED_OUTPUT_GROUP: &str = "dx_unrecognized";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BuildPlan {

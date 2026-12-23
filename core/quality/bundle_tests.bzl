@@ -7,6 +7,7 @@ load("//core/quality/testdata:request_args.bzl", "config_free")
 load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
+load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
@@ -232,6 +233,35 @@ _GUARDED_MEMBERS = [_BEAM_MEMBER, _CC_MEMBER, _RUST_MEMBER, _ZIG_MEMBER]
 _GUARD = real_make_guard_aspect(_GUARDED_MEMBERS)
 _GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
 
+_JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER, _CC_MEMBER])
+_CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
+
+def _unrecognized_impl(expected):
+    def check(env, target):
+        listed = target[OutputGroupInfo].dx_unrecognized.to_list()
+        written = [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
+        asserts.equals(env, expected, written)
+
+    return check
+
+_names_unrecognized_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
+
+def _unrecognized_tests(name):
+    _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
+    _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
+    silent = {
+        "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
+        "data": "//core/quality/testdata:fixture_unrecognized_js_data",
+        "owned": "//core/quality/testdata:fixture_real_mixed",
+        "recognized": "//core/quality/testdata:fixture_upstream_cc",
+        "wrapped": "//core/quality/testdata:fixture_unrecognized_js_upstream",
+    }
+    for case, target in silent.items():
+        _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
+    return [name + "_" + case + "_test" for case in ["named", "unselected"] + silent.keys()]
+
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
     for part in ["rule kind " + ctx.attr.problem, "carriers in core/quality/core_aspects.json"]:
@@ -292,4 +322,4 @@ def bundle_analysis_tests(name):
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
-    native.test_suite(name = name, tests = guard_tests + [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

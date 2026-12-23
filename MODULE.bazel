@@ -3772,6 +3772,12 @@ _fixture_repo(
     path = "tools/docs/rust/fixture/consumer/repo",
 )
 
+_fixture_repo(
+    name = "dx_typescript_docs_consumer",
+    dev_dependency = True,
+    path = "tools/docs/typescript/fixture/consumer/repo",
+)
+
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")
 
 _consumer_dx_repo(

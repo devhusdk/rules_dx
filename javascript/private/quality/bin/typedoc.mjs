@@ -55,15 +55,18 @@ class FilteredTSConfigReader {
 }
 
 function declaredPaths(list, root) {
-  const files = new Set(fs.readFileSync(list, "utf8").split("\n").filter(Boolean));
+  const fromRoot = (path) => relative(root, String(path)).split(sep).join("/");
+  const listed = fs.readFileSync(list, "utf8").split("\n").filter(Boolean);
   const directories = new Set([""]);
-  for (const file of files) {
+  for (const file of listed) {
     for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
       directories.add(file.slice(0, end));
     }
   }
+  // Why: TypeDoc and TypeScript read a symlink through its real path, which the list does not name.
+  const files = new Set([...listed, ...listed.map((file) => fromRoot(fs.realpathSync(join(root, file))))]);
   return (path) => {
-    const segments = relative(root, String(path)).split(sep);
+    const segments = fromRoot(path).split("/");
     return (
       segments.includes("node_modules") ||
       directories.has(segments.join("/")) ||

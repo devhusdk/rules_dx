@@ -1,0 +1,14 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_doc_shard")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+typescript_doc_shard(
+    name = "nested_docs",
+    srcs = ["src/index.ts"],
+    entry_points = ["src/index.ts"],
+    package = "nested",
+    tsconfig = "tsconfig.json",
+)

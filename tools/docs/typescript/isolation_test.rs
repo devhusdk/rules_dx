@@ -62,6 +62,32 @@ mod tests {
     }
 
     #[test]
+    fn an_undeclared_package_is_not_documented() {
+        let docs = read("DX_PACKAGES_UNDECLARED");
+        assert_eq!(docs, read("DX_PACKAGES_ALONE"));
+        assert!(docs.contains("Names the package."), "{docs}");
+    }
+
+    #[test]
+    fn a_declared_symlink_to_an_undeclared_file_is_documented() {
+        for var in ["DX_ALIAS_ALONE", "DX_ALIAS_GLOB"] {
+            let docs = read(var);
+            assert!(docs.contains("\"name\": \"linked\""), "{var}: {docs}");
+        }
+    }
+
+    #[test]
+    fn a_target_of_an_external_repository_is_documented() {
+        for (var, name) in [
+            ("DX_EXTERNAL_ROOT", "rootPlace"),
+            ("DX_EXTERNAL_NESTED", "nestedPlace"),
+        ] {
+            let docs = read(var);
+            assert!(docs.contains(name), "{var}: {docs}");
+        }
+    }
+
+    #[test]
     fn the_rule_ignores_consumer_output_options() {
         let json = dx_testing::env_file("DX_HOSTILE_TYPEDOC");
         let dir = json.parent().expect("output directory");

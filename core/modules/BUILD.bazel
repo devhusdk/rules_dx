@@ -443,6 +443,7 @@ write_source_files(
 
 write_source_files(
     name = "update_generated",
+    testonly = True,
     additional_update_targets = [
         "//patches:update_generated",
         "//python/tests:update_stdlib_bytecode",

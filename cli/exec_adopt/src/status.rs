@@ -1219,7 +1219,7 @@ mod tests {
             };
             let root = scratch.path().join(dir);
             let apply = words(&["init", "--apply", "--agents=claude,codex"]);
-            let (applied, _out, apply_err) = run(&apply, scratch.path());
+            let (applied, _apply_out, apply_err) = run(&apply, scratch.path());
             assert_eq!(applied, 0i32, "{apply_err}");
             let generated = root.join(".dx/bazelrc");
             fs::remove_file(&generated).expect("remove");

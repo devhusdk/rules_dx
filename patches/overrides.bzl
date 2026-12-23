@@ -103,6 +103,7 @@ OVERRIDES = json.decode("""[
       "llvm/path_mapping_tools.patch",
       "llvm/toolchain_reset.patch",
       "llvm/mingw_import_libraries_configuration.patch",
+      "llvm/mingw_import_libraries_batched.patch",
       "llvm/consumer_path_mapping.patch",
       "llvm/prebuilt_runtimes_index_root.patch",
       "llvm/runtime_platform.patch",

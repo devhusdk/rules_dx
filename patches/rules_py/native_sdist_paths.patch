@@ -1,7 +1,7 @@
 Upstream: held (aspect-build/rules_py)
 Why: A native sdist build embeds machine paths, so the same inputs give a different wheel on each host: `assert` in the interpreter's headers and debug info name files by the absolute path of the execroot, the unpacked sdist or the interpreter, which can be a symlink into the repository contents cache. `build_helper.py` passes `-ffile-prefix-map` for each of them to GCC, clang and clang-cl. clang maps the name in `#include __FILE__` too, so the sdist keeps its directory name and its parent directory is searched last (`-idirafter`), where the mapped name still finds the file. The flags come after the whole command, because `CC` can hold a launcher with its own arguments, and a prefix map the build passes itself is repeated last, so that it still wins. A macOS extension is linked with `-Wl,-S`, because the debug map holds the path and time of each object. On Windows the linker stores a hash of the PDB in the module, and rustc always asks for a PDB, which names each object by its path, one of them in a randomly named directory. For a module whose PDB this build made and the wheel does not hold, that id is replaced by a hash of the module, and so are the timestamps and the hash that `/Brepro` derives from it; a `CheckSum` is computed again. A signed module, and one whose PDB came with the sdist, keeps its bytes
 diff --git a/uv/private/pep517_whl/tests/build_helper_test.py b/uv/private/pep517_whl/tests/build_helper_test.py
-index 70e7001..2add476 100644
+index 70e7001..f450977 100644
 --- a/uv/private/pep517_whl/tests/build_helper_test.py
 +++ b/uv/private/pep517_whl/tests/build_helper_test.py
 @@ -11,7 +11,9 @@ import hashlib
@@ -147,7 +147,7 @@ index 70e7001..2add476 100644
  @unittest.skipIf(os.name == "nt", "the rustc wrapper is a script")
  class RemapRustPathsTest(unittest.TestCase):
      def _echo_rustc(self, tmp: str) -> str:
-@@ -1170,6 +1282,199 @@ class StabilizeSbomsTest(unittest.TestCase):
+@@ -1170,6 +1282,208 @@ class StabilizeSbomsTest(unittest.TestCase):
                  self.assertEqual(before, f.read())
  
  
@@ -294,6 +294,15 @@ index 70e7001..2add476 100644
 +        )
 +        self.assertNotIn(b"2" * 16, members[self._MODULE])
 +
++    @unittest.skipIf(os.name == "nt", "creating a symlink needs a privilege")
++    def test_a_pdb_symlink_to_nothing_is_no_pdb(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            os.symlink("missing", path.join(tmp, "x.pdb"))
++            pdb = path.join(tmp, "y.pdb")
++            with open(pdb, "wb"):
++                pass
++            self.assertEqual([pdb], list(build_helper._pdb_digests(tmp)))
++
 +    def test_a_signed_module_is_untouched(self) -> None:
 +        for name, machine in self._MACHINES.items():
 +            with self.subTest(name):
@@ -348,7 +357,7 @@ index 70e7001..2add476 100644
      LONG_EXECUTABLE = "C:/" + "d/" * 130 + "python.exe"
  
 diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
-index 0076a24..29dd8e6 100644
+index 0076a24..e991a04 100644
 --- a/uv/private/pep517_whl/tools/build_helper.py
 +++ b/uv/private/pep517_whl/tools/build_helper.py
 @@ -9,7 +9,7 @@ Mostly exists to allow debugging.
@@ -561,7 +570,7 @@ index 0076a24..29dd8e6 100644
          record_name = next(i.filename for i in infos if i.filename.count("/") == 1 and i.filename.endswith(".dist-info/RECORD"))
          record_lines = []
          for line in zin.read(record_name).decode().split("\n"):
-@@ -1351,6 +1383,188 @@ def _stabilize_sboms(wheel: str, source_root: str) -> None:
+@@ -1351,6 +1383,189 @@ def _stabilize_sboms(wheel: str, source_root: str) -> None:
      os.replace(rewritten, wheel)
  
  
@@ -587,8 +596,9 @@ index 0076a24..29dd8e6 100644
 +    digests = {}
 +    for directory, _, files in os.walk(root):
 +        for name in files:
-+            if name.lower().endswith(".pdb"):
-+                pdb = path.join(directory, name)
++            pdb = path.join(directory, name)
++            # os.walk also lists symlinks to nothing.
++            if name.lower().endswith(".pdb") and path.isfile(pdb):
 +                with open(pdb, "rb") as f:
 +                    digests[pdb] = hashlib.sha256(f.read()).hexdigest()
 +    return digests
@@ -750,7 +760,7 @@ index 0076a24..29dd8e6 100644
  def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
      """The [build-system].build-backend value, or None when undeclared."""
      build_system = (pyproject_data or {}).get("build-system", {})
-@@ -1883,6 +2097,8 @@ def main() -> None:
+@@ -1883,6 +2098,8 @@ def main() -> None:
                  exit(1)
  
  
@@ -759,7 +769,7 @@ index 0076a24..29dd8e6 100644
      # Backends take an output directory, not a file: build into a scratch dir.
      outdir = path.join(tmp_root, "dist")
      makedirs(outdir)
-@@ -1900,6 +2116,7 @@ def main() -> None:
+@@ -1900,6 +2117,7 @@ def main() -> None:
          msvc=opts.msvc,
          toolchain_flags=opts.toolchain_flags,
          clang_cl_flags=opts.clang_cl_flags,
@@ -767,7 +777,7 @@ index 0076a24..29dd8e6 100644
      )
      if short_root:
          _shorten_bin_dirs(build_env, short_root)
-@@ -2029,6 +2246,7 @@ def main() -> None:
+@@ -2029,6 +2247,7 @@ def main() -> None:
  
      built = path.join(outdir, inventory[0])
      _stabilize_sboms(built, t)

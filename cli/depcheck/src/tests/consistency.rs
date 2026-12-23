@@ -546,6 +546,63 @@ fn parity_consistency_missing_lock_is_actionable() {
 }
 
 #[test]
+fn paket_requirements_are_compared_whole_and_within_their_group() {
+    let two_groups = "nuget A 11.0.102\ngroup Lint\nnuget A 10.1.201\nnuget B 1.0.0\n";
+    for (manifest, main, lint, want) in [
+        ("nuget A = 3.2.4\n", "3.2.4", "", 0),
+        ("nuget A = 3.2.4\n", "3.2.5", "", 1),
+        ("nuget A >= 1.0 < 2.0\n", "1.5.0", "", 0),
+        ("nuget A >= 1.0 < 2.0\n", "2.5.0", "", 1),
+        ("nuget A ~> 1.0 >= 1.0.3\n", "1.0.2", "", 1),
+        ("nuget A @~> 1.2 framework: net10.0\n", "1.3.0", "", 0),
+        ("nuget A !~> 1.2 rc // note\n", "2.0.0", "", 1),
+        ("nuget A prerelease\n", "2.0.0", "", 0),
+        ("nuget A 1.0.0$\n", "1.0.0", "", 1),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            0,
+        ),
+        (
+            two_groups,
+            "10.1.201",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            1,
+        ),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (11.0.102)\n    B (1.0.0)\n",
+            1,
+        ),
+        (two_groups, "11.0.102", "    B (1.0.0)\n", 1),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        let paths = [
+            dir.path().join("paket.dependencies"),
+            dir.path().join("paket.lock"),
+        ];
+        let source = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n";
+        dx_testing::write(&paths[0], manifest);
+        dx_testing::write(
+            &paths[1],
+            format!("{source}    A ({main})\n\nGROUP Lint\n{source}{lint}"),
+        );
+        let mut out = String::new();
+        let mut err = String::new();
+        let code = exit_code(cmd_consistency(
+            Language::Csharp,
+            &paths[0],
+            &paths[1],
+            &mut out,
+            &mut err,
+        ));
+        assert_eq!(code, want, "{manifest}{main} {lint}{err}");
+    }
+}
+
+#[test]
 fn parity_consistency_truth_table() {
     for eco in [
         Language::Rust,

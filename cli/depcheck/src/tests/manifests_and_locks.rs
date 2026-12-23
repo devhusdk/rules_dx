@@ -114,22 +114,26 @@ fn dotnet_manifest_and_lock() {
     let man = dir.path().join("paket.dependencies");
     dx_testing::write(
         &man,
-        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0\n",
+        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0 // optional\nnuget Foo 0.9.0\n",
     );
     let deps = parse_dotnet_manifest(&man).expect("parse");
     assert_eq!(deps["foo"].category, "prod");
+    assert_eq!(deps["foo"].spec, "1.0.0");
     assert_eq!(deps["bar"].category, "dev");
+    assert_eq!(deps["bar"].spec, "2.0.0");
+    assert!(deps["bar"].optional && !deps["foo"].optional);
     let lock = dir.path().join("paket.lock");
     dx_testing::write(
         &lock,
-        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\n",
+        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\nGROUP Test\nNUGET\n  remote: x\n    Foo (0.9.0)\n",
     );
     let pkgs = parse_paket_lock(&lock).expect("parse");
     assert_eq!(
         pkgs,
         BTreeMap::from([
             ("foo".to_owned(), "1.0.0".to_owned()),
-            ("lib".to_owned(), "abc".to_owned())
+            ("lib".to_owned(), "abc".to_owned()),
+            ("test/foo".to_owned(), "0.9.0".to_owned())
         ])
     );
     dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo\n");

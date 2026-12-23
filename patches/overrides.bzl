@@ -297,6 +297,7 @@ OVERRIDES = json.decode("""[
       "rules_android/aar_actions_path_mapped.patch",
       "rules_android/bundle_keystore_properties.patch",
       "rules_android/create_system_jar_extract.patch",
+      "rules_android/databinding_generated_path.patch",
       "rules_android/dex_forwarded_deps.patch",
       "rules_android/java8_dex_runfiles.patch",
       "rules_android/jvm_no_initial_heap.patch",

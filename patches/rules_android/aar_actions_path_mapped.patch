@@ -1,5 +1,5 @@
 Upstream: bazelbuild/rules_android#524, held (bazelbuild/rules_android)
-Why: The `aar_import` actions that extract the manifest, resources, jars and ProGuard rules, merge the jars and check the AAR, the manifest actions that raise or set the minimum SDK or add the test runner, and the actions that parse, merge and compile resources and assets support path mapping and pass every output path as a `File`, so the ABIs of an APK share the cache entries of these actions. The manifest and `lint.jar` are extracted with `@bazel_tools//third_party/ijar:zipper` instead of the host `unzip`, so an AAR imports on hosts without `unzip`, such as Windows. `AarNativeLibsFilter` stays per ABI, since it picks the libraries of one CPU. Compiling a generated resource with data binding stays unmapped, since its path holds two output roots and Bazel maps only the first in the staged file
+Why: The `aar_import` actions that extract the manifest, resources, jars and ProGuard rules, merge the jars and check the AAR, the manifest actions that raise or set the minimum SDK or add the test runner, and the actions that parse, merge and compile resources and assets support path mapping and pass every output path as a `File`, so the ABIs of an APK share the cache entries of these actions. The manifest and `lint.jar` are extracted with `@bazel_tools//third_party/ijar:zipper` instead of the host `unzip`, so an AAR imports on hosts without `unzip`, such as Windows. `AarNativeLibsFilter` stays per ABI, since it picks the libraries of one CPU
 
 diff --git a/rules/aar_import/attrs.bzl b/rules/aar_import/attrs.bzl
 index e36ed73..ef785bc 100644
@@ -171,14 +171,11 @@ index 1f5fae9..90cc5a5 100644
      )
  
  def _validate_and_link(
-@@ -752,6 +754,10 @@ def _compile(
+@@ -752,6 +754,7 @@ def _compile(
          mnemonic = "CompileAndroidResources",
          progress_message = "Compiling Android Resources in %{output}",
          jvm_flags = _C1_ONLY_FLAGS,
-+        # Data binding declares a generated resource below its whole exec path, so its path holds
-+        # two output roots. Path mapping rewrites both in --resources, but only the first in the
-+        # path of the staged file.
-+        supports_path_mapping = not any(["/bazel-out/" in f.path for f in resource_files]),
++        supports_path_mapping = True,
      )
  
  def _make_merge_compiled_flags(resources_node_info):

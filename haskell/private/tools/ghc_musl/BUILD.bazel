@@ -47,6 +47,7 @@ rust_test(
     size = "small",
     srcs = ["binary_test.rs"],
     crate_name = "binary_test",
+    crate_root = "binary_test.rs",
     data = [
         ":ghc_musl_tool",
         "//tools/testing/stub_tool",

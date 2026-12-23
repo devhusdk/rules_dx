@@ -1,0 +1,15 @@
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "globbed",
+    srcs = glob(["*.rs"]),
+    crate_root = "lib.rs",
+)
+
+rust_test(
+    name = "alone_test",
+    size = "small",
+    srcs = ["alone_test.rs"],
+    crate_name = "alone_test",
+    crate_root = "alone_test.rs",
+)

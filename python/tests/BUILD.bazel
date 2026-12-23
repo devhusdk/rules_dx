@@ -198,6 +198,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
+    crate_root = "interpreter_dylibs_test.rs",
     data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
@@ -210,6 +211,7 @@ rust_test(
     name = "python_init_adopt_test",
     size = "small",
     srcs = ["python_init_adopt_test.rs"],
+    crate_root = "python_init_adopt_test.rs",
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [

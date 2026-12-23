@@ -14,6 +14,7 @@ rust_test(
     name = "toolchain_path_test",
     size = "small",
     srcs = ["toolchain_path_test.rs"],
+    crate_root = "toolchain_path_test.rs",
     data = [
         ":installed_gems",
         "@ruby//:ruby_file",

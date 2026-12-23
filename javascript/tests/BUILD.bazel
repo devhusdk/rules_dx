@@ -66,6 +66,7 @@ rust_test(
     name = "js_runfiles_test",
     size = "small",
     srcs = ["js_runfiles_test.rs"],
+    crate_root = "js_runfiles_test.rs",
     data = [":js_runfiles_probe"],
     env = {"DX_JS_RUNFILES_PROBE": "$(rlocationpath :js_runfiles_probe)"},
     deps = [
@@ -78,6 +79,7 @@ rust_test(
     name = "js_launcher_test",
     size = "small",
     srcs = ["js_launcher_test.rs"],
+    crate_root = "js_launcher_test.rs",
     data = [
         "//core/env:node",
         "//javascript/private/quality/launcher:js_launcher",

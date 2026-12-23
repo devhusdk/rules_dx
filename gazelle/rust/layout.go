@@ -201,27 +201,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			if m.Inline {
 				continue
 			}
-			dir := moduleDir
-			if m.Parent != "" {
-				base := moduleDir
-				if m.ParentFromFileDir {
-					base = path.Dir(file)
-				}
-				dir = joinRel(base, m.Parent)
-			}
-			var candidates []string
-			switch {
-			case m.Path != "" && m.Parent == "":
-				candidates = []string{joinRel(path.Dir(file), m.Path)}
-			case m.Path != "":
-				candidates = []string{joinRel(dir, m.Path)}
-			default:
-				name := moduleFileName(m.Name)
-				candidates = []string{
-					joinRel(dir, name+".rs"),
-					joinRel(dir, name+"/mod.rs"),
-				}
-			}
+			candidates := m.candidates(file, moduleDir)
 			var found []string
 			for _, c := range candidates {
 				if exists(c) {
@@ -251,6 +231,25 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 		return nil, err
 	}
 	return owned, nil
+}
+
+func (m ModuleDecl) candidates(file, moduleDir string) []string {
+	dir := moduleDir
+	if m.Parent != "" {
+		base := moduleDir
+		if m.ParentFromFileDir {
+			base = path.Dir(file)
+		}
+		dir = joinRel(base, m.Parent)
+	}
+	switch {
+	case m.Path != "" && m.Parent == "":
+		return []string{joinRel(path.Dir(file), m.Path)}
+	case m.Path != "":
+		return []string{joinRel(dir, m.Path)}
+	}
+	name := moduleFileName(m.Name)
+	return []string{joinRel(dir, name+".rs"), joinRel(dir, name+"/mod.rs")}
 }
 
 func moduleFileName(module string) string { return strings.TrimPrefix(module, "r#") }

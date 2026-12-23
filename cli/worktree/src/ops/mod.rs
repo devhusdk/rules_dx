@@ -570,8 +570,8 @@ enum Hold {
     Waiting(&'static str),
 }
 
-struct SurplusLimit {
-    keep: u32,
+struct SurplusLimit<'input> {
+    keep: &'input [u32],
     low_disk: bool,
     total: usize,
 }

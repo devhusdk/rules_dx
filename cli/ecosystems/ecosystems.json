@@ -299,7 +299,6 @@
     {
       "name": "zig",
       "alt_manifests": [],
-      "pinned_manifest": true,
       "shared_manifest": false,
       "plan_backend": "resolver",
       "check_backend": "resolver",

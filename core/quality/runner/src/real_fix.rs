@@ -431,6 +431,13 @@ pub(super) struct FixFiles<'fix> {
     pub staged: Option<&'fix [&'fix str]>,
 }
 
+impl<'fix> FixFiles<'fix> {
+    fn staged_names(self, tool: &'fix RealTool) -> Vec<&'fix str> {
+        self.staged
+            .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec)
+    }
+}
+
 struct FixCall<'call> {
     backend: &'call RealBackend,
     route: Route,
@@ -601,11 +608,12 @@ impl RealBackend {
         &self,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
         let config = Self::config_abs(tool_id, tool, scratch)?;
-        let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
+        let collections =
+            Self::ansible_collection_dirs(tool_id, &files.staged_names(tool), scratch)?;
         let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
         let context = commands::AnsibleLintContext {
             config: config.as_deref(),
@@ -614,44 +622,10 @@ impl RealBackend {
         };
         Ok(commands::ansible_lint_fix(
             &tool.binary,
-            refs,
+            files.batch,
             &context,
             self.unsafe_fixes,
         ))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn apply_fix(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-    ) -> Result<String, RunnerError> {
-        self.apply_fix_in_context(tool_id, path, text, capability, &BTreeSet::new())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn apply_fix_in_context(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-        known: &BTreeSet<String>,
-    ) -> Result<String, RunnerError> {
-        let stage = StageSpec {
-            class_ids: Vec::new(),
-            source_paths: vec![path.to_owned()],
-            tool_id: tool_id.to_owned(),
-        };
-        let current = BTreeMap::from([(path.to_owned(), text.to_owned())]);
-        let mut session = FixSession::new(self, capability, known);
-        let mut fixed = session.fix(0, &stage, &current, &stage.source_paths)?;
-        session.close()?;
-        fixed.remove(path).ok_or_else(|| RunnerError::MissingFile {
-            path: path.to_owned(),
-        })
     }
 
     fn build_fix_invocation(
@@ -740,9 +714,7 @@ impl RealBackend {
                 let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
-                let staged = files
-                    .staged
-                    .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec);
+                let staged = files.staged_names(tool);
                 let classpath =
                     super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
@@ -754,7 +726,7 @@ impl RealBackend {
                 commands::scalafix_fix(&tool.binary, refs, &context)
                     .map_err(|err| execution(tool_id, err.to_string()))
             }
-            Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, refs, scratch),
+            Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, files, scratch),
             Route::Sqlfluff => {
                 let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
@@ -1111,15 +1083,6 @@ impl RealBackend {
         }
         Ok(if fixed { Outcome::Fixed } else { Outcome::Kept })
     }
-}
-
-#[cfg(test)]
-pub(super) fn placeholders(
-    path: &str,
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    placeholders_except(&[path.to_owned()], known, extensions)
 }
 
 fn placeholders_except(

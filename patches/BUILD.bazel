@@ -137,6 +137,7 @@ write_source_files(
     files = {
         "overrides.bzl": ":module_patches.bzl",
     },
+    visibility = ["//core/modules:__pkg__"],
 )
 
 user_patches_rs(name = "user_patches_rs")

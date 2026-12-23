@@ -1,8 +1,8 @@
 use super::tools::TAPLO;
 use quality_exec::quoted_parent_dirs;
-use quality_exec::schema::{Capture, FILE_DIRS, FILES, Plan, Run, SCRATCH};
+use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, SCRATCH};
 use quality_result::decode_validated;
-use quality_result::proto::QualityResult;
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,8 @@ pub(super) struct Fixture {
     pub(super) request: PathBuf,
     pub(super) root: PathBuf,
 }
+
+pub(super) type Request = (dx_test_scratch::TempDir, PathBuf, PathBuf);
 
 pub(super) struct Tool {
     pub(super) class: &'static str,
@@ -33,17 +35,14 @@ pub(super) struct Upstream {
     pub(super) capability: &'static str,
     pub(super) class: &'static str,
     pub(super) file: &'static str,
+    pub(super) found: (&'static str, Severity, &'static str, (u64, u64)),
     pub(super) id: &'static str,
     pub(super) log: &'static str,
     pub(super) source: &'static str,
     pub(super) tool_files: &'static [(&'static str, &'static str)],
 }
 
-pub(super) fn tool_request(
-    tool: &Tool,
-    capability: &str,
-    text: &str,
-) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+pub(super) fn tool_request(tool: &Tool, capability: &str, text: &str) -> Request {
     let dir = dx_test_scratch::tempdir("split");
     let root = dir.path().to_path_buf();
     let source = root.join(tool.file);
@@ -64,9 +63,8 @@ pub(super) fn tool_request(
     (dir, root, request)
 }
 
-pub(super) fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Fixture {
+pub(super) fn batched_request(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Request {
     let (dir, root, request) = tool_request(tool, capability, "");
-    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&request).unwrap()).unwrap();
     let mut sources = Vec::new();
     for &(rel, text) in files {
         let source = root.join(rel);
@@ -74,17 +72,48 @@ pub(super) fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &st
         fs::write(&source, text).unwrap();
         sources.push(json!({"workspace": rel, "exec": source.to_str().unwrap()}));
     }
-    doc["sources"] = json!(sources);
-    doc["stages"][0]["sources"] = json!(files.iter().map(|pair| pair.0).collect::<Vec<_>>());
-    fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
-    let plan_path = root.join("plan.json");
-    plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
-    Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
+    edited(&request, |doc| {
+        doc["sources"] = json!(sources);
+        doc["stages"][0]["sources"] = json!(files.iter().map(|pair| pair.0).collect::<Vec<_>>());
+    });
+    (dir, root, request)
+}
+
+pub(super) fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &str)]) -> Fixture {
+    plan_fixture(batched_request(tool, capability, files)).0
+}
+
+pub(super) fn stage_tool_files(root: &Path, request: &Path, tool_id: &str, files: &[(&str, &str)]) {
+    let mut entries = Vec::new();
+    for (index, &(rel, text)) in files.iter().enumerate() {
+        let staged = root.join(format!("tool-file-{index}"));
+        fs::write(&staged, text).unwrap();
+        entries.push(json!({"mirror_rel": rel, "exec": staged.to_str().unwrap()}));
     }
+    edited(request, |doc| {
+        doc["tools"][tool_id]["files"] = json!(entries);
+    });
+}
+
+pub(super) fn delegated_request(
+    (dir, root, request): Request,
+    tool_id: &str,
+    logs: &[(&str, &str)],
+    tool_files: &[(&str, &str)],
+) -> Request {
+    let mut upstream = Vec::new();
+    for &(name, text) in logs {
+        let log = root.join(name);
+        fs::write(&log, text).unwrap();
+        upstream.push(log.to_str().unwrap().to_owned());
+    }
+    stage_tool_files(&root, &request, tool_id, tool_files);
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"][tool_id];
+        entry["binary"] = serde_json::Value::Null;
+        entry["upstream"] = json!(upstream);
+    });
+    (dir, root, request)
 }
 
 pub(super) fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
@@ -139,6 +168,17 @@ pub(super) fn planned_from(root: &Path, request: &Path) -> (PathBuf, Plan) {
     (plan_path, planned)
 }
 
+pub(super) fn plan_fixture((dir, root, request): Request) -> (Fixture, Plan) {
+    let (plan_path, planned) = planned_from(&root, &request);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    (fixture, planned)
+}
+
 pub(super) fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
     Run {
         args,
@@ -165,20 +205,20 @@ pub(super) fn capture(runs: Vec<Run>) -> Capture {
     }
 }
 
+pub(super) fn stable(runs: Vec<Run>) -> Capture {
+    Capture {
+        convergence: Convergence::Stable,
+        rounds: 1,
+        ..capture(runs)
+    }
+}
+
 pub(super) fn fixture(capability: &str, text: &str) -> Fixture {
     tool_fixture(&TAPLO, capability, text)
 }
 
 pub(super) fn tool_fixture(tool: &Tool, capability: &str, text: &str) -> Fixture {
-    let (dir, root, request) = tool_request(tool, capability, text);
-    let plan_path = root.join("plan.json");
-    plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
-    Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
-    }
+    plan_fixture(tool_request(tool, capability, text)).0
 }
 
 pub(super) fn staged_args(fixture: &Fixture) -> Vec<String> {

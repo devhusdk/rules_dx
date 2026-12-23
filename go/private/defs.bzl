@@ -5,6 +5,7 @@ load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_i
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
+load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "target_has")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
@@ -66,7 +67,8 @@ _go_binary_forward = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[_GoArchive]],
         quiet_providers = [_GoArchive],
-        extra_attrs = _CGO_ATTRS,
+        extra_attrs = _CGO_ATTRS | WASM_COVERAGE_ATTRS,
+        upstream_cfg = wasm_coverage_transition,
     ),
 )
 
@@ -106,7 +108,7 @@ def go_library(name, srcs, importpath, visibility = None, **kwargs):
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_binary. cgo is off unless set."""
     kwargs = _warn(kwargs)
-    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
+    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs) | WASM_COVERAGE_KWARGS, **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""

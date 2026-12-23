@@ -54,24 +54,24 @@ pub(super) fn accept_security(
     workspace: &Path,
     accept: &Acceptance<'_>,
     candidates: &[VulnCandidate],
-    uncovered_sets: &[String],
+    uncovered: &[&str],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
-        if let Some(set) = spec.strip_prefix("uncovered:") {
-            if !uncovered_sets.iter().any(|name| name == set) {
+        if let Some(name) = spec.strip_prefix("uncovered:") {
+            if !uncovered.contains(&name) {
                 return Err(DxError::usage(format!(
-                    "--accept {spec} matches no uncovered set"
+                    "--accept {spec} matches no uncovered set, hub or file"
                 )));
             }
             entries.push(Entry {
                 table: "uncovered",
-                identity: vec![("set", set.to_owned())],
+                identity: vec![("set", name.to_owned())],
                 rest: accept.rest(),
             });
-            lines.push(format!("accepted uncovered set {set}"));
+            lines.push(format!("accepted uncovered {name}"));
             continue;
         }
         let (advisory, package) = match spec.split_once(':') {

@@ -1,9 +1,10 @@
 use super::fixtures::{
-    Fixture, Tool, Upstream, batch_args, batched_fixture, capture, check_argv, edited, joined,
-    parsed, planned_from, request_flags, run, scratch_path, tool_request, tool_staged_args,
+    Fixture, Request, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
+    delegated_request, edited, joined, parsed, plan_fixture, planned_from, request_flags, run,
+    scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
-use super::routes::{CLIPPY_FIXES, FIX_ROUTES, UPSTREAM_ONLY};
+use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
 use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS, ZIZMOR};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
@@ -20,29 +21,20 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
         file: "src/lib.rs",
         id: "clippy",
     };
-    let (dir, root, request) = tool_request(&tool, "lint", "fn main() {}\n");
-    let upstream = root.join("clippy.json");
-    fs::write(&upstream, "").unwrap();
-    edited(&request, |doc| {
-        doc["tools"]["clippy"]["binary"] = serde_json::Value::Null;
-        doc["tools"]["clippy"]["upstream"] = json!([upstream.to_str().unwrap()]);
-    });
-    let (plan_path, planned) = planned_from(&root, &request);
+    let (fixture, planned) = plan_fixture(delegated_request(
+        tool_request(&tool, "lint", "fn main() {}\n"),
+        tool.id,
+        &[("clippy.json", "")],
+        &[],
+    ));
     let stage = &planned.stages[0];
     assert_eq!(stage.checks, []);
     assert!(stage.fix.is_none());
     assert_eq!(stage.check_budget, None);
-    let fixture = Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
-    };
-    let mut clean = capture(Vec::new());
-    clean.convergence = Convergence::Stable;
-    clean.rounds = 1;
     assert_eq!(
-        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        parsed(&fixture, &stable(Vec::new()))
+            .unwrap()
+            .initial_diagnostics,
         Vec::new()
     );
 }
@@ -398,87 +390,21 @@ fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
     );
 }
 
-fn upstream_request(case: &Upstream) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+fn upstream_request(case: &Upstream) -> Request {
     let tool = Tool {
         class: case.class,
         file: case.file,
         id: case.id,
     };
-    let (dir, root, request) = tool_request(&tool, case.capability, case.source);
-    let log = root.join("up.log");
-    fs::write(&log, case.log).unwrap();
-    let mut files = Vec::new();
-    for (index, &(rel, text)) in case.tool_files.iter().enumerate() {
-        let staged = root.join(format!("tool-file-{index}"));
-        fs::write(&staged, text).unwrap();
-        files.push(json!({"mirror_rel": rel, "exec": staged.to_str().unwrap()}));
-    }
-    edited(&request, |doc| {
-        let entry = &mut doc["tools"][case.id];
-        entry["binary"] = serde_json::Value::Null;
-        entry["upstream"] = json!([log.to_str().unwrap()]);
-        entry["files"] = json!(files);
-    });
-    (dir, root, request)
-}
-
-pub(super) fn full_runner_result(root: &Path, request: &Path) -> QualityResult {
-    let out = root.join("full.pb");
-    let mut args = vec!["--output".to_owned(), out.to_str().unwrap().to_owned()];
-    args.extend(request_flags(request.to_str().unwrap()));
-    let invocation = crate::entry::invocations(&args, &["--output"])
-        .unwrap()
-        .remove(0);
-    crate::entry::run_request(
-        &invocation.request,
-        out.to_str().unwrap(),
-        Some("core"),
-        quality_spawn::spawn,
+    delegated_request(
+        tool_request(&tool, case.capability, case.source),
+        case.id,
+        &[("up.log", case.log)],
+        case.tool_files,
     )
-    .unwrap();
-    decode_validated(&fs::read(out).unwrap()).unwrap()
 }
 
-#[test]
-fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
-    for case in UPSTREAM_ONLY {
-        let (dir, root, request) = upstream_request(case);
-        let (plan_path, planned) = planned_from(&root, &request);
-        let stage = &planned.stages[0];
-        assert!(stage.checks.is_empty(), "{}", case.id);
-        assert!(stage.fix.is_none(), "{}", case.id);
-        assert!(stage.tool_files.is_empty(), "{}", case.id);
-        let fixture = Fixture {
-            _dir: dir,
-            plan: plan_path,
-            request,
-            root,
-        };
-        let mut replay = capture(Vec::new());
-        replay.convergence = Convergence::Stable;
-        replay.rounds = 1;
-        let split =
-            parsed(&fixture, &replay).unwrap_or_else(|error| panic!("{}: {error}", case.id));
-        let full = full_runner_result(&fixture.root, &fixture.request);
-        assert!(
-            !full.initial_diagnostics.is_empty(),
-            "{} reports nothing",
-            case.id
-        );
-        assert_eq!(
-            split.initial_diagnostics, full.initial_diagnostics,
-            "{}",
-            case.id
-        );
-        assert_eq!(
-            split.terminal_diagnostics, full.terminal_diagnostics,
-            "{}",
-            case.id
-        );
-    }
-}
-
-fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
+pub(super) fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
     let out = root.join("upstream.pb");
     let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
     args.extend(request_flags(request.to_str().unwrap()));
@@ -491,24 +417,49 @@ fn owned_args(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_upstream_only_entry_writes_the_result_of_the_full_runner_for_every_upstream_tool() {
+fn every_upstream_tool_plans_no_command_and_both_entries_report_its_findings() {
     let covered: BTreeSet<&str> = UPSTREAM_ONLY.iter().map(|case| case.id).collect();
     let missing: Vec<&str> = crate::real::upstream_only_tools()
         .into_iter()
         .filter(|tool| !covered.contains(tool))
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    let cases = UPSTREAM_ONLY
-        .iter()
-        .map(|case| (case, false))
-        .chain([(&CLIPPY_FIXES, false), (&CLIPPY_FIXES, true)]);
-    for (case, unsafe_fixes) in cases {
-        let (_dir, root, request) = upstream_request(case);
-        edited(&request, |doc| doc["unsafe_fixes"] = json!(unsafe_fixes));
+    for case in UPSTREAM_ONLY {
+        let (fixture, planned) = plan_fixture(upstream_request(case));
+        let stage = &planned.stages[0];
+        assert!(stage.checks.is_empty(), "{}", case.id);
+        assert!(stage.fix.is_none(), "{}", case.id);
+        assert!(stage.tool_files.is_empty(), "{}", case.id);
+        let result = parsed(&fixture, &stable(Vec::new()))
+            .unwrap_or_else(|error| panic!("{}: {error}", case.id));
+        let [found] = result.initial_diagnostics.as_slice() else {
+            panic!("{}: {result:?}", case.id);
+        };
+        let (rule, severity, message, bytes) = case.found;
         assert_eq!(
-            upstream_only_result(&root, &request),
-            full_runner_result(&root, &request),
-            "{} with unsafe fixes {unsafe_fixes}",
+            (
+                found.tool_id.as_str(),
+                found.path.as_str(),
+                found.rule_id.as_str(),
+                found.severity,
+                found.message.as_str(),
+                (found.start_byte, found.end_byte),
+            ),
+            (
+                case.id,
+                case.file,
+                rule,
+                i32::from(severity),
+                message,
+                (Some(bytes.0), Some(bytes.1)),
+            )
+        );
+        assert_eq!(result.terminal_diagnostics.len(), 1, "{}", case.id);
+        assert_eq!(result.replacements, [], "{}", case.id);
+        assert_eq!(
+            upstream_only_result(&fixture.root, &fixture.request),
+            result,
+            "{}",
             case.id
         );
     }

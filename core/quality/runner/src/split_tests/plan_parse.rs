@@ -230,7 +230,8 @@ fn config_tools_without_a_bound_config_have_no_plan() {
         let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
         let output = root.join("plan.json");
         let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-        assert!(!error.is_empty(), "{id}");
+        let unbound = format!("invariant: {id} reached the runner with no bound config");
+        assert!(error.contains(&unbound), "{error}");
         assert!(!output.exists(), "{id}");
         assert!(
             !Path::new(&parse_plan_of(output.to_str().unwrap())).exists(),

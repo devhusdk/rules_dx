@@ -3,10 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "dep_targets")
 
-visibility(["//core/...", "//d/...", "//fortran/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
+visibility(["//cc/...", "//core/...", "//d/...", "//fortran/...", "//go/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 
@@ -94,6 +95,33 @@ _coverage_options_test = target_test(
 def no_coverage_options_test(name, target_under_test, size, **kwargs):
     """Fails when target_under_test, built with coverage on, turns coverage off for a target dependency but keeps a coverage-only option, splitting the uninstrumented configuration."""
     _coverage_options_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
+
+_UpstreamCoverageInfo = provider(doc = "Whether the upstream of a wrapper builds with coverage.", fields = ["enabled"])
+
+def _upstream_coverage_aspect_impl(_target, ctx):
+    upstream = single_target(getattr(ctx.rule.attr, "upstream", None))
+    if upstream != None:
+        return [upstream[_UpstreamCoverageInfo]]
+    return [_UpstreamCoverageInfo(enabled = ctx.configuration.coverage_enabled)]
+
+_upstream_coverage_aspect = aspect(
+    implementation = _upstream_coverage_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _upstream_coverage_impl(env, target):
+    asserts.equals(env, env.ctx.attr.enabled, target[_UpstreamCoverageInfo].enabled, "coverage of the wrapped target")
+
+_upstream_coverage_test = target_test(
+    _upstream_coverage_impl,
+    attrs = {"enabled": attr.bool(mandatory = True)},
+    config_settings = coverage_subject_settings(),
+    extra_target_under_test_aspects = [_upstream_coverage_aspect],
+)
+
+def upstream_coverage_test(name, target_under_test, enabled):
+    """Fails unless the upstream of the wrapper target_under_test builds with coverage on (enabled) or off in a coverage run."""
+    _upstream_coverage_test(name = name, size = "small", target_under_test = target_under_test, enabled = enabled)
 
 def no_coverage_tests(name):
     """Declares the coverage-off probes and the test that reads them, all prefixed with name."""

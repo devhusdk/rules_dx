@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use super::{AuditTree, find_unowned, first_unaudited};
+    use super::{AuditTree, find_uncovered};
     use dx_adopt::dependency_sets;
     use std::collections::BTreeSet;
     use std::fs;
@@ -13,7 +13,6 @@ mod tests {
         let mix = &dx_ecosystems::Ecosystem::Hex.lockfiles()[0];
         let pub_lock = &dx_ecosystems::Ecosystem::Pub.lockfiles()[0];
         let cargo = dx_ecosystems::Ecosystem::Cargo.lockfile();
-        let zig = dx_ecosystems::Ecosystem::Zig.manifest_name();
         let (pypi_lock, _) = dx_ecosystems::unmanaged_lockfiles()
             .find(|&(_, registry)| registry == "pypi")
             .expect("a pypi lock without a set");
@@ -23,7 +22,6 @@ mod tests {
             format!("d/{dub}"),
             format!("app/{pub_lock}"),
             format!("rs/{cargo}"),
-            format!("zig/{zig}"),
             format!("node_modules/x/{composer}"),
             format!("ignored/{mix}"),
             format!("excluded/app/{mix}"),
@@ -39,25 +37,23 @@ mod tests {
             ignored: BTreeSet::from(["ignored".to_owned()]),
             workspace: dir.path(),
         };
-        let found = find_unowned(&tree, &[format!("app/{pub_lock}").as_str()]).expect("hub");
-        let messages: Vec<String> = found.iter().map(super::UnownedLock::message).collect();
+        let found = find_uncovered(&tree, &BTreeSet::from([format!("app/{pub_lock}").as_str()]))
+            .expect("hub");
+        let messages: Vec<String> = found.iter().map(|item| item.diagnostic().message).collect();
         assert_eq!(
             messages,
             [
                 format!(
-                    "dx: no dependency set for d/{dub} (dub); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
+                    "no dependency set covers the lock file d/{dub} (dub); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
                 format!(
-                    "dx: no dependency set for pkg/{mix} (hex); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
+                    "no dependency set covers the lock file pkg/{mix} (hex); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
                 format!(
-                    "dx: no dependency set for py/{pypi_lock} (pypi); advisories not checked, use a uv set"
+                    "no dependency set covers the lock file py/{pypi_lock} (pypi); advisories not checked, use a uv set"
                 ),
                 format!(
-                    "dx: no dependency set for rs/{cargo} (cargo); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
-                ),
-                format!(
-                    "dx: no dependency set for zig/{zig} (zig); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
+                    "no dependency set covers the lock file rs/{cargo} (cargo); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
             ]
         );
@@ -83,10 +79,10 @@ mod tests {
             ignored: BTreeSet::new(),
             workspace: root,
         };
-        let paths: Vec<String> = find_unowned(&tree, &[])
+        let paths: Vec<String> = find_uncovered(&tree, &BTreeSet::new())
             .expect("walk")
             .into_iter()
-            .map(|lock| lock.path)
+            .map(|item| item.name)
             .collect();
         assert_eq!(paths, [format!("app/{mix}"), mix.to_owned()]);
     }
@@ -105,27 +101,27 @@ mod tests {
                 ignored: BTreeSet::new(),
                 workspace: dir.path(),
             };
-            (
-                find_unowned(&tree, &[]).map(|found| found.len()),
-                first_unaudited(&tree),
-            )
+            find_uncovered(&tree, &BTreeSet::new()).map(|found| found.len())
         };
-        let (unowned, unaudited) = read(&[]);
+        let error = read(&[]);
         let excluded = read(&["//app/denied/...".to_owned()]);
         fs::set_permissions(&denied, fs::Permissions::from_mode(0o755)).expect("allow");
-        for error in [unowned.expect_err("denied"), unaudited.expect_err("denied")] {
-            assert!(error.is_read(), "{error}");
-            assert!(error.to_string().contains("app/denied"), "{error}");
-        }
-        assert_eq!(excluded, (Ok(0), Ok(None)));
+        let denial = error.expect_err("denied");
+        assert!(denial.is_read(), "{denial}");
+        assert!(denial.to_string().contains("app/denied"), "{denial}");
+        assert_eq!(excluded, Ok(0));
     }
 }
 use crate::audit_locks::no_dependency_sets;
 use crate::audit_secrets::ignored_paths;
 use dx_adopt::dependency_sets::{self, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
+use dx_audit::exception::UncoveredAcceptance;
+use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_depcheck::DepcheckError;
+use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location, docs_url};
+use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::is_dx_dir;
 use dx_plan::resolve::{QueryRunner, exclude};
 use std::collections::BTreeSet;
@@ -133,6 +129,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+const ACCEPT_ADVICE: &str = "accept it with an [[uncovered]] entry in security.toml";
 const SKIPPED_DIRS: &[&str] = &["node_modules", ".git"];
 
 pub(super) struct AuditTree<'input> {
@@ -207,33 +204,14 @@ impl<'input> AuditTree<'input> {
         Ok(found)
     }
 
-    fn links_inside(&self, path: &str) -> bool {
+    fn link_target(&self, path: &str) -> Option<String> {
         let file = self.workspace.join(path);
-        file.is_symlink()
-            && fs::canonicalize(file).is_ok_and(|target| {
-                fs::canonicalize(self.workspace).is_ok_and(|root| target.starts_with(root))
-            })
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct UnownedLock {
-    pub ecosystem: &'static str,
-    pub path: String,
-    pub uv_hint: bool,
-}
-
-impl UnownedLock {
-    pub(super) fn message(&self) -> String {
-        let advice = if self.uv_hint {
-            "use a uv set"
-        } else {
-            concat!("see ", docs_url!("support-matrix"))
-        };
-        format!(
-            "dx: no dependency set for {} ({}); advisories not checked, {advice}",
-            self.path, self.ecosystem
-        )
+        if !file.is_symlink() {
+            return None;
+        }
+        let root = fs::canonicalize(self.workspace).ok()?;
+        let target = fs::canonicalize(file).ok()?;
+        Some(dx_path::posix(target.strip_prefix(root).ok()?))
     }
 }
 
@@ -247,84 +225,154 @@ fn is_dependency_file(name: &str) -> bool {
         || dx_ecosystems::manifest_ecosystems(name).next().is_some()
 }
 
-fn unaudited(workspace: &Path, path: &str) -> Option<DxError> {
-    let name = file_name(path);
-    let at = |message: String, line| {
-        DxError::failure(message).with_location(Some(Location::new(path).with_line(line)))
-    };
-    if let Some(owner) = dx_ecosystems::lock_owner(name) {
-        return Some(at(
-            format!("no dependency set covers the lock file {path} ({owner})"),
-            None,
-        ));
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    Hub,
+    Lock,
+    Manifest,
+}
+
+pub(super) struct Uncovered {
+    kind: Kind,
+    name: String,
+    owner: &'static str,
+    problem: DxError,
+}
+
+impl Uncovered {
+    fn can_audit(&self) -> bool {
+        Ecosystem::parse(self.owner).is_none_or(Ecosystem::is_audited)
     }
-    let file = workspace.join(path);
-    let declares = |owner: &str, answer: Result<bool, DepcheckError>| match answer {
-        Ok(false) => None,
-        Ok(true) => Some(at(
-            format!("no dependency set covers the dependencies that {path} ({owner}) declares"),
-            None,
-        )),
-        Err(error) => Some(at(
-            format!("could not read the dependencies of {path} ({owner}): {error}"),
-            error.line(),
-        )),
-    };
-    if let Some(owner) = dx_ecosystems::unmanaged_manifest(name) {
-        let answer = dx_depcheck::declares_unmanaged(owner, &file);
-        return declares(owner, answer);
+
+    pub(super) fn diagnostic(&self) -> DiagnosticEvent {
+        let rule = match self.kind {
+            Kind::Hub => "unlocked-hub",
+            Kind::Lock => "unowned-lock",
+            Kind::Manifest => "unowned-manifest",
+        };
+        let advice = if self.kind == Kind::Hub || !self.can_audit() {
+            ACCEPT_ADVICE
+        } else if self.owner == "pypi" {
+            "use a uv set"
+        } else {
+            concat!("see ", docs_url!("support-matrix"))
+        };
+        DiagnosticEvent {
+            rule: Some(format!("{VULN_RULE_PREFIX}/{rule}")),
+            path: self
+                .problem
+                .location()
+                .map(|location| location.file().to_owned()),
+            ..DiagnosticEvent::new(
+                Severity::Warning,
+                "vuln",
+                format!("{}; advisories not checked, {advice}", self.problem),
+            )
+        }
     }
-    dx_ecosystems::manifest_ecosystems(name).find_map(|ecosystem| {
-        declares(
-            ecosystem.name(),
-            dx_depcheck::declares_any(ecosystem, &file),
-        )
+
+    pub(super) fn is_accepted(&self, acceptance: &UncoveredAcceptance) -> bool {
+        if self.kind == Kind::Hub {
+            acceptance.set == self.name
+        } else {
+            acceptance.covers_file(&self.name)
+        }
+    }
+
+    pub(super) const fn name(&self) -> &str {
+        self.name.as_str()
+    }
+
+    pub(super) fn without_sets(&self) -> DxError {
+        let message = match self.kind {
+            Kind::Hub => self.problem.to_string(),
+            Kind::Lock | Kind::Manifest if self.can_audit() => {
+                format!("{}\n\n{}", self.problem, no_dependency_sets())
+            }
+            Kind::Lock | Kind::Manifest => {
+                format!(
+                    "{}\n\ndx has no advisories for it; {ACCEPT_ADVICE}",
+                    self.problem
+                )
+            }
+        };
+        DxError::failure(message).with_location(self.problem.location().cloned())
+    }
+}
+
+fn uncovered_file(workspace: &Path, path: String) -> Option<Uncovered> {
+    let name = file_name(&path);
+    let problem = |message: String, line| {
+        DxError::failure(message).with_location(Some(Location::new(path.as_str()).with_line(line)))
+    };
+    let (kind, owner, error) = if let Some(owner) = dx_ecosystems::lock_owner(name) {
+        let message = format!("no dependency set covers the lock file {path} ({owner})");
+        (Kind::Lock, owner, problem(message, None))
+    } else {
+        let file = workspace.join(&path);
+        let declares = |owner: &'static str, answer: Result<bool, DepcheckError>| {
+            let error = match answer {
+                Ok(false) => return None,
+                Ok(true) => problem(
+                    format!(
+                        "no dependency set covers the dependencies that {path} ({owner}) declares"
+                    ),
+                    None,
+                ),
+                Err(error) => problem(
+                    format!("could not read the dependencies of {path} ({owner}): {error}"),
+                    error.line(),
+                ),
+            };
+            Some((Kind::Manifest, owner, error))
+        };
+        match dx_ecosystems::unmanaged_manifest(name) {
+            Some(owner) => declares(owner, dx_depcheck::declares_unmanaged(owner, &file)),
+            None => dx_ecosystems::manifest_ecosystems(name).find_map(|ecosystem| {
+                declares(
+                    ecosystem.name(),
+                    dx_depcheck::declares_any(ecosystem, &file),
+                )
+            }),
+        }?
+    };
+    Some(Uncovered {
+        kind,
+        name: path,
+        owner,
+        problem: error,
     })
 }
 
-pub(super) fn first_unaudited(
+pub(super) fn find_uncovered(
     tree: &AuditTree<'_>,
-) -> Result<Option<DxError>, DependencySetsError> {
-    if let Some(hub) = dependency_sets::unlocked_hubs(tree.workspace)?
+    owned: &BTreeSet<&str>,
+) -> Result<Vec<Uncovered>, DependencySetsError> {
+    let hubs = dependency_sets::unlocked_hubs(tree.workspace)?
         .into_iter()
-        .next()
-    {
-        let message = format!(
-            "the {} hub {} in {} does not set {}, so dx cannot audit it",
-            hub.ecosystem.name(),
-            hub.name,
-            hub.location.file(),
-            hub.missing
-        );
-        return Ok(Some(
-            DxError::failure(message).with_location(Some(hub.location)),
-        ));
-    }
-    Ok(tree
-        .files(&is_dependency_file)?
+        .map(|hub| {
+            let message = format!(
+                "the {} hub {} in {} does not set {}, so dx cannot audit it",
+                hub.ecosystem.name(),
+                hub.name,
+                hub.location.file(),
+                hub.missing
+            );
+            Uncovered {
+                kind: Kind::Hub,
+                name: hub.name,
+                owner: hub.ecosystem.name(),
+                problem: DxError::failure(message).with_location(Some(hub.location)),
+            }
+        });
+    let paths = tree.files(&is_dependency_file)?;
+    let is_seen =
+        |target: &String| owned.contains(target.as_str()) || paths.binary_search(target).is_ok();
+    let files = paths
         .iter()
-        .find_map(|path| unaudited(tree.workspace, path))
-        .map(|error| {
-            let location = error.location().cloned();
-            DxError::failure(format!("{error}\n\n{}", no_dependency_sets())).with_location(location)
-        }))
-}
-
-pub(super) fn find_unowned(
-    tree: &AuditTree<'_>,
-    owned: &[&str],
-) -> Result<Vec<UnownedLock>, DependencySetsError> {
-    Ok(tree
-        .files(&|name| dx_ecosystems::pin_owner(name).is_some())?
-        .into_iter()
-        .filter(|path| !owned.contains(&path.as_str()) && !tree.links_inside(path))
-        .filter_map(|path| {
-            let ecosystem = dx_ecosystems::pin_owner(file_name(&path))?;
-            Some(UnownedLock {
-                ecosystem,
-                path,
-                uv_hint: ecosystem == "pypi",
-            })
+        .filter(|path| {
+            !owned.contains(path.as_str()) && !tree.link_target(path).is_some_and(|to| is_seen(&to))
         })
-        .collect())
+        .filter_map(|path| uncovered_file(tree.workspace, path.clone()));
+    Ok(hubs.chain(files).collect())
 }

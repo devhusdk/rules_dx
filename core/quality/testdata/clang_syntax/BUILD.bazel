@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@bazel_tools//tools/res:win_res.bzl", "windows_resources")
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
 load("//core:platform_key.bzl", "on_windows")
@@ -257,6 +259,26 @@ cc_objc_library(
     srcs = ["tidy_dirty.m"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+write_file(
+    name = "resources_rc",
+    out = "resources.rc",
+    content = [
+        "#include \"generated.h\"",
+        "",
+    ],
+)
+
+windows_resources(
+    name = "resources",
+    rc_files = [":resources.rc"],
+    resources = [
+        "dep.h",
+        ":generated_h",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 cc_import(

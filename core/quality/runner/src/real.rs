@@ -848,34 +848,9 @@ fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
-
-#[cfg(test)]
 pub(crate) use split::split_tool_ids;
-
 #[cfg(test)]
-#[path = "real_core.rs"]
-mod real_core;
-
-#[cfg(test)]
-#[path = "real_delegated/mod.rs"]
-mod real_delegated;
-
-#[cfg(test)]
-#[path = "real_fixtures.rs"]
-mod real_fixtures;
-
-#[cfg(test)]
-#[path = "real_helm.rs"]
-mod real_helm;
-
-#[cfg(test)]
-#[path = "real_tools/mod.rs"]
-mod real_tools;
-
-#[cfg(test)]
-#[path = "real_weeder.rs"]
-mod real_weeder;
+pub(crate) use staging::BASE_TOOLS;
 
 fn uses_short_socket_dir(os: Os, tool_wants_short: bool) -> bool {
     os != Os::Windows && tool_wants_short
@@ -883,6 +858,11 @@ fn uses_short_socket_dir(os: Os, tool_wants_short: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
+    mod crash_runs;
+    mod finding_runs;
+    mod planned_paths;
+    mod steady_output;
+
     use super::{
         REAL_TOOLS, absolute_argv, launcher_env, parsed, resolves_launcher, spawn_argv, tool_env,
         uses_short_socket_dir,
@@ -953,33 +933,6 @@ mod tests {
         )
         .expect_err("json fails");
         assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err}");
-    }
-
-    #[test]
-    fn a_tool_failure_names_the_shard_the_config_and_the_stderr_tail() {
-        let tool = super::RealTool {
-            config_rel: Some("conf/ruff.toml".to_owned()),
-            ..super::real_fixtures::plain_tool()
-        };
-        let backend = super::RealBackend::new(
-            BTreeMap::from([("ruff".to_owned(), tool)]),
-            PathBuf::from("/scratch"),
-        )
-        .with_shard("py");
-        *backend.last_stderr.borrow_mut() = b"first\nboom\n".to_vec();
-        let execution = backend.located(super::execution("ruff", "spawn: gone".to_owned()));
-        assert_eq!(
-            execution.to_string(),
-            "tool execution failed for ruff: spawn: gone (shard py, config conf/ruff.toml): first\nboom"
-        );
-        let output = backend.located(RunnerError::ToolOutput {
-            tool_id: "ruff".to_owned(),
-            detail: "exit 2".to_owned(),
-        });
-        assert_eq!(
-            output.to_string(),
-            "invalid tool output for ruff: exit 2 (shard py, config conf/ruff.toml): first\nboom"
-        );
     }
 
     #[test]

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
 use dx_error::line_at;
+use globset::{Glob, GlobBuilder};
 use toml::de;
 
 pub use exception_apply::*;
@@ -55,6 +56,14 @@ pub struct UncoveredAcceptance {
 }
 
 impl UncoveredAcceptance {
+    #[must_use]
+    #[inline]
+    pub fn covers_file(&self, path: &str) -> bool {
+        self.set == path
+            || path_glob(&self.set)
+                .is_some_and(|glob| glob.is_ok_and(|found| found.compile_matcher().is_match(path)))
+    }
+
     #[must_use]
     #[inline]
     pub fn entry_label(&self) -> String {
@@ -126,8 +135,14 @@ pub enum ExceptionProblem {
         set: String,
         today: String,
     },
+    #[error("uncovered acceptance for {set} is not a valid path pattern: {detail}")]
+    UncoveredBadPattern { detail: String, set: String },
     #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { set: String, value: String },
+    #[error(
+        "uncovered acceptance for {set} matches no uncovered set, hub or file; remove it explicitly"
+    )]
+    UncoveredObsolete { set: String },
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -222,6 +237,11 @@ pub fn live_exceptions_for_set<'a>(
         .collect()
 }
 
+fn path_glob(set: &str) -> Option<Result<Glob, globset::Error>> {
+    set.contains(['*', '{'])
+        .then(|| GlobBuilder::new(set).literal_separator(true).build())
+}
+
 #[inline]
 pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
@@ -234,6 +254,12 @@ pub fn validate_uncovered(
         if value.trim().is_empty() {
             return Err(ExceptionProblem::MissingUncoveredField { field });
         }
+    }
+    if let Some(Err(error)) = path_glob(&acceptance.set) {
+        return Err(ExceptionProblem::UncoveredBadPattern {
+            detail: error.kind().to_string(),
+            set: acceptance.set.clone(),
+        });
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
         ExceptionProblem::Expired {
@@ -252,6 +278,9 @@ pub fn validate_uncovered(
         ExceptionProblem::MissingUncoveredField { field } => {
             ExceptionProblem::MissingUncoveredField { field }
         }
+        ExceptionProblem::UncoveredBadPattern { detail, set } => {
+            ExceptionProblem::UncoveredBadPattern { detail, set }
+        }
         ExceptionProblem::UncoveredInvalidDate { set, value } => {
             ExceptionProblem::UncoveredInvalidDate { set, value }
         }
@@ -264,6 +293,7 @@ pub fn validate_uncovered(
             set,
             today: expired_today,
         },
+        ExceptionProblem::UncoveredObsolete { set } => ExceptionProblem::UncoveredObsolete { set },
         ExceptionProblem::Obsolete { advisory, package } => {
             ExceptionProblem::Obsolete { advisory, package }
         }

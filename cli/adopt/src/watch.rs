@@ -7,6 +7,7 @@ use dx_path::state;
 use notify::{Config, ErrorKind, PollWatcher, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Config as DebounceConfig, DebounceEventResult, DebouncedEventBatch};
 use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -73,6 +74,7 @@ pub struct WatchSession {
 struct Watches {
     debouncer: notify_debouncer_mini::Debouncer<ChangeWatcher>,
     shallow: BTreeSet<PathBuf>,
+    unwatched: BTreeSet<PathBuf>,
 }
 
 impl notify::Watcher for ChangeWatcher {
@@ -208,8 +210,8 @@ impl WatchSession {
     }
 
     fn receive(&self, batch: DebounceEventResult) -> Result<Vec<PathBuf>, AdoptError> {
-        let paths = batch_paths(&self.root, batch)?;
         let mut watches = self.watches.lock().unwrap_or_else(PoisonError::into_inner);
+        let paths = batch_paths(&self.root, batch, &mut watches.unwatched, &mut io::stderr())?;
         for path in &paths {
             let Ok(relative) = path.strip_prefix(&self.root) else {
                 continue;
@@ -263,6 +265,7 @@ impl WatchSession {
         let mut watches = Watches {
             debouncer,
             shallow: BTreeSet::new(),
+            unwatched: BTreeSet::new(),
         };
         watches
             .add(watch_root, watch_root, &bazelignore)
@@ -354,7 +357,12 @@ impl WatchSession {
     }
 }
 
-fn batch_paths(root: &Path, batch: DebounceEventResult) -> Result<Vec<PathBuf>, AdoptError> {
+fn batch_paths(
+    root: &Path,
+    batch: DebounceEventResult,
+    unwatched: &mut BTreeSet<PathBuf>,
+    notes: &mut dyn io::Write,
+) -> Result<Vec<PathBuf>, AdoptError> {
     match batch {
         Ok(DebouncedEventBatch::Events(events)) => {
             Ok(events.into_iter().map(|event| event.path).collect())
@@ -362,7 +370,15 @@ fn batch_paths(root: &Path, batch: DebounceEventResult) -> Result<Vec<PathBuf>, 
         // Why: any other batch means that changes were missed, so the whole root counts as changed.
         Ok(_) => Ok(vec![root.to_path_buf()]),
         Err(error) if skips_an_entry(root, &error) => {
-            stdio::eprint_line(format_args!("not watched: {error}"));
+            let known = unwatched.len();
+            unwatched.extend(error.paths.iter().cloned());
+            // Why: polling meets the same unreadable entry again on every poll.
+            if unwatched.len() > known {
+                drop(stdio::write_line(
+                    notes,
+                    format_args!("not watched: {error}"),
+                ));
+            }
             Ok(Vec::new())
         }
         Err(error) => Err(AdoptError::WatchFailed {
@@ -831,7 +847,7 @@ mod tests {
     #[test]
     fn only_an_error_about_one_entry_keeps_the_session() {
         let root = Path::new("/ws");
-        let denied = || Error::io(std::io::ErrorKind::PermissionDenied.into());
+        let denied = || Error::io(io::ErrorKind::PermissionDenied.into());
         let entry = root.join("private");
         assert!(skips_an_entry(root, &denied().add_path(entry.clone())));
         assert!(!skips_an_entry(
@@ -843,6 +859,22 @@ mod tests {
             root,
             &Error::new(ErrorKind::MaxFilesWatch).add_path(entry)
         ));
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_watched_is_named_once() {
+        let root = Path::new("/ws");
+        let mut unwatched = BTreeSet::new();
+        let mut notes = Vec::new();
+        for entry in ["private", "private", "secret", "private"] {
+            let denied = Error::io(io::ErrorKind::PermissionDenied.into());
+            let batch = Err(denied.add_path(root.join(entry)));
+            let paths = batch_paths(root, batch, &mut unwatched, &mut notes).expect("skipped");
+            assert_eq!(paths, Vec::<PathBuf>::new());
+        }
+        let notes = String::from_utf8(notes).expect("text");
+        let named: Vec<bool> = notes.lines().map(|line| line.contains("private")).collect();
+        assert_eq!(named, [true, false], "{notes}");
     }
 
     #[cfg(unix)]

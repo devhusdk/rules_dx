@@ -4,17 +4,20 @@ import static dx.quality.checktest.CheckTestSupport.SOURCE;
 import static dx.quality.checktest.CheckTestSupport.write;
 import static dx.quality.checktest.CompilerChecks.runfile;
 
+import dx.quality.checktest.CheckTestSupport;
 import dx.quality.checktest.HeldInputs;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** The case for the inputs a javac worker must not keep open. */
-final class JavacInputsCases {
-  private JavacInputsCases() {}
+/** Tests which inputs a {@link JavacCheck} worker keeps open. */
+public final class JavacInputsTest {
+  private JavacInputsTest() {}
 
-  static void inputsAreReleased(final Path dir) throws IOException {
-    final Path held = dir.resolve("held");
+  /** Runs the program. */
+  public static void main(final String[] args) throws IOException {
+    final Path held = Files.createTempDirectory("javac_inputs_test").resolve("held");
     HeldInputs.releasedBy(
         JavacCheck::check,
         held,
@@ -23,5 +26,6 @@ final class JavacInputsCases {
             "processorpath=" + runfile("ERROR_PRONE_JAR"),
             "processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"),
             "errorprone=" + runfile("ERROR_PRONE_CONFIG")));
+    CheckTestSupport.ok();
   }
 }

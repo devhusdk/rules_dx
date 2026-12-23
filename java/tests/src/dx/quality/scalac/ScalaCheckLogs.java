@@ -44,6 +44,11 @@ final class ScalaCheckLogs {
       expect(log.contains(EXIT_FAILED), "warts fail the " + row[0] + " fixture", log);
       expect(log.contains(row[1]), "warts name the " + row[1] + " wart", log);
     }
+    final String bogus = log("wart_bogus");
+    expect(
+        bogus.startsWith("failed: ") && bogus.contains("NoSuchWart"),
+        "a wart name that does not load fails the check",
+        bogus);
   }
 
   static void typeError() throws IOException {

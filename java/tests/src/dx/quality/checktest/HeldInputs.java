@@ -92,19 +92,24 @@ public final class HeldInputs {
 
   /** Expects {@code process} to hold no file under {@code inputs}, then deletes them. */
   public static void release(final long process, final Path inputs) throws IOException {
-    final List<String> held = held(Path.of("/proc", String.valueOf(process)), inputs);
-    expect(held.isEmpty(), "no input is open after its request", held.toString());
     final List<Path> files;
     try (Stream<Path> walk = Files.walk(inputs)) {
       files = walk.filter(Files::isRegularFile).toList();
     }
+    final List<String> names = new ArrayList<>(List.of(inputs.toString()));
+    for (final Path file : files) {
+      names.add(file.toRealPath().toString());
+    }
+    final List<String> held = held(Path.of("/proc", String.valueOf(process)), names);
+    expect(held.isEmpty(), "no input is open after its request", held.toString());
     expect(!files.isEmpty(), "the request had inputs", inputs.toString());
     for (final Path file : files) {
       Files.delete(file);
     }
   }
 
-  private static List<String> held(final Path process, final Path inputs) throws IOException {
+  private static List<String> held(final Path process, final List<String> names)
+      throws IOException {
     final Path handles = process.resolve("fd");
     if (!Files.isDirectory(handles)) {
       return List.of();
@@ -117,7 +122,7 @@ public final class HeldInputs {
         }
       }
     }
-    return held.stream().filter(name -> name.contains(inputs.toString())).toList();
+    return held.stream().filter(open -> names.stream().anyMatch(open::contains)).toList();
   }
 
   /** The {@code request} with every jar that a line of its own names staged, wherever it is. */
@@ -127,7 +132,7 @@ public final class HeldInputs {
     for (final String line : request) {
       final String jar = line.substring(line.indexOf('=') + 1);
       if (jar.endsWith(".jar") && !jar.startsWith("-") && !jars.containsKey(jar)) {
-        jars.put(jar, stage(Path.of(jar), inputs.resolve(String.valueOf(jars.size()))).toString());
+        jars.put(jar, link(Path.of(jar), inputs.resolve(String.valueOf(jars.size()))).toString());
       }
     }
     return request.stream().map(line -> renamed(line, jars)).toList();
@@ -139,6 +144,18 @@ public final class HeldInputs {
       renamed = renamed.replace(jar.getKey(), jar.getValue());
     }
     return renamed;
+  }
+
+  /**
+   * Links {@code file} into {@code directory}, as a compiler is too large to copy for each request.
+   * Windows gets a copy: there the test is that the file itself can be deleted.
+   */
+  private static Path link(final Path file, final Path directory) throws IOException {
+    if (System.getProperty("os.name").startsWith("Windows")) {
+      return stage(file, directory);
+    }
+    return Files.createSymbolicLink(
+        Files.createDirectories(directory).resolve(file.getFileName()), file.toRealPath());
   }
 
   /** Copies {@code file} to {@code directory} as Bazel stages an input, and returns the copy. */

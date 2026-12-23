@@ -11,8 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /** Helpers the javac, kotlinc, scalac and scala3 check tests share. */
 public final class CheckTestSupport {
@@ -32,30 +30,6 @@ public final class CheckTestSupport {
   private static final Pattern SPACE = Pattern.compile(" ");
 
   private CheckTestSupport() {}
-
-  /** One test case. */
-  @FunctionalInterface
-  public interface Case {
-    /** Runs the case. */
-    void run() throws IOException;
-  }
-
-  /** Runs the cases whose position modulo {@code TEST_TOTAL_SHARDS} is {@code TEST_SHARD_INDEX}. */
-  public static void runShard(final Case... cases) throws IOException {
-    final String total = System.getenv("TEST_TOTAL_SHARDS");
-    final String index = System.getenv("TEST_SHARD_INDEX");
-    final String status = System.getenv("TEST_SHARD_STATUS_FILE");
-    final int count = total == null ? 1 : Integer.parseInt(total);
-    final int mine = index == null ? 0 : Integer.parseInt(index);
-    if (status != null) {
-      Files.write(Path.of(status), new byte[0]);
-    }
-    for (int i = 0; i < cases.length; i++) {
-      if (i % count == mine) {
-        cases[i].run();
-      }
-    }
-  }
 
   /** Writes a file under {@code dir}, creating its parents. */
   public static Path write(final Path dir, final String name, final String body)
@@ -125,18 +99,6 @@ public final class CheckTestSupport {
     final List<String> all = new ArrayList<>(request);
     all.addAll(extra);
     return all;
-  }
-
-  /** Writes {@code dir/gen.srcjar} holding one entry. */
-  public static Path writeSrcjar(final Path dir, final String entry, final String body)
-      throws IOException {
-    final Path jar = dir.resolve("gen.srcjar");
-    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-      zip.putNextEntry(new ZipEntry(entry));
-      zip.write(body.getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-    }
-    return jar;
   }
 
   /** Prints the success marker on standard output. */

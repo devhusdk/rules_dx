@@ -381,6 +381,31 @@ esac
     }
 
     #[test]
+    fn a_second_set_that_is_missing_or_empty_reaches_neither_github_nor_the_branch() {
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        let second = workspace.0.path().join("second");
+        for (empty, reason) in [(false, "second: "), (true, ", the second no file")] {
+            if empty {
+                std::fs::create_dir_all(&second).expect("create");
+            } else {
+                std::fs::remove_dir_all(&second).expect("remove");
+            }
+            for done in [workspace.publish(), workspace.pin()] {
+                dx_testing::assert_exit_code(&done, 1);
+                let stderr = dx_testing::exit_codes::stderr(&done);
+                assert!(stderr.contains(reason), "{stderr}");
+            }
+        }
+        assert_eq!(workspace.read("calls"), "");
+        assert_eq!(
+            workspace.git(&["-C", "origin.git", "show", &format!("topic:{PINS}")]),
+            NO_PINS
+        );
+    }
+
+    #[test]
     fn verify_names_the_attested_assets_only_when_the_rebuild_matches_the_pins() {
         let workspace = Workspace::new();
         workspace.branch();

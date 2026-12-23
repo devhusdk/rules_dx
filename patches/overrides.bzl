@@ -273,7 +273,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_java/cc_common_bzl_library.patch",
-      "rules_java/registered_toolchains_lazy.patch"
+      "rules_java/registered_toolchains_lazy.patch",
+      "rules_java/jdk25_without_jmods.patch"
     ],
     "version": "10.0.0"
   },

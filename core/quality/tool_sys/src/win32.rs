@@ -7,6 +7,7 @@ use std::os::windows::io::{
 };
 use std::path::PathBuf;
 use std::process::Child;
+use std::time::Instant;
 use windows_sys::Win32::Foundation::{
     FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS, SetHandleInformation,
     WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -95,13 +96,7 @@ pub fn is_running(process: BorrowedHandle<'_>) -> io::Result<bool> {
     wait(process, Some(Duration::ZERO)).map(|signaled| !signaled)
 }
 
-#[inline]
-pub fn wait(object: BorrowedHandle<'_>, timeout: Option<Duration>) -> io::Result<bool> {
-    let millis = timeout.map_or(INFINITE, |duration| {
-        u32::try_from(duration.as_millis())
-            .unwrap_or(u32::MAX)
-            .min(INFINITE - 1)
-    });
+fn wait_once(object: BorrowedHandle<'_>, millis: u32) -> io::Result<bool> {
     // SAFETY: object is a live handle.
     let waited = unsafe { WaitForSingleObject(object.as_raw_handle(), millis) };
     match waited {
@@ -111,6 +106,26 @@ pub fn wait(object: BorrowedHandle<'_>, timeout: Option<Duration>) -> io::Result
         other => Err(io::Error::other(format!(
             "unexpected wait result {other:#x}"
         ))),
+    }
+}
+
+// Why: Windows waits in whole milliseconds and can wake a clock tick early. A caller that sees a timeout may rely on the whole time being over.
+#[inline]
+pub fn wait(object: BorrowedHandle<'_>, timeout: Option<Duration>) -> io::Result<bool> {
+    let Some(deadline) = timeout.and_then(|limit| Instant::now().checked_add(limit)) else {
+        return wait_once(object, INFINITE);
+    };
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let millis = u32::try_from(left.as_nanos().div_ceil(1_000_000))
+            .unwrap_or(u32::MAX)
+            .min(INFINITE - 1);
+        if wait_once(object, millis)? {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
     }
 }
 

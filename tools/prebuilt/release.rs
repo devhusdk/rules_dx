@@ -662,8 +662,8 @@ fn publish(
             gh.delete(&draft.id)?;
         }
         let draft = gh.create(tag, notes, files)?;
-        let Differences { errors, sidecars } = compare(&draft, files, digests);
-        let differences = [errors, sidecars].concat();
+        let compared = compare(&draft, files, digests);
+        let differences = [compared.errors, compared.sidecars].concat();
         if !differences.is_empty() {
             return Err(differences.join("\n"));
         }
@@ -909,7 +909,7 @@ fn read_pins(dir: &Path) -> Result<PinFile, String> {
 fn render_kept(sidecars: &[String]) -> String {
     sidecars
         .iter()
-        .map(|line| format!("\nkept the published file, {line}"))
+        .flat_map(|line| ["\nkept the published file, ", line])
         .collect()
 }
 

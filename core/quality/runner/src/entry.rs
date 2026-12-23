@@ -2,7 +2,7 @@ use crate::request;
 use crate::request::{Listed, Lists, RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_parse::entry::{Flags, RunnerError};
+use quality_plan_types::entry::{Flags, RunnerError};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

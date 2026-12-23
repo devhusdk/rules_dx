@@ -78,15 +78,13 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         ":quality_real_tools",
         "//cli/path_core:dx_path_core",
-        "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
-        "//core/quality/parse:quality_parse_lib",
-        "//core/quality/result:quality_result",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
     ],
@@ -102,6 +100,7 @@ rust_library(
         ":quality_runner_lib",
         "//core/quality/exec:quality_exec_lib",
         "//core/quality/parse:quality_parse_lib",
+        "//core/quality/plan_types:quality_plan_types",
     ],
 )
 
@@ -117,6 +116,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_lib",
         "//core/quality/parse:quality_parse_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "@dx_crates//serde_json",
     ],
 )
@@ -130,6 +130,7 @@ rust_library(
     deps = [
         ":quality_runner_lib",
         "//core/quality/parse:quality_parse_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/worker:quality_worker",
     ],
 )
@@ -145,6 +146,7 @@ rust_test(
         ":quality_runner_lib",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/parse:quality_parse_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
@@ -344,6 +346,7 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/parse:quality_parse_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/tools/xml:quality_xml_check",

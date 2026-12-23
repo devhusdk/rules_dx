@@ -7,7 +7,7 @@ use super::{RunnerError, Scratch, execution};
 
 pub(super) fn docs_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, RunnerError> {
     scratch
-        .resolve(Path::new(quality_parse::KUBECONFORM_DOCS_REL))
+        .resolve(Path::new(quality_plan_types::KUBECONFORM_DOCS_REL))
         .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))
 }
 

@@ -35,7 +35,7 @@ use quality_exec_schema::schema::Step;
 use quality_exec_schema::scratch::Scratch;
 
 use crate::RunnerError;
-use quality_parse::session::{cleaned, execution};
+use quality_plan_types::outcome::{cleaned, execution};
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 

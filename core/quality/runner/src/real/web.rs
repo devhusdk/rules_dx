@@ -1,8 +1,7 @@
-use quality_adapter::json_schema;
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::file_url;
-use quality_parse::remote_schema;
+use quality_plan_types::json_schema;
 
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
@@ -188,7 +187,7 @@ pub(super) fn taplo_typecheck_invocations(
     let mut pinned: Vec<(String, PathBuf, String)> = Vec::new();
     for file in files {
         let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
-        let Some(url) = remote_schema(&file.1) else {
+        let Some(url) = json_schema::remote_schema(&file.1) else {
             plain.push((file.0.clone(), absolute));
             continue;
         };
@@ -307,5 +306,5 @@ fn bound_config<'input>(
 }
 
 pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(quality_parse::TOMBI_REPORT_REL)
+    scratch_root.join(quality_plan_types::TOMBI_REPORT_REL)
 }

@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use quality_parse::cue_module_root;
+use quality_plan_types::cue::cue_module_root;
 
 use std::path::{Path, PathBuf};
 

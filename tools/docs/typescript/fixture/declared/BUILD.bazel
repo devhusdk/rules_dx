@@ -133,12 +133,58 @@ _ALIAS = [
         ),
     ]
     for name, declared, undeclared, entry_points, requirements in [
-        ("alone", _LINKED, [], _TSCONFIG + ["--entryPoints", "src/linked.ts"], {}),
-        ("undeclared", _LINKED, _BESIDE, _TSCONFIG + ["--entryPoints", "src/linked.ts"], {}),
-        ("alias_alone", _ALIAS, [":target"], ["--tsconfig", "alias/tsconfig.json", "--entryPoints", "alias/alias.ts"], _NO_SANDBOX),
-        ("alias_glob", _ALIAS, [":target"], ["--tsconfig", "alias/tsconfig.json", "--entryPoints", "alias/*.ts"], _NO_SANDBOX),
+        (
+            "alone",
+            _LINKED,
+            [],
+            _TSCONFIG + [
+                "--entryPoints",
+                "src/linked.ts",
+            ],
+            {},
+        ),
+        (
+            "undeclared",
+            _LINKED,
+            _BESIDE,
+            _TSCONFIG + [
+                "--entryPoints",
+                "src/linked.ts",
+            ],
+            {},
+        ),
+        (
+            "alias_alone",
+            _ALIAS,
+            [":target"],
+            [
+                "--tsconfig",
+                "alias/tsconfig.json",
+                "--entryPoints",
+                "alias/alias.ts",
+            ],
+            _NO_SANDBOX,
+        ),
+        (
+            "alias_glob",
+            _ALIAS,
+            [":target"],
+            [
+                "--tsconfig",
+                "alias/tsconfig.json",
+                "--entryPoints",
+                "alias/*.ts",
+            ],
+            _NO_SANDBOX,
+        ),
         ("packages_alone", _PACKAGE_ONE, [], _PACKAGES, {}),
-        ("packages_undeclared", _PACKAGE_ONE, glob(["packages/two/**"]), _PACKAGES, {}),
+        (
+            "packages_undeclared",
+            _PACKAGE_ONE,
+            glob(["packages/two/**"]),
+            _PACKAGES,
+            {},
+        ),
     ]
 ]
 

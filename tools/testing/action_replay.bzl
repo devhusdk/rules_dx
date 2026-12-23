@@ -5,7 +5,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
-visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
+visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//python/tests", "//rust/tests", "//tools/testing"])
 
 ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",

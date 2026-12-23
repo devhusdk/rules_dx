@@ -32,6 +32,9 @@ version in `.bazelrc`:
 common:linux --@@rules_py+//py:platform_version=2.39
 ```
 
+A package without a wheel that fits is built from its source distribution. A
+Windows DLL that comes prebuilt with its PDB in there stays as it is.
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project

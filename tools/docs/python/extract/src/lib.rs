@@ -68,7 +68,6 @@ struct Options {
     json: String,
     out: String,
     package: String,
-    root: String,
     srcs: String,
 }
 
@@ -129,21 +128,19 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 const fn usage() -> &'static str {
-    "usage: python_extract --json FILE --package NAME --root DIR --srcs FILE --out FILE"
+    "usage: python_extract --json FILE --package NAME --srcs FILE --out FILE"
 }
 
 fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = tool::flags(args, &["--json", "--package", "--root", "--srcs", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--package", "--srcs", "--out"])?;
     let json = flags.one("--json")?;
     let package = flags.one("--package")?;
-    let root = flags.one("--root")?;
     let srcs = flags.one("--srcs")?;
     let out = flags.one("--out")?;
     Ok(Options {
         json,
         out,
         package,
-        root,
         srcs,
     })
 }
@@ -153,9 +150,8 @@ fn run(options: &Options) -> Result<(), PythonExtractError> {
     let manifest =
         path_io::read_to_string(Path::new(&options.srcs)).map_err(PythonExtractError::Io)?;
     let sources = source_map(&manifest).map_err(PythonExtractError::Sources)?;
-    let root = options.root.trim_end_matches('/');
     let shard = convert_mapped(&json, &options.package, &|file| {
-        let staged = staged_path(root, file);
+        let staged = staged_path(file);
         sources
             .get(&staged)
             .cloned()
@@ -164,8 +160,8 @@ fn run(options: &Options) -> Result<(), PythonExtractError> {
     tool::write_shard(&options.out, &shard).map_err(PythonExtractError::Write)
 }
 
-fn staged_path(root: &str, file: &str) -> String {
-    format!("{root}/{}", file.replace('\\', "/"))
+fn staged_path(file: &str) -> String {
+    file.replace('\\', "/")
 }
 
 fn source_map(manifest: &str) -> Result<BTreeMap<String, (String, bool)>, SourcesError> {

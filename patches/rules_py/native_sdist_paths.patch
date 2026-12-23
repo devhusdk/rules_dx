@@ -1,0 +1,787 @@
+Upstream: held (aspect-build/rules_py)
+Why: A native sdist build embeds machine paths, so the same inputs give a different wheel on each host: `assert` in the interpreter's headers and debug info name files by the absolute path of the execroot, the unpacked sdist or the interpreter, which can be a symlink into the repository contents cache. `build_helper.py` passes `-ffile-prefix-map` for each of them to GCC, clang and clang-cl. clang maps the name in `#include __FILE__` too, so the sdist keeps its directory name and its parent directory is searched last (`-idirafter`), where the mapped name still finds the file. The flags come after the whole command, because `CC` can hold a launcher with its own arguments, and a prefix map the build passes itself is repeated last, so that it still wins. A macOS extension is linked with `-Wl,-S`, because the debug map holds the path and time of each object. On Windows the linker stores a hash of the PDB in the module, and rustc always asks for a PDB, which names each object by its path, one of them in a randomly named directory. For a module whose PDB this build made and the wheel does not hold, that id is replaced by a hash of the module, and so are the timestamps and the hash that `/Brepro` derives from it; a `CheckSum` is computed again. A signed module, and one whose PDB came with the sdist, keeps its bytes
+diff --git a/uv/private/pep517_whl/tests/build_helper_test.py b/uv/private/pep517_whl/tests/build_helper_test.py
+index 70e7001..f450977 100644
+--- a/uv/private/pep517_whl/tests/build_helper_test.py
++++ b/uv/private/pep517_whl/tests/build_helper_test.py
+@@ -11,7 +11,9 @@ import hashlib
+ import io
+ import json
+ import os
++import shlex
+ import shutil
++import struct
+ import subprocess
+ import sys
+ import tempfile
+@@ -491,13 +493,13 @@ class CrossCompilerWrapperTest(unittest.TestCase):
+         with tempfile.TemporaryDirectory() as tmp:
+             wrapper = self._wrapper(tmp, is_darwin=True)
+             argv = _run_wrapper(wrapper, ["-bundle", "a.o"])
+-            self.assertEqual(["-bundle", "a.o", "-Wl,-undefined,dynamic_lookup"], argv)
++            self.assertEqual(["-bundle", "a.o", "-Wl,-undefined,dynamic_lookup", "-Wl,-S"], argv)
+ 
+     def test_darwin_target_respects_existing_dynamic_lookup(self) -> None:
+         with tempfile.TemporaryDirectory() as tmp:
+             wrapper = self._wrapper(tmp, is_darwin=True)
+             argv = _run_wrapper(wrapper, ["-bundle", "-undefined", "dynamic_lookup", "a.o"])
+-            self.assertEqual(["-bundle", "-undefined", "dynamic_lookup", "a.o"], argv)
++            self.assertEqual(["-bundle", "-undefined", "dynamic_lookup", "a.o", "-Wl,-S"], argv)
+ 
+     def test_probe_invocations_are_left_alone(self) -> None:
+         with tempfile.TemporaryDirectory() as tmp:
+@@ -1049,6 +1051,116 @@ class ClangClCompilerEnvTest(unittest.TestCase):
+         )
+ 
+ 
++class PrefixMapFlagsTest(unittest.TestCase):
++    def test_a_linked_interpreter_is_mapped_at_both_paths(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = path.realpath(tmp)
++            real = path.join(tmp, "real")
++            makedirs(real)
++            link = path.join(tmp, "link")
++            try:
++                os.symlink(real, link, target_is_directory=True)
++            except OSError:
++                self.skipTest("symlinks are not available")
++            flags = build_helper._prefix_map_flags("/execroot", "/execroot/out.tmp/w", link)
++        self.assertEqual(
++            [
++                "-ffile-prefix-map=/execroot=.",
++                "-ffile-prefix-map=/execroot/out.tmp/w=w",
++                "-ffile-prefix-map={}=python".format(link),
++                "-ffile-prefix-map={}=python".format(real),
++                "-idirafter/execroot/out.tmp",
++            ],
++            flags,
++        )
++
++    @unittest.skipIf(os.name == "nt", "the compiler wrapper is a script")
++    def test_compilers_get_the_flags(self) -> None:
++        flag = "-ffile-prefix-map=/execroot=."
++        for toolchain_flags in (False, True):
++            with self.subTest(toolchain_flags=toolchain_flags), tempfile.TemporaryDirectory() as tmp:
++                compiler = _make_executable(tmp, "clang", '#!/bin/sh\nprintf \'%s\\n\' "$@"\n')
++                with mock.patch.dict(os.environ, {"CC": compiler, "CXX": compiler}):
++                    env = build_helper._compiler_env(tmp, toolchain_flags=toolchain_flags, prefix_map_flags=[flag])
++                for key in ("CC", "CXX"):
++                    self.assertIn(flag, _run_wrapper(env[key], ["-c", "x.c"]))
++
++    @unittest.skipIf(os.name == "nt", "the compiler wrapper is a script")
++    def test_flags_follow_the_whole_compiler_command(self) -> None:
++        flag = "-ffile-prefix-map=/execroot=."
++        for toolchain_flags in (False, True):
++            with tempfile.TemporaryDirectory() as tmp:
++                for name in ("fake-gcc", "fake-clang"):
++                    _make_executable(tmp, name, '#!/bin/sh\nprintf \'%s\\n\' "$CCACHE_DIR" "$@"\n')
++                _make_executable(tmp, "fake-ccache", '#!/bin/sh\nexec "$@"\n')
++                commands = {
++                    "fake-gcc": ["", []],
++                    "fake-gcc -m64": ["", ["-m64"]],
++                    "fake-gcc @/abs/f.rsp": ["", ["@/abs/f.rsp"]],
++                    path.join(tmp, "fake-gcc") + " -m64": ["", ["-m64"]],
++                    "fake-clang --target=x86_64-linux-gnu -m64": ["", ["--target=x86_64-linux-gnu", "-m64"]],
++                    "fake-ccache fake-gcc": ["", []],
++                    "fake-ccache fake-gcc -m64": ["", ["-m64"]],
++                    path.join(tmp, "fake-ccache") + " " + path.join(tmp, "fake-gcc") + " -E": ["", ["-E"]],
++                    "nice -n 5 fake-gcc": ["", []],
++                    "env -u FOO fake-gcc -m64": ["", ["-m64"]],
++                    "env CCACHE_DIR=/var/cache/cc fake-ccache fake-gcc": ["/var/cache/cc", []],
++                }
++                search_path = tmp + os.pathsep + os.environ["PATH"]
++                for command, (cache_dir, own_flags) in commands.items():
++                    for key in ("CC", "CXX", "CPP") + (() if toolchain_flags else ("LDSHARED", "LDCXXSHARED")):
++                        with self.subTest(toolchain_flags=toolchain_flags, key=key, command=command):
++                            compiler = {"CPP": "CC", "LDSHARED": "CC", "LDCXXSHARED": "CXX"}.get(key, key)
++                            variables = {"PATH": search_path, "CCACHE_DIR": "", compiler: command, key: command}
++                            with mock.patch.dict(os.environ, variables), mock.patch.object(build_helper, "_darwin_sysroot", return_value=None):
++                                env = build_helper._compiler_env(tmp, toolchain_flags=toolchain_flags, prefix_map_flags=[flag])
++                                result = subprocess.run(
++                                    shlex.split(env[key]) + ["-c", "x.c"], stdout=subprocess.PIPE, text=True, check=True
++                                )
++                            self.assertEqual([cache_dir, *own_flags, "-c", "x.c", flag], result.stdout.splitlines())
++
++    @unittest.skipIf(os.name == "nt", "the compiler wrapper is a script")
++    def test_a_map_of_the_build_wins(self) -> None:
++        flag = "-ffile-prefix-map=/execroot=."
++        own = "-fdebug-prefix-map=/execroot/pkg=/src"
++        for toolchain_flags in (False, True):
++            with self.subTest(toolchain_flags=toolchain_flags), tempfile.TemporaryDirectory() as tmp:
++                compiler = _make_executable(tmp, "gcc", '#!/bin/sh\nprintf \'%s\\n\' "$@"\n')
++                with mock.patch.dict(os.environ, {"CC": compiler}), mock.patch.object(build_helper, "_darwin_sysroot", return_value=None):
++                    env = build_helper._compiler_env(tmp, toolchain_flags=toolchain_flags, prefix_map_flags=[flag])
++                self.assertEqual([own, "-c", "x.c", flag, own], _run_wrapper(env["CC"], [own, "-c", "x.c"]))
++
++    @unittest.skipIf(os.name == "nt", "the compiler wrapper is a script")
++    def test_a_source_can_include_itself_by_its_mapped_name(self) -> None:
++        compilers = [compiler for compiler in map(shutil.which, ("cc", "clang", "gcc")) if compiler]
++        if not compilers:
++            self.skipTest("no compiler is installed")
++        for compiler in compilers:
++            with self.subTest(compiler=compiler), tempfile.TemporaryDirectory() as tmp:
++                tmp = path.realpath(tmp)
++                worktree = path.join(tmp, "out.tmp", "worktree")
++                build = path.join(tmp, "build")
++                makedirs(worktree)
++                makedirs(build)
++                source = path.join(worktree, "self.c")
++                with open(source, "w") as f:
++                    f.write("#ifndef ONCE\n#define ONCE\n#include __FILE__\n#else\nconst char *name = __FILE__;\n#endif\n")
++                flags = build_helper._prefix_map_flags(tmp, worktree, path.join(tmp, "python"))
++                output = path.join(build, "self.o")
++                subprocess.run([compiler, *flags, "-g", "-c", source, "-o", output], cwd=build, check=True)
++                with open(output, "rb") as f:
++                    contents = f.read()
++                self.assertIn(b"worktree/self.c", contents)
++                self.assertNotIn(tmp.encode(), contents)
++
++    def test_clang_cl_gets_the_flags(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            env = {"CC": path.join(tmp, "clang-cl.exe")}
++            flags = {"cflags": [], "cxxflags": [], "ldshared_flags": []}
++            build_helper._clang_cl_env(env, tmp, flags, ["-ffile-prefix-map=C:/execroot=."])
++        self.assertEqual("/clang:-ffile-prefix-map=C:/execroot=.", env["CL"])
++
++
+ @unittest.skipIf(os.name == "nt", "the rustc wrapper is a script")
+ class RemapRustPathsTest(unittest.TestCase):
+     def _echo_rustc(self, tmp: str) -> str:
+@@ -1170,6 +1282,208 @@ class StabilizeSbomsTest(unittest.TestCase):
+                 self.assertEqual(before, f.read())
+ 
+ 
++class StabilizePdbIdsTest(unittest.TestCase):
++    _MODULE = "pkg/_native.pyd"
++    _RECORD = "pkg-1.0.dist-info/RECORD"
++    _MACHINES = {"x64": 0x8664, "arm64": 0xAA64}
++    _STAMP = 0x48
++    _CHECKSUM = 0x98
++    _DEBUG = 0x200
++    _CODEVIEW = 0x260
++    _REPRO = 0x2C0
++    _EXPORT = 0x300
++
++    def _module(
++        self,
++        pdb_id: bytes,
++        machine: int = 0x8664,
++        stamp: int = 0,
++        repro: bytes | None = None,
++        checksum: bool = False,
++        signed: bool = False,
++    ) -> bytes:
++        """A PE32+ file with one section, which holds the debug and export directories."""
++        image = bytearray(0x400)
++        image[:2] = b"MZ"
++        struct.pack_into("<I", image, 0x3C, 0x40)
++        struct.pack_into("<4sHHIIIHH", image, 0x40, b"PE\0\0", machine, 1, stamp, 0, 0, 0xF0, 0x2022)
++        struct.pack_into("<H", image, 0x58, 0x20B)
++        struct.pack_into("<I", image, 0x58 + 108, 16)
++        directories = 0x58 + 112
++        struct.pack_into("<II", image, directories, 0x1000 + self._EXPORT - 0x200, 40)
++        struct.pack_into("<II", image, directories + 8 * 6, 0x1000, 28 * (3 if repro is not None else 2))
++        struct.pack_into("<8sIIII", image, 0x58 + 0xF0, b".rdata", 0x200, 0x1000, 0x200, 0x200)
++        struct.pack_into("<IIHHIIII", image, self._EXPORT, 0, stamp, 0, 0, 0, 0, 0, 0)
++        codeview = b"RSDS" + pdb_id + b"\x01\0\0\0_native.pdb\0"
++        image[self._CODEVIEW:self._CODEVIEW + len(codeview)] = codeview
++        entries = [(stamp, 2, len(codeview), self._CODEVIEW), (0xFFFFFFFF, 20, 0, 0)]
++        if repro is not None:
++            entries.append((stamp, 16, len(repro), self._REPRO if repro else 0))
++            image[self._REPRO:self._REPRO + len(repro)] = repro
++        for i, (entry_stamp, kind, size, raw) in enumerate(entries):
++            struct.pack_into("<IIHHIIII", image, self._DEBUG + 28 * i, 0, entry_stamp, 0, 0, kind, size, 0, raw)
++        if signed:
++            signature = b"PKCS7 signature "
++            struct.pack_into("<II", image, directories + 8 * 4, len(image), len(signature))
++            image += signature
++        if checksum:
++            struct.pack_into("<I", image, self._CHECKSUM, self._checksum(image))
++        return bytes(image)
++
++    def _checksum(self, image: bytes) -> int:
++        total = 0
++        for offset in range(0, len(image), 2):
++            if offset not in (self._CHECKSUM, self._CHECKSUM + 2):
++                total += int.from_bytes(image[offset:offset + 2], "little")
++                total = (total & 0xFFFF) + (total >> 16)
++        return total + len(image)
++
++    def _stamps(self, module: bytes) -> list[int]:
++        offsets = (self._STAMP, self._DEBUG + 4, self._DEBUG + 2 * 28 + 4, self._EXPORT + 4)
++        return [struct.unpack_from("<I", module, offset)[0] for offset in offsets]
++
++    def _stabilize(
++        self,
++        members: dict[str, bytes],
++        built: dict[str, bytes],
++        shipped: dict[str, bytes] | None = None,
++    ) -> dict[str, bytes]:
++        """Stabilize a wheel with these members; built and shipped map a PDB in the sdist's tree to its id."""
++        with tempfile.TemporaryDirectory() as tmp:
++            worktree = path.join(tmp, "w")
++
++            def write_pdbs(pdbs: dict[str, bytes]) -> None:
++                for name, pdb_id in pdbs.items():
++                    pdb = path.join(worktree, name)
++                    makedirs(path.dirname(pdb), exist_ok=True)
++                    with open(pdb, "wb") as f:
++                        f.write(b"Microsoft C/C++ MSF 7.00 " + pdb_id + tmp.encode())
++
++            write_pdbs(shipped or {})
++            shipped_pdbs = build_helper._pdb_digests(worktree)
++            for pdb in shipped_pdbs:
++                makedirs(path.join(worktree, "build"), exist_ok=True)
++                shutil.copy(pdb, path.join(worktree, "build"))
++            write_pdbs(built)
++            wheel = path.join(tmp, "pkg-1.0-cp312-cp312-win_amd64.whl")
++            with zipfile.ZipFile(wheel, "w") as zf:
++                for name, data in members.items():
++                    zf.writestr(name, data)
++                zf.writestr(self._RECORD, "".join("{},sha256=x,{}\n".format(name, len(data)) for name, data in members.items()))
++            build_helper._stabilize_pdb_ids(wheel, worktree, shipped_pdbs)
++            with zipfile.ZipFile(wheel) as zf:
++                return {name: zf.read(name) for name in zf.namelist()}
++
++    def _stabilize_built(self, pdb_id: bytes, **module: object) -> dict[str, bytes]:
++        return self._stabilize({self._MODULE: self._module(pdb_id, **module)}, {"target/release/_native.pdb": pdb_id})
++
++    def test_an_id_without_its_pdb_depends_on_the_module_only(self) -> None:
++        for name, machine in self._MACHINES.items():
++            with self.subTest(name):
++                first = self._stabilize_built(b"1" * 16, machine=machine)
++                self.assertEqual(first, self._stabilize_built(b"\n" * 16, machine=machine))
++                module = first[self._MODULE]
++                pdb_id = module[self._CODEVIEW + 4:self._CODEVIEW + 20]
++                self.assertNotIn(pdb_id, (b"1" * 16, b"\n" * 16, bytes(16)))
++                self.assertEqual(self._module(pdb_id, machine=machine), module)
++                recorded = base64.urlsafe_b64encode(hashlib.sha256(module).digest()).rstrip(b"=").decode()
++                self.assertEqual("{},sha256={},{}\n".format(self._MODULE, recorded, len(module)), first[self._RECORD].decode())
++                other = self._stabilize_built(b"1" * 16, machine=machine, stamp=7)[self._MODULE]
++                self.assertNotEqual(pdb_id, other[self._CODEVIEW + 4:self._CODEVIEW + 20])
++
++    def test_a_pdb_in_the_wheel_keeps_matching_its_module(self) -> None:
++        kept = self._module(b"1" * 16)
++        pdb = b"Microsoft C/C++ MSF 7.00 " + b"1" * 16
++        members = self._stabilize(
++            {self._MODULE: kept, "pkg/_native.pdb": pdb, "pkg/_other.pyd": self._module(b"2" * 16)},
++            {"target/release/_native.pdb": b"1" * 16, "target/release/_other.pdb": b"2" * 16},
++        )
++        self.assertEqual(kept, members[self._MODULE])
++        self.assertEqual(pdb, members["pkg/_native.pdb"])
++        self.assertNotIn(b"2" * 16, members["pkg/_other.pyd"])
++
++    def test_a_module_of_another_build_is_untouched(self) -> None:
++        module = self._module(b"1" * 16)
++        members = self._stabilize({self._MODULE: module}, {"target/release/_native.pdb": b"2" * 16})
++        self.assertEqual(module, members[self._MODULE])
++
++    def test_a_module_whose_pdb_came_with_the_sdist_is_untouched(self) -> None:
++        vendored = self._module(b"1" * 16)
++        members = self._stabilize(
++            {"pkg/vendor.dll": vendored, self._MODULE: self._module(b"2" * 16)},
++            {"target/release/_native.pdb": b"2" * 16},
++            shipped={"prebuilt/vendor.pdb": b"1" * 16},
++        )
++        self.assertEqual(vendored, members["pkg/vendor.dll"])
++        self.assertNotIn(b"2" * 16, members[self._MODULE])
++
++    def test_a_pdb_of_the_sdist_that_the_build_rewrote_counts_as_built(self) -> None:
++        members = self._stabilize(
++            {self._MODULE: self._module(b"2" * 16)},
++            {"pkg/_native.pdb": b"2" * 16},
++            shipped={"pkg/_native.pdb": b"1" * 16},
++        )
++        self.assertNotIn(b"2" * 16, members[self._MODULE])
++
++    @unittest.skipIf(os.name == "nt", "creating a symlink needs a privilege")
++    def test_a_pdb_symlink_to_nothing_is_no_pdb(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            os.symlink("missing", path.join(tmp, "x.pdb"))
++            pdb = path.join(tmp, "y.pdb")
++            with open(pdb, "wb"):
++                pass
++            self.assertEqual([pdb], list(build_helper._pdb_digests(tmp)))
++
++    def test_a_signed_module_is_untouched(self) -> None:
++        for name, machine in self._MACHINES.items():
++            with self.subTest(name):
++                module = self._module(b"1" * 16, machine=machine, signed=True)
++                members = self._stabilize({self._MODULE: module}, {"target/release/_native.pdb": b"1" * 16})
++                self.assertEqual(module, members[self._MODULE])
++
++    def test_a_checksum_is_computed_again(self) -> None:
++        for name, machine in self._MACHINES.items():
++            with self.subTest(name):
++                first = self._stabilize_built(b"1" * 16, machine=machine, checksum=True)[self._MODULE]
++                second = self._stabilize_built(b"2" * 16, machine=machine, checksum=True)[self._MODULE]
++                self.assertEqual(first, second)
++                self.assertEqual(self._checksum(first), struct.unpack_from("<I", first, self._CHECKSUM)[0])
++
++    def test_brepro_timestamps_depend_on_the_module_only(self) -> None:
++        def repro(linker: str, fill: bytes) -> bytes:
++            return struct.pack("<I", 32) + fill * 32 if linker == "link" else b""
++
++        for name, machine in self._MACHINES.items():
++            for linker in ("lld", "link"):
++                with self.subTest(name, linker=linker):
++                    first, second = (
++                        self._stabilize_built(
++                            fill * 16,
++                            machine=machine,
++                            stamp=int.from_bytes(fill * 4, "little"),
++                            repro=repro(linker, fill),
++                            checksum=True,
++                        )[self._MODULE]
++                        for fill in (b"1", b"2")
++                    )
++                    self.assertEqual(first, second)
++                    self.assertEqual(1, len(set(self._stamps(first))))
++                    self.assertNotEqual(0, self._stamps(first)[0])
++                    self.assertEqual(0xFFFFFFFF, struct.unpack_from("<I", first, self._DEBUG + 28 + 4)[0])
++                    self.assertEqual(self._checksum(first), struct.unpack_from("<I", first, self._CHECKSUM)[0])
++
++    def test_a_timestamp_that_is_a_time_is_kept(self) -> None:
++        module = self._stabilize_built(b"1" * 16, stamp=315532800)[self._MODULE]
++        self.assertEqual(315532800, struct.unpack_from("<I", module, self._STAMP)[0])
++
++    def test_a_file_that_is_no_whole_module_is_untouched(self) -> None:
++        module = self._module(b"1" * 16)
++        for size in (0, 1, 0x20, 0x44, 0x60, 0x150, self._CODEVIEW + 8):
++            with self.subTest(size=size):
++                members = self._stabilize({self._MODULE: module[:size]}, {"target/release/_native.pdb": b"1" * 16})
++                self.assertEqual(module[:size], members[self._MODULE])
++
++
+ class ShortInterpreterTest(unittest.TestCase):
+     LONG_EXECUTABLE = "C:/" + "d/" * 130 + "python.exe"
+ 
+diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
+index 0076a24..e991a04 100644
+--- a/uv/private/pep517_whl/tools/build_helper.py
++++ b/uv/private/pep517_whl/tools/build_helper.py
+@@ -9,7 +9,7 @@ Mostly exists to allow debugging.
+ from __future__ import annotations
+ 
+ from argparse import ArgumentParser
+-from collections.abc import Callable, Mapping
++from collections.abc import Callable, Mapping, Sequence
+ import atexit
+ import base64
+ import csv
+@@ -22,12 +22,14 @@ import re
+ import shlex
+ import shutil
+ import stat
++import struct
+ import sys
+ import textwrap
+ import zipfile
+ from os import chmod, defpath, listdir, makedirs, path, pathsep
+ from subprocess import CalledProcessError, check_call, check_output, list2cmdline, STDOUT, run
+ from tempfile import TemporaryFile, gettempdir
++from typing import NamedTuple
+ from urllib.parse import quote
+ 
+ try:
+@@ -55,7 +57,11 @@ filtered_args = [arg for arg in sys.argv[1:] if arg != "{debug_flag}"]
+ sysroot = {sysroot!r}
+ if sysroot and "-isysroot" not in filtered_args:
+     filtered_args = ["-isysroot", sysroot] + filtered_args
+-os.execv("{compiler_path}", ["{compiler_path}"] + filtered_args)
++# $CC can hold a launcher and its own arguments, and those words arrive here
++# first, so the maps follow the whole command. The last map wins: repeat the
++# ones the build passed itself.
++own_maps = [arg for arg in filtered_args if arg.startswith("-f") and "-prefix-map=" in arg]
++os.execv("{compiler_path}", ["{compiler_path}"] + filtered_args + {prefix_map_flags!r} + own_maps)
+ """
+ 
+ 
+@@ -129,6 +135,7 @@ def _make_compiler_wrapper(
+     name: str,
+     compiler_path: str,
+     sysroot: str | None = None,
++    prefix_map_flags: Sequence[str] = (),
+ ) -> str:
+     wrapper = path.join(tmpdir, ".rules_py_compilers", name)
+     makedirs(path.dirname(wrapper), exist_ok=True)
+@@ -137,6 +144,7 @@ def _make_compiler_wrapper(
+             debug_flag=_DEBUG_FLAG,
+             compiler_path=compiler_path,
+             sysroot=sysroot,
++            prefix_map_flags=list(prefix_map_flags),
+         ))
+     chmod(wrapper, 0o755)
+     return wrapper
+@@ -375,6 +383,9 @@ if is_darwin and is_link and is_shared:
+     # unless the backend already passed it.
+     if "dynamic_lookup" not in filtered and "-Wl,-undefined,dynamic_lookup" not in filtered:
+         filtered.append("-Wl,-undefined,dynamic_lookup")
++    # The debug map names each object by its path and modification time, and
++    # the objects are gone once the wheel is built.
++    filtered.append("-Wl,-S")
+ elif is_link and exe_link_flags:
+     # LLVM-style toolchain (see the "-nostdlib++" detection in
+     # _compiler_env): clang only reaches its crt objects and runtime
+@@ -399,7 +410,11 @@ elif is_link and exe_link_flags:
+         filtered.extend(static_runtime_archives)
+ 
+ real = {compiler_path!r}
+-os.execv(real, [real] + wrapper_flags + filtered)
++# $CC can hold a launcher and its own arguments, and those words arrive here
++# first, so the maps follow the whole command. The last map wins: repeat the
++# ones the build passed itself.
++own_maps = [a for a in filtered if a.startswith("-f") and "-prefix-map=" in a]
++os.execv(real, [real] + wrapper_flags + filtered + {prefix_map_flags!r} + own_maps)
+ """
+ 
+ 
+@@ -411,6 +426,7 @@ def _make_cross_compiler_wrapper(
+     is_darwin: bool = False,
+     static_runtime_archives: list[str] | None = None,
+     exe_link_flags: list[str] | None = None,
++    prefix_map_flags: Sequence[str] = (),
+ ) -> str:
+     wrapper = path.join(tmpdir, ".rules_py_compilers", name)
+ 
+@@ -436,6 +452,7 @@ def _make_cross_compiler_wrapper(
+             is_darwin=is_darwin,
+             static_runtime_archives=list(static_runtime_archives or []),
+             exe_link_flags=list(exe_link_flags or []),
++            prefix_map_flags=list(prefix_map_flags),
+         ),
+         executable=True,
+     )
+@@ -720,7 +737,12 @@ def _load_clang_cl_flags(flags_path: str, execroot_marker: str | None) -> dict[s
+     }
+ 
+ 
+-def _clang_cl_env(env: dict[str, str], tmpdir: str, flags: dict[str, list[str]]) -> None:
++def _clang_cl_env(
++    env: dict[str, str],
++    tmpdir: str,
++    flags: dict[str, list[str]],
++    prefix_map_flags: Sequence[str] = (),
++) -> None:
+     """Point setuptools' MSVC compiler at the clang-cl toolchain.
+ 
+     setuptools gets the toolchain's tools through a generated sitecustomize,
+@@ -750,7 +772,9 @@ def _clang_cl_env(env: dict[str, str], tmpdir: str, flags: dict[str, list[str]])
+         if flag == "/clang:-isystem":
+             libcxx_includes += [flag, cxx_flags[i + 1]]
+     compile_flags = [flag for flag in flags["cflags"] if flag != "-fPIC"] + libcxx_includes
+-    env["CL"] = list2cmdline([_clang_cl_path_flag(flag) for flag in compile_flags])
++    env["CL"] = list2cmdline(
++        [_clang_cl_path_flag(flag) for flag in compile_flags] + ["/clang:" + flag for flag in prefix_map_flags]
++    )
+ 
+     link_flags = []
+     ldshared = flags["ldshared_flags"]
+@@ -822,6 +846,25 @@ def _short_interpreter(
+     return base_executable
+ 
+ 
++def _prefix_map_flags(execroot: str, worktree: str, interpreter: str) -> list[str]:
++    """Flags that map the machine's directories out of the paths a C compiler embeds.
++
++    __FILE__ and debug info name headers and sources by absolute path. The
++    interpreter's headers can lie inside the execroot or, through a symlink,
++    outside it. The most specific directory comes last, which GCC and newer
++    clang releases prefer; older clang releases take the longest match.
++
++    Clang also maps the name in `#include __FILE__`, which some sources use to
++    include themselves. The worktree therefore keeps its own name, and its
++    parent is searched after every other include directory, so that the mapped
++    name still finds the file. A header elsewhere in the execroot can only
++    include itself this way when it is reached by a relative path.
++    """
++    parent, name = path.split(worktree)
++    directories = [(execroot, "."), (worktree, name), (interpreter, "python"), (path.realpath(interpreter), "python")]
++    return ["-ffile-prefix-map={}={}".format(*entry) for entry in dict.fromkeys(directories)] + ["-idirafter" + parent]
++
++
+ def _compiler_env(
+     tmpdir: str,
+     execroot_marker: str | None = None,
+@@ -831,6 +874,7 @@ def _compiler_env(
+     msvc: bool = False,
+     toolchain_flags: bool = False,
+     clang_cl_flags: str | None = None,
++    prefix_map_flags: Sequence[str] = (),
+ ) -> dict[str, str]:
+     env = dict(os.environ)
+     if execroot_marker:
+@@ -880,7 +924,7 @@ def _compiler_env(
+     if os.name == "nt":
+         sys.executable = _short_interpreter(env, tmpdir, sys.executable, sys._base_executable, sys.prefix, sys.path)
+     if clang_cl_flags:
+-        _clang_cl_env(env, tmpdir, _load_clang_cl_flags(clang_cl_flags, execroot_marker))
++        _clang_cl_env(env, tmpdir, _load_clang_cl_flags(clang_cl_flags, execroot_marker), prefix_map_flags)
+         msvc = True
+     if msvc:
+         # setuptools finds cl.exe through PATH, INCLUDE and LIB from the
+@@ -952,11 +996,11 @@ def _compiler_env(
+         runtime_rank = {"libc++.a": 0, "libc++abi.a": 1, "libunwind.a": 2}
+         static_runtime.sort(key=lambda p: runtime_rank.get(path.basename(p), 3))
+ 
+-        cc = _make_cross_compiler_wrapper(tmpdir, "cc", cc_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags)
+-        cxx = _make_cross_compiler_wrapper(tmpdir, "c++", cxx_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags)
++        cc = _make_cross_compiler_wrapper(tmpdir, "cc", cc_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags, prefix_map_flags=prefix_map_flags)
++        cxx = _make_cross_compiler_wrapper(tmpdir, "c++", cxx_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags, prefix_map_flags=prefix_map_flags)
+     else:
+-        cc = _make_compiler_wrapper(tmpdir, "cc", cc_path, sysroot)
+-        cxx = _make_compiler_wrapper(tmpdir, "c++", cxx_path, sysroot)
++        cc = _make_compiler_wrapper(tmpdir, "cc", cc_path, sysroot, prefix_map_flags)
++        cxx = _make_compiler_wrapper(tmpdir, "c++", cxx_path, sysroot, prefix_map_flags)
+ 
+     env.setdefault("CC", cc)
+     env.setdefault("CXX", cxx)
+@@ -1009,7 +1053,7 @@ def _compiler_env(
+     # a system mpicc exists, wrapped to keep the debug-flag stripping.
+     mpicc_path = shutil.which("mpicc", path=env["PATH"])
+     if mpicc_path:
+-        env.setdefault("MPICC", _make_compiler_wrapper(tmpdir, "mpicc", mpicc_path, sysroot))
++        env.setdefault("MPICC", _make_compiler_wrapper(tmpdir, "mpicc", mpicc_path, sysroot, prefix_map_flags))
+     # $AR consumers (meson, distutils, CMake) all invoke it with ar-style
+     # args, but the llvm toolchain's cpp_link_static_library tool on a darwin
+     # exec host is llvm-libtool-darwin, which only accepts libtool-style
+@@ -1306,22 +1350,10 @@ def _sbom_source_url(source_root: str) -> str:
+     return "file://" + quote(root, safe="/:!$&'()*+,;=@[]^|")
+ 
+ 
+-def _stabilize_sboms(wheel: str, source_root: str) -> None:
+-    """Replace the per-sandbox source root that maturin's SBOMs record with its basename."""
+-    # Remove once https://github.com/PyO3/maturin/issues/3385 is fixed.
+-    old = _sbom_source_url(source_root).encode()
+-    new = _sbom_source_url(path.basename(source_root)).encode()
++def _replace_in_wheel(wheel: str, changed: dict[str, bytes]) -> None:
++    """Replace the contents of the named members and their RECORD entries."""
+     with zipfile.ZipFile(wheel) as zin:
+         infos = zin.infolist()
+-        changed = {}
+-        for info in infos:
+-            parts = info.filename.split("/")
+-            if len(parts) == 3 and parts[0].endswith(".dist-info") and parts[1] == "sboms":
+-                data = zin.read(info)
+-                if old in data:
+-                    changed[info.filename] = data.replace(old, new)
+-        if not changed:
+-            return
+         record_name = next(i.filename for i in infos if i.filename.count("/") == 1 and i.filename.endswith(".dist-info/RECORD"))
+         record_lines = []
+         for line in zin.read(record_name).decode().split("\n"):
+@@ -1351,6 +1383,189 @@ def _stabilize_sboms(wheel: str, source_root: str) -> None:
+     os.replace(rewritten, wheel)
+ 
+ 
++def _stabilize_sboms(wheel: str, source_root: str) -> None:
++    """Replace the per-sandbox source root that maturin's SBOMs record with its basename."""
++    # Remove once https://github.com/PyO3/maturin/issues/3385 is fixed.
++    old = _sbom_source_url(source_root).encode()
++    new = _sbom_source_url(path.basename(source_root)).encode()
++    with zipfile.ZipFile(wheel) as zin:
++        changed = {}
++        for info in zin.infolist():
++            parts = info.filename.split("/")
++            if len(parts) == 3 and parts[0].endswith(".dist-info") and parts[1] == "sboms":
++                data = zin.read(info)
++                if old in data:
++                    changed[info.filename] = data.replace(old, new)
++    if changed:
++        _replace_in_wheel(wheel, changed)
++
++
++def _pdb_digests(root: str) -> dict[str, str]:
++    """The sha256 of each PDB under root, by path."""
++    digests = {}
++    for directory, _, files in os.walk(root):
++        for name in files:
++            pdb = path.join(directory, name)
++            # os.walk also lists symlinks to nothing.
++            if name.lower().endswith(".pdb") and path.isfile(pdb):
++                with open(pdb, "rb") as f:
++                    digests[pdb] = hashlib.sha256(f.read()).hexdigest()
++    return digests
++
++
++_PE_EXPORT_DIRECTORY = 0
++_PE_RESOURCE_DIRECTORY = 2
++_PE_CERTIFICATE_TABLE = 4
++_PE_DEBUG_DIRECTORY = 6
++_PE_DEBUG_CODEVIEW = 2
++_PE_DEBUG_REPRO = 16
++
++
++class _PeModule(NamedTuple):
++    """Where a Windows module holds what the linker derived from its output.
++
++    pdb_id is the id of the module's PDB, derived the spans with that id and
++    everything /Brepro takes from a hash, and checksum the offset of CheckSum.
++    """
++
++    pdb_id: bytes
++    derived: list[tuple[int, int]]
++    checksum: int
++
++
++def _parse_pe_module(data: bytes) -> _PeModule | None:
++    """Locate the linker's hashes in a PE file; None if it names no PDB, is signed or is malformed."""
++
++    def u16(offset: int) -> int:
++        return struct.unpack_from("<H", data, offset)[0]
++
++    def u32(offset: int) -> int:
++        return struct.unpack_from("<I", data, offset)[0]
++
++    try:
++        header = u32(0x3C)
++        if data[:2] != b"MZ" or data[header:header + 4] != b"PE\0\0":
++            return None
++        optional = header + 24
++        # The data directories follow the pointer-sized fields: PE32, PE32+.
++        directories = optional + {0x10B: 96, 0x20B: 112}[u16(optional)]
++        directory_count = u32(directories - 4)
++        section_table = optional + u16(header + 20)
++        sections = [section_table + 40 * i for i in range(u16(header + 6))]
++
++        def directory(index: int) -> tuple[int, int]:
++            if index >= directory_count:
++                return 0, 0
++            return u32(directories + 8 * index), u32(directories + 8 * index + 4)
++
++        def file_offset(rva: int) -> int | None:
++            for section in sections:
++                start = rva - u32(section + 12)
++                if 0 <= start < u32(section + 16):
++                    return u32(section + 20) + start
++            return None
++
++        # Any other byte would break the signature.
++        if directory(_PE_CERTIFICATE_TABLE)[1]:
++            return None
++        debug_rva, debug_size = directory(_PE_DEBUG_DIRECTORY)
++        debug = file_offset(debug_rva)
++        if debug is None:
++            return None
++
++        pdb_id = None
++        derived = []
++        repro = False
++        stamps = [header + 8]
++        for entry in range(debug, debug + debug_size // 28 * 28, 28):
++            kind, size, raw = u32(entry + 12), u32(entry + 16), u32(entry + 24)
++            stamps.append(entry + 4)
++            if kind == _PE_DEBUG_CODEVIEW and size >= 24 and data[raw:raw + 4] == b"RSDS":
++                pdb_id = data[raw + 4:raw + 20]
++                derived.append((raw + 4, raw + 20))
++            elif kind == _PE_DEBUG_REPRO:
++                repro = True
++                # link.exe stores the length of its hash and the hash, lld nothing.
++                if size > 4:
++                    derived.append((raw + 4, raw + 4 + min(u32(raw), size - 4)))
++        if pdb_id is None:
++            return None
++        if repro:
++            for index in (_PE_EXPORT_DIRECTORY, _PE_RESOURCE_DIRECTORY):
++                rva, size = directory(index)
++                table = file_offset(rva) if size else None
++                if table is not None:
++                    stamps.append(table + 4)
++            # A field that does not repeat the module's timestamp is a constant.
++            derived += [(stamp, stamp + 4) for stamp in stamps if u32(stamp) == u32(header + 8)]
++        if any(end > len(data) for _, end in derived):
++            return None
++        return _PeModule(pdb_id, derived, optional + 64)
++    except (KeyError, struct.error):
++        return None
++
++
++def _pe_checksum(data: bytes) -> int:
++    """The CheckSum of a PE file whose CheckSum field is zero."""
++    # The 16-bit words are added with end-around carry, which is the remainder
++    # by 0xFFFF, except that a sum other than zero never becomes zero.
++    return (int.from_bytes(data, "little") % 0xFFFF or 0xFFFF) + len(data)
++
++
++def _stabilize_pdb_ids(wheel: str, build_root: str, shipped_pdbs: Mapping[str, str]) -> None:
++    """Derive the PDB id in a Windows module from the module when its PDB is not in the wheel.
++
++    lld stores a hash of the PDB as the id, and the PDB names each object by its
++    path. rustc always asks for a PDB and links an object from a directory with
++    a random name, so no flag makes that hash stable. /Brepro turns the
++    timestamps into hashes that cover the id, so they are derived again too,
++    and so is the CheckSum of /RELEASE.
++
++    A module keeps its bytes when its PDB is in the wheel, because a debugger
++    matches the two by the id, when this build did not write its PDB, which
++    includes the PDBs in the sdist (shipped_pdbs, from before the build), and
++    when it is signed.
++    """
++    with zipfile.ZipFile(wheel) as zin:
++        names = zin.namelist()
++        modules = {}
++        for name in names:
++            if name.lower().endswith((".pyd", ".dll", ".exe")):
++                data = zin.read(name)
++                module = _parse_pe_module(data)
++                if module:
++                    modules[name] = (data, module)
++        if not modules:
++            return
++        kept = [zin.read(name) for name in names if name.lower().endswith(".pdb")]
++
++    shipped = set(shipped_pdbs.values())
++    built = []
++    for pdb, digest in _pdb_digests(build_root).items():
++        if digest not in shipped:
++            with open(pdb, "rb") as f:
++                built.append(f.read())
++
++    changed = {}
++    for name, (data, module) in modules.items():
++        if any(module.pdb_id in pdb for pdb in kept) or not any(module.pdb_id in pdb for pdb in built):
++            continue
++        stable = bytearray(data)
++        checksum = slice(module.checksum, module.checksum + 4)
++        has_checksum = any(data[checksum])
++        stable[checksum] = bytes(4)
++        for start, end in module.derived:
++            stable[start:end] = bytes(end - start)
++        digest = hashlib.shake_256(stable)
++        for start, end in module.derived:
++            stable[start:end] = digest.digest(end - start)
++        if has_checksum:
++            stable[checksum] = struct.pack("<I", _pe_checksum(stable))
++        changed[name] = bytes(stable)
++    if changed:
++        _replace_in_wheel(wheel, changed)
++
++
+ def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
+     """The [build-system].build-backend value, or None when undeclared."""
+     build_system = (pyproject_data or {}).get("build-system", {})
+@@ -1883,6 +2098,8 @@ def main() -> None:
+                 exit(1)
+ 
+ 
++    shipped_pdbs = _pdb_digests(t)
++
+     # Backends take an output directory, not a file: build into a scratch dir.
+     outdir = path.join(tmp_root, "dist")
+     makedirs(outdir)
+@@ -1900,6 +2117,7 @@ def main() -> None:
+         msvc=opts.msvc,
+         toolchain_flags=opts.toolchain_flags,
+         clang_cl_flags=opts.clang_cl_flags,
++        prefix_map_flags=_prefix_map_flags(os.getcwd(), t, sys.base_prefix),
+     )
+     if short_root:
+         _shorten_bin_dirs(build_env, short_root)
+@@ -2029,6 +2247,7 @@ def main() -> None:
+ 
+     built = path.join(outdir, inventory[0])
+     _stabilize_sboms(built, t)
++    _stabilize_pdb_ids(built, t, shipped_pdbs)
+     os.replace(built, path.abspath(opts.output))
+ 
+ 

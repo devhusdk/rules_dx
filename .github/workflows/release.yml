@@ -46,7 +46,7 @@ jobs:
 
   prebuilt:
     name: prebuilt (${{ matrix.platform }}, ${{ matrix.build }})
-    timeout-minutes: 240
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash

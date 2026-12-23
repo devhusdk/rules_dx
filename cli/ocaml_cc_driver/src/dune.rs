@@ -210,20 +210,41 @@ pub(crate) fn encode_prefix(path: &Path) -> String {
         .replace(':', "%.")
 }
 
-pub(crate) fn path_prefix_map(root: &Path, scratch: &Path) -> String {
-    format!(
-        "/dx/scratch={}:/dx/root={}",
-        encode_prefix(scratch),
-        encode_prefix(root)
-    )
+pub(crate) fn path_prefixes(
+    root: &Path,
+    scratch: &Path,
+    ocaml_bin: &Path,
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let compiler = root.join(ocaml_bin).join("ocamlopt.opt");
+    let real =
+        fs::canonicalize(&compiler).map_err(|error| io(&compiler.display().to_string(), &error))?;
+    let mut prefixes = vec![
+        ("/dx/scratch".to_owned(), scratch.to_owned()),
+        ("/dx/root".to_owned(), root.to_owned()),
+    ];
+    if let (Some(real_tree), Some(tree)) =
+        (real.parent().and_then(Path::parent), ocaml_bin.parent())
+    {
+        prefixes.push((format!("/dx/root/{}", tree.display()), real_tree.to_owned()));
+    }
+    Ok(prefixes)
 }
 
-pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
-    format!(
-        " -ffile-prefix-map={}=/dx/scratch -ffile-prefix-map={}=/dx/root",
-        scratch.display(),
-        root.display()
-    )
+pub(crate) fn path_prefix_map(prefixes: &[(String, PathBuf)]) -> String {
+    prefixes
+        .iter()
+        .map(|(to, from)| format!("{to}={}", encode_prefix(from)))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+pub(crate) fn c_prefix_flags(prefixes: &[(String, PathBuf)]) -> String {
+    prefixes
+        .iter()
+        .fold(String::new(), |mut flags, (to, from)| {
+            write!(flags, " -ffile-prefix-map={}={to}", from.display()).unwrap_or_default();
+            flags
+        })
 }
 
 pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
@@ -242,6 +263,7 @@ fn step_env(
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
+    let prefixes = path_prefixes(root, scratch, ocaml_bin)?;
     let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
     let tmp = scratch.join("tmp");
@@ -254,17 +276,17 @@ fn step_env(
     let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
     let _unused6 = env.insert(
         "BUILD_PATH_PREFIX_MAP".to_owned(),
-        path_prefix_map(root, scratch),
+        path_prefix_map(&prefixes),
     );
     if let Some(cc) = env.get_mut("CONDA_OCAML_CC") {
-        cc.push_str(&c_prefix_flags(root, scratch));
+        cc.push_str(&c_prefix_flags(&prefixes));
     }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
     set(&mut env, "XDG_DATA_HOME", &home.join(".local"));
     set(&mut env, "TMPDIR", &tmp);
-    let lib_dir = ocaml_bin.join("../lib");
+    let lib_dir = root.join(ocaml_bin).join("../lib");
     let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
     let mut static_dir = None;
     let zstd = lib.join("libzstd.a");
@@ -390,7 +412,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
     let scratch = scratch_in(&env::temp_dir())?;
     let ocaml_bin = root.join(&request.ocaml_bin);
-    let env = step_env(&root, scratch.path(), &ocaml_bin)?;
+    let env = step_env(&root, scratch.path(), Path::new(&request.ocaml_bin))?;
     let jobs = request.jobs.as_str();
     match &request.step {
         Step::Bootstrap { source, output } => {

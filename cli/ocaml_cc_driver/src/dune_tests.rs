@@ -150,8 +150,41 @@ fn link_args_carry_no_rpath() {
 #[test]
 fn prefix_map_encodes_separators() {
     assert_eq!(
-        path_prefix_map(Path::new("/a:b"), Path::new("/c=d")),
+        path_prefix_map(&[
+            ("/dx/scratch".to_owned(), "/c=d".into()),
+            ("/dx/root".to_owned(), "/a:b".into()),
+        ]),
         "/dx/scratch=/c%+d:/dx/root=/a%.b"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
+    let base = dx_test_scratch::tempdir("dx_dune_test-");
+    let base = fs::canonicalize(base.path()).unwrap();
+    let real = base.join("output_base/external/ocaml");
+    let root = base.join("execroot");
+    dx_test_scratch::write_file(&real, "bin/ocamlopt.opt", "");
+    fs::create_dir_all(root.join("external/ocaml/bin")).unwrap();
+    std::os::unix::fs::symlink(
+        real.join("bin/ocamlopt.opt"),
+        root.join("external/ocaml/bin/ocamlopt.opt"),
+    )
+    .unwrap();
+    let prefixes = path_prefixes(
+        &root,
+        Path::new("/scratch"),
+        Path::new("external/ocaml/bin"),
+    )
+    .unwrap();
+    assert_eq!(
+        c_prefix_flags(&prefixes),
+        format!(
+            " -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root -ffile-prefix-map={}=/dx/root/external/ocaml",
+            root.display(),
+            real.display()
+        )
     );
 }
 

@@ -3,6 +3,7 @@ use dx_error::DxError;
 use dx_error::Location;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
+use dx_lockfiles::cargo;
 
 use crate::audit_accept::LicenseCandidate;
 use crate::audit_error::{entry_problem, joined};
@@ -559,14 +560,19 @@ fn configured_cargo_licenses(
     caches: &[PathBuf],
     built: impl FnOnce(&[CrateKey]) -> (BTreeMap<CrateKey, String>, Option<String>),
 ) -> (Vec<LicensedPackage>, Option<String>) {
-    let sourced: BTreeMap<CrateKey, Option<String>> = locks
-        .iter()
-        .filter_map(|(_, text)| locks::cargo_lock_graph(text).ok())
-        .flatten()
-        .filter(|entry| entry.source.is_some())
-        .map(|entry| ((entry.name, entry.version), entry.checksum))
-        .collect();
     let mut licensed = locks::inventory_licenses(locked, inventory, "cargo");
+    let mut sourced: BTreeMap<CrateKey, Option<String>> = BTreeMap::new();
+    for (rel, text) in locks {
+        match cargo::packages(text) {
+            Ok(packages) => sourced.extend(
+                packages
+                    .into_iter()
+                    .filter(|package| package.source.is_some())
+                    .map(|package| ((package.name, package.version), package.checksum)),
+            ),
+            Err(error) => return (licensed, Some(format!("{rel}: {error}"))),
+        }
+    }
     fill_cached_licenses(&mut licensed, &sourced, caches);
     let missing: Vec<CrateKey> = licensed
         .iter()

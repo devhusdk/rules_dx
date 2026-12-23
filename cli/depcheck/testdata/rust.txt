@@ -12,13 +12,13 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-cat-anyhow"
+checksum = "f968606ebfdedf782dbccff878f229b4f8b8fcfb00e9cc59370a9c9a7d9d10c5"
 
 [[package]]
 name = "test-helper"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-cat-helper"
+checksum = "9631472ac3c22daa622c3e3501da1eaab55d011ee384fbd7584a2bd52ce1652a"
 -- rust/category/Cargo.toml --
 -- rust/category_ok/Cargo.toml --
 [package]
@@ -59,13 +59,13 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-cat-ok-anyhow"
+checksum = "ed17be4f1d2cb01d255c8db56cb8dac8334a130441a440bd825acdc2c1e2aadd"
 
 [[package]]
 name = "test-helper"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-cat-ok-helper"
+checksum = "7377f0cecbebd3ea3835b9794b5889e273740e4d5d3f91cbd455fbf67933dbe3"
 -- rust/category_ok/src/lib.rs --
 use anyhow::Result;
 use test_helper::check;
@@ -101,13 +101,13 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-exc-anyhow"
+checksum = "4280429efdb33760f49e3e68cdff497df65e5f808ba0ea76acd297710235700e"
 
 [[package]]
 name = "build-plugin"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-exc-plugin"
+checksum = "156958359b59f00a91d88cee106c52561ee7beb283d0ebc6f9f71b3b7ec6a9bb"
 -- rust/exception/Cargo.toml --
 [package]
 name = "hello"
@@ -165,7 +165,7 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-checksum-ok-used-anyhow-1.0.0"
+checksum = "f6941fb0a3583b58511e984aad8d91ab3189b39f1ab972827bef26ff01caaff3"
 dependencies = [
  "memchr",
 ]
@@ -174,7 +174,7 @@ dependencies = [
 name = "memchr"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-checksum-memchr-transitive"
+checksum = "1aa0afd350b813c31a9c2dea429771c4d33884cc85b92b124931d9757c890486"
 -- rust/ok_used/Cargo.toml --
 -- rust/stale/Cargo.toml --
 [package]
@@ -220,19 +220,19 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-plat-anyhow"
+checksum = "e028192e38fb24babd6ae7422c18e7c355e52f3fc1f733284e079c0e56c67b8a"
 
 [[package]]
 name = "win-only"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-plat-win"
+checksum = "40fbffd8918e1d379c631adc1ddc300cd5b557d3e2654e4dbe4817a0cb399940"
 
 [[package]]
 name = "optional-feat"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-plat-opt"
+checksum = "a0c04b53cb5e08617280bf2235e0afe9760f8fd3e0543d895146f9c94f77516c"
 -- rust/platform_optional/Cargo.toml --
 [package]
 name = "hello"
@@ -283,13 +283,13 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-plat-unused-anyhow"
+checksum = "681f80b39e3a1ef108057b245a55423fa78af1818d2630242c6bed52ed85484d"
 
 [[package]]
 name = "unused-opt"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-plat-unused-opt"
+checksum = "ab9833512eb603f3e2e98bd37fd8ff3d3937cb47ac0d2aa8a4ddc9f747d7c1c6"
 -- rust/platform_optional_unused/Cargo.toml --
 [package]
 name = "hello"
@@ -329,7 +329,7 @@ version = "0.0.0"
 name = "anyhow"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-stale-anyhow-0.9.0"
+checksum = "4aae33da9e6fc984353ccba18fd089c0f43eb1c97f9364731b6b9be8d3538ed4"
 -- rust/stale/src/lib.rs --
 -- rust/unused/src/lib.rs --
 use anyhow::{Context, Result};
@@ -360,7 +360,7 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-shared-anyhow"
+checksum = "54d52060de658d73ab4778a49d6481fe4c962861709ace3643ac8394d4d04931"
 dependencies = [
  "memchr",
 ]
@@ -369,7 +369,7 @@ dependencies = [
 name = "memchr"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-shared-memchr"
+checksum = "71ced389a4b36529c70509f15c4e5058b44d0bf60c6005c3812f96a2cf42089c"
 -- rust/transitive_shared/Cargo.toml --
 [package]
 name = "hello"
@@ -431,7 +431,7 @@ version = "0.0.0"
 name = "anyhow"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-unused-anyhow"
+checksum = "f8091bd057e20f759fa9ef90418791301147b9806acd925fa36f528e61833d80"
 dependencies = [
  "memchr",
 ]
@@ -440,13 +440,13 @@ dependencies = [
 name = "memchr"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-unused-memchr"
+checksum = "37caa4c6efb133a714033d7f65730574496a4c9252330119320b680fbc9bbd4b"
 
 [[package]]
 name = "unused-crate"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fixture-unused-crate"
+checksum = "f0e0e835a5f8e38b49a3746c9dde76f76507831a7e71321a1202dc25ed3d5042"
 -- rust/unused/Cargo.toml --
 [package]
 name = "hello"

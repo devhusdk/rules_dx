@@ -433,7 +433,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
     assert_eq!(
         error["message"],
         format!(
-            "audit license: failed to assess cargo: could not parse cc/private/tools/context/{}: invalid lock: parse error: TOML parse error at line 1, column 1\n  |\n1 | {{\n  | ^\ninvalid key-value pair, expected key\n",
+            "audit license: failed to assess cargo: could not parse cc/private/tools/context/{}: invalid lock: invalid key-value pair, expected key on line 1",
             dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
         ),
         "{out}"

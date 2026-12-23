@@ -186,10 +186,20 @@ fn a_fix_is_captured_and_checked_again() {
 
 #[test]
 fn rounds_end_stable_oscillating_or_at_the_limit() {
-    for (name, modes, before, after, rounds, convergence) in [
+    for (name, modes, limit, before, after, rounds, convergence) in [
+        (
+            "nothing to fix",
+            &["upper"][..],
+            4,
+            "LOW",
+            "LOW",
+            1,
+            Convergence::Stable,
+        ),
         (
             "settled",
-            &["upper"][..],
+            &["upper"],
+            4,
             "low",
             "LOW",
             2,
@@ -198,14 +208,25 @@ fn rounds_end_stable_oscillating_or_at_the_limit() {
         (
             "back at the source",
             &["flip"],
+            4,
             "A",
             "A",
             2,
             Convergence::Oscillation,
         ),
         (
+            "back at the source within one round",
+            &["flip", "flip"],
+            4,
+            "A",
+            "A",
+            1,
+            Convergence::Oscillation,
+        ),
+        (
             "back at an earlier round",
             &["upper", "flip"],
+            4,
             "low",
             "LOW!",
             3,
@@ -214,9 +235,19 @@ fn rounds_end_stable_oscillating_or_at_the_limit() {
         (
             "a new text every round",
             &["append"],
+            4,
             "A",
             "A!!!!",
             4,
+            Convergence::IterationLimit,
+        ),
+        (
+            "a change in the only round",
+            &["upper"],
+            1,
+            "low",
+            "LOW",
+            1,
             Convergence::IterationLimit,
         ),
     ] {
@@ -225,7 +256,9 @@ fn rounds_end_stable_oscillating_or_at_the_limit() {
             .iter()
             .map(|mode| stage(&["a.toml"], Some(fix(mode, 24_000))))
             .collect();
-        let capture = run_plan(&root, &plan(&root, &[("a.toml", before)], stages));
+        let mut planned = plan(&root, &[("a.toml", before)], stages);
+        planned.max_rounds = limit;
+        let capture = run_plan(&root, &planned);
         let text = capture.changed.get("a.toml").map_or(before, String::as_str);
         assert_eq!(
             (text, capture.rounds, capture.convergence),
@@ -233,6 +266,61 @@ fn rounds_end_stable_oscillating_or_at_the_limit() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_file_that_never_settles_keeps_no_other_file_from_its_fix() {
+    let root = temp("settles");
+    let stages = vec![
+        stage(&["a.toml", "b.toml"], Some(fix("upper", 24_000))),
+        stage(&["b.toml"], Some(fix("append", 24_000))),
+    ];
+    let capture = run_plan(
+        &root,
+        &plan(&root, &[("a.toml", "low"), ("b.toml", "b")], stages),
+    );
+    assert_eq!(
+        (capture.rounds, capture.convergence),
+        (4, Convergence::IterationLimit)
+    );
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([
+            ("a.toml".to_owned(), "LOW".to_owned()),
+            ("b.toml".to_owned(), "B!!!!".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn a_later_round_fixes_only_the_files_that_changed() {
+    let root = temp("later_round");
+    let mut one_file = fix("single", 24_000);
+    one_file.results.codes = vec![0];
+    one_file.clean_report = CleanReport::Blank;
+    let mut first = stage(&["a.toml", "b.toml"], Some(one_file));
+    first.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        String::new(),
+    ]))];
+    let second = stage(&["a.toml"], Some(fix("upper", 24_000)));
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "low"), ("b.toml", "kept")],
+            vec![first, second],
+        ),
+    );
+    assert_eq!(
+        (capture.rounds, capture.convergence),
+        (2, Convergence::Stable)
+    );
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
 }
 
 #[test]

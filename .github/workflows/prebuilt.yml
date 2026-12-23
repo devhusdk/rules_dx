@@ -168,9 +168,80 @@ jobs:
           path: ${{ runner.temp }}/dx-plan
           if-no-files-found: error
 
+  check:
+    name: check (the plan lists the files that both builds made)
+    needs: gather
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.sums.outputs.artifact-id }}
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          local-repo-contents-cache: false
+      - name: Build the release tool of main without the remote cache, which the jobs of the branch can write
+        run: bazel build --lockfile_mode=error //tools/prebuilt:release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          merge-multiple: true
+          path: ${{ runner.temp }}/dx-prebuilt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          merge-multiple: true
+          path: ${{ runner.temp }}/dx-prebuilt-second
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/dx-plan
+      - name: Compare both builds again, check the files against the plan and list their sha256
+        run: bazel-bin/tools/prebuilt/release check --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --out "$RUNNER_TEMP/sha256sums.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: sums
+        with:
+          name: checked-sums
+          path: ${{ runner.temp }}/sha256sums.txt
+          if-no-files-found: error
+
+  attest:
+    name: attest
+    needs: [resolve, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      id-token: write
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.sums }}
+          path: ${{ runner.temp }}/dx-sums
+      - name: Attest that this workflow run built the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/dx-sums/sha256sums.txt
+      - name: Attest the branch and the commit that the files were built from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/dx-sums/sha256sums.txt
+          predicate-type: https://github.com/${{ github.repository }}/prebuilt-source/v1
+          predicate: '{"branch": ${{ toJSON(inputs.branch) }}, "commit": ${{ toJSON(needs.resolve.outputs.commit) }}}'
+
   publish:
     name: publish
-    needs: [resolve, gather]
+    needs: [resolve, check, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: update-app
@@ -206,6 +277,10 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/dx-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.sums }}
+          path: ${{ runner.temp }}/dx-sums
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: prebuilts
         with:
@@ -214,12 +289,12 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ needs.resolve.outputs.prebuilts }}
           permission-contents: write
-      - name: Compare both builds again, check the files against the plan and publish the releases that are missing
+      - name: Compare both builds again, check the files against the plan and the attested sha256 and publish the releases that are missing
         env:
           COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
           PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
+        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --attested "$RUNNER_TEMP/dx-sums/sha256sums.txt" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: branch
         with:

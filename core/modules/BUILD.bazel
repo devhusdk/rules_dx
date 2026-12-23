@@ -442,6 +442,16 @@ write_source_files(
 )
 
 write_source_files(
+    name = "update_generated",
+    testonly = True,
+    additional_update_targets = [
+        "//patches:update_generated",
+        "//python/tests:update_stdlib_bytecode",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+write_source_files(
     name = "update_toolchains",
     check_that_out_file_exists = False,
     files = {"//toolchains/{}:BUILD.bazel".format(name): "generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS},

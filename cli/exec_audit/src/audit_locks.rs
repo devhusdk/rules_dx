@@ -68,6 +68,10 @@ fn set_package(set: &DependencySet) -> String {
     }
 }
 
+pub(crate) fn is_excluded(set: &DependencySet, excludes: &[String]) -> bool {
+    exclude::covered(excludes, &set_package(set))
+}
+
 #[inline]
 pub fn resolve_configured_audit_sets(
     registry: &Registry,
@@ -90,7 +94,7 @@ pub fn resolve_configured_audit_sets(
         for name in owners {
             let is_covered = registry
                 .find(name)
-                .is_some_and(|set| exclude::covered(excludes, &set_package(set)));
+                .is_some_and(|set| is_excluded(set, excludes));
             if !is_covered {
                 union.extend([name.to_owned()]);
             }

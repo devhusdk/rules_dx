@@ -202,7 +202,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted dependency sets with no advisory source. |
+| `uncovered` | array of tables | none | Accepted dependency sets, hubs and files that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 
 ### security.toml `[[exception]]`
@@ -226,7 +226,7 @@ Three `set` values are not dependency sets:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source. |
+| `set` | string | none | Dependency set with no advisory source, a hub without a lock file, or the path of a file without a dependency set. A path can be a pattern, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
 

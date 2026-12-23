@@ -10,7 +10,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn split_tool(
+pub(crate) fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -81,7 +81,7 @@ fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
     Ok(RealBackend::new(tools, scratch_parent).with_unsafe_fixes(request.unsafe_fixes))
 }
 
-fn tool_paths(
+pub(crate) fn tool_paths(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -247,7 +247,10 @@ pub fn plan_shard(
                 },
             )
             .map_err(|error| RunnerError::PipelineFailed {
-                detail: error.to_string(),
+                detail: tool.config_rel.as_ref().map_or_else(
+                    || error.to_string(),
+                    |config| format!("{error} (config {config})"),
+                ),
             })?,
         );
     }

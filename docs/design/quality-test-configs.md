@@ -5,7 +5,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 ## Unit of cost
 
 - The unit is the configuration: one distinct set of build setting values below a test.
-- A test adds a configuration when it changes any setting, not only `//config:workspace`. `//cc:compiler`, the `//config:tool_*` flags, `//config:buf_breaking_against`, the rules_rust lint flags, `platforms` and `extra_execution_platforms` all count.
+- A test adds a configuration when it changes any setting, not only `//config:workspace`. `//cc:compiler`, `//cc:target_compiler`, the `//config:tool_*` flags, `//config:buf_breaking_against`, the rules_rust lint flags, `platforms` and `extra_execution_platforms` all count.
 - Two tests share a configuration only when every setting has the same value and both reach their subject the same way.
 - A policy target that no test selects costs nothing. Policy targets that are the direct subject of a provider test are outside this page.
 
@@ -50,7 +50,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 
 ## Compilers and lint flags
 
-- `//cc:compiler` has one entry per compiler that has a case.
+- `//cc:target_compiler` has one entry per compiler that has a case. `//cc:compiler` has the same value in every entry: it reaches the exec configuration, so another value builds the quality tools again.
 - The rules_rust lint flags are empty in every entry. Only `tool_overrides` keeps the shipped clippy flags.
 - Output-diagnostics flags have the same value in every entry.
 

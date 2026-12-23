@@ -748,6 +748,9 @@ def _shared_stages(target, capability):
         return ([], None, None)
     return (resolved, found.direct_files, found.path_to_file)
 
+def _harness(cfg, target, capability, direct_sources):
+    return cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
+
 def real_resolved_stages(cfg, target, ctx, capability, what):
     """Resolves one target's pipeline stages for the real shards."""
     policy = ctx.attr._policy[QualityPolicyInfo]
@@ -762,11 +765,9 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     own_paths = {}
     if QualitySourcesInfo in target:
         direct_sources = target[QualitySourcesInfo].direct_sources
-        harness = cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
+        harness = _harness(cfg, target, capability, direct_sources)
         if harness == None:
             return _shared_stages(target, capability)
-        own_paths = aspect_direct_maps(direct_sources, what)[2]
-        direct_sources = harness.sources
     else:
         if target.label.name.endswith("_upstream"):
             return ([], None, None)
@@ -776,6 +777,10 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
         if not recognized:
             return ([], None, None)
         direct_sources = derived
+        harness = _harness(cfg, target, capability, direct_sources)
+    if harness != None:
+        own_paths = aspect_direct_maps(direct_sources, what)[2]
+        direct_sources = harness.sources
     (target_classes, direct_files, direct_paths, path_to_file) = aspect_direct_maps(direct_sources, what)
     if len(target_classes) == 0:
         return ([], None, None)

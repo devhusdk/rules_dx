@@ -6,8 +6,6 @@ pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
 
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 
-pub const GENERATED_TARGET: &str = "//patches:update_generated";
-
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]

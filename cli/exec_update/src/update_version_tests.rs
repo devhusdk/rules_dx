@@ -112,7 +112,8 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let failed = dx_process::operational_code();
     let lock_run = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
     let data_run = cli::strings(&[pins::DATA_TARGET]);
-    let both = vec![lock_run.clone(), data_run.clone()];
+    let generated_run = cli::strings(&[pins::GENERATED_TARGET]);
+    let both = vec![lock_run.clone(), data_run.clone(), generated_run.clone()];
     let apply: &[&str] = &["--apply"];
     let frozen: &[&str] = &["--apply", "--frozen"];
     for (selector, flags, lock, code, exit, runs, said, locked) in [
@@ -192,7 +193,7 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
             RUFF_LOCKED,
             0i32,
             0i32,
-            vec![data_run],
+            vec![data_run, generated_run],
             "regenerated",
             RUFF_LOCKED,
         ),

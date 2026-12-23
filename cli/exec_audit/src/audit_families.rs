@@ -41,7 +41,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) sets: &'input [AuditTarget<'input>],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
-    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
+    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) workspace: &'input Path,
 }
 
@@ -135,7 +135,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         scopes: audit.effective,
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
-        unowned: audit.unowned,
+        uncovered: audit.uncovered,
         today: audit.today,
         offline: invocation.offline,
         query_runner: audit.query_runner,
@@ -143,6 +143,12 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
+        let uncovered: Vec<&str> = result
+            .uncovered_sets
+            .iter()
+            .map(String::as_str)
+            .chain(audit.uncovered.iter().map(audit_uncovered::Uncovered::name))
+            .collect();
         run.accepted = Some(accept_security(
             audit.workspace,
             &Acceptance {
@@ -152,7 +158,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 today: audit.today,
             },
             &result.candidates,
-            &result.uncovered_sets,
+            &uncovered,
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {

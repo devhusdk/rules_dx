@@ -95,7 +95,7 @@ js_tool_binary = rule(
             mandatory = True,
         ),
         "js_binary": attr.label(
-            cfg = "exec",
+            cfg = "target",
             doc = "Generated JavaScript tool binary to wrap.",
             mandatory = True,
             allow_files = True,

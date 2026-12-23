@@ -4,7 +4,6 @@ use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
 use quality_adapter::parsers::clang_tidy::parse_clang_tidy;
-use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::elixirc::parse_elixirc;
 use quality_adapter::parsers::erlc::parse_erlc;
 use quality_adapter::parsers::flang::parse_flang;
@@ -24,7 +23,7 @@ use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint_report};
 use quality_adapter::parsers::roslyn::{
     UNUSED_REFERENCE_RULE, parse_csc, parse_roslyn, parse_unused_references,
 };
-use quality_adapter::parsers::rust::{parse_clippy, parse_rustc};
+use quality_adapter::parsers::rust::{parse_clippy, parse_rustc, parse_unplaced};
 use quality_adapter::parsers::rust_unused_deps::UnusedDependency;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swiftc::parse_swiftc;
@@ -37,7 +36,6 @@ use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_parsers_markup::djlint::parse_djlint;
 use quality_parsers_markup::tsc::parse_tsc;
 use quality_parsers_markup::yamllint::parse_yamllint;
-use quality_parsers_scripting::rubocop::parse_rubocop;
 use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_result::proto::{BuildDep, Diagnostic, Severity};
 use std::collections::BTreeMap;
@@ -131,6 +129,15 @@ impl<'files> Upstream<'files> {
         Ok(findings)
     }
 
+    fn joined(&self) -> Vec<u8> {
+        let mut stream = Vec::new();
+        for report in &self.reports {
+            stream.extend_from_slice(&report.bytes);
+            stream.push(b'\n');
+        }
+        stream
+    }
+
     fn ending(&self, suffix: &str) -> Option<&Report> {
         self.reports
             .iter()
@@ -222,7 +229,7 @@ pub fn diagnose(
     };
     let found = findings(tool_id, capability, &upstream, &batch, clippy_fixes)?;
     let mut diagnostics = place(tool_id, &found, &pairs, files)?;
-    diagnostics.extend(build_dep_diagnostics(tool_id, &upstream)?);
+    diagnostics.extend(pathless_diagnostics(tool_id, &upstream, &rels)?);
     Ok(diagnostics)
 }
 
@@ -274,7 +281,6 @@ pub fn findings(
         }
         "clippy" => clippy(tool_id, upstream, rels).map(|found| clippy_fixes.remaining(found)),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
-        "deadnix" => upstream.each(tool_id, |bytes| parse_deadnix(bytes, &[], Some(0i32), rels)),
         "djlint" if capability != "format" => {
             upstream.each(tool_id, |bytes| parse_djlint(bytes, Some(0i32), rels))
         }
@@ -328,9 +334,6 @@ pub fn findings(
             upstream.each(tool_id, |bytes| parse_qmllint_report(bytes, rels, view))
         }
         "roslyn" => pivots(&PivotLog::csc_sarif(parse_roslyn)),
-        "rubocop" if capability != "format" => upstream.each(tool_id, |bytes| {
-            parse_rubocop(bytes, &[], Some(0i32), rels, Path::new(""))
-        }),
         "rustc" => upstream.each(tool_id, |bytes| parse_rustc(bytes, Some(0i32), rels)),
         "scalac" => jvm_log(tool_id, "scalac", upstream, rels),
         "shellcheck" => upstream.each(tool_id, |bytes| parse_shellcheck(bytes, Some(0i32), rels)),
@@ -602,7 +605,32 @@ fn tsc(tool_id: &str, upstream: &Upstream<'_>, rels: &[&str]) -> Result<Vec<File
 }
 
 #[inline]
-pub fn build_dep_diagnostics(
+pub fn pathless_diagnostics(
+    tool_id: &str,
+    upstream: &Upstream<'_>,
+    rels: &[&str],
+) -> Result<Vec<Diagnostic>, Failure> {
+    let mut found = build_dep_diagnostics(tool_id, upstream)?;
+    let unplaced = match tool_id {
+        "clippy" => parsed(tool_id, parse_unplaced("clippy", &upstream.joined(), rels))?,
+        "rustc" => parsed(tool_id, parse_unplaced("rustc", &upstream.joined(), rels))?,
+        _ => Vec::new(),
+    };
+    found.extend(
+        unplaced
+            .into_iter()
+            .map(|FileFinding { file, finding }| Diagnostic {
+                severity: finding.severity.proto(),
+                message: format!("{}: {}", finding.start.shown_in(&file), finding.message),
+                tool_id: finding.tool_id,
+                rule_id: finding.rule_id,
+                ..Default::default()
+            }),
+    );
+    Ok(found)
+}
+
+fn build_dep_diagnostics(
     tool_id: &str,
     upstream: &Upstream<'_>,
 ) -> Result<Vec<Diagnostic>, Failure> {
@@ -651,14 +679,9 @@ pub fn build_dep_diagnostics(
 }
 
 fn rust_unused(tool_id: &str, upstream: &Upstream<'_>) -> Result<Vec<UnusedDependency>, Failure> {
-    let mut stream = Vec::new();
-    for report in &upstream.reports {
-        stream.extend_from_slice(&report.bytes);
-        stream.push(b'\n');
-    }
     parsed(
         tool_id,
-        rust_unused_deps::parse_unused_dependencies(&stream),
+        rust_unused_deps::parse_unused_dependencies(&upstream.joined()),
     )
 }
 

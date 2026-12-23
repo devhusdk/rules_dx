@@ -151,16 +151,6 @@ fn collect_all() -> Result<(), String> {
         runfiles_dir,
     };
     let output = ctx.coverage_dir.join("coverage.dat");
-    if let Ok(reported_text) = env::var("COVERAGE_OUTPUT_FILE") {
-        let reported = collect::resolve(&ctx.execroot, &reported_text);
-        let written = fs::metadata(&reported).is_ok_and(|meta| meta.len() > 0);
-        if let Some(kept) =
-            collect::preserved_report(&reported, &ctx.coverage_dir).filter(|_| written)
-        {
-            let _bytes = fs::copy(&reported, &kept)
-                .map_err(|error| format!("cannot keep the test report: {error}"))?;
-        }
-    }
 
     if let Ok(gcov_tool) = env::var("GCOV") {
         let report = collect_gcov(&ctx, &gcov_tool)?;

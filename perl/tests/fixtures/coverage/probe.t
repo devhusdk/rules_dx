@@ -31,7 +31,8 @@ if ( !$ENV{COVERAGE} ) {
 
 my $tmp      = $ENV{TEST_TMPDIR};
 my $manifest = File::Spec->catfile( $tmp, 'manifest.txt' );
-my $out      = File::Spec->catfile( $tmp, 'child.dat' );
+my $dir      = "$tmp/child";
+mkdir $dir or die "child: $OS_ERROR\n";
 open my $fh, '>', $manifest or die "manifest: $OS_ERROR\n";
 print {$fh} "$sf\n" or die "manifest: $OS_ERROR\n";
 close $fh or die "manifest: $OS_ERROR\n";
@@ -39,12 +40,12 @@ close $fh or die "manifest: $OS_ERROR\n";
 my $child =
   File::Spec->rel2abs( File::Spec->catfile( dirname(__FILE__), 'hello.pl' ) );
 {
-    local $ENV{COVERAGE_MANIFEST}    = $manifest;
-    local $ENV{COVERAGE_OUTPUT_FILE} = $out;
+    local $ENV{COVERAGE_MANIFEST} = $manifest;
+    local $ENV{COVERAGE_DIR}      = $dir;
     is( system( $EXECUTABLE_NAME, $child ), 0, 'the child run passes' );
 }
 
-my $lcov = slurp($out);
+my $lcov = join q{}, map { slurp($_) } glob "$dir/*.dat";
 like( $lcov, qr{^SF:\Q$sf\E$}msx, 'LCOV names the script by its workspace path' );
 like( $lcov, qr{^DA:6,1$}msx, 'the greet body ran once' );
 

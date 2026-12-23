@@ -16,11 +16,12 @@ def hello_record(lcov)
 end
 
 def probe_coverage
-  out = File.join(ENV.fetch("TEST_TMPDIR"), "child.dat")
+  dir = File.join(ENV.fetch("TEST_TMPDIR"), "child")
+  Dir.mkdir(dir)
   child = File.join(File.dirname(__FILE__), "hello_test.rb")
-  ok = system({ "COVERAGE_OUTPUT_FILE" => out }, RbConfig.ruby, child)
+  ok = system({ "COVERAGE_DIR" => dir }, RbConfig.ruby, child)
   probe_fail("child '#{child}' exited #{$?.inspect}") unless ok # LCOV_EXCL_LINE - reason: failure path, issue: 3954
-  lcov = File.exist?(out) ? File.read(out) : ""
+  lcov = Dir.glob("*.dat", base: dir).map { |name| File.read(File.join(dir, name)) }.join
   record = hello_record(lcov)
   probe_fail("no SF:#{HELLO_SF} in child LCOV:\n#{lcov}") if record.nil? # LCOV_EXCL_LINE - reason: failure path, issue: 3954
   sf = record.lines.find { |line| line.start_with?("SF:") }.chomp

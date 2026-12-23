@@ -3,6 +3,7 @@ load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 package(
     default_testonly = True,
@@ -31,6 +32,22 @@ upstream_sh_library(
     srcs = ["clean.sh"],
     tags = ["manual"],
 )
+
+[
+    dx_coverage_test(
+        name = lang + "_report_test",
+        covered_source = covered_source,
+        subject = subject,
+    )
+    for lang, subject, covered_source in [
+        ("elixir", "//elixir/tests/fixtures/elixir_app/catalog:catalog_test", "lib/catalog.ex"),
+        ("perl", "//perl/tests/fixtures/perl_app/inventory:item_test", "lib/Inventory/Item.pm"),
+        ("php", "//php/tests/fixtures/hello:greeter_test", "src/Hello/Greeter.php"),
+        ("powershell", "//powershell/tests/fixtures/pester:greeter_test", "Greeter.psm1"),
+        ("python", "//python/tests/fixtures/hello:generic_unittest_test", "hello.py"),
+        ("ruby", "//ruby/tests/fixtures/hello:hello_test", "hello.rb"),
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

@@ -61,16 +61,16 @@ sub _runs {
 }
 
 sub write_report {
-    my $out   = $ENV{COVERAGE_OUTPUT_FILE};
+    my $dir   = $ENV{COVERAGE_DIR};
     my $paths = _manifest();
-    return if !defined $out || !defined $paths;
+    return if !defined $dir || !defined $paths;
     my $report = q{};
     for my $file ( sort keys %HITS ) {
         my $path = _owned_path( $file, $paths );
         $report .= _record( $file, $path ) if defined $path;
     }
     return if !length $report;
-    open my $fh, '>', $out or return;
+    open my $fh, '>', "$dir/perl.$$.dat" or return;
     print {$fh} $report;
     close $fh or return;
     return 1;

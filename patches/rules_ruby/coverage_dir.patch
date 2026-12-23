@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: Bazel 10 merges the reports in COVERAGE_DIR in a second action, and the report a test writes to COVERAGE_OUTPUT_FILE is lost
+diff --git a/ruby/private/coverage/rules_ruby_coverage.rb b/ruby/private/coverage/rules_ruby_coverage.rb
+--- a/ruby/private/coverage/rules_ruby_coverage.rb
++++ b/ruby/private/coverage/rules_ruby_coverage.rb
+@@ -18,7 +18,7 @@
+ 
+     SimpleCov::Formatter::LcovFormatter.config do |config|
+       config.report_with_single_file = true
+-      config.single_report_path = ENV['COVERAGE_OUTPUT_FILE']
++      config.single_report_path = File.join(ENV.fetch('COVERAGE_DIR'), "ruby.#{Process.pid}.dat")
+     end
+ 
+     SimpleCov.formatter = SimpleCov::Formatter::LcovFormatter

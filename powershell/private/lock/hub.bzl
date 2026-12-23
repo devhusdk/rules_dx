@@ -24,4 +24,4 @@ def build_file(package):
         "",
     ])
 
-powershell = lock_extension(build_file)
+powershell = lock_extension("powershell", build_file)

@@ -33,4 +33,4 @@ def build_file(package):
     ]
     return "\n".join(lines)
 
-dub = lock_extension(build_file)
+dub = lock_extension("dub", build_file)

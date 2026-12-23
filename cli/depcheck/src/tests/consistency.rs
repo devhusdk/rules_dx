@@ -684,7 +684,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
     dx_testing::write(
         &dir.join("uv.lock"),
-        "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n",
+        "version = 1\n\n[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
     );
     dx_testing::write(
         &dir.join("package.json"),

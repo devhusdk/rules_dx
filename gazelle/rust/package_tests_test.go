@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -27,6 +28,28 @@ func ruleWithSrcs(kind, name string, srcs ...string) *rule.Rule {
 	r := rule.NewRule(kind, name)
 	r.SetAttr("srcs", srcs)
 	return r
+}
+
+func stderrOf(t *testing.T, run func()) []string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	original := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = original }()
+	run()
+	content, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.Collect(strings.Lines(string(content)))
 }
 
 func TestPackageTestOwners(t *testing.T) {

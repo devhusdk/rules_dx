@@ -1,11 +1,12 @@
 use alloc::collections::BTreeMap;
 use core::iter;
+use dx_lockfiles::cargo::{self, Package};
 use std::path::Path;
 
 use toml::Value;
 use toml::map::Map;
 
-use crate::toml_util::{parse_toml_file, parse_toml_lock, toml_bool, toml_string};
+use crate::toml_util::{parse_toml_file, toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError, LockVersions};
 
 use super::{normalize_lower, put};
@@ -137,21 +138,16 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
     Ok(deps)
 }
 
+pub(crate) fn locked_packages(path: &Path) -> Result<Vec<Package>, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    cargo::packages(&text).map_err(DepcheckError::LockFile)
+}
+
 #[inline]
 pub fn parse_rust_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
-    let data = parse_toml_lock(path)?;
     let mut pkgs = LockVersions::new();
-    if let Some(list) = data.get("package").and_then(Value::as_array) {
-        for item in list {
-            let name = normalize_lower(&item.get("name").and_then(toml_string).unwrap_or_default());
-            let ver = item
-                .get("version")
-                .and_then(toml_string)
-                .unwrap_or_default();
-            if !name.is_empty() {
-                super::push_version(&mut pkgs, name, ver);
-            }
-        }
+    for package in locked_packages(path)? {
+        super::push_version(&mut pkgs, normalize_lower(&package.name), package.version);
     }
     Ok(pkgs)
 }

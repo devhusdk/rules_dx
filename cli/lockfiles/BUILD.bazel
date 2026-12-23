@@ -12,6 +12,7 @@ rust_library(
         "src/cabal.rs",
         "src/cabal_fields.rs",
         "src/cabal_freeze.rs",
+        "src/cargo.rs",
         "src/composer.rs",
         "src/cpanfile.rs",
         "src/cpanfile_snapshot.rs",
@@ -25,12 +26,17 @@ rust_library(
         "src/pubspec_lock.rs",
         "src/scan.rs",
         "src/stack.rs",
+        "src/uv.rs",
         "src/version_range.rs",
         "src/zon.rs",
     ],
     crate_name = "dx_lockfiles",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["//cli/lock:dx_conflict"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/lock:dx_conflict",
+    ],
 )
 
 rust_test(
@@ -42,12 +48,16 @@ rust_test(
         "//dotnet/private/deps:paket.lock",
         "//ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked",
         "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
+        "//python/tests/fixtures/hello:uv.lock",
+        "//rust/tests/fixtures/hello:Cargo.lock",
     ],
     env = {
+        "CARGO_LOCKED": "$(rootpath //rust/tests/fixtures/hello:Cargo.lock)",
         "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
         "OPAM_LOCKED_FUZZ": "$(rootpath //ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked)",
         "PAKET_LOCK": "$(rootpath //dotnet/private/deps:paket.lock)",
         "PUB_LOCKED": "$(rootpath //dart/private/deps:pubspec.lock)",
+        "UV_LOCKED": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
     },
     deps = all_crate_deps(
         normal = True,

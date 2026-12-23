@@ -25,16 +25,23 @@ impl PathIoError {
             | Self::Create { ref path, .. } => path,
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub fn io_error(&self) -> &io::Error {
+        match *self {
+            Self::Read { ref source, .. }
+            | Self::Write { ref source, .. }
+            | Self::List { ref source, .. }
+            | Self::Create { ref source, .. } => source,
+        }
+    }
 }
 
 impl From<PathIoError> for io::Error {
     #[inline]
     fn from(error: PathIoError) -> Self {
-        let (PathIoError::Create { ref source, .. }
-        | PathIoError::List { ref source, .. }
-        | PathIoError::Read { ref source, .. }
-        | PathIoError::Write { ref source, .. }) = error;
-        Self::new(source.kind(), error)
+        Self::new(error.io_error().kind(), error)
     }
 }
 

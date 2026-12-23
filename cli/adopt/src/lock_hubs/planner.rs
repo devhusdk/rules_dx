@@ -170,7 +170,15 @@ impl Planner<'_> {
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
-        let listing = self.tree_files.get_or_init(|| self.tree.listing());
+        let listing = if let Some(listing) = self.tree_files.get() {
+            Arc::clone(listing)
+        } else {
+            let listing = self
+                .tree
+                .listing()
+                .map_err(|error| AdoptError::path_io(self.root, &error))?;
+            Arc::clone(self.tree_files.get_or_init(|| listing))
+        };
         let mut candidates: Vec<&str> = listing
             .files
             .iter()

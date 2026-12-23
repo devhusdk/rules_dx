@@ -126,7 +126,6 @@ exports_files([
     "LICENSE",
     "RELEASING.md",
     "SECURITY.md",
-    ".bazelignore",
     ".bazelrc",
     ".bazelversion",
     ".gitignore",
@@ -137,6 +136,7 @@ exports_files([
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
+    "REPO.bazel",
     "package.json",
     "pnpm-lock.yaml",
     ".vale.ini",
@@ -214,7 +214,6 @@ _MODULE_SRCS_TEST_PACKAGES = [
 module_srcs(
     name = "module_srcs",
     srcs = [
-        ".bazelignore",
         ".bazelversion",
         ".npmrc",
         "BUILD.bazel",
@@ -222,6 +221,7 @@ module_srcs(
         "Cargo.toml",
         "MODULE.bazel",
         "MODULE.bazel.lock",
+        "REPO.bazel",
         "license.toml",
         "security.toml",
         "//core/modules:lang_json",

@@ -174,7 +174,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "crate_allowlist_tests.bzl",

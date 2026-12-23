@@ -30,6 +30,7 @@ DOCS_CASES = [
     split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "opt_in"),
     split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "opt_in"),
+    split_case("tinymist", "lint", "typst", "today_clean", "//core/quality/testdata/split_sources:typst_today", "core/quality/testdata/split_sources/today.typ", "assertion failed", config = "opt_in"),
     split_case("latexindent", "format", "latex", "clean", "//core/quality/testdata/split_sources:latex_clean", "core/quality/testdata/split_sources/clean.tex", "file is not formatted"),
     split_case("latexindent", "format", "latex", "unformatted", "//core/quality/testdata/split_sources:latex_unformatted", "core/quality/testdata/split_sources/unformatted.tex", "file is not formatted"),
     split_case("chktex", "lint", "latex", "clean", "//core/quality/testdata/split_sources:latex_clean", "core/quality/testdata/split_sources/clean.tex", "Non-breaking space"),

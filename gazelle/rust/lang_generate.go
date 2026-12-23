@@ -1440,7 +1440,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
-		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
+		if existing.Kind() == corpusKind && existing.Name() != corpusName {
 			return true
 		}
 		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) ||

@@ -6,7 +6,7 @@ dx_quality_unit_tests(name = "unit")
 dx_quality_analysis_tests(name = "bundles")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

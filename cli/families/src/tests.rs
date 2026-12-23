@@ -294,6 +294,25 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
 }
 
 #[test]
+fn source_edges_merge_the_rule_kinds_of_one_attribute() {
+    let manifests = [
+        r#"{"quality": {"bzl": "a:a.bzl", "source_edges": {"embed": ["x_test"], "crate": ["y_test"]}}}"#,
+        r#"{"quality": {"bzl": "b:b.bzl", "source_edges": {"embed": ["z_test", "x_test"]}}}"#,
+        r#"{"quality": {"bzl": "c:c.bzl"}}"#,
+        r#"{"name": "no quality"}"#,
+    ]
+    .map(|text| serde_json::from_str(text).expect("manifest"));
+    let kinds = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    assert_eq!(
+        merge_source_edges(manifests.into()),
+        BTreeMap::from([
+            ("crate".to_owned(), kinds(&["y_test"])),
+            ("embed".to_owned(), kinds(&["x_test", "z_test"])),
+        ])
+    );
+}
+
+#[test]
 fn setup_flags_follow_the_named_languages() {
     let manifests = shipped();
     let expected = |names: &[&str]| -> Vec<(String, Vec<String>)> {

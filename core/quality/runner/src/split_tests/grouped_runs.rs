@@ -1,7 +1,9 @@
 use super::config_tools::argv_pairs;
 use super::explicit_cases::{REDOCLY, SQLFLUFF, TFLINT};
-use super::fixtures::scratch_path;
-use super::shard::{CLEAN, Out, Planned, Shard, Texts, commands, env_value, exit, staged};
+use super::fixtures::slashed;
+use super::shard::{
+    CLEAN, Out, Planned, Shard, Texts, commands, env_value, exit, made_dirs, made_file, staged,
+};
 use super::tool_case::{arguments, found_in};
 use quality_exec::schema::SCRATCH;
 use quality_result::proto::Severity;
@@ -183,9 +185,7 @@ fn sqlfluff_merges_a_nested_config_for_the_files_below_it() {
             .iter()
             .map(|step| {
                 (
-                    argv_pairs(&step.command.argv, "--config")
-                        .remove(0)
-                        .replace('\\', "/"),
+                    slashed(&argv_pairs(&step.command.argv, "--config").remove(0)),
                     step.files.clone().unwrap(),
                 )
             })
@@ -199,19 +199,14 @@ fn sqlfluff_merges_a_nested_config_for_the_files_below_it() {
                     .iter()
                     .map(|group| {
                         let config = argv_pairs(&group.command.argv, "--config").remove(0);
-                        (config.replace('\\', "/"), group.files.clone())
+                        (slashed(&config), group.files.clone())
                     })
                     .collect::<Vec<_>>(),
                 wanted
             );
         }
-        let made = stage.checks[1]
-            .command
-            .make_files
-            .iter()
-            .find(|file| file.0.replace('\\', "/") == merged)
-            .unwrap();
-        assert!(made.1.contains("placeholder"), "{made:?}");
+        let made = made_file(&stage.checks[1].command, merged);
+        assert!(made.contains("placeholder"), "{made}");
     }
     let plain = Shard {
         tool_files: &[],
@@ -234,8 +229,8 @@ fn cue_vets_each_package_from_the_module_root() {
     for command in commands(&planned.plan) {
         assert_eq!(command.cwd, "app");
         for (key, dir) in [("CUE_CACHE_DIR", "cache"), ("CUE_CONFIG_DIR", "config")] {
-            let wanted = scratch_path(SCRATCH, &format!(".dx-cue-state/{dir}"));
-            assert_eq!(env_value(command, key), Some(wanted.as_str()));
+            let wanted = format!("{SCRATCH}/.dx-cue-state/{dir}");
+            assert_eq!(env_value(command, key), Some(wanted));
         }
     }
     let unversioned = exit(
@@ -435,12 +430,9 @@ fn buf_format_compares_the_printed_file_and_rewrites_it() {
         planned.steps(),
         [["format", "--path", "${scratch}/a/v1/a.proto", "${scratch}/"]]
     );
-    let cache = scratch_path(SCRATCH, "dx-buf/cache");
-    assert_eq!(
-        env_value(planned.check(), "BUF_CACHE_DIR"),
-        Some(cache.as_str())
-    );
-    assert!(planned.check().make_dirs.contains(&cache));
+    let cache = format!("{SCRATCH}/dx-buf/cache");
+    assert!(made_dirs(planned.check()).contains(&cache));
+    assert_eq!(env_value(planned.check(), "BUF_CACHE_DIR"), Some(cache));
     let printed = [exit(0, FORMATTED, "")];
     let fixed = planned
         .settled(&printed, &[("a/v1/a.proto", FORMATTED)], &printed)

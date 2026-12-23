@@ -1,11 +1,11 @@
 use super::*;
 use crate::resolve::FakeQuery;
-use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
+use crate::resolve::rule_graph::{packages_expression, query_flags};
 use dx_testing::cli::{graph_rule, graph_stdout};
 
 fn graph_argv(expression: &str) -> Vec<String> {
     let mut argv = vec!["bazel".to_owned(), "query".to_owned()];
-    argv.extend(QUERY_FLAGS.map(str::to_owned));
+    argv.extend(query_flags().iter().cloned());
     argv.push(expression.to_owned());
     argv
 }

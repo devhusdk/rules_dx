@@ -4,6 +4,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
@@ -377,13 +378,11 @@ def _split_actions(ctx, splits):
         )
     return [OutputGroupInfo(dx_results = depset([outs[index]]), **split.groups) for (index, split) in enumerate(splits)]
 
-_HOSTED_ENV = {"LANG": "C.UTF-8", "TZ": "UTC"}
-
 def _exec_run(ctx, kind, pairs, hosted, tools):
     """The executable, arguments, tools and environment of an exec over (plan, capture) pairs.
 
     A hosted exec is the JVM host running quality_exec, which asks the host to run each hosted
-    tool in the host's JVM. The host starts with the locale and time zone quality_exec gives a
+    tool in the host's JVM. The host starts with the fixed environment quality_exec gives a
     spawned tool, so a hosted tool's defaults match those of the JVM it replaces.
     """
     args = _worker_args(ctx)
@@ -404,7 +403,7 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         executable = ctx.executable._jvm_host,
         args = [args],
         tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run],
-        env = _HOSTED_ENV,
+        env = HOSTED_ENV,
     )
 
 def _real_attrs_for(table, tools):

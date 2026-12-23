@@ -117,14 +117,11 @@ filegroup(
 
 d_binary(
     name = "ldc2",
-    srcs = glob(
-        [
-            "dmd/**/*.d",
-            "driver/*.d",
-            "gen/*.d",
-        ],
-        exclude = ["dmd/root/man.d"],
-    ) + [":version_d"],
+    srcs = glob([
+        "dmd/**/*.d",
+        "driver/*.d",
+        "gen/*.d",
+    ]) + [":version_d"],
     dopts = [
         "-wi",
         "-linkonce-templates",

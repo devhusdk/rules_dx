@@ -3,6 +3,7 @@
 visibility("private")
 
 _SETTINGS = {
+    "//command_line_option:compilation_mode": "opt",
     str(Label(":patched_ldc")): False,
     str(Label("@llvm-project//third-party:llvm_enable_libxml2")): False,
     str(Label("@llvm-project//third-party:llvm_enable_zlib")): False,
@@ -22,7 +23,7 @@ def _ldc_source_impl(ctx):
 
 ldc_source = rule(
     implementation = _ldc_source_impl,
-    doc = "Builds src with the upstream compiler, whichever compiler the D toolchain uses, and with an LLVM that needs no other library.",
+    doc = "Builds src optimised with the upstream compiler, whichever compiler the D toolchain uses, and with an LLVM that needs no other library.",
     executable = True,
     attrs = {
         "src": attr.label(cfg = _bootstrap_transition, executable = True, mandatory = True, doc = "The compiler target."),

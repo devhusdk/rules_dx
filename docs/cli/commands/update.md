@@ -322,6 +322,10 @@ Before the sets, dx closes open `dx-update/<set>` pull requests on the base bran
 | `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `3` | dx could not read or write a file, found Bazel but could not start it, could not start `git`, could not download the advisories, or could not reach GitHub. |
 
+### Generated files
+
+In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_generated` before `dx check`. That target runs every generator whose output depends on modules or pins, such as the patch list and the digests of the Python bytecode. To add one, list its `write_source_files` target in `additional_update_targets`, and its output in `tools/ci/maintenance/update_paths.sh`. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run it yourself.
+
 ### Patches
 
 In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` to look the fixes up. When every fix the line names is merged in the BCR, or is in a release at or below the new version, dx:
@@ -329,7 +333,7 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 - deletes the patch file;
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty.
 
-Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
+When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
 
 ## Widen or add one package
 
@@ -378,7 +382,7 @@ After the edit, dx refreshes the lock:
 - Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `3`.
 - `nuget` refreshes nothing. dx prints the two commands to run.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back, reports `update_widen_failed` and exits `1`, or `3` if it finds Bazel but cannot start it.
+- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `3` if it finds Bazel but cannot start it.
 - With `--apply`, a pending widen or add fails before dx writes anything: with `frozen_locked` under `--frozen` for every set, and with `offline_required` under `--offline` when the refresh needs the network.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.

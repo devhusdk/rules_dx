@@ -1,8 +1,9 @@
 use super::fixtures::scratch_path;
-use super::shard::{CLEAN, Shard, exit, staged};
+use super::shard::{CLEAN, Shard, commands, exit, staged};
 use super::tool_case::arguments;
 use quality_exec::schema::{Command, FILES, SCRATCH};
 use serde_json::{Value, json};
+use std::fs;
 
 const LINT: Shard = Shard {
     capability: "lint",
@@ -171,30 +172,51 @@ fn selene_reads_the_shipped_std_unless_the_user_ships_one() {
 
 #[test]
 fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home() {
-    let module = "dx-bicep/home/.bicep/br/example/m$/main.json";
+    const MODULE: &str = "dx-bicep/home/.bicep/br/example/m$/main.json";
+    for (capability, steps) in [("format", 2usize), ("lint", 1usize)] {
+        let planned = Shard {
+            capability,
+            class: "bicep",
+            config: Some(("bicepconfig.json", "{\"bound-marker\":1}")),
+            files: &[("infra/a.bicep", "param name string\n")],
+            id: "bicep",
+            tool_files: &[(MODULE, "{}")],
+        }
+        .planned();
+        assert_eq!(planned.steps().len(), steps, "{capability}");
+        for command in commands(&planned.plan) {
+            let config: Value =
+                serde_json::from_str(made_file(command, "${scratch}/bicepconfig.json")).unwrap();
+            assert_eq!(
+                config,
+                json!({"bound-marker": 1i32, "cacheRootDirectory": "${scratch_json}/dx-bicep/home/.bicep"})
+            );
+            assert!(
+                command
+                    .make_dirs
+                    .iter()
+                    .any(|dir| dir.replace('\\', "/") == "${scratch}/dx-bicep/home")
+            );
+        }
+        assert_eq!(planned.tool_files(), [MODULE], "{capability}");
+    }
+}
+
+#[test]
+fn bicep_reads_a_config_that_is_not_utf8_as_the_bound_file() {
+    let bound = "bicepconfig.json";
     let planned = Shard {
         class: "bicep",
-        config: Some(("cfg/bicepconfig.json", "{\"bound-marker\":1}")),
+        config: Some((bound, "")),
         files: &[("infra/a.bicep", "param name string\n")],
         id: "bicep",
-        tool_files: &[("dx-bicep/home/.bicep/br/example/m$/main.json", "{}")],
         ..LINT
     }
-    .planned();
-    let check = planned.check();
-    let config: Value =
-        serde_json::from_str(made_file(check, "${scratch}/bicepconfig.json")).unwrap();
-    assert_eq!(
-        config,
-        json!({"bound-marker": 1i32, "cacheRootDirectory": "${scratch_json}/dx-bicep/home/.bicep"})
-    );
-    assert!(planned.tool_files().contains(&module));
-    assert!(
-        check
-            .make_dirs
-            .iter()
-            .any(|dir| dir.replace('\\', "/") == "${scratch}/dx-bicep/home")
-    );
+    .planned_with(|root, _| {
+        fs::write(root.join("tool").join(bound), [0xff, 0xfe, b'{', b'}']).unwrap();
+    });
+    assert_eq!(planned.check().make_files, []);
+    assert_eq!(planned.tool_files(), [bound]);
 }
 
 #[test]
@@ -367,6 +389,7 @@ fn qmllint_reads_its_settings_beside_each_source_and_the_roots_the_modules_decla
                 ("libs/Acme/Ui/qmldir", "# comment\nmodule Acme.Ui\n"),
                 ("plain/qmldir", "Thing 1.0 Thing.qml\n"),
                 ("elsewhere/qmldir", "module Foo.Bar\n"),
+                ("app/qmldir", "module App\n"),
             ],
         );
     });

@@ -1,6 +1,7 @@
 use super::{fix, plan, run_plan, running, stage, step, temp};
+use crate::engine::execute_on;
 use crate::schema::FILES;
-use crate::{execute, spawn};
+use crate::{Os, execute, spawn};
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
@@ -144,6 +145,44 @@ fn a_hung_tool_times_out() {
     let err =
         { execute(&planned, &root, &root, Duration::from_millis(50), None).expect_err("timeout") };
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
+}
+
+#[test]
+fn an_argv_over_the_windows_limit_is_refused_before_the_tool_starts() {
+    for (os, limit, starts) in [
+        (Os::Windows, Some(8), false),
+        (Os::Windows, Some(32_000), true),
+        (Os::Windows, None, true),
+        (Os::Linux, Some(8), true),
+        (Os::Macos, Some(8), true),
+    ] {
+        let root = temp("argv_limit");
+        let marker = root.join("started");
+        let mut only = stage(&["a.toml"], None);
+        let mut long = running(vec![
+            fake_tool(),
+            "copy".to_owned(),
+            FILES.to_owned(),
+            marker.to_str().expect("utf8").to_owned(),
+        ]);
+        long.argv_limit = limit;
+        only.checks = vec![step(long)];
+        let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+        let got = execute_on(os, &planned, &root, &root, dx_test_wait::time_left(), None);
+        assert_eq!(marker.exists(), starts, "{os:?} {limit:?}");
+        match got {
+            Ok(_) => assert!(starts, "{os:?} {limit:?}"),
+            Err(err) => {
+                assert!(!starts, "{os:?} {limit:?}: {}", err.0);
+                assert!(
+                    err.0
+                        .starts_with("fake: selection too large for one fake spawn: "),
+                    "{}",
+                    err.0
+                );
+            }
+        }
+    }
 }
 
 #[test]

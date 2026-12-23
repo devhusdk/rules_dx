@@ -62,6 +62,7 @@ fn held(tag: &str, files: &[PathBuf], draft: bool) -> Release {
             .collect(),
         draft,
         id: format!("id-{tag}"),
+        published: None,
         tag: tag.to_owned(),
     }
 }
@@ -602,7 +603,7 @@ fn a_plan_names_only_plain_assets_and_tools_once() {
 
 #[test]
 fn a_listed_release_keeps_its_id_and_a_digest_github_does_not_have() {
-    let line = r#"{"id": 7, "tag": "t", "draft": true, "assets": [{"name": "a", "digest": "sha256:1"}, {"name": "b", "digest": null}]}"#;
+    let line = r#"{"id": 7, "tag": "t", "draft": true, "published": 9, "assets": [{"name": "a", "digest": "sha256:1"}, {"name": "b", "digest": null}]}"#;
     assert_eq!(
         parse_release(line),
         Ok(Release {
@@ -613,6 +614,7 @@ fn a_listed_release_keeps_its_id_and_a_digest_github_does_not_have() {
             .into(),
             draft: true,
             id: "7".to_owned(),
+            published: Some(9),
             tag: "t".to_owned(),
         })
     );

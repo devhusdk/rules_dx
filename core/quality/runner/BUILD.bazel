@@ -1,3 +1,4 @@
+load("@dx_crates//quality_runner:data.bzl", "all_crate_deps")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen", "tools_support_gen")
@@ -77,7 +78,7 @@ rust_library(
         "//cli/cli:__pkg__",
         "//cli/exec_quality:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         ":quality_real_tools",
         "//cli/archive:dx_archive",
         "//cli/atomic_fs_core:dx_atomic_fs_core",
@@ -96,9 +97,6 @@ rust_library(
         "//core/quality/result:quality_result",
         "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -208,14 +206,11 @@ rust_binary(
     srcs = ["src/matrix_harness.rs"],
     crate_name = "matrix_harness",
     crate_root = "src/matrix_harness.rs",
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -241,9 +236,6 @@ rust_test(
         "src/entry.rs",
         "src/entry_tests.rs",
         "src/lib.rs",
-        "src/lib_convergence.rs",
-        "src/lib_pipeline.rs",
-        "src/lib_synthetic.rs",
         "src/real.rs",
         "src/real/bicep.rs",
         "src/real/cfn_lint.rs",
@@ -270,37 +262,17 @@ rust_test(
         "src/real/staging.rs",
         "src/real/staging_ansible_roots_tests.rs",
         "src/real/staging_bicep_config_tests.rs",
-        "src/real/staging_semanticdb_tests.rs",
-        "src/real/tests/common.rs",
-        "src/real/tests/js.rs",
-        "src/real/tests/keep_sorted.rs",
-        "src/real/tests/python.rs",
-        "src/real/tests/shell.rs",
-        "src/real/tests/tombi.rs",
-        "src/real/tests/tool_env/analyzer_cases.rs",
-        "src/real/tests/tool_env/case_tools.rs",
-        "src/real/tests/tool_env/clean_runs.rs",
-        "src/real/tests/tool_env/crash_runs.rs",
-        "src/real/tests/tool_env/finding_runs.rs",
-        "src/real/tests/tool_env/formatter_cases.rs",
-        "src/real/tests/tool_env/mod.rs",
-        "src/real/tests/tool_env/plan_asserts.rs",
-        "src/real/tests/tool_env/recording.rs",
-        "src/real/tests/tool_env/split_commands.rs",
-        "src/real/tests/tool_env/widened_parity.rs",
+        "src/real/tests/crash_runs.rs",
+        "src/real/tests/finding_runs.rs",
+        "src/real/tests/planned_paths.rs",
         "src/real/tool_env.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",
-        "src/real_core.rs",
         "src/real_fix.rs",
-        "src/real_fixtures.rs",
-        "src/real_helm.rs",
-        "src/real_tools/mod.rs",
-        "src/real_tools/shared.rs",
-        "src/real_weeder.rs",
         "src/request.rs",
         "src/split.rs",
         "src/split_tests/analyzers.rs",
+        "src/split_tests/chart_runs.rs",
         "src/split_tests/check_runs.rs",
         "src/split_tests/config_tools.rs",
         "src/split_tests/core_tools.rs",
@@ -313,7 +285,6 @@ rust_test(
         "src/split_tests/fixtures.rs",
         "src/split_tests/format_cases.rs",
         "src/split_tests/formatters.rs",
-        "src/split_tests/full_runner_parity.rs",
         "src/split_tests/grouped_runs.rs",
         "src/split_tests/mod.rs",
         "src/split_tests/module_runs.rs",
@@ -325,8 +296,11 @@ rust_test(
         "src/split_tests/refusals.rs",
         "src/split_tests/reporter_cases.rs",
         "src/split_tests/routes.rs",
+        "src/split_tests/script_cases.rs",
+        "src/split_tests/script_runs.rs",
         "src/split_tests/shard.rs",
         "src/split_tests/shipped_configs.rs",
+        "src/split_tests/stub_runs.rs",
         "src/split_tests/tool_case.rs",
         "src/split_tests/tool_plans.rs",
         "src/split_tests/tools.rs",
@@ -357,11 +331,13 @@ rust_test(
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "DX_TOOLS_SUPPORT_JSON": "$(rlocationpath :tools_support)",
     },
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         ":quality_real_tools",
         ":quality_upstream_only",
         "//cli/archive:dx_archive",
-        "//cli/archive:dx_archive_testing",
         "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
         "//cli/generate:dx_tool_configs",
@@ -374,7 +350,6 @@ rust_test(
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
-        "//core/quality/adapter/spawn:quality_spawn",
         "//core/quality/exec:quality_exec_lib",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/host:dx_host",
@@ -386,10 +361,6 @@ rust_test(
         "//core/quality/tools/xml:quality_xml_check",
         "//core/quality/worker:quality_worker",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -397,16 +368,16 @@ rust_test(
     name = "matrix_harness_test",
     size = "small",
     crate = ":matrix_harness",
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         ":quality_runner_lib",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
         "//rust:prost",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 

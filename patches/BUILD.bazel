@@ -40,16 +40,18 @@ write_file(
 run_binary(
     name = "module_patches_data",
     srcs = [
+        "BUILD.bazel",
         "go_sdk.json",
         ":module_srcs",
-        "//:MODULE.bazel",
+        "@dx_module_file//:module_file.txt",
     ],
     outs = [
         "module_patches.json",
         "user_patches.rs",
     ],
     args = [
-        "$(execpath //:MODULE.bazel)",
+        "$(execpath @dx_module_file//:module_file.txt)",
+        "$(execpath BUILD.bazel)",
         "$(execpath go_sdk.json)",
         "$(execpath module_patches.json)",
         "$(execpath user_patches.rs)",

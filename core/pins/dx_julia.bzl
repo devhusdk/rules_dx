@@ -5,12 +5,12 @@ visibility("//...")
 DATA = {
     "archives": {
         "julia_src": {
-            "sha256": "38cddf7585580acdef453986d399da48f3f742cca2b727598ee93e4a548d2c65",
-            "strip_prefix": "julia-1.13.4",
+            "sha256": "51581d406aa4fa05f65f2abc81dcc474fb11af4833c09ed6a9f1a2cfa8b06916",
+            "strip_prefix": "julia-1.13.5",
             "urls": [
-                "https://github.com/JuliaLang/julia/releases/download/v1.13.4/julia-1.13.4.tar.gz",
+                "https://github.com/JuliaLang/julia/releases/download/v1.13.5/julia-1.13.5.tar.gz",
             ],
-            "version": "1.13.4",
+            "version": "1.13.5",
         },
         "julia_src_libllvm": {
             "sha256": "7fbae13f564f99afb9f8cc9ce8f95631f2eebf5f8bc84a225d4c441d7e245131",
@@ -54,12 +54,12 @@ DATA = {
             "version": "e5e799221b45bbb90f5fdc5c69b6b8dfbf017e78",
         },
         "julia_src_zstd": {
-            "sha256": "8b2d56159d22748eca8137d4df63699be3e01e3d788bd36f92c65750f8168dc6",
+            "sha256": "63ffcb400df48ca13ab85a8f85193b50bd056a3f7d8b6c6b2c9f14555ad25b6c",
             "type": "tar.gz",
             "urls": [
-                "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.5.7%2B1/Zstd.v1.5.7.x86_64-linux-gnu.tar.gz",
+                "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.6.0%2B1/Zstd.v1.6.0.x86_64-linux-gnu.tar.gz",
             ],
-            "version": "1.5.7+1",
+            "version": "1.6.0+1",
         },
         "rules_julia": {
             "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

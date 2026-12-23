@@ -273,6 +273,13 @@ once its server has idled for 2 minutes:
   echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
   ```
 
+On Linux and macOS, the preset also makes a fetched repository read-only when it
+enters the repository contents cache
+(`--experimental_repo_contents_cache_read_only`), so a build cannot edit the
+copy that your worktrees share through `external/`. A build step that writes
+into an external repository then fails with a permission error. Copy the files
+into the step's output and make the copies writable instead.
+
 ## Environment
 
 A flag on the command line wins over these.

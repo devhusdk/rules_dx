@@ -12,7 +12,6 @@ def subcommand_test(name, binary, subcommand, args = [_UNKNOWN_FLAG], stderr = _
         name = name,
         size = "small",
         crate = Label("//tools/testing:subcommand_test_crate"),
-        crate_name = "subcommand_test",
         data = [binary],
         env = {
             "DX_SUBCOMMAND": subcommand,

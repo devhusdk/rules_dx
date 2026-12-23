@@ -1,45 +1,43 @@
-use dx_testing::{env_file as file, env_text as text};
-
-fn compile(source: &str) -> dx_testing::Run {
-    let clang = file("DX_CLANG");
-    let std_flag = text("DX_STD");
-    let path = file(source).to_string_lossy().into_owned();
-    dx_testing::run(
-        &clang,
-        &[
-            "-fsyntax-only",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            std_flag.as_str(),
-            path.as_str(),
-        ],
-        &[],
-    )
-    .expect("clang runs")
-}
-
-fn tidy(source: &str) -> dx_testing::Run {
-    let tool = file("DX_CLANG_TIDY");
-    let std_flag = text("DX_STD");
-    let path = file(source).to_string_lossy().into_owned();
-    dx_testing::run(
-        &tool,
-        &[
-            "--checks=-*,readability-braces-around-statements",
-            "--warnings-as-errors=*",
-            path.as_str(),
-            "--",
-            std_flag.as_str(),
-        ],
-        &[],
-    )
-    .expect("clang-tidy runs")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use dx_testing::{env_file as file, env_text as text};
+
+    fn compile(source: &str) -> dx_testing::Run {
+        let clang = file("DX_CLANG");
+        let std_flag = text("DX_STD");
+        let path = file(source).to_string_lossy().into_owned();
+        dx_testing::run(
+            &clang,
+            &[
+                "-fsyntax-only",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                std_flag.as_str(),
+                path.as_str(),
+            ],
+            &[],
+        )
+        .expect("clang runs")
+    }
+
+    fn tidy(source: &str) -> dx_testing::Run {
+        let tool = file("DX_CLANG_TIDY");
+        let std_flag = text("DX_STD");
+        let path = file(source).to_string_lossy().into_owned();
+        dx_testing::run(
+            &tool,
+            &[
+                "--checks=-*,readability-braces-around-statements",
+                "--warnings-as-errors=*",
+                path.as_str(),
+                "--",
+                std_flag.as_str(),
+            ],
+            &[],
+        )
+        .expect("clang-tidy runs")
+    }
 
     #[test]
     fn clean_source_compiles_and_lints() {

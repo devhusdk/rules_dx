@@ -20,10 +20,6 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "cc_windows_facts_test.rs",
-        "clang_diagnostics_test.rs",
-        "java_diagnostics_test.rs",
-        "kotlin_diagnostics_test.rs",
-        "node_diagnostics_test.rs",
         "rebuilt_identical.bzl",
         "web_app_logo.png",
         "web_app_site_client.test.js",
@@ -45,12 +41,16 @@ exports_files(
             "binary_exit_test",
             VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
         ),
+        ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
         ("format_test", VIS_TOOLS_PUBLIC),
         ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
         (
             "hello_output_test",
             ["//visibility:public"],
         ),
+        ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
+        ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
+        ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
         (
             "subcommand_test",
             VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,

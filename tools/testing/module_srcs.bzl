@@ -16,7 +16,7 @@ _TEST_DIRS = [
     "tests",
 ]
 
-_UNSHIPPED_PACKAGES = [
+UNSHIPPED_PACKAGES = [
     ".bcr/**",
     ".dx/**",
     "bazel-*/**",
@@ -33,7 +33,7 @@ def _subpackage_srcs():
     package = native.package_name()
     return [
         "//{}:module_srcs".format(package + "/" + sub if package else sub)
-        for sub in native.subpackages(include = ["**"], exclude = _UNSHIPPED_PACKAGES, allow_empty = True)
+        for sub in native.subpackages(include = ["**"], exclude = UNSHIPPED_PACKAGES, allow_empty = True)
     ]
 
 def module_srcs_glob():

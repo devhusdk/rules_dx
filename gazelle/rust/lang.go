@@ -322,11 +322,17 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	}
 
 	excluded := func(name string) bool { return common.Excluded(args.Config, name) }
-	roots := DiscoverCrateRoots(args.Rel, slices.DeleteFunc(slices.Clone(files), excluded))
+	visible := slices.DeleteFunc(slices.Clone(files), excluded)
+	roots := DiscoverCrateRoots(args.Rel, visible)
+	packageTests, err := discoverPackageTests(args, visible, roots)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
 	if args.Rel == "" && args.Config != nil {
 		roots.RootName = args.Config.RepoName
 	}
-	if !roots.HasRoots() {
+	if !roots.HasRoots() && len(packageTests) == 0 {
 		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
 	}
 	read := func(name string) ([]byte, error) {
@@ -352,6 +358,11 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			return language.GenerateResult{}
 		}
+	}
+	packageTests, err = loadPackageTests(sources, exists, packageTests, trees)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
 	}
 	shape, err := ShapeCrate(roots, hasUnitTests(trees[roots.LibRoot]), hasUnitTests(trees[roots.BinRoot]))
 	if err != nil {
@@ -383,7 +394,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
 	}
-	for _, test := range shape.Tests {
+	for _, test := range append(shape.Tests, packageTests...) {
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))

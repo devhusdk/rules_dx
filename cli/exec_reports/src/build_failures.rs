@@ -393,7 +393,7 @@ pub fn report_collected(
     let mut events: Vec<BuildFailureEvent> = collected
         .failures
         .iter()
-        .filter(|failure| !foreign.covers(failure.target.as_deref(), None))
+        .filter(|failure| !foreign.covers_target(failure.target.as_deref()))
         .map(to_event)
         .collect();
     for event in &mut events {

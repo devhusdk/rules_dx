@@ -1,0 +1,11 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "lib",
+    srcs = [
+        "lib.go",
+        "more.go",
+    ],
+    importpath = "example.test/kept/lib",
+    visibility = ["//visibility:public"],
+)

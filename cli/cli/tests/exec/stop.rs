@@ -121,7 +121,7 @@ fn a_deadline_keeps_the_finished_findings_and_a_cancel_ends_the_run() {
     expect_stopped(
         "stop-deadline",
         pass_deadline,
-        &["generate", "format", "lint", "typecheck"],
+        &["generate", "format", "lint", "typecheck", "test"],
         &["format finding", "lint finding"],
     );
 }

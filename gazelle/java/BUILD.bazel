@@ -32,7 +32,6 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/java",
         "@gazelle//language",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -81,6 +80,8 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/static_import/README.md",
         "testdata/test_owner/README.md",
+        "testdata/external_imports/README.md",
+        "testdata/external_maven/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -88,10 +88,15 @@ fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> 
             let name = text_key(name_key, &place)?;
             let context = format!("{place}.{name}");
             let entry = mapping(value, &context)?;
+            let specifier = string_field(entry, "specifier", &context)?;
+            let version = string_field(entry, "version", &context)?;
+            if version.trim().is_empty() {
+                return Err(Error::new(format!("{context} has an empty version")));
+            }
             entries.push(Dependency {
                 name: name.to_owned(),
-                specifier: string_field(entry, "specifier", &context)?,
-                version: string_field(entry, "version", &context)?,
+                specifier,
+                version,
             });
         }
     }
@@ -149,7 +154,6 @@ fn string_field(entry: &Mapping, field: &str, place: &str) -> Result<String, Err
     entry
         .get(field)
         .and_then(Value::as_str)
-        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
         .ok_or_else(|| Error::new(format!("{place} needs a string {field}")))
 }
@@ -191,6 +195,25 @@ mod tests {
                     package("a", "1.0.0", &[("integrity", "sha512-a")]),
                     package("@s/b", "2.0.0", &[]),
                 ],
+            }))
+        );
+    }
+
+    #[test]
+    fn an_empty_specifier_is_read() {
+        let text = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      is-number:\n        specifier: ''\n        version: 7.0.0\n";
+        assert_eq!(
+            lock(text),
+            Ok(Some(Lock {
+                importers: BTreeMap::from([(
+                    ".".to_owned(),
+                    vec![Dependency {
+                        name: "is-number".to_owned(),
+                        specifier: String::new(),
+                        version: "7.0.0".to_owned(),
+                    }]
+                )]),
+                packages: Vec::new(),
             }))
         );
     }
@@ -250,6 +273,11 @@ mod tests {
             (
                 "importers:\n  .:\n    dependencies: {a: {specifier: ^1.0.0}}\n",
                 "importer '.' dependencies.a needs a string version",
+                None,
+            ),
+            (
+                "importers:\n  .:\n    dependencies: {a: {specifier: '', version: ''}}\n",
+                "importer '.' dependencies.a has an empty version",
                 None,
             ),
             ("packages: [a]\n", "packages must be a mapping", None),

@@ -28,7 +28,7 @@ pub use parser::{
     json_output_intent, parse, parse_with, parse_with_ci,
 };
 pub use reference::command_reference;
-pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags};
+pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags, with_tags_of};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]

@@ -170,6 +170,21 @@ fn a_suite_is_negated_only_when_every_test_in_it_is_inert() {
 }
 
 #[test]
+fn a_build_that_runs_the_tests_keeps_inert_tests_and_their_suites() {
+    let scratch = workspace("app");
+    let query = answer(&[
+        record("//app:x86_build_test", "build_test", BUILD_TEST),
+        record("//app:srcs", "filegroup", "filegroup"),
+        suite("//app:host_tests", &["//app:x86_build_test"]),
+    ]);
+    let widened = ScopedSources::default()
+        .widen(&strings(&["//app/..."]), scratch.path(), &query, &[])
+        .expect("query");
+    let got = exclude_inert(scope(&["//app/..."]), &widened.inert.without_tests());
+    assert_eq!(got.excluded, strings(&["//third_party/...", "//app:srcs"]));
+}
+
+#[test]
 fn targets_in_other_repositories_are_left_to_the_aspects() {
     let scratch = workspace("app");
     let query = records(&[

@@ -1,31 +1,21 @@
 use super::resolver::{self, resolver};
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
-    opam_argv, opam_env,
+    BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, opam_argv, opam_env,
 };
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
-        Selection::Full => resolver::plan(workspace, set, request, offline, frozen, head),
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
+        Selection::Full => resolver::plan(request),
         Selection::Packages(ref packages) => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
+            request.unfrozen()?;
             let Some(manifest) = set
                 .manifests
                 .first()
@@ -65,21 +55,17 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
             Ok(CheckPlan::Run {
                 argv: opam_argv(
                     workspace,

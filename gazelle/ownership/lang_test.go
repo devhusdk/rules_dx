@@ -334,7 +334,7 @@ func TestGenerateDecodesTheMsixManifest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := NewLanguage()
-			result := lang.GenerateRules(msixArgs(t, tc.content))
+			result := fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusals(t, lang, nil)
 			if len(result.Gen) != 1 || result.Gen[0].AttrString("publisher") != "CN=Søren" {
 				t.Fatalf("generated %+v, want one %s published by CN=Søren", result.Gen, msixKind)
@@ -370,7 +370,7 @@ func TestHandwrittenMsixPackage(t *testing.T) {
 			args.File = file
 			lang := NewLanguage()
 			var names []string
-			for _, r := range lang.GenerateRules(args).Gen {
+			for _, r := range fixture.GenerateAndFinish(lang, args).Gen {
 				names = append(names, r.Name())
 			}
 			if got := strings.Join(names, " "); got != tc.want {
@@ -388,7 +388,7 @@ func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := NewLanguage()
-			lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
 		})
 	}

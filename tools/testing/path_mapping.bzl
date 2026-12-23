@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
-visibility(["//android/tests", "//apple/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//patches/rules_jvm_external", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen", "//scala/tests/conformance"])
+visibility(["//android/tests", "//api_spec/tests", "//apple/tests", "//avro/tests", "//capnproto/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//flatbuffers/tests", "//ocaml/tests/fixtures/negative", "//patches/rules_jvm_external", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen", "//scala/tests/conformance", "//thrift/tests"])
 
 _OUTPUT_ROOT = "bazel-out/"
 
@@ -23,12 +23,12 @@ def _impl(ctx):
             asserts.equals(env, [], _configuration_paths(action.argv), "%s is path mapped but keeps configuration paths" % mnemonic)
     return analysistest.end(env)
 
-def path_mapped_actions_rule(config_settings = {}, aspects = []):
-    """Returns the path_mapped_actions_test rule for a target analyzed with config_settings and aspects."""
+def path_mapped_actions_rule(config_settings = {}, aspects = [], attrs = {}):
+    """Returns the path_mapped_actions_test rule for a target analyzed with config_settings and aspects; attrs holds the attributes the aspects read."""
     return analysistest.make(
         _impl,
         doc = "Fails unless every action with one of mnemonics is path mapped and keeps no configuration path in its arguments.",
-        attrs = {"mnemonics": attr.string_list(mandatory = True, doc = "The mnemonics to check; the target must have an action of each.")},
+        attrs = {"mnemonics": attr.string_list(mandatory = True, doc = "The mnemonics to check; the target must have an action of each.")} | attrs,
         config_settings = {"//command_line_option:experimental_output_paths": "strip"} | config_settings,
         extra_target_under_test_aspects = aspects,
     )

@@ -1,8 +1,8 @@
 use super::{abs, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, UV_BIN_VAR, UV_BIN_WHAT, UV_HOST_ENV, UV_HOST_ENV_REASON,
-    UV_PYTHON_VAR, UV_PYTHON_WHAT, UvClosure, check_configured, host_env_refusal, plan_configured,
-    plan_configured_bazel_lock,
+    BackendError, BackendPlan, CheckPlan, Request, UV_BIN_VAR, UV_BIN_WHAT, UV_HOST_ENV,
+    UV_HOST_ENV_REASON, UV_PYTHON_VAR, UV_PYTHON_WHAT, UvClosure, check_configured,
+    host_env_refusal, plan_configured, plan_configured_bazel_lock,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
@@ -51,15 +51,15 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
 #[test]
 fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     let set = configured_set("apps/frontend");
-    let BackendPlan::Run { argv, .. } = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &closure(),
-    )
+    let BackendPlan::Run { argv, .. } = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect("configured update") else {
         panic!("expected a run");
     };
@@ -67,15 +67,15 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     for offline in [false, true] {
         let CheckPlan::Run {
             argv: check_argv, ..
-        } = check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
+        } = check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
             offline,
-            false,
-            &no_head(),
-            &closure(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &closure(),
+        })
         .expect("configured check")
         else {
             panic!("expected a run");
@@ -121,30 +121,30 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
         let want = format!(
             "backend_unavailable: cannot run uv for frontend: set {var} to the absolute path of {what}; PATH is never searched"
         );
-        let error = plan_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            false,
-            false,
-            &no_head(),
-            &closure,
-        )
+        let error = plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &closure,
+        })
         .expect_err("update needs the pinned closure");
         assert!(
             matches!(error, BackendError::BackendUnavailable { var: got, .. } if got == var),
             "{error:?}"
         );
         assert_eq!(error.coded(), want);
-        let error_2 = check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            false,
-            false,
-            &no_head(),
-            &closure,
-        )
+        let error_2 = check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &closure,
+        })
         .expect_err("check needs the pinned closure");
         assert!(
             matches!(error_2, BackendError::BackendUnavailable { var: got, .. } if got == var),
@@ -226,10 +226,26 @@ fn configured_bazel_selective_points_at_update() {
         unread: None,
     };
     let request = Selection::Packages(vec!["rules_cc".to_owned()]);
-    let planned = plan_configured(ws(), &set, &request, false, false, &no_head(), &closure())
-        .expect_err("bazel pins are not resolved");
-    let checked = check_configured(ws(), &set, &request, false, false, &no_head(), &closure())
-        .expect_err("bazel pins are not checked per module");
+    let planned = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &request,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
+    .expect_err("bazel pins are not resolved");
+    let checked = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &request,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
+    .expect_err("bazel pins are not checked per module");
     for error in [planned, checked] {
         assert!(
             matches!(
@@ -247,44 +263,44 @@ fn configured_bazel_selective_points_at_update() {
 #[test]
 fn configured_uv_selective_and_offline_update_fail_closed() {
     let set = configured_set("apps/frontend");
-    let error = plan_configured(
-        ws(),
-        &set,
-        &Selection::Packages(vec!["anyio".to_owned()]),
-        false,
-        false,
-        &no_head(),
-        &closure(),
-    )
+    let error = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Packages(vec!["anyio".to_owned()]),
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect_err("configured selective stays unsupported");
     assert!(
         matches!(error, BackendError::Unsupported { .. }),
         "{error:?}"
     );
     assert!(error.to_string().contains("frontend"));
-    let error_2 = check_configured(
-        ws(),
-        &set,
-        &Selection::Packages(vec!["anyio".to_owned()]),
-        false,
-        false,
-        &no_head(),
-        &closure(),
-    )
+    let error_2 = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Packages(vec!["anyio".to_owned()]),
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect_err("configured selective check stays unsupported");
     assert!(
         matches!(error_2, BackendError::Unsupported { .. }),
         "{error_2:?}"
     );
-    let error_3 = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        true,
-        false,
-        &no_head(),
-        &closure(),
-    )
+    let error_3 = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: true,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect_err("offline update needs network");
     assert!(
         matches!(error_3, BackendError::OfflineRequired { .. }),
@@ -299,15 +315,15 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
 #[test]
 fn frozen_configured_update_is_locked_while_check_passes_through() {
     let set = configured_set("apps/frontend");
-    let error = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        true,
-        &no_head(),
-        &closure(),
-    )
+    let error = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: true,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect_err("configured update frozen");
     assert!(
         matches!(error, BackendError::FrozenLocked { .. }),
@@ -317,15 +333,15 @@ fn frozen_configured_update_is_locked_while_check_passes_through() {
         error.coded(),
         "frozen_locked: cannot change frontend resolution while frozen (re-run without --frozen to allow resolver changes)"
     );
-    let checked = check_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        true,
-        &no_head(),
-        &closure(),
-    )
+    let checked = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: true,
+        head: &no_head(),
+        closure: &closure(),
+    })
     .expect("configured check frozen");
     assert!(
         matches!(checked, CheckPlan::Run { .. }),

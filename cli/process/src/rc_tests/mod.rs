@@ -14,7 +14,7 @@ mod sandbox;
 mod slot_resources;
 
 const SYSTEM_RC: &str = if cfg!(windows) {
-    "/programdata/bazel.bazelrc"
+    "/programdata\\bazel.bazelrc"
 } else {
     "/etc/bazel.bazelrc"
 };

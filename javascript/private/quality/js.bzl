@@ -4,7 +4,7 @@ load("//core/quality:family_hooks.bzl", "default_files_hook", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
-visibility(["//avro/tests/conformance", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "eslint": {

@@ -1,6 +1,7 @@
 """Python real quality aspects."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
+load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list")
 
 visibility(["//core/quality/testdata", "//python/tests", "//tools/testing/conformance", "@dx_quality//..."])
@@ -63,6 +64,21 @@ def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
         search_lists = [real_search_list(sources, lambda f: ty_search_lines(f, workspace_name), getattr(info, "imports", depset()))],
     )
 
+_VENV_KIND = "_py_venv_lib"
+
+def _python_sources(target, ctx):
+    """Recognizes a plain Python target; the venv library next to each py_binary and py_test repeats their sources, so it owns none."""
+    if ctx.rule.kind == _VENV_KIND:
+        return upstream_files([], "python")
+    if _PyInfo not in target:
+        return None
+    groups = [getattr(ctx.rule.files, name, None) for name in ["srcs", "pyi_srcs", "main"]]
+    if groups[0] == None:
+        return None
+    return upstream_files({f: True for group in groups if group != None for f in group}.keys(), "python")
+
+RECOGNIZER = _python_sources
+
 HOOK_ORDER = ["ty"]
 
 HOOKS = {"ty": _ty_hook}
@@ -73,6 +89,7 @@ _CFG = real_config(
     shard = "py",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

@@ -168,6 +168,7 @@ QUALITY_CARRIERS = [
     "//cc/private:defs.bzl",
     "//cloudformation/private:defs.bzl",
     "//cmake/private:defs.bzl",
+    "//core/quality/testdata:attribute_shapes.bzl",
     "//core/quality/testdata:consumer_forward.bzl",
     "//core/quality/testdata:real_aspect_subject.bzl",
     "//core/quality/testdata:real_typecheck_subject.bzl",

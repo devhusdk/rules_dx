@@ -2,7 +2,7 @@ use super::discovery::{file_names, member_dirs, subdirs};
 use super::file_checks::in_dir;
 use super::layouts::project_packages;
 use super::npm::yaml_list;
-use super::types::{DependencySet, Registry};
+use super::types::DependencySet;
 use dx_ecosystems::{Ecosystem, name_matches};
 use std::fs;
 use std::io;
@@ -12,13 +12,8 @@ const CABAL_FILES: &str = "*.cabal";
 
 #[must_use]
 #[inline]
-pub fn locked_members(workspace: &Path, registry: &Registry) -> Vec<String> {
-    registry
-        .sets
-        .iter()
-        .filter_map(|set| members_of(workspace, set))
-        .flatten()
-        .collect()
+pub fn locked_members(workspace: &Path, set: &DependencySet) -> Vec<String> {
+    members_of(workspace, set).unwrap_or_default()
 }
 
 fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
@@ -93,6 +88,23 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
             Some(found)
         }
         Ecosystem::Bicep | Ecosystem::LuaRocks => matching(&dir, ".", file_name(manifest), &files),
+        Ecosystem::Hex => {
+            let project = read(manifest)?;
+            let apps_path = keyword_value(&project, "apps_path")?
+                .strip_prefix('"')?
+                .split_once('"')?
+                .0;
+            let apps = keyword_value(&project, "apps").map_or_else(
+                || dirs(&dx_path_core::join_relative(&dir, apps_path)?).ok(),
+                atom_list,
+            )?;
+            let members: Vec<String> = apps
+                .iter()
+                .map(|app| format!("{apps_path}/{app}"))
+                .collect();
+            let listed: Vec<&str> = members.iter().map(String::as_str).collect();
+            globbed(&listed, set.ecosystem.manifest_name())
+        }
         Ecosystem::Ansible
         | Ecosystem::Bazel
         | Ecosystem::Cargo
@@ -101,7 +113,6 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
         | Ecosystem::Dub
         | Ecosystem::Fpm
         | Ecosystem::Go
-        | Ecosystem::Hex
         | Ecosystem::Maven
         | Ecosystem::Nuget
         | Ecosystem::Opam
@@ -138,6 +149,24 @@ fn matching(
             .filter_map(|name| dx_path_core::join_relative(&folder, &name))
             .collect(),
     )
+}
+
+fn keyword_value<'text>(source: &'text str, key: &str) -> Option<&'text str> {
+    let (at, _) = source.match_indices(&format!("{key}:")).find(|&(at, _)| {
+        let before = source.get(..at).unwrap_or_default();
+        let line = before.rsplit('\n').next().unwrap_or_default();
+        !line.contains('#') && !before.ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
+    })?;
+    Some(source.get(at..)?.split_once(':')?.1.trim_start())
+}
+
+fn atom_list(value: &str) -> Option<Vec<String>> {
+    let (items, _) = value.strip_prefix('[')?.split_once(']')?;
+    items
+        .trim_end_matches(|ch: char| ch == ',' || ch.is_whitespace())
+        .split(',')
+        .map(|item| item.trim().strip_prefix(':').map(str::to_owned))
+        .collect()
 }
 
 fn pnpm_importers(lock: &str) -> Vec<&str> {

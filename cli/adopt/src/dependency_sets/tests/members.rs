@@ -20,6 +20,11 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         "cabal",
         "lock(name = \"set\", lock = \"//hs:cabal.lock.json\")",
     );
+    let hex = tag(
+        "elixir",
+        "hex",
+        "lock(name = \"set\", lock = \"//ex:hex.lock.json\")",
+    );
     let cases = [
         Case {
             files: &[(
@@ -104,6 +109,58 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             ),
         },
         Case {
+            files: &[
+                (
+                    "ex/mix.exs",
+                    "def project do\n  [\n    apps_path: \"apps\",\n    # apps: [:api],\n    extra_applications: [:logger]\n  ]\nend\n",
+                ),
+                ("ex/apps/api/mix.exs", ""),
+                ("ex/apps/web/mix.exs", ""),
+                ("ex/other/mix.exs", ""),
+            ],
+            members: &["ex/apps/api/mix.exs", "ex/apps/web/mix.exs"],
+            module: hex.clone(),
+        },
+        Case {
+            files: &[
+                (
+                    "ex/mix.exs",
+                    "def project, do: [apps_path: \"apps\", other_apps: [:api], apps: [\n    :web,\n  ], version: \"0.1.0\"]\n",
+                ),
+                ("ex/apps/api/mix.exs", ""),
+                ("ex/apps/web/mix.exs", ""),
+                ("ex/other/mix.exs", ""),
+            ],
+            members: &["ex/apps/web/mix.exs"],
+            module: hex.clone(),
+        },
+        Case {
+            files: &[
+                (
+                    "ex/mix.exs",
+                    "def project, do: [apps_path: \"apps\", apps: only()]\n",
+                ),
+                ("ex/apps/api/mix.exs", ""),
+                ("ex/apps/web/mix.exs", ""),
+                ("ex/other/mix.exs", ""),
+            ],
+            members: &[],
+            module: hex.clone(),
+        },
+        Case {
+            files: &[
+                (
+                    "ex/mix.exs",
+                    "# apps_path: \"apps\"\ndef project, do: [app: :one]\n",
+                ),
+                ("ex/apps/api/mix.exs", ""),
+                ("ex/apps/web/mix.exs", ""),
+                ("ex/other/mix.exs", ""),
+            ],
+            members: &[],
+            module: hex,
+        },
+        Case {
             files: &[("infra/main.bicep", ""), ("infra/sub/other.bicep", "")],
             members: &["infra/main.bicep"],
             module: tag(
@@ -121,7 +178,11 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             drop(dx_testing::write_at(root, rel, text));
         }
         let registry = load(root).expect("loads").expect("hubs");
-        let mut found = locked_members(root, &registry);
+        let mut found: Vec<String> = registry
+            .sets
+            .iter()
+            .flat_map(|set| locked_members(root, set))
+            .collect();
         let mut wanted = dx_testing::cli::strings(case.members);
         found.sort_unstable();
         wanted.sort_unstable();

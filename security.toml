@@ -229,7 +229,7 @@ expires = "2027-06-01"
 
 [[uncovered]]
 set = "julia/tests/fixtures/{extension,extension/*,hello/app}/Project.toml"
-reason = "Declares only packages of the same test tree."
+reason = "Declares only packages of the same test tree or the Julia standard library."
 expires = "2027-06-01"
 
 [[uncovered]]

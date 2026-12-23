@@ -53,7 +53,7 @@ use crate::audit_reports::write_reports;
 use crate::audit_uncovered::{AuditTree, Uncovered};
 use core::mem;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::ResolvedSet;
+use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
 use dx_audit::DEFAULT_SCOPE;
 use dx_audit::exception::{UncoveredAcceptance, validate_uncovered};
 use dx_audit::outcome;
@@ -142,9 +142,16 @@ fn load_audit(
     let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
         .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
     let uncovered = if invocation.command == Command::Security {
-        let members = dependency_sets::locked_members(workspace, &registry);
-        let owned: BTreeSet<&str> = registry
+        let audited: Vec<&DependencySet> = registry
             .sets
+            .iter()
+            .filter(|set| !audit_locks::is_excluded(set, &excludes))
+            .collect();
+        let members: Vec<String> = audited
+            .iter()
+            .flat_map(|set| dependency_sets::locked_members(workspace, set))
+            .collect();
+        let owned: BTreeSet<&str> = audited
             .iter()
             .flat_map(|set| set.locks.iter().chain(&set.manifests))
             .chain(&members)

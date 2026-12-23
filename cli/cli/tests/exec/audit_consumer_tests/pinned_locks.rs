@@ -351,6 +351,26 @@ fn a_manifest_beside_a_set_is_reported_until_accepted() {
     assert_eq!(code, 0i32, "{out}{err}");
 }
 
+#[test]
+fn members_of_an_excluded_set_are_reported_until_accepted() {
+    let harness = dub_harness("excluded-members");
+    let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n";
+    harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{npm}"));
+    harness.write_source("dx.toml", "[scope]\nexclude = [\"//web/...\"]\n");
+    harness.write_source(
+        "web/pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  ../shared: {}\n",
+    );
+    for dir in ["web", "shared"] {
+        harness.write_source(
+            &format!("{dir}/package.json"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        );
+    }
+    let path = "shared/package.json";
+    assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, path);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_is_reported_unless_its_target_is_audited_or_reported() {

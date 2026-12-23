@@ -1818,6 +1818,7 @@ dx_pins.archive(
         "//patches/rules_julia:package_cpu_target.patch",
         "//patches/rules_julia:runtime_directories.patch",
         "//patches/rules_julia:link_time.patch",
+        "//patches/rules_julia:launcher_host_names.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

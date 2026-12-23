@@ -1,7 +1,7 @@
 use super::{
     Asset, Built, GitHub, PLAN, Pin, PinFile, Pins, Published, Release, SIDECARS, SUMS, built,
     checked, digests, parse_pins, parse_plan, parse_registry, parse_release, planned, publish,
-    push, release_name, render_pins, render_plan, render_sums, verify, write_pins,
+    push, release_name, render_pins, render_plan, render_sums, told_to_wait, verify, write_pins,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -28,15 +28,14 @@ impl GitHub for Fake {
         Ok(self.releases.clone())
     }
 
-    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String> {
+    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<Release, String> {
         self.calls
             .push(format!("create {tag} [{notes}] {}", names(files)));
         let mut created = held(tag, files, true);
         if let Some(digest) = created.assets.get_mut(&self.corrupted) {
             *digest = Some("sha256:00".to_owned());
         }
-        self.releases.push(created);
-        Ok(())
+        Ok(created)
     }
 
     fn publish(&mut self, id: &str) -> Result<(), String> {
@@ -437,6 +436,28 @@ fn publish_leaves_a_draft_unpublished_when_github_holds_other_bytes() {
             "{:?}",
             gh.calls
         );
+    }
+}
+
+#[test]
+fn a_refused_write_waits_only_as_long_as_github_says() {
+    let wait = |head: &str| told_to_wait(head, 1000).map(|wait| wait.as_secs());
+    for (head, seconds) in [
+        ("HTTP/2.0 403 Forbidden\nRetry-After: 60", Some(60)),
+        ("HTTP/2.0 429 Too Many\nretry-after: 0", Some(1)),
+        (
+            "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Reset: 1090",
+            Some(90),
+        ),
+        (
+            "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 7\nX-Ratelimit-Reset: 1090",
+            None,
+        ),
+        ("HTTP/2.0 403 Forbidden", None),
+        ("HTTP/2.0 500 Oops\nRetry-After: 60", None),
+        ("", None),
+    ] {
+        assert_eq!(wait(head), seconds, "{head}");
     }
 }
 

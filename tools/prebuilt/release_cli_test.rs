@@ -9,26 +9,43 @@ mod tests {
     const NO_PINS: &str = r#"{"tools": {}, "urls": ["https://prebuilts/{release}/{asset}"]}"#;
     const GH: &str = r#"printf '%s ' "$@" | tr '\n' ' ' >> calls
 echo >> calls
+say() { printf 'HTTP/2.0 %s\r\nContent-Type: application/json\r\n%s\r\n' "$1" "$2"; }
 case "$*" in
-  *"$(cat refused)"*) echo refused >&2; exit 1 ;;
+  *"$(cat refused)"*) say '500 Oops' ''; echo refused >&2; exit 1 ;;
 esac
+if [ -f limited ]; then
+  case "$*" in
+    *"$(cat limited)"*) rm limited; say '403 Forbidden' "$(printf 'Retry-After: 1\r\n.')" | tr -d .; echo limited >&2; exit 1 ;;
+  esac
+fi
 releases=repos/owner/repo/releases
-case "$1 $2 $*" in
-  "release create "*)
-    tag=$3
-    assets=
-    for file in "$@"; do
-      if [ -f "$file" ]; then
-        sum=$(sha256sum "$file")
-        assets="$assets,{\"name\":\"${file##*/}\",\"digest\":\"sha256:${sum%% *}\"}"
-      fi
-    done
-    echo "{\"id\":$(wc -l < calls),\"tag\":\"$tag\",\"draft\":true,\"assets\":[${assets#,}]}" >> releases ;;
-  "api $releases "*) cat releases ;;
-  "api $releases/"*"--method PATCH -F draft=false "*) sed -i "/\"id\":${2##*/},/s/\"draft\":true/\"draft\":false/" releases ;;
+id=${2#https://uploads.github.com/}
+id=${id#"$releases"/}
+id=${id%%/*}
+case "$2 $* " in
+  "$releases "*" --paginate "*) find listed -type f -exec cat {} + ;;
+  "$releases "*" --method POST "*)
+    id=$(wc -l < calls)
+    tag=${7#tag_name=}
+    echo "{\"id\":$id,\"tag\":\"$tag\",\"draft\":true,\"assets\":[]}" > "held/$id"
+    say '201 Created' ''
+    echo "{\"id\":$id}" ;;
+  "https://uploads.github.com/$releases/$id/assets?name="*" --method POST "*)
+    sum=$(sha256sum "$9")
+    sed -i "s/]}/,{\"name\":\"${2##*=}\",\"digest\":\"sha256:${sum%% *}\"}]}/; s/\[,/[/" "held/$id"
+    say '201 Created' '' ;;
+  "$releases/$id "*" --jq "*) cat "held/$id" ;;
+  "$releases/$id "*" --method PATCH -F draft=false "*)
+    sed -i 's/"draft":true/"draft":false/' "held/$id"
+    say '200 OK' '' ;;
+  "$releases/$id "*" --method DELETE "*)
+    rm "held/$id"
+    say '204 No Content' '' ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 "#;
+
+    const CREATE: &str = "api repos/owner/repo/releases --include --method POST ";
 
     struct Workspace(TempDir);
 
@@ -37,12 +54,12 @@ esac
             let dir = tempdir("prebuilt-release");
             for (path, text) in [
                 (PINS, NO_PINS),
-                ("releases", ""),
                 ("refused", "nothing is refused"),
                 ("calls", ""),
             ] {
                 write_file(dir.path(), path, text);
             }
+            std::fs::create_dir_all(dir.path().join("held")).expect("create");
             dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
             for asset in registry().lines().filter_map(|line| line.split(' ').nth(2)) {
                 for (suffix, text) in [
@@ -90,6 +107,15 @@ esac
         }
 
         fn publish(&self) -> Output {
+            let listed = self.0.path().join("listed");
+            if listed.exists() {
+                std::fs::remove_dir_all(&listed).expect("remove");
+            }
+            std::fs::create_dir_all(&listed).expect("create");
+            for entry in self.held() {
+                let _copied = std::fs::copy(&entry, listed.join(entry.file_name().expect("name")))
+                    .expect("copy");
+            }
             self.run(&[
                 "publish",
                 "--assets",
@@ -141,8 +167,18 @@ esac
             ])
         }
 
+        fn held(&self) -> Vec<std::path::PathBuf> {
+            std::fs::read_dir(self.0.path().join("held"))
+                .expect("list")
+                .map(|entry| entry.expect("an entry").path())
+                .collect()
+        }
+
         fn releases(&self) -> BTreeSet<(String, bool)> {
-            self.read("releases")
+            self.held()
+                .iter()
+                .map(|path| dx_testing::read(path))
+                .collect::<String>()
                 .lines()
                 .map(|line| {
                     let release: serde_json::Value =
@@ -185,11 +221,10 @@ esac
             pins["urls"],
             serde_json::json!(["https://prebuilts/{release}/{asset}"])
         );
-        let created = workspace.calls("release create ");
+        let created = workspace.calls(CREATE);
         for call in &created {
             for part in [
-                " --draft ",
-                " --repo owner/repo ",
+                " -F draft=true ",
                 "built from https://commit in https://run.",
             ] {
                 assert!(call.contains(part), "{call}");
@@ -198,34 +233,55 @@ esac
 
         dx_testing::assert_success(&workspace.publish());
         dx_testing::assert_success(&workspace.pin());
-        assert_eq!(workspace.calls("release create "), created);
+        assert_eq!(workspace.calls(CREATE), created);
         assert_eq!(show(), pushed);
     }
 
     #[test]
-    fn a_publish_that_fails_halfway_fails_and_a_second_one_finishes_the_rest() {
+    fn a_publish_that_fails_halfway_leaves_a_draft_that_the_next_one_replaces() {
         let workspace = Workspace::new();
         workspace.plan();
         dx_testing::assert_success(&workspace.publish());
         let every = workspace.releases();
         let (last, _) = every.last().expect("a release").clone();
-        write_file(workspace.0.path(), "releases", "");
-        write_file(
-            workspace.0.path(),
-            "refused",
-            &format!("release create {last} "),
-        );
-        let done = workspace.publish();
-        dx_testing::assert_exit_code(&done, 1);
-        let stderr = dx_testing::exit_codes::stderr(&done);
-        assert!(stderr.contains("refused"), "{stderr}");
-        assert!(!workspace.releases().contains(&(last, false)));
+        let tool_file = workspace
+            .calls("api https://uploads.github.com/")
+            .pop()
+            .expect("an upload");
+        let url = tool_file.split(' ').nth(1).expect("a url");
+        let name = url.rsplit('=').next().expect("a name").to_owned();
+        for release in workspace.held() {
+            std::fs::remove_file(release).expect("remove");
+        }
+        write_file(workspace.0.path(), "refused", &format!("?name={name} "));
+        for _run in 0..2 {
+            let done = workspace.publish();
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(stderr.contains("refused"), "{stderr}");
+            let mut half = every.clone();
+            assert!(half.remove(&(last.clone(), false)));
+            assert!(half.insert((last.clone(), true)));
+            assert_eq!(workspace.releases(), half);
+        }
 
         write_file(workspace.0.path(), "refused", "nothing is refused");
         write_file(workspace.0.path(), "calls", "");
         dx_testing::assert_success(&workspace.publish());
         assert_eq!(workspace.releases(), every);
-        assert_eq!(workspace.calls("release create ").len(), 1);
+        assert_eq!(workspace.held().len(), every.len());
+        assert_eq!(workspace.calls(CREATE).len(), 1);
+    }
+
+    #[test]
+    fn a_write_that_github_limits_is_sent_again_after_the_time_it_names() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        write_file(workspace.0.path(), "limited", "uploads.github.com");
+        dx_testing::assert_success(&workspace.publish());
+        let uploads = workspace.calls("api https://uploads.github.com/");
+        assert_eq!(uploads[0], uploads[1]);
+        assert!(workspace.releases().iter().all(|&(_, draft)| !draft));
     }
 
     #[test]

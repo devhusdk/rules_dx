@@ -9,6 +9,8 @@ use std::io::{self, Write as _};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 
@@ -30,6 +32,10 @@ const COMMITTER: [&str; 4] = [
 ];
 
 const TIMEOUT: Duration = Duration::from_mins(30);
+
+const WAIT_LIMIT: Duration = Duration::from_mins(30);
+
+const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
 const USAGE: &str = "usage: release plan --assets DIR --out DIR
        release publish --assets DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
@@ -93,7 +99,7 @@ struct Built {
 
 trait GitHub {
     fn releases(&mut self) -> Result<Vec<Release>, String>;
-    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String>;
+    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<Release, String>;
     fn publish(&mut self, id: &str) -> Result<(), String>;
     fn delete(&mut self, id: &str) -> Result<(), String>;
 }
@@ -543,12 +549,7 @@ fn publish(
         for draft in releases.iter().filter(|release| &release.tag == tag) {
             gh.delete(&draft.id)?;
         }
-        gh.create(tag, notes, files)?;
-        let draft = gh
-            .releases()?
-            .into_iter()
-            .find(|release| &release.tag == tag && release.draft)
-            .ok_or_else(|| format!("{tag}: GitHub does not list the draft"))?;
+        let draft = gh.create(tag, notes, files)?;
         let Differences { errors, sidecars } = compare(&draft, files, digests);
         let differences = [errors, sidecars].concat();
         if !differences.is_empty() {
@@ -606,23 +607,64 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+fn told_to_wait(head: &str, now: u64) -> Option<Duration> {
+    let mut lines = head.lines();
+    let status = lines.next()?.split_whitespace().nth(1)?;
+    if !matches!(status, "403" | "429") {
+        return None;
+    }
+    let headers: BTreeMap<String, u64> = lines
+        .filter_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            Some((name.to_ascii_lowercase(), value.trim().parse().ok()?))
+        })
+        .collect();
+    let seconds = headers.get("retry-after").copied().or_else(|| {
+        let reset = headers.get("x-ratelimit-reset")?;
+        (headers.get("x-ratelimit-remaining") == Some(&0)).then(|| reset.saturating_sub(now))
+    })?;
+    Some(Duration::from_secs(seconds.max(1)))
+}
+
 struct GhCli {
     repo: String,
+    waited: Duration,
 }
 
 impl GhCli {
-    fn gh(&self, args: &[&str]) -> Command {
-        let mut command = Command::new("gh");
-        let _configured: &mut Command = command.args(args).args(["--repo", &self.repo]);
-        command
-    }
-
-    fn api(&self, path: &str, args: &[&str]) -> Result<String, String> {
+    fn read(&self, path: &str, args: &[&str]) -> Result<String, String> {
         let mut command = Command::new("gh");
         let _configured: &mut Command = command
             .args(["api", &format!("repos/{}/{path}", self.repo)])
             .args(args);
         checked(command)
+    }
+
+    fn write(&mut self, method: &str, url: &str, args: &[&str]) -> Result<String, String> {
+        loop {
+            let mut command = Command::new("gh");
+            let _configured: &mut Command = command
+                .args(["api", url, "--include", "--method", method])
+                .args(args);
+            let done = run_captured(&mut command, TIMEOUT).map_err(|err| err.to_string())?;
+            let answer = done.stdout_text().replace('\r', "");
+            let (head, body) = answer.split_once("\n\n").unwrap_or((&answer, ""));
+            if done.success() {
+                return Ok(body.to_owned());
+            }
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|err| err.to_string())?;
+            let wait = told_to_wait(head, now.as_secs())
+                .filter(|wait| self.waited + *wait <= WAIT_LIMIT)
+                .ok_or_else(|| format!("{method} {url}: {}", done.stderr_text().trim()))?;
+            self.waited += wait;
+            thread::sleep(wait);
+        }
+    }
+
+    fn release_url(&self, id: &str) -> String {
+        format!("repos/{}/releases/{id}", self.repo)
     }
 }
 
@@ -661,57 +703,65 @@ fn parse_release(line: &str) -> Result<Release, String> {
 
 impl GitHub for GhCli {
     fn releases(&mut self) -> Result<Vec<Release>, String> {
-        self.api(
-            "releases",
-            &[
-                "--paginate",
-                "--jq",
-                ".[] | {id, tag: .tag_name, draft, assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}",
-            ],
-        )?
-        .lines()
-        .map(parse_release)
-        .collect()
+        let query = format!(".[] | {RELEASE_QUERY}");
+        self.read("releases", &["--paginate", "--jq", &query])?
+            .lines()
+            .map(parse_release)
+            .collect()
     }
 
-    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String> {
-        let mut command = self.gh(&[
-            "release",
-            "create",
-            tag,
-            "--draft",
-            "--latest=false",
-            "--title",
-            tag,
-            "--notes",
-            notes,
-        ]);
-        let _files: &mut Command = command.args(files);
-        checked(command).map(drop)
+    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<Release, String> {
+        let created = self.write(
+            "POST",
+            &format!("repos/{}/releases", self.repo),
+            &[
+                "-f",
+                &format!("tag_name={tag}"),
+                "-f",
+                &format!("name={tag}"),
+                "-f",
+                &format!("body={notes}"),
+                "-F",
+                "draft=true",
+            ],
+        )?;
+        let id = serde_json::from_str::<Value>(&created)
+            .ok()
+            .and_then(|release| release.get("id")?.as_u64())
+            .ok_or_else(|| format!("{tag}: GitHub created a release without an id"))?
+            .to_string();
+        for file in files {
+            let url = format!(
+                "https://uploads.github.com/{}/assets?name={}",
+                self.release_url(&id),
+                file_name(file)
+            );
+            let input = file.to_string_lossy();
+            let _uploaded = self.write(
+                "POST",
+                &url,
+                &[
+                    "--header",
+                    "Content-Type: application/octet-stream",
+                    "--input",
+                    &input,
+                ],
+            )?;
+        }
+        parse_release(&self.read(&format!("releases/{id}"), &["--jq", RELEASE_QUERY])?)
     }
 
     fn publish(&mut self, id: &str) -> Result<(), String> {
-        self.api(
-            &format!("releases/{id}"),
-            &[
-                "--method",
-                "PATCH",
-                "-F",
-                "draft=false",
-                "-f",
-                "make_latest=false",
-                "--silent",
-            ],
+        self.write(
+            "PATCH",
+            &self.release_url(id),
+            &["-F", "draft=false", "-f", "make_latest=false"],
         )
         .map(drop)
     }
 
     fn delete(&mut self, id: &str) -> Result<(), String> {
-        self.api(
-            &format!("releases/{id}"),
-            &["--method", "DELETE", "--silent"],
-        )
-        .map(drop)
+        self.write("DELETE", &self.release_url(id), &[]).map(drop)
     }
 }
 
@@ -759,6 +809,7 @@ fn run(args: &[String]) -> Result<String, String> {
     let github = || {
         required(&options, "repo").map(|repo| GhCli {
             repo: repo.to_owned(),
+            waited: Duration::ZERO,
         })
     };
     let registry = parse_registry(REGISTRY)?;

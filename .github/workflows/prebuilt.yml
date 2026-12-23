@@ -18,7 +18,6 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-  PREBUILTS: rules_dx_prebuilts
 
 jobs:
   resolve:
@@ -29,11 +28,12 @@ jobs:
       contents: read
     outputs:
       commit: ${{ steps.resolve.outputs.commit }}
+      prebuilts: ${{ steps.resolve.outputs.prebuilts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Resolve the branch
+      - name: Resolve the branch and the repository of the releases
         id: resolve
         env:
           BRANCH: ${{ inputs.branch }}
@@ -42,36 +42,58 @@ jobs:
 
   app:
     name: app (the update App can write the prebuilt releases)
+    needs: resolve
     runs-on: ubuntu-slim
     timeout-minutes: 5
     environment: update-app
     permissions: {}
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
+      PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
     steps:
       - name: Require the update App
         if: ${{ env.HAS_APP != 'true' }}
         run: echo "::error::DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY are not set, so nothing was built. The App creates the releases, and a pins commit pushed with the workflow token starts no CI." && exit 1
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: key
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          permission-metadata: read
+      - name: Say that the key or the App ID is wrong
+        if: ${{ failure() && steps.key.outcome == 'failure' }}
+        run: echo "::error::GitHub refused the update App for $GITHUB_REPOSITORY itself, so DX_UPDATE_APP_ID or DX_UPDATE_APP_PRIVATE_KEY is wrong. Compare App ID and Private keys on https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/apps/devhusdk-dx-update with the secrets on $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions and in the environment update-app. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: installed
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.resolve.outputs.prebuilts }}
+          permission-metadata: read
+      - name: Say that the App is not installed on the prebuilt repository
+        if: ${{ failure() && steps.installed.outcome == 'failure' }}
+        run: echo "::error::the key works, but the update App is not installed on $GITHUB_REPOSITORY_OWNER/$PREBUILTS. Open https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/installations, devhusdk-dx-update, Configure, Repository access, add $PREBUILTS and save. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: prebuilts
         with:
           app-id: ${{ secrets.DX_UPDATE_APP_ID }}
           private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ env.PREBUILTS }}
+          repositories: ${{ needs.resolve.outputs.prebuilts }}
           permission-contents: write
+      - name: Say that the App may not write contents
+        if: ${{ failure() && steps.prebuilts.outcome == 'failure' }}
+        run: echo "::error::the update App is installed on $GITHUB_REPOSITORY_OWNER/$PREBUILTS without Contents write. Open https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/apps/devhusdk-dx-update/permissions, Repository permissions, set Contents to Read and write and save, then accept the new permission on https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/installations. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
       - name: List a release of the prebuilt repository
         env:
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
         run: gh api "repos/$GITHUB_REPOSITORY_OWNER/$PREBUILTS/releases?per_page=1" --silent
-      - name: Say what to grant
-        if: ${{ failure() && env.HAS_APP == 'true' }}
-        run: echo "::error::the update App got no token for $GITHUB_REPOSITORY_OWNER/$PREBUILTS, so nothing was built. Open https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/installations, then devhusdk-dx-update, Configure, Repository access, add $PREBUILTS and save."
 
   build:
     name: build (${{ matrix.platform }})
     needs: [resolve, app]
-    timeout-minutes: 180
+    timeout-minutes: 300
     defaults:
       run:
         shell: bash
@@ -94,8 +116,8 @@ jobs:
           free-disk: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
           local-repo-contents-cache: false
-      - name: Build the recipes of this host twice, compare the bytes and stage the assets
-        run: bash tools/prebuilt/build.sh "$RUNNER_TEMP/dx-prebuilt"
+      - name: Build the recipes of this host, build them again without any cache, compare the files and stage them
+        run: bash tools/prebuilt/build_twice.sh "$RUNNER_TEMP/dx-prebuilt"
       - name: Report the background disk cleanup without failing the build
         if: ${{ !cancelled() }}
         uses: ./.github/actions/free-disk-report
@@ -177,12 +199,13 @@ jobs:
           app-id: ${{ secrets.DX_UPDATE_APP_ID }}
           private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ env.PREBUILTS }}
+          repositories: ${{ needs.resolve.outputs.prebuilts }}
           permission-contents: write
       - name: Check the files against the plan and publish the releases that are missing
         env:
           COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
+          PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
         run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --plan "$RUNNER_TEMP/dx-plan" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: branch

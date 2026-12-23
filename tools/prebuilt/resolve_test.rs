@@ -8,9 +8,28 @@ mod tests {
 cat commit
 "#;
 
-    fn resolve(reference: &str, branch: &str, commit: &str) -> (Output, String, String) {
+    const PINS: &str = r#"{
+  "tools": {},
+  "urls": [
+    "https://github.com/owner/files/releases/download/{release}/{asset}",
+    "https://mirror/{release}/{asset}"
+  ]
+}
+"#;
+
+    fn resolve(
+        reference: &str,
+        branch: &str,
+        commit: &str,
+        pins: &str,
+    ) -> (Output, String, String) {
         let dir = tempdir("prebuilt-resolve");
-        for (path, text) in [("asked", ""), ("commit", commit), ("output", "")] {
+        for (path, text) in [
+            ("asked", ""),
+            ("commit", commit),
+            ("output", ""),
+            ("cli/prebuilt/prebuilt.json", pins),
+        ] {
             write_file(dir.path(), path, text);
         }
         dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
@@ -34,9 +53,9 @@ cat commit
     #[test]
     fn a_run_on_main_resolves_exactly_the_named_branch() {
         for branch in ["topic", "feature/x", "a$(touch pwned)*"] {
-            let (done, output, asked) = resolve("refs/heads/main", branch, "abc\n");
+            let (done, output, asked) = resolve("refs/heads/main", branch, "abc\n", PINS);
             dx_testing::assert_success(&done);
-            assert_eq!(output, "commit=abc\n");
+            assert_eq!(output, "commit=abc\nprebuilts=files\n");
             for argument in [
                 "owner=owner".to_owned(),
                 "name=repo".to_owned(),
@@ -48,17 +67,40 @@ cat commit
     }
 
     #[test]
-    fn a_run_on_another_ref_or_for_a_missing_branch_fails() {
-        for (reference, commit, reason) in [
-            ("refs/heads/topic", "abc\n", "--ref main"),
-            ("refs/tags/main", "abc\n", "--ref main"),
-            ("refs/heads/main", "\n", "has no branch topic"),
+    fn a_wrong_ref_a_wrong_branch_or_an_unclear_repository_fails() {
+        let foreign = PINS.replace("/owner/", "/other/");
+        let two = PINS.replace(
+            "https://mirror/",
+            "https://github.com/owner/more/releases/download/",
+        );
+        for (reference, branch, commit, pins, reason) in [
+            ("refs/heads/topic", "topic", "abc\n", PINS, "--ref main"),
+            ("refs/tags/main", "topic", "abc\n", PINS, "--ref main"),
+            ("refs/heads/main", "main", "abc\n", PINS, "pull request"),
+            (
+                "refs/heads/main",
+                "topic",
+                "\n",
+                PINS,
+                "has no branch topic",
+            ),
+            ("refs/heads/main", "topic", "abc\n", &foreign, "release URL"),
+            ("refs/heads/main", "topic", "abc\n", &two, "release URL"),
         ] {
-            let (done, output, _asked) = resolve(reference, "topic", commit);
+            let (done, output, _asked) = resolve(reference, branch, commit, pins);
             dx_testing::assert_exit_code(&done, 1);
             let stdout = String::from_utf8_lossy(&done.stdout);
             assert!(stdout.contains(reason), "{stdout}");
             assert_eq!(output, "");
         }
+    }
+
+    #[test]
+    fn the_checked_in_pins_name_the_prebuilt_repository() {
+        let pins = dx_testing::read(&dx_testing::env_file("DX_PREBUILT_PINS"));
+        let owned = pins.replace("github.com/devhusdk/", "github.com/owner/");
+        let (done, output, _asked) = resolve("refs/heads/main", "topic", "abc\n", &owned);
+        dx_testing::assert_success(&done);
+        assert!(output.contains("prebuilts="), "{output}");
     }
 }

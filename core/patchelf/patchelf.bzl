@@ -3,7 +3,7 @@
 load("//core:ghcr.bzl", "fetch_cell")
 load("//core:host.bzl", "host_cell")
 
-visibility(["//java/private/grpc", "//swift/private/toolchain"])
+visibility("//...")
 
 _DIR = "_patchelf"
 

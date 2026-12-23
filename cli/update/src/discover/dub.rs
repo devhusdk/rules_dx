@@ -1,8 +1,7 @@
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
+use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
 use alloc::collections::BTreeMap;
-use core::cmp::Ordering;
 use dx_lockfiles::dub::Selection;
 
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
@@ -16,41 +15,17 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    for selections in locks {
-        for (name, current) in pinned(selections) {
-            if !wanted(only, &name) {
-                continue;
-            }
-            let url = format!("{base}/api/packages/{name}/latest");
-            let latest = match fetch.get(&url).and_then(|body| latest(&body)) {
-                Ok(latest) => latest,
-                Err(reason) => {
-                    found.errors.push(LookupError {
-                        location: None,
-                        package: name,
-                        reason: reason.to_string(),
-                        set: set.to_owned(),
-                    });
-                    continue;
-                }
-            };
-            let prerelease = latest.contains('-');
-            if (prereleases || !prerelease) && release_cmp(&latest, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
-                    current,
-                    latest,
-                    package: name,
-                    prerelease,
-                    published: None,
-                    repo: None,
-                    set: set.to_owned(),
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+    let declared = locks.iter().flat_map(pinned);
+    compare_declared(set, declared, only, release_cmp, |name| {
+        let version = latest(&fetch.get(&format!("{base}/api/packages/{name}/latest"))?)?;
+        let prerelease = version.contains('-');
+        Ok((prereleases || !prerelease).then_some(Latest {
+            prerelease,
+            published: None,
+            repo: None,
+            version,
+        }))
+    })
 }
 
 fn pinned(selections: &BTreeMap<String, Selection>) -> impl Iterator<Item = (String, String)> {
@@ -73,6 +48,7 @@ fn latest(body: &str) -> Result<String, DxError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Candidate, LookupError};
     use super::*;
 
     fn locks() -> [BTreeMap<String, Selection>; 1] {

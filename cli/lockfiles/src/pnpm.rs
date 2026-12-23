@@ -1,0 +1,286 @@
+use alloc::collections::BTreeMap;
+use serde::Deserialize as _;
+use yaml_serde::{Deserializer, Mapping, Value};
+
+use crate::{Error, checked};
+
+const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "optionalDependencies", "devDependencies"];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Dependency {
+    pub name: String,
+    pub specifier: String,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Package {
+    pub name: String,
+    pub resolution: BTreeMap<String, String>,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Lock {
+    pub importers: BTreeMap<String, Vec<Dependency>>,
+    pub packages: Vec<Package>,
+}
+
+#[inline]
+pub fn lock(text: &str) -> Result<Option<Lock>, Error> {
+    let mut lock = None;
+    for document in Deserializer::from_str(checked(text)?) {
+        let value = Value::deserialize(document).map_err(|error| Error {
+            line: error.location().map(|location| location.line()),
+            message: error.to_string(),
+        })?;
+        if !value.is_null() {
+            read_document(&value, lock.get_or_insert_default())?;
+        }
+    }
+    Ok(lock)
+}
+
+fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
+    let root = mapping(value, "pnpm lock")?;
+    check_version(root)?;
+    if let Some(importers) = section(root, "importers", "importers")? {
+        for (key, body) in importers {
+            let importer = text_key(key, "importers")?;
+            read_importer(importer, body, lock)?;
+        }
+    } else if DEPENDENCY_SECTIONS
+        .iter()
+        .any(|field| root.contains_key(*field))
+    {
+        read_importer(".", value, lock)?;
+    }
+    for (key, detail) in section(root, "packages", "packages")?.into_iter().flatten() {
+        lock.packages
+            .push(package(text_key(key, "packages")?, detail)?);
+    }
+    Ok(())
+}
+
+fn check_version(root: &Mapping) -> Result<(), Error> {
+    let version = match root.get("lockfileVersion") {
+        Some(Value::String(version)) => version.clone(),
+        Some(Value::Number(version)) => version.to_string(),
+        _ => "(missing)".to_owned(),
+    };
+    if version.split('.').next() == Some("9") {
+        return Ok(());
+    }
+    Err(Error::new(format!(
+        "unsupported pnpm lockfileVersion {version}; dx reads lockfileVersion 9.0"
+    )))
+}
+
+fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> {
+    let entries = lock.importers.entry(key.to_owned()).or_default();
+    if body.is_null() {
+        return Ok(());
+    }
+    let importer = mapping(body, &format!("importer '{key}'"))?;
+    for field in DEPENDENCY_SECTIONS {
+        let place = format!("importer '{key}' {field}");
+        for (name_key, value) in section(importer, field, &place)?.into_iter().flatten() {
+            let name = text_key(name_key, &place)?;
+            let context = format!("{place}.{name}");
+            let entry = mapping(value, &context)?;
+            entries.push(Dependency {
+                name: name.to_owned(),
+                specifier: string_field(entry, "specifier", &context)?,
+                version: string_field(entry, "version", &context)?,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn package(key: &str, detail: &Value) -> Result<Package, Error> {
+    let (name, version) =
+        split_key(key).ok_or_else(|| Error::new(format!("cannot resolve package key `{key}`")))?;
+    let resolution = detail
+        .get("resolution")
+        .and_then(Value::as_mapping)
+        .into_iter()
+        .flatten()
+        .filter_map(|(field, value)| Some((field.as_str()?.to_owned(), value.as_str()?.to_owned())))
+        .collect();
+    Ok(Package {
+        name: name.to_owned(),
+        resolution,
+        version: version.to_owned(),
+    })
+}
+
+fn split_key(key: &str) -> Option<(&str, &str)> {
+    let (at, _) = key.char_indices().skip(1).find(|&(_, ch)| ch == '@')?;
+    let (name, rest) = key.split_at_checked(at)?;
+    let version = rest.strip_prefix('@')?.split('(').next()?;
+    (!version.is_empty()).then_some((name, version))
+}
+
+fn mapping<'value>(value: &'value Value, place: &str) -> Result<&'value Mapping, Error> {
+    value
+        .as_mapping()
+        .ok_or_else(|| Error::new(format!("{place} must be a mapping")))
+}
+
+fn section<'value>(
+    parent: &'value Mapping,
+    field: &str,
+    place: &str,
+) -> Result<Option<&'value Mapping>, Error> {
+    parent
+        .get(field)
+        .filter(|value| !value.is_null())
+        .map(|value| mapping(value, place))
+        .transpose()
+}
+
+fn text_key<'value>(key: &'value Value, place: &str) -> Result<&'value str, Error> {
+    key.as_str()
+        .ok_or_else(|| Error::new(format!("{place} has a non-string key")))
+}
+
+fn string_field(entry: &Mapping, field: &str, place: &str) -> Result<String, Error> {
+    entry
+        .get(field)
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| Error::new(format!("{place} needs a string {field}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_document_adds_its_importers_and_packages() {
+        let text = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  a@1.0.0:\n    resolution: {integrity: sha512-a}\n---\nlockfileVersion: 9.0\nimporters:\n  .:\n    devDependencies:\n      '@s/b':\n        specifier: ^2.0.0\n        version: 2.0.0(a@1.0.0)\n  web: null\npackages:\n  '@s/b@2.0.0': {}\n---\n";
+        let dependency = |name: &str, specifier: &str, version: &str| Dependency {
+            name: name.to_owned(),
+            specifier: specifier.to_owned(),
+            version: version.to_owned(),
+        };
+        let package = |name: &str, version: &str, resolution: &[(&str, &str)]| Package {
+            name: name.to_owned(),
+            resolution: resolution
+                .iter()
+                .map(|&(field, value)| (field.to_owned(), value.to_owned()))
+                .collect(),
+            version: version.to_owned(),
+        };
+        assert_eq!(
+            lock(text),
+            Ok(Some(Lock {
+                importers: BTreeMap::from([
+                    (
+                        ".".to_owned(),
+                        vec![
+                            dependency("a", "^1.0.0", "1.0.0"),
+                            dependency("@s/b", "^2.0.0", "2.0.0(a@1.0.0)"),
+                        ]
+                    ),
+                    ("web".to_owned(), Vec::new()),
+                ]),
+                packages: vec![
+                    package("a", "1.0.0", &[("integrity", "sha512-a")]),
+                    package("@s/b", "2.0.0", &[]),
+                ],
+            }))
+        );
+    }
+
+    #[test]
+    fn a_text_without_content_holds_no_lock() {
+        for text in ["", " \n", "null\n", "---\nnull\n...\n", "# note\n"] {
+            assert_eq!(lock(text), Ok(None), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_package_key_splits_after_its_name() {
+        for (key, expected) in [
+            (
+                "@babel/core@7.29.7(@babel/types@7.0.0)",
+                Some(("@babel/core", "7.29.7")),
+            ),
+            (
+                "@scope/demo@1.0.0-beta",
+                Some(("@scope/demo", "1.0.0-beta")),
+            ),
+            (
+                "dep@git+ssh://git@github.com/o/r.git#abc",
+                Some(("dep", "git+ssh://git@github.com/o/r.git#abc")),
+            ),
+            ("my-jest@30.2.0", Some(("my-jest", "30.2.0"))),
+            (
+                "some-pkg@link:../some-pkg",
+                Some(("some-pkg", "link:../some-pkg")),
+            ),
+            ("", None),
+            ("@", None),
+            ("@scope/demo", None),
+            ("@scope/demo@", None),
+            ("demo", None),
+            ("demo@", None),
+        ] {
+            assert_eq!(split_key(key), expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_lock_that_cannot_be_read_is_an_error() {
+        for (body, message, line) in [
+            (
+                "packages: [\n",
+                "did not find expected node content",
+                Some(3),
+            ),
+            ("importers: [1]\n", "importers must be a mapping", None),
+            (
+                "importers:\n  .: 3\n",
+                "importer '.' must be a mapping",
+                None,
+            ),
+            (
+                "importers:\n  .:\n    dependencies: {a: {specifier: ^1.0.0}}\n",
+                "importer '.' dependencies.a needs a string version",
+                None,
+            ),
+            ("packages: [a]\n", "packages must be a mapping", None),
+            (
+                "packages:\n  42: {}\n",
+                "packages has a non-string key",
+                None,
+            ),
+            (
+                "packages:\n  react: {}\n",
+                "cannot resolve package key `react`",
+                None,
+            ),
+            (
+                "---\nlockfileVersion: 6.0\n",
+                "unsupported pnpm lockfileVersion 6.0; dx reads lockfileVersion 9.0",
+                None,
+            ),
+        ] {
+            let error = lock(&format!("lockfileVersion: '9.0'\n{body}")).expect_err(body);
+            assert!(error.to_string().contains(message), "{body}: {error}");
+            assert_eq!(error.line(), line, "{body}");
+        }
+        for text in ["42\n", "[one, two]\n"] {
+            assert_eq!(lock(text), Err(Error::new("pnpm lock must be a mapping")));
+        }
+        assert_eq!(
+            lock("packages: {}\n"),
+            Err(Error::new(
+                "unsupported pnpm lockfileVersion (missing); dx reads lockfileVersion 9.0"
+            ))
+        );
+    }
+}

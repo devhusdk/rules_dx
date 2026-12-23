@@ -29,7 +29,7 @@ impl RealBackend {
         } = staged;
         let mut diagnostics =
             quality_parse::place(tool_id, &collected, &pairs, files).map_err(failed)?;
-        diagnostics.extend(delegated::build_dep_diagnostics(tool_id, tool)?);
+        diagnostics.extend(delegated::pathless_diagnostics(tool_id, tool, files)?);
         cleaned(tool_id, scratch, diagnostics)
     }
 

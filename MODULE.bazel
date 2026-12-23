@@ -671,6 +671,7 @@ single_version_override(
         "//patches/rules_android:aar_actions_path_mapped.patch",
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:databinding_generated_path.patch",
         "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",

@@ -9,29 +9,57 @@ mod tests {
     const NO_PINS: &str = r#"{"tools": {}, "urls": ["https://prebuilts/{release}/{asset}"]}"#;
     const GH: &str = r#"printf '%s ' "$@" | tr '\n' ' ' >> calls
 echo >> calls
-case "$1 $2 $*" in
-  *"$(cat refused)"*) echo refused >&2; exit 1 ;;
-  "release create "*) echo "{\"tag\":\"$3\",\"draft\":true,\"body\":\"\",\"assets\":[]}" >> releases ;;
-  "api repos/owner/repo/releases "*) cat releases ;;
-  "pr list "*) echo 7 ;;
-  "api graphql "*) cat open ;;
+say() { printf 'HTTP/2.0 %s\r\nContent-Type: application/json\r\n%s\r\n' "$1" "$2"; }
+case "$*" in
+  *"$(cat refused)"*) say '500 Oops' ''; echo refused >&2; exit 1 ;;
+esac
+if [ -f limited ]; then
+  case "$*" in
+    *"$(cat limited)"*) rm limited; say '403 Forbidden' "$(printf 'Retry-After: 1\r\n.')" | tr -d .; echo limited >&2; exit 1 ;;
+  esac
+fi
+releases=repos/owner/repo/releases
+id=${2#https://uploads.github.com/}
+id=${id#"$releases"/}
+id=${id%%/*}
+case "$2 $* " in
+  "$releases "*" --paginate "*) find listed -type f -exec cat {} + ;;
+  "$releases "*" --method POST "*)
+    id=$(wc -l < calls)
+    tag=${7#tag_name=}
+    echo "{\"id\":$id,\"tag\":\"$tag\",\"draft\":true,\"assets\":[]}" > "held/$id"
+    say '201 Created' ''
+    echo "{\"id\":$id}" ;;
+  "https://uploads.github.com/$releases/$id/assets?name="*" --method POST "*)
+    sum=$(sha256sum "$9")
+    sed -i "s/]}/,{\"name\":\"${2##*=}\",\"digest\":\"sha256:${sum%% *}\"}]}/; s/\[,/[/" "held/$id"
+    say '201 Created' '' ;;
+  "$releases/$id "*" --jq "*) cat "held/$id" ;;
+  "$releases/$id "*" --method PATCH -F draft=false "*)
+    sed -i 's/"draft":true/"draft":false/' "held/$id"
+    say '200 OK' '' ;;
+  "$releases/$id "*" --method DELETE "*)
+    rm "held/$id"
+    say '204 No Content' '' ;;
+  *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 "#;
+
+    const CREATE: &str = "api repos/owner/repo/releases --include --method POST ";
 
     struct Workspace(TempDir);
 
     impl Workspace {
-        fn new(releases: &str) -> Self {
+        fn new() -> Self {
             let dir = tempdir("prebuilt-release");
             for (path, text) in [
                 (PINS, NO_PINS),
-                ("releases", releases),
-                ("open", "{}"),
                 ("refused", "nothing is refused"),
                 ("calls", ""),
             ] {
                 write_file(dir.path(), path, text);
             }
+            std::fs::create_dir_all(dir.path().join("held")).expect("create");
             dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
             for asset in registry().lines().filter_map(|line| line.split(' ').nth(2)) {
                 for (suffix, text) in [
@@ -40,7 +68,9 @@ esac
                     (".source.tar.gz", "sources"),
                     (".licenses.tar.gz", "texts"),
                 ] {
-                    write_file(dir.path(), &format!("assets/{asset}{suffix}"), text);
+                    for build in ["assets", "second"] {
+                        write_file(dir.path(), &format!("{build}/{asset}{suffix}"), text);
+                    }
                 }
             }
             Self(dir)
@@ -49,12 +79,14 @@ esac
         fn run(&self, args: &[&str]) -> Output {
             Command::new(dx_testing::env_file("DX_PREBUILT_RELEASE"))
                 .args(args)
-                .args(["--repo", "owner/repo"])
                 .current_dir(self.0.path())
                 .env_remove("BUILD_WORKSPACE_DIRECTORY")
                 .env(
                     "PATH",
-                    dx_testing::path_prepended([self.0.path().join("bin").as_path()]),
+                    dx_testing::path_prepended([
+                        self.0.path().join("bin").as_path(),
+                        dx_test_git::git_program().parent().expect("a directory"),
+                    ]),
                 )
                 .run_output()
                 .expect("run release")
@@ -72,122 +104,297 @@ esac
                 .collect()
         }
 
-        fn pins(&self) -> serde_json::Value {
-            serde_json::from_str(&self.read(PINS)).expect("pins are JSON")
+        fn try_plan(&self) -> Output {
+            self.run(&[
+                "plan", "--assets", "assets", "--second", "second", "--out", "plan",
+            ])
         }
 
-        fn pinned(&self) -> BTreeSet<String> {
-            self.pins()["tools"]
-                .as_object()
-                .expect("tools are an object")
-                .values()
-                .map(|pin| pin["release"].as_str().expect("release").to_owned())
+        fn plan(&self) {
+            dx_testing::assert_success(&self.try_plan());
+        }
+
+        fn publish(&self) -> Output {
+            let listed = self.0.path().join("listed");
+            if listed.exists() {
+                std::fs::remove_dir_all(&listed).expect("remove");
+            }
+            std::fs::create_dir_all(&listed).expect("create");
+            for entry in self.held() {
+                let _copied = std::fs::copy(&entry, listed.join(entry.file_name().expect("name")))
+                    .expect("copy");
+            }
+            self.run(&[
+                "publish",
+                "--assets",
+                "assets",
+                "--second",
+                "second",
+                "--plan",
+                "plan",
+                "--repo",
+                "owner/repo",
+                "--commit",
+                "https://commit",
+                "--run",
+                "https://run",
+            ])
+        }
+
+        fn git(&self, args: &[&str]) -> String {
+            let done = Command::new(dx_test_git::git_program())
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .current_dir(self.0.path())
+                .run_output()
+                .expect("run git");
+            dx_testing::assert_success(&done);
+            String::from_utf8(done.stdout).expect("git prints text")
+        }
+
+        fn branch(&self) {
+            for args in [
+                &["init", "--quiet", "--bare", "origin.git"][..],
+                &["init", "--quiet", "branch"],
+            ] {
+                let _done = self.git(args);
+            }
+            write_file(self.0.path(), &format!("branch/{PINS}"), NO_PINS);
+            for args in [
+                &["add", "."][..],
+                &["commit", "--quiet", "-m", "base"],
+                &["remote", "add", "origin", "../origin.git"],
+                &["push", "--quiet", "origin", "HEAD:refs/heads/topic"],
+            ] {
+                let _done = self.git(&[&["-C", "branch"], args].concat());
+            }
+        }
+
+        fn pin(&self) -> Output {
+            self.run(&[
+                "pin", "--assets", "assets", "--second", "second", "--plan", "plan", "--dir",
+                "branch", "--branch", "topic",
+            ])
+        }
+
+        fn held(&self) -> Vec<std::path::PathBuf> {
+            std::fs::read_dir(self.0.path().join("held"))
+                .expect("list")
+                .map(|entry| entry.expect("an entry").path())
                 .collect()
         }
+
+        fn releases(&self) -> BTreeSet<(String, bool)> {
+            self.held()
+                .iter()
+                .map(|path| dx_testing::read(path))
+                .collect::<String>()
+                .lines()
+                .map(|line| {
+                    let release: serde_json::Value =
+                        serde_json::from_str(line).expect("a release is JSON");
+                    (
+                        release["tag"].as_str().expect("a tag").to_owned(),
+                        release["draft"].as_bool().expect("a draft flag"),
+                    )
+                })
+                .collect()
+        }
+    }
+
+    fn public(pins: &serde_json::Value) -> BTreeSet<(String, bool)> {
+        pins["tools"]
+            .as_object()
+            .expect("tools are an object")
+            .values()
+            .map(|pin| (pin["release"].as_str().expect("release").to_owned(), false))
+            .collect()
     }
 
     fn registry() -> String {
         dx_testing::read(&dx_testing::env_file("DX_PREBUILT_REGISTRY"))
     }
 
-    fn tag(call: &str) -> String {
-        call.split(' ').nth(2).unwrap_or_default().to_owned()
-    }
-
-    const UPLOAD: [&str; 5] = ["upload", "--assets", "assets", "--built-for", "main"];
-
     #[test]
-    fn an_upload_makes_drafts_and_publishes_them_only_when_asked() {
-        let workspace = Workspace::new("");
-        dx_testing::assert_success(&workspace.run(&UPLOAD));
-        let created = workspace.calls("release create ");
-        let pinned = workspace.pinned();
+    fn a_plan_is_published_whole_then_pinned_on_the_branch_and_a_second_run_changes_nothing() {
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        dx_testing::assert_success(&workspace.publish());
+        dx_testing::assert_success(&workspace.pin());
+        let show = || workspace.git(&["-C", "origin.git", "show", &format!("topic:{PINS}")]);
+        let pushed = show();
+        let pins: serde_json::Value = serde_json::from_str(&pushed).expect("pins are JSON");
+        assert_eq!(workspace.releases(), public(&pins));
+        assert!(!workspace.releases().is_empty());
         assert_eq!(
-            created
-                .iter()
-                .map(|call| tag(call))
-                .collect::<BTreeSet<_>>(),
-            pinned
-        );
-        assert_eq!(
-            workspace.pins()["urls"],
+            pins["urls"],
             serde_json::json!(["https://prebuilts/{release}/{asset}"])
         );
+        let created = workspace.calls(CREATE);
         for call in &created {
-            assert!(
-                call.contains(" --draft ") && call.contains(" --repo owner/repo "),
-                "{call}"
-            );
+            for part in [
+                " -F draft=true ",
+                "built from https://commit in https://run.",
+            ] {
+                assert!(call.contains(part), "{call}");
+            }
         }
-        assert_eq!(workspace.calls("release edit "), Vec::<String>::new());
 
-        dx_testing::assert_success(&workspace.run(&[&UPLOAD[..], &["--publish", "abc"]].concat()));
-        assert_eq!(workspace.calls("release create ").len(), created.len());
-        let published = workspace.calls("release edit ");
-        assert_eq!(
-            published
-                .iter()
-                .map(|call| tag(call))
-                .collect::<BTreeSet<_>>(),
-            pinned
-        );
-        for call in &published {
-            assert!(
-                call.contains(" --draft=false --latest=false --target abc --repo owner/repo "),
-                "{call}"
-            );
-        }
+        dx_testing::assert_success(&workspace.publish());
+        dx_testing::assert_success(&workspace.pin());
+        assert_eq!(workspace.calls(CREATE), created);
+        assert_eq!(show(), pushed);
     }
 
     #[test]
-    fn a_failed_upload_pins_and_publishes_nothing() {
-        let workspace = Workspace::new("");
-        write_file(workspace.0.path(), "refused", "release create ");
-        let done = workspace.run(&[&UPLOAD[..], &["--publish", "abc"]].concat());
-        dx_testing::assert_exit_code(&done, 1);
-        let stderr = dx_testing::exit_codes::stderr(&done);
-        assert!(stderr.contains("refused"), "{stderr}");
-        assert_eq!(workspace.pinned(), BTreeSet::new());
-        assert_eq!(workspace.calls("release edit "), Vec::<String>::new());
+    fn two_builds_that_differ_in_any_file_give_no_plan() {
+        let line = registry().lines().next().expect("an asset").to_owned();
+        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let workspace = Workspace::new();
+        for build in ["assets", "second"] {
+            for suffix in ["", ".SOURCE", ".source.tar.gz", ".licenses.tar.gz"] {
+                for missing in [false, true] {
+                    let file = format!("{asset}{suffix}");
+                    let path = workspace.0.path().join(build).join(&file);
+                    let whole = std::fs::read(&path).expect("read");
+                    if missing {
+                        std::fs::remove_file(&path).expect("remove");
+                    } else {
+                        std::fs::write(&path, "other bytes").expect("write");
+                    }
+                    let done = workspace.try_plan();
+                    dx_testing::assert_exit_code(&done, 1);
+                    let stderr = dx_testing::exit_codes::stderr(&done);
+                    assert!(
+                        stderr.contains(&format!("{tool} {platform}: {file}: the first build")),
+                        "{stderr}"
+                    );
+                    assert_eq!(stderr.contains("no file"), missing, "{stderr}");
+                    assert!(!workspace.0.path().join("plan").exists());
+                    std::fs::write(&path, whole).expect("write");
+                }
+            }
+        }
+        workspace.plan();
     }
 
     #[test]
-    fn prune_deletes_only_unpinned_drafts_of_the_branch() {
-        let body =
-            "Prebuilt tool binaries with their sources and licence texts, first built for topic.";
-        let releases = [
-            ("prebuilt-a-1", true, body),
-            ("prebuilt-a-2", true, body),
-            ("prebuilt-a-3", false, body),
-            ("prebuilt-a-4", true, "by hand"),
-        ]
-        .map(|(tag, draft, text)| {
-            let release =
-                serde_json::json!({"tag": tag, "draft": draft, "body": text, "assets": []});
-            format!("{release}\n")
-        })
-        .concat();
-        let workspace = Workspace::new(&releases);
-        let pins = r#"{"tools": {"a": {"release": "prebuilt-a-2", "sha256": {}}}, "urls": []}"#;
-        let open = serde_json::json!({"pins0": {"text": pins}, "pins1": null});
-        write_file(workspace.0.path(), "open", &open.to_string());
-        dx_testing::assert_success(&workspace.run(&["prune", "--built-for", "topic"]));
-        assert_eq!(
-            workspace.calls("release delete "),
-            ["release delete prebuilt-a-1 --yes --repo owner/repo "]
-        );
-        let query = workspace.calls("api graphql ").concat();
-        for reference in ["HEAD:", "refs/pull/7/head:"] {
-            assert!(query.contains(&format!("{reference}{PINS}")), "{query}");
+    fn a_publish_that_fails_halfway_leaves_a_draft_that_the_next_one_replaces() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        dx_testing::assert_success(&workspace.publish());
+        let every = workspace.releases();
+        let (last, _) = every.last().expect("a release").clone();
+        let tool_file = workspace
+            .calls("api https://uploads.github.com/")
+            .pop()
+            .expect("an upload");
+        let url = tool_file.split(' ').nth(1).expect("a url");
+        let name = url.rsplit('=').next().expect("a name").to_owned();
+        for release in workspace.held() {
+            std::fs::remove_file(release).expect("remove");
         }
+        write_file(workspace.0.path(), "refused", &format!("?name={name} "));
+        for _run in 0..2 {
+            let done = workspace.publish();
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(stderr.contains("refused"), "{stderr}");
+            let mut half = every.clone();
+            assert!(half.remove(&(last.clone(), false)));
+            assert!(half.insert((last.clone(), true)));
+            assert_eq!(workspace.releases(), half);
+        }
+
+        write_file(workspace.0.path(), "refused", "nothing is refused");
+        write_file(workspace.0.path(), "calls", "");
+        dx_testing::assert_success(&workspace.publish());
+        assert_eq!(workspace.releases(), every);
+        assert_eq!(workspace.held().len(), every.len());
+        assert_eq!(workspace.calls(CREATE).len(), 1);
+    }
+
+    #[test]
+    fn a_write_that_github_limits_is_sent_again_after_the_time_it_names() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        write_file(workspace.0.path(), "limited", "uploads.github.com");
+        dx_testing::assert_success(&workspace.publish());
+        let uploads = workspace.calls("api https://uploads.github.com/");
+        assert_eq!(uploads[0], uploads[1]);
+        assert!(workspace.releases().iter().all(|&(_, draft)| !draft));
+    }
+
+    #[test]
+    fn a_forged_plan_reaches_github_with_nothing() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        let asset = registry()
+            .lines()
+            .find_map(|line| line.split(' ').nth(2))
+            .expect("an asset")
+            .to_owned();
+        for build in ["assets", "second"] {
+            write_file(workspace.0.path(), &format!("{build}/{asset}"), "tampered");
+        }
+        dx_testing::assert_exit_code(&workspace.publish(), 1);
+        assert_eq!(workspace.read("calls"), "");
+        assert_eq!(workspace.read(PINS), NO_PINS);
+    }
+
+    #[test]
+    fn a_plan_that_hides_a_differing_second_build_reaches_neither_github_nor_the_branch() {
+        let line = registry().lines().next().expect("an asset").to_owned();
+        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        write_file(
+            workspace.0.path(),
+            &format!("second/{asset}"),
+            "other bytes",
+        );
+        for done in [workspace.publish(), workspace.pin()] {
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(
+                stderr.contains(&format!("{tool} {platform}: {asset}: the first build")),
+                "{stderr}"
+            );
+        }
+        assert_eq!(workspace.read("calls"), "");
+        assert_eq!(
+            workspace.git(&["-C", "origin.git", "show", &format!("topic:{PINS}")]),
+            NO_PINS
+        );
     }
 
     #[test]
     fn verify_names_the_attested_assets_only_when_the_rebuild_matches_the_pins() {
-        let workspace = Workspace::new("");
-        dx_testing::assert_success(&workspace.run(&UPLOAD));
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        dx_testing::assert_success(&workspace.pin());
+        write_file(
+            workspace.0.path(),
+            PINS,
+            &workspace.read(&format!("branch/{PINS}")),
+        );
         let verify = |manifest: &str| {
-            workspace.run(&["verify", "--assets", "assets", "--manifest", manifest])
+            workspace.run(&[
+                "verify",
+                "--assets",
+                "assets",
+                "--second",
+                "second",
+                "--manifest",
+                manifest,
+            ])
         };
         dx_testing::assert_success(&verify("sums.txt"));
         let sums = workspace.read("sums.txt");
@@ -202,6 +409,15 @@ esac
         assert_eq!(sums.lines().count(), registry().lines().count());
 
         write_file(workspace.0.path(), &format!("assets/{asset}"), "tampered");
+        let once = verify("tampered.txt");
+        dx_testing::assert_exit_code(&once, 1);
+        let differ = dx_testing::exit_codes::stderr(&once);
+        assert!(
+            differ.contains(&format!("{asset}: the first build made")),
+            "{differ}"
+        );
+
+        write_file(workspace.0.path(), &format!("second/{asset}"), "tampered");
         let done = verify("tampered.txt");
         dx_testing::assert_exit_code(&done, 1);
         let stderr = dx_testing::exit_codes::stderr(&done);

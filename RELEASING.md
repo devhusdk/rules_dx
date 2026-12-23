@@ -98,7 +98,7 @@ It fails when:
 - the draft already holds a different file with the same name: delete that file from the draft
 - the draft holds a file the release does not list: delete that file from the draft
 - a file does not match its attestation
-- a rebuilt prebuilt tool differs from its pin in `cli/prebuilt/prebuilt.json`: the error names the tool and both sha256s; fix the recipe, or re-pin the tool with `gh workflow run prebuilt.yml --ref main`, before you release
+- a rebuilt prebuilt tool differs from its pin in `cli/prebuilt/prebuilt.json`: the error names the tool and both sha256s; fix the recipe, or re-pin the tool on a branch with `gh workflow run prebuilt.yml --ref main -f branch=<branch>` and merge it, before you release
 
 After you fix the cause, run the workflow again with the same command.
 

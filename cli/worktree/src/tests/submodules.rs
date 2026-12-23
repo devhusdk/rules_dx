@@ -39,35 +39,37 @@ fn clone_sub(checkout: &Path, url: &str) -> PathBuf {
             "sub",
         ],
     ));
+    let config = Path::new(&modules).join("config");
+    let text = fs::read_to_string(&config).expect("sub config");
     let worktree = dx_path::posix(&sub);
-    drop(git_in(&sub, &["config", "core.worktree", &worktree]));
-    drop(git_in(checkout, &["config", SUB_URL, url]));
+    fs::write(
+        &config,
+        format!("{text}[core]\n\tworktree = \"{worktree}\"\n"),
+    )
+    .expect("sub config");
     sub
 }
 
 fn add_sub(checkout: &Path, url: &str) {
     drop(clone_sub(checkout, url));
-    for (key, value) in [("path", "sub"), ("url", url), ("branch", "main")] {
-        let key = format!("submodule.libs/sub.{key}");
-        drop(git_in(
-            checkout,
-            &["config", "-f", ".gitmodules", &key, value],
-        ));
-    }
+    drop(git_in(checkout, &["config", SUB_URL, url]));
+    fs::write(
+        checkout.join(".gitmodules"),
+        "[submodule \"libs/sub\"]\n\tpath = sub\n\turl = ../library\n\tbranch = main\n",
+    )
+    .expect("gitmodules");
     drop(git_in(checkout, &["add", ".gitmodules", "sub"]));
 }
 
 fn check_out_sub(checkout: &Path, url: &str) {
     let sub = clone_sub(checkout, url);
     let pin = git_in(checkout, &["rev-parse", "HEAD:sub"]);
+    let detach = ["checkout", "--quiet", "--detach", &pin];
     // Why: like `git submodule update`, which fetches a pin by its id only when the clone does not have it.
-    if git_in(&sub, &["rev-list", "--all"])
-        .lines()
-        .all(|commit| commit != pin)
-    {
+    if dx_test_git::git(&sub, &sub, &detach).is_err() {
         drop(git_in(&sub, &["fetch", "--quiet", "origin", &pin]));
+        drop(git_in(&sub, &detach));
     }
-    drop(git_in(&sub, &["checkout", "--quiet", "--detach", &pin]));
 }
 
 fn empty_sub(checkout: &Path) {
@@ -77,39 +79,59 @@ fn empty_sub(checkout: &Path) {
     drop(git_in(checkout, &["config", "--unset", SUB_URL]));
 }
 
+fn publish(main: &Path, message: &str) {
+    dx_test_git::commit_all(main, main, message);
+    drop(git_in(main, &["push", "--quiet", "origin", "HEAD:main"]));
+}
+
+fn library_url(library: &Path) -> String {
+    // Why: a clone from a plain path copies every object, also those that no branch or tag of the library holds.
+    let posix = dx_path::posix(library);
+    format!("file:///{}", posix.trim_start_matches('/'))
+}
+
+fn build_parent(root: &Path) {
+    build_template(root);
+    let main = root.join("repo");
+    let library = root.join("library");
+    fs::create_dir_all(&library).expect("library");
+    dx_test_git::init_main(&library, &library);
+    let allow_fetch_by_commit_id = ["config", "uploadpack.allowAnySHA1InWant", "true"];
+    drop(git_in(&library, &allow_fetch_by_commit_id));
+    fs::write(library.join(".gitignore"), "*.env\n.cache/dx/\n").expect("ignore");
+    fs::write(library.join("lib.txt"), "l\n").expect("lib");
+    dx_test_git::commit_all(&library, &library, "library");
+    drop(git_in(&library, &["checkout", "--quiet", "-b", "side"]));
+    commit_in(&library, "side.txt");
+    drop(git_in(&library, &["checkout", "--quiet", "main"]));
+    add_sub(&main, &library_url(&library));
+    publish(&main, "add sub");
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    dx_path::without_verbatim(&fs::canonicalize(path).expect("canonical"))
+}
+
 impl Parent {
     fn new() -> Self {
-        let fixture = Fixture::new();
-        let library = fixture.cache.with_file_name("library");
-        fs::create_dir_all(&library).expect("library");
-        dx_test_git::init_main(&library, &library);
-        let allow_fetch_by_commit_id = ["config", "uploadpack.allowAnySHA1InWant", "true"];
-        drop(git_in(&library, &allow_fetch_by_commit_id));
-        fs::write(library.join(".gitignore"), "*.env\n.cache/dx/\n").expect("ignore");
-        fs::write(library.join("lib.txt"), "l\n").expect("lib");
-        dx_test_git::commit_all(&library, &library, "library");
-        drop(git_in(&library, &["checkout", "--quiet", "-b", "side"]));
-        commit_in(&library, "side.txt");
-        drop(git_in(&library, &["checkout", "--quiet", "main"]));
-        // Why: a clone from a plain path copies every object, also those that no branch or tag of the library holds.
-        let posix = dx_path::posix(&library);
-        let url = format!("file:///{}", posix.trim_start_matches('/'));
-        add_sub(&fixture.main, &url);
-        let parent = Self {
+        let built = dx_testing::cached_tree("dx-worktree-parent-", |root| {
+            build_parent(&canonical(root));
+        });
+        let template = canonical(built);
+        let fixture = Fixture::copy_of(&template);
+        let root = fixture.cache.parent().expect("root");
+        let library = root.join("library");
+        dx_testing::copy_tree(&template.join("library"), &library);
+        for file in [".git/modules/libs/sub/config", "sub/.git"] {
+            move_paths(&fixture.main.join(file), &template, root);
+        }
+        Self {
             host: FakeHost::new(),
+            url: library_url(&library),
             library,
             pool: fixture.pool(),
             fixture,
-            url,
-        };
-        parent.publish("add sub");
-        parent
-    }
-
-    fn publish(&self, message: &str) {
-        let main = &self.fixture.main;
-        dx_test_git::commit_all(main, main, message);
-        drop(git_in(main, &["push", "--quiet", "origin", "HEAD:main"]));
+        }
     }
 
     fn pin_side_commit_and_delete_its_branch(&self) {
@@ -118,7 +140,7 @@ impl Parent {
             &sub,
             &["checkout", "--quiet", "--detach", "origin/side"],
         ));
-        self.publish("pin side");
+        publish(&self.fixture.main, "pin side");
         drop(git_in(&self.library, &["branch", "--quiet", "-D", "side"]));
     }
 

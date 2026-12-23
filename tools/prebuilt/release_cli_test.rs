@@ -6,7 +6,7 @@ mod tests {
     use std::process::{Command, Output};
 
     const PINS: &str = "cli/prebuilt/prebuilt.json";
-    const NO_PINS: &str = r#"{"tools": {}, "urls": ["https://prebuilts/{release}/{asset}"]}"#;
+    const NO_PINS: &str = r#"{"tools": {}, "urls": ["https://github.com/owner/repo/releases/download/{release}/{asset}"]}"#;
     const GH: &str = r#"printf '%s ' "$@" | tr '\n' ' ' >> calls
 echo >> calls
 say() { printf 'HTTP/2.0 %s\r\nContent-Type: application/json\r\n%s\r\n' "$1" "$2"; }
@@ -114,7 +114,7 @@ esac
             dx_testing::assert_success(&self.try_plan());
         }
 
-        fn publish(&self) -> Output {
+        fn list_held(&self) {
             let listed = self.0.path().join("listed");
             if listed.exists() {
                 std::fs::remove_dir_all(&listed).expect("remove");
@@ -124,6 +124,10 @@ esac
                 let _copied = std::fs::copy(&entry, listed.join(entry.file_name().expect("name")))
                     .expect("copy");
             }
+        }
+
+        fn publish(&self) -> Output {
+            self.list_held();
             self.run(&[
                 "publish",
                 "--assets",
@@ -174,6 +178,27 @@ esac
             self.run(&[
                 "pin", "--assets", "assets", "--second", "second", "--plan", "plan", "--dir",
                 "branch", "--branch", "topic",
+            ])
+        }
+
+        fn pin_here(&self) {
+            self.branch();
+            self.plan();
+            dx_testing::assert_success(&self.publish());
+            dx_testing::assert_success(&self.pin());
+            write_file(self.0.path(), PINS, &self.read(&format!("branch/{PINS}")));
+        }
+
+        fn verify(&self, manifest: &str) -> Output {
+            self.list_held();
+            self.run(&[
+                "verify",
+                "--assets",
+                "assets",
+                "--second",
+                "second",
+                "--manifest",
+                manifest,
             ])
         }
 
@@ -229,7 +254,9 @@ esac
         assert!(!workspace.releases().is_empty());
         assert_eq!(
             pins["urls"],
-            serde_json::json!(["https://prebuilts/{release}/{asset}"])
+            serde_json::json!([
+                "https://github.com/owner/repo/releases/download/{release}/{asset}"
+            ])
         );
         let created = workspace.calls(CREATE);
         for call in &created {
@@ -402,26 +429,8 @@ esac
     #[test]
     fn verify_names_the_attested_assets_only_when_the_rebuild_matches_the_pins() {
         let workspace = Workspace::new();
-        workspace.branch();
-        workspace.plan();
-        dx_testing::assert_success(&workspace.pin());
-        write_file(
-            workspace.0.path(),
-            PINS,
-            &workspace.read(&format!("branch/{PINS}")),
-        );
-        let verify = |manifest: &str| {
-            workspace.run(&[
-                "verify",
-                "--assets",
-                "assets",
-                "--second",
-                "second",
-                "--manifest",
-                manifest,
-            ])
-        };
-        dx_testing::assert_success(&verify("sums.txt"));
+        workspace.pin_here();
+        dx_testing::assert_success(&workspace.verify("sums.txt"));
         let sums = workspace.read("sums.txt");
         let asset = registry()
             .lines()
@@ -434,7 +443,7 @@ esac
         assert_eq!(sums.lines().count(), registry().lines().count());
 
         write_file(workspace.0.path(), &format!("assets/{asset}"), "tampered");
-        let once = verify("tampered.txt");
+        let once = workspace.verify("tampered.txt");
         dx_testing::assert_exit_code(&once, 1);
         let differ = dx_testing::exit_codes::stderr(&once);
         assert!(
@@ -443,7 +452,7 @@ esac
         );
 
         write_file(workspace.0.path(), &format!("second/{asset}"), "tampered");
-        let done = verify("tampered.txt");
+        let done = workspace.verify("tampered.txt");
         dx_testing::assert_exit_code(&done, 1);
         let stderr = dx_testing::exit_codes::stderr(&done);
         assert!(
@@ -451,5 +460,84 @@ esac
             "{stderr}"
         );
         assert!(!workspace.0.path().join("tampered.txt").exists());
+    }
+
+    #[test]
+    fn verify_wants_every_pinned_file_in_a_public_release_with_the_pinned_digest() {
+        let workspace = Workspace::new();
+        workspace.pin_here();
+        let asset = registry()
+            .lines()
+            .find_map(|line| line.split(' ').nth(2))
+            .expect("an asset")
+            .to_owned();
+        let binary = format!("\"name\":\"{asset}\"");
+        let release = workspace
+            .held()
+            .into_iter()
+            .find(|path| dx_testing::read(path).contains(&binary))
+            .expect("a release of the asset");
+        let whole = dx_testing::read(&release);
+        let tag =
+            serde_json::from_str::<serde_json::Value>(&whole).expect("a release is JSON")["tag"]
+                .as_str()
+                .expect("a tag")
+                .to_owned();
+        write_file(workspace.0.path(), "calls", "");
+        let digest = dx_testing::sha256_file(&workspace.0.path().join("assets").join(&asset))
+            .expect("digest");
+        for (held, reason) in [
+            (String::new(), format!("{tag}: no public release")),
+            (
+                whole.replace("\"draft\":false", "\"draft\":true"),
+                format!("{tag}: no public release"),
+            ),
+            (
+                whole.replace(&binary, "\"name\":\"other\""),
+                format!("{tag}: {asset} is missing"),
+            ),
+            (
+                whole.replace(
+                    &format!("\"name\":\"{asset}.SOURCE\""),
+                    "\"name\":\"other\"",
+                ),
+                format!("{tag}: {asset}.SOURCE is missing"),
+            ),
+            (
+                whole.replace(&digest, "0"),
+                format!("{tag}: {asset} has digest sha256:0"),
+            ),
+        ] {
+            assert_ne!(held, whole);
+            std::fs::write(&release, held).expect("write");
+            let done = workspace.verify("sums.txt");
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(
+                stderr.contains(&format!("owner/repo: {reason}")),
+                "{stderr}"
+            );
+            assert!(!workspace.0.path().join("sums.txt").exists());
+        }
+        std::fs::write(&release, whole).expect("write");
+        dx_testing::assert_success(&workspace.verify("sums.txt"));
+        assert_eq!(
+            workspace.calls(""),
+            workspace.calls("api repos/owner/repo/releases --paginate ")
+        );
+    }
+
+    #[test]
+    fn verify_needs_a_github_release_url_to_check() {
+        let workspace = Workspace::new();
+        write_file(
+            workspace.0.path(),
+            PINS,
+            r#"{"tools": {}, "urls": ["https://mirror/{release}/{asset}"]}"#,
+        );
+        let done = workspace.verify("sums.txt");
+        dx_testing::assert_exit_code(&done, 1);
+        let stderr = dx_testing::exit_codes::stderr(&done);
+        assert!(stderr.contains("urls names no GitHub release"), "{stderr}");
     }
 }

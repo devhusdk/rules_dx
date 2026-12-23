@@ -10,6 +10,8 @@ load("//core:msvc_crt.bzl", "MSVC_LEGACY_WIDE_STDIO")
 visibility(["//rust"])
 
 BUILD_SCRIPT_CC_ENV = {
+    "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+    "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
     "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
     "CFLAGS": "$(DX_BS_CFLAGS)",
     "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
@@ -181,9 +183,10 @@ def _build_script_cc_env_impl(ctx):
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
-        "DX_BS_MSVC_LIB": _pwd_tool(msvc_lib.path) if msvc else "",
+        "DX_BS_MSVC_LIB": _pwd_tool(msvc_lib.path) if msvc else host_tools["AR"].path,
     }
-    cc_tools = {}
+    msvc_lib_tool = struct(file = msvc_lib, prefix = "${pwd}/") if msvc else host_tools["AR"].cc_tool
+    cc_tools = {"DX_BS_MSVC_LIB": msvc_lib_tool} if msvc_lib_tool else {}
     for name in _TOOL_ACTIONS:
         for prefix, tools in [("DX_BS_HOST_", host_tools), ("DX_BS_TARGET_", target_tools)]:
             variables[prefix + name] = tools[name].path
@@ -196,7 +199,7 @@ def _build_script_cc_env_impl(ctx):
 
 build_script_cc_env = rule(
     implementation = _build_script_cc_env_impl,
-    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`. Its `ToolchainInfo.build_script_cc_tools` lets the patched `cargo_build_script` pass a `build_script_env` value that is exactly one of the cc tool variables as a path mapped runner argument.",
+    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec clang-cl, for `rust_build_script`. `DX_BS_MSVC_LIB` is the archiver for the MSVC triples: one that writes relative member paths when the target is Windows, and the exec archiver otherwise. Its `ToolchainInfo.build_script_cc_tools` lets the patched `cargo_build_script` pass a `build_script_env` value that is exactly one of the cc tool variables or `$(DX_BS_MSVC_LIB)` as a path mapped runner argument.",
     attrs = {
         "clang_cl": attr.label(
             doc = "The exec clang-cl, set when the target is Windows.",

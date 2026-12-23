@@ -37,22 +37,7 @@ rust_library(
 rust_test(
     name = "quality_exec_schema_test",
     size = "small",
-    srcs = [
-        "src/env_key.rs",
-        "src/exec_schema.rs",
-        "src/launcher.rs",
-        "src/oci.rs",
-        "src/paths.rs",
-        "src/schema.rs",
-        "src/scratch.rs",
-        "src/spawn.rs",
-        "src/tree_unix.rs",
-        "src/tree_windows.rs",
-        "src/wrapper.rs",
-    ],
-    coverage_lib = ":quality_exec_schema",
-    crate_name = "quality_exec_schema",
-    crate_root = "src/exec_schema.rs",
+    crate = ":quality_exec_schema",
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/tool_sys:dx_tool_sys",

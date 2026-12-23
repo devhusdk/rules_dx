@@ -288,7 +288,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 28] = [
+const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -356,6 +356,14 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
         "Collect the repository contents cache once the server has idled for 2 minutes.",
+    ),
+    (
+        "common --repo_contents_cache_gc_min_free_space=20G",
+        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
+    ),
+    (
+        "common --experimental_repo_contents_cache_read_only",
+        "Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.",
     ),
     (
         "common --action_cache_gc_max_age=14d",

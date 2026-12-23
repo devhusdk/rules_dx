@@ -1506,7 +1506,8 @@ dx_pins.archive(
         "//patches/rules_zig:zig_package_host_attrs.patch",
         "//patches/rules_zig:translate_c_cache.patch",
         "//patches/rules_zig:translate_c_absolute_include_dirs.patch",
-        "//patches/rules_zig:strip_object.patch",
+        "//patches/rules_zig:strip_link.patch",
+        "//patches/rules_zig:proc_self_cwd.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -1730,6 +1731,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_ghc_directories.patch",
         "//patches/rules_haskell:cabal_sandbox_inputs.patch",
         "//patches/rules_haskell:hsc2hs_cross_compile.patch",
+        "//patches/rules_haskell:hsc_coverage_source.patch",
         "//patches/rules_haskell:cabal_resource_dir.patch",
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
     ],
@@ -3470,6 +3472,8 @@ use_repo(
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
     build_script_env = {
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
@@ -3496,7 +3500,6 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CARGO_FEATURE_PREFER_INTRINSICS": "1",
     },
     crate = "blake3",
@@ -3513,15 +3516,6 @@ crate.annotation(
     repositories = ["dx_crates"],
     version = "0.17.14",
 )
-crate.annotation_select(
-    build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-    },
-    crate = "blake3",
-    repositories = ["dx_crates"],
-    triples = ["aarch64-pc-windows-msvc"],
-)
 crate.annotation(
     crate = "heapless",
     gen_build_script = "on",
@@ -3529,22 +3523,12 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CC_aarch64_pc_windows_msvc": "$(DX_BS_CLANG_CL)",
         "CFLAGS_aarch64_pc_windows_msvc": "/WX-",
     },
     crate = "ring",
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
-    version = "0.17.14",
-)
-crate.annotation_select(
-    build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-    },
-    crate = "ring",
-    repositories = ["dx_crates"],
-    triples = ["x86_64-pc-windows-msvc"],
     version = "0.17.14",
 )
 crate.annotation(
@@ -3614,22 +3598,6 @@ crate.annotation(
     crate = "tree-sitter",
     repositories = ["dx_quality_crates"],
     rustc_flags = ["-Copt-level=3"],
-)
-crate.annotation_select(
-    build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-    },
-    crate = "tree-sitter",
-    repositories = ["dx_quality_crates"],
-    triples = ["x86_64-pc-windows-msvc"],
-)
-crate.annotation_select(
-    build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-    },
-    crate = "tree-sitter-ocaml",
-    repositories = ["dx_quality_crates"],
-    triples = ["x86_64-pc-windows-msvc"],
 )
 crate.from_cargo(
     name = "dx_quality_crates",

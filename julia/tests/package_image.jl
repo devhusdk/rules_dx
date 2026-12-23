@@ -42,6 +42,10 @@ const PACKAGES = Dict(
             stray(pointer(POINTERS), offset)
             stray(pointer_from_objref(FIELD), offset)
         end
+        BOXED[] = (true, 1)
+        stray(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), BOXED[]), 1)
+        @eval constant() = \$(BOXED[])
+        BOXED[] = nothing
     end
     end
     """,

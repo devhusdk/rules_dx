@@ -9,8 +9,7 @@ def binary_exit_test(name, binary, args, exit_code, output, **kwargs):
     rust_test(
         name = name,
         size = "small",
-        srcs = [Label("//tools/testing:binary_exit_test.rs")],
-        crate_name = "binary_exit_test",
+        crate = Label("//tools/testing:binary_exit_test_crate"),
         data = [binary],
         env = {
             "DX_BINARY": "$(rootpath " + binary + ")",

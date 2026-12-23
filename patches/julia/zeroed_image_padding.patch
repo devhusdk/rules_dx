@@ -1,5 +1,31 @@
 Upstream: held (JuliaLang/julia)
-Why: Zeroes the padding of the structs that an image stores inline, in an array or in another struct. Compiled code copies those bytes from its stack, so they can hold addresses.
+Why: Zeroes the padding of the structs that an image stores inline: in an array, in another struct, or as a constant in the compressed IR of a method. Compiled code copies those bytes from its stack, so they can hold addresses and leftovers that depend on timing.
+--- a/src/ircode.c
++++ b/src/ircode.c
+@@ -539,8 +539,12 @@
+                 break;
+         }
+         char *ptr = data + jl_datatype_size(t);
+-        if (ptr > last)
++        if (ptr > last) {
++            size_t start = ios_pos(s->s);
+             ios_write(s->s, last, ptr - last);
++            if (np == 0)
++                jl_clear_unused_bytes(&s->s->buf[start], (jl_value_t*)t, ptr - last);
++        }
+     }
+     else {
+         jl_encode_as_indexed_root(s, v);
+--- a/src/julia_internal.h
++++ b/src/julia_internal.h
+@@ -1264,6 +1264,7 @@
+ void jl_init_stack_limits(int ismaster, void **stack_hi, void **stack_lo) JL_NOTSAFEPOINT;
+ jl_task_t *jl_init_root_task(jl_ptls_t ptls, void *stack_lo, void *stack_hi);
+ void jl_init_serializer(void);
++void jl_clear_unused_bytes(char *data, jl_value_t *ty, size_t size) JL_NOTSAFEPOINT;
+ void jl_init_uv(void);
+ void jl_init_box_caches(void) JL_NOTSAFEPOINT;
+ JL_DLLEXPORT void jl_init_options(void);
 --- a/src/staticdata.c
 +++ b/src/staticdata.c
 @@ -1086,6 +1086,47 @@
@@ -9,7 +35,7 @@ Why: Zeroes the padding of the structs that an image stores inline, in an array 
 +// Zero the bytes of an inline value of type `ty` that hold no data: padding, and
 +// the part of a union that its active type leaves unused. Compiled code copies
 +// them from its stack, so they can hold addresses and random numbers.
-+static void clear_unused_bytes(char *data, jl_value_t *ty, size_t size) JL_NOTSAFEPOINT
++void jl_clear_unused_bytes(char *data, jl_value_t *ty, size_t size) JL_NOTSAFEPOINT
 +{
 +    if (jl_is_uniontype(ty)) {
 +        size--; // the selector byte
@@ -27,7 +53,7 @@ Why: Zeroes the padding of the structs that an image stores inline, in an array 
 +        size_t fsz = jl_field_size(t, i);
 +        memset(data + end, 0, offset - end);
 +        if (fsz > 0 && !jl_field_isptr(t, i))
-+            clear_unused_bytes(data + offset, jl_field_type_concrete(t, i), fsz);
++            jl_clear_unused_bytes(data + offset, jl_field_type_concrete(t, i), fsz);
 +        end = offset + fsz;
 +    }
 +    memset(data + end, 0, size - end);
@@ -43,7 +69,7 @@ Why: Zeroes the padding of the structs that an image stores inline, in an array 
 +        jl_value_t *et = jl_tparam1(t);
 +        if (layout->flags.arrayelem_isunion) // the selectors follow the elements
 +            et = jl_nth_union_component(et, (uint8_t)jl_genericmemory_typetagdata(m)[i]);
-+        clear_unused_bytes(data + i * layout->size + lock, et, layout->size - lock);
++        jl_clear_unused_bytes(data + i * layout->size + lock, et, layout->size - lock);
 +    }
 +}
 +
@@ -79,7 +105,7 @@ Why: Zeroes the padding of the structs that an image stores inline, in an array 
                      ios_write(f, slot, fsz);
                  }
 +                if (fsz > 0 && !jl_field_isptr(t, i))
-+                    clear_unused_bytes(&f->buf[reloc_offset + offset], jl_field_type_concrete(t, i), fsz);
++                    jl_clear_unused_bytes(&f->buf[reloc_offset + offset], jl_field_type_concrete(t, i), fsz);
                  tot += fsz;
              }
  

@@ -140,18 +140,18 @@ def _zigopts(kwargs):
         "//conditions:default": [],
     }) + kwargs.get("zigopts", [])
 
-def _llvm_strip():
-    """Returns the tool that strips the object of a binary or test before the link; under -c opt on macOS the linker otherwise records the random path of the object and its time."""
+def _strip_link():
+    """Returns whether to link the object of a binary or test without debug info; under -c opt on macOS the linker otherwise records the random path of the object and its time."""
     return select({
-        Label("//zig:macos_opt"): Label("@llvm//tools:llvm-strip"),
-        "//conditions:default": None,
+        Label("//zig:macos_opt"): True,
+        "//conditions:default": False,
     })
 
 def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
-    upstream = dict(kwargs, main = main, llvm_strip = _llvm_strip(), tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
+    upstream = dict(kwargs, main = main, strip_link = _strip_link(), tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
     dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
 def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
@@ -175,7 +175,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
     upstream = dict(
         kwargs,
         main = main,
-        llvm_strip = _llvm_strip(),
+        strip_link = _strip_link(),
         zigopts = _zigopts(kwargs) + select({
             Label("//zig:sancov_build"): ["-fllvm", "-ffuzz"],
             Label("//zig:sancov_windows_build"): ["-fllvm", "-fsanitize-coverage-trace-pc-guard", "-gdwarf32"],

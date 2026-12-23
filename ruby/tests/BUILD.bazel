@@ -91,7 +91,7 @@ filegroup(
 rebuilt_identical_test(
     name = "bundle_install_rebuilt_identical_test",
     size = "medium",
-    target = ":installed_gems",
+    targets = [":installed_gems"],
 )
 
 no_build_paths_test(

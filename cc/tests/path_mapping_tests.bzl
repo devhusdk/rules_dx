@@ -1,4 +1,4 @@
-"""Tests that llvm runtime and consumer compiles are path mapped and match across two configurations, while links and archives stay unmapped."""
+"""Tests that llvm runtime and consumer compiles are path mapped and match across two configurations, while links and archives stay unmapped, except the archives of clang-cl toolchains, whose members llvm-lib names by the path it is given."""
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
@@ -6,6 +6,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "except_on", "only_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
@@ -62,15 +63,17 @@ _UNMAPPED_ACTIONS = _LINK_ACTIONS + [
     ACTION_NAMES.cpp_module_codegen,
 ]
 
-def _requirements(ctx):
-    """Returns the execution requirements the configured cc toolchain gives each action name it enables."""
-    cc_toolchain = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
+def _features(ctx):
+    """Returns the feature configuration of the cc toolchain ctx resolves."""
+    return cc_common.configure_features(
         ctx = ctx,
-        cc_toolchain = cc_toolchain,
+        cc_toolchain = find_cc_toolchain(ctx),
         requested_features = ctx.features,
         unsupported_features = ctx.disabled_features,
     )
+
+def _requirements(features):
+    """Returns the execution requirements a feature configuration gives each action name it enables."""
     return {
         action: cc_common.get_execution_requirements(feature_configuration = features, action_name = action)
         for action in _CONSUMER_MAPPED_ACTIONS + _LINK_ACTIONS
@@ -81,6 +84,8 @@ _GNU_DRIVERS = ["clang", "clang++", "header-parser", "wrapped_clang", "wrapped_c
 
 _CL_DRIVER = "clang-cl"
 
+_CL_MAPPED_ACTIONS = [ACTION_NAMES.cpp_link_static_library]
+
 _WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
 
 _SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
@@ -90,9 +95,13 @@ _RuntimeCompilesInfo = provider(
     fields = ["libraries"],
 )
 
+def _driver_name(path):
+    """Returns the name of the compiler driver at path."""
+    return path.rpartition("/")[2].removesuffix(".exe")
+
 def _driver(action):
     """Returns the name of the compiler driver a compile action runs."""
-    return action.argv[0].rpartition("/")[2].removesuffix(".exe")
+    return _driver_name(action.argv[0])
 
 def _source(action):
     """Returns the extension of the source file a compile action compiles."""
@@ -113,7 +122,7 @@ def _runtime_compiles_impl(target, ctx):
             consumer = target.label in _CONSUMER_LIBRARIES,
             drivers = sorted({_driver(compile.action): None for compile in compiles.values()}.keys()),
             compiles = compiles,
-            requirements = _requirements(ctx),
+            requirements = _requirements(_features(ctx)),
         )
         return [_RuntimeCompilesInfo(libraries = [library])]
     libraries = []
@@ -229,7 +238,7 @@ def _runtime_pair_test_impl(env, subject):
             else:
                 asserts.equals(env, [_CL_DRIVER], library.drivers, "%s compiles with a driver the patch does not know" % library.label)
                 for action, value in requirements.items():
-                    asserts.false(env, _PATH_MAPPING in value, "%s %s is path mapped, but the patch leaves clang-cl untagged" % (library.label, action))
+                    asserts.equals(env, action in _CL_MAPPED_ACTIONS, _PATH_MAPPING in value, "%s %s: a clang-cl toolchain path maps its archives alone, but gives it %s" % (library.label, action, value))
     first, second = _mapped_compiles(pair.first), _mapped_compiles(pair.second)
     asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the runtimes compile other sources in the second configuration")
     if _clang_cl_only(pair.first + pair.second):
@@ -250,10 +259,15 @@ runtime_pair_test = target_test(
     },
 )
 
-_RequirementsInfo = provider(doc = "The execution requirements of the cc toolchain, by action name.", fields = ["requirements"])
+_RequirementsInfo = provider(
+    doc = "The C++ compiler driver of the cc toolchain and its execution requirements by action name.",
+    fields = ["driver", "requirements"],
+)
 
 def _consumer_requirements_impl(ctx):
-    return [_RequirementsInfo(requirements = _requirements(ctx))]
+    features = _features(ctx)
+    compiler = cc_common.get_tool_for_action(feature_configuration = features, action_name = ACTION_NAMES.cpp_compile)
+    return [_RequirementsInfo(driver = _driver_name(compiler), requirements = _requirements(features))]
 
 _consumer_requirements = rule(
     implementation = _consumer_requirements_impl,
@@ -263,14 +277,31 @@ _consumer_requirements = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def _consumer_links_unmapped_impl(env, target):
-    for action, requirements in target[_RequirementsInfo].requirements.items():
+def _assert_consumer_links(env, toolchain):
+    mapped = _CL_MAPPED_ACTIONS if toolchain.driver == _CL_DRIVER else []
+    for action, requirements in toolchain.requirements.items():
         if action in _LINK_ACTIONS:
-            asserts.false(env, _PATH_MAPPING in requirements, "consumer %s is path mapped, but links and archives name unmapped paths" % action)
+            asserts.equals(env, action in mapped, _PATH_MAPPING in requirements, "consumer %s of a %s toolchain: only a clang-cl archive is path mapped, but it has %s" % (action, toolchain.driver, requirements))
 
-consumer_links_unmapped_test = target_test(
-    _consumer_links_unmapped_impl,
+def _consumer_links_impl(env, target):
+    _assert_consumer_links(env, target[_RequirementsInfo])
+
+consumer_links_test = target_test(
+    _consumer_links_impl,
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
+)
+
+def _msvc_consumer_links_impl(env, target):
+    toolchain = target[_RequirementsInfo]
+    asserts.equals(env, _CL_DRIVER, toolchain.driver, "a Windows MSVC target compiles with another driver")
+    _assert_consumer_links(env, toolchain)
+
+msvc_consumer_links_test = platform_target_test(
+    _msvc_consumer_links_impl,
+    config_settings = {
+        "//command_line_option:experimental_output_paths": "strip",
+        _PLATFORMS: str(Label("//tools/platforms:windows_x86_64")),
+    },
 )
 
 def _consumer_compiles_mapped_impl(env, target):
@@ -313,16 +344,17 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, targe
     )
 
 def path_mapping_tests(name, runtimes, consumer, size = "small"):
-    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link or archive action is path mapped."""
+    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link, or an archive outside a clang-cl toolchain, is path mapped."""
     xcode_compiles = _xcode_compiles(name)
     llvm_only, xcode_only = except_on([xcode_compiles]), only_on([xcode_compiles])
     dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only)
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_only)
     dependency_files_test(name = name + "_xcode_dependency_files", runtimes = [consumer], size = size, target_compatible_with = xcode_only)
     _consumer_requirements(name = name + "_toolchain", testonly = True)
-    consumer_links_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
+    consumer_links_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
+    msvc_consumer_links_test(name = name + "_msvc_consumer", target_under_test = name + "_toolchain", size = size)
     consumer_compiles_mapped_test(name = name + "_xcode_consumer", target_under_test = name + "_toolchain", size = size, target_compatible_with = xcode_only)
     native.test_suite(
         name = name,
-        tests = [name + "_runtime", name + "_dependency_files", name + "_xcode_dependency_files", name + "_consumer", name + "_xcode_consumer"],
+        tests = [name + "_runtime", name + "_dependency_files", name + "_xcode_dependency_files", name + "_consumer", name + "_msvc_consumer", name + "_xcode_consumer"],
     )

@@ -396,14 +396,19 @@ _HEADER_LANGUAGES = {
     "cpp": struct(action = ACTION_NAMES.cpp_compile, gnu = "-xc++-header", msvc = "/TP"),
 }
 
+def windows_resource_files(rule_files):
+    """Returns the files the .rc sources of a windows_resources target include, or an empty list for another rule."""
+    return rule_files.resources if hasattr(rule_files, "rc_files") and hasattr(rule_files, "resources") else []
+
 def _header_parse_actions(target, ctx, identity):
     """Synthesizes one header compile per workspace header of a library that compiles nothing, like parse_headers."""
     cc_toolchain = cc_toolchain_info(ctx)
     if cc_toolchain == None:
         return []
+    resources = windows_resource_files(ctx.rule.files)
     hdrs = [
         f
-        for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", [])
+        for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", []) + resources
         if f.is_source and is_workspace_file(f) and f.extension in _HEADER_EXTENSIONS
     ]
     if not hdrs:
@@ -415,7 +420,7 @@ def _header_parse_actions(target, ctx, identity):
         unsupported_features = ctx.disabled_features + ["parse_headers", "layering_check", "module_maps", "header_modules"],
     )
     context = target[CcInfo].compilation_context
-    inputs = depset(transitive = [cc_toolchain.all_files, context.headers])
+    inputs = depset(resources, transitive = [cc_toolchain.all_files, context.headers])
     cpp = CcHeaderLanguageInfo in target and target[CcHeaderLanguageInfo].cpp
     actions = []
     for hdr in hdrs:

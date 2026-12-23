@@ -404,8 +404,9 @@ mod tests {
         }
     }
 
-    const LOCKS: [&str; 4] = [
+    const LOCKS: [&str; 5] = [
         "Cargo.lock",
+        "core/quality/tools/taplo/Cargo.lock",
         "rust/private/quality/tools/Cargo.lock",
         "thrift/private/crates/Cargo.lock",
         "rust/tests/fixtures/hello/Cargo.lock",

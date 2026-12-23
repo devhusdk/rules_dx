@@ -32,6 +32,7 @@ FAMILIES = {
     "ormolu": "haskell",
     "progenitor": "static",
     "selene": "static",
+    "taplo": "static",
     "topiary": "static",
     "weeder": "haskell",
 }

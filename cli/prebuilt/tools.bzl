@@ -150,6 +150,7 @@ TOOLS = {
     "deadnix": _tool("deadnix", "@rules_dx//rust/private/quality/tools:deadnix_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
     "progenitor": _tool("progenitor", "@rules_dx//rust/private/quality/tools:progenitor_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
     "selene": _tool("selene", "@rules_dx//rust/private/quality/tools:selene_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
+    "taplo": _tool("taplo", "@rules_dx//core/quality/tools/taplo:taplo_source", prebuilt = True),
     "topiary": _tool("topiary", "@rules_dx//rust/private/quality/tools:topiary_source", platforms = _EXEC_NATIVE_PLATFORMS, prebuilt = True),
     "avro_union": _jar("avro_union", "@rules_dx//avro/private/tools/avro_union", "dx.avro.tools.AvroUnion"),
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.DokkaExtract"),

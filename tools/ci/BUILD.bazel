@@ -248,6 +248,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -280,6 +281,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",

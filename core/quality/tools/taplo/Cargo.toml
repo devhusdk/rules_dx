@@ -1,0 +1,16 @@
+[package]
+license = "Apache-2.0"
+name = "dx_taplo_crates"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+taplo-cli = { version = "=0.10.0", default-features = false, features = [
+  "lint",
+] }
+
+[workspace]

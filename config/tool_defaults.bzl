@@ -95,7 +95,7 @@ TOOL_DEFAULTS = {
     "tool_swift_format": ":no_swift_format",
     "tool_swift_lint": ":no_swift_lint",
     "tool_swiftlint": "@dx_tools//:swiftlint",
-    "tool_taplo": "@dx_tools//:taplo",
+    "tool_taplo": "//core/quality/tools/taplo:taplo",
     "tool_terraform": "@dx_tools//:terraform",
     "tool_tflint": "@dx_tools//:tflint",
     "tool_thrift": "@dx_prebuilt//:thrift",

@@ -1,6 +1,7 @@
 """Validators for the maven deploy rule."""
 
-load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "only_chars", "suffix_check")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "suffix_check")
 
 visibility("private")
 

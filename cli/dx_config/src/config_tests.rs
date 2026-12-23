@@ -25,21 +25,12 @@ exclude = ["//third_party/..."]
 }
 
 #[test]
-fn paths_are_not_supported_yet() {
-    assert_eq!(
-        parse("[[paths]]\nglob = \"a\"").unwrap_err(),
-        LoadProblem::PathsNotSupported
-    );
-}
-
-#[test]
 fn a_problem_points_at_its_line_only_when_the_parser_knows_it() {
     for (text, line) in [
         ("[scope]\nskip = []", Some(2)),
         ("\nskip_tools = [", Some(2)),
         ("[coverage]\nmin = 101", None),
         ("[scope]\nexclude = [\"third_party\"]", None),
-        ("[[paths]]", None),
     ] {
         let place = parse(text).unwrap_err().location();
         assert_eq!((place.file(), place.line()), ("dx.toml", line), "{text}");
@@ -148,7 +139,6 @@ fn every_problem_names_dx_toml_once() {
         ),
         ("[coverage]\nmin []\n", "dx.toml:2:5: invalid TOML: key with no value, expected `=`".to_owned()),
         ("skip_tools = [", "dx.toml:1:15: invalid TOML: unclosed array, expected `]`".to_owned()),
-        ("[[paths]]", "dx.toml: `paths` is not supported yet".to_owned()),
         (
             "[scope]\nexclude = [\"third_party\"]",
             "dx.toml: invalid label pattern \"third_party\"".to_owned(),

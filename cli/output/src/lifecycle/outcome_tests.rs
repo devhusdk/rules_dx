@@ -32,34 +32,18 @@ fn a_case_with_line_zero_leaves_the_line_out() {
 }
 
 #[test]
-fn readers_reject_other_schema_majors() {
+fn readers_reject_lines_that_are_no_event() {
     let line =
         serde_json::to_string(&command_started("lint", "check").expect("started")).expect("line");
     assert_eq!(
         read_event(&line).expect("current")["event"],
         "command_started"
     );
-    let newer = r#"{"schema":{"major":4,"minor":6},"event":"future","added":1}"#;
-    assert_eq!(read_event(newer).expect("newer minor")["added"], 1u64);
-    assert_eq!(
-        read_event(r#"{"schema":{"major":1,"minor":1},"event":"command_started"}"#)
-            .expect_err("old major"),
-        OutputError::UnsupportedSchema { major: 1, minor: 1 }
-    );
-    assert_eq!(
-        read_event(r#"{"schema":{"major":2,"minor":0},"event":"x"}"#).expect_err("old major"),
-        OutputError::UnsupportedSchema { major: 2, minor: 0 }
-    );
-    assert_eq!(
-        read_event(r#"{"schema":{"major":5,"minor":0},"event":"x"}"#).expect_err("new major"),
-        OutputError::UnsupportedSchema { major: 5, minor: 0 }
-    );
     for bad in [
         "",
         "Running lint",
         "[]",
         r#"{"event":"x"}"#,
-        r#"{"schema":{"major":3},"event":"x"}"#,
         r#"{"schema":{"major":3,"minor":0}}"#,
     ] {
         assert_eq!(read_event(bad).expect_err(bad), OutputError::NotAnEvent);

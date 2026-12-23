@@ -30,6 +30,15 @@ exports_files(
 )
 
 filegroup(
+    name = "dx_styles",
+    srcs = glob(["styles/Dx/*.yml"]),
+    visibility = [
+        "//core/quality:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
+)
+
+filegroup(
     name = "files",
     srcs = glob(
         ["**"],

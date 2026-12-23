@@ -17,12 +17,6 @@ exports_files([
     "families/*.bzl",
 ]))
 
-exports_files([
-    "corpus_vale.ini",
-    "corpus_styles/Dx/Launcher.yml",
-    "corpus_styles/Dx/Markers.yml",
-])
-
 write_source_files(
     name = "tools_registry",
     files = {"tools_registry.bzl": "//tools/quality:tools_registry"},
@@ -77,11 +71,8 @@ rust_library(
 
 dx_tool_config(
     name = "corpus_vale_config",
-    src = "corpus_vale.ini",
-    data = [
-        "corpus_styles/Dx/Launcher.yml",
-        "corpus_styles/Dx/Markers.yml",
-    ],
+    src = "//:.vale.ini",
+    data = ["//core/quality/configs/vale:dx_styles"],
     tool = "vale",
 )
 

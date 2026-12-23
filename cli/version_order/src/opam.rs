@@ -14,20 +14,9 @@ impl<'a> OpamVersion<'a> {
 impl Ord for OpamVersion<'_> {
     #[inline]
     fn cmp(&self, other: &Self) -> Ordering {
-        let (mut left, mut right) = (self.0, other.0);
-        while !left.is_empty() || !right.is_empty() {
-            let (left_text, left_tail) = split_run(left, |ch| !ch.is_ascii_digit());
-            let (right_text, right_tail) = split_run(right, |ch| !ch.is_ascii_digit());
-            let (left_digits, left_rest) = split_run(left_tail, |ch| ch.is_ascii_digit());
-            let (right_digits, right_rest) = split_run(right_tail, |ch| ch.is_ascii_digit());
-            let order = compare_text(left_text, right_text)
-                .then_with(|| compare_digits(left_digits, right_digits));
-            if order != Ordering::Equal {
-                return order;
-            }
-            (left, right) = (left_rest, right_rest);
-        }
-        Ordering::Equal
+        let (left, left_revision) = split_revision(self.0);
+        let (right, right_revision) = split_revision(other.0);
+        compare_part(left, right).then_with(|| compare_part(left_revision, right_revision))
     }
 }
 
@@ -46,6 +35,26 @@ impl PartialEq for OpamVersion<'_> {
 }
 
 impl Eq for OpamVersion<'_> {}
+
+fn split_revision(version: &str) -> (&str, &str) {
+    version.rsplit_once('-').unwrap_or((version, ""))
+}
+
+fn compare_part(mut left: &str, mut right: &str) -> Ordering {
+    while !left.is_empty() || !right.is_empty() {
+        let (left_text, left_tail) = split_run(left, |ch| !ch.is_ascii_digit());
+        let (right_text, right_tail) = split_run(right, |ch| !ch.is_ascii_digit());
+        let (left_digits, left_rest) = split_run(left_tail, |ch| ch.is_ascii_digit());
+        let (right_digits, right_rest) = split_run(right_tail, |ch| ch.is_ascii_digit());
+        let order = compare_text(left_text, right_text)
+            .then_with(|| compare_digits(left_digits, right_digits));
+        if order != Ordering::Equal {
+            return order;
+        }
+        (left, right) = (left_rest, right_rest);
+    }
+    Ordering::Equal
+}
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 enum Weight {
@@ -96,6 +105,12 @@ mod tests {
             ("1.0a", "1.0+x"),
             ("2.0", "2.0+dev"),
             ("2.0+dev", "2.1.0"),
+            ("1.0-2", "1.0+x"),
+            ("1.0-2", "1.0.1"),
+            ("1.0-2", "1.0-10"),
+            ("1.0-10", "1.0-9-1"),
+            ("1.0-~rc1", "1.0"),
+            ("1.0", "1.0-1"),
             ("v0.16.0", "v0.17.0"),
             ("1.99999999999999999999", "1.100000000000000000000"),
         ] {
@@ -104,7 +119,12 @@ mod tests {
                 "{lower} and {higher}"
             );
         }
-        for (left, right) in [("4.14.1", "4.14.1"), ("1.0", "1.00"), ("1.01", "1.1")] {
+        for (left, right) in [
+            ("4.14.1", "4.14.1"),
+            ("1.0", "1.00"),
+            ("1.01", "1.1"),
+            ("1.0-0", "1.0"),
+        ] {
             assert_eq!(OpamVersion::new(left), OpamVersion::new(right));
         }
     }

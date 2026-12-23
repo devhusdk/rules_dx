@@ -15,6 +15,13 @@ pub struct CpanVersion {
 impl CpanVersion {
     #[must_use]
     #[inline]
+    pub fn without_trial(text: &str) -> &str {
+        text.split_once("-TRIAL")
+            .map_or(text, |(version, _)| version)
+    }
+
+    #[must_use]
+    #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         let (version, stage) = match text.split_once("-TRIAL") {
             Some((version, "")) => (version, Stage::Trial(0)),
@@ -31,7 +38,7 @@ impl CpanVersion {
 fn numbers(version: &str) -> Option<Numbers> {
     let bare = version.strip_prefix(['v', 'V']).unwrap_or(version);
     if bare.len() < version.len() || version.matches('.').count() > 1 {
-        return Numbers::parse(bare, &['.']);
+        return Numbers::parse(bare, &['.']).map(Numbers::without_trailing_zeros);
     }
     let (whole, fraction) = version.split_once('.').unwrap_or((version, ""));
     if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -45,7 +52,7 @@ fn numbers(version: &str) -> Option<Numbers> {
                 .ok()?,
         );
     }
-    Some(Numbers::new(parts))
+    Some(Numbers::new(parts).without_trailing_zeros())
 }
 
 #[cfg(test)]
@@ -90,6 +97,17 @@ mod tests {
             for (lower, higher) in ascending.iter().zip(ascending.iter().skip(1)) {
                 assert!(parse(lower) < parse(higher), "{lower} and {higher}");
             }
+        }
+    }
+
+    #[test]
+    fn the_trial_marker_can_be_left_out() {
+        for (text, expected) in [
+            ("1.23-TRIAL", "1.23"),
+            ("v1.2.3-TRIAL2", "v1.2.3"),
+            ("1.23_01", "1.23_01"),
+        ] {
+            assert_eq!(CpanVersion::without_trial(text), expected);
         }
     }
 

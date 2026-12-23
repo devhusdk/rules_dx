@@ -14,7 +14,7 @@ enum Stability {
 pub struct ComposerVersion {
     numbers: Numbers,
     stability: Stability,
-    step: u64,
+    step: Numbers,
 }
 
 impl ComposerVersion {
@@ -22,6 +22,16 @@ impl ComposerVersion {
     #[inline]
     pub fn is_prerelease(&self) -> bool {
         self.stability < Stability::Stable
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn parse_lower_bound(text: &str) -> Option<Self> {
+        let mut bound = Self::parse(text)?;
+        if bound.stability == Stability::Stable && !text.to_ascii_lowercase().contains("-stable") {
+            bound.stability = Stability::Dev;
+        }
+        Some(bound)
     }
 
     #[must_use]
@@ -34,7 +44,7 @@ impl ComposerVersion {
             .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
             .unwrap_or(bare.len());
         let (main, modifier) = bare.split_at(main_end);
-        let numbers = Numbers::parse(main.trim_end_matches('.'), &['.'])?;
+        let numbers = Numbers::parse(main.trim_end_matches('.'), &['.'])?.without_trailing_zeros();
         let suffix = modifier.trim_start_matches(['-', '_', '.']);
         let word_end = suffix
             .find(|ch: char| !ch.is_ascii_alphabetic())
@@ -51,10 +61,15 @@ impl ComposerVersion {
             _ => return None,
         };
         let digits = tail.trim_start_matches(['-', '_', '.']);
-        let step = if digits.is_empty() {
-            0
+        let written_step = if digits.is_empty() {
+            Numbers::default()
         } else {
-            digits.parse().ok()?
+            Numbers::parse(digits, &['.', '-'])?
+        };
+        let step = if stability == Stability::Stable {
+            Numbers::default()
+        } else {
+            written_step
         };
         Some(Self {
             numbers,
@@ -80,7 +95,13 @@ mod tests {
             "2.4.6-alpha1",
             "2.4.6-a2",
             "2.4.6-beta",
+            "2.4.6-beta0",
             "2.4.6-b2",
+            "2.4.6-beta2.0",
+            "2.4.6-beta2.1",
+            "2.4.6-beta2-9",
+            "2.4.6-beta2.10",
+            "2.4.6-beta3",
             "2.4.6-beta10",
             "2.4.6-RC1",
             "2.4.6-rc.2",
@@ -103,8 +124,10 @@ mod tests {
             ("V1.0.0", "1"),
             ("1.0.0+build", "1.0.0"),
             ("1.0.0-stable", "1.0.0"),
+            ("1.0.0-stable1", "1.0.0"),
             ("1.0.0b1", "1.0.0-BETA.1"),
             ("1.0.0_p1", "1.0.0-patch-1"),
+            ("1.0.0-beta2.1", "1.0-b2-1"),
         ] {
             assert_eq!(parse(left), parse(right), "{left} and {right}");
         }
@@ -121,13 +144,29 @@ mod tests {
     }
 
     #[test]
+    fn a_lower_bound_without_a_stability_starts_at_the_dev_version() {
+        let bound =
+            |text| ComposerVersion::parse_lower_bound(text).unwrap_or_else(|| panic!("{text}"));
+        for text in ["2.0.0-dev", "2.0.0-alpha1", "2.0.0-RC1", "2.0.0"] {
+            assert!(parse(text) >= bound("2.0.0"), "{text}");
+        }
+        assert!(parse("1.9.9-p1") < bound("2.0.0"));
+        assert!(parse("2.0.0-RC1") < bound("2.0.0-stable"));
+        for text in ["2.0.0-beta2", "2.0.0-dev", "2.0.0-p1"] {
+            assert_eq!(bound(text), parse(text), "{text}");
+        }
+        assert_eq!(ComposerVersion::parse_lower_bound("dev-master"), None);
+    }
+
+    #[test]
     fn a_branch_or_an_unknown_suffix_has_no_order() {
         for text in [
             "",
             "dev-master",
             "1.0.x-dev",
             "1.0-foo1",
-            "1.0-beta2.1",
+            "1.0-beta2.x",
+            "1.0-beta2..1",
             "2010-01-02",
         ] {
             assert_eq!(ComposerVersion::parse(text), None, "{text:?}");

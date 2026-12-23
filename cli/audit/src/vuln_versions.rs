@@ -21,10 +21,23 @@ pub(crate) fn is_version_family(set: &str) -> bool {
 pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "hex" | "pub" | "swifturl" | "julia" => assess_with(scope, version, semver_key),
-        "packagist" => assess_with(scope, version, ComposerVersion::parse),
+        "packagist" => assess_bounds(scope, version, ComposerVersion::parse, |op, text| {
+            if op == ">=" {
+                ComposerVersion::parse_lower_bound(text)
+            } else {
+                ComposerVersion::parse(text)
+            }
+        }),
         "hackage" | "cran" => assess_with(scope, version, |text| Numbers::parse(text, &['.', '-'])),
         "opam" => assess_with(scope, version, |text| Some(OpamVersion::new(text))),
-        "cpan" => assess_with(scope, version, CpanVersion::parse),
+        "cpan" => match assess_with(scope, version, CpanVersion::parse) {
+            VersionScope::Unaffected => assess_with(
+                scope,
+                CpanVersion::without_trial(version),
+                CpanVersion::parse,
+            ),
+            assessed => assessed,
+        },
         _ => VersionScope::Incomplete,
     }
 }
@@ -33,6 +46,18 @@ fn assess_with<'a, K>(
     scope: &'a str,
     version: &'a str,
     key: impl Fn(&'a str) -> Option<K>,
+) -> VersionScope
+where
+    K: Ord,
+{
+    assess_bounds(scope, version, &key, |_, text| key(text))
+}
+
+fn assess_bounds<'a, K>(
+    scope: &'a str,
+    version: &'a str,
+    key: impl Fn(&'a str) -> Option<K>,
+    bound_key: impl Fn(&str, &'a str) -> Option<K>,
 ) -> VersionScope
 where
     K: Ord,
@@ -53,7 +78,7 @@ where
         let Some((op, text)) = split_clause(part) else {
             return VersionScope::Incomplete;
         };
-        let Some(bound) = key(text) else {
+        let Some(bound) = bound_key(op, text) else {
             if exact_only {
                 return VersionScope::Unaffected;
             }
@@ -126,6 +151,13 @@ mod tests {
         assert!(affected("packagist", "<2.0.0", "v1.9.9"));
         assert!(affected("packagist", "<1.0.0", "1.0.0-RC1"));
         assert!(affected("packagist", ">=1.0.0-beta2, <1.0.0", "1.0.0-RC1"));
+        assert!(affected("packagist", ">=2.0.0, <2.0.5", "2.0.0-RC1"));
+        assert!(!affected("packagist", ">=2.0.0-stable", "2.0.0-RC1"));
+        assert!(!affected("packagist", ">=2.0.0-RC2", "2.0.0-RC1"));
+        assert!(!affected("packagist", ">2.0.0", "2.0.0-RC1"));
+        assert!(!affected("packagist", ">=2.0.0", "1.9.9"));
+        assert!(affected("packagist", "<1.0.0-beta3", "1.0.0-beta2.1"));
+        assert!(!affected("packagist", "<1.0.0-beta2", "1.0.0-beta2.1"));
         assert!(!affected("packagist", "<1.0.0", "1.0.0"));
         assert!(!affected("packagist", "<1.0.0", "1.0.0-patch1"));
         assert!(affected("packagist", "<1.0.1", "1.0.0.5"));
@@ -139,7 +171,12 @@ mod tests {
     fn pvp_and_cran_compare_dotted_integers() {
         assert!(affected("hackage", "<1.10", "1.9.3"));
         assert!(!affected("hackage", "<1.0", "1.0.0"));
-        assert!(affected("hackage", "=1.0", "1.0.0.0"));
+        assert!(affected("hackage", "=1.0", "1.0"));
+        assert!(!affected("hackage", "=1.0", "1.0.0.0"));
+        for set in ["hackage", "cran"] {
+            assert!(affected(set, "<1.2.0", "1.2"), "{set}");
+            assert!(affected(set, ">1.2", "1.2.0"), "{set}");
+        }
         assert!(affected("cran", ">=1.2-3, <1.2-10", "1.2.9"));
         assert!(!affected("cran", "<1.2-3", "1.2-3"));
     }
@@ -152,15 +189,27 @@ mod tests {
         assert!(affected("opam", ">=2.0, <2.1.0", "2.0+dev"));
         assert!(!affected("opam", "<2.0", "2.0+dev"));
         assert!(affected("opam", "=4.14.1", "4.14.1"));
+        assert!(affected("opam", "<1.0+x", "1.0-2"));
+        assert!(!affected("opam", "<=1.0-10", "1.0-9-1"));
     }
 
     #[test]
     fn cpan_reads_underscores_and_trial_releases() {
         assert!(affected("cpan", "<1.24", "1.23_01"));
         assert!(!affected("cpan", "<1.23", "1.23_01"));
-        assert!(affected("cpan", "<1.23", "1.23-TRIAL"));
-        assert!(!affected("cpan", ">=1.23", "1.23-TRIAL"));
-        assert!(!affected("cpan", "<1.22", "1.23-TRIAL"));
+        for scope in [
+            "<1.23",
+            ">=1.23",
+            "=1.23",
+            "==1.23",
+            "<=1.23",
+            ">=1.23, <1.24",
+        ] {
+            assert!(affected("cpan", scope, "1.23-TRIAL"), "{scope}");
+        }
+        for scope in ["<1.22", ">1.23", "=1.22"] {
+            assert!(!affected("cpan", scope, "1.23-TRIAL"), "{scope}");
+        }
         assert_eq!(
             family_assess("cpan", "<1.23", "1.23-RC1"),
             VersionScope::Incomplete

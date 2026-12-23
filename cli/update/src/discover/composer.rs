@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn an_installed_version_without_an_order_is_an_error() {
-        let found = offered("2.0.0-beta2.1", &["1.9.0"], false);
+        let found = offered("2010-01-02", &["1.9.0"], false);
         assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "acme/shop");

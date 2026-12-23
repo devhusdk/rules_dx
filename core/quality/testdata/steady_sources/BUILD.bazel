@@ -24,6 +24,12 @@ real_source_target(
     typst_srcs = ["unformatted.typ"],
 )
 
+real_source_target(
+    name = "starlark_dirty",
+    starlark_srcs = ["dirty.bzl"],
+    tags = ["manual"],
+)
+
 rust_library(
     name = "rust_dirty",
     srcs = ["dirty.rs"],

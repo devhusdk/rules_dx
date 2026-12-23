@@ -40,7 +40,7 @@ STEADY_CASES = [
 ]
 
 def steady_families(name):
-    """Declares the policy name, which runs only the tools of the table, and <family>_dirty with the source of each family."""
+    """Declares the policy name, which runs only the tools of the table, and <family>_dirty with the source of each family that BUILD.bazel does not declare."""
     dx_generated_policy(
         name = name,
         defaults = False,
@@ -50,7 +50,7 @@ def steady_families(name):
         },
     )
     for family, row in STEADY_FAMILIES.items():
-        if row.class_id != "rust":
+        if row.class_id not in ["rust", "starlark"]:
             real_source_target(
                 name = family + "_dirty",
                 aspect_hints = [row.config] if hasattr(row, "config") else [],

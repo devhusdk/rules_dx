@@ -41,6 +41,9 @@ pub const WATCH_DEBOUNCE_MS: u64 = 200;
 
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
+// Why: notify reports nothing when Windows ends the read on a removed root, so a wait has to look for itself.
+const WATCH_ROOT_CHECK: Duration = Duration::from_millis(100);
+
 const WATCH_SETTLE: Duration = Duration::from_millis(2 * WATCH_DEBOUNCE_MS);
 
 const WATCH_SETTLE_CAP: Duration = Duration::from_millis(10 * WATCH_DEBOUNCE_MS);
@@ -312,13 +315,12 @@ impl WatchSession {
     pub fn wait(&self, timeout: Duration) -> Result<Vec<PathBuf>, AdoptError> {
         let deadline = from_now(timeout);
         let mut paths = loop {
-            let received = self
-                .events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()));
+            let left = deadline.saturating_duration_since(Instant::now());
+            let received = self.events.recv_timeout(left.min(WATCH_ROOT_CHECK));
             self.check_root()?;
             let coalesced = match received {
                 Ok(batch) => self.coalesce(self.receive(batch)?),
-                Err(RecvTimeoutError::Timeout) => return Ok(Vec::new()),
+                Err(RecvTimeoutError::Timeout) => Vec::new(),
                 Err(error) => {
                     return Err(AdoptError::WatchFailed {
                         detail: error.to_string(),
@@ -809,18 +811,28 @@ mod tests {
 
     #[test]
     fn session_fails_once_its_root_is_removed() {
-        let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
-        let root = scratch.path().join("ws");
-        fs::create_dir_all(&root).expect("watch root");
-        let session = WatchSession::start(&root, &[], false).expect("session starts");
-        fs::remove_dir_all(&root).expect("remove root");
-        let error = session
-            .wait(dx_test_wait::time_left())
+        for silent in [false, true] {
+            let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
+            let root = scratch.path().join("ws");
+            fs::create_dir_all(&root).expect("watch root");
+            let mut session = WatchSession::start(&root, &[], false).expect("session starts");
+            let (_batches, events) = channel();
+            if silent {
+                session.events = events;
+            }
+            fs::remove_dir_all(&root).expect("remove root");
+            let error = dx_test_wait::within(
+                "the wait on a removed root ending",
+                dx_test_wait::time_left(),
+                move || session.wait(Duration::from_secs(3600)),
+            )
+            .expect("the wait ends long before its timeout")
             .expect_err("a removed root is an observer failure");
-        assert!(
-            matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
-            "{error:?}"
-        );
+            assert!(
+                matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
+                "silent {silent}: {error:?}"
+            );
+        }
     }
 
     #[test]

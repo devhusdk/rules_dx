@@ -83,7 +83,7 @@ function main()
     upstream = rlocation(config["upstream"])
     upstream === nothing && error("not in runfiles: $(config["upstream"])")
     env = copy(ENV)
-    env["RULES_JULIA_COMPILED_MODULES"] = "no"
+    env["RULES_JULIA_COMPILED_MODULES"] = "existing"
     process = run(ignorestatus(Cmd(`$upstream $ARGS`; env = env)))
     records = lcov_records(config["workspace"], config["source"])
     LCOV.writefile(ENV["COVERAGE_OUTPUT_FILE"], records)

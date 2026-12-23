@@ -2,6 +2,7 @@ use crate::update_pr::AUTO_MERGE_HINT;
 use crate::update_pr::Rules;
 use crate::update_pr::WORKFLOW_SKIP;
 use crate::update_pr::command::program;
+use crate::update_pr::pull_request::auto_merge_when_checked;
 use crate::update_pr::pull_request::publish;
 use crate::update_pr::report::emit;
 use crate::update_pr::report::report_outcomes;
@@ -9,6 +10,7 @@ use crate::update_pr::tests::fixtures::ForgeCall;
 use crate::update_pr::tests::fixtures::editing;
 use crate::update_pr::tests::fixtures::editing_version;
 use crate::update_pr::tests::fixtures::fixture;
+use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::fixture_failing;
 use crate::update_pr::tests::fixtures::fixture_with_hook;
 use crate::update_pr::tests::fixtures::no_network;
@@ -31,6 +33,7 @@ use dx_update::pr::Scope;
 use dx_update::pr::body;
 use dx_update::pr::plan;
 use std::fs;
+use std::path::PathBuf;
 
 #[test]
 fn creates_a_pull_request() {
@@ -107,20 +110,42 @@ fn edits_an_open_pull_request() {
 
 #[test]
 fn auto_merge_is_on_only_when_the_base_requires_a_check() {
-    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
-    let new = &["opened"][..];
-    let kept = &["updated #7", "unchanged #7"][..];
     let unreadable = Some(("checks", "GitHub answered 403"));
-    for (listing, runs, required, fail, merge) in [
-        ("[]", new, true, None, Some((9u64, true))),
-        ("[]", new, false, None, None),
-        ("[]", new, true, unreadable, None),
-        (open, kept, true, None, Some((7, true))),
-        (open, kept, false, None, Some((7, false))),
-        (open, kept, true, unreadable, Some((7, false))),
+    for (opened, required, fail, merge) in [
+        (true, true, None, Some((7u64, true))),
+        (true, false, None, None),
+        (true, true, unreadable, None),
+        (false, true, None, Some((7, true))),
+        (false, false, None, Some((7, false))),
+        (false, true, unreadable, Some((7, false))),
     ] {
-        let fx = fixture_failing(listing, None, fail);
+        let fx = fixture_at(PathBuf::new(), PathBuf::new(), "[]", fail);
         fx.requires_check.set(required);
+        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened);
+        let on = required && fail.is_none();
+        assert_eq!(note.contains("auto-merge left off"), !on, "{note}");
+        if let Some((_, reason)) = fail {
+            assert!(note.contains(reason), "{note}");
+        }
+        let merges: Vec<_> = merge.into_iter().collect();
+        assert_eq!(fx.merges(), merges, "{opened} {required} {fail:?}");
+        let asked = ForgeCall::RequiresCheck {
+            branch: "main".to_owned(),
+        };
+        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+    }
+}
+
+#[test]
+fn every_run_turns_auto_merge_off_on_an_open_pull_request_of_an_unchecked_base() {
+    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
+    let off = (7u64, false);
+    for (listing, runs, merges) in [
+        ("[]", &["opened"][..], &[][..]),
+        (open, &["updated #7", "unchanged #7"], &[off, off]),
+    ] {
+        let fx = fixture(listing);
+        fx.requires_check.set(false);
         for start in runs {
             let outcomes = publish(
                 &fx.work,
@@ -134,18 +159,9 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
             .expect("publish");
             let result = outcomes[0].result.clone().expect("published");
             assert!(result.starts_with(start), "{result}");
-            let on = required && fail.is_none();
-            assert_eq!(result.contains("auto-merge left off"), !on, "{result}");
-            if let Some((_, reason)) = fail {
-                assert!(result.contains(reason), "{result}");
-            }
+            assert!(result.contains("auto-merge left off"), "{result}");
         }
-        let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
-        assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
-        let asked = ForgeCall::RequiresCheck {
-            branch: "main".to_owned(),
-        };
-        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+        assert_eq!(fx.merges(), merges, "{listing}");
     }
 }
 
@@ -392,6 +408,28 @@ fn a_dirty_tree_is_refused() {
         &mut step,
     );
     assert!(got.is_err());
+}
+
+#[test]
+fn a_detached_head_is_refused() {
+    let fx = fixture("[]");
+    drop(dx_test_git::git_ok(
+        &fx.work,
+        &fx.work,
+        &["checkout", "--quiet", "--detach"],
+    ));
+    let error = publish(
+        &fx.work,
+        &fx.tools,
+        &plans(),
+        &scope(),
+        &rules(),
+        &[],
+        &mut editing(fx.work.clone(), None),
+    )
+    .err()
+    .expect("no branch to publish from");
+    assert!(error.message().contains("HEAD is detached"), "{error}");
 }
 
 #[test]

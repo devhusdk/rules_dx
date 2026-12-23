@@ -1,0 +1,15 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/entrypoint.jl
++++ b/julia/private/entrypoint.jl
+@@ -195,7 +195,10 @@
+     ENV["RUNFILES_DIR"] = runfiles_dir
+ 
+     # Expose build-time precompile caches and add the include paths to LOAD_PATH.
+-    configure_depots!(runfiles_dir, depots)
++    # A cached package writes its coverage to the path it was built at, so
++    # coverage evaluates packages from source.
++    covered = Base.JLOptions().code_coverage != 0
++    configure_depots!(runfiles_dir, covered ? String[] : depots)
+     include_paths = add_includes!(runfiles_dir, includes)
+ 
+     return runfiles_dir, include_paths, runfiles_paths

@@ -848,7 +848,7 @@ fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
+pub(crate) use pipeline::run_real_pipeline;
 
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;

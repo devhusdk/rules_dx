@@ -173,6 +173,21 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
 }
 
 #[test]
+fn a_program_that_does_not_exist_fails_the_stage() {
+    let root = temp("missing_program");
+    let program = root.join("absent-tool");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        program.to_str().expect("utf8").to_owned(),
+        FILES.to_owned(),
+    ]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+        .expect_err("missing program");
+    assert!(err.0.starts_with("fake: spawn: "), "{}", err.0);
+}
+
+#[test]
 fn a_tool_file_that_is_also_a_source_holds_the_text_of_the_round() {
     let root = temp("config_source");
     let config = root.join("cfg.toml");

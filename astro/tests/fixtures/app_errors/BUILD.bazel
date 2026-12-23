@@ -11,6 +11,7 @@ package(
 _APPS = [
     "build_fail",
     "import_fail",
+    "undeclared_input",
 ]
 
 js_binary(
@@ -37,6 +38,14 @@ js_build_tool(
         args = [
             package_name() + "/" + app,
             "$(rootpath " + app + ".json)",
+            "node_modules/.aspect_rules_js",
+            "node_modules/astro",
+        ] + [
+            package_name() + "/" + src
+            for src in glob(
+                [app + "/**"],
+                exclude = ["**/undeclared.js"],
+            )
         ],
         mnemonic = "AstroFailingBuild",
         resource_set = "mem_2g",

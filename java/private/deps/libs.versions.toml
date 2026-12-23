@@ -1,4 +1,9 @@
 [libraries]
+com-google-guava-guava = { module = "com.google.guava:guava", version = "33.8.0-android" }
+com-squareup-okio-okio = { module = "com.squareup.okio:okio", version = "1.17.6", force_version = "true" }
+io-netty-netty-codec-http2 = { module = "io.netty:netty-codec-http2", version = "4.2.22.Final" }
+io-netty-netty-handler-proxy = { module = "io.netty:netty-handler-proxy", version = "4.2.22.Final" }
+io-netty-netty-transport-native-epoll = { module = "io.netty:netty-transport-native-epoll", version = "4.2.22.Final" }
 junit-junit = { module = "junit:junit", version = "4.13.2" }
 org-junit-jupiter-junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version = "6.1.3" }
 org-junit-jupiter-junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version = "6.1.3" }

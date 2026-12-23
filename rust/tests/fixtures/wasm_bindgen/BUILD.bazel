@@ -21,6 +21,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    ["js_parity.bzl"],
+    visibility = ["//tools/testing:__pkg__"],
+)
+
 rust_library(
     name = "wasm_hello_lib",
     srcs = ["src/lib.rs"],

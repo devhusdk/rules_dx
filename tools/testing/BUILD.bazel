@@ -42,7 +42,6 @@ exports_files(
             VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
         ),
         ("clang_diagnostics_test", VIS_TOOLS_PUBLIC),
-        ("format_test", VIS_TOOLS_PUBLIC),
         ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
         (
             "hello_output_test",
@@ -93,11 +92,9 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
-    ] + on_windows(
-        ["//core/quality/tool_sys:dx_tool_sys"],
-        [],
-    ),
+    ],
 )
 
 rust_test(
@@ -146,6 +143,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//core/quality/tool_sys:dx_tool_sys",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
     ],
 )
@@ -263,6 +261,21 @@ testing_rust_test(
         ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//serde_json",
+        "@dx_crates//starlark_syntax",
+    ],
+)
+
+testing_rust_test(
+    name = "quality_carriers_test",
+    size = "small",
+    data = [
+        "//rust/tests/fixtures/native_call:build_script_tests.bzl",
+        "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
+    deps = [
+        ":dx_starlark_source",
+        ":dx_testing",
         "@dx_crates//starlark_syntax",
     ],
 )
@@ -509,9 +522,9 @@ rust_binary(
     crate_root = "rebuilt_identical_check.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [
-        ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/action_replay:dx_testing_action_replay",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
     ],
 )
@@ -520,6 +533,22 @@ rust_test(
     name = "rebuilt_identical_check_test",
     size = "small",
     crate = ":rebuilt_identical_check",
+    deps = [":dx_testing"],
+)
+
+rust_binary(
+    name = "rebuilt_identical_links",
+    testonly = True,
+    srcs = ["rebuilt_identical_links.rs"],
+    crate_name = "rebuilt_identical_links",
+    crate_root = "rebuilt_identical_links.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+)
+
+rust_test(
+    name = "rebuilt_identical_links_test",
+    size = "small",
+    crate = ":rebuilt_identical_links",
 )
 
 rust_binary(
@@ -655,6 +684,7 @@ real_source_target(
         "bench_output.bzl",
         "binary_exit_test.bzl",
         "subcommand_test.bzl",
+        "android_rebuilt_identical.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
@@ -735,12 +765,6 @@ action_replay_test(
         "@rules_haskell//haskell:cc_wrapper-python",
         "@rules_haskell//haskell:ghc_wrapper",
     ],
-)
-
-action_replay_test(
-    name = "android_manifest_action_replay_test",
-    mnemonics = ["MergeManifests"],
-    targets = ["//android/tests:manifest_values"],
 )
 
 test_suite(

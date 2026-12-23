@@ -5,10 +5,7 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files([
-    "BUILD.bazel",
-    "gpu_test.cu",
-])
+exports_files(["BUILD.bazel"])
 
 cuda_test(
     name = "gpu_test",
@@ -20,11 +17,6 @@ cuda_test(
     min_compute_capability = "8.0",
     min_driver = "13.0",
     deps = ["//cuda/tests/fixtures/cuda_app/kernels"],
-)
-
-filegroup(
-    name = "format_srcs",
-    srcs = ["gpu_test.cu"],
 )
 
 real_source_target(

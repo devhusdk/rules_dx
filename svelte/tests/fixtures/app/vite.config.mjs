@@ -3,5 +3,5 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [svelte()],
-	build: { assetsInlineLimit: 0 },
+	build: { assetsInlineLimit: 0, sourcemap: true },
 });

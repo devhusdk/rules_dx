@@ -1,7 +1,7 @@
-use quality_finding::common::FileFinding;
+use quality_finding::common::{FileFinding, finding};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zig_ast_check";
 
@@ -179,7 +179,7 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
             _ => None,
         };
         if let Some((rule, message)) = hit {
-            out.push(finding(file, token, rule, message));
+            out.push(guard_finding(file, token, rule, message));
         }
         if token.kind != Kind::Punct {
             continue;
@@ -337,24 +337,19 @@ fn has_safety(lexed: &Lexed<'_>, start: u64, line: u64) -> bool {
     false
 }
 
-fn finding(file: &str, token: &Token<'_>, rule: &str, message: String) -> FileFinding {
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: token.line,
-                column: token.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
+fn guard_finding(file: &str, token: &Token<'_>, rule: &str, message: String) -> FileFinding {
+    finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message,
+        ToolSeverity::Error,
+        TextPosition {
+            line: token.line,
+            column: token.column,
         },
-    }
+        ColumnEncoding::Utf8,
+    )
 }
 
 fn lex(source: &str) -> Lexed<'_> {

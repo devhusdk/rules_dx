@@ -22,6 +22,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it. Generated data holds only non-default keys.
 - Nothing is released, so write no compatibility code: no deprecated attr, in-module `alias`, re-export `.bzl` file, or version conditional.
 - Delete dead code, unused modes and flags, and empty allowlists.
+- "Not there" and "could not read" are different results. Only the first may have a default.
 
 ## Tests
 

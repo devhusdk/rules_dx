@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -46,7 +47,7 @@ load(
 )
 load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
-load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
+load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test", "unix_batches_test", "windows_batches_test")
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
@@ -200,6 +201,32 @@ shared_roots_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":mingw_import_libraries",
+)
+
+import_library_batches(
+    name = "mingw_import_library_batches",
+    libraries = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
+    tags = ["manual"],
+)
+
+unix_batches_test(
+    name = "mingw_import_libraries_batched_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":mingw_import_library_batches",
+)
+
+windows_batches_test(
+    name = "mingw_import_libraries_batched_windows_test",
+    size = "small",
+    target_compatible_with = cross_tests_compatible_with(),
+    target_under_test = ":mingw_import_library_batches",
+)
+
+build_test(
+    name = "mingw_import_libraries_build_test",
+    target_compatible_with = ["@platforms//os:windows"],
+    targets = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
 )
 
 glibc_include_order_test(

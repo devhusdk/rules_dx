@@ -12,7 +12,7 @@ load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:versions.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
@@ -46,7 +46,7 @@ def staged_tidy_diagnostics(info, staged, owned):
     ]
 
 _SOURCE_EXTENSIONS = sorted([e for exts in UPSTREAM_CC_CLASS_EXTENSIONS.values() for e in exts])
-_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
+CLANG_SYNTAX_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
 _CUDA_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-include"]
 _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
@@ -387,7 +387,7 @@ def _compile_actions(target):
     actions = getattr(target, "actions", None)
     if actions == None:
         return []
-    return [action for action in actions if action.mnemonic in _MNEMONICS]
+    return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 
@@ -684,7 +684,7 @@ clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
-    propagation_predicate = language_helper_admits("cc"),
+    propagation_predicate = quality_helper_admits("cc"),
     fragments = ["cpp"],
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],

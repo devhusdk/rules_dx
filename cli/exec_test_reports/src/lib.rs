@@ -266,7 +266,7 @@ fn gather(
     } = if verb == WorkflowVerb::Test {
         collect_test_xml(&events, &summaries, &reader, evidence, err)
     } else {
-        collect_lcov(&events, &summaries, &reader, evidence, sources)
+        collect_lcov(&events, &summaries, &reader, evidence, sources, err)
     };
     let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
     let detail = gap.unwrap_or_default();

@@ -1,15 +1,14 @@
 #[cfg(test)]
 mod tests {
     use dx_testing_action_replay::{
-        Outputs, Surroundings, different, keep_pair, list, replay, run_each, same_output,
-        short_base, staged_outputs, text,
+        Outputs, Surroundings, different, keep_pair, list, replay, same_output, short_base,
+        staged_outputs, text,
     };
     use serde_json::Value;
     use std::env;
     use std::fs;
     use std::io::{self, Write as _};
     use std::path::{Path, PathBuf};
-    use std::thread;
 
     type Compared = Result<[Outputs; 2], String>;
 
@@ -17,25 +16,20 @@ mod tests {
 
     // Why: Bazel links a repository file to the place the repository cache holds it, and a tool that resolves its own path can write that place into an output.
     fn replay_twice(action: &Value, manifest: &Value, root: &Path) -> Compared {
-        let (linked, moved) = thread::scope(|scope| {
-            let linked = scope.spawn(|| {
-                replay(
-                    action,
-                    manifest,
-                    &root.join("linked"),
-                    &Surroundings::AsBuilt,
-                )
-            });
-            let repositories = root.join("repositories");
-            let moved = replay(
-                action,
-                manifest,
-                &root.join("moved"),
-                &Surroundings::MovedRepositories(&repositories),
-            );
-            (linked.join().unwrap(), moved)
-        });
-        Ok([linked?, moved?])
+        let linked = replay(
+            action,
+            manifest,
+            &root.join("linked"),
+            &Surroundings::AsBuilt,
+        )?;
+        let repositories = root.join("repositories");
+        let moved = replay(
+            action,
+            manifest,
+            &root.join("moved"),
+            &Surroundings::MovedRepositories(&repositories),
+        )?;
+        Ok([linked, moved])
     }
 
     fn compared(action: &Value, manifest: &Value, root: &Path) -> Compared {
@@ -60,9 +54,9 @@ mod tests {
     }
 
     fn replay_part(part: usize) {
-        let key = dx_testing::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
+        let key = dx_testing_base::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
         let manifest: Value =
-            serde_json::from_slice(&fs::read(dx_testing::rlocation(&key).unwrap()).unwrap())
+            serde_json::from_slice(&fs::read(dx_testing_base::rlocation(&key).unwrap()).unwrap())
                 .unwrap();
         assert!(
             !list(&manifest["actions"]).is_empty(),
@@ -83,9 +77,6 @@ mod tests {
         let replay_scratch = dx_test_scratch::tempdir("replay");
         let base = short_base(replay_scratch.path(), part).unwrap();
         let actions = part_of(&manifest, "actions", part);
-        let done = run_each(actions.len(), |job| {
-            compared(&actions[job], &manifest, &base.path().join(job.to_string()))
-        });
         let kept = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from);
         let mut problems = Vec::new();
         let expected = if relocated(&manifest) {
@@ -93,9 +84,9 @@ mod tests {
         } else {
             "the output Bazel wrote"
         };
-        for (index, (action, result)) in actions.iter().zip(done).enumerate() {
+        for (index, action) in actions.iter().enumerate() {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
-            let outputs = match result {
+            let outputs = match compared(action, &manifest, &base.path().join(index.to_string())) {
                 Ok(outputs) => outputs,
                 Err(err) => {
                     problems.push(format!("{name}: {err}"));

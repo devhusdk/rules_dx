@@ -29,6 +29,8 @@ pub enum DepcheckError {
         source: TomlError,
     },
     #[error("unreadable manifest: {0}")]
+    ManifestFile(#[source] dx_lockfiles::Error),
+    #[error("unreadable manifest: {0}")]
     ManifestIo(#[source] IoError),
     #[error("unreadable manifest: {0}")]
     ManifestJson(#[source] serde_json::Error),
@@ -101,6 +103,7 @@ impl DepcheckError {
     pub fn line(&self) -> Option<usize> {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
+            Self::ManifestFile(ref error) => error.line(),
             Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
             _ => None,
         }
@@ -135,6 +138,7 @@ impl From<DepcheckError> for dx_error::DxError {
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
+            | DepcheckError::ManifestFile(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)

@@ -4,11 +4,10 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | pull request, merge queue, push to `main`, dispatch, called by `nightly.yml` | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. A pull request from a fork reads the remote cache and does not write it. The token of every check job can only read. |
+| `ci.yml` | pull request, merge queue, push to `main`, dispatch | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. A pull request from a fork reads the remote cache and does not write it. The token of every check job can only read. |
 | `prebuilt.yml` | dispatch on `main` with a `branch` | Builds the prebuilt tools of the branch on every host, publishes them in `devhusdk/rules_dx_prebuilts` and pushes the pins to the branch. `docs/design/tool-prebuilts.md` describes the steps. |
 | `prebuilt-pins.yml` | pull request that changes `cli/prebuilt/prebuilt.json` | Downloads every changed pin without a login and verifies that `prebuilt.yml` on `main` attested it. |
 | `prebuilt-clean.yml` | dispatch on `main`, with `delete` to delete | Lists the old releases in `devhusdk/rules_dx_prebuilts` that nothing ever pinned. |
-| `nightly.yml` | 02:41 UTC, dispatch | Calls `ci.yml` and the check-only `reusable-docs.yml`. A failure opens the issue `nightly CI failed` or comments on it; the next pass closes it. |
 | `audit.yml` | 03:17 UTC, dispatch | Issue upkeep, and the daily `dx-update.yml` dispatch. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Runs a scope on chosen hosts and posts `evidence/<platform>/...` commit statuses. |
 | `lock-refresh.yml` | nightly at 03:17 UTC, dispatch | Runs `dx generate --apply` with a token that can only read, and hands the changed locks to `publish-updates.yml` as a patch for the one pull request on `locks/refresh`. When the locks are current, that pull request is closed. No workflow pushes to `main`; locks change only through pull requests, and `check (linux_x86_64)` fails a pull request whose locks are stale. |
@@ -24,5 +23,13 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |
 
 `.github/rulesets/main.json` names the check jobs that main requires.
+
+To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
+
+```sh
+bazel run //tools/ci/producers:producers_bin -- --lost-tests before/ after/
+```
+
+It fails when a test of the first run is missing from the second, was skipped or not built there, or ran there with a missing shard, a missing configuration or fewer executed cases. It ignores whether a test passed. A test that writes no `test.xml` of its own, such as a Rust test binary, counts as one case, so a case lost inside it does not show. Coverage gives every configuration another ID. A label that ran in one configuration in each run is compared across that change. It fails on a label with several configurations, skipped ones included, whose IDs differ, because it cannot tell which one was lost. A label that is in one configuration per report, and ran in only one of the reports of a run, counts as one configuration. It rejects a run that dx marked as incomplete, and one whose results lack case counts, as coverage results of older dx versions do.
 
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.

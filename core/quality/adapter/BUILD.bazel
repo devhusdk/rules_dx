@@ -105,6 +105,7 @@ rust_library(
         "src/parsers/tflint.rs",
         "src/parsers/thrift.rs",
         "src/parsers/topiary.rs",
+        "src/parsers/trivy.rs",
         "src/parsers/trivy_config.rs",
         "src/parsers/trivy_image_config.rs",
         "src/parsers/weeder.rs",

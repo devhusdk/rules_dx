@@ -34,6 +34,10 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles_nothing": "the target is its sources and files that Bazel writes",
+        "targets": [":schemas"],
+    },
     lang = "kubernetes",
     not_applicable = {
         "build_test": "kubernetes has no binary rule",

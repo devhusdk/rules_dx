@@ -1,5 +1,5 @@
-use super::common::{self, FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, digits, severity_finding};
+use crate::{TextPosition, ToolSeverity};
 
 const TOOL: &str = "capnp";
 const CRASH_MARKER: &str = "*** Uncaught exception ***";
@@ -11,18 +11,11 @@ struct Located<'input> {
     start: TextPosition,
 }
 
-fn number(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
 fn with_column(head: &str) -> Option<(&str, u64, u64)> {
     let (rest, span) = head.rsplit_once(':')?;
     let (path, row) = rest.rsplit_once(':')?;
     let column = span.split_once('-').map_or(span, |(start, _)| start);
-    Some((path, number(row)?, number(column)?))
+    Some((path, digits(row)?, digits(column)?))
 }
 
 fn locate(line: &str) -> Option<Located<'_>> {
@@ -37,7 +30,7 @@ fn locate(line: &str) -> Option<Located<'_>> {
             found
         } else {
             let (path, row) = head.rsplit_once(':')?;
-            (path, number(row)?, 1)
+            (path, digits(row)?, 1)
         };
         return Some(Located {
             message,
@@ -62,23 +55,6 @@ fn crash_message(stderr: &str) -> Option<String> {
     (!message.is_empty()).then(|| message.to_owned())
 }
 
-fn finding(file: &str, severity: ToolSeverity, start: TextPosition, message: &str) -> FileFinding {
-    let rule = if severity == ToolSeverity::Error {
-        "error"
-    } else {
-        "warning"
-    };
-    common::finding(
-        TOOL,
-        file,
-        rule.to_owned(),
-        message.to_owned(),
-        severity,
-        start,
-        ColumnEncoding::Utf8,
-    )
-}
-
 #[inline]
 pub fn parse_capnp(
     stderr: &[u8],
@@ -98,7 +74,8 @@ pub fn parse_capnp(
         let Some(file) = files.first() else {
             return Err(ParseError::shape(TOOL, "no checked file".to_owned()));
         };
-        return Ok(vec![finding(
+        return Ok(vec![severity_finding(
+            TOOL,
             file,
             ToolSeverity::Error,
             TextPosition::FILE,
@@ -150,13 +127,20 @@ pub fn parse_capnp(
         } else {
             found.message
         };
-        findings.push(finding(file, found.severity, found.start, message));
+        findings.push(severity_finding(
+            TOOL,
+            file,
+            found.severity,
+            found.start,
+            message,
+        ));
     }
     if code == Some(1i32)
         && own_errors == 0
         && let (Some(detail), Some(file)) = (foreign_error, files.first())
     {
-        findings.push(finding(
+        findings.push(severity_finding(
+            TOOL,
             file,
             ToolSeverity::Error,
             TextPosition::FILE,

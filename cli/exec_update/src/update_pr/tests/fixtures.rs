@@ -17,7 +17,7 @@ use dx_update::pr::Item;
 use dx_update::pr::Scope;
 use dx_update::pr::plan;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum ForgeCall {
@@ -163,6 +163,49 @@ pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
     ecosystem.manifest_name()
 }
 
+fn configure(git_dir: &Path, section: &str) {
+    let path = git_dir.join("config");
+    let config = fs::read_to_string(&path).expect("git config");
+    fs::write(path, format!("{config}{section}")).expect("git config");
+}
+
+fn empty_repository() -> &'static Path {
+    dx_testing::cached_tree("dx-exec-update-test-update-pr-empty", |root| {
+        dx_test_git::init_main(root, root);
+        configure(
+            &root.join(".git"),
+            "[core]\n\tautocrlf = false\n[maintenance]\n\tauto = false\n",
+        );
+    })
+}
+
+fn commit_and_publish(repository: &Path, work: &Path, origin: &Path) {
+    let git_dir = work.join(".git");
+    dx_testing::copy_tree(&repository.join(".git"), &git_dir);
+    dx_test_git::commit_all(work, work, "init");
+    dx_testing::copy_tree(&git_dir, origin);
+    configure(origin, "[core]\n\tbare = true\n");
+    let tracking = git_dir.join("refs/remotes/origin");
+    fs::create_dir_all(&tracking).expect("tracking dir");
+    let _bytes: u64 =
+        fs::copy(git_dir.join("refs/heads/main"), tracking.join("main")).expect("tracking ref");
+}
+
+fn set_origin(work: &Path, origin: &Path) {
+    configure(
+        &work.join(".git"),
+        &format!(
+            "[remote \"origin\"]\n\turl = \"{}\"\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n",
+            dx_path::posix(origin)
+        ),
+    );
+}
+
+pub(super) fn publish_main(work: &Path, origin: &Path) {
+    commit_and_publish(empty_repository(), work, origin);
+    set_origin(work, origin);
+}
+
 pub(super) fn fixture(list_output: &str) -> Fixture {
     fixture_with_hook(list_output, None)
 }
@@ -176,49 +219,18 @@ pub(super) fn fixture_failing(
     hook: Option<&str>,
     fail: Option<(&str, &str)>,
 ) -> Fixture {
+    let repository = empty_repository();
     let base = dx_testing::cached_tree("dx-exec-update-test-update-pr-base", |root| {
-        let origin = root.join("origin.git");
         let work = root.join("work");
         fs::create_dir_all(&work).expect("mkdir");
-        dx_test_git::init_bare(&origin, root);
-        dx_test_git::init_main(&work, &work);
-        drop(dx_test_git::git_ok(
-            &work,
-            &work,
-            &["config", "core.autocrlf", "false"],
-        ));
         fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
-        drop(dx_test_git::git_ok(&work, &work, &["add", "-A"]));
-        drop(dx_test_git::git_ok(
-            &work,
-            &work,
-            &["commit", "-q", "-m", "init"],
-        ));
-        drop(dx_test_git::git_ok(
-            &work,
-            &work,
-            &["remote", "add", "origin", origin.to_str().expect("utf8")],
-        ));
-        drop(dx_test_git::git_ok(
-            &work,
-            &work,
-            &["push", "-q", "origin", "main"],
-        ));
+        commit_and_publish(repository, &work, &root.join("origin.git"));
     });
     let dir = dx_test_scratch::tempdir("dx-exec-update-test-update-pr-");
     dx_testing::copy_tree(base, dir.path());
     let origin = dir.path().join("origin.git");
     let work = dir.path().join("work");
-    drop(dx_test_git::git_ok(
-        &work,
-        &work,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            origin.to_str().expect("utf8"),
-        ],
-    ));
+    set_origin(&work, &origin);
     if let Some(message) = hook {
         let hooks = origin.join("hooks");
         fs::create_dir_all(&hooks).expect("hooks dir");

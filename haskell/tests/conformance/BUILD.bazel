@@ -80,6 +80,13 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "FAIL {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["HaskellBuildLibrary"],
+        "given_toolchains": [
+            "cc",
+            "haskell",
+        ],
+    },
     lang = "haskell",
     lock = {
         "binary": "//haskell/tests/conformance/lock:lock_hello",

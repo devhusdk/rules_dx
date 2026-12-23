@@ -302,6 +302,7 @@ struct Visit<F> {
     callback: F,
     entries: usize,
     limits: Limits,
+    portable: bool,
     total: u64,
 }
 
@@ -330,7 +331,7 @@ impl<F: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>> Visit<F> {
             return Ok(());
         }
         let name = trimmed.to_owned();
-        if let Some(reason) = member_name_error(&name) {
+        if let Some(reason) = self.portable.then(|| member_name_error(&name)).flatten() {
             return Err(invalid(reason));
         }
         let mut capped = Capped {
@@ -586,6 +587,7 @@ where
         callback,
         entries: 0,
         limits,
+        portable: true,
         total: 0,
     };
     match format {
@@ -658,9 +660,30 @@ where
         callback,
         entries: 0,
         limits,
+        portable: true,
         total: 0,
     };
     walk_tar(source, &mut run)
+}
+
+#[inline]
+pub fn visit_decoded_layer<Decoder, Callback>(
+    decoder: Decoder,
+    limits: Limits,
+    callback: Callback,
+) -> io::Result<()>
+where
+    Decoder: Read,
+    Callback: FnMut(&Entry<'_>, &mut dyn Read) -> io::Result<()>,
+{
+    let mut run = Visit {
+        callback,
+        entries: 0,
+        limits,
+        portable: false,
+        total: 0,
+    };
+    read_decoded_tar(decoder, limits, |tar| walk_tar(tar, &mut run))
 }
 
 #[inline]

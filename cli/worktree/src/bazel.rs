@@ -46,7 +46,7 @@ pub fn command(args: &[String]) -> Option<&str> {
 #[must_use]
 #[inline]
 pub fn refusal(dir: &Path, args: &[String]) -> Option<&'static str> {
-    (command(args) == Some("clean") && super::pool::lease_for_workspace(dir).is_some())
+    (command(args) == Some("clean") && !matches!(super::pool::find_lease(dir), Ok(None)))
         .then_some(SLOT_CLEAN)
 }
 

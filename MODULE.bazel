@@ -177,6 +177,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:path_mapping_tools.patch",
     "//patches/llvm:toolchain_reset.patch",
     "//patches/llvm:mingw_import_libraries_configuration.patch",
+    "//patches/llvm:mingw_import_libraries_batched.patch",
     "//patches/llvm:consumer_path_mapping.patch",
     "//patches/llvm:prebuilt_runtimes_index_root.patch",
     "//patches/llvm:runtime_platform.patch",
@@ -670,6 +671,8 @@ single_version_override(
         "//patches/rules_android:aar_actions_path_mapped.patch",
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:databinding_generated_path.patch",
+        "//patches/rules_android:desugar_entry_time.patch",
         "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
@@ -845,21 +848,7 @@ maven.install(
         "org.bouncycastle:bcpkix-jdk18on:1.87",
         "org.bouncycastle:bcprov-jdk18on:1.87",
     ],
-    fail_if_repin_required = True,
-    known_contributing_modules = [
-        "rules_android",
-        "rules_flutter",
-    ],
-    lock_file = "//java/private/deps:rules_android_maven_install.json",
-    repositories = [
-        "https://maven.google.com",
-        "https://repo1.maven.org/maven2",
-    ],
-)
-maven.artifact(
-    name = "rules_android_maven",
-    artifact = "gradle",
-    exclusions = [
+    excluded_artifacts = [
         "com.android.tools.analytics-library:crash",
         "com.android.tools.analytics-library:tracker",
         "com.android.tools.build.jetifier:jetifier-processor",
@@ -880,8 +869,16 @@ maven.artifact(
         "net.sf.jopt-simple:jopt-simple",
         "org.tensorflow:tensorflow-lite-metadata",
     ],
-    group = "com.android.tools.build",
-    version = "8.7.0",
+    fail_if_repin_required = True,
+    known_contributing_modules = [
+        "rules_android",
+        "rules_flutter",
+    ],
+    lock_file = "//java/private/deps:rules_android_maven_install.json",
+    repositories = [
+        "https://maven.google.com",
+        "https://repo1.maven.org/maven2",
+    ],
 )
 maven.from_toml(
     name = "dx_scala3_test",
@@ -1734,6 +1731,7 @@ dx_pins.archive(
         "//patches/rules_haskell:hsc_coverage_source.patch",
         "//patches/rules_haskell:cabal_resource_dir.patch",
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
+        "//patches/rules_haskell:configuration_free_outputs.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1842,6 +1840,7 @@ dx_pins.archive(
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
         "//patches/rules_cuda:relative_source_path.patch",
+        "//patches/rules_cuda:configuration_free_debug_info.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -1876,10 +1875,12 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_scala:dependency_analyzer_exec.patch",
+        "//patches/rules_scala:deploy_jar_path_mapping.patch",
         "//patches/rules_scala:dx_bzl_srcs.patch",
         "//patches/rules_scala:manifest_only_wrapper.patch",
         "//patches/rules_scala:protobuf_repo_name.patch",
         "//patches/rules_scala:reproducible_jvm_import.patch",
+        "//patches/rules_scala:scalac_path_mapping.patch",
         "//patches/rules_scala:srcjar_sha256.patch",
         "//patches/rules_scala:toolchain_type_alias.patch",
         "//patches/rules_scala:windows_coverage_launcher.patch",
@@ -2402,6 +2403,7 @@ single_version_override(
         "//patches/rules_swift:registered_toolchains_lazy.patch",
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
+        "//patches/rules_swift:configuration_free_outputs.patch",
     ],
     version = "4.5.0",
 )
@@ -2504,6 +2506,9 @@ single_version_override(
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
+
+dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+use_repo(dart_dev, "dart_analyzer_source")
 
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")
@@ -3054,8 +3059,8 @@ bazel_dep(name = "rules_pkg", version = "1.4.0")
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 oci.pull(
     name = "distroless_static",
-    digest = "sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2",
-    image = "gcr.io/distroless/static-debian12",
+    digest = "sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a",
+    image = "gcr.io/distroless/static-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3063,8 +3068,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_cc",
-    digest = "sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa",
-    image = "gcr.io/distroless/cc-debian12",
+    digest = "sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a",
+    image = "gcr.io/distroless/cc-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3072,8 +3077,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_python",
-    digest = "sha256:2fdb05402a2cf21cf78fdb3ba4c5db167241e9e498140f5bf689d7efb773731f",
-    image = "gcr.io/distroless/python3-debian12",
+    digest = "sha256:d8a7b1a5a8bacc87574b8e37fafaa834f87acfca20ee2cbeddda6f4c8fa4764d",
+    image = "gcr.io/distroless/python3-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3081,8 +3086,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_java",
-    digest = "sha256:f34fd3e4e2d7a246d764d0614f5e6ffb3a735930723fac4cfc25a72798950262",
-    image = "gcr.io/distroless/java21-debian12",
+    digest = "sha256:29750d2a367acdc928604e0e188e7ca8025ee29b0e6d19eae15a72e4e43dc8fe",
+    image = "gcr.io/distroless/java21-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3090,8 +3095,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_nodejs",
-    digest = "sha256:8a3e96fe3345b5d83ecec2066e7c498139a02a6d1214e4f6c39f9ce359f3f5bc",
-    image = "gcr.io/distroless/nodejs22-debian12",
+    digest = "sha256:18cfb30cddc42315df630272b093422e18cc692168fc5c0d46b201a1735c250b",
+    image = "gcr.io/distroless/nodejs22-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3144,6 +3149,7 @@ single_version_override(
         "//patches/rules_py:registered_toolchains_lazy.patch",
         "//patches/rules_py:wheel_platform_floors.patch",
         "//patches/rules_py:stdlib_bytecode.patch",
+        "//patches/rules_py:native_sdist_paths.patch",
     ],
     version = "2.0.0-rc1",
 )

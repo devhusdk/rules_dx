@@ -85,6 +85,15 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "AssertionError: {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["Scalac"],
+        "given_toolchains": [
+            "java",
+            "scala",
+        ],
+        "targets": [":hello_deploy.jar"],
+        "tools": ["@rules_scala//src/java/io/bazel/rulesscala/scalac"],
+    },
     lang = "scala",
     lock = {
         "binary": ":lock_hello",

@@ -1,6 +1,7 @@
 # gazelle:ignore
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -164,6 +165,20 @@ _QT_TEST_ENV = {
     "DX_UIC": "$(rootpath @dx_qt//:uic)",
 }
 
+[
+    selects.config_setting_group(
+        name = "msvc_" + cell,
+        match_all = [
+            "@dx_qt//:" + cell,
+            "//cc/private/toolchain/msvc:exec",
+        ],
+    )
+    for cell in [
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+]
+
 rust_test(
     name = "qt_test",
     srcs = ["qt_test.rs"],
@@ -219,8 +234,8 @@ rust_test(
         "@dx_qt//:linux_arm64": [],
         "@dx_qt//:linux_x86_64": [],
         "@dx_qt//:macos_arm64": [],
-        "@dx_qt//:windows_arm64": [],
-        "@dx_qt//:windows_x86_64": [],
+        ":msvc_windows_arm64": [],
+        ":msvc_windows_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     deps = [

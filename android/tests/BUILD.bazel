@@ -103,15 +103,6 @@ keystore_properties_test(
 )
 
 android_apk(
-    name = "manifest_values",
-    app_id = "com.example.values",
-    manifest_values = {"versionName": "2.0"},
-    tags = ["manual"],
-    visibility = ["//tools/testing:__pkg__"],
-    deps = [],
-)
-
-android_apk(
     name = "bad_app_id",
     app_id = "app",
     tags = ["manual"],

@@ -84,6 +84,17 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "[-] {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxDocsPowershellApi",
+            "DxDocsPowershellExtract",
+            "PwshEntrypointTemplate",
+        ],
+        "targets": [
+            ":lock_hello",
+            "//tools/docs/powershell/fixture:ledger_docs",
+        ],
+    },
     lang = "powershell",
     lock = {
         "binary": ":lock_hello",

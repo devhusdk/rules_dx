@@ -31,6 +31,7 @@ mod tests;
 mod written;
 
 use core::fmt::{self, Display, Formatter};
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::code::ErrorCode;
 use std::ffi::OsStr;
 use std::io;
@@ -110,6 +111,13 @@ impl WorktreeError {
 impl From<io::Error> for WorktreeError {
     #[inline]
     fn from(error: io::Error) -> Self {
+        Self::refused(ErrorCode::IoFailed, &error.to_string())
+    }
+}
+
+impl From<PathIoError> for WorktreeError {
+    #[inline]
+    fn from(error: PathIoError) -> Self {
         Self::refused(ErrorCode::IoFailed, &error.to_string())
     }
 }

@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
-load("//core/quality:sources.bzl", "language_helper_admits")
+load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_map", "upstream_check")
 load("//java/private/quality:strict_flags.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 
@@ -195,7 +195,7 @@ scalac_check_aspect = aspect(
     implementation = _scalac_check_impl,
     doc = "Type-checks a Scala target with scalac and records the diagnostics.",
     attr_aspects = ["upstream"],
-    propagation_predicate = language_helper_admits("jvm"),
+    propagation_predicate = quality_helper_admits("jvm"),
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
     attrs = dict(_wartremover_2_13_18 = attr.label(
         default = "@dx_wartremover_2_13_18//jar",

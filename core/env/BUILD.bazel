@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")

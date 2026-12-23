@@ -54,11 +54,18 @@ public final class CompilerChecks {
       throws IOException {
     final List<String> flags = strictFlags(prefix);
     final Path cleanFile = write(dir, "strict_clean/Clean." + extension, clean);
-    final String okLog = check.run(with(List.of(SOURCE + cleanFile), flags));
+    final Path bad = write(dir, "strict_dirty/Dirty." + extension, dirty);
+    strictFlagsLogs(
+        check.run(with(List.of(SOURCE + cleanFile), flags)),
+        check.run(with(List.of(SOURCE + bad), flags)),
+        message);
+  }
+
+  /** Checks the logs of the strict flags on clean code and on dirty code. */
+  public static void strictFlagsLogs(
+      final String okLog, final String badLog, final String message) {
     expect(okLog.contains(EXIT_OK), "strict flags accept clean code", okLog);
     expect(okLog.contains(NO_DIAGNOSTICS), "strict flags report nothing on clean code", okLog);
-    final Path bad = write(dir, "strict_dirty/Dirty." + extension, dirty);
-    final String badLog = check.run(with(List.of(SOURCE + bad), flags));
     expect(badLog.contains(EXIT_FAILED), "strict flags fail dirty code", badLog);
     expect(badLog.contains(message), "dirty code reports " + message, badLog);
     final String lower = badLog.toLowerCase(Locale.ROOT);
@@ -75,45 +82,5 @@ public final class CompilerChecks {
       throw new AssertionError(variable + " is not set");
     }
     return Path.of(System.getenv("TEST_SRCDIR"), path).toString();
-  }
-
-  /** Checks the shipped wartremover config, with {@code extras} for this Scala major. */
-  public static void wartremoverCheck(
-      final Check check,
-      final Path dir,
-      final String extras,
-      final String clean,
-      final String bug,
-      final String style)
-      throws IOException {
-    final List<String> request =
-        List.of(
-            "plugin=" + runfile("WARTREMOVER_JAR"),
-            "warts=" + runfile("WARTS_CONFIG"),
-            "warts=" + runfile(extras));
-    final Path cleanFile = write(dir, "wart/clean/Clean.scala", clean);
-    String log = check.run(with(List.of(SOURCE + cleanFile), request));
-    expect(log.contains(EXIT_OK), "warts accept clean code", log);
-    expect(log.contains(NO_DIAGNOSTICS), "warts are silent on clean code", log);
-    for (final String[] row : new String[][] {{"bug", bug, "Null"}, {"style", style, "Var"}}) {
-      final Path bad = write(dir, "wart/" + row[0] + "/Dirty.scala", row[1]);
-      log = check.run(with(List.of(SOURCE + bad), request));
-      expect(log.contains(EXIT_FAILED), "warts fail the " + row[0] + " fixture", log);
-      expect(log.contains(row[2]), "warts name the " + row[2] + " wart", log);
-    }
-    final Path bogus = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
-    final Path bogusOk = write(dir, "wart_bogus/Clean.scala", clean);
-    String failure;
-    try {
-      failure =
-          check.run(
-              List.of(SOURCE + bogusOk, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + bogus));
-    } catch (IOException err) {
-      failure = "failed: " + err.getMessage();
-    }
-    expect(
-        failure.startsWith("failed: ") || failure.contains(EXIT_FAILED),
-        "a wart name that does not load fails the check",
-        failure);
   }
 }

@@ -91,6 +91,11 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "{case}(conformance.FailTest)",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["Javac"],
+        "given_toolchains": ["java"],
+        "targets": [":hello_deploy.jar"],
+    },
     lang = "java",
     lock = {
         "binary": ":lock_hello",

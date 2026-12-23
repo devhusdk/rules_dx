@@ -645,6 +645,7 @@ single_version_override(
         "//patches/rules_java:cc_common_bzl_library.patch",
         "//patches/rules_java:registered_toolchains_lazy.patch",
         "//patches/rules_java:jdk25_without_jmods.patch",
+        "//patches/rules_java:ijar_path_mapping.patch",
     ],
     version = "10.0.0",
 )
@@ -671,6 +672,7 @@ single_version_override(
         "//patches/rules_android:aar_actions_path_mapped.patch",
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:create_system_path_mapping.patch",
         "//patches/rules_android:databinding_generated_path.patch",
         "//patches/rules_android:desugar_entry_time.patch",
         "//patches/rules_android:dex_forwarded_deps.patch",
@@ -815,6 +817,7 @@ single_version_override(
         "//patches/rules_jvm_external:rules_java_defs.patch",
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
+        "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
     ],
     version = "7.2",
 )

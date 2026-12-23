@@ -18,7 +18,8 @@ import (
 )
 
 type ImportSet struct {
-	Names []string
+	Names    []string
+	Optional bool
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -320,13 +321,15 @@ func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
-	if names, ok := UnwrapImportSet(raw); ok && r.Kind() == spec.WantKind {
+	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
+		names := set.Names
+		spec.Optional = func(string) bool { return set.Optional }
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			optional := make(map[string]bool, len(extra))
 			for _, name := range extra {
 				optional[name] = true
 			}
-			spec.Optional = func(name string) bool { return optional[name] }
+			spec.Optional = func(name string) bool { return set.Optional || optional[name] }
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}

@@ -566,12 +566,8 @@ fn dependency_moved(old: &Lock, package: &Package, chosen: &BTreeMap<String, Str
 }
 
 fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
-    old.packages.iter().find(|package| {
-        package.name == name
-            && package.version == version
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [archive_url(name, version)])
-            && package.extra.contains_key("d_library")
-    })
+    old.locked(name, version, &archive_url(name, version))
+        .filter(|package| package.extra.contains_key("d_library"))
 }
 
 fn selections(path: &Path) -> Result<BTreeMap<String, String>, Error> {

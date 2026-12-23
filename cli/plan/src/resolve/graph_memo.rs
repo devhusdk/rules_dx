@@ -40,28 +40,8 @@ impl<'a> MemoizedGraphQuery<'a> {
 
 impl QueryRunner for MemoizedGraphQuery<'_> {
     #[inline]
-    fn bazel_runs(&self) -> usize {
-        self.inner.bazel_runs()
-    }
-
-    #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner.fetch_registry_file(url)
-    }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    #[inline]
-    fn build_options(&self) -> &[String] {
-        self.inner.build_options()
-    }
-
-    #[inline]
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_info(argv, cwd)
+    fn inner(&self) -> Option<&dyn QueryRunner> {
+        Some(self.inner)
     }
 
     #[inline]
@@ -129,18 +109,6 @@ mod tests {
     struct Failing;
 
     impl QueryRunner for Failing {
-        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
-            Some(7)
-        }
-
-        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Ok(QueryResult {
-                code: Some(0),
-                stdout: b"info".to_vec(),
-                stderr: Vec::new(),
-            })
-        }
-
         fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             Err(io::Error::other("launch failed"))
         }
@@ -265,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn launch_errors_pass_through_and_delegation_is_exact() {
+    fn launch_errors_pass_through() {
         let memo = MemoizedGraphQuery::new(&Failing);
         let _unused = memo
             .run_query(&graph_argv(&[]), Path::new("/w"))
@@ -274,9 +242,6 @@ mod tests {
             memo.run_query(&graph_argv(&[]), Path::new("/w"))
                 .unwrap_err(),
         );
-        assert_eq!(memo.free_disk_bytes(Path::new("/w")), Some(7));
-        let info = memo.run_info(&other_argv(), Path::new("/w")).unwrap();
-        assert_eq!(info.stdout, b"info");
     }
 
     #[test]

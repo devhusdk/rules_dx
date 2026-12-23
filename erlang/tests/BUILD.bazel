@@ -116,6 +116,7 @@ dialyzer_plt(
     ],
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
+    tags = ["manual"],
 )
 
 rebuilt_identical_test(

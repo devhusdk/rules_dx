@@ -70,7 +70,7 @@ func (p embedPattern) covers(name string, dir bool) bool {
 	segments := strings.Split(name, "/")
 	for i, segment := range segments {
 		if i < len(p.segments) {
-			if ok, _ := path.Match(p.segments[i], segment); !ok {
+			if ok, err := path.Match(p.segments[i], segment); err != nil || !ok {
 				return false
 			}
 		} else if !p.hidden && ignoredByGo(segment) {

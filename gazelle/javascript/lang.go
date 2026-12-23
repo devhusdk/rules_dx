@@ -13,8 +13,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var npmManifestFile = common.ManifestName("npm")
-var npmLockFile = common.LockName("npm")
+var (
+	npmManifestFile = common.ManifestName("npm")
+	npmLockFile     = common.LockName("npm")
+)
 
 const (
 	languageName    = "javascript"
@@ -171,14 +173,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	var plans []plan
 	for _, src := range sources {
-		content, err := common.ReadSource(filepath.Join(args.Dir, src))
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "javascript: %s: read %s: %v", args.Rel, src, err)
+		content, readErr := common.ReadSource(filepath.Join(args.Dir, src))
+		if readErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "javascript: %s: read %s: %v", args.Rel, src, readErr)
 			continue
 		}
-		name, err := TargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+		name, readErr := TargetName(src)
+		if readErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, readErr)
 			continue
 		}
 		p := plan{name: name, src: src, test: IsTestFile(src)}
@@ -201,8 +203,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.src, Kind: binaryKind})
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 

@@ -60,7 +60,7 @@ func moduleNameOf(full, pkg, stripImportPrefix, importPrefix string) (string, bo
 	}
 	segments := strings.Split(strings.TrimSuffix(rest, sourceExt), "/")
 	var prefix []string
-	for _, s := range strings.Split(strings.ReplaceAll(importPrefix, ".", "/"), "/") {
+	for s := range strings.SplitSeq(strings.ReplaceAll(importPrefix, ".", "/"), "/") {
 		if s != "" {
 			prefix = append(prefix, s)
 		}

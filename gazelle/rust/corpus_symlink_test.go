@@ -21,7 +21,11 @@ func stderrOf(t *testing.T, run func()) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	original := os.Stderr
 	os.Stderr = file
 	defer func() { os.Stderr = original }()
@@ -84,7 +88,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
 			listed := map[string][]string{}
 			notes := stderrOf(t, func() {
@@ -133,7 +137,11 @@ func TestGenerateReportsASourceItCannotFollow(t *testing.T) {
 			if err := os.Chmod(shut, 0); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+			t.Cleanup(func() {
+				if chmodErr := os.Chmod(shut, 0o755); chmodErr != nil {
+					t.Error(chmodErr)
+				}
+			})
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "pkg", []byte(library))
 			if err != nil {
 				t.Fatal(err)
@@ -142,7 +150,7 @@ func TestGenerateReportsASourceItCannotFollow(t *testing.T) {
 			l := &rustLang{}
 			var result language.GenerateResult
 			stderrOf(t, func() { result = l.GenerateRules(args) })
-			if _, err := os.Stat(filepath.Join(args.Dir, tc.link)); err == nil {
+			if _, statErr := os.Stat(filepath.Join(args.Dir, tc.link)); statErr == nil {
 				if len(l.errors) != 0 || len(result.Gen) == 0 {
 					t.Errorf("errors = %v, rules = %v, want a rule and no errors", l.errors, result.Gen)
 				}

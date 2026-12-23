@@ -37,7 +37,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "demo.rb,helper.rb" {
 		t.Errorf("library srcs = %q, want demo.rb,helper.rb", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "acme/widget" {
 		t.Errorf("library imports = %+v, want [acme/widget]", got.Names)
 	}
@@ -55,14 +55,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.rb" {
 		t.Errorf("library srcs = %q, want demo.rb", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
 	if test.Kind() != TestKind || test.Name() != "demo_spec" || strings.Join(test.AttrStrings("srcs"), ",") != "demo_spec.rb" {
 		t.Errorf("test = %s(%s) srcs=%v, want ruby_test(demo_spec) srcs=[demo_spec.rb]", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "acme/only_by_test" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "acme/only_by_test" {
 		t.Errorf("test imports = %+v, want [acme/only_by_test]", got.Names)
 	}
 }
@@ -108,7 +108,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*rubyLang)
+	lang := common.MustAs[*rubyLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -225,7 +225,7 @@ func TestGenerateRootPackage(t *testing.T) {
 }
 
 func TestResolveLoadPath(t *testing.T) {
-	lang := NewLanguage().(*rubyLang)
+	lang := common.MustAs[*rubyLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })

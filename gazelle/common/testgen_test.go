@@ -16,7 +16,7 @@ import (
 
 type recordingRep struct{ errs []string }
 
-func (r *recordingRep) Fail(_ PackageRef, format string, args ...interface{}) {
+func (r *recordingRep) Fail(_ PackageRef, format string, args ...any) {
 	r.errs = append(r.errs, fmt.Sprintf(format, args...))
 }
 
@@ -47,7 +47,7 @@ func fakeDirSpec(tests *TestSpec) SingleDirSpec {
 		DefinesMain:  func([]byte) bool { return false },
 		ParseImports: func(content []byte) []string {
 			var out []string
-			for _, line := range strings.Split(string(content), "\n") {
+			for line := range strings.SplitSeq(string(content), "\n") {
 				if imp, ok := strings.CutPrefix(line, "import "); ok {
 					out = append(out, imp)
 				}
@@ -112,7 +112,7 @@ func TestGenerateSingleDirTestsNilUnchanged(t *testing.T) {
 	if got := ruleSummary(result.Gen); got != "fake_library(demo)" {
 		t.Errorf("Gen = %s, want only the library", got)
 	}
-	if len(result.Imports) != 1 || strings.Join(result.Imports[0].(ImportSet).Names, ",") != "x" {
+	if len(result.Imports) != 1 || strings.Join(MustAs[ImportSet](result.Imports[0]).Names, ",") != "x" {
 		t.Errorf("Imports = %+v", result.Imports)
 	}
 }
@@ -131,7 +131,7 @@ func TestGenerateSingleDirTests(t *testing.T) {
 	}
 	want := []string{"x", "y", "z"}
 	for i, imp := range result.Imports {
-		if got := strings.Join(imp.(ImportSet).Names, ","); got != want[i] {
+		if got := strings.Join(MustAs[ImportSet](imp).Names, ","); got != want[i] {
 			t.Errorf("Imports[%d] = %q, want %q", i, got, want[i])
 		}
 	}

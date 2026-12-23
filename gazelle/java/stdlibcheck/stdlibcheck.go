@@ -2,6 +2,7 @@ package stdlibcheck
 
 import (
 	"archive/zip"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -33,7 +34,11 @@ func openJar(t *testing.T, envVar string) *zip.ReadCloser {
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
-	t.Cleanup(func() { jar.Close() })
+	t.Cleanup(func() {
+		if closeErr := jar.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
 	return jar
 }
 
@@ -44,17 +49,17 @@ func ClassPackages(t *testing.T, envVar string, into map[string]bool) {
 		if !ok || strings.HasPrefix(name, "META-INF/") {
 			continue
 		}
-		slash := strings.LastIndexByte(name, '/')
-		if slash < 0 {
-			continue
-		}
-		pkg := strings.ReplaceAll(name[:slash], "/", ".")
-		into[pkg] = true
-		module, ok := strings.CutSuffix(name[slash+1:], "$")
+		dir, class, ok := strings.CutLast(name, "/")
 		if !ok {
 			continue
 		}
-		for _, segment := range strings.Split(module, "$") {
+		pkg := strings.ReplaceAll(dir, "/", ".")
+		into[pkg] = true
+		module, ok := strings.CutSuffix(class, "$")
+		if !ok {
+			continue
+		}
+		for segment := range strings.SplitSeq(module, "$") {
 			if segment == "package" {
 				continue
 			}
@@ -78,8 +83,7 @@ func SourcePackages(t *testing.T, envVar, ext string, into map[string]bool) {
 			t.Fatalf("open %s: %v", f.Name, err)
 		}
 		src, err := io.ReadAll(r)
-		r.Close()
-		if err != nil {
+		if err = errors.Join(err, r.Close()); err != nil {
 			t.Fatalf("read %s: %v", f.Name, err)
 		}
 		if m := packageClause.FindSubmatch(src); m != nil {
@@ -96,7 +100,7 @@ func Check(t *testing.T, file, listed string, want map[string]bool, external []s
 		}
 	}
 	have := make(map[string]bool)
-	for _, pkg := range strings.Fields(listed) {
+	for pkg := range strings.FieldsSeq(listed) {
 		have[pkg] = true
 	}
 	var missing, extra []string

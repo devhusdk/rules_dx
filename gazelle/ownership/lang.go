@@ -327,7 +327,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	if r := msixRule(args, binary, stale, rep); r != nil {
 		gen = append(gen, r)
 	}
-	result := language.GenerateResult{Gen: gen, Imports: make([]interface{}, len(gen))}
+	result := language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}
 	return common.MergeStaleOwned(args, result, kinds, stale)
 }
 

@@ -139,7 +139,7 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-func (l *SingleLang) fail(pkg PackageRef, format string, args ...interface{}) {
+func (l *SingleLang) fail(pkg PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, GenerationError{Language: l.spec.LanguageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -291,7 +291,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 
 type discardReporter struct{ failed bool }
 
-func (d *discardReporter) Fail(PackageRef, string, ...interface{}) { d.failed = true }
+func (d *discardReporter) Fail(PackageRef, string, ...any) { d.failed = true }
 
 func (d *discardReporter) Failed() bool { return d.failed }
 
@@ -307,7 +307,7 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 	return true
 }
 
-func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
+func (l *SingleLang) Fail(pkg PackageRef, format string, args ...any) {
 	l.fail(pkg, format, args...)
 }
 
@@ -319,7 +319,7 @@ func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
-func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
@@ -420,7 +420,7 @@ func dropKept(file *rule.File, result language.GenerateResult) language.Generate
 		return result
 	}
 	var gen []*rule.Rule
-	var imports []interface{}
+	var imports []any
 	for i, r := range result.Gen {
 		srcs := r.AttrStrings("srcs")
 		covered := len(srcs) > 0

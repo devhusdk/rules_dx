@@ -47,8 +47,8 @@ func Scan(src []byte, add func(string)) {
 					emit(s)
 				}
 			} else if n.Type(lang) == "export_statement" {
-				if s := exportRepair(n, src, lang); s != nil {
-					emit(s)
+				if repaired := exportRepair(n, src, lang); repaired != nil {
+					emit(repaired)
 				}
 			}
 		case "import_require_clause":

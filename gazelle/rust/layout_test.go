@@ -322,8 +322,8 @@ func TestCrateSourcesParseSharedModuleOnce(t *testing.T) {
 	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].HasCfgTest {
 		t.Errorf("one root's test context leaked into another: %+v", two[shared])
 	}
-	if _, err := sources.load("a/tests/missing.rs", exists); err == nil || !strings.Contains(err.Error(), "cannot read owned module a/tests/missing.rs") {
-		t.Errorf("read error = %v", err)
+	if _, loadErr := sources.load("a/tests/missing.rs", exists); loadErr == nil || !strings.Contains(loadErr.Error(), "cannot read owned module a/tests/missing.rs") {
+		t.Errorf("read error = %v", loadErr)
 	}
 }
 

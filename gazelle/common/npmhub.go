@@ -15,7 +15,7 @@ func NpmHub(repoRoot, lockRel string) string {
 	if !ok {
 		hubs, _ = npmHubs.LoadOrStore(repoRoot, readNpmHubs(repoRoot))
 	}
-	if hub, ok := hubs.(map[string]string)[path.Clean(lockRel)]; ok {
+	if hub, hubOK := MustAs[map[string]string](hubs)[path.Clean(lockRel)]; hubOK {
 		return hub
 	}
 	return HubName("npm")
@@ -32,8 +32,8 @@ func readNpmHubs(repoRoot string) map[string]string {
 			if fn.Name == "use_repo" {
 				for _, arg := range call.List {
 					if assign, ok := arg.(*build.AssignExpr); ok {
-						lhs, _ := assign.LHS.(*build.Ident)
-						if name, ok := stringValue(assign.RHS); ok && lhs != nil {
+						lhs := As[*build.Ident](assign.LHS)
+						if name, nameOK := stringValue(assign.RHS); nameOK && lhs != nil {
 							aliases[name] = lhs.Name
 						}
 					}
@@ -80,7 +80,7 @@ func stringValue(e build.Expr) (string, bool) {
 func stringArg(call *build.CallExpr, key string) (string, bool) {
 	for _, arg := range call.List {
 		if assign, ok := arg.(*build.AssignExpr); ok {
-			if lhs, ok := assign.LHS.(*build.Ident); ok && lhs.Name == key {
+			if lhs, lhsOK := assign.LHS.(*build.Ident); lhsOK && lhs.Name == key {
 				return stringValue(assign.RHS)
 			}
 		}

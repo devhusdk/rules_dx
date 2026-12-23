@@ -92,16 +92,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	testNames := make(map[string]string, len(tests))
 	for _, src := range tests {
-		name, err := TestTargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+		name, testErr := TestTargetName(src)
+		if testErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, testErr)
 			return language.GenerateResult{}
 		}
 		testNames[src] = name
 		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 	var result language.GenerateResult

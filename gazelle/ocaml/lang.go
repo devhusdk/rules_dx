@@ -48,7 +48,7 @@ func (l *ocamlLang) Imports(*config.Config, *rule.Rule, *rule.File) []resolve.Im
 	return nil
 }
 
-func (l *ocamlLang) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, interface{}, label.Label) {
+func (l *ocamlLang) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, any, label.Label) {
 }
 
 func moduleName(file string) string { return strings.TrimSuffix(file, ".ml") }

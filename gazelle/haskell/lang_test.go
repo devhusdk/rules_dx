@@ -7,12 +7,13 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 func TestGenerateLibrary(t *testing.T) {
@@ -49,7 +50,7 @@ func TestMainModuleFails(t *testing.T) {
 	lang.GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "app", RegularFiles: []string{"Main.hs"},
 	})
-	if !lang.(*haskellLang).Failed() {
+	if !common.MustAs[*haskellLang](lang).Failed() {
 		t.Fatal("expected failure for a Main module")
 	}
 }

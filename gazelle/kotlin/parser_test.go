@@ -52,10 +52,10 @@ func TestParsePackage(t *testing.T) {
 	if err != nil || got != "com.example.demo" {
 		t.Errorf("package = %q, %v; want com.example.demo", got, err)
 	}
-	if got, err := fixture.ParsedPackage(Parse([]byte("class Demo\n"))); err != nil || got != "" {
-		t.Errorf("package default = %q, %v; want empty", got, err)
+	if pkg, parsedErr := fixture.ParsedPackage(Parse([]byte("class Demo\n"))); parsedErr != nil || pkg != "" {
+		t.Errorf("package default = %q, %v; want empty", pkg, parsedErr)
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("package a\npackage b\n"))); err == nil {
+	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("package a\npackage b\n"))); parsedErr == nil {
 		t.Fatal("Parse succeeded on duplicate package clauses")
 	}
 }
@@ -200,7 +200,7 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {
 		t.Errorf("Parse = %+v", got)
 	}
-	if got := Parse([]byte("package a\npackage b\n")); got.PackageErr == nil || got.Main {
-		t.Errorf("Parse duplicate package = %+v, want a package error", got)
+	if duplicate := Parse([]byte("package a\npackage b\n")); duplicate.PackageErr == nil || duplicate.Main {
+		t.Errorf("Parse duplicate package = %+v, want a package error", duplicate)
 	}
 }

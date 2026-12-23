@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
@@ -293,4 +294,4 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 	}
 }
 
-func parsedFacts(src string) sourceFacts { return Parse([]byte(src)).Facts.(sourceFacts) }
+func parsedFacts(src string) sourceFacts { return common.MustAs[sourceFacts](Parse([]byte(src)).Facts) }

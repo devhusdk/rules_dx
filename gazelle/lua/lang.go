@@ -139,16 +139,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			testNames[src] = r.Name()
 			continue
 		}
-		name, err := TestTargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+		name, testErr := TestTargetName(src)
+		if testErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, testErr)
 			return language.GenerateResult{}
 		}
 		testNames[src] = name
 		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 	var result language.GenerateResult
@@ -168,8 +168,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if existing.Attr("main") != nil {
 				r.SetAttr("main", src)
 			}
-			if srcs := existing.AttrStrings("srcs"); len(srcs) > 0 {
-				r.SetAttr("srcs", srcs)
+			if listed := existing.AttrStrings("srcs"); len(listed) > 0 {
+				r.SetAttr("srcs", listed)
 			}
 		}
 		result.Gen = append(result.Gen, r)

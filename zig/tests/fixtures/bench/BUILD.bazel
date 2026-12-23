@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")

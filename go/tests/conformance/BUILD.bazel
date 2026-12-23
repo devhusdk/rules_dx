@@ -3,12 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-# gazelle:exclude main.go
-# gazelle:exclude runfiles_main.go
-# gazelle:exclude lock_main.go
-# gazelle:exclude lint_dirty.go
-# gazelle:exclude format_dirty.go
-# gazelle:exclude lock_type_dirty.go
 
 package(
     default_testonly = True,

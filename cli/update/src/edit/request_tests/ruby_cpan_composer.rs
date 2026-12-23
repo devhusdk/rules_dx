@@ -103,6 +103,23 @@ fn cpan_edit_keeps_the_operator_and_quotes() {
 }
 
 #[test]
+fn cpan_edit_finds_every_form_of_a_requires_statement() {
+    for cpanfile in [
+        "requires('Moo', '>= 2.003');\n",
+        "requires 'Moo' => '>= 2.003';\n",
+        "requires 'Moo',\n    '>= 2.003';\n",
+        "requires 'Moo', 2.003;\n",
+        "on 'test' => sub { requires 'Moo', '2.003'; };\n",
+        "\u{feff}# für 'Moo'\nrequires 'Moo', '2.003';\n",
+    ] {
+        let edited = cpan_request("Moo", "2.5")
+            .expect("cpan")
+            .plan_edit(cpanfile);
+        assert_eq!(edited, Ok(cpanfile.replace("2.003", "2.5")), "{cpanfile}");
+    }
+}
+
+#[test]
 fn cpan_refuses_undeclared_and_unversioned_modules() {
     assert!(matches!(
         cpan_request("Other::Mod", "1.0")

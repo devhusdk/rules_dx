@@ -159,12 +159,13 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 
 When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its `members` in step with the crates in the repo:
 
-- It adds each directory whose `Cargo.toml` has a `[package]` and that no member or member glob covers.
-- It drops a member whose `Cargo.toml` is gone. Globs stay as they are.
+- It adds each directory whose `Cargo.toml` has a `[package]` and that is not a member yet. A member glob and a path dependency of a member count as members.
+- It drops a member whose `Cargo.toml` is gone, also from `default-members`. Globs stay as they are.
 - It then runs `cargo update --workspace` when `Cargo.lock` is not empty, so the lock matches. When that fails, `Cargo.toml` is left as it was.
-- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
+- It also runs `cargo update --workspace` when `Cargo.lock` lacks a member or still has a dropped one, for example after an interrupted run.
+- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
 
-Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` and exits `1`.
+Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
 
 `dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 

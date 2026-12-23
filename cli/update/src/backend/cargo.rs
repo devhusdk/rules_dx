@@ -38,7 +38,7 @@ pub(super) fn plan(
     Ok(BackendPlan::Run { argv, env })
 }
 
-type CargoRun = (Vec<String>, Vec<(String, String)>);
+pub type CargoRun = (Vec<String>, Vec<(String, String)>);
 
 #[inline]
 pub fn cargo_workspace_update(

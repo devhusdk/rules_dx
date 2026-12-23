@@ -15,7 +15,7 @@ mod ruby;
 mod swiftpm;
 mod uv;
 
-pub use cargo::cargo_workspace_update;
+pub use cargo::{CargoRun, cargo_workspace_update};
 use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};

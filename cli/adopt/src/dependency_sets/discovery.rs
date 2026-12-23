@@ -488,6 +488,16 @@ fn present(read: &dyn Fn(&str) -> io::Result<String>, rel: &str) -> bool {
     !matches!(if_exists(read(rel)), Ok(None))
 }
 
+pub(crate) fn cargo_workspace_manifests(
+    workspace: &Path,
+) -> Result<Vec<String>, DependencySetsError> {
+    cargo_manifests(
+        Ecosystem::Cargo.manifest_name(),
+        &|rel| fs::read_to_string(workspace.join(rel)),
+        &subdirs(workspace),
+    )
+}
+
 pub(super) fn cargo_manifests(
     cargo_toml: &str,
     read: &dyn Fn(&str) -> io::Result<String>,

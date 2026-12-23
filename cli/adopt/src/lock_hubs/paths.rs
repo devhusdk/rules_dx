@@ -38,19 +38,16 @@ impl<'root> Excludes<'root> {
         for part in dir.split('/').filter(|part| !part.is_empty()) {
             let parent = ancestors.last().map_or("", String::as_str);
             let path = in_dir(parent, part);
+            ancestors.push(path.clone());
             for ancestor in &ancestors {
                 let excluded = match self.by_dir.entry(ancestor.clone()) {
                     Entry::Occupied(known) => known.into_mut(),
                     Entry::Vacant(unread) => unread.insert(gazelle_excludes(self.root, ancestor)?),
                 };
-                let below = path
-                    .strip_prefix(ancestor.as_str())
-                    .map_or(path.as_str(), |rest| rest.trim_start_matches('/'));
-                if excluded.iter().any(|glob| glob.is_match(below)) {
+                if excluded.iter().any(|glob| glob.is_match(&path)) {
                     return Ok(true);
                 }
             }
-            ancestors.push(path);
         }
         Ok(false)
     }
@@ -65,13 +62,33 @@ fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<GlobMatcher>, AdoptErr
         .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude"))
         .filter_map(|rest| rest.split_whitespace().next().map(clean_rel))
         .filter_map(|pattern| {
-            GlobBuilder::new(pattern)
+            GlobBuilder::new(&doublestar(&in_dir(dir, pattern)))
+                .empty_alternates(true)
                 .literal_separator(true)
                 .build()
                 .ok()
         })
         .map(|glob| glob.compile_matcher())
         .collect())
+}
+
+fn doublestar(pattern: &str) -> String {
+    let mut pattern = pattern.to_owned();
+    while pattern.contains("/**/**") {
+        pattern = pattern.replace("/**/**", "/**");
+    }
+    let mut parts = pattern.split("/**").peekable();
+    let mut glob = parts.next().unwrap_or_default().to_owned();
+    while let Some(part) = parts.next() {
+        let ends = if part.is_empty() {
+            parts.peek().is_none()
+        } else {
+            part.starts_with([',', '}'])
+        };
+        glob.push_str(if ends { "{,/**}" } else { "/**" });
+        glob.push_str(part);
+    }
+    glob
 }
 
 pub(crate) fn in_dir(dir: &str, name: &str) -> String {

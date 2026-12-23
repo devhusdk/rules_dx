@@ -1,4 +1,6 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::iter;
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
@@ -6,12 +8,15 @@ use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
 use crate::AdoptError;
-use crate::dependency_sets::GLOB_META;
+use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
+use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 
+const DEFAULT_MEMBERS: &str = "default-members";
+const LOCK: &str = "Cargo.lock";
 const MANIFEST: &str = "Cargo.toml";
+const VENDORED: &str = ".cargo-checksum.json";
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct CargoMembers {
@@ -66,6 +71,85 @@ fn joins_root_workspace(root: &Path, listing: &Listing, dir: &str) -> Result<boo
     Ok(true)
 }
 
+fn path_dependencies(dir: &str, table: &toml::Table, root: &toml::Table) -> Vec<String> {
+    let inherited = root
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"));
+    let targets = table
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+        .filter_map(toml::Value::as_table);
+    iter::once(table)
+        .chain(targets)
+        .flat_map(|owner| {
+            [
+                "dependencies",
+                "dev-dependencies",
+                "dev_dependencies",
+                "build-dependencies",
+                "build_dependencies",
+            ]
+            .into_iter()
+            .filter_map(|kind| owner.get(kind)?.as_table())
+        })
+        .flatten()
+        .filter_map(|(name, dependency)| {
+            let (from, declared) =
+                if dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true) {
+                    ("", inherited?.get(name)?)
+                } else {
+                    (dir, dependency)
+                };
+            dx_path_core::join_relative(from, declared.get("path")?.as_str()?)
+        })
+        .collect()
+}
+
+fn workspace_crates(
+    tree: &SourceTree,
+    kept_out: &[String],
+) -> Result<BTreeMap<String, Option<toml::Table>>, AdoptError> {
+    let root = tree.root();
+    let listing = tree.listing();
+    let top = manifest(root, "")?.unwrap_or_default();
+    let mut open: Vec<String> = cargo_workspace_manifests(root)
+        .map_err(parse_error(MANIFEST, None))?
+        .iter()
+        .map(|rel| {
+            rel.rsplit_once('/')
+                .map_or_else(String::new, |(dir, _)| dir.to_owned())
+        })
+        .collect();
+    let mut crates = BTreeMap::new();
+    while let Some(dir) = open.pop() {
+        if crates.contains_key(&dir) {
+            continue;
+        }
+        let table = manifest(root, &dir)?;
+        for path in table
+            .iter()
+            .flat_map(|table| path_dependencies(&dir, table, &top))
+        {
+            if !crates.contains_key(&path)
+                && !kept_out.iter().any(|parent| under(&path, parent))
+                && joins_root_workspace(root, &listing, &path)?
+            {
+                open.push(path);
+            }
+        }
+        let _new = crates.insert(dir, table);
+    }
+    Ok(crates)
+}
+
+fn is_vendored(root: &Path, dir: &str) -> bool {
+    Path::new(dir)
+        .ancestors()
+        .any(|parent| root.join(parent).join(VENDORED).exists())
+}
+
 fn missing(
     tree: &SourceTree,
     members: &[String],
@@ -81,6 +165,7 @@ fn missing(
         })
         .map(|glob| glob.compile_matcher())
         .collect();
+    let crates = workspace_crates(tree, kept_out)?;
     let listing = tree.listing();
     let mut excludes = Excludes::new(tree.root());
     let mut found = Vec::new();
@@ -88,11 +173,13 @@ fn missing(
         let Some((dir, MANIFEST)) = file.rsplit_once('/') else {
             continue;
         };
-        if !members.iter().any(|member| member == dir)
+        if !crates.contains_key(dir)
+            && !members.iter().any(|member| member == dir)
             && !globs.iter().any(|glob| glob.is_match(dir))
             && !kept_out.iter().any(|parent| under(dir, parent))
             && !dir.split('/').any(skipped_dir)
             && !listing.in_nested_module(file)
+            && !is_vendored(tree.root(), dir)
             && !excludes.covers(dir)?
             && joins_root_workspace(tree.root(), &listing, dir)?
         {
@@ -206,35 +293,9 @@ fn add_member(array: &mut Array, member: &str) {
     insert_member(array, index, member);
 }
 
-#[inline]
-pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, AdoptError> {
-    let root = tree.root();
-    let Some(old) = read_if_exists(root, MANIFEST)? else {
-        return Ok(None);
-    };
-    let Ok(mut doc) = old.parse::<DocumentMut>() else {
-        return Ok(None);
-    };
-    let Some(workspace) = doc.get_mut("workspace").and_then(Item::as_table_like_mut) else {
-        return Ok(None);
-    };
-    let members = paths(workspace, "members");
-    let added = missing(tree, &members, &paths(workspace, "exclude"))?;
-    let mut gone = Vec::new();
-    for member in members {
-        if is_gone(root, &member)? {
-            gone.push(member);
-        }
-    }
-    if added.is_empty() && gone.is_empty() {
-        return Ok(None);
-    }
-    let Some(array) = workspace
-        .entry("members")
-        .or_insert_with(|| value(Array::new()))
-        .as_array_mut()
-    else {
-        return Ok(None);
+fn drop_gone(workspace: &mut dyn TableLike, key: &str, gone: &[String]) {
+    let Some(array) = workspace.get_mut(key).and_then(Item::as_array_mut) else {
+        return;
     };
     for index in (0..array.len()).rev() {
         if array
@@ -245,13 +306,175 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
             drop_member(array, index);
         }
     }
-    for member in &added {
-        add_member(array, member);
+}
+
+fn text(line: &str) -> &str {
+    line.trim_end_matches(['\r', '\n'])
+}
+
+fn with_line_ends_of(old: &str, new: &str) -> String {
+    if !old.contains("\r\n") {
+        return new.to_owned();
+    }
+    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+    let same = |pair: &(&&str, &&str)| text(pair.0) == text(pair.1);
+    let head = old_lines.iter().zip(&new_lines).take_while(same).count();
+    let shorter = old_lines.len().min(new_lines.len());
+    let tail = old_lines
+        .iter()
+        .rev()
+        .zip(new_lines.iter().rev())
+        .take(shorter - head)
+        .take_while(same)
+        .count();
+    let changed = new_lines
+        .iter()
+        .take(new_lines.len() - tail)
+        .skip(head)
+        .map(|line| line.replace('\n', "\r\n"));
+    old_lines
+        .iter()
+        .take(head)
+        .map(|line| (*line).to_owned())
+        .chain(changed)
+        .chain(
+            old_lines
+                .iter()
+                .skip(old_lines.len() - tail)
+                .map(|line| (*line).to_owned()),
+        )
+        .collect()
+}
+
+fn package_name(table: &toml::Table) -> Option<&str> {
+    table.get("package")?.get("name")?.as_str()
+}
+
+fn locked_name(package: &toml::Table) -> Option<&str> {
+    package.get("name")?.as_str()
+}
+
+fn lock_matches(lock: &toml::Table, members: &BTreeSet<&str>) -> bool {
+    let packages: Vec<&toml::Table> = lock
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .collect();
+    let local: BTreeSet<&str> = packages
+        .iter()
+        .filter(|package| !package.contains_key("source"))
+        .filter_map(|package| locked_name(package))
+        .collect();
+    let mut needs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for package in &packages {
+        if let Some(name) = locked_name(package) {
+            needs.entry(name).or_default().extend(
+                package
+                    .get("dependencies")
+                    .and_then(toml::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(toml::Value::as_str)
+                    .filter_map(|dependency| dependency.split_whitespace().next()),
+            );
+        }
+    }
+    let mut reached = BTreeSet::new();
+    let mut open: Vec<&str> = members.iter().copied().collect();
+    while let Some(package) = open.pop() {
+        if reached.insert(package) {
+            open.extend(needs.get(package).into_iter().flatten());
+        }
+    }
+    members.is_subset(&local) && local.is_subset(&reached)
+}
+
+#[inline]
+pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
+    let root = tree.root();
+    let Some(workspace) = manifest(root, "")?.and_then(|mut table| table.remove("workspace"))
+    else {
+        return Ok(false);
+    };
+    let Some(lock) = read_if_exists(root, LOCK)?
+        .filter(|text| !text.is_empty())
+        .and_then(|text| text.parse::<toml::Table>().ok())
+    else {
+        return Ok(false);
+    };
+    let kept_out: Vec<String> = workspace
+        .get("exclude")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(|path| clean(path).to_owned())
+        .collect();
+    let crates = workspace_crates(tree, &kept_out)?;
+    let mut members = BTreeSet::new();
+    for (dir, table) in &crates {
+        match table.as_ref().and_then(package_name) {
+            Some(name) => {
+                let _new = members.insert(name);
+            }
+            None if dir.is_empty() => {}
+            None => return Ok(false),
+        }
+    }
+    Ok(!lock_matches(&lock, &members))
+}
+
+#[inline]
+pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, AdoptError> {
+    let root = tree.root();
+    let Some(old) = read_if_exists(root, MANIFEST)? else {
+        return Ok(None);
+    };
+    let Ok(mut doc) = old.replace("\r\n", "\n").parse::<DocumentMut>() else {
+        return Ok(None);
+    };
+    let Some(workspace) = doc.get_mut("workspace").and_then(Item::as_table_like_mut) else {
+        return Ok(None);
+    };
+    let members = paths(workspace, "members");
+    let added = missing(tree, &members, &paths(workspace, "exclude"))?;
+    let mut gone = Vec::new();
+    for member in members.into_iter().chain(paths(workspace, DEFAULT_MEMBERS)) {
+        if !gone.contains(&member) && is_gone(root, &member)? {
+            gone.push(member);
+        }
+    }
+    if added.is_empty() && gone.is_empty() {
+        return Ok(None);
+    }
+    drop_gone(workspace, "members", &gone);
+    drop_gone(workspace, DEFAULT_MEMBERS, &gone);
+    if workspace
+        .get(DEFAULT_MEMBERS)
+        .and_then(Item::as_array)
+        .is_some_and(Array::is_empty)
+    {
+        let _empty = workspace.remove(DEFAULT_MEMBERS);
+    }
+    if !added.is_empty() {
+        let Some(array) = workspace
+            .entry("members")
+            .or_insert_with(|| value(Array::new()))
+            .as_array_mut()
+        else {
+            return Ok(None);
+        };
+        for member in &added {
+            add_member(array, member);
+        }
     }
     Ok(Some(CargoMembers {
         added,
         edit: ModuleEdit {
-            new: doc.to_string(),
+            new: with_line_ends_of(&old, &doc.to_string()),
             old,
             path: MANIFEST.to_owned(),
         },
@@ -261,7 +484,7 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
 
 #[cfg(test)]
 mod tests {
-    use super::{CargoMembers, plan_cargo_members};
+    use super::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
     use crate::{AdoptError, SourceTree};
     use dx_test_scratch::{tempdir, write};
 
@@ -402,6 +625,139 @@ mod tests {
             let mut files = vec![("Cargo.toml", root), ("one/Cargo.toml", CRATE), (rel, text)];
             files.extend(extra);
             assert_eq!(plan(&files), Ok(None), "{rel} {text} {extra:?}");
+        }
+    }
+
+    #[test]
+    fn a_lock_is_stale_when_it_lacks_a_member_or_keeps_a_gone_one() {
+        let one =
+            "[[package]]\nname = \"one\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n]\n";
+        let outside = "[[package]]\nname = \"outside\"\n";
+        let serde = "[[package]]\nname = \"serde\"\nsource = \"registry\"\n";
+        let two = "[[package]]\nname = \"two\"\n";
+        let gone = "[[package]]\nname = \"gone\"\ndependencies = [\"two\"]\n";
+        for (lock, stale) in [
+            (vec![one, outside, serde, two], false),
+            (vec![one, outside, serde], true),
+            (vec![one, outside, serde, two, gone], true),
+            (
+                vec![
+                    one,
+                    outside,
+                    serde,
+                    "[[package]]\nname = \"two\"\nsource = \"registry\"\n",
+                ],
+                true,
+            ),
+            (vec![], false),
+            (vec!["[[package\n"], false),
+        ] {
+            let dir = tempdir("cargo_lock");
+            for (rel, text) in [
+                ("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+                (
+                    "crates/one/Cargo.toml",
+                    "[package]\nname = \"one\"\n[dependencies]\ntwo = { path = \"../../two\" }\n",
+                ),
+                ("two/Cargo.toml", "[package]\nname = \"two\"\n"),
+                ("Cargo.lock", &lock.concat()),
+            ] {
+                write(dir.path(), rel, text).expect("write");
+            }
+            assert_eq!(
+                cargo_lock_is_stale(&SourceTree::changing(dir.path())),
+                Ok(stale),
+                "{lock:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_vendored_crate_is_not_a_member() {
+        assert_eq!(
+            plan(&[
+                ("Cargo.toml", "[workspace]\n"),
+                ("third_party/a/.cargo-checksum.json", "{}"),
+                ("third_party/a/Cargo.toml", CRATE),
+                ("third_party/a/macros/Cargo.toml", CRATE),
+            ]),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_path_dependency_of_a_member_is_a_member() {
+        assert_eq!(
+            plan(&[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"apps/*\"]\n[workspace.dependencies]\nshared = { path = \"libs/shared\" }\n",
+                ),
+                (
+                    "apps/one/Cargo.toml",
+                    "[package]\nname = \"one\"\n[dependencies]\nplain = { path = \"../../libs/plain\" }\nshared.workspace = true\n",
+                ),
+                (
+                    "libs/plain/Cargo.toml",
+                    "[package]\nname = \"plain\"\n[dev-dependencies]\nnext = { path = \"../next\" }\n",
+                ),
+                (
+                    "libs/next/Cargo.toml",
+                    "[package]\nname = \"next\"\n[target.'cfg(unix)'.build-dependencies]\nlast = { path = \"../last\" }\nplain = { path = \"../plain\" }\n",
+                ),
+                ("libs/last/Cargo.toml", CRATE),
+                ("libs/shared/Cargo.toml", CRATE),
+            ]),
+            Ok(None)
+        );
+        assert_eq!(
+            plan(&[
+                (
+                    "Cargo.toml",
+                    "[package]\nname = \"root\"\n[dependencies]\na = { path = \"a\" }\n[workspace]\n",
+                ),
+                ("a/Cargo.toml", CRATE),
+            ]),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_gone_default_member_is_dropped() {
+        for (old, new) in [
+            (
+                "members = [\"a\", \"b\"]\ndefault-members = [\"a\", \"b\"]\n",
+                "members = [\"a\"]\ndefault-members = [\"a\"]\n",
+            ),
+            (
+                "members = [\"*\"]\ndefault-members = [\"./b/\", \"a\"]\n",
+                "members = [\"*\"]\ndefault-members = [\"a\"]\n",
+            ),
+            (
+                "members = [\"a\", \"b\"]\ndefault-members = [\"b\"]\n",
+                "members = [\"a\"]\n",
+            ),
+        ] {
+            let table = |body: &str| format!("[workspace]\n{body}resolver = \"3\"\n");
+            let members = plan(&[("Cargo.toml", &table(old)), ("a/Cargo.toml", CRATE)])
+                .expect("plan")
+                .expect("members");
+            assert_eq!(members.edit.new, table(new), "{old}");
+            assert_eq!(members.gone, ["b"], "{old}");
+        }
+    }
+
+    #[test]
+    fn the_line_endings_are_kept() {
+        let old = "# top\r\n[workspace]\r\nmembers = [\r\n  \"a\", # a\r\n  \"c\",\r\n]\r\n# mixed\nresolver = \"3\"\r\n";
+        for (crates, new) in [
+            (
+                &["a", "b", "c"][..],
+                old.replace("  \"c\"", "  \"b\",\r\n  \"c\""),
+            ),
+            (&["a"], old.replace("  \"c\",\r\n", "")),
+        ] {
+            assert_eq!(after(old, crates), new, "{crates:?}");
         }
     }
 

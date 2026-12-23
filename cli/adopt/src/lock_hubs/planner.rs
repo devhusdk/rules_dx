@@ -1,5 +1,5 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
-use super::paths::{dir_label, gazelle_excludes, root_label, root_match};
+use super::paths::{Excludes, dir_label, in_dir, root_label, root_match, skipped_dir};
 use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
@@ -13,8 +13,6 @@ use dx_error::{DxError, Location};
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::fs;
 use std::path::Path;
 
@@ -187,39 +185,18 @@ impl Planner<'_> {
             })
             .collect();
         candidates.insert(0, "");
-        let mut by_dir: HashMap<String, Vec<String>> = HashMap::new();
+        let mut excludes = Excludes::new(self.root);
         let mut found: Vec<String> = Vec::new();
         for dir in candidates {
             if self.exists(&in_dir(dir, lock))
                 && self.exists(&in_dir(dir, manifest))
-                && !self.gazelle_excluded(dir, &mut by_dir)?
+                && !excludes.covers(dir)?
             {
                 found.push(dir.to_owned());
             }
         }
         found.sort();
         Ok(found)
-    }
-
-    fn gazelle_excluded(
-        &self,
-        dir: &str,
-        by_dir: &mut HashMap<String, Vec<String>>,
-    ) -> Result<bool, AdoptError> {
-        let mut ancestor = String::new();
-        let mut excluded: Vec<String> = Vec::new();
-        for part in dir.split('/').filter(|part| !part.is_empty()) {
-            let listed = match by_dir.entry(ancestor.clone()) {
-                Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(unread) => unread.insert(gazelle_excludes(self.root, &ancestor)?),
-            };
-            excluded.extend(listed.iter().cloned());
-            ancestor = in_dir(&ancestor, part);
-            if excluded.contains(&ancestor) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     fn lock_tag(&mut self, ecosystem: &str) -> Result<(), AdoptError> {
@@ -501,23 +478,6 @@ impl Planner<'_> {
             .flat_map(|file| file.npm_translate_locks().unwrap_or_default())
             .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok())
             .collect()
-    }
-}
-
-fn skipped_dir(name: &str) -> bool {
-    name.starts_with('.')
-        || name.starts_with("bazel-")
-        || matches!(
-            name,
-            "node_modules" | "target" | "testdata" | "fixtures" | "fixture" | "examples"
-        )
-}
-
-fn in_dir(dir: &str, name: &str) -> String {
-    if dir.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{dir}/{name}")
     }
 }
 

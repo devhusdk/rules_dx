@@ -1,6 +1,9 @@
 use crate::AdoptError;
 use crate::module_pin::read_build_file;
 use dx_atomic_fs::path_io::if_exists;
+use globset::{GlobBuilder, GlobMatcher};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -17,8 +20,43 @@ pub(super) fn dir_label(dir: &str, file: &str) -> String {
     format!("//{dir}:{file}")
 }
 
-#[inline]
-pub fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<String>, AdoptError> {
+pub(crate) struct Excludes<'root> {
+    by_dir: HashMap<String, Vec<GlobMatcher>>,
+    root: &'root Path,
+}
+
+impl<'root> Excludes<'root> {
+    pub(crate) fn new(root: &'root Path) -> Self {
+        Self {
+            by_dir: HashMap::new(),
+            root,
+        }
+    }
+
+    pub(crate) fn covers(&mut self, dir: &str) -> Result<bool, AdoptError> {
+        let mut ancestors = vec![String::new()];
+        for part in dir.split('/').filter(|part| !part.is_empty()) {
+            let parent = ancestors.last().map_or("", String::as_str);
+            let path = in_dir(parent, part);
+            for ancestor in &ancestors {
+                let excluded = match self.by_dir.entry(ancestor.clone()) {
+                    Entry::Occupied(known) => known.into_mut(),
+                    Entry::Vacant(unread) => unread.insert(gazelle_excludes(self.root, ancestor)?),
+                };
+                let below = path
+                    .strip_prefix(ancestor.as_str())
+                    .map_or(path.as_str(), |rest| rest.trim_start_matches('/'));
+                if excluded.iter().any(|glob| glob.is_match(below)) {
+                    return Ok(true);
+                }
+            }
+            ancestors.push(path);
+        }
+        Ok(false)
+    }
+}
+
+fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<GlobMatcher>, AdoptError> {
     let Some((_, build)) = read_build_file(root, dir)? else {
         return Ok(Vec::new());
     };
@@ -26,14 +64,31 @@ pub fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<String>, AdoptErro
         .lines()
         .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude"))
         .filter_map(|rest| rest.split_whitespace().next().map(clean_rel))
-        .map(|target| {
-            if dir.is_empty() {
-                target.to_owned()
-            } else {
-                format!("{dir}/{target}")
-            }
+        .filter_map(|pattern| {
+            GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .ok()
         })
+        .map(|glob| glob.compile_matcher())
         .collect())
+}
+
+pub(crate) fn in_dir(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+pub(crate) fn skipped_dir(name: &str) -> bool {
+    name.starts_with('.')
+        || name.starts_with("bazel-")
+        || matches!(
+            name,
+            "node_modules" | "target" | "testdata" | "fixtures" | "fixture" | "examples"
+        )
 }
 
 pub(super) fn root_label(file: &str) -> String {

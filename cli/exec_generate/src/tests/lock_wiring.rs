@@ -575,3 +575,95 @@ fn a_crate_scope_checks_the_module_lock_with_the_root_module_extensions_only() {
         assert_eq!(ran, steps, "{name}: {build_commands:?}");
     }
 }
+
+fn cargo_members(name: &str, mode: &str, lock: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source("Cargo.toml", "[workspace]\nmembers = [\"gone\"]\n");
+    harness.write_source("Cargo.lock", lock);
+    harness.write_source("tool/Cargo.toml", "[package]\nname = \"tool\"\n");
+    harness.intended = Some(intended_witness(mode, true, "", ""));
+    harness
+}
+
+fn cargo_updates(harness: &Harness) -> Vec<Vec<String>> {
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == "--workspace"))
+        .cloned()
+        .collect()
+}
+
+fn root_manifest(harness: &Harness) -> String {
+    fs::read_to_string(harness.workspace.join("Cargo.toml")).expect("manifest")
+}
+
+#[test]
+fn generate_check_reports_the_cargo_members_and_writes_nothing() {
+    let harness = cargo_members("generate-members-check", "check", "version = 4\n");
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains(
+            "Cargo.toml members are out of date: add tool; drop gone; run dx generate --apply"
+        ),
+        "{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\"]\n"
+    );
+    assert_eq!(cargo_updates(&harness), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
+    for (lock, updates) in [("version = 4\n", true), ("", false)] {
+        let harness = cargo_members("generate-members-apply", "default", lock);
+        let (_, out, err) = harness.run(&["generate", "--apply"]);
+        assert!(
+            err.contains("wrote Cargo.toml members: add tool; drop gone"),
+            "{out}{err}"
+        );
+        assert_eq!(
+            root_manifest(&harness),
+            "[workspace]\nmembers = [\"tool\"]\n"
+        );
+        let manifest = harness.workspace.join("Cargo.toml").display().to_string();
+        let cargo = std::env::temp_dir()
+            .join(backend::CARGO_BIN_VAR)
+            .display()
+            .to_string();
+        let expected = vec![vec![
+            cargo,
+            "update".to_owned(),
+            "--workspace".to_owned(),
+            "--manifest-path".to_owned(),
+            manifest,
+        ]];
+        assert_eq!(
+            cargo_updates(&harness),
+            if updates { expected } else { Vec::new() },
+            "{lock}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_lock_update_leaves_the_cargo_members_as_they_were() {
+    let mut harness = cargo_members("generate-members-fail", "default", "version = 4\n");
+    harness.bazel_code = 101i32;
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(
+        err.contains("Cargo.toml members not written (add tool; drop gone): Cargo.lock: cargo update --workspace exited 101"),
+        "{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\"]\n"
+    );
+}

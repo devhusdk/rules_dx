@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod avro_cpp;
 pub mod build_output;
+pub mod cargo_members;
 pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
@@ -29,6 +30,7 @@ pub mod version;
 pub mod watch;
 
 pub use avro_cpp::plan_avro_cpp;
+pub use cargo_members::{CargoMembers, plan_cargo_members};
 pub use error::AdoptError;
 pub use families::{
     FileSnapshot, QualityMarks, SnapshotHandle, consumer_file_extensions, consumer_quality_marks,

@@ -527,7 +527,7 @@ pub(super) fn cargo_manifests(
     Ok(manifests)
 }
 
-const GLOB_META: [char; 4] = ['*', '?', '[', '{'];
+pub(crate) const GLOB_META: [char; 4] = ['*', '?', '[', '{'];
 
 pub(super) fn member_dirs(
     manifest: &str,

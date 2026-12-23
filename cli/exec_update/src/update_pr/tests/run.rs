@@ -28,6 +28,7 @@ use dx_testing::cli;
 use dx_update::discover::Candidate;
 use dx_update::discover::Findings;
 use dx_update::discover::Registry;
+use dx_update::pins;
 use dx_update::pr::Item;
 use dx_update::pr::plan;
 use std::fs;
@@ -418,7 +419,7 @@ fn run_covers_container_digests() {
 }
 
 #[test]
-fn an_edit_of_module_bazel_refreshes_its_lock_before_the_check() {
+fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
     use crate::patch_drop::tests::module_candidate;
     let dir = dx_test_scratch::tempdir("dx-exec-update-test-module-lock-");
     let groups = plan(
@@ -450,6 +451,9 @@ fn an_edit_of_module_bazel_refreshes_its_lock_before_the_check() {
     assert_eq!(apply(), [widen, "check"]);
     fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
     assert_eq!(apply(), [widen, "lock", "check"]);
+    dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
+    let generated = format!("run {}", pins::GENERATED_TARGET);
+    assert_eq!(apply(), [widen, "lock", &generated, "check"]);
 }
 
 #[test]
@@ -497,7 +501,7 @@ fn run_plans_ruby_sets() {
 }
 
 #[test]
-fn a_patched_module_drops_its_released_patches_and_refreshes_the_patch_list() {
+fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);
     let root = dir.path();
@@ -512,10 +516,10 @@ fn a_patched_module_drops_its_released_patches_and_refreshes_the_patch_list() {
         }],
         &[],
     );
-    let mut seen: Vec<Vec<String>> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     let mut step = |words: &[String]| -> Result<(), DxError> {
         assert!(!root.join("patches/m/a.patch").exists(), "{words:?}");
-        seen.push(words.to_vec());
+        seen.push(words.join(" "));
         Ok(())
     };
     let applied = apply_updates(
@@ -527,14 +531,7 @@ fn a_patched_module_drops_its_released_patches_and_refreshes_the_patch_list() {
         (&mut BaseCheck::default(), &mut Vec::new()),
     );
     assert_eq!(applied, Ok(groups[0].clone()));
-    let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();
-    assert_eq!(
-        runs,
-        [&vec![
-            "run".to_owned(),
-            "//patches:update_generated".to_owned()
-        ]]
-    );
+    assert_eq!(seen, ["update bazel:m 1.1.0 --apply", "check"]);
     assert!(
         !fs::read_to_string(root.join("MODULE.bazel"))
             .expect("module")

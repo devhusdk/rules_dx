@@ -24,7 +24,7 @@ diff --git a/py/private/interpreter/repository.bzl b/py/private/interpreter/repo
 index 65da3bf..fdd4f9d 100644
 --- a/py/private/interpreter/repository.bzl
 +++ b/py/private/interpreter/repository.bzl
-@@ -36,6 +36,74 @@ def _has_py_cc_platform_attrs(version):
+@@ -36,6 +36,79 @@ def _has_py_cc_platform_attrs(version):
  
  _PY_CC_PLATFORM_ATTRS = _has_py_cc_platform_attrs(rules_python_features.version)
  
@@ -96,10 +96,15 @@ index 65da3bf..fdd4f9d 100644
 +        fail("compiling the standard library of {} failed: {}".format(rctx.name, result.stderr))
 +    rctx.delete("_compiler")
 +
++def _pycache_glob(source):
++    """The files CPython writes when it imports a source that has no bytecode."""
++    directory, _, name = source.rpartition("/")
++    return "{}/__pycache__/{}.*.pyc".format(directory, name.removesuffix(".py"))
++
  def _python_interpreter_impl(rctx):
      """Downloads and extracts a Python interpreter from PBS."""
      url = rctx.attr.url
-@@ -53,7 +121,7 @@ def _python_interpreter_impl(rctx):
+@@ -53,7 +126,7 @@ def _python_interpreter_impl(rctx):
      # Determine the Python binary path
      is_macos = "apple-darwin" in platform
      is_windows = "windows" in platform
@@ -108,7 +113,7 @@ index 65da3bf..fdd4f9d 100644
      version_parts = python_version.split(".")
      major = version_parts[0]
      minor = version_parts[1]
-@@ -77,6 +145,15 @@ def _python_interpreter_impl(rctx):
+@@ -77,6 +150,15 @@ def _python_interpreter_impl(rctx):
      if "linux" in platform:
          rctx.delete("share/terminfo")
  
@@ -124,7 +129,7 @@ index 65da3bf..fdd4f9d 100644
      rctx.file("BUILD.bazel", content = _build_file_content(
          abi_flags = rctx.attr.abi_flags,
          symlinks = {} if is_windows else _find_symlinks(rctx.path(".")),
-@@ -93,6 +170,7 @@ def _python_interpreter_impl(rctx):
+@@ -93,6 +175,7 @@ def _python_interpreter_impl(rctx):
          releaselevel = releaselevel,
          serial = serial,
          archive = rctx.attr.archive,
@@ -132,7 +137,7 @@ index 65da3bf..fdd4f9d 100644
      ))
  
      return rctx.repo_metadata(reproducible = True)
-@@ -202,7 +280,7 @@ filegroup(
+@@ -202,7 +285,7 @@ filegroup(
  
      return "\n".join(lines), all_excludes
  
@@ -141,7 +146,7 @@ index 65da3bf..fdd4f9d 100644
      """Generate the full BUILD.bazel content for an interpreter repo."""
  
      # Its own target, resolved through its own toolchain type only by
-@@ -217,12 +295,7 @@ py_pbs_archive_toolchain(
+@@ -217,12 +300,7 @@ py_pbs_archive_toolchain(
  )
  """.format(archive = archive)
  
@@ -155,18 +160,22 @@ index 65da3bf..fdd4f9d 100644
      feature_targets, feature_excludes = _feature_filegroups(stdlib, is_windows)
  
      include_dirs = ["include"]
-@@ -311,6 +384,10 @@ cc_library(
+@@ -311,6 +389,14 @@ cc_library(
          if abi_flags == "":
              headers_abi3_attr = "    headers_abi3 = \":python_headers\",\n"
  
 +    pycache_excludes = ["**/__pycache__/*.pyc*"]
 +    if stdlib_bytecode:
-+        pycache_excludes = ["**/__pycache__/*.pyc.*", "**/__pycache__/*.opt-*.pyc"]
++        pycache_excludes = ["**/__pycache__/*.pyc.*", "**/__pycache__/*.opt-*.pyc"] + [
++            _pycache_glob(pattern)
++            for pattern in feature_excludes
++            if pattern.endswith(".py")
++        ]
 +
      venv_dlls_target = ""
      venv_dlls_attr = ""
      if is_windows:
-@@ -326,7 +403,7 @@ filegroup(
+@@ -326,7 +412,7 @@ filegroup(
  """
          venv_dlls_attr = "    venv_dlls = [\":venv_dlls\"],\n"
          core_include = repr(["**/*.py", "**/*.pyd", "**/*.dll", "**/*.exe", "include/**", stdlib + "/**", "libs/**"])
@@ -175,7 +184,7 @@ index 65da3bf..fdd4f9d 100644
      else:
          core_include = '["bin/**", "lib/**"]'
          core_exclude = repr(
-@@ -334,8 +411,8 @@ filegroup(
+@@ -334,8 +420,8 @@ filegroup(
                  "lib/**/*.a",
                  stdlib + "/**/test/**",
                  stdlib + "/**/tests/**",
@@ -185,7 +194,7 @@ index 65da3bf..fdd4f9d 100644
              feature_excludes,
          )
  
-@@ -348,6 +425,35 @@ filegroup(
+@@ -348,6 +434,35 @@ filegroup(
          stdlib + "/**/site-packages/**",
      ] + feature_excludes)
  
@@ -221,7 +230,7 @@ index 65da3bf..fdd4f9d 100644
      # Build the select() expressions for optional features
      feature_selects = ""
      for feature_name in INTERPRETER_FEATURES.keys():
-@@ -362,8 +468,7 @@ filegroup(
+@@ -362,8 +477,7 @@ filegroup(
  load("@rules_cc//cc:cc_import.bzl", "cc_import")
  load("@rules_cc//cc:cc_library.bzl", "cc_library")
  load("@rules_py//py/private/interpreter:runtime.bzl", "py_pbs_archive_toolchain", "py_runtime_toolchain")
@@ -231,7 +240,7 @@ index 65da3bf..fdd4f9d 100644
  
  package(default_visibility = ["//visibility:public"])
  
-@@ -406,21 +511,10 @@ filegroup(
+@@ -406,21 +520,10 @@ filegroup(
      deps = {header_interface_deps},
  )
  
@@ -255,7 +264,7 @@ index 65da3bf..fdd4f9d 100644
      interpreter = "{python_bin}",
      interpreter_version_info = {version_info},
      symlinks = {symlinks},
-@@ -463,15 +557,10 @@ py_cc_toolchain(
+@@ -463,15 +566,10 @@ py_cc_toolchain(
          core_exclude = core_exclude,
          venv_dlls_target = venv_dlls_target,
          venv_dlls_attr = venv_dlls_attr,
@@ -275,7 +284,7 @@ index 65da3bf..fdd4f9d 100644
          symlinks = repr(dict(sorted(symlinks.items()))),
      )
  
-@@ -483,6 +572,10 @@ python_interpreter = repository_rule(
+@@ -483,6 +581,10 @@ python_interpreter = repository_rule(
              default = "",
              doc = "Label of the PBS archive this interpreter was extracted from, which a scie embeds.",
          ),

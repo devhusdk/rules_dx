@@ -3320,6 +3320,18 @@ sdist_cargo_vendor.crates(
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
 
+_used_interpreter = use_repo_rule("//python/tests:stdlib_bytecode_repo.bzl", "used_interpreter")
+
+_used_interpreter(
+    name = "dx_used_python",
+    dev_dependency = True,
+    imported = [
+        "dbm/ndbm.py",
+        "turtle.py",
+    ],
+    interpreter = "@python_x86_64_unknown_linux_gnu//:BUILD.bazel",
+)
+
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(
     name = "dx_rust_toolchains",

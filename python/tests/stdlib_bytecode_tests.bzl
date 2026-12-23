@@ -39,6 +39,24 @@ stdlib_bytecode_digest = rule(
     },
 )
 
+def _bytecode_paths(target):
+    return sorted([
+        file.short_path.partition("/lib/")[2]
+        for file in target[DefaultInfo].files.to_list()
+        if file.extension == "pyc"
+    ])
+
+def _written_bytecode_check(env, target):
+    fetched = _bytecode_paths(env.ctx.attr.fetched)
+    found = _bytecode_paths(target)
+    asserts.equals(env, [], [path for path in found if path not in fetched])
+    asserts.equals(env, len(fetched), len(found))
+
+written_bytecode_test = target_test(
+    _written_bytecode_check,
+    attrs = {"fetched": attr.label(mandatory = True, doc = "The files of the interpreter that ran nothing.")},
+)
+
 def _one_bytecode_file_check(env, target):
     argparse = [
         file.short_path

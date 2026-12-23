@@ -728,10 +728,7 @@ mod tests {
                 glibc(),
                 vec![
                     Bytes("app/hello", app),
-                    Bytes(
-                        "opt/demo/lib/x86_64-linux-gnu/libdemo.so",
-                        library(&[]),
-                    ),
+                    Bytes("opt/demo/lib/x86_64-linux-gnu/libdemo.so", library(&[])),
                 ],
             ];
             assert_eq!(
@@ -904,7 +901,12 @@ mod tests {
     fn the_first_base_the_program_starts_on_is_copied() {
         let scratch = dx_test_scratch::tempdir("image-base-choose");
         let dir = scratch.path();
-        let empty = layout(dir, "static", "linux/amd64", &[Bytes("etc/passwd", Vec::new())]);
+        let empty = layout(
+            dir,
+            "static",
+            "linux/amd64",
+            &[Bytes("etc/passwd", Vec::new())],
+        );
         let cc = layout(dir, "cc", "linux/amd64", &glibc());
         for (name, app, chosen) in [
             ("fixed", elf_file(elf::EM_X86_64, None, &[]), &empty),
@@ -946,7 +948,12 @@ mod tests {
     fn a_base_that_does_not_fit_writes_no_stamp_and_is_explained() {
         let scratch = dx_test_scratch::tempdir("image-base-unfit");
         let dir = scratch.path();
-        let empty = layout(dir, "static", "linux/amd64", &[Bytes("etc/passwd", Vec::new())]);
+        let empty = layout(
+            dir,
+            "static",
+            "linux/amd64",
+            &[Bytes("etc/passwd", Vec::new())],
+        );
         let tar = dir.join("app.tar");
         fs::write(&tar, layer(&[Bytes("app/hello", program(&[]))])).expect("app layer");
         let args = [

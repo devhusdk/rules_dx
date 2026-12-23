@@ -199,8 +199,9 @@ impl OciLayout {
             oci_dir_member(layout, name)
                 .ok_or_else(|| oci_invalid(format!("image member '{name}' escapes the layout")))
         };
-        let config: serde_json::Value = serde_json::from_slice(&fs::read(member(&plan.config)?)?)
-            .map_err(|error| oci_invalid(format!("malformed image config: {error}")))?;
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(member(&plan.config)?)?)
+                .map_err(|error| oci_invalid(format!("malformed image config: {error}")))?;
         let architecture = config
             .get("architecture")
             .and_then(serde_json::Value::as_str)

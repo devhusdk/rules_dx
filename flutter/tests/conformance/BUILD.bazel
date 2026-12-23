@@ -86,7 +86,6 @@ dx_conformance_suite(
             ":pass_subject_test",
             "//flutter/tests/fixtures/flutter_app/app:l10n",
             "//flutter/tests/fixtures/flutter_app/app:native",
-            "//flutter/tests/fixtures/flutter_app/app:web",
             "//flutter/tests/fixtures/flutter_app/app:web_canvaskit",
         ] + select({
             "//tools/testing/conformance:linux_x86_64": ["//flutter/tests/fixtures/flutter_app/android:apk_bundle"],

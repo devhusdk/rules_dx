@@ -4,9 +4,7 @@ pub mod writer;
 
 use alloc::collections::BTreeSet;
 use dx_path::proto_validate;
-use dx_shard_writer::check::{
-    exec_path_problem, is_producer_label, path_problem,
-};
+use dx_shard_writer::check::{exec_path_problem, is_producer_label, path_problem};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
 pub use codegen_proto::dx::codegen::v1 as proto;
@@ -542,13 +540,7 @@ mod tests {
 
     #[test]
     fn rejects_producers_that_are_not_labels() {
-        for producer in [
-            "//",
-            "@",
-            "//gen:alpha\n",
-            "//gen:alpha\r\n",
-            "@\u{0}x",
-        ] {
+        for producer in ["//", "@", "//gen:alpha\n", "//gen:alpha\r\n", "@\u{0}x"] {
             let mut shard = sample();
             shard.producer = producer.into();
             assert_eq!(

@@ -41,7 +41,12 @@ mod tests {
 
     #[test]
     fn a_producer_is_a_label_without_control_characters() {
-        for producer in ["//gen:alpha", "@repo//gen:alpha", "@@repo+//:alpha", "//my app:al pha"] {
+        for producer in [
+            "//gen:alpha",
+            "@repo//gen:alpha",
+            "@@repo+//:alpha",
+            "//my app:al pha",
+        ] {
             assert!(is_producer_label(producer), "{producer:?}");
         }
         for producer in [

@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
@@ -8,8 +7,9 @@ use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
 use dx_lockfiles::code_chars;
+use dx_lockfiles::package_resolved::{self, Source};
 
-use super::{lock_json, put};
+use super::put;
 
 fn identity(location: &str) -> String {
     let last = location
@@ -175,28 +175,20 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
 
 #[inline]
 pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let data = lock_json(path)?;
-    let pins = data
-        .get("pins")
-        .or_else(|| data.get("object")?.get("pins"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let mut out = BTreeMap::new();
-    for pin in pins {
-        let Some(location) = ["identity", "package", "location", "repositoryURL"]
-            .iter()
-            .find_map(|key| pin.get(*key)?.as_str())
-        else {
-            continue;
-        };
-        let state = pin.get("state");
-        let version = ["version", "branch", "revision"]
-            .iter()
-            .find_map(|key| state?.get(*key)?.as_str());
-        let _previous = out.insert(identity(location), version.unwrap_or("").to_owned());
-    }
-    Ok(out)
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(package_resolved::pins(&text)
+        .map_err(DepcheckError::LockFile)?
+        .into_iter()
+        .map(|pin| {
+            let locked = match pin.source {
+                Source::Registry => pin.version,
+                Source::Repository {
+                    branch, revision, ..
+                } => pin.version.or(branch).or(Some(revision)),
+            };
+            (identity(&pin.identity), locked.unwrap_or_default())
+        })
+        .collect())
 }
 
 #[inline]

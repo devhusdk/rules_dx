@@ -1,4 +1,5 @@
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use dx_lockfiles::package_resolved::Pin;
 use semver::Version;
 use serde_json::Value;
 
@@ -7,93 +8,62 @@ pub const DEFAULT_BASE: &str = "https://api.github.com";
 #[inline]
 pub fn outdated(
     set: &str,
-    resolved: &[String],
+    pins: &[Pin],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    for text in resolved {
-        let Ok(root) = serde_json::from_str::<Value>(text) else {
+    for pin in pins {
+        let Some(current) = pin.version.as_deref() else {
             continue;
         };
-        for pin in root
-            .get("pins")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let (Some(location), Some(current)) = (
-                pin.get("location").and_then(Value::as_str),
-                pin.get("state")
-                    .and_then(|state| state.get("version"))
-                    .and_then(Value::as_str),
-            ) else {
-                continue;
-            };
-            let package = name(location);
-            if !wanted(only, &package) || !package.starts_with("github.com/") {
-                continue;
-            }
-            let Some(repo) = github_repo(&package) else {
-                continue;
-            };
-            let error = |reason: String| LookupError {
-                location: None,
-                package: package.clone(),
-                reason,
-                set: set.to_owned(),
-            };
-            let Ok(current_version) = Version::parse(current) else {
-                found
-                    .errors
-                    .push(error(format!("invalid version {current}")));
-                continue;
-            };
-            let body = match fetch.get(&format!("{base}/repos/{repo}/tags?per_page=100")) {
-                Ok(body) => body,
-                Err(reason) => {
-                    found.errors.push(error(reason.to_string()));
-                    continue;
-                }
-            };
-            let Some((latest, tag)) = newest(&body, prereleases) else {
-                continue;
-            };
-            if latest <= current_version {
-                continue;
-            }
-            let prefix = if tag.starts_with('v') { "v" } else { "" };
-            found.candidates.push(Candidate {
-                current: current.to_owned(),
-                latest: latest.to_string(),
-                package: package.clone(),
-                prerelease: !latest.pre.is_empty(),
-                published: None,
-                repo: Some(repo),
-                set: set.to_owned(),
-                tags: Some((format!("{prefix}{current}"), tag)),
-            });
+        let package = pin.name();
+        if !wanted(only, &package) || !package.starts_with("github.com/") {
+            continue;
         }
+        let Some(repo) = github_repo(&package) else {
+            continue;
+        };
+        let error = |reason: String| LookupError {
+            location: None,
+            package: package.clone(),
+            reason,
+            set: set.to_owned(),
+        };
+        let Ok(current_version) = Version::parse(current) else {
+            found
+                .errors
+                .push(error(format!("invalid version {current}")));
+            continue;
+        };
+        let body = match fetch.get(&format!("{base}/repos/{repo}/tags?per_page=100")) {
+            Ok(body) => body,
+            Err(reason) => {
+                found.errors.push(error(reason.to_string()));
+                continue;
+            }
+        };
+        let Some((latest, tag)) = newest(&body, prereleases) else {
+            continue;
+        };
+        if latest <= current_version {
+            continue;
+        }
+        let prefix = if tag.starts_with('v') { "v" } else { "" };
+        found.candidates.push(Candidate {
+            current: current.to_owned(),
+            latest: latest.to_string(),
+            package: package.clone(),
+            prerelease: !latest.pre.is_empty(),
+            published: None,
+            repo: Some(repo),
+            set: set.to_owned(),
+            tags: Some((format!("{prefix}{current}"), tag)),
+        });
     }
     found
-}
-
-pub(crate) fn name(location: &str) -> String {
-    let url = location.trim().trim_end_matches('/');
-    let bare_url = url.strip_suffix(".git").unwrap_or(url);
-    let plain_url = bare_url
-        .strip_prefix("https://")
-        .or_else(|| bare_url.strip_prefix("http://"))
-        .or_else(|| bare_url.strip_prefix("ssh://"))
-        .unwrap_or(bare_url);
-    let scp_url = plain_url
-        .strip_prefix("git@")
-        .map_or_else(|| plain_url.to_owned(), |scp| scp.replacen(':', "/", 1));
-    scp_url
-        .split_once('@')
-        .map_or_else(|| scp_url.clone(), |(_, rest)| rest.to_owned())
 }
 
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
@@ -112,15 +82,18 @@ fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
 mod tests {
     use super::*;
     use dx_error::DxError;
+    use dx_lockfiles::package_resolved::Source;
 
-    fn pin(location: &str, version: &str) -> String {
-        format!(
-            r#"{{"identity":"x","kind":"remoteSourceControl","location":"{location}","state":{{"revision":"r","version":"{version}"}}}}"#
-        )
-    }
-
-    fn resolved(pins: &[String]) -> Vec<String> {
-        vec![format!(r#"{{"pins":[{}],"version":2}}"#, pins.join(","))]
+    fn pin(location: &str, version: &str) -> Pin {
+        Pin {
+            identity: "x".to_owned(),
+            source: Source::Repository {
+                branch: None,
+                location: location.to_owned(),
+                revision: "r".to_owned(),
+            },
+            version: Some(version.to_owned()),
+        }
     }
 
     fn tags(url: &str) -> Result<String, DxError> {
@@ -136,15 +109,8 @@ mod tests {
         .to_owned())
     }
 
-    fn run(pins: &[String], prereleases: bool) -> Findings {
-        outdated(
-            "swift",
-            &resolved(pins),
-            &[],
-            prereleases,
-            DEFAULT_BASE,
-            &tags,
-        )
+    fn run(pins: &[Pin], prereleases: bool) -> Findings {
+        outdated("swift", pins, &[], prereleases, DEFAULT_BASE, &tags)
     }
 
     #[test]

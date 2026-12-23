@@ -188,6 +188,55 @@ let package = Package(
         );
     }
 
+    #[test]
+    fn a_state_file_that_cannot_be_read_exactly_is_refused_with_its_line() {
+        let good = state("mini", "https://github.com/example/mini");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let name = hub.state.as_deref().expect("state");
+        for (from, to, message, line) in [
+            (
+                "\"version\" : 3",
+                "\"version\" : 1",
+                "unsupported lock version 1",
+                13,
+            ),
+            ("\"pins\"", "\"pin\"", "unknown field `pin`", 2),
+            (
+                "      \"kind\" : \"remoteSourceControl\",\n",
+                "",
+                "missing field `kind`",
+                10,
+            ),
+        ] {
+            let dir = set("https://github.com/example/mini");
+            fs::write(dir.path().join(name), good.replacen(from, to, 1)).expect("state");
+            let error = lock(dir.path(), &Archives(RefCell::default()))
+                .expect_err(message)
+                .to_string();
+            assert!(error.contains(&format!("{name}: {message}")), "{error}");
+            assert!(error.contains(&format!("on line {line}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_registry_pin_fails() {
+        let dir = set("https://github.com/example/mini");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let registry = state("example.mini", "").replace("remoteSourceControl", "registry");
+        fs::write(
+            dir.path().join(hub.state.as_deref().expect("state")),
+            registry,
+        )
+        .expect("state");
+        let error = lock(dir.path(), &Archives(RefCell::default())).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("pin example.mini is from a registry; only github.com is supported"),
+            "{error}"
+        );
+    }
+
     struct Fixed(Vec<u8>);
 
     impl Download for Fixed {

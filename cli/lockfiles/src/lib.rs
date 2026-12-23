@@ -11,6 +11,7 @@ pub mod cpanfile_snapshot;
 pub mod dub;
 pub mod hub;
 pub mod opam;
+pub mod package_resolved;
 mod perl;
 pub mod pnpm;
 mod scan;

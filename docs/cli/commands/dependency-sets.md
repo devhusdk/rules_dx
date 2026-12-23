@@ -373,6 +373,7 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 - `dx update --apply <set>` runs `swift package update`, then rewrites the lock file. `--offline` fails with `offline_required`.
 - `dx update --apply <set>:<package> <version>` edits the `from:` or `exact:` version of the package, then runs `swift package update <package>`. The package is named by its identity (`swift-log`, the last segment of its URL without `.git`) or by its URL without the scheme and `.git` (`github.com/apple/swift-log`), which is the name `--outdated` prints. A package that is not declared, or is pinned by `branch:`, `revision:` or `path:`, is refused.
 - `dx security` matches `Package.resolved` against the `swifturl` advisories.
+- Commands that read `Package.resolved` fail, and name the file and the line, when it is not valid. This covers a file version other than 2 or 3, a pin without an identity, a kind, a location or a state, and a package pinned twice. It also covers an unknown key and an empty value. Run `swift package resolve` with Swift 5.6 or newer.
 
 ## hex
 

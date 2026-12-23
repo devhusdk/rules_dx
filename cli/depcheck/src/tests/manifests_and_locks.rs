@@ -510,17 +510,35 @@ fn ruby_manifest_covers_gem_spec() {
 }
 
 #[test]
-fn swift_lock_reads_every_resolved_format() {
+fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let v1 = dir.path().join("v1.resolved");
-    dx_testing::write(
-        &v1,
-        r#"{"object":{"pins":[{"package":"Foo","repositoryURL":"https://github.com/a/Foo.git","state":{"branch":null,"revision":"abc","version":"1.0.0"}}]},"version":1}"#,
+    let lock_path = dir.path().join("Package.resolved");
+    let text = r#"{"pins":[
+        {"identity":"Tagged","kind":"remoteSourceControl","location":"https://github.com/a/tagged","state":{"revision":"r1","version":"1.0.0"}},
+        {"identity":"branched","kind":"remoteSourceControl","location":"https://github.com/a/branched","state":{"branch":"main","revision":"r2"}},
+        {"identity":"fixed","kind":"localSourceControl","location":"/src/fixed","state":{"revision":"r3"}},
+        {"identity":"mona.linkedlist","kind":"registry","location":"","state":{"version":"2.0.0"}}
+    ],"version":3}"#;
+    dx_testing::write(&lock_path, text);
+    let lock = parse_swift_lock(&lock_path).expect("lock");
+    assert_eq!(
+        lock.into_iter().collect::<Vec<_>>(),
+        [
+            ("branched", "main"),
+            ("fixed", "r3"),
+            ("mona.linkedlist", "2.0.0"),
+            ("tagged", "1.0.0"),
+        ]
+        .map(|(name, version)| (name.to_owned(), version.to_owned()))
     );
-    assert_eq!(parse_swift_lock(&v1).expect("v1")["foo"], "1.0.0");
-    let lock_path = testdata_root().join("swift/mixed/Package.resolved");
-    let lock = parse_swift_lock(&lock_path).expect("v2");
-    assert_eq!(lock["swift-argument-parser"], "1.2.3");
+    for (from, to, line) in [
+        ("\"kind\":\"localSourceControl\",", "", 4),
+        ("\"version\":3", "\"version\":1", 6),
+    ] {
+        dx_testing::write(&lock_path, text.replace(from, to));
+        let error = parse_swift_lock(&lock_path).expect_err(from);
+        assert_eq!(error.line(), Some(line), "{error}");
+    }
 }
 
 #[test]

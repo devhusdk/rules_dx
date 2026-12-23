@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
+use dx_lockfiles::package_resolved::{self, Source};
 use serde_json::{Map, Value, json};
 
 pub struct Swift<'a> {
@@ -137,43 +138,32 @@ impl<'a> Swift<'a> {
         }
         let text = std::fs::read_to_string(&path)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let state: Value = serde_json::from_str(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let version = state.get("version").and_then(Value::as_u64).unwrap_or(0);
-        if version != 2 && version != 3 {
-            return Err(Error::new(format!(
-                "{} has version {version}; want 2 or 3",
-                self.state
-            )));
-        }
-        let mut pins = Vec::new();
-        for pin in elements(state.get("pins")) {
-            let identity = field(pin, "identity")?.to_owned();
-            let location = field(pin, "location")?;
-            let pin_state = pin
-                .get("state")
-                .ok_or_else(|| Error::new(format!("pin {identity} has no state")))?;
-            let revision = field(pin_state, "revision")?;
-            let repository = github_repository(location).ok_or_else(|| {
-                Error::new(format!(
-                    "pin {identity} is at {location}; only github.com is supported"
-                ))
-            })?;
-            pins.push(Pin {
-                identity,
-                strip_prefix: format!("{}-{revision}", repository.1),
-                url: format!(
-                    "https://github.com/{}/{}/archive/{revision}.tar.gz",
-                    repository.0, repository.1
-                ),
-                version: pin_state
-                    .get("version")
-                    .and_then(Value::as_str)
-                    .unwrap_or(revision)
-                    .to_owned(),
-            });
-        }
-        Ok(pins)
+        package_resolved::pins(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?
+            .into_iter()
+            .map(|pin| {
+                let identity = pin.identity;
+                let Source::Repository {
+                    location, revision, ..
+                } = pin.source
+                else {
+                    return Err(Error::new(format!(
+                        "pin {identity} is from a registry; only github.com is supported"
+                    )));
+                };
+                let (owner, repo) = github_repository(&location).ok_or_else(|| {
+                    Error::new(format!(
+                        "pin {identity} is at {location}; only github.com is supported"
+                    ))
+                })?;
+                Ok(Pin {
+                    identity,
+                    strip_prefix: format!("{repo}-{revision}"),
+                    url: format!("https://github.com/{owner}/{repo}/archive/{revision}.tar.gz"),
+                    version: pin.version.unwrap_or(revision),
+                })
+            })
+            .collect()
     }
 
     fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {

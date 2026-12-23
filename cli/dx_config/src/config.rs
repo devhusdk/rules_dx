@@ -21,6 +21,8 @@ pub struct DxConfig {
     #[serde(default)]
     pub families: BTreeMap<String, FamilyConfig>,
     #[serde(default)]
+    pub generate: GenerateConfig,
+    #[serde(default)]
     pub git: GitConfig,
     #[serde(default)]
     pub large_files: LargeFiles,
@@ -106,6 +108,13 @@ fn cache_problem(cache: &CacheConfig) -> Option<String> {
 pub struct CheckConfig {
     #[serde(default)]
     pub commits: Option<CommitsPolicy>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateConfig {
+    #[serde(default)]
+    pub targets: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
@@ -270,6 +279,19 @@ fn parse_text(text: &str) -> Result<DxConfig, LoadProblem> {
         return Err(LoadProblem::Invalid {
             at: At::default(),
             message,
+        });
+    }
+    if let Some(target) = config
+        .generate
+        .targets
+        .iter()
+        .find(|target| !conventions::is_target(target))
+    {
+        return Err(LoadProblem::Invalid {
+            at: At::default(),
+            message: format!(
+                "[generate] targets has \"{target}\", which must be the label of one target, such as //tools:update"
+            ),
         });
     }
     for pattern in &config.scope.exclude {

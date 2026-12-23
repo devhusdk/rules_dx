@@ -426,10 +426,43 @@ write_source_files(
 )
 
 write_source_files(
-    name = "update_generated",
+    name = "update_all",
     testonly = True,
-    additional_update_targets = ["//python/tests:update_stdlib_bytecode"],
+    additional_update_targets = [
+        ":update_lang_projections",
+        "//core/quality:tools_registry",
+        "//core/quality/configs/ast_grep:pack",
+        "//core/quality/configs/clippy:update_flags",
+        "//python/tests:update_stdlib_bytecode",
+    ] + select({
+        "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:private"],
+)
+
+genquery(
+    name = "updaters_outside_update_all",
+    testonly = True,
+    expression = "kind('write_source_file rule', siblings(deps(//:module_srcs))) except deps(//core/modules:update_all)",
+    scope = [
+        ":update_all",
+        "//:module_srcs",
+    ],
+)
+
+write_file(
+    name = "no_updaters_outside_update_all",
+    out = "no_updaters_outside_update_all.txt",
+    content = [],
+)
+
+diff_test(
+    name = "update_all_test",
+    size = "small",
+    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
+    file1 = ":updaters_outside_update_all",
+    file2 = ":no_updaters_outside_update_all",
 )
 
 write_source_files(

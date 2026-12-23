@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:platform_key.bzl", "except_on")
@@ -6,6 +7,7 @@ load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/coverage/kcov:kcov_tests.bzl", "dx_sancov_env_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//zig/private:defs.bzl", "ZIG_COVERAGE_COLLECTOR", "ZIG_QUALITY_TOOLS", "zig_import_name")
 load(":hub_tests.bzl", "zig_hub_tests")
@@ -160,6 +162,23 @@ rebuilt_identical_test(
         ],
         "//conditions:default": [],
     }),
+)
+
+zig_toolchain(
+    name = "analyzed_toolchain",
+    tags = ["manual"],
+    zig_cache = "bazel-out/zig-cache",
+    zig_exe = "//zig/private/tools:zig",
+    zig_h = "translate_c_tests.bzl",
+    zig_lib = "translate_c_tests.bzl",
+    zig_version = "0.0.0",
+)
+
+path_mapped_actions_test(
+    name = "translate_c_cache_path_mapping_test",
+    size = "small",
+    mnemonics = ["ZigTranslateCCache"],
+    target_under_test = ":analyzed_toolchain",
 )
 
 opt_files(

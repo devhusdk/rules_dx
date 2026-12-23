@@ -6,7 +6,8 @@ A sandboxed action starts with an empty `/tmp/zig-cache`, so every
 ZigTranslateC action paid that compile. The Zig toolchain now builds the
 translator once per execution platform into a cache directory, and each
 builtin translate-c action copies that directory into a cache of its own,
-since Zig writes to its cache even on a hit.
+since Zig writes to its cache even on a hit. The cache names no configuration,
+so its action is path mapped and configurations share one build.
 
 diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
 --- a/zig/private/common/translate_c.bzl
@@ -75,7 +76,7 @@ diff --git a/zig/private/providers/zig_toolchain_info.bzl b/zig/private/provider
 diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
 --- a/zig/private/zig_toolchain.bzl
 +++ b/zig/private/zig_toolchain.bzl
-@@ -159,6 +159,26 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
+@@ -159,6 +159,27 @@ def _validate_zig_version(ctx, *, zig_exe, tools, zig_version):
      )
      return output
  
@@ -87,12 +88,13 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
 +    cache = ctx.actions.declare_directory(prefix + ".translate_c_cache")
 +    args = ctx.actions.args()
 +    args.add_all([zig_exe, zig_lib, header])
-+    args.add(cache.path)
++    args.add_all([cache], expand_directories = False)
 +    ctx.actions.run_shell(
 +        outputs = [cache],
 +        inputs = [header, zig_lib],
 +        tools = [zig_exe],
 +        arguments = [args],
++        execution_requirements = {"supports-path-mapping": "1"},
 +        command = 'ZIG_GLOBAL_CACHE_DIR="$4" ZIG_LOCAL_CACHE_DIR="$4" "$1" translate-c --zig-lib-dir "$2" -target x86_64-freestanding-none "$3" > /dev/null',
 +        mnemonic = "ZigTranslateCCache",
 +        progress_message = "build the Zig translate-c tool for toolchain %{label}",
@@ -102,7 +104,7 @@ diff --git a/zig/private/zig_toolchain.bzl b/zig/private/zig_toolchain.bzl
  def _zig_toolchain_impl(ctx):
      zig_exe = ctx.executable.zig_exe
      zig_h = ctx.file.zig_h
-@@ -184,6 +204,7 @@ def _zig_toolchain_impl(ctx):
+@@ -184,6 +205,7 @@ def _zig_toolchain_impl(ctx):
          zig_version = zig_version,
          zig_cache = zig_cache,
          validation = validation,

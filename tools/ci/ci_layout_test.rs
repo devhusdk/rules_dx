@@ -377,6 +377,63 @@ mod tests {
     }
 
     #[test]
+    fn the_prebuilt_downloads_take_no_artifact_that_the_builds_do_not_name() {
+        for (path, builder, readers) in [
+            (
+                ".github/workflows/prebuilt.yml",
+                "build",
+                &["gather", "publish"][..],
+            ),
+            (
+                ".github/workflows/release.yml",
+                "prebuilt",
+                &["prebuilt-verify"],
+            ),
+        ] {
+            let build = ci_workflow::job(path, builder).expect("a build job");
+            let matrix = &build["strategy"]["matrix"];
+            let platforms = evaluate(text_at(matrix, "/platform"), &[]);
+            let named: Vec<&str> = ci_workflow::steps_of(&build)
+                .iter()
+                .filter_map(|step| step["with"]["name"].as_str())
+                .collect();
+            let mut uploaded = BTreeSet::new();
+            for set in matrix["build"].as_array().expect("builds") {
+                for platform in platforms.as_array().expect("platforms") {
+                    let context = [
+                        ("matrix.build", set.as_str().expect("a build")),
+                        ("matrix.platform", platform.as_str().expect("a platform")),
+                    ];
+                    uploaded.extend(named.iter().map(|name| interpolate(name, &context)));
+                }
+            }
+            assert_eq!(uploaded.len(), 12, "{path}: {uploaded:?}");
+            for reader in readers {
+                let job = ci_workflow::job(path, reader).expect("a job that downloads");
+                let downloaded: Vec<String> = ci_workflow::steps_of(&job)
+                    .iter()
+                    .filter_map(|step| step["with"]["pattern"].as_str())
+                    .flat_map(|pattern| {
+                        let (stem, listed) = pattern
+                            .strip_suffix('}')
+                            .and_then(|open| open.split_once('{'))
+                            .expect("a pattern that lists its names");
+                        listed
+                            .split(',')
+                            .map(move |platform| format!("{stem}{platform}"))
+                    })
+                    .collect();
+                assert_eq!(downloaded.len(), uploaded.len(), "{path} {reader}");
+                assert_eq!(
+                    downloaded.into_iter().collect::<BTreeSet<_>>(),
+                    uploaded,
+                    "{path} {reader}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_job_that_runs_an_update_holds_no_token_that_can_write() {
         let mut runners = Vec::new();
         let mut writers = Vec::new();

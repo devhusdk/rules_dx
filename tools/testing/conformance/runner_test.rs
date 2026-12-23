@@ -13,7 +13,7 @@ mod tests {
         process::Command,
     };
 
-    const COVERAGE_VARS: [&str; 7] = [
+    const COVERAGE_VARS: [&str; 8] = [
         "COVERAGE",
         "COVERAGE_DIR",
         "COVERAGE_MANIFEST",
@@ -21,6 +21,7 @@ mod tests {
         "GCOV_PREFIX",
         "JAVA_COVERAGE_FILE",
         "LLVM_PROFILE_FILE",
+        "SPLIT_COVERAGE_POST_PROCESSING",
     ];
 
     struct Case {
@@ -458,6 +459,7 @@ mod tests {
             envs.push(var("COVERAGE_DIR", &raw.to_string_lossy()));
             envs.push(var("COVERAGE_OUTPUT_FILE", &cov.join("coverage.dat").to_string_lossy()));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
+            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",
                 &raw.join("jvcov.dat").to_string_lossy(),

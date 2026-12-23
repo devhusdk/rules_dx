@@ -952,24 +952,14 @@ fn hackage_pairs(plan: &Value) -> BTreeSet<(String, String)> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc", "--ghc-version"]) {
-        Ok(split) => split,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "haskell_lock: {error}"));
-            return 2i32;
-        }
-    };
-    let mut found = paths.into_iter();
-    let (Some(cabal), Some(ghc), Some(ghc_version)) = (found.next(), found.next(), found.next())
-    else {
-        return 2i32;
-    };
-    let Some(hub) = dx_families::hub("cabal") else {
-        return dx_lock::missing_hub("cabal");
-    };
-    dx_lock::run_process(
-        &Spec::from(hub),
-        &Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()),
-        &rest,
+    dx_lock::with_tools(
+        "haskell_lock",
+        ["--cabal", "--ghc", "--ghc-version"],
+        args,
+        |[cabal, ghc, ghc_version], rest| {
+            dx_lock::run_hub("cabal", Spec::from, rest, |hub, _, _| {
+                Box::new(Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()))
+            })
+        },
     )
 }

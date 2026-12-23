@@ -10,9 +10,7 @@ use core::fmt;
 use std::fs;
 use std::path::Path;
 
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
@@ -546,9 +544,7 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("luarocks") else {
-        return dx_lock::missing_hub("luarocks");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Lua::new(&spec, BASE, &HttpFetch::new()), args)
+    dx_lock::run_hub("luarocks", Spec::from, args, |_, spec, http| {
+        Box::new(Lua::new(spec, BASE, http))
+    })
 }

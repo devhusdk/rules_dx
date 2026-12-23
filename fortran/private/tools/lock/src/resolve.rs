@@ -4,9 +4,7 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, VecDeque};
 use core::fmt;
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 use std::io::{self, Cursor};
 
@@ -229,10 +227,7 @@ fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("fpm") else {
-        return dx_lock::missing_hub("fpm");
-    };
-    let spec = Spec::from(hub);
-    let github = HttpFetch::new();
-    dx_lock::run_process(&spec, &Fpm::new(&spec, &github), args)
+    dx_lock::run_hub("fpm", Spec::from, args, |_, spec, http| {
+        Box::new(Fpm::new(spec, http))
+    })
 }

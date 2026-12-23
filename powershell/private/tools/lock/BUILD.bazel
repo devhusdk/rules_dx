@@ -9,4 +9,5 @@ lock_tool(
         "PESTER": "testdata/pester.nupkg",
         "PSSA": "testdata/psscriptanalyzer.nupkg",
     },
+    deps = ["//cli/families:dx_families"],
 )

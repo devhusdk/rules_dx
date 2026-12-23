@@ -227,13 +227,7 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
-    let (paths, rest) = dx_lock::tool_paths(args, &["--java", "--resolver-jar"])?;
-    let mut found = paths.into_iter();
-    let (Some(java), Some(jar)) = (found.next(), found.next()) else {
-        return Err(dx_lock::Error::new(
-            "--java and --resolver-jar are required",
-        ));
-    };
+    let ([java, jar], rest) = dx_lock::tool_paths(args, ["--java", "--resolver-jar"])?;
     let parsed = dx_lock::Args::parse(rest)?;
     if !parsed.upgrade.is_empty() {
         return Err(dx_lock::Error::new(

@@ -5,9 +5,7 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 use std::io::{self, Cursor};
 
@@ -836,11 +834,9 @@ fn requirement_suffix(requirements: &[Requirement]) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("ruby") else {
-        return dx_lock::missing_hub("ruby");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Ruby::new(&spec, &HttpFetch::new()), args)
+    dx_lock::run_hub("ruby", Spec::from, args, |_, spec, http| {
+        Box::new(Ruby::new(spec, http))
+    })
 }
 
 fn state_text(

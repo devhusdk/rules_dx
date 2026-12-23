@@ -40,5 +40,8 @@ lock_tool(
         "GOLDEN": "//java/tests/fixtures/maven_lock:golden.json",
         "REPO": "//java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom",
     },
-    deps = ["//cli/digest:dx_digest"],
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+    ],
 )

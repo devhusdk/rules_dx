@@ -92,14 +92,14 @@ mod tests {
             format!("--java={}", java.display()),
             "--dir=/x".to_owned(),
         ];
-        let (paths, rest) = tool_paths(&args, &["--java", "--jar"]).expect("tool paths");
-        assert_eq!(paths, vec![java, jar]);
+        let (paths, rest) = tool_paths(&args, ["--java", "--jar"]).expect("tool paths");
+        assert_eq!(paths, [java, jar]);
         assert_eq!(rest, strings(&["--check", "--dir=/x"]));
     }
 
     #[test]
     fn tool_paths_rejects_a_missing_flag() {
-        let error = tool_paths(&strings(&["--check"]), &["--java"]).expect_err("missing");
+        let error = tool_paths(&strings(&["--check"]), ["--java"]).expect_err("missing");
         assert_eq!(error.to_string(), "--java is missing");
     }
 
@@ -107,13 +107,13 @@ mod tests {
     fn tool_paths_rejects_a_repeated_flag() {
         let scratch = dx_test_scratch::tempdir("dx-lock-repeat-");
         let java = format!("--java={}", scratch.path().join("java").display());
-        let error = tool_paths(&[java.clone(), java], &["--java"]).expect_err("repeated");
+        let error = tool_paths(&[java.clone(), java], ["--java"]).expect_err("repeated");
         assert_eq!(error.to_string(), "--java is given twice");
     }
 
     #[test]
     fn tool_paths_rejects_a_relative_path() {
-        let error = tool_paths(&strings(&["--java=bin/java"]), &["--java"]).expect_err("relative");
+        let error = tool_paths(&strings(&["--java=bin/java"]), ["--java"]).expect_err("relative");
         assert_eq!(error.to_string(), "--java bin/java is not absolute");
     }
 
@@ -143,10 +143,18 @@ mod tests {
     #[test]
     fn run_process_exits_2_on_bad_arguments() {
         assert_eq!(
-            run_process(&toy_spec(), &Unreachable, &["--bogus".to_owned()]),
+            run_process(
+                &toy_spec(),
+                &Unreachable,
+                &HttpFetch::new(),
+                &["--bogus".to_owned()]
+            ),
             2i32
         );
-        assert_eq!(run_process(&toy_spec(), &Unreachable, &[]), 2i32);
+        assert_eq!(
+            run_process(&toy_spec(), &Unreachable, &HttpFetch::new(), &[]),
+            2i32
+        );
     }
 
     #[test]
@@ -168,8 +176,46 @@ mod tests {
     }
 
     #[test]
-    fn missing_hub_exits_2() {
-        assert_eq!(missing_hub("demo"), 2i32);
+    fn run_hub_exits_2_for_an_ecosystem_with_no_hub() {
+        let code = run_hub("demo", Spec::from, &[], |_, _, _| Box::new(Unreachable));
+        assert_eq!(code, 2i32);
+    }
+
+    #[test]
+    fn run_hub_gives_the_resolver_the_hub_and_its_spec() {
+        let dir = dir_with(&["requirements.yml"]);
+        let args = [
+            "--check".to_owned(),
+            format!("--dir={}", dir.path().display()),
+        ];
+        let mut seen = None;
+        let code = run_hub("ansible", Spec::from, &args, |hub, spec, _| {
+            seen = Some((hub.ecosystem.clone(), spec.clone()));
+            Box::new(Unreachable)
+        });
+        let hub = dx_families::hub("ansible").expect("ansible is registered");
+        assert_eq!(seen, Some(("ansible".to_owned(), Spec::from(hub))));
+        assert_eq!(code, 1i32);
+    }
+
+    #[test]
+    fn with_tools_exits_2_without_running_when_a_tool_is_missing() {
+        let code = with_tools("toy_lock", ["--java"], &strings(&["--check"]), |_, _| 0i32);
+        assert_eq!(code, 2i32);
+    }
+
+    #[test]
+    fn with_tools_returns_the_exit_code_of_the_run() {
+        let java = dx_test_scratch::tempdir("dx-lock-with-")
+            .path()
+            .join("java");
+        let args = [format!("--java={}", java.display()), "--check".to_owned()];
+        let code = with_tools("toy_lock", ["--java"], &args, |[found], rest| {
+            assert_eq!(found, java);
+            assert_eq!(rest, strings(&["--check"]));
+            7i32
+        });
+        assert_eq!(code, 7i32);
     }
 
     #[test]
@@ -179,7 +225,10 @@ mod tests {
             "--check".to_owned(),
             format!("--dir={}", dir.path().display()),
         ];
-        assert_eq!(run_process(&toy_spec(), &Unreachable, &args), 1i32);
+        assert_eq!(
+            run_process(&toy_spec(), &Unreachable, &HttpFetch::new(), &args),
+            1i32
+        );
     }
 
     #[test]
@@ -912,10 +961,23 @@ pub fn missing_hub(ecosystem: &str) -> i32 {
 
 #[must_use]
 #[inline]
-pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
-    let outcome = Args::parse(args.iter().cloned()).and_then(|parsed| {
-        run(spec, &parsed, resolver, &HttpFetch::new()).map(|outcome| (outcome, parsed))
-    });
+pub fn run_hub(
+    ecosystem: &str,
+    spec_of: fn(&'static Hub) -> Spec,
+    args: &[String],
+    build: impl for<'a> FnOnce(&Hub, &Spec, &'a HttpFetch) -> Box<dyn Resolver + 'a>,
+) -> i32 {
+    let Some(hub) = dx_families::hub(ecosystem) else {
+        return missing_hub(ecosystem);
+    };
+    let spec = spec_of(hub);
+    let http = HttpFetch::new();
+    run_process(&spec, &*build(hub, &spec, &http), &http, args)
+}
+
+fn run_process(spec: &Spec, resolver: &dyn Resolver, fetch: &dyn Fetch, args: &[String]) -> i32 {
+    let outcome = Args::parse(args.iter().cloned())
+        .and_then(|parsed| run(spec, &parsed, resolver, fetch).map(|outcome| (outcome, parsed)));
     match outcome {
         Ok((Outcome::Stale, parsed)) => {
             stdio::eprint_line(format_args!(
@@ -933,8 +995,11 @@ pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32
 }
 
 #[inline]
-pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<String>), Error> {
-    let mut paths: Vec<Option<PathBuf>> = vec![None; flags.len()];
+pub fn tool_paths<const N: usize>(
+    args: &[String],
+    flags: [&str; N],
+) -> Result<([PathBuf; N], Vec<String>), Error> {
+    let mut paths = [const { None::<PathBuf> }; N];
     let mut rest = Vec::new();
     for arg in args {
         let found = flags.iter().zip(paths.iter_mut()).find_map(|(flag, slot)| {
@@ -954,10 +1019,25 @@ pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<
             return Err(Error::new(format!("{flag} is given twice")));
         }
     }
-    let resolved = flags
-        .iter()
-        .zip(paths)
-        .map(|(flag, path)| path.ok_or_else(|| Error::new(format!("{flag} is missing"))))
-        .collect::<Result<_, _>>()?;
-    Ok((resolved, rest))
+    if let Some((flag, _)) = flags.iter().zip(&paths).find(|(_, path)| path.is_none()) {
+        return Err(Error::new(format!("{flag} is missing")));
+    }
+    Ok((paths.map(Option::unwrap_or_default), rest))
+}
+
+#[must_use]
+#[inline]
+pub fn with_tools<const N: usize>(
+    name: &str,
+    flags: [&str; N],
+    args: &[String],
+    run_with: impl FnOnce([PathBuf; N], &[String]) -> i32,
+) -> i32 {
+    match tool_paths(args, flags) {
+        Ok((paths, rest)) => run_with(paths, &rest),
+        Err(error) => {
+            stdio::eprint_line(format_args!("{name}: {error}"));
+            2
+        }
+    }
 }

@@ -1,7 +1,8 @@
-use crate::outcome::{FileInput, RunnerError, StageSpec, assemble};
+use crate::outcome::assemble;
 use crate::session::run_stages_with;
 use core::cell::{Cell, RefCell};
 use dx_digest::blake3 as digest;
+use quality_plan_types::outcome::{FileInput, RunnerError, StageSpec};
 use quality_result::proto::{
     Capability, Convergence, Diagnostic, FileEdits, QualityResult, Severity,
 };

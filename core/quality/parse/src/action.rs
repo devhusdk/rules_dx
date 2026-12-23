@@ -1,9 +1,10 @@
-use crate::entry::{self, RunnerError};
-use crate::outcome::{self, FileInput};
+use crate::entry::write_result;
 use crate::session::{ParseSession, SessionInputs};
 use alloc::collections::BTreeMap;
 use core::cmp::Reverse;
 use quality_exec_schema::schema::{self, Capture, ParsePlan};
+use quality_plan_types::entry::{self, RunnerError};
+use quality_plan_types::outcome::{self, FileInput};
 use quality_result::proto::{Convergence, QualityResult};
 use std::env;
 use std::fs;
@@ -107,7 +108,7 @@ fn write_session(
             detail: error.to_string(),
         })?;
     strip_scratch_roots(&mut result, &session.scratch_roots());
-    entry::write_result(&result, output)
+    write_result(&result, output)
 }
 
 fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {

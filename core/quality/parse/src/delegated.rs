@@ -4,7 +4,6 @@ use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
 use quality_adapter::parsers::clang_tidy::parse_clang_tidy;
-use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::elixirc::parse_elixirc;
 use quality_adapter::parsers::erlc::parse_erlc;
 use quality_adapter::parsers::flang::parse_flang;
@@ -37,7 +36,6 @@ use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_parsers_markup::djlint::parse_djlint;
 use quality_parsers_markup::tsc::parse_tsc;
 use quality_parsers_markup::yamllint::parse_yamllint;
-use quality_parsers_scripting::rubocop::parse_rubocop;
 use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_result::proto::{BuildDep, Diagnostic, Severity};
 use std::collections::BTreeMap;
@@ -166,23 +164,6 @@ impl Report {
 }
 
 #[inline]
-#[must_use]
-pub fn reads_file(rel: &str) -> bool {
-    [
-        "dx-clang-syntax/",
-        "dx-compile-check/",
-        "dx-elixirc/",
-        "dx-erlc/",
-        "dx-fsc/",
-        "dx-nvcc-syntax/",
-        "dx-roslyn/",
-        "dx-tsc/",
-    ]
-    .iter()
-    .any(|dir| rel.starts_with(dir))
-}
-
-#[inline]
 pub fn diagnose(
     tool_id: &str,
     capability: &str,
@@ -283,7 +264,6 @@ pub fn findings(
         }
         "clippy" => clippy(tool_id, upstream, rels).map(|found| clippy_fixes.remaining(found)),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
-        "deadnix" => upstream.each(tool_id, |bytes| parse_deadnix(bytes, &[], Some(0i32), rels)),
         "djlint" if capability != "format" => {
             upstream.each(tool_id, |bytes| parse_djlint(bytes, Some(0i32), rels))
         }
@@ -337,9 +317,6 @@ pub fn findings(
             upstream.each(tool_id, |bytes| parse_qmllint_report(bytes, rels, view))
         }
         "roslyn" => pivots(&PivotLog::csc_sarif(parse_roslyn)),
-        "rubocop" if capability != "format" => upstream.each(tool_id, |bytes| {
-            parse_rubocop(bytes, &[], Some(0i32), rels, Path::new(""))
-        }),
         "rustc" => upstream.each(tool_id, |bytes| parse_rustc(bytes, Some(0i32), rels)),
         "scalac" => jvm_log(tool_id, "scalac", upstream, rels),
         "shellcheck" => upstream.each(tool_id, |bytes| parse_shellcheck(bytes, Some(0i32), rels)),

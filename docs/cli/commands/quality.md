@@ -244,3 +244,12 @@ dx lint //cli/... -- --config=ci
 Options that dx sets itself, such as `--aspects`, `--output_groups` and `--nokeep_going`, exit `2`. To download all build outputs, pass `--remote_download_outputs=all`. In a workspace with Rust, dx also needs its own values for the clippy and rustc output diagnostics settings, so another value exits `2`.
 
 [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html) lists the flags dx sets in `.dx/bazelrc`. To change one, set it again in `.bazelrc` after the line that imports `.dx/bazelrc`.
+
+`TZ`, `SOURCE_DATE_EPOCH` and `PYTHONHASHSEED` each have an `--action_env` line and a `--host_action_env` line, for the tools of the build itself. Change both together. To unset a variable, write `=` before its name:
+
+```text
+common --action_env==SOURCE_DATE_EPOCH
+common --host_action_env==SOURCE_DATE_EPOCH
+```
+
+`SOURCE_DATE_EPOCH` is the start of 1980 in UTC, the first time a zip file can hold. In a time zone west of UTC that moment is still in 1979, and Python fails with `ZIP does not support timestamps before 1980`. If you set `TZ` to such a zone, also set `SOURCE_DATE_EPOCH` to `315619200`, one day later.

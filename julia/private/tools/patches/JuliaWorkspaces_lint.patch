@@ -1,0 +1,155 @@
+Upstream: none (rules_dx only: julialint starts no other Julia process and formats nothing, so this drops JSONRPC, JuliaFormatter and Runic, and precompiles only what the linter runs)
+--- a/src/dynamic_feature/dynamic_feature.jl
++++ b/src/dynamic_feature/dynamic_feature.jl
+@@ -30,7 +30,7 @@
+     package::Union{Nothing,String}
+     kind::Symbol
+     proc::Union{Nothing, Base.Process}
+-    endpoint::Union{Nothing, JSONRPC.JSONRPCEndpoint}
++    endpoint::Any
+     cancellation_source::CancellationTokens.CancellationTokenSource
+     fsm::FSM{DynamicProcessPhase}
+     task::Union{Nothing,Task}
+--- a/src/dynamic_feature/dynamic_messages.jl
++++ b/src/dynamic_feature/dynamic_messages.jl
+@@ -179,7 +179,7 @@
+ struct ProcessLaunchedMsg <: DynamicReactorMessage
+     key::DJPKey
+     proc::Base.Process
+-    endpoint::JSONRPC.JSONRPCEndpoint
++    endpoint::Any
+ end
+ 
+ """
+--- a/src/JuliaWorkspaces.jl
++++ b/src/JuliaWorkspaces.jl
+@@ -1,8 +1,7 @@
+ module JuliaWorkspaces
+ 
+ import Logging
+-import UUIDs, JuliaSyntax, TestItemDetection, CSTParser, JSONRPC, Sockets, CancellationTokens
+-import JuliaFormatter, Runic
++import UUIDs, JuliaSyntax, TestItemDetection, CSTParser, Sockets, CancellationTokens
+ import Scratch
+ using UUIDs: UUID, uuid4
+ using JuliaSyntax: @K_str, kind, children, haschildren, first_byte, last_byte, SyntaxNode
+--- a/src/packagedef.jl
++++ b/src/packagedef.jl
+@@ -14,7 +14,6 @@
+ using .URIs2: URI, @uri_str
+ 
+ include("exception_types.jl")
+-include("../deps/shared/julia_dynamic_analysis_process_protocol.jl")
+ include("dynamic_feature/dynamic_fsm.jl")
+ include("dynamic_feature/dynamic_messages.jl")
+ include("dynamic_feature/djp_runtime.jl")
+@@ -53,7 +52,6 @@
+ include("layer_navigation.jl")
+ include("layer_misc.jl")
+ include("layer_actions.jl")
+-include("layer_formatting.jl")
+ include("gitignore.jl")
+ include("fileio.jl")
+ include("public.jl")
+--- a/src/precompile.jl
++++ b/src/precompile.jl
+@@ -11,7 +11,6 @@
+     mkpath(joinpath(project_dir, "src"))
+     mkpath(joinpath(project_dir, "test"))
+     mkpath(joinpath(project_dir, "scripts"))
+-    mkpath(joinpath(project_dir, "runicsub"))
+ 
+     write(joinpath(project_dir, "Project.toml"), """
+     name = "PrecompileWorkload"
+@@ -202,70 +201,25 @@
+     end
+     """)
+ 
+-    # Badly formatted code so the formatter actually produces edits.
+-    write(joinpath(project_dir, "scripts", "script.jl"), """
+-    x=1+2
+-    function  f( a,b )
+-      a+ b
+-    end
+-    y = [ 1,2 ,3 ]
+-    """)
+-
+     # A file with a syntax error exercises error recovery and diagnostics.
+     write(joinpath(project_dir, "scripts", "broken.jl"), """
+     function oops(a, b
+         return a + b
+     """)
+ 
+-    # Subfolder configured for Runic so both formatter backends get compiled.
+-    write(joinpath(project_dir, "runicsub", "JuliaFormat.toml"), """
+-    style = "runic"
+-    """)
+-    write(joinpath(project_dir, "runicsub", "runic_file.jl"), """
+-    g(x)=x^ 2
+-    z  = g( 3 )
+-    """)
+-
+     @compile_workload begin
+-        # Explicit store_path avoids touching scratch spaces during precompile.
+-        jw = JuliaWorkspace(store_path=mktempdir())
+-        add_folder_from_disc!(jw, project_dir)
+-
+-        for uri in get_julia_files(jw)
+-            text_file = get_text_file(jw, uri)
+-            position_at(text_file.content, 1)
+-            try
+-                get_format_edits(jw, uri)
+-            catch
+-                # the syntax-error file cannot be formatted
+-            end
++        jw = JuliaWorkspace(;
++            dynamic=DynamicOff,
++            symbolcache_download=false,
++            resolve_workspace_environments=false,
++            store_path=mktempdir(),
++        )
++        paths = [joinpath(root, name) for (root, _, names) in walkdir(project_dir) for name in names]
++        files = map(paths) do path
++            language = endswith(path, ".jl") ? "julia" : "toml"
++            TextFile(filepath2uri(path), SourceText(read(path, String), language))
+         end
+-
++        add_files!(jw, files)
+         get_diagnostics_blocking(jw)
+-        get_test_items(jw)
+-
+-        # Symbol-cache serialization round-trip: compiles the package-cache
+-        # write/read path used when loading .jstore files at runtime.
+-        let store_name = haskey(SymbolServer.stdlibs, :Logging) ? :Logging : first(keys(SymbolServer.stdlibs))
+-            store_file = joinpath(mktempdir(), "cache.jstore")
+-            pkg = SymbolServer.Package(string(store_name), SymbolServer.stdlibs[store_name],
+-                Base.UUID("56ddb016-857b-54e1-b83d-db4d58db5568"), nothing)
+-            open(io -> SymbolServer.CacheStore.write(io, pkg), store_file, "w")
+-            package_data = open(SymbolServer.CacheStore.read, store_file)
+-            SymbolServer.modify_dirs(package_data.val, f -> SymbolServer.modify_dir(f, r"^PLACEHOLDER", "src"))
+-        end
+-
+-        # Compile the dynamic-feature code paths (reactor, reconcile,
+-        # readiness waiting) that CLI tools hit. A plain scripts folder
+-        # requires no environment indexing, so no child Julia processes are
+-        # spawned during precompilation.
+-        Logging.with_logger(Logging.NullLogger()) do
+-            scripts_dir = mktempdir()
+-            write(joinpath(scripts_dir, "script.jl"), "f(x) = x + 1\n")
+-            jw2 = JuliaWorkspace(store_path=mktempdir(), dynamic=DynamicIndexingOnly)
+-            add_folder_from_disc!(jw2, scripts_dir)
+-            get_diagnostics_blocking(jw2)
+-            shutdown!(jw2)
+-        end
+     end
+ end
+--- a/src/types.jl
++++ b/src/types.jl
+@@ -508,6 +508,7 @@
+             store_path = get_scratch_rate_limited(scratch_key)
+         end
+         need_dynamic_feature = dynamic != DynamicOff || symbolcache_download
++        need_dynamic_feature && error("this build of JuliaWorkspaces has no dynamic feature")
+         dynamic_feature = need_dynamic_feature ? DynamicFeature(dynamic, store_path; download_enabled=symbolcache_download, upstream_url=symbolcache_upstream, progress_callback=progress_callback, status_callback=status_callback, err_handler=err_handler, max_concurrent_djps=max_concurrent_djps, max_failure_attempts=max_failure_attempts, djp_request_timeout_seconds=djp_request_timeout_seconds) : nothing
+         dynamic_feature === nothing || start(dynamic_feature)
+ 

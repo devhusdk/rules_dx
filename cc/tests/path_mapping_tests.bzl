@@ -6,6 +6,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "except_on", "only_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
@@ -295,7 +296,7 @@ def _msvc_consumer_links_impl(env, target):
     asserts.equals(env, _CL_DRIVER, toolchain.driver, "a Windows MSVC target compiles with another driver")
     _assert_consumer_links(env, toolchain)
 
-msvc_consumer_links_test = target_test(
+msvc_consumer_links_test = platform_target_test(
     _msvc_consumer_links_impl,
     config_settings = {
         "//command_line_option:experimental_output_paths": "strip",

@@ -258,7 +258,6 @@ fn statement_size(tokens: &[Token<'_>]) -> Option<usize> {
             }
             Kind::Punct(')' | ']' | '}') if depth > 0 => depth = depth.saturating_sub(1),
             _ if depth > 0 => {}
-            // Blank and comment lines after a comma do not end the statement, so `last` stays.
             Kind::Newline if last.kind == Kind::Punct(',') => continue,
             Kind::Newline if last.kind == Kind::Punct('\\') => {}
             Kind::Newline | Kind::Punct(';' | '}') => return Some(next),

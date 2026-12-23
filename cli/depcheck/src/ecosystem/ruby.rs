@@ -34,7 +34,6 @@ pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
             bounds.join(", ")
         };
         let key = normalize_lower(&gem.name);
-        // The lock follows one branch of an `if`, so any declaration of the gem may hold.
         if let Some(old) = deps.get_mut(&key) {
             if !old.spec.split(ANY).any(|other| other == spec) {
                 old.spec = [old.spec.as_str(), &spec].join(ANY);

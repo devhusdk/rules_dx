@@ -551,7 +551,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		for src := range handwrittenTestSources(args.File, spec.Tests) {
 			claimed[src] = true
 		}
-		maps.DeleteFunc(binaries, func(src string, _ generatedBinary) bool { return claimed[src] })
+		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed[src] })
 		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
 		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	}
@@ -579,7 +579,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				return testOwns(r) && (byName == nil || byName(r))
 			}
 		}
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(binaries, owns)))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, binaries, owns)))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -592,13 +592,25 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		hasLib = !lib.empty
 	}
 	var plans []plannedRule
+	entries := NewEntries(args, kinds)
 	for _, main := range lib.mains {
-		r, err := spec.makeBinary(args, lib, main, binaries)
+		var r *rule.Rule
+		var err error
+		var names []string
+		if spec.Binaries.MainClass {
+			r, err = spec.makeClassBinary(args, entries, lib, main)
+		} else {
+			r, err = spec.makeBinary(args, lib, main, binaries)
+			names = spec.unresolvedImports(args, main.parsed.Imports, nil)
+		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)
 			continue
 		}
-		imports := spec.Wrap(spec.unresolvedImports(args, main.parsed.Imports, nil))
+		if r == nil {
+			continue
+		}
+		imports := spec.Wrap(names)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name))
 			imports = set
@@ -692,7 +704,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(binaries, owns))
+	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, binaries, owns))
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))
 		for _, c := range claimants {
@@ -910,7 +922,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		}
 		parsed := spec.parseSource(content, spec.isMainFile(file))
 		if parsed.Main {
-			if owned[file] && binaries[file].rule == nil {
+			if owned[file] && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}
@@ -919,12 +931,15 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 					rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
 					continue
 				}
-				skipped[file] = true
 				mains = append(mains, mainSource{src: file, content: content, parsed: parsed})
+				if !spec.Binaries.MainClass {
+					skipped[file] = true
+					continue
+				}
+			} else {
+				rep.Fail(InPackage(args.Rel), "%s: %s: %s defines main; thin %s entries stay handwritten, so split %s into their own directory before adopting generation", spec.LanguageName, args.Rel, file, spec.MainRule, spec.MainPhrase)
 				continue
 			}
-			rep.Fail(InPackage(args.Rel), "%s: %s: %s defines main; thin %s entries stay handwritten, so split %s into their own directory before adopting generation", spec.LanguageName, args.Rel, file, spec.MainRule, spec.MainPhrase)
-			continue
 		}
 		contents[file] = content
 		parsedSources[file] = parsed

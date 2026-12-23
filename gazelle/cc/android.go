@@ -7,9 +7,13 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/buildtools/build"
 )
 
-const androidPlatform = "@platforms//os:android"
+const (
+	androidPlatform = "@platforms//os:android"
+	anyPlatform     = "//conditions:default"
+)
 
 func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (entry bool) {
 	names := slices.Sorted(maps.Keys(contents))
@@ -43,8 +47,33 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (en
 	case len(linkopts) > 0:
 		r.SetAttr("linkopts", rule.SelectStringListValue{
 			androidPlatform:        linkopts,
-			"//conditions:default": {},
+			anyPlatform:     {},
 		})
 	}
 	return entry
+}
+
+func generatedAndroidAttr(attr string, value build.Expr) bool {
+	var known []string
+	switch attr {
+	case "target_compatible_with":
+		known = []string{androidPlatform}
+	case "linkopts":
+		known = []string{androidPlatform, anyPlatform, "-landroid", "-llog"}
+	default:
+		return false
+	}
+	generated := true
+	build.Walk(value, func(e build.Expr, _ []build.Expr) {
+		switch e := e.(type) {
+		case *build.StringExpr:
+			generated = generated && slices.Contains(known, e.Value)
+		case *build.Ident:
+			generated = generated && attr == "linkopts" && e.Name == "select"
+		case *build.ListExpr, *build.CallExpr, *build.DictExpr, *build.KeyValueExpr:
+		default:
+			generated = false
+		}
+	})
+	return generated
 }

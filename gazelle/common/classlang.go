@@ -2,7 +2,6 @@ package common
 
 import (
 	"path/filepath"
-	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -29,20 +28,6 @@ type ClassLangSpec struct {
 	Tests          *TestSpec
 	TestClass      bool
 	Binary         bool
-}
-
-func className(expr string) string { return expr[strings.LastIndex(expr, ".")+1:] }
-
-func setMainClass(r, old *rule.Rule, _ string, _ []byte, parsed ParsedSource) error {
-	if parsed.MainClass == "" {
-		return nil
-	}
-	if old == nil || className(old.AttrString("main_class")) == className(parsed.MainClass) {
-		r.SetAttr("main_class", parsed.MainClass)
-	} else if written := old.Attr("main_class"); written != nil {
-		r.SetAttr("main_class", written)
-	}
-	return nil
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -78,7 +63,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	var binaries *BinarySpec
 	if s.Binary {
-		binaries = &BinarySpec{Make: setMainClass}
+		binaries = &BinarySpec{MainClass: true}
 	}
 	spec := SingleLangSpec{
 		LanguageName:   s.LanguageName,
@@ -123,7 +108,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
 	}
 	if s.Binary {
-		spec.Kinds[s.MainRule] = LibraryKindInfo("main_class")
+		spec.Kinds[s.MainRule] = rule.KindInfo{
+			NonEmptyAttrs:  map[string]bool{"main_class": true},
+			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
+		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.ClassIDs {

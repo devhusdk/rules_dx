@@ -100,6 +100,40 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 	)
 }
 
+func TestGenerateBinaryKeepsSourceWithUnseenMain(t *testing.T) {
+	for _, tc := range []struct{ kind, content string }{
+		{QtBinaryKind, "#include <QtTest/QtTest>\nQTEST_MAIN(Check)\n"},
+		{BinaryKind, "int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { return 0; }\n"},
+		{BinaryKind, "#ifdef TOOL\nint main() { return 0; }\n#endif\n"},
+	} {
+		build := tc.kind + "(\n    name = \"tool\",\n    srcs = [\"tool.cc\"],\n)\n"
+		fixture.Rerun(t, NewLanguage, build,
+			fixture.Step{Write: map[string]string{"tool.cc": tc.content}, Want: map[string]string{"tool": tc.kind, "tool.srcs": `["tool.cc"]`, "demo": ""}},
+			fixture.Step{Remove: []string{"tool.cc"}, Want: map[string]string{"tool": ""}},
+		)
+	}
+}
+
+func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	for _, tc := range []struct{ name, include, linkopts string }{
+		{"android only", "#include <android/log.h>\n", `["-llog"]`},
+		{"guarded", "#ifdef __ANDROID__\n#include <android/log.h>\n#endif\n", `select({"@platforms//os:android":["-llog",],"//conditions:default":[]})`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := fixture.Step{Write: map[string]string{"tool.cc": tc.include + main}, Want: map[string]string{"tool": BinaryKind, "tool.linkopts": tc.linkopts, "tool.deps": ""}}
+			library := fixture.Step{Write: map[string]string{"lib.cc": "int Lib() { return 0; }\n"}, Want: map[string]string{"tool.deps": `[":demo"]`, "tool.linkopts": tc.linkopts}}
+			gone := []string{"tool.cc"}
+			fixture.Rerun(t, NewLanguage, "", first, library, fixture.Step{Remove: gone, Want: map[string]string{"tool": "", "demo": LibraryKind}})
+			fixture.Rerun(t, NewLanguage, "", first,
+				fixture.Step{Replace: `"-llog"`, New: `"-llog", "-lm"`},
+				fixture.Step{Write: library.Write, Want: map[string]string{"tool.deps": ""}},
+				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}},
+			)
+		})
+	}
+}
+
 func TestImportsIndexNonTestHeaders(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")

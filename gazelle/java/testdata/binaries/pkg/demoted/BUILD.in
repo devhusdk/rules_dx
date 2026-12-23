@@ -1,7 +1,0 @@
-load("@rules_dx//java:defs.bzl", "java_binary")
-
-java_binary(
-    name = "Main",
-    srcs = ["Main.java"],
-    main_class = "demoted.Main",
-)

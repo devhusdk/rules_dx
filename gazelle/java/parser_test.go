@@ -119,8 +119,8 @@ func TestDefinesMainNestedClass(t *testing.T) {
 	if !Parse([]byte("class Outer {\n  static class Inner {\n    public static void main(String[] a) {}\n  }\n}\n")).Main {
 		t.Error("DefinesMain missed a nested main")
 	}
-	if Parse([]byte("class A { void main(String[] a) {} static int main() { return 0; } }\n")).Main {
-		t.Error("DefinesMain matched a non-static or non-void main")
+	if Parse([]byte("class A { private void main(String[] a) {} static int main() { return 0; } }\n")).Main {
+		t.Error("DefinesMain matched a private or non-void main")
 	}
 }
 
@@ -133,9 +133,32 @@ func TestMainClass(t *testing.T) {
 		{"package demo; class Main { static class Inner { " + main + " } " + main + " }", "demo.Main"},
 		{"package demo; class Helper {} interface Main { static void main(String[] a) {} }", "demo.Main"},
 		{"package demo; class Helper {}", ""},
+		{"package demo; class Main { void main() {} }", "demo.Main"},
+		{"class Main { protected void main(String... a) {} }", "Main"},
+		{"class Main { static void main(final String a[]) {} }", "Main"},
+		{"class Main { Main() {} void main() {} }", "Main"},
+		{"class Main { Main(int n) {} void main() {} }", ""},
+		{"class Main { private void main() {} }", ""},
+		{"class Main { private static void main(String[] a) {} }", ""},
+		{"class Main { void main(int n) {} }", ""},
+		{"class Main { static void main(java.util.List<String[]> a) {} }", ""},
+		{"class Main { int main() { return 0; } }", ""},
+		{"abstract class Main { void main() {} }", ""},
+		{"interface Main { void main(); }", ""},
+		{"interface Main { default void main() {} }", ""},
+		{"class Outer { class Inner { void main() {} } }", ""},
+		{"class Outer { static class Inner { void main() {} } }", "Outer$Inner"},
 	} {
 		if got := Parse([]byte(tc.src)).MainClass; got != tc.want {
 			t.Errorf("%s: main class = %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}
+
+func TestCompactSourceHasNamelessMain(t *testing.T) {
+	for _, src := range []string{"void main() {}", "import java.util.List;\nString name() { return \"\"; }\nvoid main(String[] args) {}", "static void main() {}\nclass Helper {}"} {
+		if got := Parse([]byte(src)); !got.Main || got.MainClass != "" {
+			t.Errorf("%s: main = %v in %q, want one without a class", src, got.Main, got.MainClass)
 		}
 	}
 }

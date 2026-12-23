@@ -309,7 +309,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 	isBinary := false
 	var binaries *common.BinarySpec
 	if !executable {
-		binaries = &common.BinarySpec{Make: func(r, _ *rule.Rule, src string, content []byte, _ common.ParsedSource) error {
+		binaries = &common.BinarySpec{Make: func(r *rule.Rule, _ common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 			info, err := srcs.analyze(content)
 			if err != nil {
 				return err

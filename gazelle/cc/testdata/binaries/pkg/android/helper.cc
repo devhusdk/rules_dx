@@ -1,3 +1,3 @@
-int Run() {
+int Help() {
   return 0;
 }

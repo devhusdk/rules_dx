@@ -22,12 +22,14 @@ real_source_target(
 
 java_library(
     name = "genbinary",
-    srcs = ["Greet.java"],
+    srcs = [
+        "Greet.java",
+        "Main.java",
+    ],
 )
 
 java_binary(
     name = "Main",
-    srcs = ["Main.java"],
     main_class = "genbinary.Main",
-    deps = [":genbinary"],
+    runtime_deps = [":genbinary"],
 )

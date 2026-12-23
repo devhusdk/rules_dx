@@ -10,11 +10,19 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 type BinarySpec struct {
-	AltKinds []string
-	Make     func(r, old *rule.Rule, src string, content []byte, parsed ParsedSource) error
+	AltKinds  []string
+	MainClass bool
+	Generated func(attr string, value build.Expr) bool
+	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
+}
+
+type ExistingBinary struct {
+	Rule   *rule.Rule
+	Edited bool
 }
 
 type mainSource struct {
@@ -42,20 +50,15 @@ func ruleLabel(args language.GenerateArgs, name string) label.Label {
 	return label.New(args.Config.RepoName, args.Rel, name)
 }
 
-type generatedBinary struct {
-	rule   *rule.Rule
-	edited bool
+func (b ExistingBinary) optionalImports(lib label.Label) bool {
+	return b.Rule != nil && (b.Edited || !dependsOnlyOn(b.Rule, lib))
 }
 
-func (b generatedBinary) optionalImports(lib label.Label) bool {
-	return b.rule != nil && (b.edited || !dependsOnlyOn(b.rule, lib))
-}
-
-type generatedBinaries map[string]generatedBinary
+type generatedBinaries map[string]ExistingBinary
 
 func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string) generatedBinaries {
 	found := make(generatedBinaries)
-	if args.File == nil || spec.Binaries == nil {
+	if args.File == nil || spec.Binaries == nil || spec.Binaries.MainClass {
 		return found
 	}
 	owners := make(map[string]int)
@@ -72,11 +75,10 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, src))
-		edited := entries.editedBinary(r, libName)
+		edited := entries.editedBinary(r, libName, spec.Binaries.Generated)
 		if err == nil && spec.parseSource(content, spec.isMainFile(src)).Main ||
-			err == nil && !edited && dependsOnlyOn(r, ruleLabel(args, libName)) ||
 			os.IsNotExist(err) && !edited {
-			found[src] = generatedBinary{rule: r, edited: edited}
+			found[src] = ExistingBinary{Rule: r, Edited: edited}
 		}
 	}
 	for src, count := range owners {
@@ -98,7 +100,7 @@ func dependsOnlyOn(r *rule.Rule, lib label.Label) bool {
 
 func (b generatedBinaries) named(name string) bool {
 	for _, existing := range b {
-		if existing.rule.Name() == name {
+		if existing.Rule.Name() == name {
 			return true
 		}
 	}
@@ -109,7 +111,7 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 	reused := make(map[string]bool)
 	for old, existing := range generated {
 		if !slices.ContainsFunc(mains, func(m mainSource) bool { return m.src == old }) {
-			reused[existing.rule.Name()] = true
+			reused[existing.Rule.Name()] = true
 		}
 	}
 	rules := slices.Clone(args.OtherGen)
@@ -132,7 +134,7 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 
 func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary, main mainSource, generated generatedBinaries) (*rule.Rule, error) {
 	existing := generated[main.src]
-	old := existing.rule
+	old := existing.Rule
 	kind := spec.MainRule
 	var name string
 	var deps []string
@@ -147,11 +149,11 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 	r := rule.NewRule(kind, name)
 	r.SetAttr("srcs", []string{main.src})
 	if spec.Binaries.Make != nil {
-		if err := spec.Binaries.Make(r, old, main.src, main.content, main.parsed); err != nil {
+		if err := spec.Binaries.Make(r, existing, main.src, main.content, main.parsed); err != nil {
 			return nil, err
 		}
 	}
-	if !lib.empty && !existing.edited {
+	if !lib.empty && !existing.Edited {
 		deps = append(deps, ":"+lib.name)
 	}
 	if len(deps) > 0 {
@@ -178,9 +180,78 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 	r.SetAttr("deps", left)
 }
 
-func (spec SingleDirSpec) ownsBinaries(generated generatedBinaries, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func className(class string) string { return class[strings.LastIndex(class, ".")+1:] }
+
+func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, src string) (library string, ok bool) {
+	stem := stemOf(src)
+	deps, literal := r.Attr("runtime_deps").(*build.ListExpr)
+	if r.Kind() != spec.MainRule || r.ShouldKeep() || r.AttrString("main_class") == "" ||
+		r.Name() != stem && r.Name() != BinaryName(stem) ||
+		!literal || len(deps.List) != 1 || entries.editedBinary(r, "", nil) {
+		return "", false
+	}
+	dep, literal := deps.List[0].(*build.StringExpr)
+	if !literal || rule.ShouldKeep(dep) {
+		return "", false
+	}
+	return entries.localName(dep.Value)
+}
+
+func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource) (*rule.Rule, error) {
+	stem := stemOf(main.src)
+	class := main.parsed.MainClass
+	if class == "" {
+		class = stem
+	}
+	var name string
+	handwritten := false
+	if args.File != nil {
+		for _, r := range args.File.Rules {
+			if r.Kind() != spec.MainRule {
+				continue
+			}
+			written := r.AttrString("main_class")
+			library, generated := spec.generatedClassBinary(entries, r, main.src)
+			switch {
+			case generated && library == lib.name && className(written) == className(class):
+				name = r.Name()
+			case written == class, r.Attr("srcs") == nil && (r.Name() == stem || r.Name() == BinaryName(stem)):
+				handwritten = true
+			}
+		}
+	}
+	if name == "" {
+		if handwritten {
+			return nil, nil
+		}
+		var err error
+		if name, err = spec.binaryName(args, lib.name, main.src, nil, nil); err != nil {
+			return nil, err
+		}
+	}
+	r := rule.NewRule(spec.MainRule, name)
+	r.SetAttr("main_class", class)
+	r.SetAttr("runtime_deps", []string{":" + lib.name})
+	return r, nil
+}
+
+func (spec SingleDirSpec) staleClassBinary(args language.GenerateArgs, entries *Entries, r *rule.Rule) bool {
+	outer, _, _ := strings.Cut(className(r.AttrString("main_class")), "$")
+	return slices.ContainsFunc(args.File.Rules, func(lib *rule.Rule) bool {
+		return lib.Kind() == spec.LibraryKind && slices.ContainsFunc(LocalSources(args.File, lib, "srcs"), func(src string) bool {
+			library, generated := spec.generatedClassBinary(entries, r, src)
+			return generated && library == lib.Name() && outer == stemOf(src) && entries.Gone(src)
+		})
+	})
+}
+
+func (spec SingleDirSpec) ownsBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo, generated generatedBinaries, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
 	return func(r *rule.Rule) bool {
 		if spec.binaryKind(r.Kind()) {
+			if spec.Binaries.MainClass {
+				return spec.staleClassBinary(args, entries, r)
+			}
 			return generated.named(r.Name())
 		}
 		return owns == nil || owns(r)

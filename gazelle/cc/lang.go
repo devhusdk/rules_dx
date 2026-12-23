@@ -241,16 +241,19 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			return nil
 		},
 		Binaries: &common.BinarySpec{
-			AltKinds: []string{QtBinaryKind},
-			Make: func(r, old *rule.Rule, src string, content []byte, _ common.ParsedSource) error {
+			AltKinds:  []string{QtBinaryKind},
+			Generated: generatedAndroidAttr,
+			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 				one := map[string][]byte{src: content}
 				standard := []string{"core"}
-				if old == nil {
+				if !existing.Edited {
 					androidAttrs(r, parsed, one)
+				}
+				if existing.Rule == nil {
 					if usesQt(parsed, one) {
 						r.SetKind(QtBinaryKind)
 					}
-				} else if old.Attr("modules") != nil {
+				} else if existing.Rule.Attr("modules") != nil {
 					standard = nil
 				}
 				if r.Kind() != QtBinaryKind {

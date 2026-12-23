@@ -3,6 +3,7 @@ package java
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -76,49 +77,84 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 	return names[0], nil
 }
 
+type classScope struct {
+	names        []string
+	instantiable bool
+}
+
 func treeMainClass(tree *treesitter.Tree) (string, bool) {
 	var best []string
 	found := false
-	var visit func(n *treesitter.Node, classes []string)
-	visit = func(n *treesitter.Node, classes []string) {
-		switch tree.Type(n) {
+	var visit func(n *treesitter.Node, scope classScope)
+	visit = func(n *treesitter.Node, scope classScope) {
+		switch kind := tree.Type(n); kind {
 		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration":
 			if name := tree.FirstChild(n, "identifier"); name != nil {
-				classes = append(slices.Clone(classes), tree.Text(name))
+				nested := len(scope.names) > 0
+				scope.names = append(slices.Clone(scope.names), tree.Text(name))
+				scope.instantiable = kind == "class_declaration" && !hasModifier(tree, n, "abstract") &&
+					(!nested || hasModifier(tree, n, "static")) && hasPlainConstructor(tree, n)
 			}
 		case "method_declaration":
-			if isMainMethod(tree, n) && (!found || len(classes) < len(best)) {
-				best, found = classes, true
+			if isMainMethod(tree, n, scope.instantiable) && (!found || len(scope.names) < len(best)) {
+				best, found = scope.names, true
 			}
+			return
 		}
 		for _, c := range n.Children() {
-			visit(c, classes)
+			visit(c, scope)
 		}
 	}
 	if tree.Root != nil {
-		visit(tree.Root, nil)
+		visit(tree.Root, classScope{instantiable: true})
 	}
 	return strings.Join(best, "$"), found
 }
 
-func isMainMethod(tree *treesitter.Tree, method *treesitter.Node) bool {
-	var name string
-	var static, void bool
-	for _, c := range method.Children() {
-		switch tree.Type(c) {
-		case "identifier":
-			name = tree.Text(c)
-		case "void_type":
-			void = true
-		case "modifiers":
-			for _, m := range c.Children() {
-				if tree.Type(m) == "static" {
-					static = true
-				}
+func hasModifier(tree *treesitter.Tree, n *treesitter.Node, modifier string) bool {
+	modifiers := tree.FirstChild(n, "modifiers")
+	return modifiers != nil && tree.FirstChild(modifiers, modifier) != nil
+}
+
+func hasPlainConstructor(tree *treesitter.Tree, class *treesitter.Node) bool {
+	declared := false
+	if body := tree.FirstChild(class, "class_body"); body != nil {
+		for _, c := range body.Children() {
+			if tree.Type(c) != "constructor_declaration" {
+				continue
+			}
+			if len(parameters(tree, c)) == 0 && !hasModifier(tree, c, "private") {
+				return true
+			}
+			declared = true
+		}
+	}
+	return !declared
+}
+
+func parameters(tree *treesitter.Tree, method *treesitter.Node) []string {
+	var params []string
+	if list := tree.FirstChild(method, "formal_parameters"); list != nil {
+		for _, c := range list.Children() {
+			if kind := tree.Type(c); kind == "formal_parameter" || kind == "spread_parameter" {
+				params = append(params, tree.Text(c))
 			}
 		}
 	}
-	return name == "main" && static && void
+	return params
+}
+
+var stringArrayRe = regexp.MustCompile(`^[^<]*\bString\b[^<]*(\[|\.\.\.)`)
+
+func isMainMethod(tree *treesitter.Tree, method *treesitter.Node, instantiable bool) bool {
+	name := tree.FirstChild(method, "identifier")
+	params := parameters(tree, method)
+	return name != nil && tree.Text(name) == "main" &&
+		tree.FirstChild(method, "void_type") != nil &&
+		tree.FirstChild(method, "block") != nil &&
+		!hasModifier(tree, method, "private") &&
+		(instantiable || hasModifier(tree, method, "static")) &&
+		(len(params) == 0 || len(params) == 1 && stringArrayRe.MatchString(params[0]))
 }
 
 func importIdentity(dotted string, static, onDemand bool) string {

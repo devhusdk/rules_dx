@@ -145,6 +145,10 @@ const ROWS: &[Row] = &[
         tool: "tflint",
     },
     Row {
+        ops: &[Op::Unset("SOURCE_DATE_EPOCH")],
+        tool: "tinymist",
+    },
+    Row {
         ops: &[
             NO_COLOR,
             Op::Set("TOMBI_CACHE_HOME", Value::Scratch("dx-tombi/cache")),

@@ -12,6 +12,7 @@ csharp_library(
         "Demo.cs",
         "Helper.cs",
     ],
+    internals_visible_to = ["demo_test"],
     visibility = ["//visibility:public"],
 )
 

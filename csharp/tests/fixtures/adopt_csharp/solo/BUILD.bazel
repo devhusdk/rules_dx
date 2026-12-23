@@ -19,6 +19,7 @@ csharp_library(
     name = "solo",
     testonly = True,
     srcs = ["Pure.cs"],
+    internals_visible_to = ["pure_test"],
 )
 
 real_source_target(

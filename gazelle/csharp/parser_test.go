@@ -141,6 +141,29 @@ func TestDefinesMain(t *testing.T) {
 	}
 }
 
+func TestDefinesMainSignature(t *testing.T) {
+	for member, want := range map[string]bool{
+		"private static int Main() => 0;":                                        true,
+		"public static async Task<int> Main(params string[] args) { return 0; }": true,
+		"static System.Threading.Tasks.Task Main(String[]? args) => Run();":      true,
+		"static void @Main(System.String[] @args) {}":                            true,
+		"void Main() {}":                                false,
+		"static void main() {}":                         false,
+		"static void Main(int count) {}":                false,
+		"static void Main(string[] args, int count) {}": false,
+		"static string Main() => \"\";":                 false,
+		"static void Main<T>() {}":                      false,
+		"static extern void Main();":                    false,
+	} {
+		if got := Parse([]byte("class Program {\n  " + member + "\n}\n")).Main; got != want {
+			t.Errorf("Main of %q = %v, want %v", member, got, want)
+		}
+	}
+	if Parse([]byte("class Program<T> {\n  static void Main() {}\n}\n")).Main {
+		t.Error("a main in a generic class counts, want it ignored")
+	}
+}
+
 func TestDefinesMainTopLevelStatements(t *testing.T) {
 	for _, src := range []string{
 		"Console.WriteLine(\"hi\");\n",

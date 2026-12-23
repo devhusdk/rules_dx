@@ -290,6 +290,8 @@ An import resolves in this order:
 4. The `dx_external` sources for the language.
 5. Otherwise the run fails with an unresolved import.
 
+When several libraries declare an import, the run fails as ambiguous, unless the target already depends on one of them. Gazelle then keeps that one and adds no other. To use another library, map the import to it with `# gazelle:resolve`.
+
 | Language | Resolves through |
 | --- | --- |
 | `go` | `go.mod` direct requires, as `@<repo>//<package>`. An `// indirect` module fails. |
@@ -319,6 +321,11 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Kotlin: a top-level `main` counts unless it is `private`, and so does a `@JvmStatic` one in an object or companion object. A `main` that `@JvmName` renames does not. Gazelle reads the class name from `@file:JvmName` when it is a plain string.
 - Scala: an object with a `main` method, an object that extends `App`, and a `@main` method count. A `main` an object inherits from another trait does not, so write that binary yourself.
 - C and C++: an `<android/*.h>` include sets `target_compatible_with = ["@platforms//os:android"]` and `linkopts` (`-llog`, `-landroid`). Under `__ANDROID__`, `linkopts` becomes a `select`. `ANativeActivity_onCreate`, `JNI_OnLoad`, or a `Java_*` function sets `alwayslink = True`.
+- C# and F#: each source with a main gets its own `csharp_binary` or `fsharp_binary`, named after the file. When the library of the directory has that name in any letter case, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources.
+- C# and F#: Gazelle lists the tests it generates and the binaries with one source that depend on the library in its `internals_visible_to`, so they can use its `internal` code. It keeps the names you add. Add the names of tests you wrote and of binaries with several sources yourself. When the value contains a `select`, write each name twice, as `"app_test"` and `"app_test_upstream"`. Gazelle adds no names to a library with a `keyfile`, so write `"app_test, PublicKey=<key>"` yourself.
+- C# and F#: The library and the tests cannot use code of the main's file, and a C# `partial` type cannot span both. The compiler reports such code. Move it to a file without a main.
+- C#: a static `Main` method and top-level statements count as a main.
+- F#: a function with `[<EntryPoint>]` counts as a main. A program without that attribute gets no binary, so write it yourself.
 - D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A source in the `srcs` of a `d_binary` stays there and gets no second one, even without a `main`. When you delete the source, Gazelle removes the binary it wrote. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.

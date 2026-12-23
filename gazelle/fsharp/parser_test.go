@@ -145,6 +145,11 @@ func TestDefinesMain(t *testing.T) {
 	if !Parse([]byte("module Main\n\n[<EntryPoint>]\nlet main _ = 0\n")).Main {
 		t.Error("DefinesMain missed an entry point")
 	}
+	for _, attribute := range []string{"EntryPointAttribute", "FSharp.Core.EntryPoint"} {
+		if !Parse([]byte("module Main\n\n[<" + attribute + ">]\nlet run _ = 0\n")).Main {
+			t.Errorf("DefinesMain missed [<%s>]", attribute)
+		}
+	}
 	if Parse([]byte("module Demo\n\n// [<EntryPoint>]\nlet x = 1\n")).Main {
 		t.Error("DefinesMain matched a commented entry point")
 	}

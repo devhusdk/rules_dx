@@ -282,15 +282,27 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.fs", "Main.fs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.fs": "namespace Demo\n\ntype Demo = class end\n",
-		"pkg/demo/Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: Main.fs defines main;")
-	if strings.Contains(got, "duplicate") {
-		t.Errorf("refusal = %q, want no duplicate-declaration error", got)
+func TestGenerateMainFollowsSources(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Demo.fs": "namespace Demo\n\ntype Demo = class end\n", "Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n"}, Want: map[string]string{"demo.srcs": `["Demo.fs"]`, "Main": BinaryKind, "Main.srcs": `["Main.fs"]`, "Main.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"Main.fs": "module Other.Main\n\n[<EntryPointAttribute>]\nlet private run _ = 0\n"}, Want: map[string]string{"demo.srcs": `["Demo.fs"]`, "Main": BinaryKind}},
+		fixture.Step{Remove: []string{"Main.fs"}, Want: map[string]string{"demo": LibraryKind, "Main": ""}},
+	)
+}
+
+func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
+	for _, tc := range []struct{ name, main, library string }{
+		{"internal function", "module Program\n\n[<EntryPoint>]\nlet main _ = Library.parse ()\n", "module Library\n\nlet internal parse () = 0\n"},
+		{"own function named as an internal one", "module Program\n\nlet parse () = 0\n\n[<EntryPoint>]\nlet main _ = parse ()\n", "module Library\n\nlet internal parse () = 0\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"Program.fs": tc.main, "Library.fs": tc.library, "LibraryTest.fs": "module LibraryTest\n"}, Want: map[string]string{
+					"demo.srcs": `["Library.fs"]`, "demo.internals_visible_to": `["Program","library_test"]`, "Program.deps": `[":demo"]`, "library_test.deps": `[":demo"]`,
+				}},
+				fixture.Step{Remove: []string{"Program.fs", "LibraryTest.fs"}, Want: map[string]string{"demo": LibraryKind, "demo.internals_visible_to": ""}},
+			)
+		})
 	}
 }
 

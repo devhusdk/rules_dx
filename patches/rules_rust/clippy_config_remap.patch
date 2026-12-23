@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust)
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
 Why: Clippy canonicalizes the path of its `clippy.toml` before it loads the file, and rustc hashes the name of every loaded file into the crate metadata. The canonical path is outside the execroot when the input is a symlink, and starts with `\\?\` on Windows, so no execroot remap matched it and the `.rmeta` of a Clippy action differed between checkouts and between symlinked and copied inputs. The process wrapper takes `--remap-canonical-path` and remaps the canonical path of the config to its execroot path, after the other remaps because rustc applies the last match (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 --- a/rust/private/clippy.bzl

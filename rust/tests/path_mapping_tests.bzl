@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
-load("//core:platform_key.bzl", "except_on")
+load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -160,13 +160,17 @@ def _path_mapping_doc_test_exec_impl(env, subject):
 
 path_mapping_doc_test_exec_test = target_test(
     _path_mapping_doc_test_exec_impl,
-    config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
+    config_settings = _PATH_MAPPING_SETTINGS | {
+        "//command_line_option:collect_code_coverage": False,
+        "//command_line_option:features": MSVC_STATIC_CRT,
+        "//command_line_option:host_features": MSVC_STATIC_CRT,
+    },
 )
 
 def path_mapping_doc_test_exec_pair_test(name, doc_test, size = "small"):
-    """Fails when doc_test runs rustdoc differently in the exec configuration. On Windows it does, because tools link the static CRT."""
+    """Fails when doc_test runs rustdoc differently in the exec configuration, both with the static MSVC CRT, which .bazelrc gives exec tools alone."""
     _exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
-    path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size, target_compatible_with = except_on(["@platforms//os:windows"]))
+    path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
 def path_mapping_exec_pair_test(name, crate, size = "small"):
     """Fails when crate compiles differently as an exec tool."""

@@ -1,5 +1,4 @@
-use super::{Candidate, Fetch, Findings, LookupError, wanted};
-use alloc::collections::BTreeMap;
+use super::{Fetch, Findings, Latest, list_outdated};
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
@@ -18,8 +17,7 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let mut specs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut declared = Vec::new();
     for text in manifests {
         let Ok(doc) = text.parse::<DocumentMut>() else {
             continue;
@@ -40,57 +38,28 @@ pub fn outdated(
                 }
             }
         }
-        for entry in entries {
-            if let Some((name, spec)) = split(&entry) {
-                let list = specs.entry(name).or_default();
-                if !list.contains(&spec) {
-                    list.push(spec);
-                }
-            }
-        }
+        declared.extend(entries.iter().filter_map(|entry| split(entry)));
     }
-    for (name, list) in specs {
-        if !wanted(only, &name) {
-            continue;
-        }
-        let error = |reason: String| LookupError {
-            location: None,
-            package: name.clone(),
-            reason,
-            set: set.to_owned(),
-        };
-        let (release, repo) = match fetch.get(&format!("{base}/{name}/json")).and_then(|body| {
-            let release = newest(&body, prereleases)?;
-            Ok((release, repo(&body)))
-        }) {
-            Ok(outcome) => outcome,
-            Err(reason) => {
-                found.errors.push(error(reason.to_string()));
-                continue;
-            }
-        };
-        for current in list {
-            let Ok(specifiers) = VersionSpecifiers::from_str(&current) else {
-                found
-                    .errors
-                    .push(error(format!("invalid specifier {current}")));
-                continue;
-            };
-            if !specifiers.contains(&release.0) {
-                found.candidates.push(Candidate {
-                    current,
-                    latest: release.0.to_string(),
-                    package: name.clone(),
-                    prerelease: release.0.any_prerelease(),
-                    published: release.1.clone(),
-                    repo: repo.clone(),
-                    set: set.to_owned(),
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+    list_outdated(
+        set,
+        declared,
+        only,
+        |latest: &Version, current| {
+            let specifiers = VersionSpecifiers::from_str(current)
+                .map_err(|_error| DxError::failure(format!("invalid specifier {current}")))?;
+            Ok(!specifiers.contains(latest))
+        },
+        |name| {
+            let body = fetch.get(&format!("{base}/{name}/json"))?;
+            let (version, published) = newest(&body, prereleases)?;
+            Ok(Some(Latest {
+                prerelease: version.any_prerelease(),
+                published,
+                repo: repo(&body),
+                version,
+            }))
+        },
+    )
 }
 
 #[inline]
@@ -208,6 +177,7 @@ pub(crate) fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<S
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Candidate, LookupError};
     use super::*;
 
     const MANIFEST: &str = r#"

@@ -260,7 +260,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
 
 #[test]
 fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
-    let cases: [(&str, &str, &str); 11] = [
+    let cases: [(&str, &str, &str); 10] = [
         (
             r#""duration":#"#,
             r#"{"duration":1002521,"errors":0}"#,
@@ -297,7 +297,6 @@ fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
             "a.yaml: validated in 0ms\nb.yaml: validated in ms",
         ),
         ("x*", "xab\nxc", "x\nx"),
-        ("!late *\n", "a\nlate 1\nb\nlate", "a\nb\nlate"),
         ("", "kept", "kept"),
         ("#", "kept", "kept"),
     ];

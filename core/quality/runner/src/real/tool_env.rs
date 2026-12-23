@@ -387,7 +387,6 @@ pub(super) fn sort_json(tool_id: &str) -> bool {
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
-        "asciidoctor" => &["Last updated #-#-# #:#:# "],
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
         "cfn_lint" => &[r#"Id": "*-*-*-*-*""#],
         "checkmake" => &["#/#/# #:#:# ", "Running rule '*'..."],
@@ -398,7 +397,6 @@ pub(super) fn scrub(tool_id: &str) -> Vec<String> {
         "lychee" => &[r#""secs": #"#, r#""nanos": #"#],
         "redocly" => &["validated in #ms"],
         "sqlfluff" => &[r#""timings": {*}"#],
-        "taplo" => &["!ERROR operation failed error=some files were not *\n"],
         "terraform" => &[r#""@timestamp":"*""#],
         "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
         _ => &[],

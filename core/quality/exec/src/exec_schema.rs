@@ -316,17 +316,12 @@ fn sorted_value(value: Value) -> Value {
 }
 
 fn scrubbed_by(text: &[u8], pattern: &[u8]) -> Vec<u8> {
-    let (pattern, dropped) = pattern
-        .strip_prefix(b"!")
-        .map_or((pattern, false), |rest| (rest, true));
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;
     while let Some((&first, tail)) = rest.split_first() {
         match matched(rest, pattern) {
             Some((length, fixed)) if length > 0 => {
-                if !dropped {
-                    out.extend(fixed);
-                }
+                out.extend(fixed);
                 rest = rest.get(length..).unwrap_or_default();
             }
             _ => {

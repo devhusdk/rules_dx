@@ -3,11 +3,6 @@ use quality_exec_schema::{scrubbed, sorted_json};
 
 const TWO_RUNS: &[(&str, &str, &str)] = &[
     (
-        "asciidoctor",
-        "<div id=\"footer-text\">\nLast updated 2026-12-23 00:16:43 UTC\n</div>\n",
-        "<div id=\"footer-text\">\nLast updated 2026-12-23 00:20:28 UTC\n</div>\n",
-    ),
-    (
         "biome",
         r#"{"summary":{"changed":0,"duration":1002521,"scannerDuration":81},"diagnostics":[]}"#,
         r#"{"summary":{"changed":0,"duration":988017,"scannerDuration":102},"diagnostics":[]}"#,
@@ -63,11 +58,6 @@ const TWO_RUNS: &[(&str, &str, &str)] = &[
         r#"[{"filepath": "a.sql", "violations": [], "timings": {"templating": 0.0003361270000823424, "AM03": 4.1e-06}}]"#,
     ),
     (
-        "taplo",
-        "ERROR taplo:format_files: the file is not properly formatted path=\"a.toml\"\nERROR operation failed error=some files were not properly formatted\n",
-        "ERROR taplo:format_files: the file is not properly formatted path=\"a.toml\"\n",
-    ),
-    (
         "terraform",
         "{\"@level\":\"info\",\"@timestamp\":\"2026-12-23T00:16:46.820222Z\",\"type\":\"version\"}\n",
         "{\"@level\":\"info\",\"@timestamp\":\"2026-12-23T00:20:30.5548Z\",\"type\":\"version\"}\n",
@@ -104,10 +94,4 @@ fn two_runs_of_a_tool_leave_one_capture() {
             "{tool_id}"
         );
     }
-}
-
-#[test]
-fn a_taplo_failure_other_than_the_summary_stays_in_the_capture() {
-    let output = "ERROR operation failed error=failed to load the schema\n";
-    assert_eq!(captured("taplo", output), output);
 }

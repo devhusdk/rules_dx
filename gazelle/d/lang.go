@@ -343,8 +343,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			isBinary = isBinary || executable && info.DefinesMain
 			return info.DefinesMain && !executable
 		},
-		MainRule:   BinaryKind,
-		MainPhrase: "sources with a main function",
+		MainRule: BinaryKind,
 		ParseImports: func(content []byte) []string {
 			info, err := srcs.analyze(content)
 			if err != nil {

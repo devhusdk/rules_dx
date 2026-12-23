@@ -25,6 +25,8 @@ const QtTestKind = "qt_cc_test"
 
 const CudaKind = "cuda_library"
 
+const CudaBinaryKind = "cuda_binary"
+
 const TestKind = "cc_test"
 
 const BinaryKind = "cc_binary"

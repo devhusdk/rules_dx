@@ -1,0 +1,18 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library")
+
+zig_library(
+    name = "rooted",
+    srcs = [
+        "flags.zig",
+        "util.zig",
+    ],
+    main = "root.zig",
+    visibility = ["//visibility:public"],
+)
+
+zig_binary(
+    name = "cli",
+    srcs = ["flags.zig"],
+    main = "cli.zig",
+    deps = [":rooted"],
+)

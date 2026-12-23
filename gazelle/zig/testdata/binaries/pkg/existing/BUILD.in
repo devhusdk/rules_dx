@@ -1,0 +1,14 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "server",
+    main = "server_main.zig",
+    tags = ["manual"],
+)
+
+zig_binary(
+    name = "worker",
+    main = "worker.zig",
+    tags = ["manual"],
+    deps = ["//third_party:queue"],
+)

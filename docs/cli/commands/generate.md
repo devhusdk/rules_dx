@@ -232,7 +232,7 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_external <ecosystem> <path\|off> [<repo>]` | Name the manifest or lockfile that third-party imports resolve through. |
 | `dx_rust_corpus true\|false` | Turn the Rust corpus targets on or off. |
 | `dx_rust_crates_hub <repo>` | Load `aliases` and `all_crate_deps` for Cargo packages from `@<repo>//<Cargo package name>:data.bzl` instead of `@crates`. The package needs a `BUILD` file. |
-| `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library`. Required for `.cu` and `.cuh` files. |
+| `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library` or `cuda_binary`. Required for `.cu` and `.cuh` files. |
 | `dx_fixture_testonly true\|false` | Mark generated libraries, and C, C++, D and Java binaries, under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
 | `lang <languages>` | Must list `dx_dispatch`, for example `go,dx_dispatch`. |
 
@@ -326,6 +326,12 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - C# and F#: The library and the tests cannot use code of the main's file, and a C# `partial` type cannot span both. The compiler reports such code. Move it to a file without a main.
 - C#: a static `Main` method and top-level statements count as a main.
 - F#: a function with `[<EntryPoint>]` counts as a main. A program without that attribute gets no binary, so write it yourself.
+- Haskell, Ruby, Swift and Zig: each source with a main gets its own `haskell_binary`, `ruby_binary`, `swift_binary` or `zig_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
+- Haskell: a module with a `main` counts. Gazelle sets `main_function` when the module is not `Main`, and updates it when you rename the module. It keeps a value that names another function than `main`.
+- Ruby: a file that compares `__FILE__` with `$0` or `$PROGRAM_NAME` counts as a main. A script without that check stays in the library, so write its binary yourself.
+- Swift: a source with `@main` and a `main.swift` count as a main. A `main.swift` that imports `UIKit` or `AppKit` gets no `swift_binary`. The main's file sees only the `public` code of the library, and must import its module.
+- Zig: a source with `pub fn main` counts as a main. The binary lists the files its main imports by name in `srcs`, and the files they embed in `extra_srcs`. When a directory has no library root, files that only mains import get no `zig_library`. Zig allows a file in only one module, so a main that uses the library cannot also import a file that the library imports.
+- CUDA: each `.cu` source with a `main` gets its own `cuda_binary`, with the `gpu_archs` of `dx_cuda_gpu_archs`. It depends on the `cuda_library` of the directory. When the file has the name of the directory, or a `.cc` main has the same name, the binary is `<file>_bin`.
 - D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A source in the `srcs` of a `d_binary` stays there and gets no second one, even without a `main`. When you delete the source, Gazelle removes the binary it wrote. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.

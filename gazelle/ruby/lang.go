@@ -13,6 +13,7 @@ const languageName = "ruby"
 
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 	TestKind:    common.LibraryKindInfo(),
 }
 
@@ -23,7 +24,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          rubyKinds,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{BinaryKind, TestKind},
 		DefsPackage:    "ruby:defs.bzl",
 		ImportAttr:     "srcs",
 		Identity:       ClassIdentity,
@@ -63,11 +64,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
 		DirName:      DirTargetName,
-		MainRule:     "ruby_binary",
-		MainPhrase:   "main-bearing sources",
-		Parse:        func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
-		IsStdLib:     IsStdLib,
-		Wrap:         common.WrapImportSet,
+		MainRule:     BinaryKind,
+		Binaries: &common.BinarySpec{
+			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
+				if existing.Rule == nil {
+					r.SetAttr("main", src)
+				}
+				return nil
+			},
+		},
+		Parse:    func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
+		IsStdLib: IsStdLib,
+		Wrap:     common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },

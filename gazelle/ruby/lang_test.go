@@ -78,13 +78,29 @@ func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"demo.rb", "main.rb"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.rb": "module Demo\n",
-		"pkg/demo/main.rb": "puts Hello.hello(\"world\") if __FILE__ == $0\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "ruby: pkg/demo: main.rb defines main;")
+func TestGenerateMain(t *testing.T) {
+	const main = "require_relative \"greet\"\n\nputs Greet::TEXT if __FILE__ == $0\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.rb": main, "greet.rb": "module Greet\n  TEXT = \"hi\"\nend\n"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "cli": BinaryKind, "cli.srcs": `["cli.rb"]`, "cli.main": `"cli.rb"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"tool.rb": main}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "cli.main": `"cli.rb"`, "tool.main": `"tool.rb"`}},
+		fixture.Step{Remove: []string{"cli.rb", "tool.rb"}, Want: map[string]string{"demo": LibraryKind, "cli": "", "tool": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	for _, tc := range []struct{ name, build string }{
+		{"several sources", "ruby_binary(\n    name = \"cli\",\n    srcs = [\n        \"cli.rb\",\n        \"options.rb\",\n    ],\n    main = \"cli.rb\",\n)\n"},
+		{"main without a guard", "ruby_binary(\n    name = \"options\",\n    srcs = [\"cli.rb\"],\n    main = \"options.rb\",\n)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged := fixture.Rerun(t, NewLanguage, tc.build,
+				fixture.Step{Write: map[string]string{"cli.rb": "puts 1 if __FILE__ == $0\n", "options.rb": "puts 2\n", "demo.rb": "module Demo\nend\n"}, Want: map[string]string{"demo.srcs": `["demo.rb"]`}},
+			)
+			if got := string(merged.Format()); !strings.Contains(got, tc.build) {
+				t.Errorf("the handwritten binary changed in\n%s", got)
+			}
+		})
+	}
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {

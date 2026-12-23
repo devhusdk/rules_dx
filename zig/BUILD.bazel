@@ -83,7 +83,10 @@ config_setting(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = ["//docs:cli/commands/quality-tools.md"],
+    markdown_siblings = [
+        "//docs:cli/commands/generate.md",
+        "//docs:cli/commands/quality-tools.md",
+    ],
     markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",

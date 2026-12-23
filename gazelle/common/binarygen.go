@@ -15,11 +15,13 @@ import (
 
 type BinarySpec struct {
 	AltKinds  []string
+	MainAttr  bool
+	Implicit  []string
+	Clashes   func(name, libName string) bool
 	MainClass bool
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
-	FoldNames bool
 }
 
 type ExistingBinary struct {
@@ -43,11 +45,29 @@ func stemOf(src string) string { return strings.TrimSuffix(src, path.Ext(src)) }
 
 func BinarySource(file *rule.File, r *rule.Rule) (string, bool) {
 	srcs := r.AttrStrings("srcs")
-	if len(srcs) != 1 || !isLocalTestSrc(srcs[0]) || len(ruleSources(file, r)) != 1 {
+	if len(srcs) != 1 || slices.ContainsFunc(ruleSources(file, r), func(src string) bool { return src != srcs[0] }) {
 		return "", false
 	}
-	stem := stemOf(srcs[0])
-	return srcs[0], r.Name() == stem || r.Name() == BinaryName(stem)
+	return namedSource(r, srcs[0])
+}
+
+func namedSource(r *rule.Rule, src string) (string, bool) {
+	stem := stemOf(src)
+	return src, isLocalTestSrc(src) && (r.Name() == stem || r.Name() == BinaryName(stem))
+}
+
+func (b BinarySpec) sourceAttr() string {
+	if b.MainAttr {
+		return "main"
+	}
+	return "srcs"
+}
+
+func (b BinarySpec) source(file *rule.File, r *rule.Rule) (string, bool) {
+	if b.MainAttr {
+		return namedSource(r, r.AttrString("main"))
+	}
+	return BinarySource(file, r)
 }
 
 func ruleLabel(args language.GenerateArgs, name string) label.Label {
@@ -58,13 +78,13 @@ func isTarget(dep string, target label.Label) bool {
 	return CanonicalLabel(target, dep) == label.New("", target.Pkg, target.Name)
 }
 
-func (b ExistingBinary) optionalImports(lib label.Label) bool {
-	return b.Rule != nil && (b.Edited || !dependsOnlyOn(b.Rule, lib))
+func (b ExistingBinary) optionalImports(lib label.Label, implicit []string) bool {
+	return b.Rule != nil && (b.Edited || !dependsOnlyOn(b.Rule, lib, implicit))
 }
 
 type generatedBinaries map[string]ExistingBinary
 
-func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string) generatedBinaries {
+func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo) generatedBinaries {
 	found := make(generatedBinaries)
 	if args.File == nil || spec.Binaries == nil || spec.Binaries.MainClass {
 		return found
@@ -75,16 +95,16 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 		if !spec.binaryKind(r.Kind()) {
 			continue
 		}
-		for _, src := range LocalSources(args.File, r, "srcs") {
+		for _, src := range LocalSources(args.File, r, spec.Binaries.sourceAttr()) {
 			owners[src]++
 		}
-		src, shaped := BinarySource(args.File, r)
+		src, shaped := spec.Binaries.source(args.File, r)
 		if !shaped || r.ShouldKeep() || !spec.IsSource(src) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, src))
-		edited := entries.editedBinary(r, libName, spec.Binaries.Generated)
-		if err == nil && spec.parseSource(content, spec.isMainFile(src)).Main ||
+		edited := entries.editedAttrs(r, spec.Binaries.Generated)
+		if err == nil && spec.parseFile(src, content).Main ||
 			os.IsNotExist(err) && !edited {
 			found[src] = ExistingBinary{Rule: r, Edited: edited}
 		}
@@ -97,13 +117,15 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 	return found
 }
 
-func dependsOnlyOn(r *rule.Rule, lib label.Label) bool {
+func dependsOnlyOn(r *rule.Rule, lib label.Label, implicit []string) bool {
 	deps := r.Attr("deps")
 	if deps == nil {
 		return true
 	}
 	_, selects, ok := splitSelects(deps)
-	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool { return !isTarget(dep, lib) })
+	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool {
+		return !isTarget(dep, lib) && !slices.Contains(implicit, dep)
+	})
 }
 
 func (b generatedBinaries) named(name string) bool {
@@ -116,7 +138,7 @@ func (b generatedBinaries) named(name string) bool {
 }
 
 func (spec SingleDirSpec) namesLibrary(name, libName string) bool {
-	return name == libName || spec.Binaries.FoldNames && strings.EqualFold(name, libName)
+	return name == libName || spec.Binaries.Clashes != nil && spec.Binaries.Clashes(name, libName)
 }
 
 func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src string, mains []mainSource, generated generatedBinaries) (string, error) {
@@ -162,7 +184,11 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 		}
 	}
 	r := rule.NewRule(kind, name)
-	r.SetAttr("srcs", []string{main.src})
+	if spec.Binaries.MainAttr {
+		r.SetAttr("main", main.src)
+	} else {
+		r.SetAttr("srcs", []string{main.src})
+	}
 	if spec.Binaries.Make != nil {
 		if err := spec.Binaries.Make(r, existing, main.src, main.content, main.parsed); err != nil {
 			return nil, err
@@ -282,7 +308,7 @@ func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, s
 	deps, literal := r.Attr("runtime_deps").(*build.ListExpr)
 	if r.Kind() != spec.MainRule || r.ShouldKeep() || r.AttrString("main_class") == "" ||
 		r.Name() != stem && r.Name() != BinaryName(stem) ||
-		!literal || len(deps.List) != 1 || entries.editedBinary(r, "", nil) {
+		!literal || len(deps.List) != 1 || entries.editedBinary(r, "") {
 		return "", false
 	}
 	dep, literal := deps.List[0].(*build.StringExpr)

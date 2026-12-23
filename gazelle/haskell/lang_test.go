@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
@@ -37,22 +37,15 @@ func TestGenerateLibrary(t *testing.T) {
 	}
 }
 
-func TestMainModuleFails(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "app")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "Main.hs"), []byte("module Main where\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	lang := NewLanguage()
-	lang.GenerateRules(language.GenerateArgs{
-		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "app", RegularFiles: []string{"Main.hs"},
-	})
-	if !common.MustAs[*haskellLang](lang).Failed() {
-		t.Fatal("expected failure for a Main module")
-	}
+func TestGenerateMain(t *testing.T) {
+	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"App.hs": main, "Greet.hs": "module Greet where\n"}, Want: map[string]string{"demo.srcs": `["Greet.hs"]`, "App": BinaryKind, "App.srcs": `["App.hs"]`, "App.deps": `[":demo"]`, "App.main_function": `"App.main"`}},
+		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Renamed", 1)}, Want: map[string]string{"App.main_function": `"Renamed.main"`}},
+		fixture.Step{Replace: `"Renamed.main"`, New: `"Renamed.run"`, Want: map[string]string{"App.main_function": `"Renamed.run"`}},
+		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Main", 1)}, Replace: `"Renamed.run"`, New: `"Renamed.main"`, Want: map[string]string{"App.srcs": `["App.hs"]`, "App.main_function": ""}},
+		fixture.Step{Remove: []string{"App.hs"}, Want: map[string]string{"demo": LibraryKind, "App": ""}},
+	)
 }
 
 func TestImportsUseDeclaredModule(t *testing.T) {

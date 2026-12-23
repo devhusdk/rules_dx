@@ -16,6 +16,7 @@ const languageName = "swift"
 
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(),
+	BinaryKind:   common.LibraryKindInfo(),
 	TestKind:     common.LibraryKindInfo(),
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
@@ -30,7 +31,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          swiftKinds,
-		ExtraKinds:     []string{TestKind, IOSAppKind, MacOSAppKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, IOSAppKind, MacOSAppKind},
 		DefsPackage:    "swift:defs.bzl",
 		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs},
 		ImportAttr:     "srcs",
@@ -59,20 +60,22 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
+	appMain := appMainFiles(args, parsed, rep)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isSupported(file) && !IsTestSource(file) && !IsEntryFile(file)
+			return isSupported(file) && !IsTestSource(file) && !appMain[file]
 		},
-		DirName:    DirTargetName,
-		IsMainFile: func(file string) bool { return !entries[file] },
-		Parse:      parsed.get,
-		OwnsByName: true,
-		MainRule:   "swift_binary",
-		MainPhrase: "@main sources",
-		IsStdLib:   IsStdLib,
-		Wrap:       common.WrapImportSet,
+		DirName:     DirTargetName,
+		IsEntryFile: IsEntryFile,
+		IsMainFile:  func(file string) bool { return !entries[file] },
+		Parse:       parsed.get,
+		OwnsByName:  true,
+		MainRule:    BinaryKind,
+		Binaries:    &common.BinarySpec{},
+		IsStdLib:    IsStdLib,
+		Wrap:        common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: func(file string) bool { return isSupported(file) && IsTestSource(file) },

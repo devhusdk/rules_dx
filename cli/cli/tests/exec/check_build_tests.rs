@@ -14,6 +14,7 @@ use std::io;
 use std::path::Path;
 
 const ANALYSIS_KEEPING_HEAP: &str = "64000MB\n";
+const SMALL_HEAP: &str = "4294MB\n";
 
 type Events = Vec<(Option<&'static str>, String)>;
 
@@ -860,6 +861,29 @@ fn a_stopped_joined_build_reports_its_findings_and_finished_tests() {
     );
     let finished = ran.events.last().expect("last event");
     assert_eq!(finished["results_complete"], false, "{context}");
+}
+
+#[test]
+fn every_host_that_drops_the_analysis_joins_the_tests_whatever_its_heap() {
+    for (heap, ci) in [
+        ("", false),
+        (SMALL_HEAP, false),
+        (SMALL_HEAP, true),
+        (ANALYSIS_KEEPING_HEAP, true),
+    ] {
+        let harness = Harness::umbrella_clean("tests-joined-by-heap");
+        harness.query.script_info(heap);
+        let (_, out, err) = harness.run_with_ci(&WHOLE_CHECK, ci);
+        let builds = harness.build_argv.take();
+        let [_, joined] = builds.as_slice() else {
+            panic!("generate and one joined command: {heap:?} {ci} {builds:?} {out}{err}");
+        };
+        expect_args_contain(joined, &["test", "//..."]);
+        assert!(
+            joined.iter().any(|arg| arg.starts_with("--aspects=")),
+            "{heap:?} {ci} {joined:?}"
+        );
+    }
 }
 
 #[test]

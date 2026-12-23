@@ -1,3 +1,4 @@
+load("@rules_go//go:def.bzl", upstream_go_library = "go_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
@@ -26,6 +27,20 @@ go_library(
     name = "format_dirty",
     srcs = ["format_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/formatdirty",
+    tags = ["manual"],
+)
+
+upstream_go_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.go"],
+    importpath = "rules_dx/go/tests/conformance/upstreamformatdirty",
+    tags = ["manual"],
+)
+
+upstream_go_library(
+    name = "upstream_lint_dirty",
+    srcs = ["lint_dirty.go"],
+    importpath = "rules_dx/go/tests/conformance/upstreamlintdirty",
     tags = ["manual"],
 )
 

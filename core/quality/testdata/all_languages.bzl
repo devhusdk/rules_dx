@@ -31,7 +31,7 @@ load("//dotnet/private/quality:dotnet.bzl", _DOTNET_MEMBER = "MEMBER", _real_dot
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER", _real_elixir_format_aspect = "real_elixir_format_aspect", _real_elixir_lint_aspect = "real_elixir_lint_aspect", _real_erlang_format_aspect = "real_erlang_format_aspect", _real_erlang_lint_aspect = "real_erlang_lint_aspect", _real_erlang_typecheck_aspect = "real_erlang_typecheck_aspect")
 load("//flatbuffers/private/quality:flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEMBER", _real_flatbuffers_lint_aspect = "real_flatbuffers_lint_aspect", _real_flatbuffers_typecheck_aspect = "real_flatbuffers_typecheck_aspect")
 load("//fortran/private/quality:fortran.bzl", _FORTRAN_MEMBER = "MEMBER", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
-load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
+load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _GO_RECOGNIZER = "RECOGNIZER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
 load("//haskell/private/quality:haskell.bzl", _HASKELL_MEMBER = "MEMBER", _real_haskell_format_aspect = "real_haskell_format_aspect", _real_haskell_lint_aspect = "real_haskell_lint_aspect", _real_haskell_typecheck_aspect = "real_haskell_typecheck_aspect")
 load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect", _real_pkl_lint_aspect = "real_pkl_lint_aspect")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_gplint_lint_aspect = "real_js_gplint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
@@ -418,7 +418,7 @@ _FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _AVRO_MEMBER, _BICEP_ME
 
 _CFG = real_merged_config(
     [member.cfg for member in _FAMILY_MEMBERS],
-    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _JVM_RECOGNIZER],
+    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _GO_RECOGNIZER, _JVM_RECOGNIZER],
     harness_sources = _RUST_HARNESS_SOURCES,
     toolchain = _RUST_TOOLCHAIN,
     check_policy = True,

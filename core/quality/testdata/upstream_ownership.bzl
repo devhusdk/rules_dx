@@ -84,6 +84,10 @@ subject //core/quality/testdata:upstream_cc_subject
 field error=(none)
 field ownership=c:upstream_hello.h;cpp:upstream_hello.cc
 field recognized=True
+subject //core/quality/testdata:upstream_go_subject
+field error=(none)
+field ownership=go:format_dirty.go
+field recognized=True
 subject //core/quality/testdata:upstream_rust_subject
 field error=(none)
 field ownership=rust:upstream_clean.rs

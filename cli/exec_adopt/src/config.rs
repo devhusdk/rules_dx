@@ -428,7 +428,7 @@ mod tests {
         let scratch = workspace(&[]);
         let gone = scratch.path().join("gone");
         let (code, err) = run_err(&gone, &["config", "ruff"]);
-        assert_eq!(code, 3i32, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(
             err.contains(&format!("cannot list {}: ", gone.display())),
             "{err}"

@@ -241,11 +241,6 @@ def download(url: str, path: pathlib.Path) -> None:
             _fetch_once(url, path)
         except FETCH_ERRORS as error:
             last_error = error
-            sys.stderr.write(
-                f"update: attempt {attempt} of {FETCH_RETRIES} failed for {url!r}: "
-                f"{error!r}\n"
-            )
-            sys.stderr.flush()
             if attempt < FETCH_RETRIES:
                 time.sleep(FETCH_BACKOFF_SECONDS * attempt)
         else:

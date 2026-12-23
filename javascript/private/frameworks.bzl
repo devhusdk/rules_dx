@@ -2,6 +2,7 @@
 
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
@@ -148,13 +149,62 @@ def _dx_framework_tool(name, tags, testonly):
     )
     return ":" + tool + "_build"
 
+def _dx_framework_inputs_impl(ctx):
+    """Writes the path in the package of every input of one build."""
+    package = ctx.label.package + "/" if ctx.label.package else ""
+    prefix = "../" + ctx.label.repo_name + "/" + package if ctx.label.repo_name else package
+
+    def _path(file):
+        path = file.short_path
+        if not path.startswith(prefix) or (path.startswith("../") and not prefix):
+            return None
+        path = path[len(prefix):]
+        return None if "node_modules" in path.split("/") else path
+
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    args.add_all(
+        depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs] + [js_lib_helpers.gather_files_from_js_infos(
+            targets = ctx.attr.srcs,
+            include_sources = True,
+            include_types = False,
+            include_transitive_sources = True,
+            include_transitive_types = False,
+            include_npm_sources = False,
+        )]),
+        allow_closure = True,
+        expand_directories = False,
+        map_each = _path,
+        uniquify = True,
+    )
+    ctx.actions.write(out, args)
+    return [DefaultInfo(files = depset([out]))]
+
+_dx_framework_inputs = rule(
+    implementation = _dx_framework_inputs_impl,
+    doc = "Lists the inputs of one framework build in its package. An action without a sandbox also sees the outputs of other targets there.",
+    attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
+)
+
 def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
     env = {"VITE_TOOL_PACKAGE": native.package_name()}
+    inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or [])
+    listed = []
+    if builder == "astro":
+        _dx_framework_inputs(
+            name = name + "_dx_inputs",
+            srcs = inputs,
+            tags = dx_upstream_tags(tags),
+            testonly = testonly,
+            visibility = ["//visibility:private"],
+        )
+        listed = [":" + name + "_dx_inputs"]
+        env["VITE_TOOL_INPUTS"] = name + "_dx_inputs.txt"
     js_run_binary(
         resource_set = "mem_2g",
         name = name,
-        srcs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) +
-               [node_modules + "/" + package for package in packages],
+        srcs = inputs + listed + [node_modules + "/" + package for package in packages],
         args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
         env = env,

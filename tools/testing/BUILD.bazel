@@ -531,6 +531,12 @@ rust_binary(
     visibility = VIS_TOOLS_PUBLIC,
 )
 
+rust_test(
+    name = "rebuilt_identical_links_test",
+    size = "small",
+    crate = ":rebuilt_identical_links",
+)
+
 rust_binary(
     name = "rebuilt_identical_toy",
     srcs = ["rebuilt_identical_toy.rs"],

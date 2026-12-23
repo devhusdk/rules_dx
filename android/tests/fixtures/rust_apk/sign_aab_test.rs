@@ -20,7 +20,7 @@ mod tests {
         ("LC_ALL", Some("de_DE.UTF-8")),
         (
             "JAVA_TOOL_OPTIONS",
-            Some("-Duser.language=de -Duser.country=DE"),
+            Some("-Duser.language=de -Duser.country=DE -XX:TieredStopAtLevel=1 -XX:+UseSerialGC"),
         ),
     ];
 
@@ -82,17 +82,6 @@ mod tests {
         thread::scope(|scope| {
             let mut tasks = Vec::new();
             tasks.push(scope.spawn(|| {
-                let keypass_out = path_text(&work.join("keypass.aab"));
-                signs(
-                    runner,
-                    "signing with a key password file failed",
-                    &[
-                        ("DX_SIGN_KEY_PASS_FILE", Some(&store_pass)),
-                        ("DX_SIGN_OUT", Some(&keypass_out)),
-                    ],
-                );
-            }));
-            tasks.push(scope.spawn(|| {
                 keygen(
                     javabase,
                     &[
@@ -115,23 +104,24 @@ mod tests {
                     ],
                 );
                 let ec_out = work.join("ec.aab");
+                let ec_text = path_text(&ec);
+                let ec_out_text = path_text(&ec_out);
+                let mut german = GERMAN.to_vec();
+                german.extend([
+                    ("DX_SIGN_KEYSTORE", Some(ec_text.as_str())),
+                    ("DX_SIGN_KEY_ALIAS", Some("dxec")),
+                    ("DX_SIGN_KEY_PASS_FILE", Some(store_pass.as_str())),
+                    ("DX_SIGN_OUT", Some(ec_out_text.as_str())),
+                ]);
                 signs(
                     runner,
-                    "signing with an EC key failed",
-                    &[
-                        ("DX_SIGN_KEYSTORE", Some(&path_text(&ec))),
-                        ("DX_SIGN_KEY_ALIAS", Some("dxec")),
-                        ("DX_SIGN_OUT", Some(&path_text(&ec_out))),
-                    ],
+                    "signing under a German locale with an EC key and a key password file failed",
+                    &german,
                 );
                 let ec_verify = verified(javabase, &ec_out, "EC-signed bundle");
                 assert_identity(&ec_verify, "CN=dx disposable ec key", "SHA256withECDSA");
             }));
             tasks.push(scope.spawn(|| {
-                let german_out = path_text(&work.join("german.aab"));
-                let mut german = GERMAN.to_vec();
-                german.push(("DX_SIGN_OUT", Some(&german_out)));
-                signs(runner, "signing under a German locale failed", &german);
                 let resigned_out = path_text(&work.join("german-resigned.aab"));
                 let mut resigned = GERMAN.to_vec();
                 resigned.push(("DX_SIGN_AAB", Some(&presigned_text)));

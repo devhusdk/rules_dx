@@ -157,6 +157,16 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 
 [`dx update`](update.md) also adds a missing dependency.
 
+When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its `members` in step with the crates in the repo:
+
+- It adds each directory whose `Cargo.toml` has a `[package]` and that is not a member yet. A member glob and a path dependency of a member count as members.
+- It drops a member whose `Cargo.toml` is gone, also from `default-members`. Globs stay as they are.
+- It then runs `cargo update --workspace` when `Cargo.lock` is not empty, so the lock matches. When that fails, `Cargo.toml` is left as it was.
+- It also runs `cargo update --workspace` when `Cargo.lock` lacks a member or still has a dropped one, for example after an interrupted run.
+- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
+
+Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
+
 `dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.

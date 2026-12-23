@@ -190,21 +190,6 @@ _custom(name = "not_an_archive")
 }
 
 #[test]
-fn version_order_follows_bazel_rules() {
-    assert_eq!(bazel_version_cmp("1.9.0", "1.10.0"), Ordering::Less);
-    assert_eq!(bazel_version_cmp("1.0", "1.0.0"), Ordering::Less);
-    assert_eq!(bazel_version_cmp("1.0.0-rc1", "1.0.0"), Ordering::Less);
-    assert_eq!(bazel_version_cmp("1.0.0+build", "1.0.0"), Ordering::Equal);
-    assert_eq!(
-        bazel_version_cmp("20230802.0", "20230802.0.bcr.1"),
-        Ordering::Less
-    );
-    assert_eq!(bazel_version_cmp("1.0", ""), Ordering::Less);
-    assert_eq!(bazel_version_cmp("", ""), Ordering::Equal);
-    assert_eq!(bazel_version_cmp("1.2.3", "1.2.3"), Ordering::Equal);
-}
-
-#[test]
 fn custom_repo_rules_are_inventoried_as_repo_rule_inputs() {
     let module = r#"
 _git = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")

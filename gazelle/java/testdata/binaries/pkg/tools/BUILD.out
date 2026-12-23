@@ -1,0 +1,23 @@
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "tools",
+    srcs = [
+        "One.java",
+        "Two.java",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//pkg/app"],
+)
+
+java_binary(
+    name = "One",
+    main_class = "tools.One",
+    runtime_deps = [":tools"],
+)
+
+java_binary(
+    name = "Two",
+    main_class = "tools.Two",
+    runtime_deps = [":tools"],
+)

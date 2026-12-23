@@ -68,7 +68,9 @@ esac
                     (".source.tar.gz", "sources"),
                     (".licenses.tar.gz", "texts"),
                 ] {
-                    write_file(dir.path(), &format!("assets/{asset}{suffix}"), text);
+                    for build in ["assets", "second"] {
+                        write_file(dir.path(), &format!("{build}/{asset}{suffix}"), text);
+                    }
                 }
             }
             Self(dir)
@@ -102,8 +104,14 @@ esac
                 .collect()
         }
 
+        fn try_plan(&self) -> Output {
+            self.run(&[
+                "plan", "--assets", "assets", "--second", "second", "--out", "plan",
+            ])
+        }
+
         fn plan(&self) {
-            dx_testing::assert_success(&self.run(&["plan", "--assets", "assets", "--out", "plan"]));
+            dx_testing::assert_success(&self.try_plan());
         }
 
         fn publish(&self) -> Output {
@@ -238,6 +246,40 @@ esac
     }
 
     #[test]
+    fn two_builds_that_differ_in_any_file_give_no_plan() {
+        let line = registry().lines().next().expect("an asset").to_owned();
+        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let workspace = Workspace::new();
+        for build in ["assets", "second"] {
+            for suffix in ["", ".SOURCE", ".source.tar.gz", ".licenses.tar.gz"] {
+                for missing in [false, true] {
+                    let file = format!("{asset}{suffix}");
+                    let path = workspace.0.path().join(build).join(&file);
+                    let whole = std::fs::read(&path).expect("read");
+                    if missing {
+                        std::fs::remove_file(&path).expect("remove");
+                    } else {
+                        std::fs::write(&path, "other bytes").expect("write");
+                    }
+                    let done = workspace.try_plan();
+                    dx_testing::assert_exit_code(&done, 1);
+                    let stderr = dx_testing::exit_codes::stderr(&done);
+                    assert!(
+                        stderr.contains(&format!("{tool} {platform}: {file}: the first build")),
+                        "{stderr}"
+                    );
+                    assert_eq!(stderr.contains("no file"), missing, "{stderr}");
+                    assert!(!workspace.0.path().join("plan").exists());
+                    std::fs::write(&path, whole).expect("write");
+                }
+            }
+        }
+        workspace.plan();
+    }
+
+    #[test]
     fn a_publish_that_fails_halfway_leaves_a_draft_that_the_next_one_replaces() {
         let workspace = Workspace::new();
         workspace.plan();
@@ -311,7 +353,15 @@ esac
             &workspace.read(&format!("branch/{PINS}")),
         );
         let verify = |manifest: &str| {
-            workspace.run(&["verify", "--assets", "assets", "--manifest", manifest])
+            workspace.run(&[
+                "verify",
+                "--assets",
+                "assets",
+                "--second",
+                "second",
+                "--manifest",
+                manifest,
+            ])
         };
         dx_testing::assert_success(&verify("sums.txt"));
         let sums = workspace.read("sums.txt");
@@ -326,6 +376,15 @@ esac
         assert_eq!(sums.lines().count(), registry().lines().count());
 
         write_file(workspace.0.path(), &format!("assets/{asset}"), "tampered");
+        let once = verify("tampered.txt");
+        dx_testing::assert_exit_code(&once, 1);
+        let differ = dx_testing::exit_codes::stderr(&once);
+        assert!(
+            differ.contains(&format!("{asset}: the first build made")),
+            "{differ}"
+        );
+
+        write_file(workspace.0.path(), &format!("second/{asset}"), "tampered");
         let done = verify("tampered.txt");
         dx_testing::assert_exit_code(&done, 1);
         let stderr = dx_testing::exit_codes::stderr(&done);

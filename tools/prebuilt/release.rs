@@ -37,10 +37,10 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
-const USAGE: &str = "usage: release plan --assets DIR --out DIR
+const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
        release publish --assets DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
        release pin --assets DIR --plan DIR --dir CHECKOUT --branch BRANCH
-       release verify --assets DIR --manifest FILE";
+       release verify --assets DIR --second DIR --manifest FILE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Asset {
@@ -215,6 +215,60 @@ fn manifest_key(manifest: &str) -> Option<String> {
         .lines()
         .find_map(|line| line.strip_prefix("key "))
         .map(str::to_owned)
+}
+
+fn file_names(dir: &Path) -> Result<BTreeSet<String>, String> {
+    fs::read_dir(dir)
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| file_name(&entry.path())))
+                .collect()
+        })
+        .map_err(|err| format!("{}: {err}", dir.display()))
+}
+
+fn owner<'a>(registry: &'a [Asset], file: &str) -> Option<&'a Asset> {
+    registry.iter().find(|asset| {
+        file.strip_prefix(asset.name.as_str())
+            .is_some_and(|suffix| suffix.is_empty() || SIDECARS.contains(&suffix))
+    })
+}
+
+fn same_twice(registry: &[Asset], first: &Path, second: &Path) -> Result<(), String> {
+    let (in_first, in_second) = (file_names(first)?, file_names(second)?);
+    let mut errors = Vec::new();
+    for name in in_first.union(&in_second) {
+        let digest = |dir: &Path, names: &BTreeSet<String>| {
+            if !names.contains(name) {
+                return Ok("no file".to_owned());
+            }
+            let path = dir.join(name);
+            sha256_file_hex(&path)
+                .map(|sha| format!("sha256 {sha}"))
+                .map_err(|err| format!("{}: {err}", path.display()))
+        };
+        let (one, two) = (digest(first, &in_first)?, digest(second, &in_second)?);
+        if one != two {
+            let whose = owner(registry, name).map_or_else(
+                || "not registered".to_owned(),
+                |asset| format!("{} {}", asset.tool, asset.key),
+            );
+            errors.push(format!(
+                "{whose}: {name}: the first build made {one}, the second {two}"
+            ));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+fn built_twice(registry: &[Asset], options: &BTreeMap<&str, &str>) -> Result<Built, String> {
+    let first = Path::new(required(options, "assets")?);
+    same_twice(registry, first, Path::new(required(options, "second")?))?;
+    built(registry, first)
 }
 
 fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
@@ -815,7 +869,7 @@ fn run(args: &[String]) -> Result<String, String> {
     let registry = parse_registry(REGISTRY)?;
     match command.as_str() {
         "plan" => {
-            let built = built(&registry, Path::new(required(&options, "assets")?))?;
+            let built = built_twice(&registry, &options)?;
             let out = Path::new(required(&options, "out")?);
             fs::create_dir_all(out).map_err(|err| format!("{}: {err}", out.display()))?;
             write(&out.join(PLAN), &render_plan(&registry, &built))?;
@@ -851,7 +905,7 @@ fn run(args: &[String]) -> Result<String, String> {
             Ok(format!("pushed new pins: {pushed}"))
         }
         "verify" => {
-            let built = built(&registry, Path::new(required(&options, "assets")?))?;
+            let built = built_twice(&registry, &options)?;
             let manifest = required(&options, "manifest")?;
             let subjects = verify(&registry, &built, &read_pins(Path::new("."))?.tools)?;
             write(Path::new(manifest), &subjects)?;

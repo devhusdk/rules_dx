@@ -16,7 +16,7 @@ import (
 func dropOrphans(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, written []*rule.Rule) language.GenerateResult {
 	removed := make(map[string]bool)
 	for _, empty := range result.Empty {
-		if existing := ExistingRule(args.File, empty.Kind(), empty.Name()); existing != nil && !hasKept(existing, kinds[existing.Kind()]) {
+		if existing := ExistingRule(args.File, empty.Kind(), empty.Name()); existing != nil && !HasKept(existing, kinds[existing.Kind()]) {
 			removed[existing.Name()] = true
 		}
 	}
@@ -41,7 +41,23 @@ func dropOrphans(args language.GenerateArgs, result language.GenerateResult, kin
 	return result
 }
 
-func hasKept(r *rule.Rule, info rule.KindInfo) bool {
+func RemovedRules(args language.GenerateArgs) []*rule.Rule {
+	if args.File == nil {
+		return nil
+	}
+	kinds := registeredKinds()
+	defer OriginalKinds(args, kinds)()
+	var removed []*rule.Rule
+	for _, empty := range args.OtherEmpty {
+		existing := ExistingRule(args.File, empty.Kind(), empty.Name())
+		if existing != nil && !existing.ShouldKeep() && !HasKept(existing, kinds[existing.Kind()]) {
+			removed = append(removed, existing)
+		}
+	}
+	return removed
+}
+
+func HasKept(r *rule.Rule, info rule.KindInfo) bool {
 	for attr := range info.NonEmptyAttrs {
 		expr := r.Attr(attr)
 		if expr == nil {

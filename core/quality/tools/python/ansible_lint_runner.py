@@ -58,7 +58,6 @@ def lint(
             env={
                 **os.environ,
                 "HOME": str(scratch),
-                "PYTHONPYCACHEPREFIX": os.environ["TEST_TMPDIR"],
                 "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
                 "TMPDIR": str(scratch),
                 **environ,

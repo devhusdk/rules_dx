@@ -1,5 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::dependency_sets::{ResolvedSet, ResolvedTarget};
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_path_resolve::workspace;
 use dx_process::root_lock;
 use std::fs;
@@ -16,13 +17,13 @@ impl GuardedFile {
     fn changed(&self, workspace: &Path) -> bool {
         let now = workspace::resolve_target_in_workspace(workspace, &self.rel);
         now.ok().as_ref() != Some(&self.stored)
-            || read_optional(&self.stored).ok().as_ref() != Some(&self.before)
+            || read_if_exists(&self.stored).ok().as_ref() != Some(&self.before)
     }
 
     fn take(workspace: &Path, rel: &str) -> io::Result<Self> {
         let stored = workspace::resolve_target_in_workspace(workspace, rel)?;
         Ok(Self {
-            before: read_optional(&stored)?,
+            before: read_if_exists(&stored)?,
             rel: rel.to_owned(),
             stored,
         })
@@ -44,14 +45,6 @@ impl GuardedFile {
                 Ok(()) | Err(_) => Ok(()),
             },
         }
-    }
-}
-
-fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
     }
 }
 

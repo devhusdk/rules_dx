@@ -41,8 +41,11 @@ const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
        release publish --assets DIR --second DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
        release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
        release verify --assets DIR --second DIR --manifest FILE
-       release pinned --repo OWNER/NAME --dir CHECKOUT --out FILE
-       release clean --repo OWNER/NAME --pinned FILE --older-than-days DAYS [--delete true|false]";
+       release clean --repo OWNER/NAME --source OWNER/NAME --dir CHECKOUT --older-than-days DAYS [--delete true|false]";
+
+const RELEASES_TOKEN: &str = "RELEASES_TOKEN";
+
+const RELEASE_NAME: &str = "prebuilt-[a-z0-9_]+-[0-9a-f]{12}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Asset {
@@ -741,83 +744,128 @@ fn is_release_name(name: &str) -> bool {
         })
 }
 
-fn pinned(gh: &GhCli, dir: &Path) -> Result<BTreeSet<String>, String> {
-    let pulls = gh.read(
-        "pulls?state=open&per_page=100",
-        &["--paginate", "--jq", ".[].number"],
-    )?;
-    let mut fetch = git(
-        dir,
-        &[
-            "fetch",
-            "--quiet",
-            "--force",
-            "--no-tags",
-            "--refmap=",
-            "origin",
-            "+refs/heads/*:refs/prebuilt/heads/*",
-            "+refs/tags/*:refs/prebuilt/tags/*",
-        ],
-    );
-    let _with_pulls: &mut Command = fetch.args(
-        pulls
-            .lines()
-            .map(|pull| format!("+refs/pull/{pull}/head:refs/prebuilt/pull/{pull}")),
-    );
-    let _fetched = checked(fetch)?;
-    if checked(git(dir, &["rev-parse", "--is-shallow-repository"]))?.trim() != "false" {
-        return Err(format!(
-            "{} is a shallow clone, which hides old pins",
-            dir.display()
-        ));
+struct History<'a> {
+    dir: &'a Path,
+    names: BTreeSet<String>,
+    seen: Vec<String>,
+    source: &'a GhCli,
+}
+
+impl<'a> History<'a> {
+    fn new(source: &'a GhCli, dir: &'a Path) -> Result<Self, String> {
+        let mut history = Self {
+            dir,
+            names: BTreeSet::new(),
+            seen: Vec::new(),
+            source,
+        };
+        history.read()?;
+        let lost: Vec<String> = read_pins(dir)?
+            .tools
+            .into_values()
+            .map(|pin| pin.release)
+            .filter(|release| !history.names.contains(release))
+            .collect();
+        if lost.is_empty() {
+            Ok(history)
+        } else {
+            Err(format!(
+                "the history lacks the present pins of {PINS}: {}",
+                lost.join(" ")
+            ))
+        }
     }
-    let changes = checked(git(
-        dir,
-        &[
-            "log",
-            "--all",
-            "--full-history",
-            "--diff-merges=separate",
-            "--patch",
-            "--root",
-            "--text",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--format=",
-            "--",
-            PINS,
-        ],
-    ))?;
-    let names: BTreeSet<String> = changes
-        .split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_' && letter != '-')
-        .filter(|word| is_release_name(word))
-        .map(str::to_owned)
-        .collect();
-    let lost: Vec<String> = read_pins(dir)?
-        .tools
-        .into_values()
-        .map(|pin| pin.release)
-        .filter(|release| !names.contains(release))
-        .collect();
-    if lost.is_empty() {
-        Ok(names)
-    } else {
-        Err(format!(
-            "the history of {PINS} lacks its present pins: {}",
-            lost.join(" ")
-        ))
+
+    fn read(&mut self) -> Result<(), String> {
+        let pulls = self.source.read(
+            "pulls?state=open&per_page=100",
+            &["--paginate", "--jq", ".[].number"],
+        )?;
+        let mut fetch = git(
+            self.dir,
+            &[
+                "fetch",
+                "--quiet",
+                "--force",
+                "--no-tags",
+                "--refmap=",
+                "origin",
+                "+refs/heads/*:refs/prebuilt/heads/*",
+                "+refs/tags/*:refs/prebuilt/tags/*",
+            ],
+        );
+        let _with_pulls: &mut Command = fetch.args(
+            pulls
+                .lines()
+                .map(|pull| format!("+refs/pull/{pull}/head:refs/prebuilt/pull/{pull}")),
+        );
+        let _fetched = checked(fetch)?;
+        let shallow = ["rev-parse", "--is-shallow-repository"];
+        if checked(git(self.dir, &shallow))?.trim() != "false" {
+            return Err(format!(
+                "{} is a shallow clone, which hides old pins",
+                self.dir.display()
+            ));
+        }
+        let tips = checked(git(self.dir, &["rev-list", "--all", "--no-walk"]))?;
+        let mut log = git(
+            self.dir,
+            &[
+                "log",
+                "--all",
+                "--diff-merges=first-parent",
+                "--patch",
+                "--root",
+                "--text",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--format=",
+                &format!("-G{RELEASE_NAME}"),
+                "--not",
+            ],
+        );
+        let _without_seen: &mut Command = log.args(&self.seen);
+        self.names.extend(
+            checked(log)?
+                .split(|letter: char| {
+                    !letter.is_ascii_alphanumeric() && letter != '_' && letter != '-'
+                })
+                .filter(|word| is_release_name(word))
+                .map(str::to_owned),
+        );
+        self.seen = tips.lines().map(str::to_owned).collect();
+        Ok(())
+    }
+
+    fn pins_now(&mut self, tag: &str) -> Result<bool, String> {
+        let active = self.source.read(
+            "actions/workflows/prebuilt.yml/runs?per_page=100",
+            &[
+                "--paginate",
+                "--jq",
+                ".workflow_runs[] | select(.status != \"completed\") | .html_url",
+            ],
+        )?;
+        if !active.trim().is_empty() {
+            return Err(format!(
+                "a run that may publish or pin a release has not finished: {}",
+                active.trim().replace('\n', " ")
+            ));
+        }
+        self.read()?;
+        Ok(self.names.contains(tag))
     }
 }
 
 fn unpinned<'a>(
     releases: &'a [Release],
-    pinned: &BTreeSet<&str>,
+    pinned: &BTreeSet<String>,
     before: u64,
 ) -> Result<Vec<&'a Release>, String> {
     let mut old = Vec::new();
     for release in releases {
-        if release.draft || !is_release_name(&release.tag) || pinned.contains(release.tag.as_str())
-        {
+        if release.draft || !is_release_name(&release.tag) || pinned.contains(&release.tag) {
             continue;
         }
         let published = release
@@ -830,14 +878,15 @@ fn unpinned<'a>(
     Ok(old)
 }
 
-fn clean(gh: &mut GhCli, pinned: &str, days: u64, delete: bool) -> Result<String, String> {
-    let pinned: BTreeSet<&str> = pinned.lines().collect();
-    if let Some(name) = pinned.iter().find(|name| !is_release_name(name)) {
-        return Err(format!("{name:?} is not a release name"));
-    }
+fn clean(
+    gh: &mut GhCli,
+    history: &mut History<'_>,
+    days: u64,
+    delete: bool,
+) -> Result<String, String> {
     let before = now()?.saturating_sub(days.saturating_mul(24 * 60 * 60));
     let releases = gh.releases()?;
-    let old = unpinned(&releases, &pinned, before)?;
+    let old = unpinned(&releases, &history.names, before)?;
     let listed = |title: &str, tags: &[&str]| format!("{title} {}: {}", tags.len(), tags.join(" "));
     let tags: Vec<&str> = old.iter().map(|release| release.tag.as_str()).collect();
     let kept: Vec<&str> = releases
@@ -853,14 +902,24 @@ fn clean(gh: &mut GhCli, pinned: &str, days: u64, delete: bool) -> Result<String
         ));
     }
     let mut deleted = Vec::new();
+    let mut pinned_since = Vec::new();
     for release in old {
         let tag = release.tag.as_str();
+        let failed = |err| format!("{err}\n{tag} failed, {}", listed("deleted", &deleted));
+        if history.pins_now(tag).map_err(failed)? {
+            pinned_since.push(tag);
+            continue;
+        }
         gh.delete(&release.id)
             .and_then(|()| gh.delete_tag(tag))
-            .map_err(|err| format!("{err}\n{tag} failed, {}", listed("deleted", &deleted)))?;
+            .map_err(failed)?;
         deleted.push(tag);
     }
-    Ok(format!("{kept}\n{}", listed("deleted", &deleted)))
+    Ok(format!(
+        "{kept}\n{}\n{}",
+        listed("kept, pinned since the list", &pinned_since),
+        listed("deleted", &deleted)
+    ))
 }
 
 fn told_to_wait(head: &str, now: u64) -> Option<Duration> {
@@ -884,15 +943,33 @@ fn told_to_wait(head: &str, now: u64) -> Option<Duration> {
 
 struct GhCli {
     repo: String,
-    waited: Duration,
+    token: Option<String>,
+    wait_left: Duration,
 }
 
 impl GhCli {
     fn new(repo: &str) -> Self {
         Self {
             repo: repo.to_owned(),
-            waited: Duration::ZERO,
+            token: None,
+            wait_left: WAIT_LIMIT,
         }
+    }
+
+    fn for_deletion(repo: &str, token: Option<String>) -> Self {
+        Self {
+            repo: repo.to_owned(),
+            token,
+            wait_left: Duration::ZERO,
+        }
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new("gh");
+        if let Some(ref token) = self.token {
+            let _authorized: &mut Command = command.env("GH_TOKEN", token);
+        }
+        command
     }
 
     fn delete_tag(&mut self, tag: &str) -> Result<(), String> {
@@ -901,7 +978,7 @@ impl GhCli {
     }
 
     fn read(&self, path: &str, args: &[&str]) -> Result<String, String> {
-        let mut command = Command::new("gh");
+        let mut command = self.command();
         let _configured: &mut Command = command
             .args(["api", &format!("repos/{}/{path}", self.repo)])
             .args(args);
@@ -910,7 +987,7 @@ impl GhCli {
 
     fn write(&mut self, method: &str, url: &str, args: &[&str]) -> Result<String, String> {
         loop {
-            let mut command = Command::new("gh");
+            let mut command = self.command();
             let _configured: &mut Command = command
                 .args(["api", url, "--include", "--method", method])
                 .args(args);
@@ -921,9 +998,9 @@ impl GhCli {
                 return Ok(body.to_owned());
             }
             let wait = told_to_wait(head, now()?)
-                .filter(|wait| self.waited + *wait <= WAIT_LIMIT)
+                .filter(|wait| *wait <= self.wait_left)
                 .ok_or_else(|| format!("{method} {url}: {}", done.stderr_text().trim()))?;
-            self.waited += wait;
+            self.wait_left -= wait;
             thread::sleep(wait);
         }
     }
@@ -1137,18 +1214,7 @@ fn run(args: &[String]) -> Result<String, String> {
                 render_kept(&kept)
             ))
         }
-        "pinned" => {
-            let names = pinned(
-                &GhCli::new(required(&options, "repo")?),
-                Path::new(required(&options, "dir")?),
-            )?;
-            let lines: String = names.iter().map(|name| format!("{name}\n")).collect();
-            write(Path::new(required(&options, "out")?), &lines)?;
-            Ok(format!("{} releases were ever pinned", names.len()))
-        }
         "clean" => {
-            let path = required(&options, "pinned")?;
-            let pinned = fs::read_to_string(path).map_err(|err| format!("{path}: {err}"))?;
             let days = required(&options, "older-than-days")?
                 .parse()
                 .map_err(|err| format!("--older-than-days: {err}"))?;
@@ -1156,12 +1222,13 @@ fn run(args: &[String]) -> Result<String, String> {
                 .get("delete")
                 .map_or(Ok(false), |delete| delete.parse())
                 .map_err(|err| format!("--delete: {err}"))?;
-            clean(
-                &mut GhCli::new(required(&options, "repo")?),
-                &pinned,
-                days,
-                delete,
-            )
+            let source = GhCli::new(required(&options, "source")?);
+            let mut gh = GhCli::for_deletion(
+                required(&options, "repo")?,
+                env::var(RELEASES_TOKEN).ok(),
+            );
+            let mut history = History::new(&source, Path::new(required(&options, "dir")?))?;
+            clean(&mut gh, &mut history, days, delete)
         }
         _ => Err(USAGE.to_owned()),
     }

@@ -401,7 +401,7 @@ mod tests {
                 deletes
             );
             let group = interpolate(text_at(&job, "/concurrency/group"), &context);
-            assert_eq!(group == publishing, deletes, "{group}");
+            assert_ne!(group, publishing, "a cleanup can cancel a waiting publish");
         }
     }
 

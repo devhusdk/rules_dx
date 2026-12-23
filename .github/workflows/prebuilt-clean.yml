@@ -20,8 +20,9 @@ jobs:
     timeout-minutes: 60
     environment: update-app
     concurrency:
-      group: ${{ inputs.delete && 'prebuilt-releases' || format('prebuilt-clean-{0}', github.run_id) }}
+      group: prebuilt-clean-${{ inputs.delete && 'delete' || github.run_id }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -35,10 +36,6 @@ jobs:
       - name: Name the repository of the releases
         id: repo
         run: bash tools/prebuilt/release_repo.sh "$GITHUB_REPOSITORY_OWNER" >> "$GITHUB_OUTPUT"
-      - name: List every release that main, a tag, a branch or an open pull request ever pinned
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/prebuilt/release.sh pinned --repo "$GITHUB_REPOSITORY" --dir . --out "$RUNNER_TEMP/pinned.txt"
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: prebuilts
         if: ${{ inputs.delete }}
@@ -51,6 +48,7 @@ jobs:
       - name: List the releases that are older than 30 days and never pinned, and delete them when asked
         env:
           DELETE: ${{ inputs.delete }}
-          GH_TOKEN: ${{ steps.prebuilts.outputs.token || github.token }}
+          GH_TOKEN: ${{ github.token }}
           PREBUILTS: ${{ steps.repo.outputs.prebuilts }}
-        run: bash tools/prebuilt/release.sh clean --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --pinned "$RUNNER_TEMP/pinned.txt" --older-than-days 30 --delete "$DELETE"
+          RELEASES_TOKEN: ${{ steps.prebuilts.outputs.token || github.token }}
+        run: bash tools/prebuilt/release.sh clean --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --source "$GITHUB_REPOSITORY" --dir . --older-than-days 30 --delete "$DELETE"

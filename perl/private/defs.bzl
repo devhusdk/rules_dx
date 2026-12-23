@@ -10,7 +10,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
 load("//perl/private:pod_dep.bzl", "perl_pod_dep")
 
-visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
+visibility(["//core/quality/testdata", "//perl", "//perl/private/quality", "//perl/tests"])
 
 PerlInfo = _PerlInfo
 

@@ -1,115 +1,153 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  Failure,
-  byName,
-  checkTypes,
-  clean,
-  componentNames,
-  entryFile,
-  installLoadGuard,
-  lineOf,
-  parseArgs,
-  posix,
-  readConfig,
-  relative,
-  run,
-  toolVersion,
-  writeMeta,
+	Failure,
+	byName,
+	checkTypes,
+	clean,
+	componentNames,
+	entryFile,
+	installLoadGuard,
+	lineOf,
+	parseArgs,
+	posix,
+	readConfig,
+	relative,
+	run,
+	toolVersion,
+	writeMeta,
 } from "./component_meta_common.mjs";
 
 function checkPlugins(ts, files) {
-  for (const file of files) {
-    const chained = ts.readConfigFile(file, ts.sys.readFile);
-    if (chained.error) {
-      throw new Failure(1, `${file}: ${ts.flattenDiagnosticMessageText(chained.error.messageText, "\n")}`);
-    }
-    const plugins = chained.config?.vueCompilerOptions?.plugins;
-    if (plugins !== undefined && !(Array.isArray(plugins) && plugins.length === 0)) {
-      throw new Failure(1, `${file}: vueCompilerOptions.plugins is not supported (plugins run arbitrary JavaScript)`);
-    }
-  }
+	for (const file of files) {
+		const chained = ts.readConfigFile(file, ts.sys.readFile);
+		if (chained.error) {
+			throw new Failure(
+				1,
+				`${file}: ${ts.flattenDiagnosticMessageText(chained.error.messageText, "\n")}`,
+			);
+		}
+		const plugins = chained.config?.vueCompilerOptions?.plugins;
+		if (
+			plugins !== undefined &&
+			!(Array.isArray(plugins) && plugins.length === 0)
+		) {
+			throw new Failure(
+				1,
+				`${file}: vueCompilerOptions.plugins is not supported (plugins run arbitrary JavaScript)`,
+			);
+		}
+	}
 }
 
 function locate(declarations, cwd, cache) {
-  const first = declarations.find((d) => relative(d.file, cwd) !== "");
-  if (!first) {
-    return { file: "", line: 0 };
-  }
-  if (!cache.has(first.file)) {
-    cache.set(first.file, fs.readFileSync(first.file, "utf8"));
-  }
-  const content = cache.get(first.file);
-  return { file: relative(first.file, cwd), line: lineOf(content, first.range[0]) };
+	const first = declarations.find((d) => relative(d.file, cwd) !== "");
+	if (!first) {
+		return { file: "", line: 0 };
+	}
+	if (!cache.has(first.file)) {
+		cache.set(first.file, fs.readFileSync(first.file, "utf8"));
+	}
+	const content = cache.get(first.file);
+	return {
+		file: relative(first.file, cwd),
+		line: lineOf(content, first.range[0]),
+	};
 }
 
 function member(item, cwd, cache, extra) {
-  const where = locate(item.getDeclarations(), cwd, cache);
-  return {
-    name: item.name,
-    description: clean(item.description),
-    type: clean(item.type),
-    tags: item.tags.map((t) => ({ name: t.name, text: clean(t.text) })),
-    file: where.file,
-    line: where.line,
-    ...extra,
-  };
+	const where = locate(item.getDeclarations(), cwd, cache);
+	return {
+		name: item.name,
+		description: clean(item.description),
+		type: clean(item.type),
+		tags: item.tags.map((t) => ({ name: t.name, text: clean(t.text) })),
+		file: where.file,
+		line: where.line,
+		...extra,
+	};
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const cwd = process.cwd();
-  installLoadGuard("vue-component-meta");
-  const ts = (await import("typescript")).default;
-  const meta = await import("vue-component-meta");
+	const args = parseArgs(process.argv.slice(2));
+	const cwd = process.cwd();
+	installLoadGuard("vue-component-meta");
+	const ts = (await import("typescript")).default;
+	const meta = await import("vue-component-meta");
 
-  const tsconfigPath = path.resolve(args.tsconfig);
-  const { json, files } = readConfig(ts, tsconfigPath);
-  checkPlugins(ts, files);
-  const checker = meta.createCheckerByJson(posix(path.dirname(tsconfigPath)), json, {
-    schema: false,
-    printer: { newLine: ts.NewLineKind.LineFeed },
-  });
+	const tsconfigPath = path.resolve(args.tsconfig);
+	const { json, files } = readConfig(ts, tsconfigPath);
+	checkPlugins(ts, files);
+	const checker = meta.createCheckerByJson(
+		posix(path.dirname(tsconfigPath)),
+		json,
+		{
+			schema: false,
+			printer: { newLine: ts.NewLineKind.LineFeed },
+		},
+	);
 
-  const components = [];
-  const cache = new Map();
-  const componentName = componentNames();
-  for (const entry of args.entries) {
-    const file = entryFile(entry);
-    let result;
-    try {
-      result = checker.getComponentMeta(file);
-    } catch (error) {
-      throw new Failure(2, `${entry}: ${error.message}`);
-    }
-    const checked = checker.getProgram();
-    const source = checked?.getSourceFile(file);
-    if (!source) {
-      throw new Failure(2, `${entry}: not part of the type-checked program, cannot verify it has no type errors`);
-    }
-    checkTypes(ts, checked, { source, entry });
-    if (result.type === meta.TypeMeta.Unknown) {
-      throw new Failure(2, `${entry}: default export is not a component`);
-    }
-    const name = componentName(entry);
-    components.push({
-      name,
-      display_name: path.basename(entry),
-      file: relative(file, cwd),
-      line: 1,
-      description: clean(result.description),
-      props: result.props
-        .filter((p) => !p.global)
-        .map((p) => member(p, cwd, cache, { required: p.required, default: p.default === undefined ? null : clean(p.default) }))
-        .sort(byName),
-      events: result.events.map((e) => member(e, cwd, cache, { signature: clean(e.signature) })).sort(byName),
-      slots: result.slots.map((s) => member(s, cwd, cache, {})).sort(byName),
-      exposed: result.exposed
-        .map((x) => member(x, cwd, cache, { callable: x.getTypeObject().getCallSignatures().length > 0 }))
-        .sort(byName),
-    });
-  }
-  writeMeta(args.out, "vue", { "vue-component-meta": toolVersion("vue-component-meta"), typescript: ts.version }, components);
+	const components = [];
+	const cache = new Map();
+	const componentName = componentNames();
+	for (const entry of args.entries) {
+		const file = entryFile(entry);
+		let result;
+		try {
+			result = checker.getComponentMeta(file);
+		} catch (error) {
+			throw new Failure(2, `${entry}: ${error.message}`);
+		}
+		const checked = checker.getProgram();
+		const source = checked?.getSourceFile(file);
+		if (!source) {
+			throw new Failure(
+				2,
+				`${entry}: not part of the type-checked program, cannot verify it has no type errors`,
+			);
+		}
+		checkTypes(ts, checked, { source, entry });
+		if (result.type === meta.TypeMeta.Unknown) {
+			throw new Failure(2, `${entry}: default export is not a component`);
+		}
+		const name = componentName(entry);
+		components.push({
+			name,
+			display_name: path.basename(entry),
+			file: relative(file, cwd),
+			line: 1,
+			description: clean(result.description),
+			props: result.props
+				.filter((p) => !p.global)
+				.map((p) =>
+					member(p, cwd, cache, {
+						required: p.required,
+						default: p.default === undefined ? null : clean(p.default),
+					}),
+				)
+				.sort(byName),
+			events: result.events
+				.map((e) => member(e, cwd, cache, { signature: clean(e.signature) }))
+				.sort(byName),
+			slots: result.slots.map((s) => member(s, cwd, cache, {})).sort(byName),
+			exposed: result.exposed
+				.map((x) =>
+					member(x, cwd, cache, {
+						callable: x.getTypeObject().getCallSignatures().length > 0,
+					}),
+				)
+				.sort(byName),
+		});
+	}
+	writeMeta(
+		args.out,
+		"vue",
+		{
+			"vue-component-meta": toolVersion("vue-component-meta"),
+			typescript: ts.version,
+		},
+		components,
+	);
 }
 
 await run("vue_component_meta", main);

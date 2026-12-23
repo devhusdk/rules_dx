@@ -1,4 +1,4 @@
-using Pkg
+import Pkg
 
 function main(args)
     if isempty(args)

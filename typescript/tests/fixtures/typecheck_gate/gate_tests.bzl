@@ -25,11 +25,11 @@ def typecheck_gate_test(name, target, size = "small"):
         name = name + "_exit_test",
         size = size,
         target_under_test = ":" + target + "_typecheck",
-        project = target + "_ts",
+        project = target + "_ts_upstream",
     )
-    rule = native.existing_rule(target + "_ts_typecheck_test")
+    rule = native.existing_rule(target + "_ts_upstream_typecheck_test")
     if rule == None:
-        fail("typecheck_gate_test: %s_ts_typecheck_test is not declared" % target)
+        fail("typecheck_gate_test: %s_ts_upstream_typecheck_test is not declared" % target)
     starlark_test(
         name = name + "_manual_test",
         size = size,

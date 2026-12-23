@@ -11,8 +11,8 @@ if any(isnothing, OPTIONS)
     exit(2)
 end
 
-using TOML
-using JET
+import TOML
+import JET
 
 const REPORT_VERSION = 1
 

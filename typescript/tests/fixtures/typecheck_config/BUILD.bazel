@@ -1,5 +1,6 @@
 # gazelle:ignore
 # gazelle:exclude src
+load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
@@ -47,6 +48,46 @@ main.ts(23,2): error TS4114: This member must have an 'override' modifier becaus
 """,
     expected = "project.stdout.expected",
     report = ":project_report",
+)
+
+typescript_config(
+    name = "alias_config",
+    src = "alias.tsconfig.json",
+    deps = [":base"],
+)
+
+upstream_js_library(
+    name = "aliased",
+    srcs = [
+        "src/alias.ts",
+        "src/lib/label.ts",
+    ],
+    tags = ["manual"],
+    deps = [":alias_config"],
+)
+
+upstream_js_library(
+    name = "unconfigured",
+    srcs = [
+        "src/alias.ts",
+        "src/lib/label.ts",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+tsc_report(
+    name = "aliased_report",
+    kind = "stdout",
+    target = ":aliased",
+)
+
+tsc_stdout_test(
+    name = "alias_test",
+    diagnostics = """alias.ts(3,14): error TS2322: Type 'string' is not assignable to type 'number'.
+""",
+    expected = "aliased.stdout.expected",
+    report = ":aliased_report",
 )
 
 real_source_target(

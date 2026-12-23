@@ -1,0 +1,7 @@
+#!/usr/bin/env perl
+use strict;
+use warnings FATAL => 'all';
+
+our $VERSION = 1;
+
+print "hello\n" or die "cannot print\n";

@@ -1,17 +1,17 @@
 /** A position on the plane. */
 export interface Point {
-  /** The horizontal position. */
-  readonly x: number;
-  /** The vertical position. */
-  readonly y: number;
+	/** The horizontal position. */
+	readonly x: number;
+	/** The vertical position. */
+	readonly y: number;
 }
 
 /** The unit a length is measured in. */
 export enum Unit {
-  /** One millimeter. */
-  Millimeter = "mm",
-  /** One centimeter. */
-  Centimeter = "cm",
+	/** One millimeter. */
+	Millimeter = "mm",
+	/** One centimeter. */
+	Centimeter = "cm",
 }
 
 /**
@@ -33,5 +33,7 @@ export function scale(length: number, by: number): number;
  */
 export function scale(point: Point, by: number): Point;
 export function scale(value: number | Point, by: number): number | Point {
-  return typeof value === "number" ? value * by : { x: value.x * by, y: value.y * by };
+	return typeof value === "number"
+		? value * by
+		: { x: value.x * by, y: value.y * by };
 }

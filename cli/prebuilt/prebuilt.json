@@ -1,5 +1,224 @@
 {
-  "tools": {},
+  "tools": {
+    "capnp": {
+      "release": "prebuilt-capnp-24ee204fed32",
+      "sha256": {
+        "linux_arm64": "5d97b57600e48157520d4ed820d998117ef2879f8619680b553726b4353ebb23",
+        "linux_x86_64": "c342fab3adc897f690c1703b154713c043641535bf8c07be4919dc42291e771c",
+        "macos_arm64": "ab595d6e82ff78526ce1d8eece2dae94de664e161215a4d1827b97404798e398",
+        "macos_x86_64": "318568cd72500d3b7d56ab7558995e4a5cbf224e9d4beb0e97be779258029a70",
+        "windows_arm64": "833429e8688c92eec0610c8c8a28979f5cd1b8269f06293cce58471ed8986093",
+        "windows_x86_64": "9365e7ebdf564c2a19882e13f43b2be8a3b719a95dbe883cbdaa24dc2c420148"
+      }
+    },
+    "deadnix": {
+      "release": "prebuilt-deadnix-4ea56d047bbf",
+      "sha256": {
+        "linux_arm64": "c8b341868e185651dd6ac636c1294482f25e0ae64453da7639d4ac9370a93e64",
+        "linux_x86_64": "6b536c7dfd5fccd5626bea843b397027bb2a4d49ac7e1512ba5379da9fa36e44",
+        "macos_arm64": "d5dc8980087d2e2006877d9771bea96e011c5254b27b110c658b0d42c5cbe402",
+        "macos_x86_64": "ebefbde831dc2ddf88f9d94f718b1eed7a0d7c1258461af82d316fdf47bf6592",
+        "windows_x86_64": "8ec6018c229c80d77488d2ea3141553405389e33606e00a8ba402273b84dd74c"
+      }
+    },
+    "flatc": {
+      "release": "prebuilt-flatc-ad660d586845",
+      "sha256": {
+        "linux_arm64": "0b354fb39a1234dbe0ef5ac2e4ed757679db1c521836a468c49b459bc4e70b1b",
+        "linux_x86_64": "e796bbc94613e78a94fdada6fbba506d51271ca4611705a4c2848757ab0523ab",
+        "macos_arm64": "deabfa6d50e8d02d959d1aeb60e082a4b93760f36965f4994f00de1b4c1a8f4e",
+        "macos_x86_64": "60c5f927cc31f6b341d05f6d286ca65c7b6e29fc86491617b243f16aa99f5875",
+        "windows_arm64": "baffc45be3af0fc9702bbd6651dd82e053ad5756378ab406914327c9a9f450e0",
+        "windows_x86_64": "1938f8b35ff666b82183a715c5f12bcc2b1c181187203acfcda3e4efcc1ea28a"
+      }
+    },
+    "gopackagesdriver": {
+      "release": "prebuilt-gopackagesdriver-d03fe0283031",
+      "sha256": {
+        "linux_arm64": "f1e2d0d2a994f6c3d8637e2fb3f9fa4ba77d83724f46989d7afdb37cfec4b5bc",
+        "linux_x86_64": "ab14dfa15b953e588664fccbdf79bb179f146b25a8ad65e7a692c017e82aa40c",
+        "macos_arm64": "138caaa750f3b8c8460e6ff6cf158e9b2df1746a14ed75354dfed422cddde89c",
+        "macos_x86_64": "6a08e24f0c1f9a15ef7f4abffaff53c3b416d7dca97d3f619d9497344c3b1ec3",
+        "windows_arm64": "700564adefade0db25b96360bde28bf2a87cc7ad75b47beb56f0c4447c35709a",
+        "windows_x86_64": "e55b023dcbeda09d76f9b07ae896b2ace0fbd0613d419416298786d3f73142a0"
+      }
+    },
+    "hlint": {
+      "release": "prebuilt-hlint-5da85b115877",
+      "sha256": {
+        "linux_arm64": "e06e3378b9ee457a1b6b4d2043b813246b29da557fd8ace4778fb5f6f817cc41",
+        "macos_arm64": "097ef3bed199002a3ca4ab0bd827546600ccc5de5876584022e4891c1255112f"
+      }
+    },
+    "julia_internal": {
+      "release": "prebuilt-julia_internal-19b02cee3eb7",
+      "sha256": {
+        "linux_x86_64": "30fd49923dc0677ab685cc51fe78c0df46526b3d353894757c2294fd36ad4d6d"
+      }
+    },
+    "kcov": {
+      "release": "prebuilt-kcov-afb754d9e7f5",
+      "sha256": {
+        "linux_arm64": "b71aed47044fb0a94f0e649000d9f753ead5e5e928bd48716b3a1ac79f810c2d",
+        "linux_x86_64": "9e01c7b5e58405cdd6390e2eef56cee025dfe1bccdd2264bdbe16be8865b749f"
+      }
+    },
+    "llvm_runtimes": {
+      "key": "a28f5b4f160f0412d54ccfaf6c1c7ebb4723608ad23e11cebd6d0dd93c81ceab",
+      "release": "prebuilt-llvm_runtimes-12e30cab8228",
+      "sha256": {
+        "linux_aarch64_gnu.2.28": "f063e7fd67d65c62fe520f5af6d18cea10c2beed594d059333fefee1f4fd1f17",
+        "linux_aarch64_musl": "ad3b035759523794e7fb2a3b3907fd8da3fcf3c7bafcb0656568bdf971a7f318",
+        "linux_x86_64_gnu.2.28": "f74561e746cf71ac17769f3fb1406887a80875ad8ccbf6d9921196be1ef2584b",
+        "linux_x86_64_musl": "d277a6e37a2355692e230a7d07b27b34f1473f440ae57cf8f91e358f7aa94bb3",
+        "macos_aarch64": "449fbc0b8423faa760496bca36869666e2b6a03cc0f41b36933996bc62946589",
+        "macos_x86_64": "47bb390e480e9bcd1e60ac8d18ad6e32e7cc3236d999590eebe4e3fd7205cc9d",
+        "windows_aarch64_msvc": "a525aa367626d0c1f48ae6c9a73d6bf808a7f12030dd4d9eed91012a344ea63e",
+        "windows_aarch64_msvc_static_crt": "13029a6766fa7066593692998c1840b79d27802ce13ddadef3e53392dc0b583d",
+        "windows_x86_64_msvc": "1193d9442a97043a2b832e2a6333bf3729ca765d9f14a164a9f19f7d6b20d430",
+        "windows_x86_64_msvc_static_crt": "5e4cbeaf10a07d97ba6232d7349e7f52274f0231d82251e47ac6d04f5e649641"
+      }
+    },
+    "maven_resolver": {
+      "release": "prebuilt-maven_resolver-4ef2aa252330",
+      "sha256": {
+        "any": "e8c57b4b3a1acb68e01970e3ab20a9ae062ac0f5375d0c18015bce4c63cc5ac7"
+      }
+    },
+    "nixfmt": {
+      "release": "prebuilt-nixfmt-0130eb20e9d4",
+      "sha256": {
+        "linux_arm64": "d937fb9e3caa4b9763029c1c37906a86e16dee9181a155195175e573cf48c916",
+        "macos_arm64": "d53904831be2442edc8539a9ed722aa553b43b6ca07411d4a61b7c6e98ba3695"
+      }
+    },
+    "oapi_codegen": {
+      "release": "prebuilt-oapi_codegen-1355a7f216b3",
+      "sha256": {
+        "linux_arm64": "bb9fe694d775c8a4d21e0df23928e187bdaa94be3bd047744a9b458bb2fcc77f",
+        "linux_x86_64": "72a387896c05d5f0e8506b1fb6d29c9cb73d46e33921184f0a4c2353fbde2c28",
+        "macos_arm64": "cacdbb4f744718be8aacff31cfe78a5761201626d8328d3d44111374390e483a",
+        "macos_x86_64": "01457c68377e97ca57e494a256eebed8b6a97161b2df4cc5b68b0391f5e32904",
+        "windows_arm64": "7a2623be2f147a04079919d08ee72cc496072ccbbb3af0327a16a8638cbf3030",
+        "windows_x86_64": "7d6aa4136e5f04bcc69ac9af56ced11c48d5ea46696487c2523dd3680de3b9c6"
+      }
+    },
+    "odoc": {
+      "release": "prebuilt-odoc-212fe2a0ea39",
+      "sha256": {
+        "linux_arm64": "c62d3facc564a779dee110c20802d062723419b527b8277d666ffeba124a3d56",
+        "linux_x86_64": "90ef35e69c98ad5efaa7215a3a42afca73b92c8f80c1673b8c9229797b3a3c3a",
+        "macos_arm64": "192cd84764a78989965551d915a8198b06742b8c568b50752442ff9294bd0265"
+      }
+    },
+    "ormolu": {
+      "release": "prebuilt-ormolu-d8bb3b069bf8",
+      "sha256": {
+        "linux_arm64": "f66b85c9cb7cd1d96dfa78cb990da9c7e16020238536fc0f5ce2570d9dc010f9"
+      }
+    },
+    "pcov": {
+      "release": "prebuilt-pcov-a7f682aee1e3",
+      "sha256": {
+        "linux_arm64": "3f3015d14486481482507a2884d9f7a1efd40951edbed0af2a2ca973e0700870",
+        "linux_x86_64": "76a6b44e6f61a8092329a6ac8bebf39200c1f7c7311fecb9b344353574942557",
+        "macos_arm64": "dbb54d0f144d9317494d020d6e4a7b6bffb20d7fcede07382ed6d1af1f3e4f4a"
+      }
+    },
+    "progenitor": {
+      "release": "prebuilt-progenitor-95ff6ac7b6f0",
+      "sha256": {
+        "linux_arm64": "78f7a6454d7378150584fd44300a33742a443b1d6ab5bd0d40b033451ffdb3af",
+        "linux_x86_64": "b137c0b172c75efbb4086ea7fb882b1e053449f2a0036ba730801279f69ff042",
+        "macos_arm64": "8ac8052ffb962240e9d35dfb73a822ed1b3f2aa42737c89aa8223db5d09c5876",
+        "macos_x86_64": "277bf09eee8af0eb82e7c55e7ff4b0e23a49181d8e98cf43f11a553bdadaee4e",
+        "windows_x86_64": "ab20599857dce20aa23c4a5fd0adcb1407da169ebc0dbe56f4f899ca70761f95"
+      }
+    },
+    "selene": {
+      "release": "prebuilt-selene-c2cfd72b0e28",
+      "sha256": {
+        "linux_arm64": "b35dae6a47166b9e21d2e27d600350509b1a752226ed578280d33fde0c43dc25",
+        "linux_x86_64": "c0b40d3b5b6c1dc0489f7d5ce57604959f0a1953beca54a7eaa5abeb3e667534",
+        "macos_arm64": "2e7df2422551a3afbf503d4ed275259da294ab157378327595796ce7fa7aea13",
+        "macos_x86_64": "f73b9d038a0f9b33fdd01e1c4f8b8b0b208f1d113636fe14f26aa62dee5cff83",
+        "windows_x86_64": "28e65f841b20e05feeecbd29672aabc7234676981217da198acf36a91abe0a8a"
+      }
+    },
+    "taplo": {
+      "release": "prebuilt-taplo-27be9f4a7fbb",
+      "sha256": {
+        "linux_arm64": "73836bf0059cfbf3a16c37bda612cd31f2362b583ed26afe0bb5f942e6d95e36",
+        "linux_x86_64": "3c80d93840a3d19d7a157dc458ecdf0064464a0f50bea8460e743f13641b0769",
+        "macos_arm64": "e05f59f007c556705c46e2316c371b7da2a98dc88ded6c69e9fcc824a45b7908",
+        "macos_x86_64": "9516e3d94b5e64bdf9fd1891c8f6f40202fc655804875d0b67382e2e5d1c871d",
+        "windows_arm64": "fd6ce5070bbf36c1e7536582d94c7fce5fcfe93ac60053f398aed37ac535faa2",
+        "windows_x86_64": "ed239349e7d17e81e794c7617f8e3e257c83f2af8d47857b151ec7ee82a41afa"
+      }
+    },
+    "thrift": {
+      "release": "prebuilt-thrift-e8c20776bf68",
+      "sha256": {
+        "linux_arm64": "4fd5d68881c1d5292fcbcd8b8b098b6e9f5fb666cde0a76454898a462baccecb",
+        "linux_x86_64": "4d109ae69a8ba9a2658e769e07bef444ddeb6b6d08d897920e8493f478ea2a43",
+        "macos_arm64": "a6ef79a6fe52b84c69bc508be12f72a4fba21954662db0fa5c8ee52181ff14d2",
+        "macos_x86_64": "f3fe693c3a8b87bdbbcddd952852cf0e565d42ece382aad8608a43e148f1a5c6",
+        "windows_arm64": "31cc232afdc3d8c028a7e2af005f7405e7ff32444adc888b514fdbad30528548",
+        "windows_x86_64": "c9b3994617d1ba51ecc89f4d43f0a091c7d0c2d1126cf0b1e21111f7e92180b9"
+      }
+    },
+    "topiary": {
+      "release": "prebuilt-topiary-718e0dd62d54",
+      "sha256": {
+        "linux_arm64": "3a68483d3977a0dd4a9ddedbb4400b72d34b326a8a99407431c8fc4e3648fc08",
+        "linux_x86_64": "0b5156a46999d4c40f9d5493db1fc0d3b56e3666876b8e53d96b93495214cdbd",
+        "macos_arm64": "bb7bc43fc928718f915e2dc7aae1064297370206fb11dd9ee417df24dc292cca",
+        "macos_x86_64": "f08d836db5678ae0ae9dc431d8ca0868c28c23060cac631b3cbad02a998b8968",
+        "windows_x86_64": "305d710ab5d2a9480ea3990d061e1d849f5fc77f0ebd8dfaf6bb96ea49b9d1c3"
+      }
+    },
+    "tree_sitter": {
+      "release": "prebuilt-tree_sitter-636e34239cd1",
+      "sha256": {
+        "windows_arm64": "4558731a4f64c4dc01ac30cd3eec6ba884a6454bdfd015d11f57a0518f063f80"
+      }
+    },
+    "tree_sitter_dylib": {
+      "release": "prebuilt-tree_sitter_dylib-6a767b1a9b2b",
+      "sha256": {
+        "macos_x86_64": "068baf30291b62f2446d8555b93b9a5efd62325ffe306d8f4b9df0086b590fba"
+      }
+    },
+    "tree_sitter_pkl": {
+      "release": "prebuilt-tree_sitter_pkl-d62f3e57eb3e",
+      "sha256": {
+        "windows_arm64": "19226857aa8504da1a94d9a34402d43af197be93c7898fb7f566154e7b0f8414"
+      }
+    },
+    "tree_sitter_pkl_dylib": {
+      "release": "prebuilt-tree_sitter_pkl_dylib-c908a5efde68",
+      "sha256": {
+        "macos_x86_64": "fc5048b4606e3628a03993dde1a52d0b87ef502ee25caebca94fe73b6b52a495"
+      }
+    },
+    "weeder": {
+      "release": "prebuilt-weeder-c9ad1d6ece5b",
+      "sha256": {
+        "linux_arm64": "ad3eb84d7061d2bc0c1ee537a769b485fb580bd6c5886bc4e75261b595356773",
+        "linux_x86_64": "e37747daa2bfb4dc769b55939eb90c2cc9925c012cd71abfee6cd57135aa4804",
+        "macos_arm64": "347d905214ddcc42eaacb9d2d04ed6924e1f8a3d81589e3a5728b049d415da54",
+        "windows_x86_64": "8da7b2f808d376692f35fdfc64e878f3a37edd841927bfe6dfa3268cc4a54852"
+      }
+    },
+    "zanuda": {
+      "release": "prebuilt-zanuda-d00651cdab71",
+      "sha256": {
+        "linux_arm64": "062f07e688069326d2889efc65a76d080f87c63fa1bc7af148a331d80cf4967d",
+        "linux_x86_64": "90daa50d1eaf4bf560acab26c3a7103f4e90132794c155ec90d3c80f36af7d1a",
+        "macos_arm64": "c9b592f7cbc1a67b47b70ce1adc8227240a8c995bbfd18a9835d509a60206faf"
+      }
+    }
+  },
   "urls": [
     "https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
   ]

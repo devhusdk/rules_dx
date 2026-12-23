@@ -3,16 +3,24 @@ use dx_lockfiles::{gemfile, gemfile_lock};
 use regex::Regex;
 use std::path::Path;
 
+use crate::version::satisfies_non_semver;
 use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
+
+const ANY: &str = " || ";
+
+pub(crate) fn satisfies_ruby(spec: &str, locked: &str) -> bool {
+    spec.split(ANY)
+        .any(|declared| satisfies_non_semver(declared, locked))
+}
 
 #[inline]
 pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let optional_re = Regex::new(r"(?i)#\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
     let platform_re = Regex::new(r"(?i)#\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
-    let mut deps = BTreeMap::new();
+    let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
     for gem in gemfile::gems(&text).map_err(DepcheckError::ManifestFile)? {
         let bounds: Vec<&str> = gem
             .requirements
@@ -20,14 +28,22 @@ pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
             .map(|bound| bound.text.trim())
             .filter(|bound| !bound.is_empty())
             .collect();
-        let spec = if bounds.is_empty() {
+        let mut spec = if bounds.is_empty() {
             "*".to_owned()
         } else {
             bounds.join(", ")
         };
+        let key = normalize_lower(&gem.name);
+        // The lock follows one branch of an `if`, so any declaration of the gem may hold.
+        if let Some(old) = deps.get_mut(&key) {
+            if !old.spec.split(ANY).any(|other| other == spec) {
+                old.spec = [old.spec.as_str(), &spec].join(ANY);
+            }
+            spec.clone_from(&old.spec);
+        }
         put(
             &mut deps,
-            normalize_lower(&gem.name),
+            key,
             DepInfo {
                 category: if gem.dev { "dev" } else { "prod" }.to_owned(),
                 optional: optional_re.is_match(&gem.statement),

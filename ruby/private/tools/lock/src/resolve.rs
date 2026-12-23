@@ -509,8 +509,7 @@ fn gem_entry(
         match arg.key {
             "" if arg.literals.is_empty() => {
                 return Err(failed(&format!(
-                    "gem {name} has the argument {:?}",
-                    arg.text
+                    "gem {name} has an argument that is not a quoted string"
                 )));
             }
             "" | "group" | "groups" | "require" | "platforms" | "platform" => {}

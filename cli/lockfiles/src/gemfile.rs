@@ -14,7 +14,6 @@ const MODIFIERS: [&str; 2] = ["if", "unless"];
 pub struct Argument<'text> {
     pub key: &'text str,
     pub literals: Vec<Literal>,
-    pub text: &'text str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -141,13 +140,9 @@ pub fn statements(text: &str) -> Result<Vec<Statement<'_>>, Error> {
                 "group" | "groups" => groups.extend(symbols(value)),
                 _ => {}
             }
-            let span = tokens.first().zip(tokens.last());
             args.push(Argument {
                 key,
                 literals: literals(value),
-                text: span
-                    .and_then(|(from, to)| text.get(from.start..to.end()))
-                    .unwrap_or_default(),
             });
         }
         if word == "end" {
@@ -247,16 +242,13 @@ fn literals(tokens: &[Token<'_>]) -> Vec<Literal> {
 }
 
 fn statement_size(tokens: &[Token<'_>]) -> Option<usize> {
-    let mut depth = match tokens.first()?.kind {
+    let mut last = tokens.first()?;
+    let mut depth = match last.kind {
         Kind::Newline | Kind::Punct(';' | '}') => return Some(1),
         Kind::Punct('(' | '[') => 1_usize,
         Kind::Literal | Kind::Punct(_) | Kind::Word => 0,
     };
-    for (at, pair) in tokens.windows(2).enumerate() {
-        let [ref last, ref token] = *pair else {
-            continue;
-        };
-        let next = at.saturating_add(1);
+    for (next, token) in tokens.iter().enumerate().skip(1) {
         match token.kind {
             Kind::Punct('(' | '[') => depth = depth.saturating_add(1),
             Kind::Punct('{')
@@ -266,7 +258,9 @@ fn statement_size(tokens: &[Token<'_>]) -> Option<usize> {
             }
             Kind::Punct(')' | ']' | '}') if depth > 0 => depth = depth.saturating_sub(1),
             _ if depth > 0 => {}
-            Kind::Newline if matches!(last.kind, Kind::Punct(',' | '\\')) => {}
+            // Blank and comment lines after a comma do not end the statement, so `last` stays.
+            Kind::Newline if last.kind == Kind::Punct(',') => continue,
+            Kind::Newline if last.kind == Kind::Punct('\\') => {}
             Kind::Newline | Kind::Punct(';' | '}') => return Some(next),
             Kind::Punct('{') => return Some(next.saturating_add(1)),
             Kind::Word if is_word(token, &["do"]) => return Some(next.saturating_add(1)),
@@ -281,6 +275,7 @@ fn statement_size(tokens: &[Token<'_>]) -> Option<usize> {
             }
             Kind::Literal | Kind::Punct(_) | Kind::Word => {}
         }
+        last = token;
     }
     (depth == 0).then_some(tokens.len())
 }
@@ -346,6 +341,14 @@ mod tests {
             (
                 "gem \"a\",\n  \">= 1\", # low\n  \"< 2\"\n",
                 vec![("a", ">= 1|< 2", false)],
+            ),
+            (
+                "gem \"a\",\n  # why\n\n  \"~> 7.0\",\n  # when\n  group: :test\ngem \"b\"\n",
+                vec![("a", "~> 7.0", true), ("b", "", false)],
+            ),
+            (
+                "gem \"a\",\n\n  { git: \"d\" }\ngem \"b\",\n\ngem \"c\"\n",
+                vec![("a", "", false), ("b", "", false), ("c", "", false)],
             ),
             (
                 "gem \"a\", [\">= 1\", \"< 2\"], require: \"b\"\n",

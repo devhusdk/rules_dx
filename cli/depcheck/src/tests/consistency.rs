@@ -639,6 +639,18 @@ fn every_gem_is_compared_with_all_its_requirements() {
         ("gem \"rake\", \">= 1\", \"< 14\"", None),
         ("gem \"rake\", \">= 1\",\n  \"< 2\"", stale),
         (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 13.0\"\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 13.0\"\nelse\n  gem \"rake\", \"~> 12.0\", group: :test\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 12.0\"\nend",
+            Some("manifest requires ~> 14.0 || ~> 12.0, lock has 13.2.1"),
+        ),
+        (
             "gem \"rake\"\ngem name",
             Some("a gem without a quoted name on line 2"),
         ),

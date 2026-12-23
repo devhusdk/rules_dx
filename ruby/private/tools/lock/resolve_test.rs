@@ -293,7 +293,7 @@ mod tests {
             ("\ngem name\n", "line 2: gem has no quoted name"),
             (
                 "gem \"x\", latest\n",
-                "line 1: gem x has the argument \"latest\"",
+                "line 1: gem x has an argument that is not a quoted string",
             ),
             (
                 "gem \"x\", \"~> one!\"\n",

@@ -201,7 +201,7 @@ struct ManifestQuality {
     #[serde(flatten)]
     files: QualityFiles,
     #[serde(default)]
-    source_edges: BTreeSet<String>,
+    source_edges: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -546,6 +546,18 @@ fn merge_docs(manifests: Vec<Manifest>) -> Vec<DocsFiles> {
         .collect()
 }
 
+fn merge_source_edges(manifests: Vec<Manifest>) -> BTreeMap<String, BTreeSet<String>> {
+    let mut merged: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (attribute, kinds) in manifests
+        .into_iter()
+        .filter_map(|manifest| manifest.quality)
+        .flat_map(|quality| quality.source_edges)
+    {
+        merged.entry(attribute).or_default().extend(kinds);
+    }
+    merged
+}
+
 fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
     let mut merged: BTreeMap<String, QualityFiles> = BTreeMap::default();
     for manifest in manifests {
@@ -640,15 +652,9 @@ where
 
 #[inline]
 #[must_use]
-pub fn source_edges() -> &'static BTreeSet<String> {
-    static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        shipped()
-            .into_iter()
-            .filter_map(|manifest| manifest.quality)
-            .flat_map(|quality| quality.source_edges)
-            .collect()
-    })
+pub fn source_edges() -> &'static BTreeMap<String, BTreeSet<String>> {
+    static ALL: OnceLock<BTreeMap<String, BTreeSet<String>>> = OnceLock::new();
+    ALL.get_or_init(|| merge_source_edges(shipped()))
 }
 
 #[inline]

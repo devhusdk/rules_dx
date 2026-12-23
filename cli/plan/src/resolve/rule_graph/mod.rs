@@ -43,7 +43,7 @@ pub fn query_flags() -> &'static [String] {
     static FLAGS: OnceLock<Vec<String>> = OnceLock::new();
     FLAGS.get_or_init(|| {
         let attrs = dx_families::source_edges()
-            .iter()
+            .keys()
             .map(String::as_str)
             .chain([RULE_ATTRS])
             .collect::<Vec<_>>()

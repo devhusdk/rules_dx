@@ -74,7 +74,12 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         },
         produced,
         upstream: edge_labels(rule, |edge| edge == "upstream"),
-        sources_of: edge_labels(rule, |edge| dx_families::source_edges().contains(edge)),
+        sources_of: edge_labels(rule, |edge| {
+            dx_families::source_edges()
+                .get(edge)
+                .zip(rule.class.text())
+                .is_some_and(|(kinds, class)| kinds.contains(class))
+        }),
         sets_min_os: rule
             .attribute("sets_min_os")
             .is_some_and(|sets| sets.boolean_value == Some(true)),

@@ -202,10 +202,10 @@ fn a_file_is_owned_by_the_targets_that_build_its_library() {
     }
 }
 
-fn borrower(name: &str, attribute: &str, of: &str, tags: &[&str]) -> String {
+fn borrower(name: &str, (kind, attribute): (&str, &str), of: &str, tags: &[&str]) -> String {
     serde_json::json!({"type": "RULE", "rule": {
         "name": name,
-        "ruleClass": "some_test",
+        "ruleClass": kind,
         "ruleInput": [of],
         "attribute": [
             {"name": attribute, "stringValue": of},
@@ -218,18 +218,21 @@ fn borrower(name: &str, attribute: &str, of: &str, tags: &[&str]) -> String {
 #[test]
 fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
     let library = || rule("//a:lib", &["//a:a.rs"], &[]);
-    let cases: [(&str, Vec<String>, &[&str]); 7] = [
+    let cases: [(&str, Vec<String>, &[&str]); 8] = [
         (
             "a Rust test crate",
-            vec![library(), borrower("//a:t", "crate", "//a:lib", &[])],
+            vec![
+                library(),
+                borrower("//a:t", ("rust_test", "crate"), "//a:lib", &[]),
+            ],
             &["//a:lib", "//a:t"],
         ),
         (
             "a Go test that embeds a library that embeds another",
             vec![
                 library(),
-                borrower("//a:outer", "embed", "//a:lib", &[]),
-                borrower("//a:t", "embed", "//a:outer", &[]),
+                borrower("//a:outer", ("go_library", "embed"), "//a:lib", &[]),
+                borrower("//a:t", ("go_test", "embed"), "//a:outer", &[]),
             ],
             &["//a:lib", "//a:outer", "//a:t"],
         ),
@@ -237,8 +240,13 @@ fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
             "a wrapper around a manual test",
             vec![
                 library(),
-                borrower("//a:t_upstream", "embed", "//a:lib", &["manual"]),
-                borrower("//a:t", "upstream", "//a:t_upstream", &[]),
+                borrower(
+                    "//a:t_upstream",
+                    ("go_test", "embed"),
+                    "//a:lib",
+                    &["manual"],
+                ),
+                borrower("//a:t", ("forward", "upstream"), "//a:t_upstream", &[]),
             ],
             &["//a:lib", "//a:t"],
         ),
@@ -246,8 +254,8 @@ fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
             "a test of the wrapper and not of the target that lists the file",
             vec![
                 library(),
-                borrower("//a:public", "upstream", "//a:lib", &[]),
-                borrower("//a:t", "crate", "//a:public", &[]),
+                borrower("//a:public", ("forward", "upstream"), "//a:lib", &[]),
+                borrower("//a:t", ("rust_test", "crate"), "//a:public", &[]),
             ],
             &["//a:lib", "//a:t"],
         ),
@@ -256,7 +264,7 @@ fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
             vec![
                 library(),
                 graph_rule_of_kind("//a:name", "alias", &["//a:lib"], &[]),
-                borrower("//a:t", "crate", "//a:name", &[]),
+                borrower("//a:t", ("rust_test", "crate"), "//a:name", &[]),
             ],
             &["//a:lib", "//a:t"],
         ),
@@ -264,13 +272,24 @@ fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
             "a manual test, which a directory scope leaves out too",
             vec![
                 library(),
-                borrower("//a:t", "crate", "//a:lib", &["manual"]),
+                borrower("//a:t", ("rust_test", "crate"), "//a:lib", &["manual"]),
+            ],
+            &["//a:lib"],
+        ),
+        (
+            "a rule of another kind that names its input crate",
+            vec![
+                library(),
+                borrower("//a:t", ("crates_deploy", "crate"), "//a:lib", &[]),
             ],
             &["//a:lib"],
         ),
         (
             "a dependent, which compiles only its own sources",
-            vec![library(), borrower("//a:t", "deps", "//a:lib", &[])],
+            vec![
+                library(),
+                borrower("//a:t", ("rust_test", "deps"), "//a:lib", &[]),
+            ],
             &["//a:lib"],
         ),
     ];

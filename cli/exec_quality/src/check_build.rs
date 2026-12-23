@@ -38,6 +38,7 @@ pub struct SharedChecks {
 #[derive(Debug, Default)]
 pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
+    pub(crate) unchecked: bool,
     pub(crate) unread: BTreeSet<String>,
 }
 

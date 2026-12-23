@@ -287,6 +287,7 @@ rust_test(
         "src/real/tests/tool_env/plan_asserts.rs",
         "src/real/tests/tool_env/recording.rs",
         "src/real/tests/tool_env/split_commands.rs",
+        "src/real/tests/tool_env/steady_output.rs",
         "src/real/tests/tool_env/widened_parity.rs",
         "src/real/tool_env.rs",
         "src/real/web.rs",

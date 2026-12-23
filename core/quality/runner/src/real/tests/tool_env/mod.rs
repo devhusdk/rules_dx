@@ -7,6 +7,7 @@ mod formatter_cases;
 mod plan_asserts;
 mod recording;
 mod split_commands;
+mod steady_output;
 mod widened_parity;
 
 use analyzer_cases::ANALYZER_CASES;

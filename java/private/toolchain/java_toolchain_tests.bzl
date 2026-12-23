@@ -31,6 +31,20 @@ def _jdk_without_jmods_impl(env, target):
 
 jdk_without_jmods_test = target_test(_jdk_without_jmods_impl)
 
+def _class_files_impl(env, target):
+    system = target[java_common.JavaToolchainInfo]._bootclasspath_info._system_inputs.to_list()
+    asserts.equals(env, ["jrt-fs.jar", "modules", "release"], sorted([file.basename for file in system]))
+    for file in system:
+        asserts.false(env, "remotejdk17_" in file.owner.repo_name, "%s is from a whole second JDK" % file.path)
+
+java_class_files_test = target_test(
+    _class_files_impl,
+    config_settings = {
+        "//command_line_option:java_language_version": "17",
+        "//command_line_option:java_runtime_version": "remotejdk_" + JAVA_MAJOR,
+    },
+)
+
 def _patched_jar_runtime_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "PatchJar")

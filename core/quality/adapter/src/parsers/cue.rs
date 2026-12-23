@@ -6,16 +6,9 @@ use super::common::{
     unformatted_file, unplaced,
 };
 use crate::ToolSeverity;
+use quality_plan_types::cue::{DISJUNCTION, MODULE_ERRORS, VALUE_ERRORS};
 
 const TOOL: &str = "cue";
-const DISJUNCTION: &str = "empty disjunction";
-pub const VALUE_ERRORS: [&str; 2] = [DISJUNCTION, "structural cycle"];
-pub const MODULE_ERRORS: [&str; 4] = [
-    "invalid module file ",
-    "language version ",
-    "module replace for ",
-    "no language version declared in module.cue",
-];
 
 #[derive(Debug, Clone, Copy)]
 pub struct VetFiles<'run> {

@@ -5,12 +5,12 @@ use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
-use quality_parse::entry::{RunnerError, read_resolves, read_sources};
+use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn split_tool(
+pub(crate) fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -81,7 +81,7 @@ fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
     Ok(RealBackend::new(tools, scratch_parent).with_unsafe_fixes(request.unsafe_fixes))
 }
 
-fn tool_paths(
+pub(crate) fn tool_paths(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -153,7 +153,7 @@ fn upstream_reports(entry: &RequestTool) -> UpstreamReports {
         files: entry
             .files
             .iter()
-            .filter(|pair| quality_parse::delegated::reads_file(&pair.0))
+            .filter(|pair| quality_plan_types::reads_file(&pair.0))
             .cloned()
             .collect(),
         reports: entry

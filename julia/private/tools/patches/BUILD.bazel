@@ -9,6 +9,7 @@ exports_files([
     "JET_docs.patch",
     "JSON.patch",
     "JuliaWorkspaces.patch",
+    "JuliaWorkspaces_lint.patch",
     "MacroTools.patch",
     "Preferences.patch",
     "StructUtils.patch",

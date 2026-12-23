@@ -8,8 +8,8 @@ use crate::commands::{
     markdown_check, perltidy_check, perltidy_fix, pmd_check, prettier_check, prettier_fix,
     pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix, ruff_format_check,
     ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check, scalafmt_fix,
-    spotbugs_check, staticcheck_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix,
-    tombi_format_check, tombi_lint, ty_check, vale_check, weeder_check,
+    spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix, tombi_format_check,
+    tombi_lint, ty_check, vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
 use std::path::Path;
@@ -355,11 +355,6 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ("clang-format fix", clang_format_fix(bin, &[c], None)),
         ("gofumpt check", gofumpt_check(bin, &[go], "go1.26")),
         ("gofumpt fix", gofumpt_fix(bin, &[go], "go1.26")),
-        ("staticcheck", staticcheck_check(bin, &[go], None)),
-        (
-            "staticcheck configured",
-            staticcheck_check(bin, &[go], Some("cfg")),
-        ),
     ]
 }
 
@@ -1243,16 +1238,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "gofumpt fix",
             vec![BIN, "-lang=go1.26", "-w", "/scratch/Sample.go"],
             "",
-        ),
-        (
-            "staticcheck",
-            vec![BIN, "-f", "json", "/scratch/Sample.go"],
-            "",
-        ),
-        (
-            "staticcheck configured",
-            vec![BIN, "-f", "json", "/scratch/Sample.go"],
-            "cfg",
         ),
     ];
     assert_eq!(actual, expected);

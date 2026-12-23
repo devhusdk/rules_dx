@@ -1,175 +1,6 @@
 use super::*;
-
-#[test]
-fn scratch_materializes_and_cleans_up() {
-    let parent_tmp = dx_test_scratch::tempdir("dx-materialize-");
-    let parent = parent_tmp.path().to_path_buf();
-    std::fs::create_dir_all(&parent).expect("materialize parent");
-    let source = parent.join("native-taplo.toml");
-    std::fs::write(&source, b"config = true\n").expect("closure source");
-    let scratch = Scratch::create(&parent).expect("scratch");
-    let root = scratch.root().to_owned();
-    assert!(root.is_dir());
-    #[cfg(unix)]
-    let linked_target = source.clone();
-    let staged = materialize(
-        &scratch,
-        &[
-            MirrorFile {
-                mirror_rel: PathBuf::from("src/main.rs"),
-                contents: MirrorContents::Bytes(b"fn main() {}\n".to_vec()),
-            },
-            MirrorFile {
-                mirror_rel: PathBuf::from("taplo.toml"),
-                contents: MirrorContents::Link(source),
-            },
-        ],
-    )
-    .expect("materialize");
-    assert_eq!(
-        std::fs::read(root.join("src/main.rs")).expect("read back"),
-        b"fn main() {}\n"
-    );
-    assert_eq!(
-        std::fs::read(root.join("taplo.toml")).expect("closure entry"),
-        b"config = true\n"
-    );
-    let closure = staged
-        .iter()
-        .find(|file| file.mirror_rel == *"taplo.toml")
-        .expect("staged closure entry");
-    assert_eq!(
-        closure.contents,
-        StagedContents::Linked,
-        "a closure file beside the scratch is never copied"
-    );
-    assert_eq!(
-        staged[0],
-        StagedFile {
-            mirror_rel: PathBuf::from("src/main.rs"),
-            contents: StagedContents::Bytes,
-        }
-    );
-    #[cfg(unix)]
-    assert_eq!(
-        std::fs::read_link(root.join("taplo.toml")).expect("symlink preferred on unix"),
-        linked_target,
-    );
-    drop(scratch);
-    assert!(!root.exists(), "scratch is removed on drop");
-    parent_tmp.close().expect("materialize cleanup");
-}
-
-#[test]
-fn materialize_copies_closure_entry_when_link_path_exists() {
-    let parent_tmp = dx_test_scratch::tempdir("dx-fallback-");
-    let parent = parent_tmp.path().to_path_buf();
-    std::fs::create_dir_all(&parent).expect("fallback parent");
-    let source = parent.join("native.toml");
-    std::fs::write(&source, b"config = true\n").expect("closure source");
-    let scratch = Scratch::create(&parent).expect("scratch");
-    let dest = scratch.root().join("taplo.toml");
-    std::fs::write(&dest, b"stale\n").expect("pre-existing link path");
-    let staged = materialize(
-        &scratch,
-        &[MirrorFile {
-            mirror_rel: PathBuf::from("taplo.toml"),
-            contents: MirrorContents::Link(source),
-        }],
-    )
-    .expect("fallback copy");
-    assert_eq!(
-        staged[0].contents,
-        StagedContents::Copied,
-        "an occupied name cannot become a link, so the fallback copy reports itself"
-    );
-    assert_eq!(
-        std::fs::read(&dest).expect("copied entry"),
-        b"config = true\n"
-    );
-    assert!(
-        !std::fs::symlink_metadata(&dest)
-            .expect("metadata")
-            .file_type()
-            .is_symlink(),
-        "fallback copies instead of linking"
-    );
-    scratch.close().expect("close");
-    parent_tmp.close().expect("fallback cleanup");
-}
-
-#[test]
-fn materialize_rejects_symlink_directory_escape() {
-    let parent_tmp = dx_test_scratch::tempdir("dx-symlink-dir-");
-    let parent = parent_tmp.path().to_path_buf();
-    let outside = parent.join("outside");
-    std::fs::create_dir_all(&outside).expect("outside dir");
-    let scratch = Scratch::create(&parent).expect("scratch");
-    let root = scratch.root().to_owned();
-    dx_os_sys_core::fs::link_dir(&outside, &root.join("evil")).expect("plant directory link");
-    let err = materialize(
-        &scratch,
-        &[MirrorFile {
-            mirror_rel: PathBuf::from("evil/pwned"),
-            contents: MirrorContents::Bytes(b"pwned\n".to_vec()),
-        }],
-    )
-    .expect_err("symlink prefix must fail");
-    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-    assert!(!outside.join("pwned").exists(), "outside stays clean");
-    scratch.close().expect("close");
-    parent_tmp.close().expect("cleanup");
-}
-
-#[test]
-fn materialize_rejects_a_directory_source() {
-    let parent_tmp = dx_test_scratch::tempdir("dx-mirror-dir-");
-    let parent = parent_tmp.path().to_path_buf();
-    let outside = parent.join("outside");
-    std::fs::create_dir_all(outside.join("nested")).expect("outside dir");
-    let scratch = Scratch::create(&parent).expect("scratch");
-    let err = materialize(
-        &scratch,
-        &[MirrorFile {
-            mirror_rel: PathBuf::from("tree"),
-            contents: MirrorContents::Link(outside.clone()),
-        }],
-    )
-    .expect_err("mirror entries are immutable files, never trees");
-    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-    assert_eq!(classify(&outside).expect("outside"), EntryKind::Directory);
-    assert!(outside.join("nested").is_dir(), "the tree is untouched");
-    scratch.close().expect("close");
-    parent_tmp.close().expect("cleanup");
-}
-
-#[test]
-#[cfg(unix)]
-fn materialize_rejects_symlink_file_overwrite() {
-    let parent_tmp = dx_test_scratch::tempdir("dx-symlink-file-");
-    let parent = parent_tmp.path().to_path_buf();
-    let outside = parent.join("secret");
-    std::fs::write(&outside, b"secret\n").expect("outside file");
-    let scratch = Scratch::create(&parent).expect("scratch");
-    let root = scratch.root().to_owned();
-    std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant file symlink");
-    let err = materialize(
-        &scratch,
-        &[MirrorFile {
-            mirror_rel: PathBuf::from("link"),
-            contents: MirrorContents::Bytes(b"pwned\n".to_vec()),
-        }],
-    )
-    .expect_err("symlink target must fail");
-    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-    assert_eq!(
-        std::fs::read(&outside).expect("outside read"),
-        b"secret\n",
-        "outside unchanged"
-    );
-    scratch.close().expect("close");
-    parent_tmp.close().expect("cleanup");
-}
+use quality_exec_schema::spawn;
+use std::time::{Duration, UNIX_EPOCH};
 
 fn pair(key: &str, value: &str) -> (OsString, OsString) {
     (OsString::from(key), OsString::from(value))
@@ -215,6 +46,8 @@ fn hermetic_env_is_deterministic_for_an_empty_ambient() {
             pair("TMP", "/tmp/dx"),
             pair("LANG", "C.UTF-8"),
             pair("TZ", "UTC"),
+            pair("SOURCE_DATE_EPOCH", "315532800"),
+            pair("PYTHONHASHSEED", "0"),
             pair("LD_LIBRARY_PATH", "/lib"),
         ]
     );
@@ -264,6 +97,31 @@ fn hermetic_env_pins_locale_and_time() {
     assert!(env.contains(&pair("LANG", "C.UTF-8")));
     assert!(env.contains(&pair("TZ", "UTC")));
     assert!(env.contains(&pair("LC_ALL", "de_DE.UTF-8")));
+}
+
+#[test]
+fn a_python_tool_stamps_and_hashes_alike_in_every_run() {
+    let session = dx_test_scratch::tempdir("a_python_tool_stamps_and_hashes_alike");
+    let root = session.path();
+    let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let env = hermetic_env(root, &[], &ambient);
+    let source = dx_test_scratch::write_at(root, "tool.py", "");
+    let script = "import py_compile, sys; \
+                  print(hash('dx'), open(py_compile.compile(sys.argv[1]), 'rb').read()[4:16])";
+    let argv = [
+        dx_testing::env_file("DX_TEST_PYTHON").into_os_string(),
+        OsString::from("-c"),
+        OsString::from(script),
+        source.clone().into_os_string(),
+    ];
+    let runs = [1, 1_000_000_000].map(|seconds| {
+        dx_test_scratch::set_modified(&source, UNIX_EPOCH + Duration::from_secs(seconds))
+            .expect("source time");
+        let run = spawn::run(&argv, root, &env, dx_test_wait::time_left()).expect("python runs");
+        assert_eq!(run.exit, Ok(0), "{}", String::from_utf8_lossy(&run.stderr));
+        String::from_utf8(run.stdout).expect("text")
+    });
+    assert_eq!(runs[0], runs[1]);
 }
 
 #[test]

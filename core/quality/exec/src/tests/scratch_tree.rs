@@ -162,3 +162,24 @@ fn scratch_root_is_a_drive_path_with_backslashes() {
     assert!(!text.contains('/') && !text.starts_with(r"\\"), "{text}");
     scratch.close().expect("close");
 }
+
+#[cfg(unix)]
+#[test]
+fn scratch_never_writes_through_a_link() {
+    let root = temp("write_link");
+    let outside = root.join("outside");
+    fs::write(&outside, "kept").expect("outside file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    std::os::unix::fs::symlink(&outside, scratch.root().join("link")).expect("link");
+    for refused in [
+        scratch.write("link", b"changed"),
+        scratch.copy("link", &outside),
+    ] {
+        assert_eq!(
+            refused.expect_err("a link is refused").kind(),
+            ErrorKind::InvalidInput
+        );
+    }
+    assert_eq!(fs::read_to_string(&outside).expect("outside"), "kept");
+    scratch.close().expect("close");
+}

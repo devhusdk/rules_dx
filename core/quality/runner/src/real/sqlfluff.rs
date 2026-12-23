@@ -1,21 +1,10 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
-use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
-use quality_commands::commands;
 use quality_preflight::{sqlfluff_config, sqlfluff_preflight};
 
-use super::check::{CheckCall, ToolDef};
-use super::{RealBackend, RealTool, RunnerError, Scratch, execution, missing_base, parse_read};
-
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "sqlfluff",
-    run: |backend, call| match call.config {
-        Some(bound) => backend.check_sqlfluff(call, bound),
-        None => Err(missing_base(call.tool_id)),
-    },
-};
+use super::{RealTool, RunnerError, Scratch, execution};
 
 struct ConfigRun {
     config: PathBuf,
@@ -28,47 +17,6 @@ pub(super) struct SqlfluffRun {
     pub dialect: &'static str,
     pub files: Vec<PathBuf>,
     pub merged: Option<String>,
-}
-
-impl RealBackend {
-    pub(super) fn check_sqlfluff(
-        &self,
-        call: &CheckCall<'_>,
-        config: &Path,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let CheckCall {
-            capability,
-            staged,
-            tool,
-            tool_id,
-            ..
-        } = *call;
-        if !tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                "sqlfluff has no delegated mode".to_owned(),
-            ));
-        }
-        let files: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
-        let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
-        let mut findings = Vec::new();
-        for run in &runs {
-            let run_files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
-            let invocation = if capability == "format" {
-                commands::sqlfluff_format_check(&tool.binary, &run_files, &run.config, run.dialect)
-            } else {
-                commands::sqlfluff_check(&tool.binary, &run_files, &run.config, run.dialect)
-            };
-            let out = self.run(tool_id, tool, &invocation, &staged.scratch)?;
-            let names: Vec<String> = run_files
-                .iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            findings.extend(parse_read(call, "sqlfluff", &out, &strs)?);
-        }
-        Ok(findings)
-    }
 }
 
 fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static str, RunnerError> {

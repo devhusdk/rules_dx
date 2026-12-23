@@ -1,6 +1,5 @@
 use super::{
-    BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
-    execution,
+    BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
 use dx_host::Os;
 use quality_adapter::parsers::cue;
@@ -438,48 +437,6 @@ fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) 
     }
 }
 
-pub(super) fn apply(
-    tool_id: &str,
-    tool: &RealTool,
-    program: Option<&Path>,
-    scratch: &Scratch,
-    env: &mut Vec<(OsString, OsString)>,
-    os: Os,
-) -> Result<(), RunnerError> {
-    let changes = changes(tool_id, tool, program, os)?;
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let exec_root =
-        std::env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
-    let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
-    for change in &changes {
-        let (key, value, planned) = match *change {
-            Change::MakeDir(rel) => {
-                let dir = scratch.root().join(rel);
-                std::fs::create_dir_all(&dir)
-                    .map_err(|err| execution(tool_id, format!("{}: {err}", dir.display())))?;
-                continue;
-            }
-            Change::Set(key, value, ref planned) => (key, value, planned),
-            Change::Absolute(_) | Change::Unset(_) | Change::UnsetPrefix(_) => {
-                edit(env, change, &exec_root);
-                continue;
-            }
-        };
-        let resolved = match planned.as_deref() {
-            Some(text) => PathBuf::from(quality_exec_schema::expanded(text, roots.0, roots.1)),
-            None => match host_value(value) {
-                Some(found) => found,
-                None => continue,
-            },
-        };
-        prepare(tool_id, value, &resolved)?;
-        env_key::set(env, key, resolved.into_os_string());
-    }
-    Ok(())
-}
-
 fn host_value(value: Value) -> Option<PathBuf> {
     match value {
         Value::System32 => {
@@ -492,18 +449,6 @@ fn host_value(value: Value) -> Option<PathBuf> {
         | Value::TexLiveConfig
         | Value::Text(_) => None,
     }
-}
-
-fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> {
-    let made = match value {
-        Value::BesideScratchDir(_) | Value::ScratchDir(_) => std::fs::create_dir_all(path),
-        Value::ScratchFile(_) => path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(path, b"")),
-        Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => Ok(()),
-    };
-    made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
 }
 
 pub(super) fn plan(

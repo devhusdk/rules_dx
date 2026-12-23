@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Findings, Latest, compare_declared};
 use core::cmp::Ordering;
+use dx_version_order::OpamVersion;
 use std::fs;
 use std::path::Path;
 
@@ -120,60 +121,7 @@ fn is_prerelease(version: &str) -> bool {
 }
 
 fn version_cmp(left: &str, right: &str) -> Ordering {
-    let (mut head_l, mut head_r) = (left, right);
-    loop {
-        let (text_l, after_text_l) = split_run(head_l, |ch| !ch.is_ascii_digit());
-        let (text_r, after_text_r) = split_run(head_r, |ch| !ch.is_ascii_digit());
-        let order = text_cmp(text_l, text_r);
-        if order != Ordering::Equal {
-            return order;
-        }
-        let (digits_l, rest_l) = split_run(after_text_l, |ch| ch.is_ascii_digit());
-        let (digits_r, rest_r) = split_run(after_text_r, |ch| ch.is_ascii_digit());
-        let ordering = number_cmp(digits_l, digits_r);
-        if ordering != Ordering::Equal {
-            return ordering;
-        }
-        if rest_l.is_empty() && rest_r.is_empty() {
-            return Ordering::Equal;
-        }
-        (head_l, head_r) = (rest_l, rest_r);
-    }
-}
-
-fn split_run<F: Fn(char) -> bool>(text: &str, keep: F) -> (&str, &str) {
-    let end = text.find(|ch| !keep(ch)).unwrap_or(text.len());
-    text.split_at(end)
-}
-
-fn number_cmp(left: &str, right: &str) -> Ordering {
-    let (trimmed_l, trimmed_r) = (left.trim_start_matches('0'), right.trim_start_matches('0'));
-    trimmed_l
-        .len()
-        .cmp(&trimmed_r.len())
-        .then_with(|| trimmed_l.cmp(trimmed_r))
-}
-
-fn text_cmp(left: &str, right: &str) -> Ordering {
-    let weight = |letter: Option<char>| match letter {
-        Some('~') => -1i32,
-        None => 0i32,
-        Some(ch) if ch.is_ascii_alphabetic() => i32::try_from(u32::from(ch)).unwrap_or(i32::MAX),
-        Some(ch) => i32::try_from(u32::from(ch))
-            .unwrap_or(i32::MAX)
-            .saturating_add(256),
-    };
-    let (mut chars_l, mut chars_r) = (left.chars(), right.chars());
-    loop {
-        let (next_l, next_r) = (chars_l.next(), chars_r.next());
-        if next_l.is_none() && next_r.is_none() {
-            return Ordering::Equal;
-        }
-        let order = weight(next_l).cmp(&weight(next_r));
-        if order != Ordering::Equal {
-            return order;
-        }
-    }
+    OpamVersion::new(left).cmp(&OpamVersion::new(right))
 }
 
 #[cfg(test)]
@@ -252,13 +200,5 @@ build: ["dune" "build"]
         assert_eq!(found.candidates.len(), 1);
         assert_eq!(found.candidates[0].latest, "0.9.0~rc1");
         assert!(found.candidates[0].prerelease);
-    }
-
-    #[test]
-    fn orders_versions_like_opam() {
-        assert_eq!(version_cmp("0.8.10", "0.8.5"), Ordering::Greater);
-        assert_eq!(version_cmp("1.0~rc1", "1.0"), Ordering::Less);
-        assert_eq!(version_cmp("1.0+x", "1.0"), Ordering::Greater);
-        assert_eq!(version_cmp("2.0", "2.0"), Ordering::Equal);
     }
 }

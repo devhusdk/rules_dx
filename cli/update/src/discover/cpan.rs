@@ -1,7 +1,8 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
+use super::{Fetch, Findings, Latest, compare_declared, unquote};
 use core::cmp::Ordering;
+use dx_version_order::CpanVersion;
 use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
@@ -70,29 +71,7 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
 }
 
 fn version_cmp(left: &str, right: &str) -> Ordering {
-    semver_cmp(&dotted(left), &dotted(right))
-}
-
-fn dotted(version: &str) -> String {
-    if let Some(rest) = version.strip_prefix('v') {
-        return rest.to_owned();
-    }
-    let Some((whole, fraction)) = version.split_once('.') else {
-        return version.to_owned();
-    };
-    if fraction.contains('.') {
-        return version.to_owned();
-    }
-    let mut padded = fraction.to_owned();
-    while padded.len() % 3 != 0 {
-        padded.push('0');
-    }
-    let segments: Vec<String> = padded
-        .as_bytes()
-        .chunks(3)
-        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
-        .collect();
-    format!("{whole}.{}", segments.join("."))
+    CpanVersion::parse(left).cmp(&CpanVersion::parse(right))
 }
 
 #[cfg(test)]
@@ -119,21 +98,6 @@ mod tests {
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())
-    }
-
-    #[test]
-    fn decimal_and_dotted_versions_order_like_perl() {
-        assert_eq!(version_cmp("1.9", "1.10"), Ordering::Greater);
-        assert_eq!(version_cmp("1.10", "1.09"), Ordering::Greater);
-        assert_eq!(version_cmp("v1.0.36", "v1.0.35"), Ordering::Greater);
-        assert_eq!(version_cmp("0.5", "0.500"), Ordering::Equal);
-        assert_eq!(version_cmp("20260826", "20260825"), Ordering::Greater);
-    }
-
-    #[test]
-    fn a_trial_release_sorts_below_its_release() {
-        assert_eq!(version_cmp("v1.2", "v1.2.0"), Ordering::Equal);
-        assert_eq!(version_cmp("v1.2.3-TRIAL", "v1.2.3"), Ordering::Less);
     }
 
     #[test]
@@ -176,5 +140,27 @@ mod tests {
         );
         let found = outdated("perl", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);
+    }
+
+    #[test]
+    fn an_underscore_is_part_of_the_number() {
+        for (declared, published, expected) in [
+            ("1.23_01", "1.20", None),
+            ("1.23_01", "1.2301", None),
+            ("1.23_01", "1.24", Some("1.24")),
+            ("1.23", "1.23_01", Some("1.23_01")),
+        ] {
+            let body = serde_json::json!({"version": published}).to_string();
+            let found = outdated(
+                "perl",
+                &[format!("requires 'Demo', '== {declared}';\n")],
+                &[],
+                false,
+                DEFAULT_BASE,
+                &|_: &str| Ok(body.clone()),
+            );
+            let latest = found.candidates.first().map(|item| item.latest.as_str());
+            assert_eq!(latest, expected, "{declared} with {published}");
+        }
     }
 }

@@ -129,6 +129,14 @@ fn module_versions_follow_bazel_order() {
         ("1.0.0", "", Less),
         ("5.4.6.bcr.1", "5.4.6", Greater),
         ("1.0.0", "1.0.0", Equal),
+        ("", "", Equal),
+        ("20230802.0", "20230802.0.bcr.1", Less),
+        ("1.0.0-1", "1.0.0-rc", Less),
+        ("1.9", "1.x", Less),
+        ("9999999999999999999", "18446744073709551615", Less),
+        ("1.01", "1.1", Less),
+        ("1.01", "1.0", Greater),
+        ("1.01.0", "1.1", Less),
     ] {
         assert_eq!(
             compare_module_versions(left_value, right_value),

@@ -1,23 +1,11 @@
 use super::*;
 use crate::{FileInput, StageSpec};
-use core::fmt::Write as _;
 
 pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
 
-pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
-
 pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
-pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
 pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
-pub(super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
-{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"use is_empty","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":"!v.is_empty()","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}
-{"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":null}"#;
-pub(super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/dx/qual/libdx_qual-1134879743.rlib","emit":"link"}
-{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/main.rs","byte_start":24,"byte_end":29,"line_start":2,"line_end":2,"column_start":13,"column_end":17,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
-{"$message_type":"diagnostic","message":"aborting due to previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
-pub(super) const BUILDIFIER_INVALID: &str =
-    r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
 
 pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
 
@@ -83,13 +71,6 @@ pub(super) fn rustfmt_tool() -> RealTool {
     RealTool {
         edition: Some("2021".to_owned()),
         ..bound_tool("rustfmt.toml", b"")
-    }
-}
-
-pub(super) fn gofumpt_tool() -> RealTool {
-    RealTool {
-        edition: Some("go1.26".to_owned()),
-        ..plain_tool()
     }
 }
 
@@ -294,160 +275,6 @@ pub(super) fn roundtrip_rustfmt(
     })
 }
 
-fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
-    use std::fs;
-    if tree.iter().any(|known| known == file) {
-        return Ok(());
-    }
-    tree.push(file.to_path_buf());
-    let text = fs::read_to_string(file)
-        .map_err(|err| format!("failed to read {}: {err}", file.display()))?;
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let dir = file.parent().unwrap_or_else(|| Path::new(""));
-    let base = if matches!(stem.as_ref(), "lib" | "main" | "mod") {
-        dir.to_path_buf()
-    } else {
-        dir.join(stem.as_ref())
-    };
-    let mut path_attr: Option<String> = None;
-    for line in text.lines() {
-        let trimmed = line.trim_end();
-        if let Some(value) = trimmed
-            .strip_prefix("#[path = \"")
-            .and_then(|rest| rest.strip_suffix("\"]"))
-        {
-            path_attr = Some(value.to_owned());
-            continue;
-        }
-        let attr = path_attr.take();
-        let Some(name) = trimmed
-            .strip_prefix("mod ")
-            .or_else(|| line.strip_prefix("pub mod "))
-            .and_then(|rest| rest.strip_suffix(';'))
-        else {
-            continue;
-        };
-        let flat = attr.map_or_else(|| base.join(format!("{name}.rs")), |value| dir.join(value));
-        if !flat.is_file() {
-            return Err(format!(
-                "failed to resolve mod `{name}`: {} does not exist",
-                flat.display()
-            ));
-        }
-        module_tree(&flat, tree)?;
-    }
-    Ok(())
-}
-
-pub(super) fn module_files(argv: &[OsString]) -> Result<Vec<PathBuf>, String> {
-    let mut tree = Vec::new();
-    for arg in argv.iter().skip(1) {
-        let path = Path::new(arg);
-        if path.extension() == Some(OsStr::new("rs")) {
-            module_tree(path, &mut tree)?;
-        }
-    }
-    Ok(tree)
-}
-
-fn has_trailing_space(bytes: &[u8]) -> bool {
-    bytes
-        .split(|byte| *byte == b'\n')
-        .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"))
-}
-pub(super) fn module_rustfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    assert_hermetic(env);
-    let tree = match module_files(argv) {
-        Ok(tree) => tree,
-        Err(message) => {
-            return Ok(ChildOutput {
-                code: Some(1),
-                stdout: Vec::new(),
-                stderr: format!("Error writing files: {message}\n").into_bytes(),
-            });
-        }
-    };
-    let check = argv.iter().any(|arg| arg == "--check");
-    let mut stdout = String::new();
-    for file in &tree {
-        let bytes = fs::read(file)?;
-        if !has_trailing_space(&bytes) {
-            continue;
-        }
-        if check {
-            write!(stdout, "Diff in {}:1:\n-x  \n+x\n", file.display())
-                .map_err(io::Error::other)?;
-            continue;
-        }
-        let mut fixed = Vec::with_capacity(bytes.len());
-        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-            let body = line.strip_suffix(b"\n").unwrap_or(line);
-            fixed.extend_from_slice(trim_end(body));
-            if line.ends_with(b"\n") {
-                fixed.push(b'\n');
-            }
-        }
-        fs::write(file, fixed)?;
-    }
-    Ok(ChildOutput {
-        code: Some(i32::from(!stdout.is_empty())),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-pub(super) fn placeholder_children_rustfmt(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    if !argv.iter().any(|arg| arg == "--check") {
-        let tree = module_files(argv).unwrap_or_default();
-        for child in tree.iter().skip(1) {
-            if fs::metadata(child)?.len() > 0 {
-                return Ok(ChildOutput {
-                    code: Some(2),
-                    stdout: Vec::new(),
-                    stderr: format!("child with bytes {}\n", child.display()).into_bytes(),
-                });
-            }
-        }
-    }
-    module_rustfmt(argv, cwd, env)
-}
-pub(super) fn unclosed_rustfmt(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    let tree = module_files(argv).unwrap_or_default();
-    let mut stderr = String::new();
-    for file in &tree {
-        let text = fs::read_to_string(file)?;
-        if text.contains("( {") {
-            write!(
-                stderr,
-                "error: this file contains an unclosed delimiter\n --> {}:1:4\n",
-                file.display()
-            )
-            .map_err(io::Error::other)?;
-        }
-    }
-    if stderr.is_empty() {
-        return module_rustfmt(argv, cwd, env);
-    }
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: stderr.into_bytes(),
-    })
-}
 pub(super) fn buildifier_plain(
     argv: &[OsString],
     _cwd: &Path,
@@ -458,61 +285,6 @@ pub(super) fn buildifier_plain(
     Ok(ChildOutput {
         code: Some(0),
         stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-pub(super) fn buildifier_invalid(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let stdout = BUILDIFIER_INVALID.replace("FILE", &json_escape(&file));
-    Ok(ChildOutput {
-        code: Some(4),
-        stdout: stdout.into_bytes(),
-        stderr: format!("{file}:3:1: syntax error near unexpected token\n").into_bytes(),
-    })
-}
-fn check_buildifier_hinted(cwd: &Path) {
-    assert!(
-        cwd.ends_with("cfg"),
-        "hinted buildifier runs from the config dir"
-    );
-}
-pub(super) fn buildifier_hinted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    check_buildifier_hinted(cwd);
-    buildifier_plain(argv, cwd, env)
-}
-pub(super) fn buildifier_far(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let stdout = BUILDIFIER_FAR.replace("FILE", &json_escape(&last_file(argv)));
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn garbage_stdout(
-    _argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: b"[]".to_vec(),
         stderr: Vec::new(),
     })
 }
@@ -1083,53 +855,6 @@ pub(super) fn taplo_either(
     })
 }
 
-pub(super) fn taplo_reads_disk(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let bytes = fs::read(&file)?;
-    if argv.iter().any(|arg| arg == "--check") {
-        let dirty = String::from_utf8_lossy(&bytes).contains("a=1");
-        let stderr = if dirty {
-            format!(
-                "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
-            )
-            .into_bytes()
-        } else {
-            Vec::new()
-        };
-        return Ok(ChildOutput {
-            code: Some(i32::from(dirty)),
-            stdout: Vec::new(),
-            stderr,
-        });
-    }
-    fs::write(&file, b"a = 1\n")?;
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn taplo_garbage(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let _unused = last_file(argv);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: b"unexpected taplo output".to_vec(),
-    })
-}
-
 pub(super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString)]) {
     assert_hermetic(env);
     assert!(
@@ -1360,28 +1085,6 @@ pub(super) fn roundtrip_pydoclint(
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-fn check_vale_hinted(cwd: &Path) {
-    assert!(
-        cwd.ends_with("vdir"),
-        "hinted vale runs from the config dir"
-    );
-}
-
-pub(super) fn vale_hinted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    check_vale_hinted(cwd);
-    let stdout = VALE_ALERT.replace("FILE", &json_escape(&last_file(argv)));
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: stdout.into_bytes(),
         stderr: Vec::new(),
     })
 }

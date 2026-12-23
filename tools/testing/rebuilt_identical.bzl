@@ -9,24 +9,19 @@ visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/
 
 _ACTION_ENV = "//command_line_option:action_env"
 
-_HOST_ACTION_ENV = "//command_line_option:host_action_env"
-
 _VARIANTS = {"first": [], "second": ["TZ=America/New_York"]}
 
-def _split_impl(settings, attr):
+def _split_impl(settings, _attr):
     uncovered = coverage_settings(settings)
     return {
-        variant: uncovered | {
-            _ACTION_ENV: settings[_ACTION_ENV] + env,
-            _HOST_ACTION_ENV: settings[_HOST_ACTION_ENV] + (env if attr.in_exec else []),
-        }
+        variant: uncovered | {_ACTION_ENV: settings[_ACTION_ENV] + env}
         for variant, env in _VARIANTS.items()
     }
 
 _split = transition(
     implementation = _split_impl,
-    inputs = [_ACTION_ENV, _HOST_ACTION_ENV] + COVERAGE_SETTINGS,
-    outputs = [_ACTION_ENV, _HOST_ACTION_ENV] + COVERAGE_SETTINGS,
+    inputs = [_ACTION_ENV] + COVERAGE_SETTINGS,
+    outputs = [_ACTION_ENV] + COVERAGE_SETTINGS,
 )
 
 _MAX_DEPTH = 10000
@@ -180,11 +175,15 @@ def _compared_actions(variants, tools, given, unstable):
     builds = []
     staged = []
     for action, other in pairs:
-        if action.mnemonic in unstable or action.outputs[0].path == other.outputs[0].path:
+        if action.outputs[0].path == other.outputs[0].path:
             continue
         record = json.decode(action.record)
         other_record = json.decode(other.record)
         replayed = record["argv"] == other_record["argv"] and record["env"] == other_record["env"]
+        if action.mnemonic in unstable:
+            if replayed:
+                problems.append("both builds share the unstable %s of %s, so they cannot show that its outputs differ" % (action.mnemonic, action.label))
+            continue
         reason = skip_reason(record, tools) if replayed else ""
         if reason:
             problems.append("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason))
@@ -199,19 +198,9 @@ def _compared_actions(variants, tools, given, unstable):
         problems.append("the targets have no spawn action to build twice")
     return struct(builds = builds, problems = problems, staged = staged, tools = tools)
 
-def _compared_files(label, variants):
-    """Returns the manifest entry of the default outputs of both variants, whose exec configurations differ."""
-    first, second = [_default_files(targets) for targets in variants]
-    return struct(
-        builds = [_build(str(label), "output", first, second)],
-        problems = [] if first else ["the targets have no output files"],
-        staged = [depset(first + second)],
-        tools = {},
-    )
-
 def _impl(ctx):
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_files(ctx.label, variants) if ctx.attr.in_exec else _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
+    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
@@ -236,7 +225,6 @@ rebuilt_identical_test = rule(
     doc = "Builds targets a second time in another output tree, replays each action whose key both builds share, and fails when an output differs or an action ran only once.",
     test = True,
     attrs = {
-        "in_exec": attr.bool(doc = "Vary the exec configuration too, for targets that build their outputs in one, like a prebuilt recipe, and compare only the default outputs."),
         "targets": attr.label_list(
             allow_empty = False,
             aspects = [full_replay_aspect],
@@ -249,7 +237,7 @@ rebuilt_identical_test = rule(
             doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
         ),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
-        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output."),
+        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or have one action key in both builds."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",
             executable = True,

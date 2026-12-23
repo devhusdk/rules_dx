@@ -40,6 +40,12 @@ mod tests {
         ("TOOL_OUTPUT", &["both builds use one output of "]),
         ("TREE", &["_tree_random/sub/file (", REPLAY]),
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
+        ("UNMAPPED", &["_unmapped_random.txt (", REBUILD]),
+        ("UNMAPPED_INPUT", &["_unmapped_random.txt (", REBUILD]),
+        (
+            "UNSTABLE_MAPPED",
+            &["both builds share the unstable RebuiltIdenticalToy of "],
+        ),
         (
             "UNSTABLE_MISSING",
             &["no action has the unstable mnemonic Missing"],
@@ -64,6 +70,7 @@ mod tests {
         for (toy, reasons) in FAILURES {
             let (passed, stderr) = run(toy);
             assert!(!passed, "{toy} passed");
+            assert!(!stderr.is_empty(), "{toy} failed without a message");
             for line in stderr.lines() {
                 for reason in *reasons {
                     assert!(line.contains(reason), "{toy}: no {reason:?} in {line}");

@@ -156,6 +156,7 @@ _TOYS = {
     "time_zone": {"contents": ["time_zone"]},
     "time_zone_default_env": {"contents": ["time_zone"], "default_env": True},
     "tree": {"contents": ["random"], "tree": True},
+    "unmapped": {"contents": ["random"], "mapped": False},
 }
 
 _EXTERNAL = "@llvm//:defs"
@@ -168,6 +169,7 @@ _READERS = {
     "external_intermediate": {"passed_on": [_EXTERNAL]},
     "two_configurations": {"modes": ["random_in_opt"]},
     "two_stable_configurations": {"modes": ["mode"]},
+    "unmapped_input": {"compile_data": ["unmapped"]},
 }
 
 def rebuilt_identical_behaviour_test(name):
@@ -185,9 +187,10 @@ def rebuilt_identical_behaviour_test(name):
     tests = {toy: {"targets": [target]} for toy, target in toys.items()} | {
         "external_given": {"given_toolchains": ["cc"], "targets": [toys["external_given"]]},
         "listed_tool": {"targets": [toys["hidden_tool"]], "tools": [":rebuilt_identical_toy"]},
-        "unstable_intermediate": {"targets": [toys["compile_data"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
+        "unstable_intermediate": {"targets": [toys["unmapped_input"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
+        "unstable_mapped": {"targets": [toys["compile_data"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
         "unstable_missing": {"targets": [toys["fixed"]], "unstable_mnemonics": ["Missing"]},
-        "unstable_output": {"targets": [toys["random"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
+        "unstable_output": {"targets": [toys["unmapped"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
     }
     env = {}
     data = []

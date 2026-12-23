@@ -418,17 +418,17 @@ fn read_patches(dir: &Path) -> Result<BTreeMap<String, String>, String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let [module_path, sdk_path, json_out, rust_out] = args else {
+    let [module_path, patches_build, sdk_path, json_out, rust_out] = args else {
         return Err(
-            "usage: module_patches <MODULE.bazel> <go_sdk.json> <out.json> <out.rs>".to_owned(),
+            "usage: module_patches <MODULE.bazel> <patches/BUILD.bazel> <go_sdk.json> <out.json> <out.rs>"
+                .to_owned(),
         );
     };
-    let module_file = Path::new(module_path);
-    let source = read_file(module_file)?;
+    let source = read_file(Path::new(module_path))?;
     let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
     let sdk = serde_json::from_str(&read_file(Path::new(sdk_path))?)
         .map_err(|error| format!("{sdk_path}: {error}"))?;
-    let texts = read_patches(&module_file.with_file_name("patches"))?;
+    let texts = read_patches(&Path::new(patches_build).with_file_name(""))?;
     let found = module_patches(&module)?;
     let rust = user_patches_rs(&found, &sdk, &texts)?;
     for (out, content) in [(json_out, format!("{found:#}\n")), (rust_out, rust)] {

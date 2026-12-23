@@ -977,7 +977,8 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 func resolverIndex(lang *rustLang, entries ...struct {
 	pkg  string
 	name string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	var files []*rule.File
 	for _, entry := range entries {
 		r := rule.NewRule(libraryKind, entry.name)
@@ -1684,16 +1685,20 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 		{"kept generated label", "", "", bothTwo, `["//lib/dep"] + ` + bothTwo},
 		{"kept branch", "", "", branch, `["//lib/dep"] + ` + branch},
 		{"kept in the list", "", "", listed, listed},
-		{"no default", "", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": ["//hand:x"]})`,
-			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": ["//hand:x"]})`},
+		{
+			"no default", "", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": ["//hand:x"]})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": ["//hand:x"]})`,
+		},
 		{"parentheses", "", "", `(["//hand:y"]) + (` + both + `)`, `["//hand:y", "//lib/dep"] + ` + written + " + " + hand},
 		{"generated only", "", "", win, `["//lib/dep"] + ` + win},
 		{"constant", "COMMON = [\"//hand:x\"]\n", "", `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
 		{"constant with a generated label", "COMMON = [\"//hand:x\", \"@//lib/win\"]\n", "", `["//hand:y"] + COMMON`, `COMMON + ["//hand:y", "//lib/dep"]`},
 		{"constant and select", "COMMON = [\"//hand:x\"]\n", "", `COMMON + ` + both, `COMMON + ["//lib/dep"] + ` + written + " + " + hand},
 		{"constant in a select", "WIN = [\"//lib/win\"]\n", "", `select({"@platforms//os:windows": WIN})`, `["//lib/dep"] + select({"@platforms//os:windows": WIN})`},
-		{"constant in another branch", "LINUX = [\"//hand:x\"]\n", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": LINUX})`,
-			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`},
+		{
+			"constant in another branch", "LINUX = [\"//hand:x\"]\n", "", `select({"@platforms//os:windows": ["//lib/win"], "@platforms//os:linux": LINUX})`,
+			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`,
+		},
 		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
 		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
 		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},

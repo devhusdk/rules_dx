@@ -48,7 +48,7 @@ var ccKinds = map[string]rule.KindInfo{
 	QtTestKind:    common.LibraryKindInfo("modules"),
 	BinaryKind:    common.LibraryKindInfo(),
 	QtBinaryKind:  common.LibraryKindInfo("modules"),
-	CudaKind: rule.KindInfo{
+	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
 			"srcs": true,

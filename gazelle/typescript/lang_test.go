@@ -342,7 +342,8 @@ func resolverIndex(lang *typescriptLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := typescriptKinds[r.Kind()]; ok {
 			return lang

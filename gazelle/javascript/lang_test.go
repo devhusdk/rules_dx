@@ -248,7 +248,8 @@ func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := javascriptKinds[r.Kind()]; ok {
 			return lang

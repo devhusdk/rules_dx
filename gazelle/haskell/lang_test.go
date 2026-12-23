@@ -10,9 +10,9 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 func TestGenerateLibrary(t *testing.T) {

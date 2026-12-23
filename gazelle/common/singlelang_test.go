@@ -595,7 +595,8 @@ func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
 func resolverIndex(lang *SingleLang, entries ...struct {
 	pkg  string
 	name string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := lang.Kinds()[r.Kind()]; ok {
 			return lang

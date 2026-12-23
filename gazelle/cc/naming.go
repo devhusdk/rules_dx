@@ -1,11 +1,12 @@
 package cc
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var SupportedSrcExts = []string{".c", ".cc", ".cpp", ".cxx"}

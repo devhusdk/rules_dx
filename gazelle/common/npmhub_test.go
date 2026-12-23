@@ -52,14 +52,16 @@ npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 			"a.MODULE.bazel": `include("//b.MODULE.bazel")
 `,
 			"b.MODULE.bazel": `npm.npm_translate_lock(name = "deep", pnpm_lock = "//:pnpm-lock.yaml")
-`}},
+`,
+		}},
 		{name: "include cycle", module: `include("//a.MODULE.bazel")
 `, lock: "pnpm-lock.yaml", want: "web", files: map[string]string{
 			"a.MODULE.bazel": `include("//b.MODULE.bazel")
 `,
 			"b.MODULE.bazel": `include("//a.MODULE.bazel")
 npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
-`}},
+`,
+		}},
 		{name: "external include", module: `include("@x//:js.MODULE.bazel")
 `, lock: "pnpm-lock.yaml", want: "npm"},
 		{name: "missing include", module: `include("//gone.MODULE.bazel")

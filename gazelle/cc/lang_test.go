@@ -24,10 +24,10 @@ import (
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.cc", "helper.cc", "helper.h", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.cc":      "#include <string>\n#include \"stuff/thing.h\"\n",
-		"pkg/demo/helper.cc":    "#include \"pkg/demo/helper.h\"\n",
-		"pkg/demo/helper.h":     "#pragma once\n#include <string>\n",
-		"pkg/demo/notes.txt":    "not a source\n",
+		"pkg/demo/demo.cc":   "#include <string>\n#include \"stuff/thing.h\"\n",
+		"pkg/demo/helper.cc": "#include \"pkg/demo/helper.h\"\n",
+		"pkg/demo/helper.h":  "#pragma once\n#include <string>\n",
+		"pkg/demo/notes.txt": "not a source\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))

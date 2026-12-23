@@ -13,8 +13,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var npmManifestFile = common.ManifestName("npm")
-var npmLockFile = common.LockName("npm")
+var (
+	npmManifestFile = common.ManifestName("npm")
+	npmLockFile     = common.LockName("npm")
+)
 
 const (
 	languageName    = "javascript"

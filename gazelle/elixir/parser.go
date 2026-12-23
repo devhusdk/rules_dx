@@ -56,6 +56,7 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 func isIdentStart(c byte) bool {
 	return isLower(c) || c == '_' || c >= 0x80
 }
+
 func isIdentChar(c byte) bool {
 	return isUpper(c) || isLower(c) || isDigit(c) || c == '_' || c >= 0x80
 }

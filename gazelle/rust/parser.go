@@ -67,6 +67,7 @@ func (e *AmbiguousError) Error() string {
 	}
 	return fmt.Sprintf("rust: ambiguous test context on %s: %s is not exactly #[cfg(test)]; disambiguate with #[cfg(test)] or move the item", e.What, e.Attr)
 }
+
 func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	tree, err := parseSyntax(content)
 	if err != nil {

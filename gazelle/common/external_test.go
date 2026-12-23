@@ -81,8 +81,10 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 		"# gazelle:dx_external cpan other.lock.json",
 		"",
 	}, "\n")))
-	want := []string{"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
-		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`}
+	want := []string{
+		"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
+		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`,
+	}
 	if len(errs) != len(want) {
 		t.Fatalf("errors = %v", errs)
 	}

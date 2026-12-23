@@ -1,9 +1,10 @@
 package python
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var SupportedExts = []string{".py", ".pyi"}

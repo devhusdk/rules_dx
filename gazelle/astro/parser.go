@@ -2,6 +2,7 @@ package astro
 
 import (
 	"bytes"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 

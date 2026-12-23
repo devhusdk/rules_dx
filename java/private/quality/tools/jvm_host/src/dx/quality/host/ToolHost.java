@@ -1,5 +1,6 @@
 package dx.quality.host;
 
+import dx.quality.worker.JarCopies;
 import dx.quality.worker.JsonText;
 import dx.quality.worker.Request;
 import dx.quality.worker.SpentException;
@@ -27,10 +28,13 @@ public final class ToolHost {
   /** The thread a fresh JVM runs a tool's entry on, which the tool's stack traces name. */
   private static final String TOOL_THREAD = "main";
 
+  /** The option of scalafix whose jars it keeps open; no other hosted tool has it. */
+  private static final String CLASSPATH = "--classpath";
+
   private ToolHost() {}
 
   /** Runs one request, which spends this JVM when quality_exec gives up on a tool. */
-  public static void run(final List<String> lines) throws IOException {
+  public static void run(final List<String> lines, final JarCopies jars) throws IOException {
     final Request request = Request.parse(lines, "exec", "arg", "binary", "entry", "classpath");
     final String exec = request.last("exec");
     if (exec == null) {
@@ -45,7 +49,7 @@ public final class ToolHost {
     IOException served = null;
     try (InputStream calls = child.getInputStream();
         OutputStream answers = child.getOutputStream()) {
-      serve(calls, answers, tools(request), log.ended());
+      serve(calls, answers, tools(request), jars, log.ended());
     } catch (IOException err) {
       served = err;
     }
@@ -75,6 +79,7 @@ public final class ToolHost {
       final InputStream calls,
       final OutputStream answers,
       final Map<Path, HostedTool> tools,
+      final JarCopies jars,
       final CompletableFuture<?> caller)
       throws IOException {
     final Reader reader = new BufferedReader(new InputStreamReader(calls, StandardCharsets.UTF_8));
@@ -84,31 +89,52 @@ public final class ToolHost {
       if (tool == null) {
         answers.write("spawn\n".getBytes(StandardCharsets.UTF_8));
       } else {
-        answer(tool, argv.subList(1, argv.size()), answers, caller);
+        final String directory = directory(message);
+        final List<String> args = opened(argv.subList(1, argv.size()), directory, jars);
+        answer(tool, args, directory, answers, jars, caller);
       }
       answers.flush();
     }
   }
 
+  /**
+   * The arguments with the jars a tool keeps open, those of its class path, as {@code jars} has
+   * them.
+   */
+  private static List<String> opened(
+      final List<String> args, final String directory, final JarCopies jars) throws IOException {
+    final List<String> opened = new ArrayList<>(args);
+    final int value = args.indexOf(CLASSPATH) + 1;
+    if (value > 0 && value < args.size()) {
+      opened.set(value, jars.classpath(args.get(value), Path.of(directory)));
+    }
+    return opened;
+  }
+
   private static void answer(
       final HostedTool tool,
       final List<String> args,
+      final String directory,
       final OutputStream answers,
+      final JarCopies jars,
       final CompletableFuture<?> caller)
       throws IOException {
     final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    final Running<Integer> run = Running.start(TOOL_THREAD, () -> tool.run(args, stdout, stderr));
+    final Running<Integer> run =
+        Running.start(TOOL_THREAD, () -> tool.run(args, directory, stdout, stderr));
     CompletableFuture.anyOf(run.ended(), caller).join();
     if (!run.ended().isDone()) {
       throw new SpentException("quality_exec ended before the tool it called");
     }
     final int code = run.result();
+    final byte[] printed = jars.restored(stdout.toByteArray());
+    final byte[] logged = jars.restored(stderr.toByteArray());
     answers.write(
-        ("ran " + code + " " + stdout.size() + " " + stderr.size() + "\n")
+        ("ran " + code + " " + printed.length + " " + logged.length + "\n")
             .getBytes(StandardCharsets.UTF_8));
-    stdout.writeTo(answers);
-    stderr.writeTo(answers);
+    answers.write(printed);
+    answers.write(logged);
   }
 
   /** The hosted tools of {@code request}, by the absolute path of each tool's binary. */
@@ -146,6 +172,13 @@ public final class ToolHost {
       args.add(String.valueOf(arg));
     }
     return args;
+  }
+
+  private static String directory(final Object message) throws IOException {
+    if (!(message instanceof Map<?, ?> call) || !(call.get("cwd") instanceof String directory)) {
+      throw new IOException("tool call has no cwd: " + message);
+    }
+    return directory;
   }
 
   private static int exited(final Process child) throws IOException {

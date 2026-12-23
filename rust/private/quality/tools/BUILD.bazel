@@ -17,21 +17,32 @@ exports_files([
 alias(
     name = "deadnix",
     actual = "@dx_quality_crates//deadnix__deadnix",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 alias(
     name = "progenitor",
     actual = "//rust/private/tools/progenitor:dx_progenitor",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
 )
 
 alias(
     name = "selene",
     actual = "@dx_selene_src//:selene",
+    tags = ["manual"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//lua/tests:__pkg__",
+    ],
 )
 
 alias(
     name = "topiary",
     actual = "//rust/private/tools/topiary:dx_topiary",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
 )
 
 platform_settings(
@@ -52,6 +63,11 @@ alias(
         ":windows_arm64": ":deadnix_unsupported",
         "//conditions:default": ":deadnix",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 alias(
@@ -65,6 +81,11 @@ alias(
         ":windows_arm64": ":progenitor_unsupported",
         "//conditions:default": ":progenitor",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 alias(
@@ -78,6 +99,11 @@ alias(
         ":windows_arm64": ":selene_unsupported",
         "//conditions:default": ":selene",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 alias(
@@ -91,6 +117,11 @@ alias(
         ":windows_arm64": ":topiary_unsupported",
         "//conditions:default": ":topiary",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 [
@@ -108,17 +139,12 @@ alias(
 ]
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)

@@ -1,8 +1,10 @@
 #[cfg(test)]
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
-use crate::{BazelHead, Runner};
+use crate::{BazelHead, Runner, rc};
 use dx_error::ErrorKind;
+use dx_process_core::capture;
+use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -45,6 +47,11 @@ pub enum Tidiness {
 pub enum RefreshError {
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
+    #[error(
+        "{at} adds a --registry that is not the repository's own, and {ROOT_LOCK} would record it for everyone; list the registries this repository uses first in its .bazelrc, such as `{}`",
+        dx_rc::CENTRAL_REGISTRY_LINE
+    )]
+    OutsideRegistry { at: String },
     #[error("cannot read {path}: {message}")]
     Read {
         kind: ErrorKind,
@@ -70,7 +77,9 @@ impl RefreshError {
         match *self {
             Self::Read { kind, .. } | Self::Spawn { kind, .. } => kind,
             Self::Restore { .. } => ErrorKind::Infra,
-            Self::Exited { .. } | Self::Signaled { .. } => ErrorKind::Failure,
+            Self::Exited { .. } | Self::OutsideRegistry { .. } | Self::Signaled { .. } => {
+                ErrorKind::Failure
+            }
         }
     }
 }
@@ -100,6 +109,47 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
 }
 
 #[inline]
+pub fn require_workspace_registries(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    let env_get = |name: &str| env::var(name).ok();
+    let git_ignores = |path: &Path| capture::git_ignores_in_workspace(workspace, path);
+    rc::outside_registry(
+        &env_get,
+        workspace,
+        &rc::read_file,
+        &git_ignores,
+        head,
+        verb,
+    )
+    .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
+}
+
+#[inline]
+pub fn require_workspace_registries_to_build(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
+    let env_get = |name: &str| env::var(name).ok();
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    if !workspace.join(ROOT_LOCK).exists()
+        && !rc::creates_lock(&env_get, workspace, &rc::read_file, head, verb)
+    {
+        return Ok(());
+    }
+    require_workspace_registries(workspace, head, verb)?;
+    require_workspace_registries(workspace, head, "mod")
+}
+
+#[inline]
 pub fn refresh(
     runner: &dyn Runner,
     workspace: &Path,
@@ -109,6 +159,7 @@ pub fn refresh(
     let Some(before) = read(&path)? else {
         return Ok(RootLock::Absent);
     };
+    require_workspace_registries(workspace, head, "mod")?;
     let argv = argv(head);
     let joined = argv.join(" ");
     let status = runner
@@ -214,6 +265,9 @@ pub fn tidy(
     }
     if before.is_empty() {
         return Ok(Tidiness::Absent);
+    }
+    if apply {
+        require_workspace_registries(workspace, head, "mod")?;
     }
     let mut argv = head.argv("mod");
     argv.extend([

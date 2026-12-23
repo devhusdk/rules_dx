@@ -373,8 +373,7 @@ pub(super) fn announce_no_collector(
         }
         for (language, count) in counts {
             let noun = if count == 1 { "test" } else { "tests" };
-            let message =
-                format!("skipped {count} {language} {noun}: no coverage collector (#7298)");
+            let message = format!("skipped {count} {language} {noun}: no coverage collector");
             if output == OutputMode::Json {
                 emit_built(
                     out,

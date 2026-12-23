@@ -1,9 +1,10 @@
-use crate::entry::{self, RunnerError};
-use crate::outcome::FileInput;
-use crate::session::ParseSession;
+use crate::entry::write_result;
+use crate::session::{ParseSession, SessionInputs};
 use alloc::collections::BTreeMap;
 use core::cmp::Reverse;
 use quality_exec_schema::schema::{self, Capture, ParsePlan};
+use quality_plan_types::entry::{self, RunnerError};
+use quality_plan_types::outcome::{self, FileInput};
 use quality_result::proto::{Convergence, QualityResult};
 use std::env;
 use std::fs;
@@ -56,6 +57,43 @@ pub fn parse_request(
         .map_err(|error| bad(error.to_string()))?;
     let capture =
         Capture::from_json(&read_input(inputs.capture)?).map_err(|error| bad(error.to_string()))?;
+    let converged = (
+        capture.changed,
+        capture.rounds,
+        convergence(capture.convergence)?,
+    );
+    let session = ParseSession::new(
+        &parse_plan,
+        shard.unwrap_or_default(),
+        inputs.scratch_parent,
+    );
+    write_session(&session, &parse_plan, output, preread, |files| {
+        session.run(files, converged, capture.runs)
+    })
+}
+
+#[inline]
+pub fn parse_upstream(
+    parse_plan: &ParsePlan,
+    scratch_parent: &Path,
+    output: &str,
+    shard: Option<&str>,
+    sources: &[FileInput],
+    unsafe_fixes: bool,
+) -> Result<(), RunnerError> {
+    let session = ParseSession::new(parse_plan, shard.unwrap_or_default(), scratch_parent);
+    write_session(&session, parse_plan, output, Some(sources), |files| {
+        session.run_upstream(files, unsafe_fixes)
+    })
+}
+
+fn write_session(
+    session: &ParseSession<'_>,
+    parse_plan: &ParsePlan,
+    output: &str,
+    preread: Option<&[FileInput]>,
+    run: impl FnOnce(SessionInputs<'_>) -> Result<QualityResult, outcome::RunnerError>,
+) -> Result<(), RunnerError> {
     let owned;
     let files: &[FileInput] = if let Some(shared) = preread {
         shared
@@ -65,26 +103,12 @@ pub fn parse_request(
     };
     let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
     let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
-    let session = ParseSession::new(
-        &parse_plan,
-        shard.unwrap_or_default(),
-        inputs.scratch_parent,
-    );
-    let mut result = session
-        .run(
-            (files, &siblings, &resolves),
-            (
-                capture.changed,
-                capture.rounds,
-                convergence(capture.convergence)?,
-            ),
-            capture.runs,
-        )
-        .map_err(|error| RunnerError::PipelineFailed {
+    let mut result =
+        run((files, &siblings, &resolves)).map_err(|error| RunnerError::PipelineFailed {
             detail: error.to_string(),
         })?;
     strip_scratch_roots(&mut result, &session.scratch_roots());
-    entry::write_result(&result, output)
+    write_result(&result, output)
 }
 
 fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {

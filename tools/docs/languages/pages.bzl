@@ -1,6 +1,6 @@
 """The generated language pages of the docs site."""
 
-visibility(["//docs", "//tools/docs/site"])
+visibility(["//docs", "//tools/docs/site", "//tools/docs/support_matrix"])
 
 LANGUAGE_TITLES = {
     "android": "Android",

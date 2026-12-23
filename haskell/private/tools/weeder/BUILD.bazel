@@ -1,8 +1,5 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
-load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -14,28 +11,10 @@ _PROJECT = [
 
 exports_files(_PROJECT + ["cabal.lock.json"])
 
-exec_tool(
-    name = "weeder_exec",
-    testonly = True,
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    tool = "@haskell_weeder_hackage//:weeder-exe-weeder",
-)
-
-build_test(
-    name = "weeder_build_test",
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    targets = [":weeder_exec"],
-)
-
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 

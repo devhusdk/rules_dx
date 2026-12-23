@@ -523,8 +523,11 @@ def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
         **kwargs,
     )
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms:", size = "small", **kwargs):
-    """Declares the conformance tests of one language."""
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+    """Declares the conformance tests of one language.
+
+    cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
+    """
     if lang not in LANGS:
         fail("unknown lang %r" % lang)
     if _all_pending(lang):
@@ -609,7 +612,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
                 name = prefix + test,
                 runner = _CROSS_RUNNER,
                 data = _cross_select(lambda _target: [subject], []),
-                env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}),
+                env = _cross_select(lambda target: _env(mode, subject, cross_runfile_platforms.get(target, target), failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}),
                 size = size,
                 target_compatible_with = _compatible_with(lang, test, not_applicable) + cross_tests_compatible_with(runner = None),
                 **kwargs,

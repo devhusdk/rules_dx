@@ -1,8 +1,8 @@
+use crate::clippy_fixes::ClippyFixes;
 use crate::delegated;
 use crate::{
     Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
-    TOMBI_REPORT_REL, ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed,
-    without_scratch_root,
+    ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed, without_scratch_root,
 };
 use core::slice;
 use dx_host::Os;
@@ -12,6 +12,7 @@ use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
 use quality_finding::common::{FileFinding, ParseError, unplaced};
 use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
+use quality_plan_types::{DART_REPORT_REL, TOMBI_REPORT_REL};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -732,12 +733,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
     let written = Run {
         files: BTreeMap::from([(
             String::from_utf8(
-                staged.recorded(
-                    scratch_file(crate::DART_REPORT_REL)
-                        .to_str()
-                        .unwrap()
-                        .as_bytes(),
-                ),
+                staged.recorded(scratch_file(DART_REPORT_REL).to_str().unwrap().as_bytes()),
             )
             .unwrap(),
             report,
@@ -768,7 +764,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
             "{typecheck}: {typed:?}"
         );
     }
-    fs::remove_file(scratch_file(crate::DART_REPORT_REL)).unwrap();
+    fs::remove_file(scratch_file(DART_REPORT_REL)).unwrap();
     assert!(matches!(
         messages("dart_summaries_lint", &printed),
         Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("no diagnostics file")
@@ -2190,6 +2186,20 @@ fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
             "no delegated mode for format",
         ),
         (
+            "rubocop",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "deadnix",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
             "taplo",
             "lint",
             vec![report.clone()],
@@ -2222,7 +2232,14 @@ fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
             files: status,
             reports,
         };
-        let refused = delegated::diagnose(tool, capability, &planned, &files, &staged.scratch);
+        let refused = delegated::diagnose(
+            tool,
+            capability,
+            &planned,
+            &files,
+            &staged.scratch,
+            &ClippyFixes::default(),
+        );
         let &Err(Failure::Execution {
             ref detail,
             ref tool_id,
@@ -2255,8 +2272,15 @@ fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
         reports: vec![report.to_str().unwrap().to_owned()],
     };
     let files = texts(&[("a.rs", "abcdefghij\nabcdefghij\n")]);
-    let found =
-        delegated::diagnose("rustc", "typecheck", &planned, &files, &staged.scratch).unwrap();
+    let found = delegated::diagnose(
+        "rustc",
+        "typecheck",
+        &planned,
+        &files,
+        &staged.scratch,
+        &ClippyFixes::default(),
+    )
+    .unwrap();
     let seen: Vec<(&str, &str, Option<u64>)> = found
         .iter()
         .map(|each| (&*each.path, &*each.rule_id, each.start_byte))

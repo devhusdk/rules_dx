@@ -166,7 +166,7 @@ mod tests {
         let mut browser = browser_at("search");
         for (term, page) in [
             ("lint", "docs/cli/commands/quality.html"),
-            ("coverage", "docs/cli/commands/build-test-coverage.html"),
+            ("coverage", "docs/cli/commands/coverage.html"),
             ("rust_library", "api/rust/rust_library.html"),
         ] {
             browser

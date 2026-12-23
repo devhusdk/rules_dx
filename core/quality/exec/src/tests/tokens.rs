@@ -1,6 +1,6 @@
 use super::{copy_executable, plan, run_plan, running, stage, step, temp};
 use crate::engine::without_verbatim;
-use crate::schema::{EXECROOT, SCRATCH_PARENT, SCRATCH_URL, Step};
+use crate::schema::{EXECROOT, SCRATCH, SCRATCH_PARENT, SCRATCH_URL, Step};
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
 use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, sorted_json, tokenized};
@@ -348,11 +348,18 @@ fn sorted_json_orders_keys_and_array_items_and_keeps_other_output() {
         r#"{"b": [2, 1], "a": 0}"#.to_owned(),
     ]);
     check.sort_json = true;
+    let report = format!("{SCRATCH}/report.json");
+    check.make_files = vec![(report.clone(), r#"{"d": [4, 3], "c": 0}"#.to_owned())];
+    check.outputs = vec![report.clone()];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert_eq!(
         String::from_utf8_lossy(&capture.runs[0].stdout),
         r#"{"a":0,"b":[1,2]}"#
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].files[&report]),
+        r#"{"c":0,"d":[3,4]}"#
     );
 }
 

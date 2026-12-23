@@ -5,13 +5,17 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
+    use dx_archive::{Format, Limits};
+    use dx_http::{Client, Settings};
     use serde_json::{self, Value, json};
 
     const MEMBER_ROOT: &str = "path+file:///rules_dx";
 
     const ADVISORIES_SWITCH: &str = "DX_CARGO_DENY_ADVISORIES";
+
+    const ADVISORY_DB: &str = "https://github.com/RustSec/advisory-db";
 
     type Licenses = BTreeMap<(String, String), Value>;
 
@@ -248,21 +252,35 @@ mod tests {
         ))
     }
 
-    fn findings(stderr: &str) -> (Vec<String>, BTreeSet<String>) {
+    struct Report {
+        findings: Vec<String>,
+        finished: bool,
+        unused: BTreeSet<String>,
+    }
+
+    fn report(stderr: &str) -> Report {
         let mut found = Vec::new();
+        let mut finished = false;
         let mut unused = BTreeSet::new();
         for line in stderr.lines().filter(|line| !line.trim().is_empty()) {
             match serde_json::from_str::<Value>(line) {
-                Ok(record) => match unused_ignore(&record) {
-                    Some(id) => {
-                        let _inserted = unused.insert(id);
+                Ok(record) => {
+                    finished |= record["type"] == "summary";
+                    match unused_ignore(&record) {
+                        Some(id) => {
+                            let _inserted = unused.insert(id);
+                        }
+                        None => found.extend(finding(&record)),
                     }
-                    None => found.extend(finding(&record)),
-                },
+                }
                 Err(_) => found.push(line.to_owned()),
             }
         }
-        (found, unused)
+        Report {
+            findings: found,
+            finished,
+            unused,
+        }
     }
 
     struct Outcome {
@@ -275,7 +293,43 @@ mod tests {
         env::var_os(ADVISORIES_SWITCH).is_some_and(|value| !value.is_empty())
     }
 
-    fn deny(packages: &[Package], licenses: &Licenses, online: bool) -> Outcome {
+    fn download_advisories(sandbox: &Path) -> PathBuf {
+        let archive = Client::new(Settings {
+            attempts: 1,
+            ..Settings::default()
+        })
+        .expect("HTTP client")
+        .bytes(&format!("{ADVISORY_DB}/archive/HEAD.tar.gz"), &[], 64 << 20)
+        .unwrap_or_else(|error| panic!("download the advisory database: {error}"));
+        let unpacked = sandbox.join("advisory-db");
+        let limits = Limits {
+            max_entries: 1 << 16,
+            ..Limits::default()
+        };
+        let _members = dx_archive::extract_bytes(&archive, Format::TarGz, &unpacked, limits)
+            .expect("advisory database unpacks");
+        let repository = fs::read_dir(&unpacked)
+            .expect("advisory database")
+            .next()
+            .expect("advisory database has a top directory")
+            .expect("top directory")
+            .path();
+        dx_test_git::init_main(&repository, sandbox);
+        dx_test_git::commit_all(&repository, sandbox, "advisories");
+        repository
+    }
+
+    fn serve_advisories_from(repository: &Path, sandbox: &Path) {
+        fs::create_dir_all(sandbox.join(".home")).expect("git home");
+        let base = format!("url.{}.insteadOf", dx_testing::path_text(repository));
+        let _output = dx_test_git::git_ok(
+            sandbox,
+            sandbox,
+            &["config", "--global", &base, ADVISORY_DB],
+        );
+    }
+
+    fn deny(packages: &[Package], licenses: &Licenses, advisories: Option<&Path>) -> Outcome {
         let scratch = dx_test_scratch::tempdir("cargo-deny");
         let root = scratch.path();
         let home = root.join("cargo-home");
@@ -305,23 +359,22 @@ mod tests {
             "--color".to_owned(),
             "never".to_owned(),
         ];
-        if !online {
-            args.push("--offline".to_owned());
+        match advisories {
+            Some(repository) => serve_advisories_from(repository, root),
+            None => args.push("--offline".to_owned()),
         }
         args.extend(["check", "--deny", "warnings"].map(str::to_owned));
-        let checks: &[&str] = if online {
+        let checks: &[&str] = if advisories.is_some() {
             &["advisories"]
         } else {
             &["licenses", "bans", "sources"]
         };
         args.extend(checks.iter().map(|check| (*check).to_owned()));
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let home_text = dx_testing::path_text(&home);
         let temp_text = dx_testing::path_text(&temp);
         let absent_cargo = dx_testing::path_text(&root.join("cargo-absent"));
-        let run = dx_testing::run(
+        let mut command = dx_testing::command_for(
             &dx_testing::env_file("DX_CARGO_DENY"),
-            &arg_refs,
             &[
                 ("CARGO", absent_cargo.as_str()),
                 ("CARGO_HOME", home_text.as_str()),
@@ -330,8 +383,20 @@ mod tests {
                 ("TEMP", temp_text.as_str()),
             ],
         )
-        .expect("cargo-deny runs");
-        let (findings, unused) = findings(&run.stderr);
+        .expect("cargo-deny command");
+        let _command = dx_test_git::isolate_git(&mut command, root)
+            .env("PATH", dx_test_git::path_with_git([]))
+            .args(&args);
+        let run = dx_testing::run_command(&mut command).expect("cargo-deny runs");
+        let Report {
+            mut findings,
+            finished,
+            unused,
+        } = report(&run.stderr);
+        let explained = finished && !(findings.is_empty() && unused.is_empty());
+        if !run.status.success() && !explained {
+            findings.push(format!("cargo-deny {}:\n{}", run.status, run.combined()));
+        }
         Outcome {
             passed: run.status.success() || (findings.is_empty() && !unused.is_empty()),
             findings,
@@ -339,8 +404,9 @@ mod tests {
         }
     }
 
-    const LOCKS: [&str; 4] = [
+    const LOCKS: [&str; 5] = [
         "Cargo.lock",
+        "core/quality/tools/taplo/Cargo.lock",
         "rust/private/quality/tools/Cargo.lock",
         "thrift/private/crates/Cargo.lock",
         "rust/tests/fixtures/hello/Cargo.lock",
@@ -349,10 +415,12 @@ mod tests {
     #[test]
     fn dx_crates_pass_cargo_deny() {
         let licenses = crate_licenses();
+        let download = dx_test_scratch::tempdir("advisory-db");
+        let advisories = advisories_requested().then(|| download_advisories(download.path()));
         let mut unused: Option<BTreeSet<String>> = None;
         for lock_path in LOCKS {
             let lock = fs::read_to_string(dx_testing::resolve_runfiles(lock_path)).expect("lock");
-            let outcome = deny(&packages(&lock), &licenses, advisories_requested());
+            let outcome = deny(&packages(&lock), &licenses, advisories.as_deref());
             assert!(
                 outcome.passed && outcome.findings.is_empty(),
                 "cargo-deny reports for {lock_path}:\n{}",
@@ -368,6 +436,28 @@ mod tests {
             unused.is_empty(),
             "no lock needs the tools/ci/deny.toml entries {unused:?}"
         );
+    }
+
+    #[test]
+    fn a_failed_advisory_fetch_says_why() {
+        let scratch = dx_test_scratch::tempdir("absent-advisory-db");
+        let absent = scratch.path().join("absent-repository");
+        let member = Package {
+            dependencies: Vec::new(),
+            name: "app".to_owned(),
+            source: None,
+            version: "0.0.0".to_owned(),
+        };
+        let Outcome {
+            passed, findings, ..
+        } = deny(&[member], &Licenses::new(), Some(&absent));
+        assert!(!passed, "cargo-deny passes without advisories");
+        let report = findings.join("\n");
+        assert!(
+            report.contains("failed to fetch advisory database"),
+            "{report}"
+        );
+        assert!(report.contains("absent-repository"), "{report}");
     }
 
     #[test]
@@ -422,7 +512,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         .collect();
         let Outcome {
             passed, findings, ..
-        } = deny(&packages(lock), &licenses, false);
+        } = deny(&packages(lock), &licenses, None);
         let codes: Vec<&str> = findings
             .iter()
             .filter_map(|finding| {

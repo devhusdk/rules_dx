@@ -11,6 +11,15 @@ use serde::Deserialize;
 
 pub use workflows::WorkflowError;
 
+const SUITE_TESTS: [&str; 6] = [
+    "build_test",
+    "pass_test",
+    "fail_test",
+    "coverage_test",
+    "cross_test",
+    "lock_test",
+];
+
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 
 pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
@@ -106,6 +115,8 @@ pub struct Row {
     #[serde(default)]
     pub identity: Identity,
     pub name: String,
+    #[serde(default)]
+    pub page: Option<String>,
     pub section: String,
     pub title: String,
     pub workflows: Vec<String>,
@@ -161,6 +172,9 @@ pub struct Facts {
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
     pub glibc_floor: String,
+    #[serde(default)]
+    pub host_glibc_exceptions: BTreeMap<String, BTreeMap<String, String>>,
+    pub host_glibc_floor: String,
     #[serde(default)]
     pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
@@ -427,7 +441,7 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
             Some(ids) if ids.is_empty() => &every,
             Some(ids) => ids,
         };
-        for test in render::SUITE_TESTS {
+        for test in SUITE_TESTS {
             for platform in platforms {
                 let entries: Vec<_> = facts
                     .conformance

@@ -144,18 +144,13 @@ compiler_fixture(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "compile_log.bzl",
         "compilers.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

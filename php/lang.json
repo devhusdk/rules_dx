@@ -22,6 +22,9 @@
         "manifest": "composer.json",
         "lock": "composer.lock.json",
         "state": "composer.lock",
+        "toolchain_inputs": [
+          "@rules_dx//php:php_version"
+        ],
         "extension": "@rules_dx//php:extensions.bzl",
         "tag": "lock",
         "hub": "composer",

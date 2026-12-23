@@ -14,6 +14,7 @@ load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
 load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
@@ -792,6 +793,8 @@ test_suite(
     ],
 )
 
+case_overlay_tests(name = "case_overlay")
+
 msvc_exec_tests(name = "msvc_exec")
 
 msvc_toolchain_tests(name = "msvc")
@@ -807,11 +810,12 @@ msvc_unavailable_tests(name = "msvc_unavailable")
 msvc_unsupported_tests(name = "msvc_unsupported")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "action_tests.bzl",
+        "case_overlay_tests.bzl",
         "clang_syntax_tests.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
@@ -823,15 +827,10 @@ real_source_target(
         "msvc_toolchain_tests.bzl",
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
+        "resource_dir.bzl",
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

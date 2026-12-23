@@ -1790,7 +1790,7 @@ mod tests {
     }
 
     #[test]
-    fn fresh_init_dir_writes_bazelrc_imports_only_and_a_second_apply_changes_nothing() {
+    fn fresh_init_dir_writes_the_bazelrc_imports_and_registry_and_a_second_apply_changes_nothing() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-dir-twice-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply", "demo"]);
@@ -1798,7 +1798,7 @@ mod tests {
         let rc = fs::read_to_string(root.join("demo/.bazelrc")).expect("bazelrc");
         assert_eq!(
             rc,
-            "# dx: yours; dx adds its missing lines\n# dx Bazel preset; comment out the import to drop it.\ntry-import %workspace%/.dx/bazelrc\n\ntry-import %workspace%/user.bazelrc\n"
+            "# dx: yours; dx adds its missing lines\n# dx Bazel preset; comment out the import to drop it.\ntry-import %workspace%/.dx/bazelrc\n\ncommon --registry=https://bcr.bazel.build\n\ntry-import %workspace%/user.bazelrc\n"
         );
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);

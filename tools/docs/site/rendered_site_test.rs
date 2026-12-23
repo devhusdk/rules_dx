@@ -277,7 +277,10 @@ mod tests {
         let root = site(USER_SITE);
         let routes = every_html(&root);
         for page in [
-            "docs/cli/commands/build-test-coverage.html",
+            "docs/cli/commands/build.html",
+            "docs/cli/commands/coverage.html",
+            "docs/cli/commands/run.html",
+            "docs/cli/commands/test.html",
             "docs/cli/commands/quality.html",
             "docs/cli/commands/quality-tools.html",
             "docs/cli/commands/check.html",

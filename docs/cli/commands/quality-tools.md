@@ -18,7 +18,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in three ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. When the config table says `override copy`, `dx config override <tool>` writes the file for you. It fails when the file already exists.
+- **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -39,7 +39,7 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a root `ruff.toml`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. When it is missing, that tool fails and names the path.
+- The file that `extend` names in a root `ruff.toml`, the files that `extends` names in a root `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.

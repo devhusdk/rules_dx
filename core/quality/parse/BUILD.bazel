@@ -10,6 +10,7 @@ rust_library(
     name = "quality_parse_lib",
     srcs = [
         "src/action.rs",
+        "src/clippy_fixes.rs",
         "src/delegated.rs",
         "src/entry.rs",
         "src/lib.rs",
@@ -20,8 +21,8 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
-        "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
+        "//cli/path_core:dx_path_core",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/markup:quality_parsers_markup",
@@ -30,10 +31,10 @@ rust_library(
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -42,10 +43,12 @@ rust_test(
     size = "small",
     srcs = [
         "src/action.rs",
+        "src/clippy_fixes.rs",
         "src/delegated.rs",
         "src/entry.rs",
         "src/lib.rs",
         "src/outcome.rs",
+        "src/result_tests.rs",
         "src/session.rs",
         "src/tests.rs",
     ],
@@ -53,8 +56,8 @@ rust_test(
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",
@@ -65,10 +68,10 @@ rust_test(
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -100,7 +103,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

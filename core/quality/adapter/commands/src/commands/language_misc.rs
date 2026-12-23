@@ -76,6 +76,7 @@ const PERLTIDY_CHECK_ARGS: &[&str] = &[
 ];
 
 const PERLTIDY_FIX_ARGS: &[&str] = &[
+    "-nst",
     "-b",
     "-bext=/",
     "--standard-error-output",

@@ -1,6 +1,6 @@
 use super::{
     FsharplintContext, Invocation, OsStr, OsString, Path, SCALAFMT_EMPTY, ScalafixContext,
-    assemble, cwd_invocation, fixed, optional_flag, optional_joined,
+    assemble, fixed, optional_flag, optional_joined,
 };
 
 const SCALAFMT_CHECK_PREFIX: &[&str] = &["--list"];
@@ -16,8 +16,6 @@ const FANTOMAS_FIX_ARGS: &[&str] = &[];
 const GOFUMPT_CHECK_ARGS: &[&str] = &["-d"];
 
 const GOFUMPT_FIX_ARGS: &[&str] = &["-w"];
-
-const STATICCHECK_ARGS: &[&str] = &["-f", "json"];
 
 pub(super) const GOOGLE_JAVA_FORMAT_CHECK_ARGS: &[&str] = &["--dry-run", "--set-exit-if-changed"];
 
@@ -46,7 +44,7 @@ const DIALYZER_ARGS: &[&str] = &[
 
 const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
 
-const LUALS_ARGS: &[&str] = &["--checklevel=Warning", "--check_format=json"];
+const LUALS_ARGS: &[&str] = &["--quiet", "--checklevel=Warning", "--check_format=json"];
 
 const SORBET_ARGS: &[&str] = &[
     "--no-config",
@@ -242,21 +240,6 @@ fn gofumpt(binary: &Path, args: &[&str], files: &[&Path], lang: &str) -> Invocat
     ];
     head.extend(args.iter().map(OsString::from));
     assemble(binary, head, files, "")
-}
-
-#[must_use]
-pub fn staticcheck_check(
-    binary: &Path,
-    files: &[&Path],
-    config_dir_rel: Option<&str>,
-) -> Invocation {
-    cwd_invocation(
-        binary,
-        STATICCHECK_ARGS,
-        STATICCHECK_ARGS,
-        files,
-        config_dir_rel,
-    )
 }
 
 #[must_use]

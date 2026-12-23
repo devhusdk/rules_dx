@@ -8,7 +8,7 @@ load(":macos_arm64.bzl", MACOS_ARM64 = "CELL", MACOS_ARM64_IDENTITY = "IDENTITY"
 load(":windows_arm64.bzl", WINDOWS_ARM64 = "CELL", WINDOWS_ARM64_IDENTITY = "IDENTITY")
 load(":windows_x86_64.bzl", WINDOWS_X86_64 = "CELL", WINDOWS_X86_64_IDENTITY = "IDENTITY")
 
-visibility(["//core/quality", "//core/tests", "//deploy/private", "//deploy/private/qt", "//qt/private", "//qt/private/platforms", "//qt/tests"])
+visibility(["//core/quality", "//core/tests", "//deploy/private", "//deploy/private/qt", "//qt/private", "//qt/private/platforms", "//qt/tests", "//tools/docs/support_matrix"])
 
 _PINS = DATA
 

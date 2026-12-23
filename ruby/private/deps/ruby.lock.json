@@ -1,8 +1,8 @@
 {
   "ecosystem": "ruby",
   "inputs": {
-    "Gemfile": "98be2e048c08a34f20ff834c87fa920fe81488ca3b9b5774fdff1400ff768094",
-    "Gemfile.lock": "953b7a9842d3e8b5b599eaad92eabec1c11673af7bd70b33913328baa316519d"
+    "Gemfile": "e365dcd07d31a42def2954ec1109151e02c234c714129bc49fa43d161e8efb11",
+    "Gemfile.lock": "70e8b670a38fac9bb45417f3e76a0e8a6c44b9feccb1a08c6a7edb2d92ac6634"
   },
   "packages": [
     {
@@ -314,9 +314,9 @@
     {
       "archives": [
         {
-          "sha256": "c80ab4286c5dcfc49d7ad1787cdba5569b63b58c96ee7afde4ec47a9c8a85be9",
+          "sha256": "9c82b7bf391c5d7e3798c5b9996e22a1fe3bd7468e351dfdeb96140c058296d0",
           "urls": [
-            "https://rubygems.org/gems/rubocop-1.75.8.gem"
+            "https://rubygems.org/gems/rubocop-1.91.0.gem"
           ]
         }
       ],
@@ -334,14 +334,14 @@
       ],
       "extra": {
         "gem_deps": {
-          "json": "~> 2.3",
+          "json": ">= 2.3",
           "language_server-protocol": "~> 3.17.0.2",
           "lint_roller": "~> 1.1.0",
-          "parallel": "~> 1.10",
+          "parallel": ">= 1.10",
           "parser": ">= 3.3.0.2",
           "rainbow": ">= 2.2.2, < 4.0",
           "regexp_parser": ">= 2.9.3, < 3.0",
-          "rubocop-ast": ">= 1.44.0, < 2.0",
+          "rubocop-ast": ">= 1.49.0, < 2.0",
           "ruby-progressbar": "~> 1.7",
           "unicode-display_width": ">= 2.4.0, < 4.0"
         }
@@ -351,25 +351,29 @@
         "rubocop",
         "ruby_lsp/rubocop"
       ],
-      "version": "1.75.8"
+      "version": "1.91.0"
     },
     {
       "archives": [
         {
-          "sha256": "e3cc04203b2ef04f6d6cf5f85fe6d643f442b18cc3b23e3ada0ce5b6521b8e92",
+          "sha256": "11f7cadec54e593e905b1bb78f2b28bdd4b8e13b34cb82fe49c876e3dd5008c1",
           "urls": [
-            "https://rubygems.org/gems/rubocop-ast-1.44.1.gem"
+            "https://rubygems.org/gems/rubocop-ast-1.54.0.gem"
           ]
         }
       ],
       "deps": [
+        "ast",
         "parser",
-        "prism"
+        "prism",
+        "racc"
       ],
       "extra": {
         "gem_deps": {
+          "ast": "~> 2.4",
           "parser": ">= 3.3.7.2",
-          "prism": "~> 1.4"
+          "prism": ">= 1.7",
+          "racc": ""
         }
       },
       "name": "rubocop-ast",
@@ -377,7 +381,7 @@
         "rubocop-ast",
         "rubocop/ast"
       ],
-      "version": "1.44.1"
+      "version": "1.54.0"
     },
     {
       "archives": [
@@ -411,9 +415,9 @@
     {
       "archives": [
         {
-          "sha256": "e5bd39ff3e368395b9af886927cc37f5892f43db4bd6c8526594352d5b4440b5",
+          "sha256": "cd19b936ff196df85829d264b522fd4f98b6c89ad271fa52744a8c11b8f71834",
           "urls": [
-            "https://rubygems.org/gems/rubocop-performance-1.24.0.gem"
+            "https://rubygems.org/gems/rubocop-performance-1.26.1.gem"
           ]
         }
       ],
@@ -425,8 +429,8 @@
       "extra": {
         "gem_deps": {
           "lint_roller": "~> 1.1",
-          "rubocop": ">= 1.72.1, < 2.0",
-          "rubocop-ast": ">= 1.38.0, < 2.0"
+          "rubocop": ">= 1.75.0, < 2.0",
+          "rubocop-ast": ">= 1.47.1, < 2.0"
         }
       },
       "name": "rubocop-performance",
@@ -435,7 +439,7 @@
         "rubocop/cop",
         "rubocop/performance"
       ],
-      "version": "1.24.0"
+      "version": "1.26.1"
     },
     {
       "archives": [
@@ -510,9 +514,9 @@
     {
       "archives": [
         {
-          "sha256": "f07aedce423e2f2c8cff821473cc5fd51ce500e44a102ef21f31665bb6ab4f16",
+          "sha256": "4a65ea92421fbaf77fb54da91e16093cf79b335b8f62c35aaa3dd714c8592858",
           "urls": [
-            "https://rubygems.org/gems/standard-1.48.0.gem"
+            "https://rubygems.org/gems/standard-1.57.0.gem"
           ]
         }
       ],
@@ -527,9 +531,9 @@
         "gem_deps": {
           "language_server-protocol": "~> 3.17.0.2",
           "lint_roller": "~> 1.0",
-          "rubocop": "~> 1.75.2",
+          "rubocop": "~> 1.91.0",
           "standard-custom": "~> 1.0.0",
-          "standard-performance": "~> 1.7"
+          "standard-performance": "~> 1.8"
         }
       },
       "name": "standard",
@@ -537,7 +541,7 @@
         "ruby_lsp/standard",
         "standard"
       ],
-      "version": "1.48.0"
+      "version": "1.57.0"
     },
     {
       "archives": [
@@ -569,9 +573,9 @@
     {
       "archives": [
         {
-          "sha256": "c46a9aef3348c0cfc03053ed9a1c1f73b967f7e4edcdf30dac0101b143897314",
+          "sha256": "49483d31be448292951d80e5e67cdcb576c2502103c7b40aec6f1b6e9c88e3f2",
           "urls": [
-            "https://rubygems.org/gems/standard-performance-1.7.0.gem"
+            "https://rubygems.org/gems/standard-performance-1.9.0.gem"
           ]
         }
       ],
@@ -582,7 +586,7 @@
       "extra": {
         "gem_deps": {
           "lint_roller": "~> 1.1",
-          "rubocop-performance": "~> 1.24.0"
+          "rubocop-performance": "~> 1.26.0"
         }
       },
       "name": "standard-performance",
@@ -590,7 +594,7 @@
         "standard-performance",
         "standard/performance"
       ],
-      "version": "1.7.0"
+      "version": "1.9.0"
     },
     {
       "archives": [

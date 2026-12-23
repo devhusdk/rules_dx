@@ -19,7 +19,7 @@ function decodeProps(raw) {
 
 test("hydrates the Counter island from the built chunks", async () => {
 	const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
-	const body = /<body>([\s\S]*)<\/body>/.exec(html)[1];
+	const [, body] = /<body>([\s\S]*)<\/body>/.exec(html);
 	document.body.innerHTML = body.replace(/<script[\s\S]*?<\/script>/g, "");
 	const island = document.querySelector("astro-island");
 	expect(island.getAttribute("client")).toBe("load");

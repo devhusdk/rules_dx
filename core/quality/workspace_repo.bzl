@@ -17,7 +17,7 @@ _FLAG_RUNNERS = {
 
 _ALWAYS_ON = ["ast_grep", "avro", "helm", "opa", "tombi"]
 
-_CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
+CLIPPY_FILES = [".clippy.toml", "clippy.toml"]
 
 _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
@@ -86,9 +86,20 @@ def _values(syntax, value):
     inner, closed, _ = value[1:].partition(quote)
     return [inner] if closed else []
 
+def _json_paths(key, text):
+    config = json.decode(text, default = None)
+    value = config.get(key) if type(config) == "dict" else None
+    return [
+        item
+        for item in (value if type(value) == "list" else [value])
+        if type(item) == "string" and (item.startswith(".") or item.endswith(".json") or item.endswith(".jsonc"))
+    ]
+
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>` or `ini:<key>` reference spec in a config file; TOML keys count above the first table."""
+    """Lists the values of a `toml:<key>`, `ini:<key>` or `json:<key>` reference spec in a config file; TOML keys count above the first table, JSON values that name a package do not count."""
     syntax, _, key = spec.partition(":")
+    if syntax == "json":
+        return _json_paths(key, text)
     found = []
     for line in text.splitlines():
         line = line.strip()
@@ -220,7 +231,7 @@ def _dx_workspace_repo_impl(rctx):
             if tool.id not in selected:
                 continue
             if tool.config.kind == "flags":
-                clippy_toml = _root_file(rctx, _CLIPPY_FILES)
+                clippy_toml = _root_file(rctx, CLIPPY_FILES)
             file = _root_file(rctx, config_candidates(tool.config))
             if file:
                 data, problems = _referenced_files(rctx, tool, file)

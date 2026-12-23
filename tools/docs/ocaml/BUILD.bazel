@@ -17,7 +17,9 @@ dx_dune_build(
     name = "odoc",
     srcs = ["@dx_ocaml_tools_duniverse//:srcs"],
     dune = "//ocaml/private/toolchain:dune",
+    tags = ["manual"],
     target = "odoc/src/odoc/bin/main.exe",
+    visibility = ["//visibility:private"],
     workspace = "@dx_ocaml_tools_duniverse//:dune-project",
 )
 
@@ -56,10 +58,15 @@ alias(
         ":odoc_cell": ":odoc",
         "//conditions:default": ":odoc_unavailable",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",

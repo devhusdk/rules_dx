@@ -341,7 +341,7 @@ fn coverage_text_prints_the_account_the_unavailable_reason_and_each_coded_gap() 
          dx: tracked sources unavailable: not a Git work tree\n\
          dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py\n\
          {}\n\
-         dx: coverage 100.00% (1/1 lines) in package linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n",
+         dx: coverage 100.00% (1/1 lines) on linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n",
             ErrorCode::CoverageSourcesIncomplete.next()
         )
     );

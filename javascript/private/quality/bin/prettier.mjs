@@ -34,7 +34,7 @@ const args = process.argv.slice(2).filter((arg) => {
 if (dxConfigs.length > 1) {
   fail(`${DX_CONFIG} was passed ${dxConfigs.length} times`);
 }
-const dxConfig = dxConfigs[0];
+const [dxConfig] = dxConfigs;
 if (dxConfig !== undefined && (dxConfig === "" || !path.isAbsolute(dxConfig))) {
   fail(`${DX_CONFIG} must be an absolute path, got ${JSON.stringify(dxConfig)}`);
 }

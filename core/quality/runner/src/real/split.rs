@@ -93,6 +93,14 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
+#[cfg(test)]
+pub(crate) fn upstream_only_tools() -> BTreeSet<&'static str> {
+    all_split_checks()
+        .filter(|check| check.invocation.is_none())
+        .map(|check| check.id)
+        .collect()
+}
+
 fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
 }

@@ -45,6 +45,7 @@ struct Engine<'plan> {
     context: Texts,
     exec_root: PathBuf,
     host: Option<&'plan dyn Host>,
+    os: Os,
     plan: &'plan Plan,
     scratch_parent: PathBuf,
     timeout: Duration,
@@ -158,6 +159,7 @@ impl Engine<'_> {
             let _unused = subset.insert(path, text);
         }
         let scratch = self.scratch(tool)?;
+        self.stage_tool_files(index, &scratch, tool)?;
         let mut files = Vec::with_capacity(subset.len());
         let mut rels = Vec::with_capacity(subset.len());
         for (path, text) in subset {
@@ -167,7 +169,6 @@ impl Engine<'_> {
         for (path, text) in &self.context {
             let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
         }
-        self.stage_tool_files(index, &scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
             Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
@@ -328,7 +329,7 @@ impl Engine<'_> {
                 batch_targets.push(path.clone());
                 batch_files.push(file.clone());
             }
-            Self::stage(session, stage, current, &batch_targets)?;
+            self.stage(session, (index, stage), current, &batch_targets)?;
             let accepted = self.spawn_fix(stage, fix, session, &batch_targets, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
@@ -342,7 +343,7 @@ impl Engine<'_> {
                 continue;
             }
             for (path, file) in batch_targets.iter().zip(&batch_files) {
-                Self::stage(session, stage, current, slice::from_ref(path))?;
+                self.stage(session, (index, stage), current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(
                     stage,
                     fix,
@@ -465,24 +466,27 @@ impl Engine<'_> {
         let roots = spawned.roots(root, exec_root);
         let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
-        let stdout = fixed(&spawned.out.stdout);
+        let ordered = |bytes: &[u8]| {
+            let bytes = fixed(bytes);
+            if command.sort_json {
+                sorted_json(&bytes)
+            } else {
+                bytes
+            }
+        };
         Ok(Run {
             batch: origin.batch.to_vec(),
             code: spawned.out.exit.as_ref().ok().copied(),
             files: files
                 .into_iter()
-                .map(|(path, bytes)| (path, fixed(&bytes)))
+                .map(|(path, bytes)| (path, ordered(&bytes)))
                 .collect(),
             optional,
             recheck: origin.recheck,
             stage: u64::try_from(origin.stage).unwrap_or(u64::MAX),
             stderr: fixed(&spawned.out.stderr),
             step: u64::try_from(step).unwrap_or(u64::MAX),
-            stdout: if command.sort_json {
-                sorted_json(&stdout)
-            } else {
-                stdout
-            },
+            stdout: ordered(&spawned.out.stdout),
             args: spawned.args,
         })
     }
@@ -604,7 +608,7 @@ impl Engine<'_> {
     ) -> Result<Spawned, ExecError> {
         let root = utf8_root(scratch)?;
         let argv = self.expand(command, root, files)?;
-        if let Some(max) = enforced_argv_limit(Os::HOST, command.argv_limit) {
+        if let Some(max) = enforced_argv_limit(self.os, command.argv_limit) {
             let units = argv_units(&argv)
                 .1
                 .saturating_add(argv.len().saturating_mul(2));
@@ -629,7 +633,7 @@ impl Engine<'_> {
                 )
             })
             .collect();
-        if inherits_host_env(Os::HOST) {
+        if inherits_host_env(self.os) {
             for key in &command.inherit {
                 if let (false, Some(value)) = (env_key::has(&env, key), env::var_os(key)) {
                     env.push((OsString::from(key), value));
@@ -651,7 +655,7 @@ impl Engine<'_> {
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
-        let short_tmp = if uses_short_tmp(Os::HOST, command.short_tmp) {
+        let short_tmp = if uses_short_tmp(self.os, command.short_tmp) {
             let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
             for pair in &mut env {
                 if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.to_string_lossy().as_ref()) {
@@ -682,7 +686,7 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv, self.timeout))
+            .map(|host| host.call(&os_argv, &cwd, self.timeout))
             .transpose()
             .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();
@@ -763,8 +767,9 @@ impl Engine<'_> {
     }
 
     fn stage(
+        &self,
         session: &mut Session,
-        stage: &Stage,
+        (index, stage): (usize, &Stage),
         current: &Texts,
         targets: &[String],
     ) -> Result<(), ExecError> {
@@ -782,7 +787,11 @@ impl Engine<'_> {
                     .map_err(|err| failed(tool, format!("unstage {path}: {err}")))?;
             }
         }
-        for path in targets {
+        let tool_files = self.tool_files.get(index).into_iter().flatten();
+        let configs = tool_files
+            .map(|pair| &pair.0)
+            .filter(|path| stage.files.contains(path));
+        for path in targets.iter().chain(configs) {
             let text = current
                 .get(path)
                 .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;
@@ -1121,11 +1130,23 @@ pub(crate) fn execute(
     timeout: Duration,
     host: Option<&dyn Host>,
 ) -> Result<Capture, ExecError> {
+    execute_on(Os::HOST, plan, exec_root, scratch_parent, timeout, host)
+}
+
+pub(crate) fn execute_on(
+    os: Os,
+    plan: &Plan,
+    exec_root: &Path,
+    scratch_parent: &Path,
+    timeout: Duration,
+    host: Option<&dyn Host>,
+) -> Result<Capture, ExecError> {
     let initial = read_texts(&plan.sources, "")?;
     let engine = Engine {
         context: read_texts(&plan.context, "context ")?,
         exec_root: exec_root.to_path_buf(),
         host,
+        os,
         plan,
         scratch_parent: scratch_parent.to_path_buf(),
         timeout,

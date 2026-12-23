@@ -1,6 +1,8 @@
-use super::{Machine, ws_policy};
+use super::{Machine, SYSTEM_RC, ws_policy};
+use crate::BazelHead;
 use crate::rc::{
-    ResolutionPaths, VerbMask, decode, downloader_config, read_file, resolution_paths,
+    ResolutionPaths, VerbMask, creates_lock, decode, downloader_config, outside_registry,
+    read_file, resolution_paths,
 };
 use dx_rc::import_path;
 use dx_testing::cli::strings;
@@ -361,5 +363,271 @@ fn a_config_is_defined_by_any_rc_file_bazel_reads_for_the_verb() {
             expected,
             "{files:?}"
         );
+    }
+}
+
+struct RegistryCase<'case> {
+    expected: Option<&'case str>,
+    files: RcFiles<'case>,
+    name: &'case str,
+    options: &'case [&'case str],
+    startup: &'case [&'case str],
+}
+
+impl RegistryCase<'_> {
+    fn check(&self, verb: &str) {
+        let machine = self
+            .files
+            .iter()
+            .fold(Machine::local(), |machine, (path, text)| {
+                machine.file(path, text)
+            });
+        let head = BazelHead::new(strings(self.options), Vec::new(), strings(self.startup));
+        let found = outside_registry(
+            &|key| machine.env.get(key).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+            &|path| path.ends_with("ignored.bazelrc"),
+            &head,
+            verb,
+        );
+        assert_eq!(found.as_deref(), self.expected, "{} {verb}", self.name);
+    }
+}
+
+const MIRROR: &str = "# mine\ncommon --registry=file:///mirror\n";
+const PRIVATE: &str = "common --registry=file:///private\n";
+const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc\n";
+
+fn home_line(number: usize) -> String {
+    format!(
+        "{}:{number}",
+        Path::new("/home/u").join(".bazelrc").display()
+    )
+}
+
+#[test]
+fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its_own_first() {
+    let system = format!("{SYSTEM_RC}:2");
+    let (first, second, third) = (home_line(1), home_line(2), home_line(3));
+    let imported_first = format!("{USER_IMPORT}{PRIVATE}");
+    let imported_last = format!("{PRIVATE}{USER_IMPORT}");
+    let user = "/ws/user.bazelrc:2";
+    let cases: [(&str, RcFiles<'_>, Option<&str>); 19] = [
+        (
+            "no registry",
+            &[("/home/u/.bazelrc", "common --jobs=4\n")],
+            None,
+        ),
+        (
+            "home mirror",
+            &[("/home/u/.bazelrc", MIRROR)],
+            Some(&second),
+        ),
+        (
+            "home mirror as two words",
+            &[("/home/u/.bazelrc", "\nmod --registry file:///mirror\n")],
+            Some(&second),
+        ),
+        ("system mirror", &[(SYSTEM_RC, MIRROR)], Some(&system)),
+        ("private registry", &[("/ws/.bazelrc", PRIVATE)], None),
+        (
+            "private registry before the home mirror",
+            &[("/ws/.bazelrc", PRIVATE), ("/home/u/.bazelrc", MIRROR)],
+            None,
+        ),
+        (
+            "private registry in an imported file of the workspace",
+            &[
+                ("/ws/.bazelrc", "import %workspace%/tools/ci.bazelrc\n"),
+                ("/ws/tools/ci.bazelrc", PRIVATE),
+            ],
+            None,
+        ),
+        (
+            "mirror in an imported file outside the workspace",
+            &[
+                ("/ws/.bazelrc", "import /opt/shared.bazelrc\n"),
+                ("/opt/shared.bazelrc", MIRROR),
+            ],
+            Some("/opt/shared.bazelrc:2"),
+        ),
+        (
+            "mirror in an imported file that git ignores",
+            &[
+                ("/ws/.bazelrc", "import %workspace%/ignored.bazelrc\n"),
+                ("/ws/ignored.bazelrc", MIRROR),
+            ],
+            Some("/ws/ignored.bazelrc:2"),
+        ),
+        (
+            "mirror in user.bazelrc",
+            &[("/ws/.bazelrc", USER_IMPORT), ("/ws/user.bazelrc", MIRROR)],
+            Some(user),
+        ),
+        (
+            "mirror in user.bazelrc before the private registry",
+            &[
+                ("/ws/.bazelrc", &imported_first),
+                ("/ws/user.bazelrc", MIRROR),
+            ],
+            Some(user),
+        ),
+        (
+            "mirror in user.bazelrc after the private registry",
+            &[
+                ("/ws/.bazelrc", &imported_last),
+                ("/ws/user.bazelrc", MIRROR),
+            ],
+            None,
+        ),
+        (
+            "system mirror before the private registry",
+            &[("/ws/.bazelrc", PRIVATE), (SYSTEM_RC, MIRROR)],
+            Some(&system),
+        ),
+        (
+            "the same registry in both",
+            &[("/ws/.bazelrc", PRIVATE), (SYSTEM_RC, PRIVATE)],
+            None,
+        ),
+        (
+            "an unused config",
+            &[("/home/u/.bazelrc", "common:m --registry=file:///mirror\n")],
+            None,
+        ),
+        (
+            "a used config",
+            &[(
+                "/home/u/.bazelrc",
+                "common --config=m\ncommon:m --registry=file:///mirror\n",
+            )],
+            Some(&second),
+        ),
+        (
+            "a config of the workspace that the home file turns on",
+            &[
+                ("/ws/.bazelrc", "common:corp --registry=file:///corp\n"),
+                ("/home/u/.bazelrc", "common --config=corp\n"),
+            ],
+            Some(&first),
+        ),
+        (
+            "an unused config above the mirror",
+            &[(
+                "/home/u/.bazelrc",
+                "common:m --registry=file:///unused\ncommon --jobs=4\ncommon --registry=file:///mirror\n",
+            )],
+            Some(&third),
+        ),
+        (
+            "a registry for query only",
+            &[("/home/u/.bazelrc", "query --registry=file:///mirror\n")],
+            None,
+        ),
+    ];
+    for (name, files, expected) in cases {
+        RegistryCase {
+            expected,
+            files,
+            name,
+            options: &[],
+            startup: &[],
+        }
+        .check("mod");
+    }
+}
+
+#[test]
+fn a_registry_from_the_command_line_is_outside_the_workspace() {
+    let config = "common:m --registry=file:///mirror\n";
+    let own_first = format!("{PRIVATE}{config}");
+    let home = home_line(1);
+    for case in [
+        RegistryCase {
+            expected: Some("the command line"),
+            files: &[],
+            name: "registry",
+            options: &["--registry=file:///mirror"],
+            startup: &[],
+        },
+        RegistryCase {
+            expected: Some("the command line"),
+            files: &[("/ws/.bazelrc", config)],
+            name: "config of the workspace",
+            options: &["--config=m"],
+            startup: &[],
+        },
+        RegistryCase {
+            expected: Some(&home),
+            files: &[("/home/u/.bazelrc", config)],
+            name: "config of the home file",
+            options: &["--config", "m"],
+            startup: &[],
+        },
+        RegistryCase {
+            expected: None,
+            files: &[("/ws/.bazelrc", &own_first)],
+            name: "config after the private registry",
+            options: &["--config=m"],
+            startup: &[],
+        },
+        RegistryCase {
+            expected: None,
+            files: &[("/ws/.bazelrc", config)],
+            name: "other config",
+            options: &["--config=ci"],
+            startup: &[],
+        },
+        RegistryCase {
+            expected: Some("/opt/ci.bazelrc:2"),
+            files: &[("/opt/ci.bazelrc", MIRROR)],
+            name: "rc file from a startup option",
+            options: &[],
+            startup: &["--bazelrc=/opt/ci.bazelrc"],
+        },
+    ] {
+        case.check("mod");
+    }
+}
+
+#[test]
+fn a_registry_counts_for_the_commands_that_read_its_line() {
+    let home = home_line(1);
+    let files: RcFiles<'_> = &[("/home/u/.bazelrc", "build --registry=file:///mirror\n")];
+    for (verb, expected) in [("mod", None), ("build", Some(&home)), ("run", Some(&home))] {
+        RegistryCase {
+            expected: expected.map(String::as_str),
+            files,
+            name: "build line",
+            options: &[],
+            startup: &[],
+        }
+        .check(verb);
+    }
+}
+
+#[test]
+fn bazel_creates_a_lock_unless_the_last_lockfile_mode_forbids_it() {
+    for (rc, options, expected) in [
+        ("", &[][..], true),
+        ("common --lockfile_mode=off\n", &[], false),
+        ("common --lockfile_mode off\n", &[], false),
+        ("common:ci --lockfile_mode=error\n", &["--config=ci"], false),
+        (
+            "common --lockfile_mode=off\n",
+            &["--lockfile_mode=update"],
+            true,
+        ),
+    ] {
+        let machine = Machine::local().file("/ws/.bazelrc", rc);
+        let creates = creates_lock(
+            &|key| machine.env.get(key).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+            &BazelHead::new(strings(options), Vec::new(), Vec::new()),
+            "build",
+        );
+        assert_eq!(creates, expected, "{rc:?} {options:?}");
     }
 }

@@ -30,7 +30,7 @@ def _dx_gazelle_impl(module_ctx):
         "gazelle",
         DX_VERSION,
         release_pins(plan, PINS),
-        URL_TEMPLATE,
+        [URL_TEMPLATE],
         plan.overrides.get("gazelle", {}),
         exe = "gazelle",
         repo_prefix = "dx_gazelle_",

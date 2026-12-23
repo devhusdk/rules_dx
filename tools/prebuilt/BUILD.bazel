@@ -4,12 +4,13 @@ load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":recipe.bzl", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
-load(":reproducible_tests.bzl", "prebuilt_reproducible_behaviour_test")
 
 exports_files(
     [
         "build.sh",
         "release.sh",
+        "release_repo.sh",
+        "resolve.sh",
     ],
     visibility = ["//tools/ci:__pkg__"],
 )
@@ -77,9 +78,47 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "build_test",
+    size = "small",
+    srcs = ["build_test.rs"],
+    crate_name = "build_test",
+    crate_root = "build_test.rs",
+    data = ["build.sh"],
+    env = {"DX_PREBUILT_BUILD": "$(rootpath build.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    crate_name = "resolve_test",
+    crate_root = "resolve_test.rs",
+    data = [
+        "release_repo.sh",
+        "resolve.sh",
+        "//cli/prebuilt:prebuilt.json",
+    ],
+    env = {
+        "DX_PREBUILT_PINS": "$(rootpath //cli/prebuilt:prebuilt.json)",
+        "DX_RESOLVE": "$(rootpath resolve.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -105,8 +144,6 @@ rust_test(
 
 prebuilt_recipes(name = "recipes")
 
-prebuilt_reproducible_behaviour_test(name = "reproducible_test")
-
 recipe_config_tests(
     name = "recipe_tests",
     tools = [
@@ -125,13 +162,11 @@ source_mode_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "recipe.bzl",
         "recipe_tests.bzl",
-        "reproducible.bzl",
-        "reproducible_tests.bzl",
     ],
     tags = ["corpus"],
 )
@@ -141,6 +176,8 @@ real_source_target(
     shell_srcs = [
         "build.sh",
         "release.sh",
+        "release_repo.sh",
+        "resolve.sh",
     ],
     tags = [
         "corpus",

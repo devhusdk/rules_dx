@@ -211,13 +211,14 @@ flatbuffers_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
@@ -236,11 +237,11 @@ rust_test(
     data = [
         "//flatbuffers/tests/fixtures/conform/bad:shape.fbs",
         "//flatbuffers/tests/fixtures/conform/v2:shape.fbs",
-        "@dx_flatbuffers//:flatc",
+        "@dx_prebuilt//:flatc",
     ],
     env = {
         "BASELINE": "$(rootpath //flatbuffers/tests/fixtures/conform/v2:shape.fbs)",
-        "FLATC": "$(rootpath @dx_flatbuffers//:flatc)",
+        "FLATC": "$(rootpath @dx_prebuilt//:flatc)",
         "LIBRARY": "$(rootpath //flatbuffers/tests/fixtures/conform/bad:shape.fbs)",
     },
     deps = [
@@ -254,13 +255,6 @@ rust_test(
     srcs = ["conform_schema_paths_test.rs"],
     data = [":conform_added_field_test_conform"],
     env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

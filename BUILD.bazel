@@ -433,7 +433,8 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
+    aspect_hints = [":json_schemas"],
     markdown_siblings = [
         "//docs:README.md",
         "//docs:adopting-existing-bazel.md",
@@ -460,11 +461,6 @@ real_source_target(
         "CLAUDE.md",
         "RELEASING.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "MODULE.bazel",
@@ -528,6 +524,7 @@ real_source_target(
         "//core/quality/testdata/prose_dirty:BUILD.bazel",
         "//core/quality/testdata/ruby_owned:BUILD.bazel",
         "//core/quality/testdata/ruff_shipped:BUILD.bazel",
+        "//core/quality/testdata/rust_generated:BUILD.bazel",
         "//core/quality/testdata/rust_owned:BUILD.bazel",
         "//core/quality/testdata/shipped_clean:BUILD.bazel",
         "//core/quality/testdata/shipped_dirty:BUILD.bazel",
@@ -669,6 +666,17 @@ real_source_target(
         "//gazelle/common/treetest:BUILD.bazel",
     ],
     tags = ["corpus"],
+    toml_srcs = [
+        "ruff.toml",
+        "rustfmt.toml",
+        "license.toml",
+        "security.toml",
+        "dx.toml",
+        "typos.toml",
+        "lychee.toml",
+        "clippy.toml",
+        "Cargo.toml",
+    ],
 )
 
 json_schema(
@@ -702,23 +710,6 @@ json_schemas(
         ":dx_schema",
         ":licenses_schema",
         ":security_schema",
-    ],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    aspect_hints = [":json_schemas"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "ruff.toml",
-        "rustfmt.toml",
-        "license.toml",
-        "security.toml",
-        "dx.toml",
-        "typos.toml",
-        "lychee.toml",
-        "clippy.toml",
-        "Cargo.toml",
     ],
 )
 

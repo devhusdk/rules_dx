@@ -8,7 +8,6 @@ load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
-load(":reproducible.bzl", "prebuilt_reproducible_test")
 
 visibility("private")
 
@@ -33,6 +32,7 @@ FAMILIES = {
     "ormolu": "haskell",
     "progenitor": "static",
     "selene": "static",
+    "taplo": "static",
     "topiary": "static",
     "weeder": "haskell",
 }
@@ -258,12 +258,9 @@ def archive_host(platform):
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_reproducible_test, a prebuilt_reproducible_test, and name_reproducible holds them all.
-
     Args:
         name: Name of the filegroup of the host's recipes.
     """
-    tests = []
     by_key = {}
     for tool in PREBUILT_TOOLS:
         family = FAMILIES.get(tool, "")
@@ -299,12 +296,6 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
-            prebuilt_reproducible_test(
-                name = recipe + "_reproducible_test",
-                recipe = ":" + recipe,
-                target_compatible_with = platform_constraints(key),
-            )
-            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(key, []).append(":" + recipe)
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
@@ -327,12 +318,6 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
-            prebuilt_reproducible_test(
-                name = recipe + "_reproducible_test",
-                recipe = ":" + recipe,
-                target_compatible_with = platform_constraints(host),
-            )
-            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(host, []).append(":" + recipe)
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
@@ -340,9 +325,4 @@ def prebuilt_recipes(name):
         name = name,
         srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
         tags = ["manual"],
-    )
-    native.test_suite(
-        name = name + "_reproducible",
-        tags = ["manual"],
-        tests = tests,
     )

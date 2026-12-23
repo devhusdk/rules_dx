@@ -1,0 +1,17 @@
+Upstream: held (tamasfe/taplo)
+Why: Taplo 0.10.0 calls `exit` right after it logs, while tokio still writes the last log lines on another thread, so `taplo lint` and `taplo format --check` lose findings. The patch flushes each log line.
+--- a/src/log.rs
++++ b/src/log.rs
+@@ -10,7 +10,11 @@
+     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+         #[cfg(not(target_arch = "wasm32"))]
+         {
+-            futures::executor::block_on(self.0.write(buf))
++            futures::executor::block_on(async {
++                let written = self.0.write(buf).await?;
++                self.0.flush().await?;
++                Ok(written)
++            })
+         }
+ 
+         // On WASM we cannot do blocking writes without blocking

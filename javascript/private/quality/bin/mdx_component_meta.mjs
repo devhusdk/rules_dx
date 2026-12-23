@@ -65,7 +65,7 @@ function propReads(tree, found) {
     tree.property?.type === "Identifier"
   ) {
     const line = tree.property.loc?.start.line ?? 1;
-    const name = tree.property.name;
+    const { name } = tree.property;
     if (!found.has(name) || line < found.get(name)) {
       found.set(name, line);
     }

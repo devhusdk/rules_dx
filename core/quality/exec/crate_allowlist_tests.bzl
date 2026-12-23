@@ -8,6 +8,7 @@ visibility([
     "//core/quality/exec",
     "//core/quality/parse",
     "//core/quality/plan",
+    "//core/quality/runner",
     "//core/quality/tools/xml",
 ])
 
@@ -23,10 +24,8 @@ _SHARED_CRATES = [
 QUALITY_EXEC_CRATES = _SHARED_CRATES + ["quality_exec"]
 
 QUALITY_PARSE_CRATES = _SHARED_CRATES + [
-    "dx_atomic_fs_core",
     "dx_digest",
     "dx_host",
-    "dx_os_sys_core",
     "dx_path_core",
     "dx_sarif",
     "quality_adapter",
@@ -34,18 +33,29 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "quality_parse",
     "quality_parsers_markup",
     "quality_parsers_scripting",
+    "quality_plan_types",
     "quality_preflight",
     "quality_result",
     "quality_xml_check",
     "result_proto",
 ]
 
-QUALITY_PLAN_CRATES = QUALITY_PARSE_CRATES + [
-    "dx_archive",
+QUALITY_PLAN_CRATES = [
+    "dx_host",
+    "dx_path_core",
+    "dx_tool_sys",
     "quality_commands",
+    "quality_exec_schema",
+    "quality_manifest",
+    "quality_notebook",
+    "quality_plan_types",
+    "quality_preflight",
     "quality_real_tools",
     "quality_runner",
+    "quality_worker",
 ]
+
+QUALITY_RUNNER_CRATES = QUALITY_PARSE_CRATES + QUALITY_PLAN_CRATES + ["quality_upstream_only"]
 
 def _crate_allowlist_impl(ctx):
     """Checks every crate of this repository the binary links is allowed and the required ones are linked."""

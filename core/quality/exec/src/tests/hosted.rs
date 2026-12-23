@@ -10,7 +10,7 @@ use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufReader, Cursor, Read as _, Write as _};
-use std::path::MAIN_SEPARATOR;
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
@@ -22,7 +22,11 @@ fn args(items: &[&str]) -> Vec<OsString> {
 fn a_ran_answer_is_the_tool_output() {
     let mut sent = Vec::new();
     let out = Piped::new(Cursor::new(b"ran 3 2 1\nabe".to_vec()), &mut sent)
-        .call(&args(&["/bin/tool", "a \"b\""]), time_left())
+        .call(
+            &args(&["/bin/tool", "a \"b\""]),
+            Path::new("/s"),
+            time_left(),
+        )
         .expect("call")
         .expect("ran");
     assert_eq!(out.exit, Ok(3i32));
@@ -30,14 +34,14 @@ fn a_ran_answer_is_the_tool_output() {
     assert_eq!(out.stderr, b"e");
     assert_eq!(
         String::from_utf8(sent).expect("utf8"),
-        "{\"argv\":[\"/bin/tool\",\"a \\\"b\\\"\"]}\n"
+        "{\"argv\":[\"/bin/tool\",\"a \\\"b\\\"\"],\"cwd\":\"/s\"}\n"
     );
 }
 
 #[test]
 fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
     let answer = Piped::new(Cursor::new(b"spawn\n".to_vec()), io::sink())
-        .call(&args(&["/bin/tool"]), time_left())
+        .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
         .expect("call");
     assert!(answer.is_none(), "{answer:?}");
 }
@@ -46,7 +50,7 @@ fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
 fn a_bad_or_short_answer_is_an_error() {
     for answer in [&b"what\n"[..], b"ran x 0 0\n", b"ran 0 4 0\nab", b""] {
         let err = Piped::new(Cursor::new(answer.to_vec()), io::sink())
-            .call(&args(&["/bin/tool"]), time_left())
+            .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
             .expect_err("bad answer");
         assert!(
             matches!(
@@ -94,12 +98,14 @@ fn a_host_that_never_answers_fails_the_run_and_names_the_files() {
 }
 
 struct Answering {
-    calls: RefCell<Vec<Vec<OsString>>>,
+    calls: RefCell<Vec<(Vec<OsString>, PathBuf)>>,
 }
 
 impl Host for Answering {
-    fn call(&self, argv: &[OsString], _limit: Duration) -> io::Result<Option<Output>> {
-        self.calls.borrow_mut().push(argv.to_vec());
+    fn call(&self, argv: &[OsString], cwd: &Path, _limit: Duration) -> io::Result<Option<Output>> {
+        self.calls
+            .borrow_mut()
+            .push((argv.to_vec(), cwd.to_owned()));
         Ok(
             (argv.get(1).map(OsString::as_os_str) == Some("hosted".as_ref())).then(|| Output {
                 exit: Ok(2),
@@ -153,7 +159,13 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
             (Some(1i32), finding.as_bytes(), true),
         ]
     );
-    assert_eq!(host.calls.borrow().len(), 2usize);
+    let calls = host.calls.borrow();
+    assert_eq!(calls.len(), 2usize);
+    let (hosted_argv, hosted_cwd) = &calls[0];
+    assert_eq!(
+        Path::new(&hosted_argv[2]).parent(),
+        Some(hosted_cwd.as_path())
+    );
 }
 
 #[test]

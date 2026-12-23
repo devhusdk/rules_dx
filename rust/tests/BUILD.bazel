@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_library", "cc_test")
@@ -32,7 +31,7 @@ toolchain_identity_subject(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -425,14 +424,21 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-build_test(
-    name = "release_tools_build_test",
+rust_test(
+    name = "clippy_config_remap_test",
     size = "small",
-    target_compatible_with = except_on(["//rust/private/quality/tools:windows_arm64"]),
-    targets = [
-        "//rust/private/quality/tools:deadnix",
-        "//rust/private/quality/tools:selene",
+    srcs = ["clippy_config_remap_test.rs"],
+    crate_root = "clippy_config_remap_test.rs",
+    data = [
+        "@rules_rust//rust/toolchain:current_clippy_toolchain",
+        "@rules_rust//util/process_wrapper",
     ],
+    env = {
+        "CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)",
+        "PROCESS_WRAPPER": "$(rlocationpath @rules_rust//util/process_wrapper)",
+    },
+    toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 test_suite(

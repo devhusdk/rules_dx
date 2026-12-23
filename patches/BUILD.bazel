@@ -137,6 +137,7 @@ write_source_files(
     files = {
         "overrides.bzl": ":module_patches.bzl",
     },
+    visibility = ["//core/modules:__pkg__"],
 )
 
 user_patches_rs(name = "user_patches_rs")
@@ -159,17 +160,12 @@ rust_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",
         "users.bzl",
         "overrides.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

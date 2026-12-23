@@ -188,6 +188,7 @@ members = [
   "core/quality/manifest",
   "core/quality/markdown",
   "core/quality/notebook",
+  "core/quality/plan_types",
   "core/quality/adapter/markup",
   "core/quality/adapter/scripting",
   "core/quality",

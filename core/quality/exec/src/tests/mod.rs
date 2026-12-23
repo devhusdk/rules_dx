@@ -8,6 +8,7 @@ mod results;
 mod runfiles;
 mod scratch_tree;
 mod semanticdb;
+mod spawning;
 mod staged_inputs;
 mod staging_and_timeouts;
 mod steps;

@@ -8,10 +8,9 @@ use std::io::Read as _;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use super::{
-    SLOT_BAZELRC_LIMIT, SLOT_RC_BEGIN, SLOT_RC_END, USER_BAZELRC, USER_BAZELRC_LIMIT,
-    WORKTREE_INCLUDE,
-};
+use dx_path::state::USER_BAZELRC;
+
+use super::{SLOT_BAZELRC_LIMIT, SLOT_RC_BEGIN, SLOT_RC_END, USER_BAZELRC_LIMIT, WORKTREE_INCLUDE};
 
 pub(crate) fn copy_includes(
     host: &dyn Host,

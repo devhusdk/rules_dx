@@ -35,12 +35,12 @@ the flags of every command on one page.
 
 ## Commands
 
-- [`dx build`](build-test-coverage.md): build targets.
-- [`dx test`](build-test-coverage.md): run tests.
-- [`dx coverage`](build-test-coverage.md): collect LCOV coverage.
+- [`dx build`](build.md): build targets.
+- [`dx test`](test.md): run tests.
+- [`dx coverage`](coverage.md): collect LCOV coverage.
 - [`dx bench`](bench.md): run `dx-bench` tests and print their numbers.
 - [`dx fetch`](fetch.md): download what targets need, for offline builds.
-- [`dx run`](build-test-coverage.md): build and run a target.
+- [`dx run`](run.md): build and run a target.
 - [`dx deploy`](deploy.md): dry run one deploy target or every release deployment in a pattern, or publish one with `--apply`.
 - [`dx lint`](quality.md): run linters.
 - [`dx typecheck`](quality.md): run type checkers.
@@ -116,8 +116,8 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
-| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build-test-coverage.md#platforms). | `build`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` passes some of these to the command it watches. See
@@ -127,7 +127,7 @@ pages list the rest.
 
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
-already exist.
+already exist. Two reports with the same path fail before anything runs.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif

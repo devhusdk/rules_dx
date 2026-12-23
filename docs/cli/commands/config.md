@@ -10,9 +10,9 @@ Lists the config file each tool reads and the base dx writes for it under `.cach
 
 ```sh
 dx config
-dx config hlint
-dx config diff hlint
-dx config override hlint
+dx config ruff
+dx config override ruff
+dx config diff ruff
 dx config --output json
 ```
 
@@ -29,9 +29,9 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config` | Prints one line per tool your workspace uses. |
 | `dx config <tool>` | Prints every file the tool reads, in order: the root file when there is one, then the base. Works for any tool with a base. |
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
-| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. A format without comments, such as JSON for Biome, gets no header, so `dx upgrade` leaves that copy alone. This is the only form that writes. |
+| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
 
 ### Output
 
@@ -87,8 +87,8 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A refused `override`, a missing base file, or a `dx.toml` dx cannot load. |
-| `2` | Usage error: an unknown tool, `diff` on a tool with no root file, a missing tool name, or an extra word. |
+| `1` | `override` when the root file already exists, a missing base file, or a `dx.toml` dx cannot load. |
+| `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
 | `3` | dx could not run git or read a file. |
 
 ## dx.toml
@@ -172,7 +172,7 @@ A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[coverage]`
 
-`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Build, test, and coverage](build-test-coverage.md#coverage-minimums).
+`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Coverage](coverage.md#coverage-minimums).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -202,7 +202,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted dependency sets with no advisory source. |
+| `uncovered` | array of tables | none | Accepted dependency sets, hubs and files that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 
 ### security.toml `[[exception]]`
@@ -226,7 +226,7 @@ Three `set` values are not dependency sets:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source. |
+| `set` | string | none | Dependency set with no advisory source, a hub without a lock file, or the path of a file without a dependency set. A path can be a pattern, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
 

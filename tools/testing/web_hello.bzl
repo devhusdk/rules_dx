@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -18,7 +19,7 @@ def dx_web_app_logo(name = "logo"):
     )
 
 def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "components", library_deps = None, client_test = False, **kwargs):
-    """Declares the web app fixture and its tests."""
+    """Declares the web app fixture and its tests, which run the built app as Node reads it, without Jest's Babel transform."""
     dx_web_app_logo()
     if client_test:
         copy_file(
@@ -46,12 +47,18 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         rebuilt_identical_test(
             name = built + "_rebuilt_identical_test",
             size = size,
-            target = ":" + built,
+            targets = [":" + built],
             target_compatible_with = ["@platforms//os:linux"],
         )
     javascript_web_server(
         name = "serve",
         app = ":site",
+    )
+    write_file(
+        name = "jest_config",
+        testonly = True,
+        out = "web_app.jest.json",
+        content = [json.encode({"transform": {}}), ""],
     )
     for src, data in tests.items():
         if not src.endswith(".test.js"):
@@ -60,6 +67,7 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
             name = src[:-len(".test.js")] + "_test",
             size = size,
             srcs = [src],
+            config = ":jest_config",
             data = data,
             node_modules = "//:node_modules",
             node_options = ["--experimental-vm-modules"],

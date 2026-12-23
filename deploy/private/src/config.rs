@@ -265,6 +265,8 @@ pub(crate) struct PubConfig {
     #[serde(default)]
     pub dart_rloc: String,
     #[serde(default)]
+    pub flutter_apitool_rloc: String,
+    #[serde(default)]
     pub flutter_dart_rloc: String,
     #[serde(default)]
     pub flutter_root_rloc: String,
@@ -679,6 +681,7 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 baseline: &pub_config.api_baseline,
                 dart_rloc: &pub_config.dart_rloc,
                 apitool_rloc: &pub_config.apitool_rloc,
+                flutter_apitool_rloc: &pub_config.flutter_apitool_rloc,
                 flutter_dart_rloc: &pub_config.flutter_dart_rloc,
                 flutter_root_rloc: &pub_config.flutter_root_rloc,
                 package_dir: &pub_config.package_dir,

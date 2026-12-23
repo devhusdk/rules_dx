@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use core::cmp::Reverse;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -14,28 +15,26 @@ struct Report {
 
 #[derive(Debug, Deserialize)]
 struct Entry {
+    #[serde(default)]
+    cases_skipped: u64,
+    cases_total: Option<u64>,
+    #[serde(default)]
+    configuration: String,
     outcome: String,
+    #[serde(default)]
+    shard: u32,
     target: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Extent {
-    NotRun,
-    RanNoCases,
-    Ran,
+type Shards = BTreeMap<u32, u64>;
+
+#[derive(Debug, Default)]
+struct Test {
+    configurations: BTreeMap<String, Shards>,
+    outcome: String,
 }
 
-impl Extent {
-    fn of(outcome: &str) -> Self {
-        match outcome {
-            "passed" | "passed_after_retry" | "failed" | "timeout" => Self::Ran,
-            "no_cases" => Self::RanNoCases,
-            _ => Self::NotRun,
-        }
-    }
-}
-
-type Tests = BTreeMap<String, (Extent, String)>;
+type Tests = BTreeMap<String, Test>;
 
 pub(crate) fn check(args: &[String]) -> Result<(), String> {
     let [before_dir, after_dir] = args else {
@@ -51,9 +50,8 @@ pub(crate) fn check(args: &[String]) -> Result<(), String> {
     }
     if !lost.is_empty() {
         return Err(format!(
-            "{} of {} tests are missing from {after_dir} or ran less there than in {before_dir}",
-            lost.len(),
-            before.len()
+            "{after_dir} lost {} of the results in {before_dir}",
+            lost.len()
         ));
     }
     writeln!(
@@ -78,12 +76,30 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
                 file.display()
             ));
         }
-        for Entry { outcome, target } in report.results {
-            let seen = (Extent::of(&outcome), outcome);
-            let widest = tests.entry(target).or_insert_with(|| seen.clone());
-            if seen.0 > widest.0 {
-                *widest = seen;
+        for entry in report.results {
+            let ran = matches!(
+                entry.outcome.as_str(),
+                "passed" | "passed_after_retry" | "failed" | "timeout" | "no_cases"
+            );
+            let test = tests.entry(entry.target.clone()).or_default();
+            if ran {
+                let Some(total) = entry.cases_total else {
+                    return Err(format!(
+                        "{} does not say how many cases {} ran, so it cannot show a lost case",
+                        file.display(),
+                        entry.target
+                    ));
+                };
+                let executed = total.saturating_sub(entry.cases_skipped);
+                let _most = test
+                    .configurations
+                    .entry(entry.configuration)
+                    .or_default()
+                    .entry(entry.shard)
+                    .and_modify(|most| *most = executed.max(*most))
+                    .or_insert(executed);
             }
+            test.outcome = entry.outcome;
         }
     }
     if ran(&tests) == 0 {
@@ -98,128 +114,112 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
 fn ran(tests: &Tests) -> usize {
     tests
         .values()
-        .filter(|(extent, _)| *extent > Extent::NotRun)
+        .filter(|test| !test.configurations.is_empty())
         .count()
 }
 
 fn lost_tests(before: &Tests, after: &Tests) -> Vec<String> {
-    before
-        .iter()
-        .filter_map(|(target, (extent, outcome))| match after.get(target) {
-            None => Some(format!("{target}: {outcome} -> missing")),
-            Some((now, reached)) if now < extent => {
-                Some(format!("{target}: {outcome} -> {reached}"))
+    let mut lost = Vec::new();
+    for (target, test) in before {
+        let Some(now) = after.get(target) else {
+            lost.push(format!("{target}: {} -> missing", test.outcome));
+            continue;
+        };
+        if now.configurations.is_empty() && !test.configurations.is_empty() {
+            lost.push(format!("{target}: {} -> {}", test.outcome, now.outcome));
+            continue;
+        }
+        for (configuration, shards, reached) in pair_configurations(test, now) {
+            let Some(reached) = reached else {
+                lost.push(format!(
+                    "{target}: ran in configuration {configuration} -> ran in fewer configurations"
+                ));
+                continue;
+            };
+            for (shard, cases) in shards {
+                match reached.get(shard) {
+                    None => lost.push(format!("{target} shard {shard}: {cases} cases -> missing")),
+                    Some(left) if left < cases => {
+                        lost.push(format!("{target} shard {shard}: {cases} cases -> {left}"));
+                    }
+                    Some(_) => {}
+                }
             }
-            Some(_) => None,
-        })
-        .collect()
+        }
+    }
+    lost
+}
+
+fn pair_configurations<'run>(
+    before: &'run Test,
+    after: &'run Test,
+) -> Vec<(&'run str, &'run Shards, Option<&'run Shards>)> {
+    let mut left = only_in(after, before).into_iter();
+    let same = before.configurations.iter().filter_map(|(id, shards)| {
+        Some((id.as_str(), shards, Some(after.configurations.get(id)?)))
+    });
+    let renamed = only_in(before, after)
+        .into_iter()
+        .map(|(id, shards)| (id, shards, left.next().map(|(_, reached)| reached)));
+    same.chain(renamed).collect()
+}
+
+fn only_in<'run>(test: &'run Test, other: &Test) -> Vec<(&'run str, &'run Shards)> {
+    let mut only: Vec<_> = test
+        .configurations
+        .iter()
+        .filter(|(id, _)| !other.configurations.contains_key(*id))
+        .map(|(id, shards)| (id.as_str(), shards))
+        .collect();
+    only.sort_by_key(|(_, shards)| Reverse(shards.values().sum::<u64>()));
+    only
 }
 
 #[cfg(test)]
 mod tests {
     use super::{check, lost_tests, read_tests};
+    use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
 
-    type Results = &'static [(&'static str, &'static str)];
-
     struct Case {
         name: &'static str,
-        before: &'static [Results],
-        after: &'static [Results],
+        before: Vec<Vec<Value>>,
+        after: Vec<Vec<Value>>,
         lost: &'static [&'static str],
     }
 
-    fn write_report(dir: &Path, name: &str, results: Results) {
-        let results: Vec<_> = results
-            .iter()
-            .map(|(target, outcome)| serde_json::json!({"target": target, "outcome": outcome}))
-            .collect();
-        let report = serde_json::json!({"complete": true, "results": results});
+    fn unrun(target: &str, outcome: &str) -> Value {
+        json!({"target": target, "outcome": outcome, "configuration": "plain"})
+    }
+
+    fn passed(target: &str, cases: u64) -> Value {
+        ran(target, "passed", "plain", 1, cases)
+    }
+
+    fn ran(target: &str, outcome: &str, configuration: &str, shard: u32, cases: u64) -> Value {
+        json!({
+            "target": target,
+            "outcome": outcome,
+            "configuration": configuration,
+            "shard": shard,
+            "cases_total": cases,
+        })
+    }
+
+    fn skipping(target: &str, cases: u64, skipped: u64) -> Value {
+        let mut result = passed(target, cases);
+        result["cases_skipped"] = json!(skipped);
+        result
+    }
+
+    fn write_report(dir: &Path, name: &str, results: &[Value]) {
+        let report = json!({"complete": true, "results": results});
         fs::create_dir_all(dir).expect("results dir");
         fs::write(dir.join(name), report.to_string()).expect("results");
     }
 
-    #[test]
-    fn a_test_is_lost_when_it_is_missing_or_ran_less() {
-        let cases = [
-            Case {
-                name: "same tests in another order",
-                before: &[&[("//a:t", "passed"), ("//a:u", "skipped")]],
-                after: &[&[("//a:u", "skipped"), ("//a:t", "passed")]],
-                lost: &[],
-            },
-            Case {
-                name: "missing",
-                before: &[&[("//a:t", "passed"), ("//a:u", "skipped")]],
-                after: &[&[("//b:t", "passed")]],
-                lost: &["//a:t: passed -> missing", "//a:u: skipped -> missing"],
-            },
-            Case {
-                name: "newly skipped, filtered or not built",
-                before: &[&[
-                    ("//a:t", "passed"),
-                    ("//a:u", "failed"),
-                    ("//a:v", "no_cases"),
-                ]],
-                after: &[&[
-                    ("//a:t", "skipped"),
-                    ("//a:u", "filtered"),
-                    ("//a:v", "failed_to_build"),
-                    ("//a:w", "passed"),
-                ]],
-                lost: &[
-                    "//a:t: passed -> skipped",
-                    "//a:u: failed -> filtered",
-                    "//a:v: no_cases -> failed_to_build",
-                ],
-            },
-            Case {
-                name: "ran without its cases",
-                before: &[&[("//a:t", "passed"), ("//a:u", "no_cases")]],
-                after: &[&[("//a:t", "no_cases"), ("//a:u", "no_cases")]],
-                lost: &["//a:t: passed -> no_cases"],
-            },
-            Case {
-                name: "ran with another verdict",
-                before: &[&[
-                    ("//a:t", "passed"),
-                    ("//a:u", "timeout"),
-                    ("//a:v", "failed"),
-                ]],
-                after: &[&[
-                    ("//a:t", "failed"),
-                    ("//a:u", "passed_after_retry"),
-                    ("//a:v", "passed"),
-                ]],
-                lost: &[],
-            },
-            Case {
-                name: "newly run",
-                before: &[&[("//a:t", "passed"), ("//a:u", "skipped")]],
-                after: &[&[
-                    ("//a:t", "passed"),
-                    ("//a:u", "passed"),
-                    ("//a:v", "passed"),
-                ]],
-                lost: &[],
-            },
-            Case {
-                name: "two phases joined into one",
-                before: &[
-                    &[("//a:t", "filtered"), ("//a:u", "passed")],
-                    &[("//a:t", "passed"), ("//a:u", "filtered")],
-                ],
-                after: &[&[("//a:t", "passed"), ("//a:u", "skipped")]],
-                lost: &["//a:u: passed -> skipped"],
-            },
-            Case {
-                name: "one label in two configurations",
-                before: &[&[("//a:t", "skipped"), ("//a:t", "passed")]],
-                after: &[&[("//a:t", "passed"), ("//a:t", "skipped")]],
-                lost: &[],
-            },
-        ];
+    fn assert_lost(cases: Vec<Case>) {
         for Case {
             name,
             before,
@@ -244,19 +244,175 @@ mod tests {
     }
 
     #[test]
+    fn a_label_is_lost_when_it_is_missing_or_did_not_run() {
+        assert_lost(vec![
+            Case {
+                name: "same tests in another order",
+                before: vec![vec![passed("//a:t", 2), unrun("//a:u", "skipped")]],
+                after: vec![vec![unrun("//a:u", "skipped"), passed("//a:t", 2)]],
+                lost: &[],
+            },
+            Case {
+                name: "missing",
+                before: vec![vec![passed("//a:t", 2), unrun("//a:u", "skipped")]],
+                after: vec![vec![passed("//b:t", 2)]],
+                lost: &["//a:t: passed -> missing", "//a:u: skipped -> missing"],
+            },
+            Case {
+                name: "newly skipped, filtered or not built",
+                before: vec![vec![
+                    passed("//a:t", 1),
+                    ran("//a:u", "failed", "plain", 1, 1),
+                    ran("//a:v", "no_cases", "plain", 1, 0),
+                ]],
+                after: vec![vec![
+                    unrun("//a:t", "skipped"),
+                    unrun("//a:u", "filtered"),
+                    unrun("//a:v", "failed_to_build"),
+                    passed("//a:w", 1),
+                ]],
+                lost: &[
+                    "//a:t: passed -> skipped",
+                    "//a:u: failed -> filtered",
+                    "//a:v: no_cases -> failed_to_build",
+                ],
+            },
+            Case {
+                name: "another verdict, a retry and a newly run test",
+                before: vec![vec![
+                    passed("//a:t", 3),
+                    ran("//a:u", "timeout", "plain", 1, 1),
+                    unrun("//a:v", "skipped"),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "failed", "plain", 1, 1),
+                    ran("//a:t", "passed_after_retry", "plain", 1, 3),
+                    passed("//a:u", 1),
+                    passed("//a:v", 1),
+                ]],
+                lost: &[],
+            },
+        ]);
+    }
+
+    #[test]
+    fn a_case_is_lost_when_fewer_run() {
+        assert_lost(vec![
+            Case {
+                name: "fewer cases, and none",
+                before: vec![vec![passed("//a:t", 50), passed("//a:u", 2)]],
+                after: vec![vec![
+                    passed("//a:t", 1),
+                    ran("//a:u", "no_cases", "plain", 1, 0),
+                ]],
+                lost: &[
+                    "//a:t shard 1: 50 cases -> 1",
+                    "//a:u shard 1: 2 cases -> 0",
+                ],
+            },
+            Case {
+                name: "cases newly skipped",
+                before: vec![vec![skipping("//a:t", 5, 1), skipping("//a:u", 5, 1)]],
+                after: vec![vec![skipping("//a:t", 5, 5), skipping("//a:u", 6, 2)]],
+                lost: &["//a:t shard 1: 4 cases -> 0"],
+            },
+        ]);
+    }
+
+    #[test]
+    fn a_lost_shard_or_configuration_is_not_hidden_by_the_others() {
+        assert_lost(vec![
+            Case {
+                name: "one shard without cases, one missing",
+                before: vec![vec![
+                    ran("//a:t", "passed", "plain", 1, 3),
+                    ran("//a:t", "passed", "plain", 2, 3),
+                    ran("//a:t", "passed", "plain", 3, 3),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "plain", 1, 9),
+                    ran("//a:t", "no_cases", "plain", 2, 0),
+                ]],
+                lost: &[
+                    "//a:t shard 2: 3 cases -> 0",
+                    "//a:t shard 3: 3 cases -> missing",
+                ],
+            },
+            Case {
+                name: "coverage renames the configurations",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 2),
+                    ran("//a:t", "passed", "y", 1, 5),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "cov-x", 1, 5),
+                    ran("//a:t", "passed", "cov-y", 1, 2),
+                ]],
+                lost: &[],
+            },
+            Case {
+                name: "a renamed configuration ran fewer cases",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 2),
+                    ran("//a:t", "passed", "y", 1, 5),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "cov-x", 1, 5),
+                    ran("//a:t", "passed", "cov-y", 1, 1),
+                ]],
+                lost: &["//a:t shard 1: 2 cases -> 1"],
+            },
+            Case {
+                name: "one of two configurations did not run",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 2),
+                    ran("//a:t", "passed", "y", 1, 2),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 2),
+                    json!({"target": "//a:t", "outcome": "skipped", "configuration": "y"}),
+                ]],
+                lost: &["//a:t: ran in configuration y -> ran in fewer configurations"],
+            },
+            Case {
+                name: "two phases joined into one",
+                before: vec![
+                    vec![unrun("//a:t", "filtered"), passed("//a:u", 1)],
+                    vec![
+                        ran("//a:t", "passed", "coverage", 1, 1),
+                        json!({"target": "//a:u", "outcome": "filtered", "configuration": "coverage"}),
+                    ],
+                ],
+                after: vec![vec![
+                    ran("//a:t", "passed", "coverage", 1, 1),
+                    ran("//a:u", "passed", "coverage", 1, 1),
+                ]],
+                lost: &[],
+            },
+        ]);
+    }
+
+    #[test]
     fn results_that_cannot_show_which_tests_ran_are_rejected() {
         let cases = [
             ("no file", None, "has no results of a test that ran"),
             ("cut off", Some("{"), "is not valid JSON"),
             (
                 "incomplete",
-                Some(r#"{"complete":false,"results":[{"target":"//a:t","outcome":"passed"}]}"#),
+                Some(
+                    r#"{"complete":false,"results":[{"target":"//a:t","outcome":"passed","cases_total":1}]}"#,
+                ),
                 "is incomplete",
             ),
             (
                 "nothing ran",
                 Some(r#"{"complete":true,"results":[{"target":"//a:t","outcome":"skipped"}]}"#),
                 "has no results of a test that ran",
+            ),
+            (
+                "passed without a case count",
+                Some(r#"{"complete":true,"results":[{"target":"//a:t","outcome":"passed"}]}"#),
+                "does not say how many cases //a:t ran",
             ),
         ];
         for (name, text, reason) in cases {

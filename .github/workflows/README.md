@@ -31,6 +31,6 @@ To see whether another way of running the check job, such as with coverage, runs
 bazel run //tools/ci/producers:producers_bin -- --lost-tests before/ after/
 ```
 
-It fails when a test of the first run is missing from the second, was skipped or not built there, or ran without its test cases. It ignores whether a test passed. A run that dx marked as incomplete is rejected.
+It fails when a test of the first run is missing from the second, was skipped or not built there, or ran there with a missing shard, a missing configuration or fewer executed cases. It ignores whether a test passed. A test that writes no `test.xml` of its own, such as a Rust test binary, counts as one case, so a case lost inside it does not show. Coverage gives every configuration another ID, so it pairs the configurations of a label that only one run has by their number of cases. A wrong pair can report a loss that is none, but cannot hide one. It rejects a run that dx marked as incomplete, and one whose results lack case counts, as coverage results of older dx versions do.
 
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.

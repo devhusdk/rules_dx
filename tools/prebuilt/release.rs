@@ -1223,10 +1223,8 @@ fn run(args: &[String]) -> Result<String, String> {
                 .map_or(Ok(false), |delete| delete.parse())
                 .map_err(|err| format!("--delete: {err}"))?;
             let source = GhCli::new(required(&options, "source")?);
-            let mut gh = GhCli::for_deletion(
-                required(&options, "repo")?,
-                env::var(RELEASES_TOKEN).ok(),
-            );
+            let mut gh =
+                GhCli::for_deletion(required(&options, "repo")?, env::var(RELEASES_TOKEN).ok());
             let mut history = History::new(&source, Path::new(required(&options, "dir")?))?;
             clean(&mut gh, &mut history, days, delete)
         }

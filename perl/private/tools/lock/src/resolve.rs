@@ -6,6 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::cpanfile::{self, Requirement};
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
 
@@ -34,7 +35,9 @@ impl Resolver for Cpan {
             .state
             .as_deref()
             .ok_or_else(|| Error::new("cpan has no state file"))?;
-        let packages = packages(&read(&hub.manifest)?, &read(state)?)
+        let requirements = cpanfile::requirements(&read(&hub.manifest)?)
+            .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
+        let packages = packages(&requirements, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
@@ -109,23 +112,7 @@ pub fn parse_snapshot(text: &str) -> Result<Vec<Distribution>, Error> {
 }
 
 #[inline]
-#[must_use]
-pub fn parse_requires(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix("requires")?.trim_start();
-            let quote = rest
-                .chars()
-                .next()
-                .filter(|quote_char| matches!(quote_char, '\'' | '"'))?;
-            let (module, _) = rest.strip_prefix(quote)?.split_once(quote)?;
-            Some(module.to_owned())
-        })
-        .collect()
-}
-
-#[inline]
-pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
+pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Package>, Error> {
     let distributions = parse_snapshot(snapshot)?;
     let mut by_module: BTreeMap<&str, &str> = BTreeMap::new();
     let mut names = BTreeSet::new();
@@ -141,8 +128,10 @@ pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
             let _kept = by_module.entry(module).or_insert(name);
         }
     }
-    for module in parse_requires(manifest) {
-        if !by_module.contains_key(module.as_str()) && module != "perl" {
+    for requirement in requirements {
+        let module = requirement.module.as_str();
+        if requirement.keyword == "requires" && !by_module.contains_key(module) && module != "perl"
+        {
             return Err(Error::new(format!(
                 "{module} is in no distribution of the snapshot; run carton install"
             )));

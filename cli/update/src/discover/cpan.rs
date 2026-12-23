@@ -1,7 +1,8 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, unquote};
+use super::{Fetch, Findings, Latest, compare_declared};
 use core::cmp::Ordering;
+use dx_lockfiles::cpanfile::Requirement;
 use dx_version_order::CpanVersion;
 use serde_json::Value;
 
@@ -10,16 +11,13 @@ pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 #[inline]
 pub fn outdated(
     set: &str,
-    cpanfiles: &[String],
+    cpanfiles: &[Vec<Requirement>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let declared = cpanfiles
-        .iter()
-        .flat_map(|text| text.lines())
-        .filter_map(declaration);
+    let declared = cpanfiles.iter().flatten().filter_map(declaration);
     compare_declared(set, declared, only, version_cmp, |name| {
         let url = format!("{base}/v1/module/{name}?fields=version,date,maturity");
         let (latest, published, prerelease) = fetch.get(&url).and_then(|body| newest(&body))?;
@@ -35,19 +33,15 @@ pub fn outdated(
     })
 }
 
-fn declaration(line: &str) -> Option<(String, String)> {
-    let rest = line.trim().strip_prefix("requires")?;
-    if !rest.starts_with([' ', '\t']) {
+fn declaration(requirement: &Requirement) -> Option<(String, String)> {
+    if requirement.keyword != "requires" {
         return None;
     }
-    let mut args = rest.split(',').map(str::trim);
-    let name = unquote(args.next()?)?;
-    let requirement = unquote(args.next()?)?;
-    let literal = requirement.trim_start_matches(['>', '<', '=', '!', ' ']);
+    let version = requirement.version.as_ref()?;
+    let literal = version.text.trim_start_matches(['>', '<', '=', '!', ' ']);
     let digits = literal.strip_prefix('v').unwrap_or(literal);
-    digits
-        .starts_with(|ch: char| ch.is_ascii_digit())
-        .then(|| (name.to_owned(), literal.to_owned()))
+    let single = digits.starts_with(|ch: char| ch.is_ascii_digit()) && !digits.contains(',');
+    (single && digits != "0").then(|| (requirement.module.clone(), literal.to_owned()))
 }
 
 fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
@@ -78,8 +72,13 @@ fn version_cmp(left: &str, right: &str) -> Ordering {
 mod tests {
     use super::*;
     use crate::discover::Candidate;
+    use dx_lockfiles::cpanfile;
 
     const CPANFILE: &str = "requires 'Clone::PP', '== 1.09';\nrequires 'Carton', '== v1.0.35';\nrequires 'Fresh', '0.5';\nrequires 'NoVersion';\nrequires 'Gone', '1.0';\n  requires 'Dev', '>= 1.0';\n";
+
+    fn read(cpanfile: &str) -> [Vec<Requirement>; 1] {
+        [cpanfile::requirements(cpanfile).expect("cpanfile")]
+    }
 
     fn api(url: &str) -> Result<String, DxError> {
         let path = url.strip_prefix("https://fastapi.metacpan.org/v1/module/");
@@ -102,14 +101,7 @@ mod tests {
 
     #[test]
     fn lists_newer_releases_and_reports_failed_lookups() {
-        let found = outdated(
-            "perl",
-            &[CPANFILE.to_owned()],
-            &[],
-            false,
-            DEFAULT_BASE,
-            &api,
-        );
+        let found = outdated("perl", &read(CPANFILE), &[], false, DEFAULT_BASE, &api);
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -131,9 +123,43 @@ mod tests {
     }
 
     #[test]
+    fn every_form_of_a_requires_statement_is_looked_up() {
+        for cpanfile in [
+            "requires('Clone::PP', '== 1.09');\n",
+            "requires 'Clone::PP' => '== 1.09';\n",
+            "requires 'Clone::PP',\n    '== 1.09';\n",
+            "requires 'Clone::PP', 1.09;\n",
+            "on 'test' => sub { requires 'Clone::PP', '== 1.09'; };\n",
+        ] {
+            let found = outdated("perl", &read(cpanfile), &[], false, DEFAULT_BASE, &api);
+            let listed: Vec<_> = found
+                .candidates
+                .iter()
+                .map(|item| (item.package.as_str(), item.current.as_str()))
+                .collect();
+            assert_eq!(listed, [("Clone::PP", "1.09")], "{cpanfile}");
+        }
+    }
+
+    #[test]
+    fn a_requirement_without_one_version_is_not_looked_up() {
+        for requirement in ["0", ">= 1.0, < 2.0", "$VERSION"] {
+            let found = outdated(
+                "perl",
+                &read(&format!("requires 'Clone::PP', '{requirement}';\n")),
+                &[],
+                false,
+                DEFAULT_BASE,
+                &api,
+            );
+            assert_eq!(found.candidates, Vec::<Candidate>::new(), "{requirement}");
+        }
+    }
+
+    #[test]
     fn developer_releases_need_the_prerelease_flag() {
         let only = ["Dev".to_owned()];
-        let text = [CPANFILE.to_owned()];
+        let text = read(CPANFILE);
         assert_eq!(
             outdated("perl", &text, &only, false, DEFAULT_BASE, &api).candidates,
             Vec::<Candidate>::new()
@@ -153,7 +179,7 @@ mod tests {
             let body = serde_json::json!({"version": published}).to_string();
             let found = outdated(
                 "perl",
-                &[format!("requires 'Demo', '== {declared}';\n")],
+                &read(&format!("requires 'Demo', '== {declared}';\n")),
                 &[],
                 false,
                 DEFAULT_BASE,

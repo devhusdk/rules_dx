@@ -5,7 +5,6 @@ import (
 	"reflect"
 )
 
-// As returns value as a T, or the zero T when value holds anything else.
 func As[T any](value any) T {
 	typed, ok := value.(T)
 	if !ok {
@@ -15,7 +14,6 @@ func As[T any](value any) T {
 	return typed
 }
 
-// MustAs returns value as a T and panics when value holds anything else.
 func MustAs[T any](value any) T {
 	typed, ok := value.(T)
 	if !ok {

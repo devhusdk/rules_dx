@@ -615,12 +615,15 @@ impl Fixture {
     }
 
     pub(crate) fn new() -> Self {
+        Self::copy_of(template())
+    }
+
+    pub(crate) fn copy_of(template: &Path) -> Self {
         let scratch = dx_test_scratch::tempdir("dx-worktree-support-");
         let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
         let origin = root.join("origin.git");
         let main = root.join("repo");
         let cache = root.join("cache");
-        let template = template();
         dx_testing::copy_tree(&template.join("origin.git"), &origin);
         dx_testing::copy_tree(&template.join("repo"), &main);
         let fixture = Self {
@@ -628,7 +631,7 @@ impl Fixture {
             main,
             cache,
         };
-        fixture.set_origin(&origin);
+        move_paths(&fixture.main.join(".git/config"), template, &root);
         fixture
     }
 
@@ -792,6 +795,19 @@ pub(crate) fn template() -> &'static Path {
         .1
 }
 
+pub(crate) fn move_paths(file: &Path, from: &Path, to: &Path) {
+    let text = fs::read_to_string(file).expect("git file");
+    let moved = text.replace(&dx_path::posix(from), &dx_path::posix(to));
+    assert_ne!(
+        moved,
+        text,
+        "{} does not name {}",
+        file.display(),
+        from.display()
+    );
+    fs::write(file, moved).expect("git file");
+}
+
 pub(crate) fn build_template(root: &Path) {
     let origin = root.join("origin.git");
     let main = root.join("repo");
@@ -818,7 +834,7 @@ pub(crate) fn build_template(root: &Path) {
     drop(dx_test_git::git_ok(
         &main,
         &main,
-        &["remote", "add", "origin", &origin.to_string_lossy()],
+        &["remote", "add", "origin", &dx_path::posix(&origin)],
     ));
     drop(dx_test_git::git_ok(
         &main,

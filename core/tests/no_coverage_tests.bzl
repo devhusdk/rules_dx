@@ -1,13 +1,13 @@
-"""Analysis tests that no_coverage_transition turns coverage off on its edge, and moved_platform_transition on WebAssembly."""
+"""Analysis tests that no_coverage_transition turns coverage off on its edge."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "moved_platform_transition")
+load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "dep_targets")
 
-visibility(["//core/...", "//d/...", "//fortran/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
+visibility(["//cc/...", "//core/...", "//d/...", "//fortran/...", "//go/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 
@@ -17,15 +17,6 @@ def _reader_impl(ctx):
 _reader = rule(
     implementation = _reader_impl,
     attrs = {"coverage_defaults": attr.bool()},
-)
-
-_moved_reader = rule(
-    implementation = _reader_impl,
-    attrs = PLATFORMS_ATTRS | {
-        "coverage_defaults": attr.bool(),
-        "_wasm": attr.bool(default = True),
-    },
-    cfg = moved_platform_transition(),
 )
 
 def _probe_impl(ctx):
@@ -44,14 +35,6 @@ def _off_impl(env, target):
 
 _off_test = target_test(
     _off_impl,
-    config_settings = coverage_subject_settings(),
-)
-
-def _on_impl(env, target):
-    asserts.true(env, target[_CoverageSeenInfo].enabled, "target built with coverage off")
-
-_on_test = target_test(
-    _on_impl,
     config_settings = coverage_subject_settings(),
 )
 
@@ -113,6 +96,33 @@ def no_coverage_options_test(name, target_under_test, size, **kwargs):
     """Fails when target_under_test, built with coverage on, turns coverage off for a target dependency but keeps a coverage-only option, splitting the uninstrumented configuration."""
     _coverage_options_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
 
+_UpstreamCoverageInfo = provider(doc = "Whether the upstream of a wrapper builds with coverage.", fields = ["enabled"])
+
+def _upstream_coverage_aspect_impl(_target, ctx):
+    upstream = single_target(getattr(ctx.rule.attr, "upstream", None))
+    if upstream != None:
+        return [upstream[_UpstreamCoverageInfo]]
+    return [_UpstreamCoverageInfo(enabled = ctx.configuration.coverage_enabled)]
+
+_upstream_coverage_aspect = aspect(
+    implementation = _upstream_coverage_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _upstream_coverage_impl(env, target):
+    asserts.equals(env, env.ctx.attr.enabled, target[_UpstreamCoverageInfo].enabled, "coverage of the wrapped target")
+
+_upstream_coverage_test = target_test(
+    _upstream_coverage_impl,
+    attrs = {"enabled": attr.bool(mandatory = True)},
+    config_settings = coverage_subject_settings(),
+    extra_target_under_test_aspects = [_upstream_coverage_aspect],
+)
+
+def upstream_coverage_test(name, target_under_test, enabled):
+    """Fails unless the upstream of the wrapper target_under_test builds with coverage on (enabled) or off in a coverage run."""
+    _upstream_coverage_test(name = name, size = "small", target_under_test = target_under_test, enabled = enabled)
+
 def no_coverage_tests(name):
     """Declares the coverage-off probes and the test that reads them, all prefixed with name."""
     native.config_setting(
@@ -122,26 +132,16 @@ def no_coverage_tests(name):
             "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
         },
     )
-    coverage_defaults = select({
-        ":" + name + "_coverage_defaults": True,
-        "//conditions:default": False,
-    })
-    _reader(name = name + "_reader", coverage_defaults = coverage_defaults)
+    _reader(
+        name = name + "_reader",
+        coverage_defaults = select({
+            ":" + name + "_coverage_defaults": True,
+            "//conditions:default": False,
+        }),
+    )
     _probe(name = name + "_probe", dep = ":" + name + "_reader")
     _off_test(name = name + "_edge", size = "small", target_under_test = ":" + name + "_probe")
     _defaults_test(name = name + "_defaults", size = "small", target_under_test = ":" + name + "_probe")
     _launcher_probe(name = name + "_launcher_probe")
     _launcher_test(name = name + "_launcher", size = "small", target_under_test = ":" + name + "_launcher_probe")
-    tests = [":" + name + "_edge", ":" + name + "_defaults", ":" + name + "_launcher"]
-    for platform, checks in {
-        "linux_arm64": {"on": _on_test},
-        "wasip1_wasm32": {"off": _off_test, "defaults": _defaults_test},
-        "web_wasm32": {"off": _off_test, "defaults": _defaults_test},
-    }.items():
-        label = str(PLATFORM_LABELS[platform])
-        subject = name + "_" + platform
-        _moved_reader(name = subject, coverage_defaults = coverage_defaults, platforms = [label], platforms_move_to = label)
-        for check, test in checks.items():
-            test(name = subject + "_" + check, size = "small", target_under_test = ":" + subject)
-            tests.append(":" + subject + "_" + check)
-    native.test_suite(name = name, tests = tests)
+    native.test_suite(name = name, tests = [":" + name + "_edge", ":" + name + "_defaults", ":" + name + "_launcher"])

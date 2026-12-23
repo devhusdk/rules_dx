@@ -1,1 +1,1 @@
-pipeline failed: tool execution failed for graphql_eslint: exit 2: graphql_eslint: unknown config key extends (config core/quality/testdata/graphql_cfg/unknown_key.json)
+exec failed: graphql_eslint: check exited 2, not a result code [0, 1] (config core/quality/testdata/graphql_cfg/unknown_key.json): graphql_eslint: unknown config key extends

@@ -1735,6 +1735,7 @@ dx_pins.archive(
         "//patches/rules_haskell:hsc_coverage_source.patch",
         "//patches/rules_haskell:cabal_resource_dir.patch",
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
+        "//patches/rules_haskell:configuration_free_outputs.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1843,6 +1844,7 @@ dx_pins.archive(
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
         "//patches/rules_cuda:relative_source_path.patch",
+        "//patches/rules_cuda:configuration_free_debug_info.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -2403,6 +2405,7 @@ single_version_override(
         "//patches/rules_swift:registered_toolchains_lazy.patch",
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
+        "//patches/rules_swift:configuration_free_outputs.patch",
     ],
     version = "4.5.0",
 )

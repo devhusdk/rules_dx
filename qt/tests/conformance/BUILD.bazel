@@ -82,6 +82,7 @@ dx_conformance_suite(
     identical = {
         "compiles": ["CppCompile"],
         "given_toolchains": ["cc"],
+        "targets": [":pass_subject_test"],
     },
     lang = "qt",
     not_applicable = {

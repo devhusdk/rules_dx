@@ -13,8 +13,6 @@ capnproto identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac 
 capnproto identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
 cc identical_test windows_arm64 #19942 CppCompile:.d
 cc identical_test windows_x86_64 #19942 CppCompile:.d
-cuda identical_test linux_arm64 #19942 CudaCompile:greet.pic.o
-cuda identical_test linux_x86_64 #19942 CudaCompile:greet.pic.o
 cuda identical_test windows_arm64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj unseen:cuda/private/toolchain/empty.cu
 cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj unseen:cuda/private/toolchain/empty.cu
 d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
@@ -25,9 +23,7 @@ flatbuffers identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac
 flatbuffers identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
 flatbuffers identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
 fortran cross_test * #13558
-haskell identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello HaskellBuildBinary:Main.hi HaskellBuildLibrary:Greet.dyn_hi HaskellBuildLibrary:Greet.hi HaskellLinkBinary:hello_upstream HaskellRegisterPackage:package.cache
-haskell identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello HaskellBuildBinary:Main.hi HaskellBuildLibrary:Greet.dyn_hi HaskellBuildLibrary:Greet.hi HaskellLinkBinary:hello_upstream HaskellRegisterPackage:package.cache
-haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellBuildBinary:Main.hi HaskellBuildLibrary:Greet.hi HaskellLinkBinary:hello_upstream.exe
+haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellBuildBinary:Main.hi HaskellLinkBinary:hello_upstream.exe
 java identical_test linux_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_x86_64 #19942 Javac:hello_upstream.jdeps
@@ -39,15 +35,14 @@ julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 msix identical_test windows_arm64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
 msix identical_test windows_x86_64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
-qt identical_test linux_arm64 #19942 CppLink:hello_upstream CppLink:libgreet_upstream.ifso CppLink:libgreet_upstream.so ExecutableSymlink:conformance/hello Symlink:libgreet_Uupstream.so results:libgreet_Uupstream.so
-qt identical_test linux_x86_64 #19942 CppLink:hello_upstream CppLink:libgreet_upstream.ifso CppLink:libgreet_upstream.so ExecutableSymlink:conformance/hello Symlink:libgreet_Uupstream.so results:libgreet_Uupstream.so
+qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 scala identical_test linux_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
 scala identical_test linux_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
 scala identical_test windows_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
-swift identical_test linux_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello SwiftCompile:Greet.swift.o SwiftCompile:hello_upstream.swiftmodule SwiftCompile:main.swift.o
-swift identical_test linux_x86_64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello SwiftCompile:Greet.swift.o SwiftCompile:hello_upstream.swiftmodule SwiftCompile:main.swift.o
-swift identical_test windows_x86_64 #19942 CppArchive:conformance_upstream.lib CppLink:hello_upstream.exe DxCopyExecutable:hello.siblings/hello.exe SwiftCompile:Greet.swift.o SwiftCompile:hello_upstream.swiftmodule SwiftCompile:main.swift.o
+swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
+swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o
+swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o
 thrift identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
 thrift identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
 thrift identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift

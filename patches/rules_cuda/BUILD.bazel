@@ -26,3 +26,11 @@ test_suite(
         "@rules_cuda//tests/toolchain_configs:nvcc_msvc_tmp_test",
     ],
 )
+
+test_suite(
+    name = "host_debug_prefix_map_test",
+    tests = [
+        "@rules_cuda//tests/toolchain_configs:nvcc_host_debug_prefix_map_test",
+        "@rules_cuda//tests/toolchain_configs:nvcc_msvc_host_debug_prefix_map_test",
+    ],
+)

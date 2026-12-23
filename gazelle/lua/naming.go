@@ -17,8 +17,6 @@ const (
 	testSuffix  = "_test.lua"
 )
 
-func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
-
 func TestTargetName(src string) (string, error) {
 	return common.Normalize(strings.TrimSuffix(path.Base(src), sourceExt))
 }

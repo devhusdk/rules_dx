@@ -270,6 +270,7 @@ use_repo(pub, "my_pub_deps")
 - A check runs the lock step with `--check` and fails when `pubspec.lock` was not written for the current `pubspec.yaml`. A check takes no `set:package`. `--offline` fails with `offline_required`.
 - A set whose `pubspec.yaml` has `sdk: flutter` runs `pub` of the pinned Flutter SDK instead: `--apply` runs `pub upgrade [<package>]`, and a check runs `pub get` that fails when `pubspec.lock` would change, offline when you pass `--offline`.
 - `dx update <set>:<package> <version>` rewrites the package's constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, keeping the `^`, exact or `>=` form, then upgrades the package as above. A package that is not declared there, or is declared as a map such as `sdk: flutter`, is refused.
+- dx reads `pubspec.lock` as pub writes it. A package without a version, source, description or dependency kind, an unknown source and an unknown key are errors that name the file and the line.
 - `dx security` reads the hosted packages of `pubspec.lock` and matches them against the `Pub` advisories.
 
 ## luarocks

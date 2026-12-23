@@ -159,6 +159,62 @@ fn is_path_mapped(argv: &[String], outputs: &Value) -> bool {
         })
 }
 
+fn argv_of(action: &Value) -> Vec<String> {
+    list(&action["argv"]).iter().map(text).collect()
+}
+
+// Why: an aspect cannot read the execution requirements of an action, so an action of the same mnemonic that is mapped shows that Bazel maps them.
+fn maps_paths(manifest: &Value, mnemonic: &Value) -> bool {
+    list(&manifest["actions"])
+        .iter()
+        .chain(
+            list(&manifest["builds"])
+                .iter()
+                .map(|build| &build["action"]),
+        )
+        .any(|action| {
+            action["mnemonic"] == *mnemonic && is_path_mapped(&argv_of(action), &action["outputs"])
+        })
+}
+
+// Why: Bazel maps an action whose inputs share a mapped path only after it has compared their digests, so its arguments still name the configurations during analysis.
+fn is_mapped_at_execution(
+    action: &Value,
+    manifest: &Value,
+    staged: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    let contents = |path: &str| {
+        let mut files = Outputs::new();
+        read_output(&staged(path)?, String::new(), &mut files)
+            .map_err(|err| format!("{path}: {err}"))?;
+        Ok::<Outputs, String>(files)
+    };
+    let mut firsts: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    let mut shares_a_path = false;
+    let files = list(&action["inputs"])
+        .iter()
+        .map(|input| (text(&input[0]), !input[3].as_bool().unwrap_or_default()))
+        .chain(
+            list(&action["outputs"])
+                .iter()
+                .map(|out| (text(&out[0]), false)),
+        );
+    for (path, has_digest) in files.filter(|(path, _)| path.starts_with("bazel-out/")) {
+        let Some((first, first_has_digest)) = firsts.get(&mapped(&path, true)) else {
+            let _new = firsts.insert(mapped(&path, true), (path, has_digest));
+            continue;
+        };
+        if *first == path {
+            continue;
+        }
+        if !has_digest || !first_has_digest || contents(first)? != contents(&path)? {
+            return Ok(false);
+        }
+        shares_a_path = true;
+    }
+    Ok(shares_a_path && maps_paths(manifest, &action["mnemonic"]))
+}
+
 fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
     if Path::new(argv.first().map_or("", String::as_str))
         .file_stem()
@@ -382,8 +438,19 @@ pub fn replay(
 ) -> Result<Outputs, String> {
     let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
-    let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
-    let strip = is_path_mapped(&argv, &action["outputs"]);
+    let analyzed = argv_of(action);
+    let is_mapped_late = is_mapped_at_execution(action, manifest, |path| {
+        dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
+    })?;
+    let strip = is_mapped_late || is_path_mapped(&analyzed, &action["outputs"]);
+    let argv = if is_mapped_late {
+        analyzed
+            .iter()
+            .map(|arg| String::from_utf8_lossy(&config_stripped(arg.as_bytes())).into_owned())
+            .collect()
+    } else {
+        analyzed
+    };
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);

@@ -710,6 +710,7 @@ action_replay_test(
     shard_count = 4,
     targets = [
         "//rust/tests/fixtures/crate_kinds",
+        "//rust/tests/fixtures/generated_source",
         "//rust/tests/fixtures/hello",
         "//rust/tests/fixtures/hello:hello_derive",
     ],

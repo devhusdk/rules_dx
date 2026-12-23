@@ -98,7 +98,7 @@ type corpusPlan struct {
 	errs []common.GenerationError
 }
 
-func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...any) {
 	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -118,7 +118,7 @@ func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateR
 	}
 	return language.GenerateResult{
 		Gen:     plan.gen,
-		Imports: make([]interface{}, len(plan.gen)),
+		Imports: make([]any, len(plan.gen)),
 		Empty:   staleCorpus(args, plan.gen),
 	}, plan.errs
 }
@@ -334,7 +334,7 @@ func relativeTo(base, rel string) string {
 func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
 	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
 			ignored[path.Clean(line)] = true

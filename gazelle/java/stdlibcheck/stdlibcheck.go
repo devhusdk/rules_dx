@@ -54,7 +54,7 @@ func ClassPackages(t *testing.T, envVar string, into map[string]bool) {
 		if !ok {
 			continue
 		}
-		for _, segment := range strings.Split(module, "$") {
+		for segment := range strings.SplitSeq(module, "$") {
 			if segment == "package" {
 				continue
 			}
@@ -96,7 +96,7 @@ func Check(t *testing.T, file, listed string, want map[string]bool, external []s
 		}
 	}
 	have := make(map[string]bool)
-	for _, pkg := range strings.Fields(listed) {
+	for pkg := range strings.FieldsSeq(listed) {
 		have[pkg] = true
 	}
 	var missing, extra []string

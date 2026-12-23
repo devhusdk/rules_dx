@@ -338,7 +338,7 @@ func CheckReads(t *testing.T, newLang func() language.Language, file string, set
 		t.Run(tc.name, func(t *testing.T) {
 			args := setup(t)
 			if args.Config.Exts == nil {
-				args.Config.Exts = map[string]interface{}{}
+				args.Config.Exts = map[string]any{}
 			}
 			common.CacheDirs(args.Config)
 			if !common.IsFile(args.Config, file) {

@@ -97,7 +97,7 @@ func checkEditsValid(t *testing.T, original []byte, edits []IntendedEdit) {
 func stableContent(t *testing.T, rec *ManifestRecorder, path, pkg, seed string) string {
 	t.Helper()
 	content := []byte(seed)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		f := mustLoadData(t, path, pkg, string(content))
 		file, changed, err := rec.Witness(PackageRecord{Rel: pkg, File: f, Content: f.Content, Cfg: manifestConfig()})
 		if err != nil {

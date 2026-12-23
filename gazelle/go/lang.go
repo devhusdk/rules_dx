@@ -297,7 +297,7 @@ func embeds(r *rule.Rule, from, dep label.Label) bool {
 	return false
 }
 
-func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if r.Kind() == TestKind || r.Kind() == BenchmarkKind {
 		spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }

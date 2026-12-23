@@ -21,7 +21,7 @@ var packageNameRE = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 var reservedWords = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for function get hide if implements import in interface is late library mixin new null of on operator part required rethrow return sealed set show static super switch sync this throw true try typedef var void while with yield`) {
+	for w := range strings.FieldsSeq(`abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for function get hide if implements import in interface is late library mixin new null of on operator part required rethrow return sealed set show static super switch sync this throw true try typedef var void while with yield`) {
 		reservedWords[w] = true
 	}
 }
@@ -173,7 +173,7 @@ func ParsePubspec(content []byte) (*Pubspec, error) {
 		case "workspace":
 			p.hasWorkspace = true
 			if strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]") {
-				for _, item := range strings.Split(value[1:len(value)-1], ",") {
+				for item := range strings.SplitSeq(value[1:len(value)-1], ",") {
 					if item = unquote(item); item != "" {
 						p.Workspace = append(p.Workspace, item)
 					}

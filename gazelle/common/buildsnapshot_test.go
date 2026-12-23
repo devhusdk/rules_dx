@@ -37,7 +37,7 @@ func TestBuildSnapshotRestore(t *testing.T) {
 	if err := os.WriteFile(made, []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if err := s.Restore(); err != nil {
 			t.Fatalf("restore %d: %v", i, err)
 		}

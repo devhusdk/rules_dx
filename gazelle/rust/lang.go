@@ -57,9 +57,7 @@ func isLibraryKind(kind string) bool {
 var registeredKinds = map[string]rule.KindInfo{moduleSrcsKind: {}}
 
 func init() {
-	for kind, info := range corpusKinds() {
-		rustKinds[kind] = info
-	}
+	maps.Copy(rustKinds, corpusKinds())
 	maps.Copy(registeredKinds, rustKinds)
 }
 
@@ -191,7 +189,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
+	c.Exts[languageName] = &rustConfig{Ignores: inherited, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
 }
 
 func resolvedCrate(directive rule.Directive) (string, bool) {
@@ -225,7 +223,7 @@ func cratesHub(c *config.Config) string {
 	return ""
 }
 
-func (l *rustLang) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (l *rustLang) fail(pkg common.PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -421,12 +419,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {
-	for _, name := range args.RegularFiles {
-		if name == cargoManifestFile {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(args.RegularFiles, cargoManifestFile)
 }
 
 func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targetImports {

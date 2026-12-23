@@ -16,7 +16,7 @@ import (
 
 type recordingRep struct{ errs []string }
 
-func (r *recordingRep) Fail(_ PackageRef, format string, args ...interface{}) {
+func (r *recordingRep) Fail(_ PackageRef, format string, args ...any) {
 	r.errs = append(r.errs, fmt.Sprintf(format, args...))
 }
 
@@ -47,7 +47,7 @@ func fakeDirSpec(tests *TestSpec) SingleDirSpec {
 		DefinesMain:  func([]byte) bool { return false },
 		ParseImports: func(content []byte) []string {
 			var out []string
-			for _, line := range strings.Split(string(content), "\n") {
+			for line := range strings.SplitSeq(string(content), "\n") {
 				if imp, ok := strings.CutPrefix(line, "import "); ok {
 					out = append(out, imp)
 				}

@@ -99,7 +99,7 @@ func (m *macroOutputs) load(from label.Label) *starlarkFile {
 }
 
 func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
-	m.body(&build.DefStmt{Function: build.Function{Body: []build.Expr{stmt}}}, make(map[string]string), in, 0)
+	m.body(&build.DefStmt{Body: []build.Expr{stmt}}, make(map[string]string), in, 0)
 }
 
 func (m *macroOutputs) languageKind(kind string) bool {

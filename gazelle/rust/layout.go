@@ -167,10 +167,8 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 	owned := make(map[string]*FileFacts)
 	var visit func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error
 	visit = func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error {
-		for _, s := range stack {
-			if s == file {
-				return fmt.Errorf("rust: %s: module cycle through %s", root, strings.Join(append(stack, file), " -> "))
-			}
+		if slices.Contains(stack, file) {
+			return fmt.Errorf("rust: %s: module cycle through %s", root, strings.Join(append(stack, file), " -> "))
 		}
 		if _, dup := owned[file]; dup {
 			return fmt.Errorf("rust: %s: duplicate module inclusion of %s", root, file)

@@ -258,7 +258,7 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Exts = map[string]interface{}{}
+	c.Exts = map[string]any{}
 	ConfigureExcludes(c, "", file)
 	isSource := func(name string) bool { return strings.HasSuffix(name, ".src") }
 	for name, tc := range map[string]struct {

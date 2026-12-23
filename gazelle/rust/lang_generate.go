@@ -612,7 +612,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	result.Imports = append(result.Imports, localCargoBuildImports(args.Config, manifest, imports))
 }
 
-func linkScript(imports []interface{}, name string) {
+func linkScript(imports []any, name string) {
 	for i, raw := range imports {
 		if current, ok := raw.(targetImports); ok {
 			current.scriptDep = name
@@ -768,7 +768,7 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 	for _, k := range slices.Sorted(maps.Keys(gates)) {
 		items := c.items(gates[k])
 		var entries []*bzl.KeyValueExpr
-		for _, key := range strings.Split(k, ",") {
+		for key := range strings.SplitSeq(k, ",") {
 			entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.ListExpr{List: items}})
 		}
 		entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: &bzl.ListExpr{}})

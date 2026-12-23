@@ -148,9 +148,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	set := func(eco string, list []externalSource) {
 		if !cloned {
 			next := make(map[string][]externalSource, len(sources)+1)
-			for k, v := range sources {
-				next[k] = v
-			}
+			maps.Copy(next, sources)
 			sources = next
 			cloned = true
 		}

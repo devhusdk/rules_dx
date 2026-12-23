@@ -27,7 +27,7 @@ func TestResolveOverrideAndConflict(t *testing.T) {
 		t.Errorf("override deps = %q", got)
 	}
 	ignore := &common.IgnoreEntry{Value: "mapped"}
-	cfg.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignore}}}
+	cfg.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{ignore}}
 	l.Resolve(cfg, resolverIndex(l), nil, rule.NewRule(binaryKind, "conflict"), targetImports{production: []string{"mapped"}}, label.New("", "app", "conflict"))
 	if !ignore.Used() || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "both") {
 		t.Errorf("mapping-ignore conflict = used:%v errors:%v", ignore.Used(), l.errors)
@@ -84,7 +84,7 @@ func TestResolveDeferred(t *testing.T) {
 
 	ignored := fixture.ResolverConfig(t, nil)
 	ignore := &common.IgnoreEntry{Value: "one"}
-	ignored.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignore}}}
+	ignored.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{ignore}}
 	l, r = resolveDeferred(ignored, "one")
 	if r.Attr("deps") != nil || len(l.errors) != 0 || !ignore.Used() {
 		t.Errorf("ignored deferred import deps = %v errors = %v used = %v", r.Attr("deps"), l.errors, ignore.Used())
@@ -127,7 +127,7 @@ func TestValidateTestImportMapping(t *testing.T) {
 	if err := validateCargoImports(c, manifest, testKind, mapped); err != nil {
 		t.Errorf("override-only test import rejected: %v", err)
 	}
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "tmapped"}}}}
+	c.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{{Value: "tmapped"}}}
 	if err := validateCargoImports(c, manifest, testKind, mapped); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Errorf("test mapping/ignore conflict not reported: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestImportOverrideScopes(t *testing.T) {
 		t.Errorf("mapped build locals = %+v", got)
 	}
 	conflict := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust xmapped //pkg:target"}})
-	conflict.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "xmapped"}}}}
+	conflict.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{{Value: "xmapped"}}}
 	if err := validateCargoImports(conflict, manifest, libraryKind, targetImports{production: []string{"xmapped"}}); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Errorf("production mapping/ignore conflict err = %v", err)
 	}

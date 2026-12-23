@@ -23,7 +23,7 @@ import (
 )
 
 type Reporter interface {
-	Fail(pkg PackageRef, format string, args ...interface{})
+	Fail(pkg PackageRef, format string, args ...any)
 	Failed() bool
 }
 
@@ -377,7 +377,7 @@ func ReadOptional(path string) ([]byte, error) {
 	return content, err
 }
 
-type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+type FailFunc = func(pkg PackageRef, format string, args ...any)
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)

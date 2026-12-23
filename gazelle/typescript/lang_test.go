@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,9 +26,7 @@ const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-ju
 func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	withConfig := map[string]string{"tsconfig.json": "{}\n"}
-	for name, content := range files {
-		withConfig[name] = content
-	}
+	maps.Copy(withConfig, files)
 	return fixture.Generate(t, NewLanguage(), withConfig, regular)
 }
 

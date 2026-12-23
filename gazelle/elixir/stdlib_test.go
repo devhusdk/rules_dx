@@ -11,7 +11,7 @@ import (
 func TestStdlibList(t *testing.T) {
 	var names []string
 	header := ""
-	for _, line := range strings.Split(strings.TrimSpace(stdlibModulesText), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(stdlibModulesText), "\n") {
 		if strings.HasPrefix(line, "#") {
 			header = line
 			continue

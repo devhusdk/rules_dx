@@ -84,7 +84,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
 			listed := map[string][]string{}
 			notes := stderrOf(t, func() {

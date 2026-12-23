@@ -2,6 +2,7 @@ package elixir
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,9 +94,7 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 		"test/fixtures/BUILD":         "",
 		"test/fixtures/fake_test.exs": "defmodule FakeTest do\nend\n",
 	}
-	for k, v := range appTree {
-		tree[k] = v
-	}
+	maps.Copy(tree, appTree)
 	lang := NewLanguage()
 	result := generate(t, lang, "apps/app", nil, tree)
 	if lang.(*elixirLang).Failed() {

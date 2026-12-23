@@ -527,7 +527,7 @@ func hasExternal(deps map[string]cargoDependency) bool {
 	return false
 }
 
-func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	imports, ok := raw.(targetImports)
 	if !ok {
 		return

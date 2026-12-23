@@ -22,7 +22,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
 	regular := treetest.Write(t, dir, files)
-	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]interface{}{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))
 		if err != nil {

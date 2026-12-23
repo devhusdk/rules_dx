@@ -137,7 +137,7 @@ func LoadManifestRecorder(prefix string) (*ManifestRecorder, error) {
 	return rec, nil
 }
 
-func (r *ManifestRecorder) Errorf(format string, args ...interface{}) error {
+func (r *ManifestRecorder) Errorf(format string, args ...any) error {
 	return fmt.Errorf(r.Prefix+": "+format, args...)
 }
 

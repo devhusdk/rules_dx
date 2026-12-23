@@ -74,9 +74,7 @@ func csKindInfo() rule.KindInfo {
 }
 
 func withBindings(kinds map[string]rule.KindInfo) map[string]rule.KindInfo {
-	for kind, info := range bindingKinds() {
-		kinds[kind] = info
-	}
+	maps.Copy(kinds, bindingKinds())
 	return kinds
 }
 
@@ -127,7 +125,7 @@ func NewLanguage() language.Language {
 	return l
 }
 
-func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	if r.Kind() == goKind {
 		l.resolveBinding(c, ix, r, raw, from, keyGoProto, "the proto_library has no Go binding; add option go_package to it", nil)
 		return
@@ -198,7 +196,7 @@ func (l *protoLang) source(c *config.Config, pkg, src string) File {
 	return file
 }
 
-func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw interface{}, from label.Label, key, hint string, base []string) {
+func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, key, hint string, base []string) {
 	names, ok := common.UnwrapImportSet(raw)
 	if !ok {
 		return

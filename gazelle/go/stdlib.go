@@ -10,7 +10,7 @@ var stdlibPackagesText string
 
 var stdlibPackages = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for _, path := range strings.Fields(stdlibPackagesText) {
+	for path := range strings.FieldsSeq(stdlibPackagesText) {
 		set[path] = struct{}{}
 	}
 	return set

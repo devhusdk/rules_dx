@@ -107,12 +107,12 @@ func tolerateError(e syntaxNode, anc []syntaxNode) bool {
 		}
 		region = []syntaxNode{e}
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		switch anc[i].kind() {
+	for _, a := range slices.Backward(anc) {
+		switch a.kind() {
 		case "mod_item", "use_declaration", "extern_crate_declaration":
 			return false
 		case "foreign_mod_item":
-			tolerated = tolerated || anc[i].field("body").valid()
+			tolerated = tolerated || a.field("body").valid()
 		case "block", "impl_item", "trait_item", "struct_item", "union_item", "enum_item":
 			tolerated = true
 		}
@@ -174,9 +174,9 @@ func (w *walker) modHasName(e syntaxNode, anc []syntaxNode) bool {
 		toks := e.tokens()
 		return len(toks) > 1 && isIdentWord(toks[1])
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		if anc[i].kind() == "mod_item" {
-			node = anc[i]
+	for _, a := range slices.Backward(anc) {
+		if a.kind() == "mod_item" {
+			node = a
 			break
 		}
 	}

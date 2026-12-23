@@ -37,8 +37,8 @@ func Normalize(base string) (string, error) {
 
 func stripExt(base string, exts []string) (string, bool) {
 	for _, ext := range exts {
-		if strings.HasSuffix(base, ext) {
-			return strings.TrimSuffix(base, ext), true
+		if before, ok := strings.CutSuffix(base, ext); ok {
+			return before, true
 		}
 	}
 	return "", false
@@ -138,8 +138,8 @@ func IsTestSource(name string, exts []string, suffixes []string) bool {
 func SuffixTestName(name string, exts, suffixes []string) (string, error) {
 	stem := Stem(name, exts)
 	for _, suffix := range suffixes {
-		if strings.HasSuffix(stem, suffix) {
-			stem = strings.TrimSuffix(stem, suffix)
+		if before, ok := strings.CutSuffix(stem, suffix); ok {
+			stem = before
 			break
 		}
 	}
@@ -180,7 +180,7 @@ const FixtureTestonlyDirective = "dx_fixture_testonly"
 
 func SetFixtureTestonly(c *config.Config, on bool) {
 	if c.Exts == nil {
-		c.Exts = map[string]interface{}{}
+		c.Exts = map[string]any{}
 	}
 	c.Exts[FixtureTestonlyDirective] = on
 }

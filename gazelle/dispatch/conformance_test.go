@@ -291,7 +291,7 @@ func TestGazelleLanguagePackagesAreRegistered(t *testing.T) {
 		registered[name] = true
 	}
 	found := map[string]bool{}
-	for _, name := range strings.Fields(string(subpackages)) {
+	for name := range strings.FieldsSeq(string(subpackages)) {
 		found[name] = true
 		if !registered[name] {
 			t.Errorf("gazelle/%s is not in GAZELLE_LANGUAGES or GAZELLE_SUPPORT_PACKAGES in gazelle/languages.bzl", name)

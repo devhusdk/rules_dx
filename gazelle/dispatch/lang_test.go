@@ -182,7 +182,7 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 	l := &dispatchLang{}
 	l.Before(context.Background())
 	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
+	cfg.Exts = map[string]any{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
 		{Value: "foo", Path: "a", UsedBy: []string{"a/b"}},
 	}}}
 	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "a/b"})
@@ -214,7 +214,7 @@ func TestCollectUsedIgnores(t *testing.T) {
 	}
 	ignores := func(langs map[string][]*common.IgnoreEntry) *config.Config {
 		cfg := testConfig()
-		cfg.Exts = map[string]interface{}{}
+		cfg.Exts = map[string]any{}
 		for lang, entries := range langs {
 			cfg.Exts[lang] = &common.IgnoreConfig{Ignores: entries}
 		}
@@ -304,7 +304,7 @@ func TestAfterResolvingDepsWithoutManifestEnvWritesNothing(t *testing.T) {
 
 func TestCollectUsedIgnoresCoversEveryIgnoreLanguage(t *testing.T) {
 	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
+	cfg.Exts = map[string]any{}
 	names := ignoreLanguages()
 	for _, name := range names {
 		cfg.Exts[name] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "v", Path: "pkg/" + name, UsedBy: []string{"pkg/" + name}}}}
@@ -323,7 +323,7 @@ func TestCollectUsedIgnoresCoversEveryIgnoreLanguage(t *testing.T) {
 
 type failingLanguage interface {
 	Before(context.Context)
-	Fail(common.PackageRef, string, ...interface{})
+	Fail(common.PackageRef, string, ...any)
 	AfterResolvingDeps(context.Context)
 }
 

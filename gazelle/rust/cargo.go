@@ -424,12 +424,12 @@ func (d cargoDependency) platformConstraint() string {
 		return ""
 	}
 	union := map[string]bool{}
-	for _, cfg := range strings.Split(d.cfgs, "\n") {
+	for cfg := range strings.SplitSeq(d.cfgs, "\n") {
 		constraint, err := cargoCfgPlatform(cfg)
 		if err != nil || constraint == "" {
 			return ""
 		}
-		for _, k := range strings.Split(constraint, ",") {
+		for k := range strings.SplitSeq(constraint, ",") {
 			union[k] = true
 		}
 	}
@@ -825,7 +825,7 @@ func versionReqSatisfied(version, req string) bool {
 	if req == "" || req == "*" {
 		return true
 	}
-	for _, clause := range strings.Split(req, ",") {
+	for clause := range strings.SplitSeq(req, ",") {
 		if !evalVersionClause(version, strings.TrimSpace(clause)) {
 			return false
 		}
@@ -935,7 +935,7 @@ func parseSemver(version string) [3]int {
 }
 
 func compareSemver(a, b [3]int) int {
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if a[i] != b[i] {
 			if a[i] < b[i] {
 				return -1

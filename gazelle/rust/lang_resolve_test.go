@@ -41,7 +41,7 @@ func TestResolveMirrorPaths(t *testing.T) {
 		t.Errorf("self mirror emitted deps: %v", own.AttrStrings("deps"))
 	}
 	ignored := &common.IgnoreEntry{Value: "b"}
-	cfg.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignored}}}
+	cfg.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{ignored}}
 	skipped := rule.NewRule(binaryKind, "skipped")
 	l.Resolve(cfg, index, nil, skipped, targetImports{mirrorPaths: []string{"b"}}, label.New("", "app", "skipped"))
 	if skipped.Attr("deps") != nil || !ignored.Used() {
@@ -606,7 +606,7 @@ func TestCargoImportResolveOverrides(t *testing.T) {
 	if strings.Join(local.production, ",") != "mapped" {
 		t.Errorf("mapped local imports = %+v, want [mapped]", local)
 	}
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "mapped"}}}}
+	c.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{{Value: "mapped"}}}
 	if err := validateCargoImports(c, manifest, libraryKind, mapped); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Errorf("mapping/ignore conflict not reported: %v", err)
 	}
@@ -1027,7 +1027,7 @@ func TestResolveBranches(t *testing.T) {
 	}
 
 	ignored := &common.IgnoreEntry{Value: "missing"}
-	cfg.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignored}}}
+	cfg.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{ignored}}
 	l.Resolve(cfg, index, nil, rule.NewRule(binaryKind, "ignored"), targetImports{production: []string{"missing"}}, label.New("", "app", "ignored"))
 	if !ignored.Used() {
 		t.Error("exact ignore was not consumed")
@@ -1225,7 +1225,7 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 
 	ignoring := newCfg()
 	ignored := &common.IgnoreEntry{Value: "runfiles"}
-	ignoring.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignored}}}
+	ignoring.Exts[languageName] = &rustConfig{Ignores: []*common.IgnoreEntry{ignored}}
 	skipped := rule.NewRule(binaryKind, "skipped")
 	l.Resolve(ignoring, empty, nil, skipped, targetImports{production: []string{"runfiles"}}, label.New("", "app", "skipped"))
 	if skipped.Attr("deps") != nil || !ignored.Used() {
@@ -1818,7 +1818,7 @@ func TestResolveDedupesInheritedLabels(t *testing.T) {
 			}
 		})
 		want := map[string]int{"//lib/win": 1}
-		for _, dep := range strings.Split(tc.want, ",") {
+		for dep := range strings.SplitSeq(tc.want, ",") {
 			want[dep] = 1
 		}
 		if tc.inherited == "//lib/win:win" {

@@ -183,7 +183,7 @@ func TestCargoImplicitTargetsSorted(t *testing.T) {
 		"pkg/tests/sub/x.rs":      true,
 	}
 	want := []string{"alpha_test", "beta_test", "mid_test", "zeta_test"}
-	for run := 0; run < 50; run++ {
+	for run := range 50 {
 		manifest, err := parseCargoManifest("Cargo.toml", []byte("[package]\nname = \"demo\"\n"))
 		if err != nil {
 			t.Fatal(err)

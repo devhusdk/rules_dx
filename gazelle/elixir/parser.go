@@ -305,8 +305,8 @@ func analyze(content []byte) fileInfo {
 			return strings.TrimPrefix(name, "Elixir.")
 		}
 		head, rest, _ := strings.Cut(name, ".")
-		for i := len(scopes) - 1; i >= 0; i-- {
-			if target, ok := scopes[i][head]; ok {
+		for _, scope := range slices.Backward(scopes) {
+			if target, ok := scope[head]; ok {
 				if rest == "" {
 					return target
 				}

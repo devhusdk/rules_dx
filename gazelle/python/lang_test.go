@@ -719,7 +719,7 @@ func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 				t.Fatal(err)
 			}
 			l := newLang()
-			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
+			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]any{}}
 			l.Configure(cfg, "pkg/demo", file)
 			result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", RegularFiles: regular, File: file})
 			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)

@@ -163,7 +163,7 @@ func existingDepth(file *rule.File, rel string) (int, bool) {
 		}
 		d := 0
 		if imports[0] != "." {
-			for _, part := range strings.Split(imports[0], "/") {
+			for part := range strings.SplitSeq(imports[0], "/") {
 				if part != ".." {
 					return 0, false
 				}

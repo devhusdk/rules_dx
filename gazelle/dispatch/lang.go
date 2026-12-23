@@ -166,7 +166,7 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 

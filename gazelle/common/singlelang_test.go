@@ -1375,7 +1375,7 @@ func (f fakeIndexLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []r
 
 func (fakeIndexLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
-func (fakeIndexLang) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, interface{}, label.Label) {
+func (fakeIndexLang) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, any, label.Label) {
 }
 
 var (
@@ -1874,7 +1874,7 @@ func TestDropKeptRemovesGeneratedRuleOverKeptSrcs(t *testing.T) {
 	other.SetAttr("srcs", []string{"a.dot", "b.dot"})
 	got := dropKept(file, language.GenerateResult{
 		Gen:     []*rule.Rule{covered, other},
-		Imports: []interface{}{"x", "y"},
+		Imports: []any{"x", "y"},
 	})
 	if len(got.Gen) != 1 || got.Gen[0].Name() != "other" {
 		t.Fatalf("Gen = %v, want only other", got.Gen)

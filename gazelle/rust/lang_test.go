@@ -228,7 +228,7 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 			t.Fatal(err)
 		}
 		args.File = file
-		args.Config.Exts = map[string]interface{}{}
+		args.Config.Exts = map[string]any{}
 		l := &rustLang{}
 		l.Configure(args.Config, args.Rel, file)
 		got := map[string][]string{}
@@ -338,7 +338,7 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			l := &rustLang{}
 			l.Configure(args.Config, args.Rel, file)
 			result := l.GenerateRules(withSubdirs(args))
@@ -384,7 +384,7 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
 				"demo/" + tc.root: tc.source,
 			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			var runs []string
 			for range 3 {
 				content := tc.build
@@ -433,7 +433,7 @@ func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
 				"demo/" + tc.root: tc.source,
 			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
 			if err != nil {
 				t.Fatal(err)
@@ -1586,7 +1586,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n")
 	l := &rustLang{}
 	result := fixture.GenerateAndFinish(l, withSubdirs(withBuildFile(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, Exts: map[string]interface{}{languageName: &rustConfig{corpus: true}}},
+		Config:       &config.Config{RepoRoot: root, Exts: map[string]any{languageName: &rustConfig{corpus: true}}},
 		Dir:          filepath.Join(root, "crates/app"),
 		Rel:          "crates/app",
 		RegularFiles: []string{"Cargo.toml"},
@@ -2327,7 +2327,7 @@ func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: tc.corpus}}
+			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: tc.corpus}}
 			l := &rustLang{}
 			if early := l.GenerateRules(args); len(early.Gen) != 0 || len(early.Empty) != 0 {
 				t.Errorf("GenerateRules generated %v and removed %v, want neither", early.Gen, early.Empty)
@@ -2357,7 +2357,7 @@ func TestCorpusReportsAnUnreadableBazelignore(t *testing.T) {
 			t.Fatal(err)
 		}
 		args.File = file
-		args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+		args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 		return args
 	})
 }

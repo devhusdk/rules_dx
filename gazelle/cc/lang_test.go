@@ -208,7 +208,7 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "demo")
 	regular := treetest.Write(t, dir, files)
-	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
+	cfg := &config.Config{RepoRoot: root, Exts: map[string]any{}}
 	if archs != nil {
 		cfg.Exts[archsDirective] = archs
 	}

@@ -239,10 +239,12 @@ def _pending():
         if not line.strip():
             continue
         fields = line.split(" ")
-        if len(fields) != 4 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
+        if len(fields) < 4 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
             fail("pending.bzl: want '<lang> <test> <platform> #<issue>', got %r" % line)
-        lang, test, platform, issue = fields
-        result.setdefault(lang, {}).setdefault(test, {})[platform] = issue
+        lang, test, platform, issue = fields[:4]
+        if bool(fields[4:]) != (test == "identical_test"):
+            fail("pending.bzl: a line of identical_test, and no other, names the differences: %r" % line)
+        result.setdefault(lang, {}).setdefault(test, {})[platform] = struct(expected = fields[4:], issue = issue)
     return result
 
 def _all_pending(lang):
@@ -285,11 +287,14 @@ def _compatible_with(lang, test, not_applicable):
     return only_on([Label("//tools/testing/conformance:" + p) for p in allowed])
 
 def _identical_pending(lang):
-    """Returns the issue that the pending line of identical_test names on the target platform, or an empty string."""
+    """Returns the arguments of rebuilt_identical_test from the pending line on the target platform."""
     pending = _pending().get(lang, {}).get("identical_test", {})
-    if "*" in pending or not pending:
-        return pending.get("*", "")
-    return select({Label("//tools/testing/conformance:" + platform): issue for platform, issue in pending.items()} | {"//conditions:default": ""})
+    lines = {Label("//tools/testing/conformance:" + platform): line for platform, line in pending.items() if platform != "*"}
+    lines["//conditions:default"] = pending.get("*", struct(expected = [], issue = ""))
+    return {
+        "expected": select({condition: line.expected for condition, line in lines.items()}),
+        "pending": select({condition: line.issue for condition, line in lines.items()}),
+    }
 
 def _entries(lang, labels, not_applicable):
     entries = []
@@ -677,12 +682,11 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             compiles = identical.get("compiles", []),
             compiles_nothing = identical.get("compiles_nothing", ""),
             given_toolchains = identical.get("given_toolchains", []),
-            pending = _identical_pending(lang),
             target_compatible_with = identical_compatible,
             targets = twice,
             tools = identical.get("tools", []),
             unstable_mnemonics = identical.get("unstable_mnemonics", []),
-            **kwargs,
+            **(_identical_pending(lang) | kwargs),
         )
 
     if lock:

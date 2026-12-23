@@ -32,12 +32,16 @@ mod tests {
         ("LINK", &["no spawn action"]),
         ("NO_ACTION", &["no spawn action"]),
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
+        ("PENDING_OTHER_FILE", &["_random_random.txt (", REPLAY]),
+        ("PENDING_OTHER_MNEMONIC", &["_random_random.txt (", REPLAY]),
+        ("PENDING_REPLAY_ERROR", &["it cannot be replayed"]),
         (
             "PENDING_STABLE",
             &["both builds are identical: remove the pending line that names #1"],
         ),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
         ("RUNFILE", &["_random_random.txt (", REPLAY]),
+        ("SYMLINK", &["_symlink.link (", REBUILD]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
@@ -106,8 +110,10 @@ mod tests {
     }
     #[test]
     fn a_pending_target_that_differs_passes_and_shows_the_difference() {
-        let (passed, stderr) = run("PENDING");
-        assert!(passed, "{stderr}");
-        assert!(stderr.contains(REPLAY), "{stderr}");
+        for (toy, shown) in [("PENDING", REPLAY), ("PENDING_UNSEEN", UNSEEN)] {
+            let (passed, stderr) = run(toy);
+            assert!(passed, "{toy}: {stderr}");
+            assert!(stderr.contains(shown), "{toy}: {stderr}");
+        }
     }
 }

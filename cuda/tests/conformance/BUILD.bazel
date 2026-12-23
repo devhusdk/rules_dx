@@ -79,6 +79,10 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["CudaCompile"],
+        "given_toolchains": ["cc"],
+    },
     lang = "cuda",
     not_applicable = {
         "coverage_test:windows_arm64": "nvcc host compiler on Windows is cl.exe, which has no coverage",

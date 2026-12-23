@@ -22,10 +22,19 @@ AspectReplayInfo = provider(
     fields = {"replay": "ReplayInfo of an aspect from replay_aspect_requiring."},
 )
 
+_JSON_CONFIG = {"head": "--config", "prefix": "", "size": 1}
+
 _PARAM_FILES = {
     "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
+    "CopyToDirectory": {"head": 0, "prefix": "@", "tail": 0},
+    "CSharpCompile": {"head": "/csc.dll", "prefix": "@", "tail": 0},
     "FSharpCompile": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "FSharpFsc": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
+    "FlutterAssetBundle": _JSON_CONFIG,
+    "FlutterNotices": _JSON_CONFIG,
+    "FlutterWebBundle": _JSON_CONFIG,
+    "FlutterWebExtract": _JSON_CONFIG,
+    "FlutterWebTemplate": _JSON_CONFIG,
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
 }
@@ -62,7 +71,8 @@ def _param_file(action):
         heads = [i for i, arg in enumerate(args) if not arg.startswith("--")] + [len(args)]
     else:
         heads = [i + 1 for i, arg in enumerate(args) if arg.endswith(spec["head"])]
-    return dict(spec, head = heads[0])
+    tail = len(args) - heads[0] - spec["size"] if "size" in spec else spec["tail"]
+    return dict(spec, head = heads[0], tail = tail)
 
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""

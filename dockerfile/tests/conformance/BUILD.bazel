@@ -34,6 +34,7 @@ dx_conformance_suite(
         "fail_test": "dockerfile has no test rule",
         "format_error_test": "dockerfile has no formatter",
         "format_test": "dockerfile has no formatter",
+        "identical_test": "dockerfile has only lint and format; nothing is built",
         "lock_test": "dockerfile has no package manager",
         "pass_test": "dockerfile has no test rule",
         "runfiles_test": "dockerfile has no binary rule",

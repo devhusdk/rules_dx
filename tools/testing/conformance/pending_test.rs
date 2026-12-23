@@ -3,24 +3,18 @@ mod tests {
     use serde_json::{Value, json};
     use std::{env, fs};
 
-    const TESTS: [&str; 11] = [
-        "build_test",
-        "coverage_test",
-        "cross_test",
-        "fail_test",
-        "format_error_test",
-        "format_test",
-        "lint_error_test",
-        "lint_test",
-        "lock_test",
-        "pass_test",
-        "runfiles_test",
-    ];
-
     fn read(var: &str) -> String {
         let key = env::var(var).unwrap_or_else(|_| panic!("{var} must be set"));
         let path = dx_testing::rlocation(&key).expect("file must resolve from runfiles");
         fs::read_to_string(path).expect("file must be readable")
+    }
+
+    fn split_at_word<'a, 'b>(
+        fields: &'a [&'b str],
+        word: &str,
+    ) -> (&'a [&'b str], Option<&'a [&'b str]>) {
+        let mut parts = fields.splitn(2, |field| *field == word);
+        (parts.next().unwrap_or_default(), parts.next())
     }
 
     fn problems(pending_body: &str, manifest: &Value) -> Vec<String> {
@@ -41,16 +35,42 @@ mod tests {
 
         for line in &lines {
             let fields: Vec<&str> = line.split(' ').collect();
-            if fields.len() != 3usize {
-                out.push(format!("want '<lang> <test> <platform>': {line}"));
+            let &[lang, test, platform, issue, ref differences @ ..] = fields.as_slice() else {
+                out.push(format!("want '<lang> <test> <platform> #<issue>': {line}"));
                 continue;
+            };
+            if issue
+                .strip_prefix('#')
+                .is_none_or(|number| number.parse::<u32>().is_err())
+            {
+                out.push(format!("want an issue such as #123: {line}"));
             }
-            let (lang, test, platform) = (fields[0], fields[1], fields[2]);
+            let (always, sometimes) = split_at_word(differences, "intermittent");
+            if let Some(sometimes) = sometimes {
+                let (named, reason) = split_at_word(sometimes, "because");
+                if lang != "msix" || named.is_empty() || reason.is_none_or(<[_]>::is_empty) {
+                    out.push(format!(
+                        "want intermittent <difference>... because <reason>, for msix only: {line}"
+                    ));
+                }
+            }
+            let named = sometimes.map_or(&[][..], |rest| split_at_word(rest, "because").0);
+            if differences.is_empty() == (test == "identical_test")
+                || !always.iter().chain(named).all(|difference| {
+                    difference
+                        .split_once(':')
+                        .is_some_and(|(kind, file)| !kind.is_empty() && !file.is_empty())
+                })
+            {
+                out.push(format!(
+                    "want <mnemonic>:<end of the file name> for identical_test only: {line}"
+                ));
+            }
             let Some(known) = platforms.get(lang).and_then(Value::as_array) else {
                 out.push(format!("unknown language in: {line}"));
                 continue;
             };
-            if !TESTS.contains(&test) {
+            if !entries.iter().any(|entry| entry["capability"] == test) {
                 out.push(format!("unknown test in: {line}"));
                 continue;
             }
@@ -71,7 +91,11 @@ mod tests {
             if !pending {
                 out.push(format!("stale line, no pending manifest row: {line}"));
             }
-            if platform != "*" && lines.contains(&format!("{lang} {test} *").as_str()) {
+            if platform != "*"
+                && lines
+                    .iter()
+                    .any(|other| other.starts_with(&format!("{lang} {test} * ")))
+            {
                 out.push(format!("redundant, shadowed by '*' line: {line}"));
             }
         }
@@ -88,14 +112,16 @@ mod tests {
 
     fn manifest() -> Value {
         json!({
-            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "qt": []},
+            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "msix": ["windows_x86_64"], "qt": []},
             "entries": [
                 {"lang": "go", "capability": "pass_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "pass_test", "platform": "macos_arm64", "status": "run"},
                 {"lang": "go", "capability": "coverage_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "coverage_test", "platform": "macos_arm64", "status": "pending"},
+                {"lang": "go", "capability": "identical_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "fail_test", "platform": "linux_x86_64", "status": "n/a"},
                 {"lang": "go", "capability": "fail_test", "platform": "macos_arm64", "status": "n/a"},
+                {"lang": "msix", "capability": "identical_test", "platform": "windows_x86_64", "status": "pending"},
                 {"lang": "qt", "capability": "build_test", "platform": "*", "status": "pending"},
             ],
         })
@@ -108,33 +134,75 @@ mod tests {
     #[test]
     fn valid_lines_pass() {
         assert_eq!(
-            problems("\ngo pass_test linux_x86_64\n", &manifest()).len(),
+            problems("\ngo pass_test linux_x86_64 #1\n", &manifest()).len(),
             0
         );
     }
 
     #[test]
     fn coverage_test_line_passes() {
-        assert_eq!(problems("\ngo coverage_test *\n", &manifest()).len(), 0);
+        assert_eq!(problems("\ngo coverage_test * #1\n", &manifest()).len(), 0);
     }
 
     #[test]
     fn star_line_for_empty_platform_language_passes() {
-        assert_eq!(problems("\nqt build_test *\n", &manifest()).len(), 0);
+        assert_eq!(problems("\nqt build_test * #1\n", &manifest()).len(), 0);
+    }
+
+    #[test]
+    fn an_identical_test_line_names_its_differences() {
+        let line = "go identical_test linux_x86_64 #1";
+        assert_eq!(
+            problems(&format!("{line} Make:.o unseen:a.h"), &manifest()).len(),
+            0
+        );
+        assert!(bad(line));
+        assert!(bad(&format!("{line} Make")));
+        assert!(bad(&format!("{line} Make:")));
+        assert!(bad(&format!("{line} :.o")));
+        assert!(bad("go pass_test linux_x86_64 #1 Make:.o"));
+    }
+
+    #[test]
+    fn only_an_msix_line_names_intermittent_differences_and_gives_the_reason() {
+        let line = "msix identical_test windows_x86_64 #1";
+        for good in [
+            "Make:.d intermittent Pack:.msix because of time",
+            "intermittent Pack:.msix Pack:.json because of time",
+        ] {
+            assert_eq!(
+                problems(&format!("{line} {good}"), &manifest()),
+                Vec::<String>::new()
+            );
+        }
+        assert!(bad(&format!("{line} Make:.d intermittent Pack:.msix")));
+        assert!(bad(&format!(
+            "{line} Make:.d intermittent Pack:.msix because"
+        )));
+        assert!(bad(&format!("{line} Make:.d intermittent because of time")));
+        assert!(bad(&format!(
+            "{line} Make:.d intermittent Pack because of time"
+        )));
+        assert!(bad(
+            "go identical_test linux_x86_64 #1 intermittent Make:.o because of time"
+        ));
     }
 
     #[test]
     fn invalid_lines_fail() {
         assert!(bad(
-            "\ngo pass_test macos_arm64\ngo pass_test linux_x86_64\n"
+            "\ngo pass_test macos_arm64 #1\ngo pass_test linux_x86_64 #1\n"
         ));
         assert!(bad(
-            "\ngo pass_test linux_x86_64\ngo pass_test linux_x86_64\n"
+            "\ngo pass_test linux_x86_64 #1\ngo pass_test linux_x86_64 #1\n"
         ));
-        assert!(bad("\nzig pass_test *\n"));
-        assert!(bad("\ngo run_test *\n"));
-        assert!(bad("\ngo pass_test windows_x86_64\n"));
-        assert!(bad("\ngo fail_test linux_x86_64\n"));
-        assert!(bad("\ngo pass_test *\ngo pass_test linux_x86_64\n"));
+        assert!(bad("\ngo pass_test linux_x86_64\n"));
+        assert!(bad("\ngo pass_test linux_x86_64 #\n"));
+        assert!(bad("\ngo pass_test linux_x86_64 later\n"));
+        assert!(bad("\nzig pass_test * #1\n"));
+        assert!(bad("\ngo run_test * #1\n"));
+        assert!(bad("\ngo pass_test windows_x86_64 #1\n"));
+        assert!(bad("\ngo fail_test linux_x86_64 #1\n"));
+        assert!(bad("\ngo pass_test * #1\ngo pass_test linux_x86_64 #1\n"));
     }
 }

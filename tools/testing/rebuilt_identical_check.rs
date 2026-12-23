@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -27,8 +28,46 @@ fn named(outputs: Outputs) -> Outputs {
         .collect::<BTreeMap<_, _>>()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Problem {
+    kind: String,
+    file: String,
+    text: String,
+}
+
+impl Problem {
+    fn error(text: String) -> Self {
+        Self {
+            kind: String::new(),
+            file: String::new(),
+            text,
+        }
+    }
+
+    fn all(value: &Value) -> Vec<Self> {
+        let problem = |file| Self {
+            kind: text(&value["kind"]),
+            file,
+            text: text(&value["text"]),
+        };
+        match list(&value["files"]) {
+            [] => vec![Self::error(text(&value["text"]))],
+            files => files.iter().map(text).map(problem).collect(),
+        }
+    }
+
+    fn is_expected<'a>(&self, expected: impl Iterator<Item = &'a String>) -> bool {
+        expected
+            .filter_map(|difference| difference.split_once(':'))
+            .any(|(kind, file)| {
+                !self.kind.is_empty() && self.kind == kind && self.file.ends_with(file)
+            })
+    }
+}
+
 struct Comparison<'run> {
     writer: &'run str,
+    mnemonic: &'run str,
     sides: [&'run str; 2],
     kept: Option<&'run Path>,
 }
@@ -54,14 +93,18 @@ impl Comparison<'_> {
         &self,
         outputs: &[Outputs; 2],
         same: fn(&[u8], &[u8]) -> bool,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Vec<Problem>, String> {
         different(outputs, same)
             .into_iter()
             .map(|path| {
                 if let Some(dir) = self.kept {
                     keep_pair(&dir.join(path), path, self.sides, outputs)?;
                 }
-                Ok(self.problem(path, outputs))
+                Ok(Problem {
+                    kind: self.mnemonic.to_owned(),
+                    file: path.clone(),
+                    text: self.problem(path, outputs),
+                })
             })
             .collect()
     }
@@ -72,8 +115,9 @@ fn check(
     manifest: &Value,
     root: &Path,
     kept: Option<&Path>,
-) -> Result<Vec<String>, String> {
-    let writer = format!("{} {}", text(&build["label"]), text(&build["mnemonic"]));
+) -> Result<Vec<Problem>, String> {
+    let mnemonic = text(&build["mnemonic"]);
+    let writer = format!("{} {mnemonic}", text(&build["label"]));
     let failed = |err: String| format!("{writer}: {err}");
     let outputs_of = |side: &str| {
         staged_outputs(&build[side], manifest)
@@ -83,6 +127,7 @@ fn check(
     let builds = [outputs_of("first")?, outputs_of("second")?];
     let comparison = |sides| Comparison {
         writer: &writer,
+        mnemonic: &mnemonic,
         sides,
         kept,
     };
@@ -99,9 +144,16 @@ fn check(
     Ok(problems)
 }
 
-fn check_all(manifest: &Value, scratch: &Path, kept: Option<&Path>) -> Result<Vec<String>, String> {
+fn check_all(
+    manifest: &Value,
+    scratch: &Path,
+    kept: Option<&Path>,
+) -> Result<Vec<Problem>, String> {
     let builds = list(&manifest["builds"]);
-    let mut problems: Vec<String> = list(&manifest["problems"]).iter().map(text).collect();
+    let mut problems: Vec<Problem> = list(&manifest["problems"])
+        .iter()
+        .flat_map(Problem::all)
+        .collect();
     if builds.is_empty() && problems.is_empty() {
         return Err("the manifest compares nothing".to_owned());
     }
@@ -115,41 +167,100 @@ fn check_all(manifest: &Value, scratch: &Path, kept: Option<&Path>) -> Result<Ve
     for found in checked {
         match found {
             Ok(found) => problems.extend(found),
-            Err(error) => problems.push(error),
+            Err(error) => problems.push(Problem::error(error)),
         }
     }
     Ok(problems)
 }
 
-fn run() -> Result<Vec<String>, String> {
+fn texts(problems: Vec<Problem>) -> Vec<String> {
+    let mut texts: Vec<String> = problems.into_iter().map(|problem| problem.text).collect();
+    texts.dedup();
+    texts
+}
+
+fn verdict(
+    pending: &str,
+    expected: &[String],
+    intermittent: &BTreeMap<String, String>,
+    problems: Vec<Problem>,
+) -> Result<Vec<String>, Vec<String>> {
+    let (known, unknown): (Vec<_>, Vec<_>) = problems.into_iter().partition(|problem| {
+        !pending.is_empty() && problem.is_expected(expected.iter().chain(intermittent.keys()))
+    });
+    let absent = |difference: &String| {
+        !known
+            .iter()
+            .any(|problem| problem.is_expected(iter::once(difference)))
+    };
+    let vanished: Vec<String> = expected
+        .iter()
+        .filter(|difference| !pending.is_empty() && absent(difference))
+        .map(|difference| {
+            format!(
+                "no difference {difference}: remove it from the pending line that names {pending}"
+            )
+        })
+        .collect();
+    let tolerated: Vec<String> = intermittent
+        .iter()
+        .filter(|(difference, _)| absent(difference))
+        .map(|(difference, reason)| format!("no difference {difference} this time: {reason}"))
+        .collect();
+    if unknown.is_empty() && vanished.is_empty() {
+        Ok([texts(known), tolerated].concat())
+    } else {
+        Err([texts(unknown), vanished].concat())
+    }
+}
+
+fn run() -> Result<Vec<String>, Vec<String>> {
+    let failed = |error: String| vec![error];
+    let manifest = manifest().map_err(failed)?;
+    let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
+    let scratch = dx_test_scratch::tempdir("rebuilt");
+    let problems = check_all(&manifest, scratch.path(), kept.as_deref()).map_err(failed)?;
+    let expected: Vec<String> = list(&manifest["expected"]).iter().map(text).collect();
+    let intermittent: BTreeMap<String, String> = manifest["intermittent"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(difference, reason)| (difference.clone(), text(reason)))
+        .collect();
+    verdict(
+        &text(&manifest["pending"]),
+        &expected,
+        &intermittent,
+        problems,
+    )
+}
+
+fn manifest() -> Result<Value, String> {
     let key = env::var(MANIFEST_ENV).map_err(|err| format!("{MANIFEST_ENV}: {err}"))?;
     let path = dx_testing::rlocation(&key).map_err(|err| err.to_string())?;
     let failed = |err: &dyn std::fmt::Display| format!("{}: {err}", path.display());
     let bytes = fs::read(&path).map_err(|err| failed(&err))?;
-    let manifest: Value = serde_json::from_slice(&bytes).map_err(|err| failed(&err))?;
-    let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
-    let scratch = dx_test_scratch::tempdir("rebuilt");
-    check_all(&manifest, scratch.path(), kept.as_deref())
+    serde_json::from_slice(&bytes).map_err(|err| failed(&err))
 }
 
 fn main() -> ExitCode {
-    let problems = match run() {
-        Ok(problems) if problems.is_empty() => return ExitCode::SUCCESS,
-        Ok(problems) => problems,
-        Err(error) => vec![error],
+    let (code, lines) = match run() {
+        Ok(expected) => (ExitCode::SUCCESS, expected),
+        Err(problems) => (ExitCode::FAILURE, problems),
     };
-    for problem in problems {
-        drop(writeln!(io::stderr(), "rebuilt_identical_check: {problem}"));
+    for line in lines {
+        drop(writeln!(io::stderr(), "rebuilt_identical_check: {line}"));
     }
-    ExitCode::FAILURE
+    code
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{check_all, named};
+    use super::{Problem, check_all, named, texts, verdict};
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing_action_replay::Outputs;
     use serde_json::{Value, json};
+    use std::collections::BTreeMap;
 
     const FIRST: &str = "bazel-out/k8-fastbuild/bin/pkg/out";
     const SECOND: &str = "bazel-out/k8-fastbuild-ST-1/bin/pkg/out";
@@ -157,7 +268,7 @@ mod tests {
     fn problems(scratch: &TempDir, manifest: &mut Value) -> Result<Vec<String>, String> {
         manifest["staged"] = json!(scratch.path());
         let kept = scratch.path().join("kept");
-        check_all(manifest, &scratch.path().join("runs"), Some(&kept))
+        check_all(manifest, &scratch.path().join("runs"), Some(&kept)).map(texts)
     }
 
     fn two_builds(first: &[(&str, &str)], second: &[(&str, &str)]) -> (TempDir, Vec<String>) {
@@ -210,7 +321,7 @@ mod tests {
     fn a_problem_found_at_analysis_is_reported() {
         let scratch = tempdir("rebuilt-problem");
         assert_eq!(
-            problems(&scratch, &mut json!({"problems": ["no action"]})),
+            problems(&scratch, &mut json!({"problems": [{"text": "no action"}]})),
             Ok(vec!["no action".to_owned()])
         );
     }
@@ -219,6 +330,133 @@ mod tests {
     fn a_manifest_without_builds_is_an_error() {
         let scratch = tempdir("rebuilt-empty");
         let _empty = problems(&scratch, &mut json!({"builds": []})).unwrap_err();
+    }
+
+    fn difference(kind: &str, file: &str) -> Problem {
+        Problem {
+            kind: kind.to_owned(),
+            file: file.to_owned(),
+            text: format!("{file} differs"),
+        }
+    }
+
+    #[test]
+    fn a_test_without_a_pending_line_fails_on_every_problem() {
+        let found = || vec![difference("Make", "pkg/a.o")];
+        assert_eq!(
+            verdict("", &[], &BTreeMap::new(), Vec::new()),
+            Ok(Vec::new())
+        );
+        assert_eq!(
+            verdict("", &["Make:a.o".to_owned()], &BTreeMap::new(), found()),
+            Err(texts(found()))
+        );
+    }
+
+    #[test]
+    fn a_pending_test_passes_only_with_exactly_the_differences_its_line_names() {
+        let expected = ["Make:a.o".to_owned(), "Link:.exe".to_owned()];
+        let never = BTreeMap::new();
+        let known = || {
+            vec![
+                difference("Make", "pkg/a.o"),
+                difference("Link", "pkg/a.exe"),
+            ]
+        };
+        assert_eq!(
+            verdict("#1", &expected, &never, known()),
+            Ok(texts(known()))
+        );
+        for other in [
+            difference("Make", "pkg/b.o"),
+            difference("Link", "pkg/a.o"),
+            Problem::error("Make: replay failed: pkg/a.o".to_owned()),
+        ] {
+            let mut found = known();
+            found.push(other.clone());
+            assert_eq!(
+                verdict("#1", &expected, &never, found),
+                Err(vec![other.text])
+            );
+        }
+        let vanished = ["Make:a.o", "Link:.exe"].map(|difference| {
+            format!("no difference {difference}: remove it from the pending line that names #1")
+        });
+        assert_eq!(
+            verdict("#1", &expected, &never, vec![difference("Make", "pkg/a.o")]),
+            Err(vec![vanished[1].clone()])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &never, Vec::new()),
+            Err(vanished.to_vec())
+        );
+    }
+
+    #[test]
+    fn only_an_intermittent_difference_may_be_absent() {
+        let expected = ["Make:a.o".to_owned()];
+        let intermittent = BTreeMap::from([("Pack:.zip".to_owned(), "file times".to_owned())]);
+        let made = difference("Make", "a.o");
+        let packed = difference("Pack", "a.zip");
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![made.clone()]),
+            Ok(vec![
+                "a.o differs".to_owned(),
+                "no difference Pack:.zip this time: file times".to_owned(),
+            ])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![made, packed.clone()]),
+            Ok(vec!["a.o differs".to_owned(), "a.zip differs".to_owned()])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![packed]),
+            Err(vec![
+                "no difference Make:a.o: remove it from the pending line that names #1".to_owned()
+            ])
+        );
+    }
+
+    #[test]
+    fn a_failed_replay_is_no_difference() {
+        let scratch = tempdir("rebuilt-replay");
+        write_file(scratch.path(), FIRST, "a");
+        write_file(scratch.path(), SECOND, "a");
+        let build = json!({
+            "label": "//pkg:it",
+            "mnemonic": "Make",
+            "first": {"outputs": [[FIRST, false]]},
+            "second": {"outputs": [[SECOND, false]]},
+            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "outputs": [[FIRST, false]]},
+        });
+        let mut manifest = json!({"builds": [build]});
+        manifest["staged"] = json!(scratch.path());
+        let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
+        assert_eq!(found.len(), 1);
+        let _unexpected =
+            verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).unwrap_err();
+    }
+
+    #[test]
+    fn a_problem_with_files_is_one_problem_per_file() {
+        let unseen = json!({"kind": "unseen", "files": ["a.h", "b.h"], "text": "no writer"});
+        let expected = |files: &[&str]| -> Vec<String> {
+            files.iter().map(|file| format!("unseen:{file}")).collect()
+        };
+        let found = Problem::all(&unseen);
+        assert_eq!(
+            verdict(
+                "#1",
+                &expected(&["a.h", "b.h"]),
+                &BTreeMap::new(),
+                found.clone()
+            ),
+            Ok(vec!["no writer".to_owned()])
+        );
+        assert_eq!(
+            verdict("#1", &expected(&["a.h"]), &BTreeMap::new(), found),
+            Err(vec!["no writer".to_owned()])
+        );
     }
 
     #[test]

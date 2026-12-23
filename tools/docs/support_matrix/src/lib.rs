@@ -11,12 +11,13 @@ use serde::Deserialize;
 
 pub use workflows::WorkflowError;
 
-const SUITE_TESTS: [&str; 6] = [
+const SUITE_TESTS: [&str; 7] = [
     "build_test",
     "pass_test",
     "fail_test",
     "coverage_test",
     "cross_test",
+    "identical_test",
     "lock_test",
 ];
 

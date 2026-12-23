@@ -69,6 +69,7 @@ registry_cache(
 bicep_registry_module(
     name = "registry_fixture",
     srcs = [":registry_cache"],
+    visibility = ["//bicep/tests/conformance:__pkg__"],
 )
 
 bicep_library(

@@ -290,6 +290,18 @@ fn program_command(root: &Path, program: &str) -> Command {
     Command::new(staged_program(root, program))
 }
 
+#[cfg(windows)]
+fn system_env() -> impl Iterator<Item = (&'static str, OsString)> {
+    ["SYSTEMDRIVE", "SYSTEMROOT"]
+        .into_iter()
+        .filter_map(|key| env::var_os(key).map(|value| (key, value)))
+}
+
+#[cfg(not(windows))]
+fn system_env() -> [(&'static str, OsString); 0] {
+    []
+}
+
 fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
     let home = root.join("home");
     fs::create_dir_all(&home).map_err(|err| format!("{}: {err}", home.display()))?;
@@ -351,6 +363,7 @@ pub fn replay(
     let _unused = command
         .current_dir(root)
         .env_clear()
+        .envs(system_env())
         .envs(["TMPDIR", "TMP", "TEMP"].map(|key| (key, &tmp)));
     if matches!(surroundings, Surroundings::OtherHost) {
         let _other = command.envs(other_host(root)?);

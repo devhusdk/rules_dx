@@ -83,6 +83,10 @@ flutter_application(
 flutter_web_app(
     name = "web",
     application = ":native",
+    visibility = [
+        "//flutter/tests/conformance:__pkg__",
+        "//flutter/tests/fixtures/flutter_app:__subpackages__",
+    ],
 )
 
 write_file(

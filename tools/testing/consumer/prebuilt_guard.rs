@@ -358,7 +358,7 @@ pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
 pub fn jvm_sources_query(labels: &[String]) -> String {
     let set = format!("set({})", labels.join(" "));
     format!(
-        "rdeps({set}, filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({set})))))"
+        "rdeps({set}, filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_(?!runtime )\", deps({set})))))"
     )
 }
 
@@ -644,7 +644,7 @@ mod tests {
                 "@@rules_dx+//t:detekt".to_owned(),
                 "@@rules_dx+//t:javac_check".to_owned()
             ]),
-            "rdeps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check), filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check))))))"
+            "rdeps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check), filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_(?!runtime )\", deps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check))))))"
         );
         assert!(java_binary_only(&BTreeSet::from([
             "java_binary rule @@rules_dx+//t:detekt (abc)".to_owned(),

@@ -7,6 +7,7 @@ pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
 pub mod hub;
+pub mod opam;
 mod perl;
 pub mod pnpm;
 mod scan;
@@ -25,6 +26,13 @@ impl Error {
         Self {
             line: None,
             message: message.into(),
+        }
+    }
+
+    pub(crate) fn at(line: usize, problem: &str) -> Self {
+        Self {
+            line: Some(line),
+            message: format!("{problem} on line {line}"),
         }
     }
 

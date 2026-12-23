@@ -83,6 +83,13 @@ fn large_files_allow_parses() {
 }
 
 #[test]
+fn generate_targets_parse_in_order() {
+    let config = parse("[generate]\ntargets = [\"//tools:update\", \"//docs\"]\n").unwrap();
+    assert_eq!(config.generate.targets, ["//tools:update", "//docs"]);
+    assert_eq!(parse("").unwrap().generate.targets, Vec::<String>::new());
+}
+
+#[test]
 fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
@@ -123,7 +130,7 @@ fn the_cache_table_names_a_remote_cache_and_its_header() {
 
 #[test]
 fn every_problem_names_dx_toml_once() {
-    let top = "expected one of `cache`, `check`, `coverage`, `families`, `git`, `large_files`, `scope`, `skip_tools`";
+    let top = "expected one of `cache`, `check`, `coverage`, `families`, `generate`, `git`, `large_files`, `scope`, `skip_tools`";
     let cases = [
         ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
         (
@@ -145,6 +152,10 @@ fn every_problem_names_dx_toml_once() {
         (
             "[scope]\nexclude = [\"third_party\"]",
             "dx.toml: invalid label pattern \"third_party\"".to_owned(),
+        ),
+        (
+            "[generate]\ntargets = [\"//tools:update\", \"//tools/...\"]",
+            "dx.toml: [generate] targets has \"//tools/...\", which must be the label of one target, such as //tools:update".to_owned(),
         ),
         (
             "[coverage]\nmin = 101",

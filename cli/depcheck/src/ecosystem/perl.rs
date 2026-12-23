@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use dx_lockfiles::cpanfile;
+use dx_lockfiles::{cpanfile, cpanfile_snapshot};
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -55,19 +55,10 @@ fn perl_spec(raw: &str) -> String {
 #[inline]
 pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let mut modules = BTreeMap::new();
-    let mut provides = false;
-    for line in text.lines() {
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        let item = line.trim();
-        if indent <= 4 {
-            provides = indent == 4 && item == "provides:";
-        } else if provides
-            && indent == 6
-            && let Some((module, version)) = item.split_once(' ')
-        {
-            let _previous = modules.insert(module.to_owned(), version.trim().to_owned());
-        }
-    }
-    Ok(modules)
+    Ok(cpanfile_snapshot::distributions(&text)
+        .map_err(DepcheckError::LockFile)?
+        .into_iter()
+        .flat_map(|item| item.provides)
+        .map(|module| (module.name, module.version))
+        .collect())
 }

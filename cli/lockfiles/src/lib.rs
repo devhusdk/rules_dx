@@ -4,6 +4,7 @@ use core::fmt;
 
 pub mod composer;
 pub mod cpanfile;
+pub mod cpanfile_snapshot;
 pub mod dub;
 mod perl;
 pub mod pnpm;

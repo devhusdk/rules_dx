@@ -7,8 +7,8 @@ pub mod schema;
 pub mod select;
 
 pub use config::{
-    CacheConfig, CheckConfig, CommitsPolicy, CoverageConfig, DxConfig, FamilyConfig, GitConfig,
-    LargeFiles, LoadProblem, Scope, load,
+    CacheConfig, CheckConfig, CommitsPolicy, CoverageConfig, DxConfig, FamilyConfig,
+    GenerateConfig, GitConfig, LargeFiles, LoadProblem, Scope, load,
 };
 pub use curated_defaults_gen::CROSS_FAMILY_TOOLS;
 pub use select::{FamilySelection, Selection, SelectionProblem, effective};

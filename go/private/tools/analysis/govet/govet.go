@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"rules_dx/go/private/tools/analysis/unit"
 	"sort"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 
 	"github.com/nishanths/exhaustive"
 	"github.com/polyfloyd/go-errorlint/errorlint"

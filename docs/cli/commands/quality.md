@@ -254,4 +254,6 @@ common --host_action_env==SOURCE_DATE_EPOCH
 
 `SOURCE_DATE_EPOCH` is the start of 1980 in UTC, the first time a zip file can hold. In a time zone west of UTC that moment is still in 1979, and Python fails with `ZIP does not support timestamps before 1980`. If you set `TZ` to such a zone, also set `SOURCE_DATE_EPOCH` to `315619200`, one day later.
 
-The tools that dx runs for `format`, `lint` and `typecheck` always get the default values of the three variables, whatever these lines say.
+The formatters and linters that dx starts itself get the default values of the three variables, whatever these lines say. `tinymist` gets no `SOURCE_DATE_EPOCH`, because it takes that time as the current date of the document.
+
+A check that is a build action of its own, such as a compiler check, `clang-tidy` or a Go analyzer, does not get these values from dx. It keeps the environment of its Bazel action.

@@ -88,7 +88,10 @@ rust_library(
     srcs = ["lint_selected_dep.rs"],
     crate_root = "lint_selected_dep.rs",
     edition = "2024",
-    deps = on_windows([], [":lint_not_windows"]),
+    deps = on_windows(
+        [],
+        [":lint_not_windows"],
+    ),
 )
 
 [

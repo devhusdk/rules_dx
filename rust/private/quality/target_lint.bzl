@@ -5,7 +5,7 @@ load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
-load(":lint_test.bzl", "cross_lint_crates", "crate_on_host", "cross_lint_test", "lint_hosts", "lint_test", "platform_match")
+load(":lint_test.bzl", "crate_on_host", "cross_lint_crates", "cross_lint_test", "lint_hosts", "lint_test", "platform_match")
 
 visibility(["//rust/private", "//rust/tests", "//tools/testing/conformance"])
 

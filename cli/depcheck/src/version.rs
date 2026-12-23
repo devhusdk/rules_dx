@@ -1,4 +1,4 @@
-use crate::ecosystem::python;
+use crate::ecosystem::{python, ruby};
 use dx_ecosystems::Language;
 use dx_semver::Version;
 use dx_version_order::{ComposerConstraint, CpanVersion};
@@ -15,10 +15,10 @@ const PRERELEASE_MARKERS: [&str; 9] = [
     "milestone",
 ];
 
-fn dart_range(spec: &str) -> String {
+pub(crate) fn comma_bounds(spec: &str) -> String {
     let mut out = String::new();
     for word in spec.split_whitespace() {
-        let bound = word.starts_with(['<', '>', '=']);
+        let bound = word.starts_with(['<', '>', '=', '~']);
         if !out.is_empty() && bound {
             out.push_str(", ");
         } else if !out.is_empty() {
@@ -56,11 +56,12 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     match eco {
         Language::Php => return satisfies_php(spec, locked),
         Language::Perl => return satisfies_perl(spec, locked),
+        Language::Ruby => return ruby::satisfies_ruby(spec, locked),
         _ => {}
     }
     if eco.uses_semver_grammar() {
         let spec = if eco == Language::Dart {
-            dart_range(spec)
+            comma_bounds(spec)
         } else {
             spec.to_owned()
         };
@@ -73,6 +74,11 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
 
 pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
     let mut text = normalize(spec);
+    if text.contains(',') {
+        return text
+            .split(',')
+            .all(|bound| satisfies_non_semver(bound, locked));
+    }
     let locked_norm = strip_v_prefix(locked.trim());
     let mut exact = false;
     if let Some(rest) = text.strip_prefix("==") {

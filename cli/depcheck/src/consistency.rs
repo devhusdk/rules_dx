@@ -311,11 +311,21 @@ pub(crate) fn load_manifest(
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        load_deps: load_manifest,
+        load_deps: match eco {
+            Language::Csharp | Language::Fsharp => dotnet_groups,
+            _ => load_manifest,
+        },
         load_pkgs: load_lock,
         lock,
         manifest,
     }
+}
+
+fn dotnet_groups(
+    _eco: Language,
+    manifest: &Path,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    dotnet::parse_dotnet_groups(manifest)
 }
 
 fn maven_deps(

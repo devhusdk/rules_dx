@@ -51,6 +51,7 @@ real_source_target(
 dx_dune_bootstrap(
     name = "dune",
     srcs = ["@dx_ocaml_dune//:srcs"],
+    tags = ["manual"],
 )
 
 module_srcs(

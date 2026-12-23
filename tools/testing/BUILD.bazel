@@ -689,6 +689,7 @@ real_source_target(
         "binary_exit_test.bzl",
         "subcommand_test.bzl",
         "android_rebuilt_identical.bzl",
+        "apple_rebuilt_identical.bzl",
         "flutter_rebuilt_identical.bzl",
         "typescript_rebuilt_identical.bzl",
     ],

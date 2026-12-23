@@ -4,7 +4,10 @@ load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescr
 
 package(
     default_testonly = True,
-    default_visibility = ["//core/quality/testdata:__pkg__"],
+    default_visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
 )
 
 exports_files(

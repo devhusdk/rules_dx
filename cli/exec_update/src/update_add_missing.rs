@@ -240,18 +240,9 @@ fn declare(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_env::NoBazel;
     use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
-    use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write_file;
-    use std::io;
-
-    struct NoQuery;
-
-    impl QueryRunner for NoQuery {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("no bazel"))
-        }
-    }
 
     fn target(set: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> ResolvedTarget {
         ResolvedTarget {
@@ -348,7 +339,7 @@ mod tests {
                 &format!("web/{npm_lock}"),
             ),
         ];
-        let added = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect("added");
+        let added = add_missing(root, &resolved, &registry, &NoBazel, &[]).expect("added");
         let names: Vec<_> = added
             .iter()
             .map(|left_value| {
@@ -364,14 +355,14 @@ mod tests {
         let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
         assert!(
-            update_unused::find_missing(root, &resolved, &NoQuery, &[])
+            update_unused::find_missing(root, &resolved, &NoBazel, &[])
                 .expect("hubs")
                 .is_empty(),
             "{:?}",
-            update_unused::find_missing(root, &resolved, &NoQuery, &[]).expect("hubs")
+            update_unused::find_missing(root, &resolved, &NoBazel, &[]).expect("hubs")
         );
         assert!(
-            add_missing(root, &resolved, &registry, &NoQuery, &[])
+            add_missing(root, &resolved, &registry, &NoBazel, &[])
                 .expect("again")
                 .is_empty()
         );
@@ -440,7 +431,7 @@ mod tests {
             &format!("web/{npm_manifest}"),
             &format!("web/{npm_lock}"),
         )];
-        let error = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect_err("zzz fails");
+        let error = add_missing(root, &resolved, &registry, &NoBazel, &[]).expect_err("zzz fails");
         assert!(error.message().contains("npm:zzz"), "{error}");
         assert!(
             error

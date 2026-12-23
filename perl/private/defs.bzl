@@ -10,7 +10,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
 load("//perl/private:pod_dep.bzl", "perl_pod_dep")
 
-visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
+visibility(["//core/quality/testdata", "//perl", "//perl/private/quality", "//perl/tests"])
 
 PerlInfo = _PerlInfo
 
@@ -49,7 +49,7 @@ _perl_binary_forward = dx_executable_forward_rule(
 )
 
 def _perl_test_coverage(ctx, upstream):
-    """Loads the DxLcov collector in every perl the test starts."""
+    """Loads the Devel::DxLcov collector in every perl the test starts."""
     instrumented = coverage_common.instrumented_files_info(
         ctx,
         source_attributes = ["srcs"],
@@ -58,12 +58,12 @@ def _perl_test_coverage(ctx, upstream):
     collector = ctx.files._perl_coverage
     upstream_env = dx_forwarded_run_environment(upstream).environment
     sep = path_list_separator(target_is_windows(ctx))
-    dirs = [collector[0].short_path.rpartition("/")[0]]
+    dirs = [collector[0].short_path.removesuffix("/Devel/DxLcov.pm")]
     if upstream_env.get("PERL5LIB"):
         dirs.append(upstream_env["PERL5LIB"])
     env = {
         "PERL5LIB": sep.join(dirs),
-        "PERL5OPT": " ".join(["-MDxLcov"] + ([upstream_env["PERL5OPT"]] if upstream_env.get("PERL5OPT") else [])),
+        "PERL5OPT": " ".join(["-d:DxLcov"] + ([upstream_env["PERL5OPT"]] if upstream_env.get("PERL5OPT") else [])),
     }
     return struct(
         instrumented = instrumented,

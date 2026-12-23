@@ -297,16 +297,6 @@ pub(crate) fn list_outdated<V: ToString>(
     found
 }
 
-pub(crate) fn unquote(text: &str) -> Option<&str> {
-    let quote = text
-        .chars()
-        .next()
-        .filter(|cand| matches!(*cand, '"' | '\''))?;
-    text.strip_prefix(quote)?
-        .split_once(quote)
-        .map(|(inside, _)| inside)
-}
-
 pub(crate) fn strip_build(version: &str) -> String {
     version.split('+').next().unwrap_or(version).to_owned()
 }

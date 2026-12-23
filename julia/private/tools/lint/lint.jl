@@ -28,8 +28,8 @@ if PARSED === nothing
     exit(2)
 end
 
-using Pkg, REPL
-using JuliaWorkspaces
+import Pkg, REPL
+using JuliaWorkspaces: JuliaWorkspaces, DynamicOff, JuliaWorkspace, SourceText, TextFile, get_diagnostics_blocking
 
 const filepath2uri = JuliaWorkspaces.URIs2.filepath2uri
 const REPORT_VERSION = 1
@@ -91,8 +91,10 @@ function report_line(file, text, diagnostic)
     line, col = line_col(text, first(diagnostic.range))
     rule = diagnostic.code === nothing ? "lint" : String(diagnostic.code)
     severity = String(diagnostic.severity)
-    return "{\"v\":$REPORT_VERSION,\"file\":$(json_string(file)),\"line\":$line,\"col\":$col," *
-           "\"severity\":$(json_string(severity)),\"rule\":$(json_string(rule)),\"message\":$(json_string(diagnostic.message))}"
+    return string(
+        "{\"v\":$REPORT_VERSION,\"file\":$(json_string(file)),\"line\":$line,\"col\":$col,",
+        "\"severity\":$(json_string(severity)),\"rule\":$(json_string(rule)),\"message\":$(json_string(diagnostic.message))}",
+    )
 end
 
 function main((; scratch, report, config, files))

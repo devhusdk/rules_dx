@@ -1,6 +1,9 @@
 """Perl real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
+load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
+load("//perl/private:defs.bzl", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -17,9 +20,33 @@ TOOLS = {
     },
 }
 
+_KINDS = ["perl_binary", "perl_library", "perl_test"]
+
+perl_plain_tools_aspect = plain_tools_aspect(_KINDS, PERL_QUALITY_TOOLS)
+
+SHARD_SPECS = {
+    "real_perl_" + capability: {"capability": capability, "requires": [perl_plain_tools_aspect]}
+    for capability in ["format", "lint"]
+}
+
+def _perl_sources(_target, ctx):
+    """Recognizes a plain perl_library, perl_binary or perl_test; the main script of the last two is Perl also without an extension."""
+    if ctx.rule.kind not in _KINDS:
+        return None
+    srcs = ctx.rule.files.srcs
+    if ctx.rule.kind == "perl_library":
+        return upstream_files(srcs, "perl", PERL_SOURCE_SPECS)
+    main = ctx.rule.files.main or (srcs if len(srcs) == 1 else [])
+    files = main + [f for f in srcs if f.extension != ""]
+    return upstream_files({f: True for f in files}.keys(), "perl", PERL_SOURCE_SPECS + [("perl", "")])
+
+RECOGNIZER = _perl_sources
+
 _CFG = real_config(
     tools = TOOLS,
+    shard_specs = SHARD_SPECS,
     shard = "perl",
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

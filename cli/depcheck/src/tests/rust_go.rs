@@ -273,6 +273,12 @@ fn rust_manifest_same_crate_in_two_tables() {
             "4",
             true,
         ),
+        (
+            "[target.'cfg(unix)'.dependencies]\nfoo = { version = \"4\", optional = true }\n",
+            "prod",
+            "4",
+            true,
+        ),
     ];
     for (i, &(toml, cat, spec, platform)) in cases.iter().enumerate() {
         let man = dir.path().join(format!("Cargo{i}.toml"));

@@ -14,6 +14,7 @@ path = "src/bin_nfpm_stage.rs"
 
 [dependencies]
 base64 = "0.23"
+chrono = "0.4"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 md-5 = "0.10"
 pgp = { version = "0.21", default-features = false }

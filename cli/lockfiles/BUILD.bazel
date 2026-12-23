@@ -17,6 +17,7 @@ rust_library(
         "src/cpanfile.rs",
         "src/cpanfile_snapshot.rs",
         "src/dub.rs",
+        "src/gemfile.rs",
         "src/gemfile_lock.rs",
         "src/hub.rs",
         "src/julia.rs",

@@ -11,7 +11,7 @@ visibility(["//dotnet/..."])
 
 _TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
 
-_FSHARP_KINDS = ["fsharp_library", "fsharp_binary", "fsharp_test"]
+FSHARP_KINDS = ["fsharp_library", "fsharp_binary", "fsharp_test"]
 
 FscInfo = provider(
     doc = "fsc diagnostics from compiling one F# target, one per target framework.",
@@ -52,7 +52,7 @@ def fsc_warnon_args(nowarn, compiler_options):
 
 def _fsc_impl(target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind not in _FSHARP_KINDS:
+    if ctx.rule.kind not in FSHARP_KINDS:
         unsupported = forwarded_upstream(attrs, FscUnsupportedInfo)
         if unsupported != None:
             return [unsupported[FscUnsupportedInfo]]

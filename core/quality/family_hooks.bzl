@@ -3,7 +3,7 @@
 load("//core/quality:pipeline.bzl", "drop_pipeline_tool")
 load("//core/quality:real_core.bzl", "real_context", "real_resolve_list")
 
-visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//scala/...", "//terraform/..."])
+visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//scala/...", "//swift/...", "//terraform/..."])
 
 def stage(files, inputs, rel, f):
     """Stages f at rel for the tool and lists it as an action input."""
@@ -28,8 +28,8 @@ def default_files_hook(extensions, only_capability = None, except_capability = N
 
     return _hook
 
-def upstream_files(srcs, kind):
-    """Source recognizer result for an upstream target's srcs, or an ownership error."""
+def upstream_files(srcs, kind, specs = None):
+    """Source recognizer result for an upstream target's srcs, or an ownership error; specs name the classes as in dx_quality_sources for the extensions that alone do not."""
     if srcs == None:
         return struct(files = [], error = "upstream " + kind + " target has no readable srcs; unsupported ownership is unchecked, not clean")
-    return struct(files = list(srcs), error = "")
+    return struct(files = list(srcs), error = "", specs = specs)

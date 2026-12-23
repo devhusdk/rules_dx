@@ -7,6 +7,7 @@ load("//apple:defs.bzl", "apple_ios_app", "apple_macos_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
+load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
@@ -61,6 +62,7 @@ dx_conformance_suite(
             "cc",
             "rust",
         ],
+        "rule": apple_rebuilt_identical_test,
         "targets": [
             "//apple/tests/fixtures/macos_bundle:desk_app",
             "//apple/tests/fixtures/swift_app:ledger_app",

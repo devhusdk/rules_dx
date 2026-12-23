@@ -62,5 +62,9 @@ DOTNET_CASES = [
     split_case("fsharplint", "lint", "fsharp", "blocking", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/Blocking.fs", "Async.RunSynchronously should not be used in libraries"),
     split_case("fantomas", "format", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "file is not formatted"),
     split_case("fantomas", "format", "fsharp", "unformatted", "//core/quality/testdata/fsharp_owned:unformatted", "core/quality/testdata/fsharp_owned/Unformatted.fs", "file is not formatted"),
+    split_case("fantomas", "format", "fsharp", "upstream_unformatted", "//fsharp/tests/conformance:upstream_format_dirty", "fsharp/tests/conformance/quality/FormatDirty.fs", "file is not formatted"),
+    split_case("fsharplint", "lint", "fsharp", "upstream_dirty", "//fsharp/tests/conformance:upstream_lint_dirty", "fsharp/tests/conformance/quality/LintDirty.fs", "FL0036"),
+    split_case("csharpier", "format", "csharp", "upstream_unformatted", "//csharp/tests/conformance:upstream_format_dirty", "csharp/tests/conformance/quality/FormatDirty.cs", "file is not formatted"),
+    split_case("roslyn", "lint", "csharp", "upstream_dirty", "//csharp/tests/conformance:upstream_lint_dirty", "csharp/tests/conformance/quality/LintDirty.cs", "CA1822"),
     split_case("csharpier", "format", "csharp", "clean", "//core/quality/testdata/dotnet_owned:clean", "core/quality/testdata/dotnet_owned/Clean.cs", "file is not formatted"),
 ]

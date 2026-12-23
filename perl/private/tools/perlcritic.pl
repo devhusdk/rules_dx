@@ -2,17 +2,16 @@
 use strict;
 use warnings FATAL => 'all';
 
-BEGIN {
-    $ENV{PERL_PARAMS_UTIL_PP} = 1;
-    require Clone::PP;
-    {
-        no warnings 'once';
-        *Clone::clone = \&Clone::PP::clone;
-        $Clone::VERSION = '0.46';
-    }
-    $INC{'Clone.pm'} = __FILE__;
+use Clone::PP;
+
+{
+    no warnings 'once';
+    *Clone::clone = \&Clone::PP::clone;
+    $Clone::VERSION = '0.46';
 }
+local $INC{'Clone.pm'} = __FILE__;
+local $ENV{PERL_PARAMS_UTIL_PP} = 1;
 
-use Perl::Critic::Command qw< run >;
+require Perl::Critic::Command;
 
-exit run();
+exit Perl::Critic::Command::run();

@@ -22,7 +22,7 @@ load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", _SWIFT_COMPATIBLE_WITH = "SWIFT_COMPATIBLE_WITH", _SWIFT_FUZZ_COMPATIBLE_WITH = "SWIFT_FUZZ_COMPATIBLE_WITH")
 
-visibility(["//swift", "//swift/tests"])
+visibility(["//swift", "//swift/private/quality", "//swift/tests"])
 
 swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
@@ -63,7 +63,8 @@ _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
 
 # Why: Xcode 16.4 ships Swift 6.1, which rejects both flags; Linux and Windows use the pinned Swift.
 _PINNED_SWIFT_WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
-_SPECS = [("swift", "swift")]
+SWIFT_SOURCE_SPECS = [("swift", "swift")]
+
 SWIFT_QUALITY_TOOLS = {
     "swift_format": Label("//swift/private/tools:swift_format"),
     "swift_lint": Label("//swift/private/tools:swift_format"),
@@ -74,7 +75,7 @@ def _swift_docs_providers(ctx, upstream):
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []
     return [SwiftDocsInfo(graphs = graphs, srcs = [f for f in ctx.files.srcs if f.extension == "swift"])]
 
-_SWIFT = dx_language_spec(what = "swift_*", quality_specs = _SPECS, allow_files = True, quality_tools = SWIFT_QUALITY_TOOLS)
+_SWIFT = dx_language_spec(what = "swift_*", quality_specs = SWIFT_SOURCE_SPECS, allow_files = True, quality_tools = SWIFT_QUALITY_TOOLS)
 
 _swift_library_forward = dx_library_forward_rule(
     _SWIFT,

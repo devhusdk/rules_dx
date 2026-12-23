@@ -16,6 +16,7 @@ use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
 };
 use dx_exec_core::failure::{report_failure, report_problems};
+use dx_lockfiles::opam::LOCKED_SUFFIX;
 use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
@@ -852,11 +853,31 @@ fn collect_opam(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused14 = acc.registries.insert(name.to_owned(), Registry::Opam);
-    let texts = read_texts(workspace, name, &target.set.locks, &mut acc.reads);
+    let locks: Vec<String> = target
+        .set
+        .locks
+        .iter()
+        .filter(|lock| lock.ends_with(LOCKED_SUFFIX))
+        .cloned()
+        .collect();
+    let pins: Vec<(String, String)> = read_files(
+        workspace,
+        name,
+        &locks,
+        &mut acc.reads,
+        dx_lockfiles::opam::pins,
+    )
+    .into_iter()
+    .flatten()
+    .map(|(package, pin)| (package, pin.version))
+    .collect();
+    if pins.is_empty() {
+        return;
+    }
     match opam_snapshot_dir(workspace, startup) {
         Ok(snapshot) => acc
             .found
-            .merge(opam::outdated(name, &texts, only, prereleases, &snapshot)),
+            .merge(opam::outdated(name, &pins, only, prereleases, &snapshot)),
         Err(error) => acc.found.fail(name, "", &error),
     }
 }
@@ -2566,6 +2587,13 @@ pub(crate) mod tests {
                 "{\n  \"packages\": [\n",
             ),
             (
+                Ecosystem::Opam,
+                "app/app.opam",
+                "app/app.opam.locked",
+                "app/app.opam.locked",
+                "depends: [\n  \"fmt\" {= \"1\"}\n=======\n]\n",
+            ),
+            (
                 Ecosystem::LuaRocks,
                 "app/app-1.0-1.rockspec",
                 "app/luarocks.lock.json",
@@ -2613,6 +2641,37 @@ pub(crate) mod tests {
                 "{file}"
             );
         }
+    }
+
+    #[test]
+    fn outdated_reads_only_the_native_lock_of_an_opam_set() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let native = "app/app.opam.locked";
+        let hub = "app/opam.lock.json";
+        dx_test_scratch::write_file(dir.path(), "app/app.opam", "");
+        dx_test_scratch::write_file(dir.path(), native, "depends: []\n");
+        dx_test_scratch::write_file(dir.path(), hub, "{\"packages\": []}");
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem: Ecosystem::Opam,
+                dir: "app".into(),
+                manifests: vec!["app/app.opam".to_owned()],
+                locks: vec![hub.to_owned(), native.to_owned()],
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        assert_eq!(collected.found.errors.len(), 0);
     }
 
     #[test]

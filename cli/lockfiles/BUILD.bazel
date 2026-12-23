@@ -15,6 +15,7 @@ rust_library(
         "src/dub.rs",
         "src/hub.rs",
         "src/lib.rs",
+        "src/opam.rs",
         "src/perl.rs",
         "src/pnpm.rs",
         "src/scan.rs",
@@ -29,6 +30,8 @@ rust_test(
     name = "dx_lockfiles_test",
     size = "small",
     crate = ":dx_lockfiles",
+    data = ["//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked"],
+    env = {"OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

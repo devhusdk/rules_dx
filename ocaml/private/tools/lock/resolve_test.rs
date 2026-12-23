@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::path::Path;
 
     use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
-    use ocaml_lock::{Opam, UNPINNED, parse_depend_names, parse_locked, parse_url};
+    use ocaml_lock::{Opam, UNPINNED};
 
     const REPOSITORY: &str = "https://opam.test/packages";
 
@@ -150,42 +151,12 @@ url {
     }
 
     #[test]
-    fn an_underlined_title_in_a_description_is_no_conflict() {
-        let pins = parse_locked(
-            "description: \"\"\"\nTitle\n=======\nText.\"\"\"\ndepends: [\"fmt-lite\" {= \"0.9.0\"}]\n",
-        )
-        .expect("pins");
-        assert_eq!(pins.get("fmt-lite").map(String::as_str), Some("0.9.0"));
-    }
-
-    #[test]
     fn a_dependency_the_lock_leaves_out_is_listed() {
-        let pins = parse_locked("depends: [\"either-sum\" {= \"1.0.0\"}]\n").expect("pins");
+        let pins = BTreeMap::from([("either-sum".to_owned(), "1.0.0".to_owned())]);
         let packages = Opam::new(REPOSITORY, &Files(RefCell::default()))
             .packages(&pins)
             .expect("packages");
         assert_eq!(packages[0].deps, Vec::<String>::new());
         assert_eq!(packages[0].extra[UNPINNED], serde_json::json!(["fmt-lite"]));
-    }
-
-    #[test]
-    fn opam_fields_are_read() {
-        let pins = parse_locked(LOCKED).expect("pins");
-        assert_eq!(pins.get("either-sum").map(String::as_str), Some("1.0.0"));
-        assert_eq!(pins.get("ocaml").map(String::as_str), Some("5.5.2"));
-        assert!(!pins.contains_key("odoc"));
-        assert_eq!(
-            parse_depend_names(EITHER_SUM).expect("names"),
-            vec!["ocaml", "dune", "fmt-lite"]
-        );
-        let url = parse_url(FMT_LITE).expect("url");
-        assert_eq!(url.src, "https://example.org/fmt-lite-0.9.0.tbz");
-        assert_eq!(url.sha256, "");
-        let _error = parse_url("url { src: \"http://x/a.tbz\" }\n").unwrap_err();
-        assert!(
-            parse_locked("depends: [\"a\" {>= \"1\"} \"b\" {= \"1\" | = \"2\"}]")
-                .expect("pins")
-                .is_empty()
-        );
     }
 }

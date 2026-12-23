@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const OWNER_WRITE = 0o200;
 const MODULE_LINK = /^(?:.*\/)?node_modules\//;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
 const SCOPE = ".bazel-bin";
@@ -227,6 +228,22 @@ function buildTree() {
 	return { bin, bindir, app: path.relative(bin, root) };
 }
 
+function copyWritable(source, target) {
+	const stat = fs.statSync(source);
+	if (!stat.isDirectory()) {
+		fs.mkdirSync(path.dirname(target), { recursive: true });
+		fs.copyFileSync(source, target);
+		fs.chmodSync(target, stat.mode | OWNER_WRITE);
+		return;
+	}
+	fs.mkdirSync(target, { recursive: true });
+	for (const name of fs.readdirSync(source)) {
+		if (name !== "node_modules" && !name.endsWith(".runfiles")) {
+			copyWritable(path.join(source, name), path.join(target, name));
+		}
+	}
+}
+
 function materialize({ app, bin, bindir }, copied) {
 	const copy = path.join(scratchDir(), bindir);
 	const root = path.join(copy, app);
@@ -241,11 +258,7 @@ function materialize({ app, bin, bindir }, copied) {
 			fs.mkdirSync(path.dirname(target), { recursive: true });
 			fs.symlinkSync(source, target, "junction");
 		} else if (copied(entry)) {
-			fs.cpSync(source, target, {
-				recursive: true,
-				dereference: true,
-				filter: (file) => path.basename(file) !== "node_modules" && !file.endsWith(".runfiles"),
-			});
+			copyWritable(source, target);
 		}
 	}
 	return { root, bin: copy };

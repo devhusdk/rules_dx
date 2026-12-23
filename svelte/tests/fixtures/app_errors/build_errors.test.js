@@ -13,6 +13,8 @@ const tool = path.join(
 
 const PACKAGE = "svelte/tests/fixtures/app_errors";
 const BINDIR = "bazel-out/config/bin";
+const READ_ONLY_DIR = 0o555;
+const WRITABLE_DIR = 0o755;
 const MODULES = fs.realpathSync(path.join(here, "../../../../node_modules"));
 const VITE = [
 	"node_modules/.aspect_rules_js",
@@ -107,6 +109,24 @@ test("Tailwind does not see a file that is not an input", async () => {
 	expect(css).toContain(".underline");
 	expect(css).toContain(".uppercase");
 	expect(css).not.toContain(".italic");
+});
+
+test("a read-only directory can be an input", async () => {
+	const tree = buildTree();
+	const shared = scratchDir();
+	const dir = path.join(tree.bin, tree.fixtures, "shared_classes");
+	fs.chmodSync(dir, READ_ONLY_DIR);
+	const { out, status, stderr } = await build(
+		tree,
+		"undeclared_input",
+		TAILWIND_APP.map((input) => input.replace("/classes.js", "")),
+		{ env: { TEMP: shared, TMP: shared, TMPDIR: shared } },
+	);
+	fs.chmodSync(dir, WRITABLE_DIR);
+	expect(stderr).toBe("");
+	expect(status).toBe(0);
+	expect(tailwindClasses(out)).toContain(".uppercase");
+	expect(fs.readdirSync(shared)).toEqual([]);
 });
 
 test("an app in an external module builds", async () => {

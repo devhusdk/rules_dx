@@ -549,3 +549,59 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
     assert!(!deps["a"].optional);
     assert!(deps["b-c"].optional);
 }
+
+#[test]
+fn zig_manifest_reads_entries_by_token() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let zon = dir.path().join("build.zig.zon");
+    let texts = [
+        r#".{.dependencies=.{.foo=.{.url="u",.hash="h"}}}"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a.path.zip", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a//b", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "c:\\", .hash = "h" }, .bar = .{ .path = "bar" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "a\"}b", .hash = "h" } } }"#,
+        r#".{ .about = ".dependencies = .{", .dependencies = .{ .foo = .{ .url = "u", .hash = "h" } } }"#,
+    ];
+    let found = texts.map(|text| {
+        dx_testing::write(&zon, text);
+        let deps = parse_zig_manifest(&zon).expect(text);
+        let hashes: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.sha256))
+            .collect();
+        (text, hashes)
+    });
+    assert_eq!(
+        found,
+        texts.map(|text| (text, vec![("foo".to_owned(), "h".to_owned())]))
+    );
+}
+
+#[test]
+fn swift_manifest_reads_past_escaped_quotes() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Package.swift");
+    let arguments = [
+        r#"path: "a \") b""#,
+        r#"path: "a \"// b""#,
+        "path: \"a\\\\\" // the \"root\n",
+    ];
+    let found = arguments.map(|argument| {
+        dx_testing::write(
+            &manifest,
+            format!(
+                "let package = Package(dependencies: [.package(url: \"https://x/swift-log.git\", from: \"1.0.0\")], targets: [.testTarget(name: \"T\", {argument}, dependencies: [.product(name: \"Logging\", package: \"swift-log\")])])\n"
+            ),
+        );
+        let deps = parse_swift_manifest(&manifest).expect(argument);
+        let categories: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.category))
+            .collect();
+        (argument, categories)
+    });
+    assert_eq!(
+        found,
+        arguments.map(|argument| (argument, vec![("Logging".to_owned(), "dev".to_owned())]))
+    );
+}

@@ -3,7 +3,6 @@ use alloc::collections::BTreeMap;
 use quality_result::encode_validated;
 use quality_result::proto::QualityResult;
 use std::fs;
-use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
@@ -117,11 +116,9 @@ pub fn write_result(result: &QualityResult, output: &str) -> Result<(), RunnerEr
     let encoded = encode_validated(result).map_err(|error| RunnerError::InvalidResult {
         detail: error.to_string(),
     })?;
-    dx_atomic_fs_core::write_scratch(Path::new(output), &encoded).map_err(|error| {
-        RunnerError::UnwritableOutput {
-            detail: error.to_string(),
-            output: output.to_owned(),
-        }
+    fs::write(output, &encoded).map_err(|error| RunnerError::UnwritableOutput {
+        detail: error.to_string(),
+        output: output.to_owned(),
     })
 }
 
@@ -143,6 +140,7 @@ mod tests {
         RunnerError, read_inputs, unreadable_resolve, unreadable_sibling, unreadable_source,
         write_result,
     };
+    use quality_result::decode_validated;
     use quality_result::proto::{Capability, Convergence, QualityResult, Stage};
     use std::fs;
 
@@ -193,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn a_result_that_is_invalid_or_has_nowhere_to_go_is_an_error() {
+    fn a_result_replaces_an_earlier_one_and_an_invalid_or_unwritable_one_is_an_error() {
         let dir = dx_test_scratch::tempdir("dx-quality-");
         let output = dir.path().join("out.pb").display().to_string();
         assert!(matches!(
@@ -211,6 +209,10 @@ mod tests {
             }],
             ..QualityResult::default()
         };
+        fs::write(&output, vec![b'x'; 4096]).expect("a longer earlier result");
+        write_result(&valid, &output).expect("replaces the earlier result");
+        let written = fs::read(&output).expect("result");
+        assert_eq!(decode_validated(&written).expect("valid result"), valid);
         let blocked = dir.path().join("file/out.pb").display().to_string();
         fs::write(dir.path().join("file"), b"").expect("file");
         let error = write_result(&valid, &blocked).expect_err("a file as the parent");

@@ -1,7 +1,7 @@
 package errcheck
 
 import (
-	"rules_dx/go/private/tools/analysis/unit"
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 
 	"github.com/kisielk/errcheck/errcheck"
 	"golang.org/x/tools/go/analysis"

@@ -10,7 +10,6 @@ import (
 
 type extendedIgnoreConfig struct {
 	IgnoreConfig
-	extra string
 }
 
 func TestInheritedIgnoresReadsAnyIgnoreSource(t *testing.T) {

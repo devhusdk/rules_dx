@@ -108,7 +108,7 @@ func includedFiles(tree map[string]*FileFacts, pkg string, wanted func(testOnly 
 }
 
 func includesOf(r *rule.Rule) []string {
-	files, _ := r.PrivateAttr(includesAttr).([]string)
+	files := common.As[[]string](r.PrivateAttr(includesAttr))
 	return files
 }
 

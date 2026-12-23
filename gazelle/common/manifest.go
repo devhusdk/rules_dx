@@ -285,8 +285,8 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	if err != nil {
 		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
-	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
-		return r.Errorf("cannot write intended manifest: %v", err)
+	if writeErr := os.WriteFile(r.OutPath, data, 0o600); writeErr != nil {
+		return r.Errorf("cannot write intended manifest: %v", writeErr)
 	}
 	return nil
 }
@@ -320,8 +320,8 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	if err != nil {
 		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
-	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
-		return r.Errorf("cannot write intended manifest: %v", err)
+	if writeErr := os.WriteFile(r.OutPath, data, 0o600); writeErr != nil {
+		return r.Errorf("cannot write intended manifest: %v", writeErr)
 	}
 	return nil
 }

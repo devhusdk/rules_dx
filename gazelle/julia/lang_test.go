@@ -44,7 +44,7 @@ func buildFile(t *testing.T, content string) *rule.File {
 }
 
 func errorsText(lang language.Language) string {
-	lang.(*juliaLang).AfterResolvingDeps(context.Background())
+	common.MustAs[*juliaLang](lang).AfterResolvingDeps(context.Background())
 	return strings.Join(common.Messages(common.Errors.Take()), "\n")
 }
 
@@ -78,7 +78,7 @@ func TestGenerateLibraryAndTest(t *testing.T) {
 		"test/runtests.jl":             "",
 		"test/b.jl":                    "",
 	})
-	if lang.(*juliaLang).Failed() {
+	if common.MustAs[*juliaLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "julia_library:Demo:ext/DemoBarExt.jl+ext/DemoFooExt/DemoFooExt.jl+src/Demo.jl+src/sub/x.jl,julia_test:Demo_test:test/b.jl+test/runtests.jl"
@@ -91,10 +91,10 @@ func TestGenerateLibraryAndTest(t *testing.T) {
 	if got := result.Gen[1].AttrString("main"); got != TestEntry {
 		t.Errorf("main = %q, want %s", got, TestEntry)
 	}
-	if got := strings.Join(result.Imports[0].(common.ImportSet).Names, ","); got != "Foo" {
+	if got := strings.Join(common.MustAs[common.ImportSet](result.Imports[0]).Names, ","); got != "Foo" {
 		t.Errorf("library imports = %s", got)
 	}
-	if got := strings.Join(result.Imports[1].(common.ImportSet).Names, ","); got != "Demo,Test" {
+	if got := strings.Join(common.MustAs[common.ImportSet](result.Imports[1]).Names, ","); got != "Demo,Test" {
 		t.Errorf("test imports = %s", got)
 	}
 }
@@ -121,7 +121,7 @@ func TestGenerateFollowsSymlinkedSrcAndTest(t *testing.T) {
 		File:         buildFile(t, "julia_library(name = \"Demo\", srcs = [\"src/Demo.jl\"])\n"),
 		RegularFiles: regular,
 	})
-	if lang.(*juliaLang).Failed() {
+	if common.MustAs[*juliaLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "julia_library:Demo:src/Demo.jl+src/sub/Extra.jl,julia_test:Demo_test:test/runtests.jl"
@@ -148,7 +148,7 @@ func TestGenerateQuietNoOps(t *testing.T) {
 		"no project":  {"src/Demo.jl": ""},
 	} {
 		lang := NewLanguage()
-		if result := generate(t, lang, "pkg", nil, tree); len(result.Gen) != 0 || lang.(*juliaLang).Failed() {
+		if result := generate(t, lang, "pkg", nil, tree); len(result.Gen) != 0 || common.MustAs[*juliaLang](lang).Failed() {
 			t.Errorf("%s: gen = %s, errors = %q, want a quiet no-op", name, summary(result), errorsText(lang))
 		}
 	}
@@ -240,14 +240,14 @@ func TestImportsIndexByRuleName(t *testing.T) {
 	if len(specs) != 1 || specs[0].Imp != "Demo" || specs[0].Lang != "julia" {
 		t.Errorf("imports = %v, want Demo", specs)
 	}
-	if specs := NewLanguage().Imports(nil, rule.NewRule(TestKind, "Demo_test"), nil); len(specs) != 0 {
-		t.Errorf("test imports = %v, want none", specs)
+	if testSpecs := NewLanguage().Imports(nil, rule.NewRule(TestKind, "Demo_test"), nil); len(testSpecs) != 0 {
+		t.Errorf("test imports = %v, want none", testSpecs)
 	}
 }
 
 func resolveDeps(t *testing.T, directives string, libs []string, imports []string) (*rule.Rule, string) {
 	t.Helper()
-	lang := NewLanguage().(*juliaLang)
+	lang := common.MustAs[*juliaLang](NewLanguage())
 	f := fixture.DirectivesFile(t, directives)
 	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)

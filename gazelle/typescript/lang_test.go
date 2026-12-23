@@ -937,8 +937,8 @@ func TestGenerateTSConfigTargetExtendsParent(t *testing.T) {
 		t.Fatalf("project = %v, want tsconfig :tsconfig", lib)
 	}
 	root2, _ := generateAt(t, root, "")
-	if cfg := ruleOf(root2, configKind, configName); cfg == nil || cfg.Attr("deps") != nil {
-		t.Errorf("root typescript_config = %v, want one without deps", cfg)
+	if rootCfg := ruleOf(root2, configKind, configName); rootCfg == nil || rootCfg.Attr("deps") != nil {
+		t.Errorf("root typescript_config = %v, want one without deps", rootCfg)
 	}
 }
 

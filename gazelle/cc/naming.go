@@ -33,9 +33,9 @@ const QtBinaryKind = "qt_cc_binary"
 
 func IsTestSource(name string) bool {
 	base := path.Base(name)
-	stem := base
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		stem = base[:i]
+	stem, _, ok := strings.CutLast(base, ".")
+	if !ok {
+		stem = base
 	}
 	return strings.HasSuffix(stem, "_test")
 }

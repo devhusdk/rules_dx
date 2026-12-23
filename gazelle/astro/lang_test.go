@@ -37,11 +37,11 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(helper.AttrStrings("srcs"), ","); got != "helper.astro" {
 		t.Errorf("helper srcs = %q", got)
 	}
-	libImports := result.Imports[0].(common.RefImportSet)
+	libImports := common.MustAs[common.RefImportSet](result.Imports[0])
 	if strings.Join(libImports.Roots(), ",") != "pkg/demo/helper" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper]", libImports)
 	}
-	helperImports := result.Imports[1].(common.RefImportSet)
+	helperImports := common.MustAs[common.RefImportSet](result.Imports[1])
 	if len(helperImports.Roots()) != 0 {
 		t.Errorf("helper imports = %+v, want empty", helperImports)
 	}
@@ -56,7 +56,7 @@ func TestGenerateClientScriptImports(t *testing.T) {
 	if len(result.Gen) != 2 || len(result.Imports) != 2 {
 		t.Fatalf("generated %d rules and %d import sets, want 2 each", len(result.Gen), len(result.Imports))
 	}
-	libImports := result.Imports[0].(common.RefImportSet)
+	libImports := common.MustAs[common.RefImportSet](result.Imports[0])
 	if strings.Join(libImports.Roots(), ",") != "pkg/demo/helper" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper]", libImports)
 	}
@@ -71,7 +71,7 @@ func TestGenerateFrontmatterImports(t *testing.T) {
 	if len(result.Gen) != 2 || len(result.Imports) != 2 {
 		t.Fatalf("generated %d rules and %d import sets, want 2 each", len(result.Gen), len(result.Imports))
 	}
-	libImports := result.Imports[0].(common.RefImportSet)
+	libImports := common.MustAs[common.RefImportSet](result.Imports[0])
 	if strings.Join(libImports.Roots(), ",") != "pkg/demo/helper" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper]", libImports)
 	}
@@ -90,7 +90,7 @@ func TestGenerateMixedRegions(t *testing.T) {
 	if result.Gen[1].Name() != "demo" {
 		t.Fatalf("middle rule = %s, want demo", result.Gen[1].Name())
 	}
-	libImports := result.Imports[1].(common.RefImportSet)
+	libImports := common.MustAs[common.RefImportSet](result.Imports[1])
 	if strings.Join(libImports.Roots(), ",") != "pkg/demo/client,pkg/demo/server" {
 		t.Errorf("library imports = %+v, want [client server]", libImports)
 	}
@@ -99,7 +99,7 @@ func TestGenerateMixedRegions(t *testing.T) {
 		if got := result.Gen[ruleIdx].Name(); got != want {
 			t.Fatalf("rule[%d] = %s, want %s", ruleIdx, got, want)
 		}
-		if neighbor := result.Imports[ruleIdx].(common.RefImportSet); len(neighbor.Roots()) != 0 {
+		if neighbor := common.MustAs[common.RefImportSet](result.Imports[ruleIdx]); len(neighbor.Roots()) != 0 {
 			t.Errorf("%s imports = %+v, want empty", want, neighbor)
 		}
 	}
@@ -113,7 +113,7 @@ func TestGenerateBOMKeepsFrontmatterImports(t *testing.T) {
 	if len(result.Imports) != 2 {
 		t.Fatalf("generated %d import sets, want 2", len(result.Imports))
 	}
-	libImports := result.Imports[0].(common.RefImportSet)
+	libImports := common.MustAs[common.RefImportSet](result.Imports[0])
 	if strings.Join(libImports.Roots(), ",") != "pkg/demo/helper" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper]", libImports)
 	}

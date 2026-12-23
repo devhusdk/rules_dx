@@ -24,8 +24,8 @@ func importNames(t *testing.T, raw any) []string {
 	t.Helper()
 	refs, ok := common.UnwrapRefImportSet(raw)
 	if !ok {
-		names, ok := common.UnwrapImportSet(raw)
-		if !ok {
+		names, namesOK := common.UnwrapImportSet(raw)
+		if !namesOK {
 			t.Fatalf("import set = %#v, want common.RefImportSet", raw)
 		}
 		return names
@@ -356,10 +356,10 @@ func TestGenerateEntryThinBinary(t *testing.T) {
 	if raw := importNames(t, result.Imports[binIdx]); len(raw) != 0 {
 		t.Errorf("binary imports = %+v, want empty", raw)
 	}
-	if _, ok := byRule[libraryKind+"\x00helper"]; !ok {
+	if _, found := byRule[libraryKind+"\x00helper"]; !found {
 		t.Errorf("missing python_library(helper)")
 	}
-	if _, ok := byRule[testKind+"\x00helper_test"]; !ok {
+	if _, found := byRule[testKind+"\x00helper_test"]; !found {
 		t.Errorf("missing python_test(helper_test)")
 	}
 }

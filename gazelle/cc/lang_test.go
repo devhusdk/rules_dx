@@ -42,7 +42,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("hdrs"), ","); got != "helper.h" {
 		t.Errorf("library hdrs = %q, want helper.h", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "pkg/demo/helper.h,stuff/thing.h" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper.h stuff/thing.h]", got.Names)
 	}
@@ -60,14 +60,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.cc" {
 		t.Errorf("library srcs = %q, want demo.cc", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
 	if test.Kind() != TestKind || test.Name() != "demo_test" || strings.Join(test.AttrStrings("srcs"), ",") != "demo_test.cc" {
 		t.Errorf("test = %s(%s) srcs=%v, want cc_test(demo_test) srcs=[demo_test.cc]", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "stuff/only_by_test.h" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "stuff/only_by_test.h" {
 		t.Errorf("test imports = %+v, want [stuff/only_by_test.h]", got.Names)
 	}
 }
@@ -166,7 +166,7 @@ func importNames(specs []resolve.ImportSpec) string {
 }
 
 func TestResolveSameNamedHeadersByPath(t *testing.T) {
-	l := NewLanguage().(*ccLang)
+	l := common.MustAs[*ccLang](NewLanguage())
 	l.Before(context.Background())
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, lib := range []struct{ pkg, hdr string }{{"a", "config.h"}, {"b", "config.h"}, {"a/sub", "x.h"}} {
@@ -221,8 +221,8 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 		}
 		resolver := &resolve.Configurer{}
 		resolver.RegisterFlags(nil, "update", cfg)
-		if err := resolver.CheckFlags(nil, cfg); err != nil {
-			t.Fatal(err)
+		if checkErr := resolver.CheckFlags(nil, cfg); checkErr != nil {
+			t.Fatal(checkErr)
 		}
 		resolver.Configure(cfg, "pkg/demo", f)
 	}
@@ -295,10 +295,10 @@ func TestResolveMappedAngleIncludesInCcAndCuda(t *testing.T) {
 	if len(res.Gen) != 2 || len(res.Imports) != 2 || res.Gen[0].Name() != "demo" || res.Gen[1].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
 	}
-	if got := strings.Join(res.Imports[0].(common.ImportSet).Names, ","); got != "vendor/v.h" {
+	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[0]).Names, ","); got != "vendor/v.h" {
 		t.Errorf("cc imports = %q, want vendor/v.h", got)
 	}
-	if got := strings.Join(res.Imports[1].(common.ImportSet).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
+	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[1]).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
 		t.Errorf("cuda imports = %q, want pkg/demo/k.cuh,vendor/v.h", got)
 	}
 }
@@ -353,7 +353,7 @@ func TestGenerateAndroidGuardedSelectsLinkopts(t *testing.T) {
 	if !ok {
 		t.Fatalf("linkopts = %v, want a select", lib.Attr("linkopts"))
 	}
-	if fn, ok := call.X.(*bzl.Ident); !ok || fn.Name != "select" {
+	if fn, fnOK := call.X.(*bzl.Ident); !fnOK || fn.Name != "select" {
 		t.Fatalf("linkopts = %s, want a select", bzl.FormatString(call))
 	}
 	got := bzl.FormatString(call)
@@ -520,8 +520,8 @@ func TestQtModules(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"core", "quick_test", "test"}) {
 		t.Errorf("qtModules = %v, %v", got, err)
 	}
-	if _, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
-		t.Errorf("unmapped include error = %v", err)
+	if _, qtErr := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); qtErr == nil || !strings.Contains(qtErr.Error(), "QtSql/QSqlDatabase") {
+		t.Errorf("unmapped include error = %v", qtErr)
 	}
 }
 

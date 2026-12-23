@@ -93,8 +93,8 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 			t.Errorf("error %d = %q, want %q", i, errs[i], w)
 		}
 	}
-	if errs := ConfigureExternal(cfg, "app", directiveFile(t, "app", "# gazelle:dx_external go\n")); errs != nil {
-		t.Errorf("second configure of the same rel = %v", errs)
+	if again := ConfigureExternal(cfg, "app", directiveFile(t, "app", "# gazelle:dx_external go\n")); again != nil {
+		t.Errorf("second configure of the same rel = %v", again)
 	}
 }
 
@@ -163,8 +163,8 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	}
 
 	replaced := multi.Clone()
-	if errs := ConfigureExternal(replaced, "jvm/sub", directiveFile(t, "jvm/sub", "# gazelle:dx_external maven third_party/b.json\n")); errs != nil {
-		t.Fatal(errs)
+	if replaceErrs := ConfigureExternal(replaced, "jvm/sub", directiveFile(t, "jvm/sub", "# gazelle:dx_external maven third_party/b.json\n")); replaceErrs != nil {
+		t.Fatal(replaceErrs)
 	}
 	if got := externalSources(replaced, "maven"); !slices.Equal(got, []string{"third_party/b.json"}) {
 		t.Errorf("replaced sources = %v", got)

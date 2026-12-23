@@ -59,8 +59,8 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(testRule.AttrStrings("embed"), ","); got != ":demo" {
 		t.Errorf("test embed = %q, want :demo", got)
 	}
-	if got := importNames(t, result.Imports[1]); len(got) != 0 {
-		t.Errorf("test imports = %+v, want empty (stdlib-only)", got)
+	if testImports := importNames(t, result.Imports[1]); len(testImports) != 0 {
+		t.Errorf("test imports = %+v, want empty (stdlib-only)", testImports)
 	}
 }
 

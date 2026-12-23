@@ -161,7 +161,7 @@ func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[s
 		return err
 	}
 	if file != nil {
-		if old, err := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); err == nil && old != nil {
+		if old, matchErr := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); matchErr == nil && old != nil {
 			if expr := old.Attr("modules"); expr != nil {
 				if _, literal := expr.(*build.ListExpr); !literal {
 					r.SetAttr("modules", expr)

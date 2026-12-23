@@ -43,7 +43,7 @@ func buildFile(t *testing.T, content string) *rule.File {
 }
 
 func errorsText(lang language.Language) string {
-	lang.(*elixirLang).AfterResolvingDeps(context.Background())
+	common.MustAs[*elixirLang](lang).AfterResolvingDeps(context.Background())
 	return strings.Join(common.Messages(common.Errors.Take()), "\n")
 }
 
@@ -66,17 +66,17 @@ func summary(result language.GenerateResult) string {
 func TestGenerateAppAndTest(t *testing.T) {
 	lang := NewLanguage()
 	result := generate(t, lang, "apps/app", nil, appTree)
-	if lang.(*elixirLang).Failed() {
+	if common.MustAs[*elixirLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "elixir_app:app:lib/app.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want {
 		t.Fatalf("rules = %s, want %s", got, want)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "Shared" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
 		t.Errorf("app imports = %v, want own modules dropped", got)
 	}
-	if got := result.Imports[1].(common.ImportSet).Names; strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]).Names; strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
 		t.Errorf("test imports = %v", got)
 	}
 	if app := result.Gen[0]; app.AttrString("app_name") != "app" || app.AttrString("app_version") != "1.0.0" || app.Attr("app_module") != nil {
@@ -97,7 +97,7 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 	maps.Copy(tree, appTree)
 	lang := NewLanguage()
 	result := generate(t, lang, "apps/app", nil, tree)
-	if lang.(*elixirLang).Failed() {
+	if common.MustAs[*elixirLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "elixir_app:app:lib/app.ex+lib/util/util.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
@@ -134,7 +134,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 			Rel:          rel,
 			RegularFiles: regular,
 		})
-		if len(result.Gen) != 0 || lang.(*elixirLang).Failed() {
+		if len(result.Gen) != 0 || common.MustAs[*elixirLang](lang).Failed() {
 			t.Errorf("%s: gen = %s, want nothing", rel, summary(result))
 		}
 	}
@@ -150,7 +150,7 @@ elixir_test(name = "app_test_old", srcs = ["test/app_test.exs"])
 `)
 	lang := NewLanguage()
 	result := generate(t, lang, "apps/app", file, appTree)
-	if lang.(*elixirLang).Failed() {
+	if common.MustAs[*elixirLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "elixir_app:erlang_app:lib/app.ex,elixir_test:app_test_old:test/app_test.exs+test/test_helper.exs"
@@ -204,7 +204,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 		File:         file,
 		RegularFiles: regular,
 	})
-	if lang.(*elixirLang).Failed() {
+	if common.MustAs[*elixirLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
 	want := "elixir_app:web:lib/app.ex+lib/web/router.ex,elixir_test:web_test:test/app_test.exs+test/test_helper.exs"
@@ -272,7 +272,7 @@ func TestImports(t *testing.T) {
 }
 
 func TestResolvePrefixAndStdlib(t *testing.T) {
-	lang := NewLanguage().(*elixirLang)
+	lang := common.MustAs[*elixirLang](NewLanguage())
 	f := fixture.DirectivesFile(t, "# gazelle:resolve elixir Jason @jason//:erlang_app\n")
 	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)

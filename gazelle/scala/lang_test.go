@@ -31,7 +31,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.scala,Helper.scala" {
 		t.Errorf("library srcs = %q, want Demo.scala,Helper.scala", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "com.example.Widget" {
 		t.Errorf("library imports = %+v, want [com.example.Widget]", got.Names)
 	}
@@ -49,7 +49,7 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.scala" {
 		t.Errorf("library srcs = %q, want Demo.scala", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -112,7 +112,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "scala.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
@@ -125,7 +125,7 @@ func TestGenerateRootPackage(t *testing.T) {
 
 func resolveImports(t *testing.T, directives string, srcs map[string]string, imports ...string) (*rule.Rule, *common.SingleLang) {
 	t.Helper()
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	return fixture.ResolveImports(t, lang, LibraryKind, directives, srcs, imports...), lang
 }
 

@@ -74,7 +74,7 @@ func ListStrings(e bzl.Expr) []*bzl.StringExpr {
 	for _, part := range Addends(e) {
 		if list, ok := part.(*bzl.ListExpr); ok {
 			for _, item := range list.List {
-				if str, ok := item.(*bzl.StringExpr); ok {
+				if str, strOK := item.(*bzl.StringExpr); strOK {
 					out = append(out, str)
 				}
 			}

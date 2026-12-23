@@ -33,6 +33,7 @@ go_library(
         "ancestor.go",
         "android.go",
         "api.go",
+        "as.go",
         "binarygen.go",
         "buildsnapshot.go",
         "classlang.go",

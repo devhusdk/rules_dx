@@ -59,11 +59,11 @@ func TestGenerateSourceOnlyCrate(t *testing.T) {
 	if integration.Kind() != testKind || integration.Name() != "common_test" {
 		t.Errorf("integration test = %s(%s)", integration.Kind(), integration.Name())
 	}
-	libImports := result.Imports[0].(targetImports)
+	libImports := common.MustAs[targetImports](result.Imports[0])
 	if strings.Join(libImports.production, ",") != "local_dep" || strings.Join(libImports.test, ",") != "test_dep" {
 		t.Errorf("library imports = %+v", libImports)
 	}
-	unitImports := result.Imports[1].(targetImports)
+	unitImports := common.MustAs[targetImports](result.Imports[1])
 	if strings.Join(unitImports.production, ",") != "local_dep" || strings.Join(unitImports.test, ",") != "test_dep" {
 		t.Errorf("unit imports = %+v", unitImports)
 	}
@@ -1180,12 +1180,12 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 		t.Errorf("crate= wrapper got crate_features copied")
 	}
 	f, gen = setup([]string{"std"})
-	if _, err := inheritCrateAttrs(f, gen); err != nil {
-		t.Errorf("equal value rejected: %v", err)
+	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr != nil {
+		t.Errorf("equal value rejected: %v", inheritErr)
 	}
 	f, gen = setup([]string{"alloc"})
-	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "crate_features") {
-		t.Errorf("mismatch error = %v, want a crate_features error", err)
+	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr == nil || !strings.Contains(inheritErr.Error(), "crate_features") {
+		t.Errorf("mismatch error = %v, want a crate_features error", inheritErr)
 	}
 }
 
@@ -1220,7 +1220,7 @@ func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	if got := libTest.AttrString("coverage_lib"); got != ":app_lib" {
 		t.Errorf("library unit test coverage_lib = %q, want :app_lib", got)
 	}
-	imports := result.Imports[byName[testKind+":app_test"]].(targetImports)
+	imports := common.MustAs[targetImports](result.Imports[byName[testKind+":app_test"]])
 	if strings.Join(imports.production, ",") != "local" || strings.Join(imports.test, ",") != "devlocal" || strings.Join(imports.mirrorPaths, ",") != "devlocal,local" {
 		t.Errorf("library unit test imports = %+v", imports)
 	}
@@ -1245,7 +1245,7 @@ func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	if binTest.Attr("coverage_lib") != nil {
 		t.Errorf("binary unit test coverage_lib = %q, want none", binTest.AttrString("coverage_lib"))
 	}
-	if got := result.Imports[binTestIndex].(targetImports).siblingLib; got != "app_lib" {
+	if got := common.MustAs[targetImports](result.Imports[binTestIndex]).siblingLib; got != "app_lib" {
 		t.Errorf("binary unit test sibling = %q, want app_lib", got)
 	}
 }

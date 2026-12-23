@@ -119,8 +119,8 @@ func SnakeName(name string, exts []string) (string, error) {
 
 func ClassIdentity(name string, exts []string) string {
 	short := Stem(name, exts)
-	if i := strings.LastIndex(short, "."); i >= 0 {
-		return short[i+1:]
+	if _, class, ok := strings.CutLast(short, "."); ok {
+		return class
 	}
 	return short
 }
@@ -189,7 +189,7 @@ func FixtureTestonly(c *config.Config, rel string) bool {
 	if c == nil {
 		return false
 	}
-	on, _ := c.Exts[FixtureTestonlyDirective].(bool)
+	on := As[bool](c.Exts[FixtureTestonlyDirective])
 	return on && IsFixturePath(rel)
 }
 

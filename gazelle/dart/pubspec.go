@@ -161,8 +161,8 @@ func ParsePubspec(content []byte) (*Pubspec, error) {
 				if c.indent != indent {
 					continue
 				}
-				name, _, ok := splitKey(c.text)
-				if !ok {
+				name, _, nameOK := splitKey(c.text)
+				if !nameOK {
 					return nil, fmt.Errorf("line %d: expected a package name in %s", c.num, key)
 				}
 				target[name] = true
@@ -193,8 +193,8 @@ func ParsePubspec(content []byte) (*Pubspec, error) {
 	if p.Name == "" {
 		return nil, fmt.Errorf("the pub manifest has no name")
 	}
-	if err := ValidPackageName(p.Name); err != nil {
-		return nil, err
+	if validErr := ValidPackageName(p.Name); validErr != nil {
+		return nil, validErr
 	}
 	return p, nil
 }

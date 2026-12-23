@@ -141,10 +141,10 @@ func TestBuildSnapshotRecordReadFailure(t *testing.T) {
 	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), build) {
 		t.Fatalf("Record(%q) = %v, want permission error naming the file", build, err)
 	}
-	if err := s.Restore(); err != nil {
-		t.Fatal(err)
+	if restoreErr := s.Restore(); restoreErr != nil {
+		t.Fatal(restoreErr)
 	}
-	if got, err := os.ReadFile(build); err != nil || string(got) != "keep" {
-		t.Fatalf("file changed after failed record: %q, %v", got, err)
+	if got, readErr := os.ReadFile(build); readErr != nil || string(got) != "keep" {
+		t.Fatalf("file changed after failed record: %q, %v", got, readErr)
 	}
 }

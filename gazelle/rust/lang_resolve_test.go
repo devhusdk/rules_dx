@@ -338,8 +338,8 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 	if self, err := selfImport(renamedLib, "core_api"); err != nil || !self {
 		t.Errorf("selfImport(core_api) = %v, %v, want lib crate name to match", self, err)
 	}
-	if self, _ := selfImport(renamedLib, "app_name"); self {
-		t.Error("selfImport matched the package name instead of the [lib] name")
+	if self, err := selfImport(renamedLib, "app_name"); err != nil || self {
+		t.Errorf("selfImport(app_name) = %v, %v, want the [lib] name to win over the package name", self, err)
 	}
 	if !undeclaredImport(&config.Config{}, renamedLib, "app_name") || undeclaredImport(&config.Config{}, renamedLib, "core_api") {
 		t.Error("undeclaredImport did not use the [lib] crate name")
@@ -550,7 +550,7 @@ func TestDepsMergeKeepsHandSelects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hand := file.Stmt[0].(*bzl.AssignExpr).RHS
+	hand := common.MustAs[*bzl.AssignExpr](file.Stmt[0]).RHS
 	const kept = `["//cli/process:dx_process"] + select({
     "@platforms//os:windows": [],
     "//conditions:default": ["//cli/os_sys:dx_os_sys"],
@@ -568,7 +568,7 @@ func TestDepsMergeKeepsHandSelects(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}
-	if got := exprString(call.Merge(single.Stmt[0].(*bzl.AssignExpr).RHS)); !strings.Contains(got, "[\n    \"//cli/process:dx_process\",\n]") {
+	if got := exprString(call.Merge(common.MustAs[*bzl.AssignExpr](single.Stmt[0]).RHS)); !strings.Contains(got, "[\n    \"//cli/process:dx_process\",\n]") {
 		t.Errorf("one-label merge = %s, want the list kept on its own lines", got)
 	}
 	owned := depsConcatExpr{extra: []string{"//cli/process:dx_process"}, platform: map[string][]string{"@platforms//os:linux": {"//cli/os_sys:dx_os_sys"}}}
@@ -636,13 +636,13 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 	if !ok || concat.Op != "+" {
 		t.Fatalf("concat deps = %#v, want all_crate_deps + labels", called.Attr("deps"))
 	}
-	if _, ok := concat.X.(*bzl.CallExpr); !ok {
+	if _, found := concat.X.(*bzl.CallExpr); !found {
 		t.Errorf("concat base = %T, want all_crate_deps call", concat.X)
 	}
 	var extra []string
-	if list, ok := concat.Y.(*bzl.ListExpr); ok {
+	if list, listOK := concat.Y.(*bzl.ListExpr); listOK {
 		for _, item := range list.List {
-			if s, ok := item.(*bzl.StringExpr); ok {
+			if s, sOK := item.(*bzl.StringExpr); sOK {
 				extra = append(extra, s.Value)
 			}
 		}
@@ -706,8 +706,8 @@ func tailStrings(t *testing.T, e bzl.Expr) []string {
 	}
 	var out []string
 	for _, item := range list.List {
-		s, ok := item.(*bzl.StringExpr)
-		if !ok {
+		s, sOK := item.(*bzl.StringExpr)
+		if !sOK {
 			t.Fatalf("tail item is %T, want string", item)
 		}
 		out = append(out, s.Value)
@@ -938,18 +938,18 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 		{first: true, second: false, fail: true},
 		{first: false, second: true, fail: true},
 	} {
-		owners := map[string]sourceOwner{}
-		if err := claimSources(owners, "first", tc.first, tree); err != nil {
+		shared := map[string]sourceOwner{}
+		if err := claimSources(shared, "first", tc.first, tree); err != nil {
 			t.Fatal(err)
 		}
-		err := claimSources(owners, "second", tc.second, tree)
+		err := claimSources(shared, "second", tc.second, tree)
 		if tc.fail && (err == nil || !strings.Contains(err.Error(), "both first and second")) {
 			t.Errorf("shared=%v,%v ownership = %v", tc.first, tc.second, err)
 		}
 		if !tc.fail && err != nil {
 			t.Errorf("shared=%v,%v ownership = %v", tc.first, tc.second, err)
 		}
-		if got := owners["src/shared.rs"].name; got != "first" {
+		if got := shared["src/shared.rs"].name; got != "first" {
 			t.Errorf("shared=%v,%v owner = %q, want first", tc.first, tc.second, got)
 		}
 	}
@@ -1127,7 +1127,7 @@ func TestResolveRenamedImports(t *testing.T) {
 
 func TestAliasesUnionExpr(t *testing.T) {
 	e := aliasesUnionExpr{extra: map[string]string{"//b": "y", "//a": "x"}}
-	if got := bzl.FormatString(e.BzlExpr()); strings.Index(got, `"//a": "x"`) < 0 || strings.Index(got, `"//a": "x"`) > strings.Index(got, `"//b": "y"`) {
+	if got := bzl.FormatString(e.BzlExpr()); !strings.Contains(got, `"//a": "x"`) || strings.Index(got, `"//a": "x"`) > strings.Index(got, `"//b": "y"`) {
 		t.Errorf("nil base = %s", got)
 	}
 	if first, second := bzl.FormatString(e.Merge(nil)), bzl.FormatString(e.Merge(e.BzlExpr())); first != second {
@@ -1165,8 +1165,8 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	if err := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); err != nil {
-		t.Fatal(err)
+	if resolveErr := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
+		t.Fatal(resolveErr)
 	}
 	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
 		if got := m.normalDeps[key].crate; got != want {
@@ -1404,12 +1404,12 @@ func TestWithoutExcludedDropsUnlistedSubdirs(t *testing.T) {
 		t.Fatalf("withoutExcluded = %v, want %v", got, want)
 	}
 	want := []string{"pkg/main.rs"}
-	if got := withoutExcluded(files, language.GenerateArgs{Rel: "pkg"}); !reflect.DeepEqual(got, want) {
-		t.Fatalf("nil Subdirs = %v, want %v", got, want)
+	if kept := withoutExcluded(files, language.GenerateArgs{Rel: "pkg"}); !reflect.DeepEqual(kept, want) {
+		t.Fatalf("nil Subdirs = %v, want %v", kept, want)
 	}
 	onlyExcluded := []string{"pkg/tests/fake.rs", "pkg/lib.rs"}
-	if got := withoutExcluded(onlyExcluded, language.GenerateArgs{Rel: "pkg", Subdirs: []string{}}); !reflect.DeepEqual(got, []string{"pkg/lib.rs"}) {
-		t.Fatalf("only excluded subdir = %v", got)
+	if kept := withoutExcluded(onlyExcluded, language.GenerateArgs{Rel: "pkg", Subdirs: []string{}}); !reflect.DeepEqual(kept, []string{"pkg/lib.rs"}) {
+		t.Fatalf("only excluded subdir = %v", kept)
 	}
 }
 
@@ -1644,7 +1644,7 @@ func TestDepsMergeMatchesWrittenLabels(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return file.Stmt[0].(*bzl.AssignExpr).RHS
+				return common.MustAs[*bzl.AssignExpr](file.Stmt[0]).RHS
 			}
 			format := func(e bzl.Expr) string { return strings.Join(strings.Fields(exprString(e)), " ") }
 			got := format(tc.src.Merge(parse(tc.hand)))

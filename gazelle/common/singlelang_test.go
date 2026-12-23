@@ -87,7 +87,7 @@ func TestConfigureCollectsIgnoreWitness(t *testing.T) {
 		t.Fatalf("inherited ignore: %+v", entry)
 	}
 	entry.MarkUsed("parent/child")
-	conf := cfg.Exts[dotLanguage].(*IgnoreConfig)
+	conf := MustAs[*IgnoreConfig](cfg.Exts[dotLanguage])
 	conf.Ignores = append(conf.Ignores, nil, entry, &IgnoreEntry{Value: "Unused", Path: "parent"})
 	got := UsedIgnores(cfg, dotLanguage)
 	if len(got) != 1 || got[0].Path != "parent" || got[0].Value != "Widget" || !reflect.DeepEqual(got[0].UsedBy, []string{"parent/child"}) {
@@ -112,7 +112,7 @@ func TestConfigureAcceptsBothIgnoreSpellings(t *testing.T) {
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
-	conf := cfg.Exts[dotLanguage].(*IgnoreConfig)
+	conf := MustAs[*IgnoreConfig](cfg.Exts[dotLanguage])
 	if len(conf.Ignores) != 2 || conf.Ignores[0].Value != "Short" || conf.Ignores[1].Value != "Long" {
 		t.Fatalf("ignores = %+v, want Short and Long", conf.Ignores)
 	}
@@ -133,7 +133,7 @@ func TestConfigureRejectsAMislabelledLongSpelling(t *testing.T) {
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "malformed # gazelle:dx_ignore_import") {
 		t.Fatalf("errors = %v, want one malformed ignore", l.errors)
 	}
-	if got := len(cfg.Exts[dotLanguage].(*IgnoreConfig).Ignores); got != 0 {
+	if got := len(MustAs[*IgnoreConfig](cfg.Exts[dotLanguage]).Ignores); got != 0 {
 		t.Fatalf("ignores = %d, want 0", got)
 	}
 }
@@ -326,11 +326,11 @@ func TestWrapAndUnwrapImportSet(t *testing.T) {
 	if !ok || strings.Join(names, ",") != "B,A" {
 		t.Errorf("round trip = %v, %v", names, ok)
 	}
-	if names, ok := UnwrapImportSet(WrapImportSet(nil)); !ok || names != nil {
-		t.Errorf("empty set = %v, %v", names, ok)
+	if unwrapped, namesOK := UnwrapImportSet(WrapImportSet(nil)); !namesOK || unwrapped != nil {
+		t.Errorf("empty set = %v, %v", unwrapped, namesOK)
 	}
-	if names, ok := UnwrapImportSet("other"); ok || names != nil {
-		t.Errorf("foreign raw = %v, %v", names, ok)
+	if unwrapped, namesOK := UnwrapImportSet("other"); namesOK || unwrapped != nil {
+		t.Errorf("foreign raw = %v, %v", unwrapped, namesOK)
 	}
 }
 
@@ -1332,7 +1332,7 @@ func TestKeepSelects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return file.Stmt[0].(*build.AssignExpr).RHS
+		return MustAs[*build.AssignExpr](file.Stmt[0]).RHS
 	}
 	const onWindows = `select({"//os:windows": ["w.dot", "//pkg:v.dot"]})`
 	for old, want := range map[string]string{
@@ -1344,9 +1344,9 @@ func TestKeepSelects(t *testing.T) {
 		`SRCS + ` + onWindows:                 `SRCS + ` + onWindows,
 		`["a.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`: `["a.dot", "v.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`,
 	} {
-		got := KeepSelects(label.New("", "pkg", "app"), []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
-		if got, want := build.FormatString(got), build.FormatString(expr(want)); got != want {
-			t.Errorf("merging into %s gave %s, want %s", old, got, want)
+		merged := KeepSelects(label.New("", "pkg", "app"), []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
+		if got, formatted := build.FormatString(merged), build.FormatString(expr(want)); got != formatted {
+			t.Errorf("merging into %s gave %s, want %s", old, got, formatted)
 		}
 	}
 }
@@ -1602,10 +1602,10 @@ func TestWrapAndUnwrapRefImportSet(t *testing.T) {
 	if !ok || !slices.Equal(got, refs) {
 		t.Errorf("round trip = %+v, %v", got, ok)
 	}
-	if _, ok := UnwrapRefImportSet(WrapImportSet([]string{"a"})); ok {
+	if _, unwrapped := UnwrapRefImportSet(WrapImportSet([]string{"a"})); unwrapped {
 		t.Error("UnwrapRefImportSet accepted an ImportSet")
 	}
-	if _, ok := UnwrapImportSet(WrapRefImportSet(refs)); ok {
+	if _, unwrapped := UnwrapImportSet(WrapRefImportSet(refs)); unwrapped {
 		t.Error("UnwrapImportSet accepted a RefImportSet")
 	}
 	if got := (RefImportSet{Refs: refs}).Roots(); !slices.Equal(got, []string{"a", "b"}) {
@@ -1811,8 +1811,8 @@ func TestJSImportRefs(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("refs = %+v, want %+v", got, want)
 	}
-	if got := JSImportRefs(nil); len(got) != 0 {
-		t.Errorf("empty = %+v", got)
+	if empty := JSImportRefs(nil); len(empty) != 0 {
+		t.Errorf("empty = %+v", empty)
 	}
 }
 

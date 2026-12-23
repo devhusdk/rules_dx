@@ -126,7 +126,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		var err error
-		if kept, ok := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); ok {
+		if kept, keptOK := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); keptOK {
 			name = kept
 		} else if name, err = common.PackageTargetName(args); err != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)

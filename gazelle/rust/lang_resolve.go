@@ -218,17 +218,17 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
 		} else if includeDev {
-			if dep, ok := manifest.devDeps[name]; ok && !dep.external {
+			if devDep, depOK := manifest.devDeps[name]; depOK && !devDep.external {
 				result.production = append(result.production, name)
-				noteRename(&result, name, dep)
-				noteGate(&result, name, dep)
-			} else if _, ok := lookupOverride(c, name); ok {
+				noteRename(&result, name, devDep)
+				noteGate(&result, name, devDep)
+			} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 				result.production = append(result.production, name)
 			} else if undeclaredImport(c, manifest, name) {
 				result.production = append(result.production, name)
 				noteDeferred(&result, name)
 			}
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -248,10 +248,10 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				result.test = append(result.test, name)
 				noteRename(&result, name, dep)
 				noteGate(&result, name, dep)
-			} else if dep, dev := manifest.devDeps[name]; dev && !dep.external {
+			} else if devDep, dev := manifest.devDeps[name]; dev && !devDep.external {
 				result.test = append(result.test, name)
-				noteRename(&result, name, dep)
-				noteGate(&result, name, dep)
+				noteRename(&result, name, devDep)
+				noteGate(&result, name, devDep)
 			} else if _, ok := lookupOverride(c, name); ok {
 				result.test = append(result.test, name)
 			} else if undeclaredImport(c, manifest, name) {
@@ -306,11 +306,11 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 			result.production = append(result.production, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if dep, ok := manifest.devDeps[name]; ok && !dep.external {
+		} else if devDep, depOK := manifest.devDeps[name]; depOK && !devDep.external {
 			result.production = append(result.production, name)
-			noteRename(&result, name, dep)
-			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+			noteRename(&result, name, devDep)
+			noteGate(&result, name, devDep)
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -328,7 +328,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.production = append(result.production, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -340,7 +340,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.test = append(result.test, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.test = append(result.test, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.test = append(result.test, name)
@@ -557,7 +557,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	aliases := make(map[string]string)
 	lookup := func(name string) []resolve.FindResult {
 		target := name
-		if crate, ok := imports.renames[name]; ok {
+		if crate, crateOK := imports.renames[name]; crateOK {
 			target = crate
 		}
 		return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: target}, languageName)

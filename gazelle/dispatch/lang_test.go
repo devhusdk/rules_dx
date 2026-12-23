@@ -161,8 +161,8 @@ func TestAfterResolvingDepsWritesManifest(t *testing.T) {
 		t.Fatalf("read manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("decode manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("decode manifest: %v", unmarshalErr)
 	}
 	if manifest.Mode != "default" {
 		t.Errorf("mode = %q, want default", manifest.Mode)
@@ -199,8 +199,8 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 		t.Fatalf("read manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("decode manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("decode manifest: %v", unmarshalErr)
 	}
 	want := []common.IntendedIgnoredImport{{Path: "a", Language: "cc", Import: "foo", ScopeIndex: 0}}
 	if !reflect.DeepEqual(manifest.IgnoredImports, want) {
@@ -244,8 +244,8 @@ func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
 		t.Fatalf("ReadFile manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("Unmarshal manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("Unmarshal manifest: %v", unmarshalErr)
 	}
 	if manifest.Result != common.IntendedResultFailed || len(manifest.Files) != 0 {
 		t.Fatalf("manifest = %+v, want a failed result without files", manifest)
@@ -319,12 +319,6 @@ func TestCollectUsedIgnoresCoversEveryIgnoreLanguage(t *testing.T) {
 			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want)
 		}
 	}
-}
-
-type failingLanguage interface {
-	Before(context.Context)
-	Fail(common.PackageRef, string, ...any)
-	AfterResolvingDeps(context.Context)
 }
 
 func stubExit(t *testing.T) (*int, *bytes.Buffer) {
@@ -742,8 +736,8 @@ func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {
 	if *code != 1 {
 		t.Fatalf("exit code = %d, want 1", *code)
 	}
-	if got, _ := os.ReadFile(existing); string(got) != "# custom\n" {
-		t.Fatalf("existing BUILD = %q, want original bytes", got)
+	if got, err := os.ReadFile(existing); err != nil || string(got) != "# custom\n" {
+		t.Fatalf("existing BUILD = %q, %v, want original bytes", got, err)
 	}
 	if _, err := os.Stat(created); !os.IsNotExist(err) {
 		t.Fatalf("created BUILD stat = %v, want removed", err)

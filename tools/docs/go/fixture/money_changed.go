@@ -45,7 +45,10 @@ func NewAccount(owner string) *Account {
 
 // Deposit adds an amount to the balance and never fails.
 func (a *Account) Deposit(amount Amount) {
-	a.balance += amount
+	a.balance += round(amount)
+	if !a.audit() {
+		a.balance = 0
+	}
 }
 
 func (a *Account) audit() bool {

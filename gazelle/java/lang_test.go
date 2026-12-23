@@ -34,7 +34,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.java,Helper.java" {
 		t.Errorf("library srcs = %q, want Demo.java,Helper.java", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "com.example.Widget" {
 		t.Errorf("library imports = %+v, want [com.example.Widget]", got.Names)
 	}
@@ -42,8 +42,8 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "demo_test" {
 		t.Fatalf("test = %s(%s), want java_test(demo_test)", test.Kind(), test.Name())
 	}
-	if got := result.Imports[1].(common.ImportSet); len(got.Names) != 0 {
-		t.Errorf("test imports = %+v, want empty (JUnit 4 is implicit)", got.Names)
+	if testImports := common.MustAs[common.ImportSet](result.Imports[1]); len(got.Names) != 0 {
+		t.Errorf("test imports = %+v, want empty (JUnit 4 is implicit)", testImports.Names)
 	}
 }
 
@@ -59,7 +59,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.java" {
 		t.Errorf("library srcs = %q, want Demo.java", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -72,7 +72,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("deps"), ","); got != ":demo" {
 		t.Errorf("test deps = %q, want :demo", got)
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
 		t.Errorf("test imports = %+v, want [com.example.OnlyByTest]", got.Names)
 	}
 }
@@ -103,7 +103,7 @@ func TestGenerateTestImplicitJUnit(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Fatalf("import sets = %d, want 1", len(result.Imports))
 	}
-	if got := result.Imports[0].(common.ImportSet); strings.Join(got.Names, ",") != "org.junit.jupiter.api.Assertions" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); strings.Join(got.Names, ",") != "org.junit.jupiter.api.Assertions" {
 		t.Errorf("test imports = %+v, want only the jupiter import", got.Names)
 	}
 }
@@ -273,7 +273,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "java.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
@@ -282,7 +282,7 @@ func TestResolveSkipsStdlibImports(t *testing.T) {
 
 func TestResolveExternalNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	setup := func(directives string) (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, directives).Directives)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -314,7 +314,7 @@ func TestResolveStaticImportUsesDeclaringType(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "util/Widget.java", "package com.example;\npublic class Widget { public static int create() { return 1; } }\n")
 	fixture.Write(t, root, "other/create.java", "package other;\npublic class create {}\n")
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -356,7 +356,7 @@ func TestResolveQualifiedImportPrefersPackage(t *testing.T) {
 	fixture.Write(t, root, "a/Util.java", "package com.a;\npublic class Util {}\n")
 	fixture.Write(t, root, "b/Util.java", "package com.b;\npublic class Util {}\nclass Helper {}\n")
 	fixture.Write(t, root, "nested/Outer.java", "package com.a;\npublic class Outer { public static class Inner {} }\n")
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, "# gazelle:resolve java com.x @maven//:javax_inject_javax_inject\n").Directives)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -393,11 +393,11 @@ func TestResolveQualifiedImportPrefersPackage(t *testing.T) {
 		t.Fatal("a qualified import was reported")
 	}
 	for _, imp := range []string{"Util", "com.a.Missing", "com.x.sub.Inject"} {
-		lang := NewLanguage().(*common.SingleLang)
-		lang.Before(context.Background())
+		fresh := common.MustAs[*common.SingleLang](NewLanguage())
+		fresh.Before(context.Background())
 		r := rule.NewRule(LibraryKind, "consumer")
-		lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{imp}), from)
-		if !lang.Failed() || len(r.AttrStrings("deps")) != 0 {
+		fresh.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{imp}), from)
+		if !fresh.Failed() || len(r.AttrStrings("deps")) != 0 {
 			t.Errorf("%s: not reported (deps %v)", imp, r.AttrStrings("deps"))
 		}
 	}
@@ -417,7 +417,7 @@ func TestResolveQualifiedExternalImport(t *testing.T) {
 		{"mapped", "# gazelle:resolve java javax.inject.Inject @maven//:javax_inject_javax_inject\n", []string{"@maven//:javax_inject_javax_inject"}, false},
 		{"unmapped", "", nil, true},
 	} {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, tc.directives).Directives)
 		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })

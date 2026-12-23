@@ -406,14 +406,15 @@ func analyze(content []byte) fileInfo {
 			if name := expand(t.val); name != "" {
 				refs[name] = true
 			}
+		case tkNone, tkKey, tkAtom, tkString, tkPunct:
 		}
 	}
 	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: slices.Sorted(maps.Keys(refs))}
 }
 
 func lastSegment(name string) string {
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		return name[i+1:]
+	if _, last, ok := strings.CutLast(name, "."); ok {
+		return last
 	}
 	return name
 }

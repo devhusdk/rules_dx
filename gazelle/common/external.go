@@ -129,7 +129,7 @@ func inheritedExternal(c *config.Config) *externalIndex {
 	if c == nil {
 		return nil
 	}
-	idx, _ := c.Exts[ExternalDirective].(*externalIndex)
+	idx := As[*externalIndex](c.Exts[ExternalDirective])
 	return idx
 }
 

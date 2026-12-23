@@ -149,7 +149,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	cratesHub := ""
 	mapped := make(map[label.Label]bool)
 	if raw, ok := c.Exts[languageName]; ok {
-		parent := raw.(*rustConfig)
+		parent := common.MustAs[*rustConfig](raw)
 		corpus = parent.corpus
 		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
@@ -369,8 +369,8 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 		trees[root] = tree
-		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
-			l.fail(common.InPackage(args.Rel), "%v", err)
+		if claimErr := claimSources(owners, root, root != roots.LibRoot, tree); claimErr != nil {
+			l.fail(common.InPackage(args.Rel), "%v", claimErr)
 			return language.GenerateResult{}
 		}
 	}
@@ -443,8 +443,8 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	if err := setIncludes(args, result.Gen); err != nil {
-		l.fail(common.InPackage(args.Rel), "%v", err)
+	if setErr := setIncludes(args, result.Gen); setErr != nil {
+		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}
 	}
 	for i, r := range result.Gen {
@@ -460,10 +460,10 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		if !ok {
 			continue
 		}
-		if to, ok := names.renamed[current.siblingLib]; ok {
+		if to, toOK := names.renamed[current.siblingLib]; toOK {
 			current.siblingLib = to
 		}
-		if to, ok := names.renamed[current.scriptDep]; ok {
+		if to, toOK := names.renamed[current.scriptDep]; toOK {
 			current.scriptDep = to
 		}
 		current.cargoDeps.file = args.File
@@ -820,8 +820,8 @@ func plainStrings(e bzl.Expr) []string {
 	}
 	out := []string{}
 	for _, item := range list.List {
-		str, ok := item.(*bzl.StringExpr)
-		if !ok {
+		str, strOK := item.(*bzl.StringExpr)
+		if !strOK {
 			return nil
 		}
 		out = append(out, str.Value)

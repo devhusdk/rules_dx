@@ -260,7 +260,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 		Wrap: common.WrapImportSet,
 	}, rep)
 	for path, src := range parsed {
-		files[path] = src.Facts.(File)
+		files[path] = common.MustAs[File](src.Facts)
 	}
 	if len(result.Gen) == 0 && len(result.Empty) == 0 {
 		return result

@@ -87,8 +87,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			bench, err := HasBenchmarks(content)
-			hasBench = hasBench || bench || err != nil && hasKind(args.File, BenchmarkKind)
+			bench, hasErr := HasBenchmarks(content)
+			hasBench = hasBench || bench || hasErr != nil && hasKind(args.File, BenchmarkKind)
 			continue
 		}
 		sources = append(sources, name)
@@ -183,16 +183,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
-	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, err)
+	if checkErr := checkClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 
 	result := language.GenerateResult{}
 	add := func(r *rule.Rule, srcs, imports []string) {
 		r.SetAttr("srcs", srcs)
-		if err := setEmbedSources(args, r, files, srcs); err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, err)
+		if setErr := setEmbedSources(args, r, files, srcs); setErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, setErr)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
@@ -206,7 +206,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		add(r, sources, imports)
 		if !isMain && r.Attr("importpath") == nil && args.File != nil {
-			if old, err := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); err == nil && old != nil && old.Attr("importpath") != nil {
+			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
 			}
 		}

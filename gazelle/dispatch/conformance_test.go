@@ -414,7 +414,7 @@ func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.
 	wantRenamed := make([]rule.LoadInfo, len(loads))
 	for i, load := range loads {
 		wantRenamed[i] = load
-		if rest, ok := strings.CutPrefix(load.Name, "@rules_dx//"); ok {
+		if rest, restOK := strings.CutPrefix(load.Name, "@rules_dx//"); restOK {
 			wantRenamed[i].Name = "@renamed_dx//" + rest
 		}
 	}

@@ -122,29 +122,27 @@ func (e *Entries) from() label.Label {
 
 func (e *Entries) handwritten(item build.Expr, owns EntryOwner) bool {
 	kind := e.Classify(item)
-	return kind == KeptEntry || kind == ComputedEntry || kind == MissingEntry && !e.Gone(item.(*build.StringExpr).Value) || !owns(item.(*build.StringExpr).Value, kind)
+	return kind == KeptEntry || kind == ComputedEntry || kind == MissingEntry && !e.Gone(MustAs[*build.StringExpr](item).Value) || !owns(MustAs[*build.StringExpr](item).Value, kind)
 }
 
 func (e *Entries) generated(src string) bool {
-	switch e.classify(src) {
-	case GeneratedEntry, UnknownEntry:
-		return true
-	case LabelEntry:
-		name, local := e.localName(src)
-		r := e.rules[name]
-		if !local || r == nil {
-			return true
-		}
-		_, own := e.kinds[r.Kind()]
-		return !own
+	kind := e.classify(src)
+	if kind != LabelEntry {
+		return kind == GeneratedEntry || kind == UnknownEntry
 	}
-	return false
+	name, local := e.localName(src)
+	r := e.rules[name]
+	if !local || r == nil {
+		return true
+	}
+	_, own := e.kinds[r.Kind()]
+	return !own
 }
 
 func (e *Entries) OnlyReads(r *rule.Rule, attr string, files []string) bool {
 	list, ok := r.Attr(attr).(*build.ListExpr)
 	return ok && !KeptAttr(r, attr) && !slices.ContainsFunc(list.List, func(item build.Expr) bool {
-		if s, ok := item.(*build.StringExpr); ok {
+		if s, sOK := item.(*build.StringExpr); sOK {
 			if name, local := e.localName(s.Value); local && slices.Contains(files, name) {
 				return false
 			}
@@ -232,7 +230,7 @@ func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr) bool {
 	}
 	var inherited []build.Expr
 	for _, expr := range from {
-		if items, computed, ok := splitSelects(expr); ok {
+		if items, computed, itemsOK := splitSelects(expr); itemsOK {
 			inherited = slices.Concat(inherited, items.List, computed)
 		}
 	}
@@ -241,13 +239,11 @@ func (e *Entries) CouldHaveWritten(value build.Expr, from []build.Expr) bool {
 		if known[build.FormatString(item)] {
 			return false
 		}
-		switch e.Classify(item) {
-		case MissingEntry:
-			return !e.Gone(item.(*build.StringExpr).Value)
-		case FileEntry:
-			return false
+		kind := e.Classify(item)
+		if kind == MissingEntry {
+			return !e.Gone(MustAs[*build.StringExpr](item).Value)
 		}
-		return true
+		return kind != FileEntry
 	})
 }
 
@@ -289,8 +285,8 @@ func commented(file *rule.File, r *rule.Rule) bool {
 
 func sameExpr(a, b build.Expr) bool {
 	if list, ok := a.(*build.ListExpr); ok {
-		other, ok := b.(*build.ListExpr)
-		return ok && slices.EqualFunc(list.List, other.List, sameExpr)
+		other, otherOK := b.(*build.ListExpr)
+		return otherOK && slices.EqualFunc(list.List, other.List, sameExpr)
 	}
 	return !rule.ShouldKeep(a) && build.FormatString(a) == build.FormatString(b)
 }
@@ -313,7 +309,7 @@ func (m mergedExpr) BzlExpr() build.Expr { return m.expr }
 func (m mergedExpr) Merge(build.Expr) build.Expr { return m.expr }
 
 func markMerged(r *rule.Rule, attr string) {
-	merged, _ := r.PrivateAttr(mergedKey).([]string)
+	merged := As[[]string](r.PrivateAttr(mergedKey))
 	r.SetPrivateAttr(mergedKey, append(merged, attr))
 }
 
@@ -347,13 +343,11 @@ func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {
 	}
 	list, selects, ok := splitSelects(old.Attr(attr))
 	return KeptAttr(old, attr) || !ok || len(selects) > 0 || slices.ContainsFunc(list.List, func(item build.Expr) bool {
-		switch kind := e.Classify(item); kind {
-		case FileEntry, GeneratedEntry:
-			return false
-		case MissingEntry:
-			return !e.Gone(item.(*build.StringExpr).Value)
+		kind := e.Classify(item)
+		if kind == MissingEntry {
+			return !e.Gone(MustAs[*build.StringExpr](item).Value)
 		}
-		return true
+		return kind != FileEntry && kind != GeneratedEntry
 	})
 }
 

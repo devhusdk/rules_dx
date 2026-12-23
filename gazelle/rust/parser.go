@@ -75,12 +75,12 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	}
 	defer tree.release()
 	w := &walker{path: path, tree: tree}
-	if err := w.checkSyntax(); err != nil {
-		return nil, err
+	if checkErr := w.checkSyntax(); checkErr != nil {
+		return nil, checkErr
 	}
 	facts := &FileFacts{}
-	if err := w.items(tree.root, false, false, facts); err != nil {
-		return nil, err
+	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
+		return nil, itemsErr
 	}
 	return facts, nil
 }
@@ -399,8 +399,8 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 	}
 	for _, field := range []string{"type_parameters", "parameters", "return_type", "body"} {
 		if n := fn.field(field); n.valid() {
-			if err := w.items(n, isTest, true, facts); err != nil {
-				return err
+			if itemsErr := w.items(n, isTest, true, facts); itemsErr != nil {
+				return itemsErr
 			}
 		}
 	}
@@ -408,8 +408,8 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 		if c.kind() != "where_clause" {
 			continue
 		}
-		if err := w.items(c, isTest, true, facts); err != nil {
-			return err
+		if itemsErr := w.items(c, isTest, true, facts); itemsErr != nil {
+			return itemsErr
 		}
 	}
 	if isTest {
@@ -440,8 +440,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	}
 	facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Inline: true, CfgTest: cfgTest, DeclCfgTest: cfgTest})
 	sub := &FileFacts{}
-	if err := w.items(body, cfgTest, inFn, sub); err != nil {
-		return err
+	if itemsErr := w.items(body, cfgTest, inFn, sub); itemsErr != nil {
+		return itemsErr
 	}
 	seg := moduleFileName(name)
 	if pathOverride != "" {

@@ -119,8 +119,8 @@ func readIntended(t *testing.T, path string) IntendedManifest {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	var manifest IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("Unmarshal: %v", unmarshalErr)
 	}
 	return manifest
 }
@@ -486,8 +486,8 @@ func TestWitnessEditsAnExistingBuildFile(t *testing.T) {
 				language.GenerateArgs{Rel: "steady", Dir: "/repo/steady", File: steadyFile, Config: manifestConfig()},
 				language.GenerateResult{},
 			)
-			if got, changed, err := rec.Witness(rec.Visited[1]); err != nil || changed {
-				t.Fatalf("Witness on a stable file changed = %v, err = %v, file = %+v", changed, err, got)
+			if got, rewritten, witnessErr := rec.Witness(rec.Visited[1]); witnessErr != nil || rewritten {
+				t.Fatalf("Witness on a stable file changed = %v, err = %v, file = %+v", rewritten, witnessErr, got)
 			}
 		})
 	}
@@ -729,11 +729,11 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 		t.Fatalf("ReadFile golden: %v", err)
 	}
 	var got, want bytes.Buffer
-	if err := json.Compact(&got, raw); err != nil {
-		t.Fatalf("Compact output: %v", err)
+	if compactErr := json.Compact(&got, raw); compactErr != nil {
+		t.Fatalf("Compact output: %v", compactErr)
 	}
-	if err := json.Compact(&want, golden); err != nil {
-		t.Fatalf("Compact golden: %v", err)
+	if compactErr := json.Compact(&want, golden); compactErr != nil {
+		t.Fatalf("Compact golden: %v", compactErr)
 	}
 	if bytes.Equal(got.Bytes(), want.Bytes()) {
 		return
@@ -743,8 +743,8 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 		t.Fatalf("Emit output differs from testdata/intended_manifest.json:\n%s", raw)
 	}
 	regenerated := filepath.Join(dir, "intended_manifest.json")
-	if err := os.WriteFile(regenerated, raw, 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+	if writeErr := os.WriteFile(regenerated, raw, 0o600); writeErr != nil {
+		t.Fatalf("WriteFile: %v", writeErr)
 	}
 	t.Fatalf("Emit output differs from testdata/intended_manifest.json; new output in %s", regenerated)
 }
@@ -930,11 +930,11 @@ func TestEmitFailedMatchesGolden(t *testing.T) {
 		t.Fatalf("ReadFile golden: %v", err)
 	}
 	var got, want bytes.Buffer
-	if err := json.Compact(&got, raw); err != nil {
-		t.Fatalf("Compact output: %v", err)
+	if compactErr := json.Compact(&got, raw); compactErr != nil {
+		t.Fatalf("Compact output: %v", compactErr)
 	}
-	if err := json.Compact(&want, golden); err != nil {
-		t.Fatalf("Compact golden: %v", err)
+	if compactErr := json.Compact(&want, golden); compactErr != nil {
+		t.Fatalf("Compact golden: %v", compactErr)
 	}
 	if bytes.Equal(got.Bytes(), want.Bytes()) {
 		return
@@ -944,8 +944,8 @@ func TestEmitFailedMatchesGolden(t *testing.T) {
 		t.Fatalf("EmitFailed output differs from testdata/intended_manifest_failed.json:\n%s", raw)
 	}
 	regenerated := filepath.Join(dir, "intended_manifest_failed.json")
-	if err := os.WriteFile(regenerated, raw, 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+	if writeErr := os.WriteFile(regenerated, raw, 0o600); writeErr != nil {
+		t.Fatalf("WriteFile: %v", writeErr)
 	}
 	t.Fatalf("EmitFailed output differs from testdata/intended_manifest_failed.json; new output in %s", regenerated)
 }
@@ -961,8 +961,8 @@ func TestEmitOmitsErrorsOnSuccess(t *testing.T) {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
+	if unmarshalErr := json.Unmarshal(raw, &fields); unmarshalErr != nil {
+		t.Fatalf("Unmarshal: %v", unmarshalErr)
 	}
 	if errs, found := fields["errors"]; found {
 		t.Errorf("success manifest carries errors: %s", errs)

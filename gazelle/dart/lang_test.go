@@ -32,7 +32,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	}
 	common.ConfigureExcludes(args.Config, args.Rel, args.File)
 	lang := NewLanguage()
-	lm := lang.(language.LifecycleManager)
+	lm := common.MustAs[language.LifecycleManager](lang)
 	lm.Before(context.Background())
 	result := lang.GenerateRules(args)
 	lm.AfterResolvingDeps(context.Background())
@@ -165,7 +165,7 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 		if r.Kind() == MetadataKind || r.Kind() == LibraryKind {
 			continue
 		}
-		if got := result.Imports[i].(common.ImportSet).Names; strings.Join(got, ",") != "greet" {
+		if got := common.MustAs[common.ImportSet](result.Imports[i]).Names; strings.Join(got, ",") != "greet" {
 			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
 		}
 	}

@@ -1,7 +1,7 @@
 Upstream: held (aspect-build/rules_py)
-Why: A native sdist build embeds machine paths, so the same inputs give a different wheel on each host: `assert` in the interpreter's headers and debug info name files by the absolute path of the execroot, the unpacked sdist or the interpreter, which can be a symlink into the repository contents cache. `build_helper.py` passes `-ffile-prefix-map` for each of them to GCC, clang and clang-cl. clang maps the name in `#include __FILE__` too, so the sdist keeps its directory name and its parent directory is searched last (`-idirafter`), where the mapped name still finds the file. The flags follow the compiler of a launcher such as `CC="ccache gcc"`, which would take them as its own. A macOS extension is linked with `-Wl,-S`, because the debug map holds the path and time of each object
+Why: A native sdist build embeds machine paths, so the same inputs give a different wheel on each host: `assert` in the interpreter's headers and debug info name files by the absolute path of the execroot, the unpacked sdist or the interpreter, which can be a symlink into the repository contents cache. `build_helper.py` passes `-ffile-prefix-map` for each of them to GCC, clang and clang-cl. clang maps the name in `#include __FILE__` too, so the sdist keeps its directory name and its parent directory is searched last (`-idirafter`), where the mapped name still finds the file. The flags follow the compiler of a launcher such as `CC="ccache gcc"`, which would take them as its own. A macOS extension is linked with `-Wl,-S`, because the debug map holds the path and time of each object. A Rust extension on Windows is linked with `/DEBUG:NONE` when the build sets rustflags, because rustc always asks for a PDB, whose hash names the object paths and ends up in the module
 diff --git a/uv/private/pep517_whl/tests/build_helper_test.py b/uv/private/pep517_whl/tests/build_helper_test.py
-index 70e7001..374b57c 100644
+index 70e7001..2b8ca35 100644
 --- a/uv/private/pep517_whl/tests/build_helper_test.py
 +++ b/uv/private/pep517_whl/tests/build_helper_test.py
 @@ -11,6 +11,7 @@ import hashlib
@@ -117,8 +117,24 @@ index 70e7001..374b57c 100644
  @unittest.skipIf(os.name == "nt", "the rustc wrapper is a script")
  class RemapRustPathsTest(unittest.TestCase):
      def _echo_rustc(self, tmp: str) -> str:
+@@ -1096,13 +1179,13 @@ class RemapRustPathsWindowsTest(unittest.TestCase):
+     def test_remap_extends_the_rustflags_the_build_set(self) -> None:
+         env = self._remap({"RUSTFLAGS": "-C target-feature=+crt-static"})
+         self.assertEqual(
+-            "-C\x1ftarget-feature=+crt-static\x1f--remap-path-prefix=C:/sandbox/execroot=.",
++            "-C\x1ftarget-feature=+crt-static\x1f--remap-path-prefix=C:/sandbox/execroot=.\x1f-Clink-arg=/DEBUG:NONE",
+             env["CARGO_ENCODED_RUSTFLAGS"],
+         )
+ 
+     def test_remap_extends_encoded_rustflags(self) -> None:
+         env = self._remap({"CARGO_ENCODED_RUSTFLAGS": "-g"})
+-        self.assertEqual("-g\x1f--remap-path-prefix=C:/sandbox/execroot=.", env["CARGO_ENCODED_RUSTFLAGS"])
++        self.assertEqual("-g\x1f--remap-path-prefix=C:/sandbox/execroot=.\x1f-Clink-arg=/DEBUG:NONE", env["CARGO_ENCODED_RUSTFLAGS"])
+ 
+     def test_without_rustflags_the_package_keeps_its_own(self) -> None:
+         self.assertEqual({"RUSTC": "rustc.exe"}, self._remap({"RUSTC": "rustc.exe"}))
 diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
-index 0076a24..f5b54f3 100644
+index 0076a24..22a0835 100644
 --- a/uv/private/pep517_whl/tools/build_helper.py
 +++ b/uv/private/pep517_whl/tools/build_helper.py
 @@ -9,7 +9,7 @@ Mostly exists to allow debugging.
@@ -336,7 +352,19 @@ index 0076a24..f5b54f3 100644
      # $AR consumers (meson, distutils, CMake) all invoke it with ar-style
      # args, but the llvm toolchain's cpp_link_static_library tool on a darwin
      # exec host is llvm-libtool-darwin, which only accepts libtool-style
-@@ -1900,6 +1953,7 @@ def main() -> None:
+@@ -1290,7 +1343,10 @@ def _remap_rust_paths(env: dict[str, str], tmpdir: str, execroot: str) -> None:
+         if rustflags is None and "RUSTFLAGS" in env:
+             rustflags = "\x1f".join(env["RUSTFLAGS"].split())
+         if rustflags is not None:
+-            env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(f for f in (rustflags, flag) if f)
++            # rustc links with /DEBUG at every strip level. The linker then stores
++            # a hash of the PDB in the module, and the PDB names each object by
++            # its path in the worktree. The wheel holds no PDB.
++            env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(f for f in (rustflags, flag, "-Clink-arg=/DEBUG:NONE") if f)
+         return
+     # A wrapper rather than a rustflags variable, which would replace the
+     # package's own rustflags.
+@@ -1900,6 +1956,7 @@ def main() -> None:
          msvc=opts.msvc,
          toolchain_flags=opts.toolchain_flags,
          clang_cl_flags=opts.clang_cl_flags,

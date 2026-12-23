@@ -1,5 +1,8 @@
+pub mod check;
+
 use core::fmt::Display;
 use core::iter;
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, Command, error::ErrorKind};
@@ -136,13 +139,30 @@ where
         .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", target.display())))
 }
 
+fn utf8_args<K>(args: &[OsString]) -> Result<Vec<String>, WriterError>
+where
+    K: ShardKind,
+{
+    args.iter()
+        .map(|arg| {
+            arg.to_str().map(str::to_owned).ok_or_else(|| {
+                WriterError::Usage(format!(
+                    "argument {:?} is not valid UTF-8\n{}",
+                    arg.to_string_lossy(),
+                    K::USAGE
+                ))
+            })
+        })
+        .collect()
+}
+
 #[inline]
-pub fn run_process<K>(args: &[String]) -> i32
+pub fn run_process<K>(args: &[OsString]) -> i32
 where
     K: ShardKind,
 {
     dx_output::init_diagnostics(false);
-    match run::<K>(args) {
+    match utf8_args::<K>(args).and_then(|text| run::<K>(&text)) {
         Ok(()) => 0,
         Err(error) => {
             tracing::error!("{}: {error}", K::PROGRAM);
@@ -271,6 +291,20 @@ mod tests {
             error,
             WriterError::Usage(format!("unknown argument \"--nope\"\n{}", FakeKind::USAGE))
         );
+    }
+
+    #[test]
+    fn a_non_utf8_argument_is_rejected() {
+        let argv = [
+            OsString::from("--group=rust"),
+            dx_test_scratch::non_utf8_name("--entry=K|", "v"),
+        ];
+        let error = utf8_args::<FakeKind>(&argv).expect_err("non-UTF-8 is rejected");
+        assert!(
+            matches!(&error, WriterError::Usage(text) if text.contains("is not valid UTF-8")),
+            "got {error:?}"
+        );
+        assert_eq!(run_process::<FakeKind>(&argv), 2i32);
     }
 
     #[test]

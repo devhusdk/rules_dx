@@ -9,6 +9,7 @@ package(
 )
 
 _BUILDS = [
+    "bundler_checks",
     "compile_error",
     "external_module",
     "missing_input",
@@ -37,6 +38,7 @@ js_build_tool(
         name = build + "_build",
         srcs = glob([
             "build_fail/**",
+            "bundler_checks/**",
             "meeting/**",
             "output_link/**",
             "shared_classes/**",

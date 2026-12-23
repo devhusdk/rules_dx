@@ -25,7 +25,7 @@ check_path() {
       MODULE.bazel | .bazelversion | core/modules/bcr_newest.json | \
         pins.json | */pins.json | core/quality/artifacts/lock.json | \
         core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
-        patches/*.patch | patches/overrides.bzl | \
+        patches/*.patch | \
         python/tests/stdlib_bytecode_*.sha256) return ;;
       *) ;;
     esac

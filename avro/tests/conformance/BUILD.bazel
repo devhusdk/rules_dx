@@ -41,10 +41,23 @@ dx_conformance_suite(
         "compiles": [
             "AvroCpp",
             "AvroJava",
+            "AvroJavaSrcjar",
+            "AvroUnion",
+            "CppCompile",
+            "DxDocsAvroExtract",
+            "DxDocsAvroIdl",
+            "Javac",
+        ],
+        "given_toolchains": [
+            "cc",
+            "java",
         ],
         "targets": [
             ":conformance_cc",
             ":conformance_java",
+            "//avro/tests:RoundtripTest",
+            "//avro/tests:cc_roundtrip_test",
+            "//tools/docs/avro/fixture:shop_docs",
         ],
     },
     lang = "avro",

@@ -1,7 +1,6 @@
 use alloc::collections::BTreeSet;
 use prost::{DecodeError, Message};
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 #[derive(Clone, PartialEq, Message)]
@@ -12,11 +11,7 @@ struct Event {
 
 #[inline]
 pub fn contexts(log: &Path) -> Result<Vec<String>, String> {
-    let bytes = match fs::read(log) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(format!("read {}: {error}", log.display())),
-    };
+    let bytes = fs::read(log).map_err(|error| format!("read {}: {error}", log.display()))?;
     decode(&bytes).map_err(|error| format!("{}: {error}", log.display()))
 }
 
@@ -67,13 +62,12 @@ mod tests {
     }
 
     #[test]
-    fn only_an_absent_log_counts_as_empty() {
+    fn a_log_that_is_absent_or_cannot_be_read_is_an_error() {
         let scratch = dx_test_scratch::tempdir("nested-record-");
-        assert_eq!(
-            contexts(&scratch.path().join("absent.log")).unwrap(),
-            Vec::<String>::new()
-        );
-        let error = contexts(scratch.path()).unwrap_err();
-        assert!(error.starts_with("read "), "{error}");
+        for log in [scratch.path().join("absent.log"), scratch.path().into()] {
+            let error = contexts(&log).unwrap_err();
+            let named = format!("read {}: ", log.display());
+            assert!(error.starts_with(&named), "{error}");
+        }
     }
 }

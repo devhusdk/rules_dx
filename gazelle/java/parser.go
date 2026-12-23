@@ -3,6 +3,7 @@ package java
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +20,11 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	class, main := treeMainClass(tree)
+	if class != "" && pkg != "" {
+		class = pkg + "." + class
+	}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -72,35 +77,84 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 	return names[0], nil
 }
 
-func treeDefinesMain(tree *treesitter.Tree) bool {
+type classScope struct {
+	names        []string
+	instantiable bool
+}
+
+func treeMainClass(tree *treesitter.Tree) (string, bool) {
+	var best []string
 	found := false
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		if found {
-			return false
+	var visit func(n *treesitter.Node, scope classScope)
+	visit = func(n *treesitter.Node, scope classScope) {
+		switch kind := tree.Type(n); kind {
+		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration":
+			if name := tree.FirstChild(n, "identifier"); name != nil {
+				nested := len(scope.names) > 0
+				scope.names = append(slices.Clone(scope.names), tree.Text(name))
+				scope.instantiable = kind == "class_declaration" && !hasModifier(tree, n, "abstract") &&
+					(!nested || hasModifier(tree, n, "static")) && hasPlainConstructor(tree, n)
+			}
+		case "method_declaration":
+			if isMainMethod(tree, n, scope.instantiable) && (!found || len(scope.names) < len(best)) {
+				best, found = scope.names, true
+			}
+			return
 		}
-		if tree.Type(n) != "method_declaration" {
-			return true
-		}
-		var name string
-		var static, void bool
 		for _, c := range n.Children() {
-			switch tree.Type(c) {
-			case "identifier":
-				name = tree.Text(c)
-			case "void_type":
-				void = true
-			case "modifiers":
-				for _, m := range c.Children() {
-					if tree.Type(m) == "static" {
-						static = true
-					}
-				}
+			visit(c, scope)
+		}
+	}
+	if tree.Root != nil {
+		visit(tree.Root, classScope{instantiable: true})
+	}
+	return strings.Join(best, "$"), found
+}
+
+func hasModifier(tree *treesitter.Tree, n *treesitter.Node, modifier string) bool {
+	modifiers := tree.FirstChild(n, "modifiers")
+	return modifiers != nil && tree.FirstChild(modifiers, modifier) != nil
+}
+
+func hasPlainConstructor(tree *treesitter.Tree, class *treesitter.Node) bool {
+	declared := false
+	if body := tree.FirstChild(class, "class_body"); body != nil {
+		for _, c := range body.Children() {
+			if tree.Type(c) != "constructor_declaration" {
+				continue
+			}
+			if len(parameters(tree, c)) == 0 && !hasModifier(tree, c, "private") {
+				return true
+			}
+			declared = true
+		}
+	}
+	return !declared
+}
+
+func parameters(tree *treesitter.Tree, method *treesitter.Node) []string {
+	var params []string
+	if list := tree.FirstChild(method, "formal_parameters"); list != nil {
+		for _, c := range list.Children() {
+			if kind := tree.Type(c); kind == "formal_parameter" || kind == "spread_parameter" {
+				params = append(params, tree.Text(c))
 			}
 		}
-		found = name == "main" && static && void
-		return !found
-	})
-	return found
+	}
+	return params
+}
+
+var stringArrayRe = regexp.MustCompile(`^[^<]*\bString\b[^<]*(\[|\.\.\.)`)
+
+func isMainMethod(tree *treesitter.Tree, method *treesitter.Node, instantiable bool) bool {
+	name := tree.FirstChild(method, "identifier")
+	params := parameters(tree, method)
+	return name != nil && tree.Text(name) == "main" &&
+		tree.FirstChild(method, "void_type") != nil &&
+		tree.FirstChild(method, "block") != nil &&
+		!hasModifier(tree, method, "private") &&
+		(instantiable || hasModifier(tree, method, "static")) &&
+		(len(params) == 0 || len(params) == 1 && stringArrayRe.MatchString(params[0]))
 }
 
 func importIdentity(dotted string, static, onDemand bool) string {

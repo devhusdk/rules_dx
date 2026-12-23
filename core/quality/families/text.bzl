@@ -22,6 +22,7 @@ TOOLS = {
 _CFG = real_config(
     tools = TOOLS,
     shard = "text",
+    every_language = True,
 )
 
 MEMBER = real_member(_CFG)

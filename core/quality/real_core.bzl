@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "is_workspace_file", "language_source_class", "quality_admits", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -447,8 +447,9 @@ def real_context(
         env = [],
         run_tools = [],
         options = {},
-        delegated = False):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, and classpath a real_classpath."""
+        delegated = False,
+        notes = []):
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, and notes the lines dx prints about files the tool skips."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -470,6 +471,7 @@ def real_context(
         run_tools = run_tools,
         options = options,
         delegated = delegated,
+        notes = notes,
     )
 
 def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = []):
@@ -568,17 +570,17 @@ def _shard_specs(tools, specs, defaults):
     }
     return {name: defaults | derived.get(name, {}) | specs.get(name, {}) for name in sorted((derived | specs).keys())}
 
-def real_config(tools, shard_specs = {}, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
-    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none, and `shard_specs` holds what a shard has beyond its tools."""
+def real_config(tools, shard_specs = {}, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False, every_language = False):
+    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none, `shard_specs` holds what a shard has beyond its tools, and `every_language` says the tools check the sources of all languages, so a bundle gives them the recognizers of all its members."""
     defaults = {"shard": shard} if shard != None else {}
     tools = {
         tool: defaults | (spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())})
         for tool, spec in tools.items()
     }
     shards = {name: _expand_shard(tools, spec) for name, spec in _shard_specs(tools, shard_specs, defaults).items()}
-    return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
+    return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "", every_language)
 
-def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
+def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error, every_language = False):
     return struct(
         tools = tools,
         tool_classes = {tool: spec["classes"] for tool, spec in tools.items() if "classes" in spec},
@@ -594,7 +596,14 @@ def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers,
         toolchain = toolchain,
         check_policy = check_policy,
         merge_error = merge_error,
+        every_language = every_language,
     )
+
+def _recognizing(cfg, recognizers):
+    """Returns the config with the recognizers of its bundle when its tools check every language."""
+    if not cfg.every_language:
+        return cfg
+    return _config_struct(cfg.tools, cfg.shards, cfg.hook_order, cfg.context_hooks, recognizers, cfg.harness_sources, cfg.toolchain, cfg.check_policy, cfg.merge_error, True)
 
 _FAMILY_TOOL_FIELDS = ["classes", "shard"]
 
@@ -823,6 +832,14 @@ def _config_files(tool, hint, known, what):
         closure[rel] = f
     return (config_rel, closure.items())
 
+def _skip_groups(ctx, target, stem, notes):
+    """Writes the skip notes of one shard, if any, as its dx_skips group."""
+    if len(notes) == 0:
+        return {}
+    note_file = ctx.actions.declare_file(target.label.name + stem + "-skips.txt")
+    ctx.actions.write(note_file, "\n".join(notes) + "\n")
+    return {"dx_skips": depset([note_file])}
+
 def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
     if len(resolved) == 0:
@@ -841,14 +858,14 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
+    notes = []
     for tool in cfg.hook_order:
         if tool not in [stage["tool"] for stage in resolved]:
             continue
         found = cfg.context_hooks[tool](target, ctx, resolved, capability, what, shared)
+        notes += found.notes
         if found.resolved != None:
             resolved = found.resolved
-            if len(resolved) == 0:
-                return []
         contexts[tool] = found
 
     stage_tools = [stage["tool"] for stage in resolved]
@@ -865,16 +882,13 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
-    skip_groups = {}
     if len(unavailable) > 0:
         resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
-        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
-        note_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-skips.txt")
-        ctx.actions.write(note_file, "\n".join(notes) + "\n")
-        skip_groups = {"dx_skips": depset([note_file])}
-        if len(resolved) == 0:
-            return [OutputGroupInfo(**skip_groups)]
+        notes += real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         stage_tools = [stage["tool"] for stage in resolved]
+    skip_groups = _skip_groups(ctx, target, "-real-" + capability + output_suffix, notes)
+    if len(resolved) == 0:
+        return [OutputGroupInfo(**skip_groups)]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
 
     bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
@@ -1255,13 +1269,10 @@ def _unrecognized_paths(cfgs, tools, target, ctx, capability):
     if QualitySourcesInfo in target or target.label.repo_name != "" or target.label.name.endswith("_upstream") or aspect_capability_blocked(ctx.rule.attr, capability):
         return []
     sources = {}
-    for name in dir(ctx.rule.files):
-        if name.startswith("_") or name == "data":
-            continue
-        for f in getattr(ctx.rule.files, name):
-            class_id = language_source_class(f.extension)
-            if class_id != "" and f.is_source and is_workspace_file(f):
-                sources.setdefault(class_id, {})[f.short_path] = True
+    for f in own_source_files(ctx.rule):
+        class_id = language_source_class(f.extension)
+        if class_id != "":
+            sources.setdefault(class_id, {})[f.short_path] = True
     if len(sources) == 0 or any([recognize(target, ctx) != None for cfg in cfgs for recognize in cfg.source_recognizers]):
         return []
     paths = {class_id: sorted(found.keys()) for class_id, found in sources.items()}
@@ -1311,7 +1322,8 @@ def real_make_bundle_aspect(capability, members, guard = None):
     error = real_bundle_error(capability, members)
     if error != "":
         fail("real_make_bundle_aspect: " + error)
-    pairs = _bundle_shards(capability, members)
+    recognizers = _union_unique([member.cfg.source_recognizers for member in members])
+    pairs = [(_recognizing(cfg, recognizers), name) for (cfg, name) in _bundle_shards(capability, members)]
     shards = [cfg.shards[shard_name] for (cfg, shard_name) in pairs]
     attrs = {}
     for shard in shards:

@@ -3,6 +3,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_py//py:defs.bzl", upstream_py_binary = "py_binary")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
@@ -319,6 +320,13 @@ js_library(
 js_library(
     name = "fixture_unrecognized_js_upstream",
     srcs = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "fixture_packaged_script",
+    testonly = True,
+    srcs = ["//tools/coverage/conformance:upstream_lint_dirty"],
     tags = ["manual"],
 )
 

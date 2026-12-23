@@ -113,6 +113,18 @@ def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
     return not f.short_path.startswith("../")
 
+def own_source_files(rule):
+    """Returns the main-repository source files that a rule's public attributes other than data list by label, leaving out those that another target in them passes on."""
+    found = []
+    for name in dir(rule.files):
+        if name.startswith("_") or name == "data":
+            continue
+        value = getattr(rule.attr, name)
+        for dep in ([value] if type(value) == "Target" else value or []):
+            path = dep.label.package + "/" + dep.label.name if dep.label.package else dep.label.name
+            found += [f for f in dep.files.to_list() if f.is_source and f.short_path == path]
+    return found
+
 def holds_workspace_source(rule_files, generated = True):
     """Reports whether a public rule attribute holds a main-repository file of a compiled upstream source class, counting generated files unless generated is False."""
     for name in dir(rule_files):

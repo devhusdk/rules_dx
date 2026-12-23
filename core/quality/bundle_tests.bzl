@@ -3,15 +3,17 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
-load("//core/quality/testdata:request_args.bzl", "config_free")
+load("//core/quality/testdata:request_args.bzl", "action_requests", "config_free")
 load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
+load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
+load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
 load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
@@ -234,23 +236,45 @@ _GUARD = real_make_guard_aspect(_GUARDED_MEMBERS)
 _GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
 
 _JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER, _CC_MEMBER])
+_SHELL_BUNDLE = real_make_bundle_aspect("format", [_SHELL_MEMBER])
 _CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
+_CGO_BUNDLE = real_make_bundle_aspect("lint", [_CC_MEMBER, _GO_MEMBER, _TEXT_MEMBER])
+
+def _group_contents(target, group):
+    """Returns what the target's actions write to the files of one output group."""
+    listed = target[OutputGroupInfo][group].to_list()
+    return [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
 
 def _unrecognized_impl(expected):
     def check(env, target):
-        listed = target[OutputGroupInfo].dx_unrecognized.to_list()
-        written = [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
-        asserts.equals(env, expected, written)
+        asserts.equals(env, expected, _group_contents(target, "dx_unrecognized"))
 
     return check
 
+def _cgo_impl(env, target):
+    """Checks typos reads every source of a plain cgo target and the C files that get no clang-tidy are named."""
+    text = [f.basename for f in target[OutputGroupInfo].dx_results.to_list() if f.basename.endswith("-text.pb")]
+    asserts.equals(env, ["upstream_cgo-real-lint-text.pb"], text)
+    plans = [request for action in target.actions if action.mnemonic == "DxQualityPlan" for request in action_requests(action)]
+    typos = [stage["sources"] for request in plans for stage in request.doc["stages"] if stage["tool"] == "typos"]
+    asserts.equals(env, [["go/tests/fixtures/cgo/add.c", "go/tests/fixtures/cgo/add.h", "go/tests/fixtures/cgo/cgo.go"]], typos)
+    asserts.equals(
+        env,
+        ["clang_tidy on go/tests/fixtures/cgo/add.c go/tests/fixtures/cgo/add.h: skipped, the target has no C or C++ compile command\n"],
+        _group_contents(target, "dx_skips"),
+    )
+
+_cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
+
 _names_unrecognized_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
 _names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_no_dependency_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_SHELL_BUNDLE])
 _names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
 
 def _unrecognized_tests(name):
     _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
+    _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
     silent = {
         "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
         "data": "//core/quality/testdata:fixture_unrecognized_js_data",
@@ -260,7 +284,7 @@ def _unrecognized_tests(name):
     }
     for case, target in silent.items():
         _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["named", "unselected"] + silent.keys()]
+    return [name + "_" + case + "_test" for case in ["dependency", "named", "unselected"] + silent.keys()]
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
@@ -322,4 +346,5 @@ def bundle_analysis_tests(name):
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
-    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    _cgo_test(name = name + "_plain_cgo", size = "small", target_under_test = "//go/tests/fixtures/cgo:upstream_cgo")
+    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_plain_cgo", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

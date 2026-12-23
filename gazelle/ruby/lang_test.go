@@ -289,3 +289,25 @@ func TestResolveLockedGem(t *testing.T) {
 		Deps:    "@gems//rspec-core",
 	})
 }
+
+func TestGenerateMainRequiredBySibling(t *testing.T) {
+	const main = "module Greet\n  TEXT = \"hi\"\nend\n\nputs Greet::TEXT if __FILE__ == $0\n"
+	kept := map[string]string{"demo.srcs": `["greet.rb","plain.rb"]`, "greet": BinaryKind, "greet.srcs": `["greet.rb"]`, "greet.main": `"greet.rb"`, "greet.deps": `[":demo"]`}
+	for _, tc := range []struct{ name, file, content string }{
+		{"test", "greet_test.rb", "require_relative \"greet\"\n"},
+		{"test with extension", "greet_test.rb", "require_relative \"./greet.rb\"\n"},
+		{"load path", "greet_test.rb", "require \"greet\"\n"},
+		{"optional", "greet_test.rb", "begin\n  require_relative \"greet\"\nrescue LoadError\n  nil\nend\n"},
+		{"main", "tool.rb", "require_relative \"greet\"\n\nputs 1 if __FILE__ == $0\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"greet.rb": main, "plain.rb": "", tc.file: tc.content}, Want: kept},
+				fixture.Step{Remove: []string{tc.file}, Want: map[string]string{"demo.srcs": `["plain.rb"]`, "greet.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
+			)
+		})
+	}
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"greet.rb": main, "helper.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb","helper.rb"]`, "greet.deps": `[":demo"]`}},
+	)
+}

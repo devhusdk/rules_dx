@@ -78,6 +78,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	files := readModuleFiles(args, facts)
 	inBinaries := files.onlyInBinaries(args, rep)
+	inLibrary := files.reachFromLibrary(inBinaries)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -91,6 +92,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		MainRule:    BinaryKind,
 		Binaries: &common.BinarySpec{
 			MainAttr: true,
+			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
 				return files.setSources(args, r, existing, src)
 			},

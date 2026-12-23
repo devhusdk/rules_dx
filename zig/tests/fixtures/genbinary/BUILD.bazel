@@ -13,6 +13,12 @@ dx_hello_output_test(
     expected = "hello binary",
 )
 
+dx_hello_output_test(
+    name = "version_output_test",
+    binary = ":version",
+    expected = "version 1",
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -22,7 +28,10 @@ real_source_target(
 
 zig_library(
     name = "genbinary",
-    srcs = ["format.zig"],
+    srcs = [
+        "format.zig",
+        "version.zig",
+    ],
     main = "root.zig",
 )
 
@@ -30,5 +39,11 @@ zig_binary(
     name = "tool",
     srcs = ["format.zig"],
     main = "tool.zig",
+    deps = [":genbinary"],
+)
+
+zig_binary(
+    name = "version",
+    main = "version.zig",
     deps = [":genbinary"],
 )

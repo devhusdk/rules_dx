@@ -22,7 +22,11 @@ real_source_target(
 
 haskell_library(
     name = "genbinary",
-    srcs = ["GenbinaryGreeting.hs"],
+    srcs = [
+        "GenbinaryGreeting.hs",
+        "GenbinaryTool.hs",
+        "GenbinaryTwice.hs",
+    ],
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 

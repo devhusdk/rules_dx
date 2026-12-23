@@ -550,7 +550,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		binaries = spec.generatedBinaries(args, kinds)
 	}
 	if len(sources) > 0 || len(headers) > 0 || len(binaries) > 0 {
-		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+		claimed := handwrittenSources(args.File, kinds, spec.binaryKind, func(kind, name string) bool {
 			if spec.binaryKind(kind) {
 				return binaries.named(name)
 			}
@@ -783,7 +783,7 @@ type dirLibrary struct {
 	launchable map[string]bool
 }
 
-func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
+func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, binary func(kind string) bool, regenerated func(kind, name string) bool) map[string]bool {
 	named := make(map[string]bool)
 	if file == nil || file.File == nil {
 		return named
@@ -798,6 +798,9 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {
 					return
+				}
+				if !binary(fn.Name) {
+					attrs = []string{"srcs", "hdrs", "moc_hdrs"}
 				}
 			} else if fn.Name == "filegroup" {
 				return
@@ -951,7 +954,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 					continue
 				}
 				mains = append(mains, mainSource{src: file, content: content, parsed: parsed})
-				if !spec.Binaries.MainClass {
+				if !spec.Binaries.staysInLibrary(file, parsed) {
 					skipped[file] = true
 					continue
 				}

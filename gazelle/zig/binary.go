@@ -94,6 +94,16 @@ func (m moduleFiles) onlyInBinaries(args language.GenerateArgs, rep common.Repor
 	return only
 }
 
+func (m moduleFiles) reachFromLibrary(inBinaries map[string]bool) map[string]bool {
+	var sources []string
+	for file, facts := range m {
+		if !facts.main && !inBinaries[file] {
+			sources = append(sources, file)
+		}
+	}
+	return m.reach(sources...)
+}
+
 func (m moduleFiles) setSources(args language.GenerateArgs, r *rule.Rule, existing common.ExistingBinary, main string) error {
 	refs := make(map[string][]string)
 	var srcs []string

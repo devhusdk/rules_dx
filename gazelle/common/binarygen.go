@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -19,6 +20,7 @@ type BinarySpec struct {
 	Implicit  []string
 	Clashes   func(name, libName string) bool
 	MainClass bool
+	Shared    func(src string, parsed ParsedSource) bool
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
@@ -68,6 +70,18 @@ func (b BinarySpec) source(file *rule.File, r *rule.Rule) (string, bool) {
 		return namedSource(r, r.AttrString("main"))
 	}
 	return BinarySource(file, r)
+}
+
+func (b BinarySpec) staysInLibrary(src string, parsed ParsedSource) bool {
+	return b.MainClass || b.Shared != nil && b.Shared(src, parsed)
+}
+
+func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {
+	imports := sync.OnceValue(func() []string {
+		files := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return !isSource(file) })
+		return ReadImports(args, languageName, files, parse, rep)
+	})
+	return func(name string) bool { return slices.Contains(imports(), name) }
 }
 
 func ruleLabel(args language.GenerateArgs, name string) label.Label {

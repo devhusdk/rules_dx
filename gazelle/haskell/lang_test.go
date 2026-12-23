@@ -102,3 +102,17 @@ func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
 func TestImportsReportUnreadableSource(t *testing.T) {
 	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "Greet.hs")
 }
+
+func TestGenerateMainImportedBySibling(t *testing.T) {
+	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
+	for _, tc := range []struct{ file, srcs string }{
+		{"Usage.hs", `["App.hs","Usage.hs"]`},
+		{"AppTest.hs", `["App.hs"]`},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"App.hs": main, tc.file: "module " + strings.TrimSuffix(tc.file, ".hs") + " where\n\nimport App\n"}, Want: map[string]string{"demo.srcs": tc.srcs, "App.srcs": `["App.hs"]`, "App.main_function": `"App.main"`}},
+			)
+		})
+	}
+}

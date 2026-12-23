@@ -1,3 +1,9 @@
 require_relative "greeting"
 
-puts GenbinaryGreeting::TEXT if __FILE__ == $PROGRAM_NAME
+module GenbinaryTool
+  def self.line
+    GenbinaryGreeting::TEXT
+  end
+end
+
+puts GenbinaryTool.line if __FILE__ == $PROGRAM_NAME

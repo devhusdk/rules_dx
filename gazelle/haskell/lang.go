@@ -41,6 +41,7 @@ func NewLanguage() language.Language {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	imported := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return Parse(content).Imports }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -50,6 +51,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
 			Implicit: []string{preludeDep},
+			Shared: func(_ string, parsed common.ParsedSource) bool {
+				return imported(common.MustAs[string](parsed.Facts))
+			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, _ string, _ []byte, parsed common.ParsedSource) error {
 				setMainFunction(r, existing.Rule, common.MustAs[string](parsed.Facts))
 				return nil

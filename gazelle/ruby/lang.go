@@ -59,6 +59,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	required := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return requiredFiles(content, args.Rel) }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -66,6 +67,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		DirName:      DirTargetName,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
+			Shared: func(src string, _ common.ParsedSource) bool {
+				return required(RelativeKey(args.Rel, src)) || required(LoadPath(args.Rel, src))
+			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
 				if existing.Rule == nil {
 					r.SetAttr("main", src)

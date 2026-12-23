@@ -399,13 +399,14 @@ impl Apple {
             .arg("apple_post_action")
             .arg(format!("--llvm-cov={}", cov.display()))
             .arg(format!("--llvm-profdata={}", profdata.display()))
-            .env("COVERAGE_OUTPUT_FILE", self.output())
+            .env("COVERAGE_DIR", &self.exec.coverage)
+            .env("COVERAGE_OUTPUT_FILE", self.exec.scratch.path().join("coverage.dat"))
             .env("TEST_UNDECLARED_OUTPUTS_DIR", &self.outputs);
         command
     }
 
     fn output(&self) -> PathBuf {
-        self.exec.scratch.path().join("coverage.dat")
+        self.exec.coverage.join("apple.dat")
     }
 
     fn profile(&self) -> PathBuf {

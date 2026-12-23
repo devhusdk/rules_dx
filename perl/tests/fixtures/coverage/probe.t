@@ -25,7 +25,7 @@ sub slurp {
 }
 
 if ( !$ENV{COVERAGE} ) {
-    ok( !$INC{'DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
+    ok( !$INC{'Devel/DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
     exit 0;
 }
 

@@ -191,8 +191,11 @@ fn a_config_that_loads_code_or_files_has_no_plan() {
     }
     for (shard, wanted) in cases {
         let error = shard.refused();
+        let bound = shard
+            .config
+            .map_or_else(String::new, |(path, _)| format!("(config {path})"));
         assert!(
-            error.contains(wanted),
+            error.contains(wanted) && error.contains(&bound),
             "{} {}: {error}",
             shard.id,
             shard.capability

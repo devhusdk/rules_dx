@@ -247,7 +247,10 @@ pub fn plan_shard(
                 },
             )
             .map_err(|error| RunnerError::PipelineFailed {
-                detail: error.to_string(),
+                detail: tool.config_rel.as_ref().map_or_else(
+                    || error.to_string(),
+                    |config| format!("{error} (config {config})"),
+                ),
             })?,
         );
     }

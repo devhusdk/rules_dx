@@ -1,1 +1,1 @@
-pipeline failed: invalid tool output for gofumpt: gofumpt output is outside the pinned grammar: exit 2 with no diff markers: $SCRATCH/matrix/gofumpt_syntax.go:4:41: expected ';', found 'return'
+exec failed: gofumpt: check exited 2, not a result code [0, 1]: $SCRATCH/matrix/gofumpt_syntax.go:4:41: expected ';', found 'return'

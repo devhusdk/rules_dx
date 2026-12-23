@@ -115,7 +115,8 @@ mod tests {
         }
         let report = collect_report(case).replace('\\', "/");
         let source = format!("/{text}");
-        let manifest = fs::read_to_string(&case.manifest).expect("coverage manifest must be readable");
+        let manifest =
+            fs::read_to_string(&case.manifest).expect("coverage manifest must be readable");
         if mode == "coverage_off" {
             assert_eq!(
                 hits(&report, &source),
@@ -461,7 +462,10 @@ mod tests {
             fs::create_dir_all(&raw).expect("coverage dir must be creatable");
             envs.push(var("COVERAGE", "1"));
             envs.push(var("COVERAGE_DIR", &raw.to_string_lossy()));
-            envs.push(var("COVERAGE_OUTPUT_FILE", &cov.join("coverage.dat").to_string_lossy()));
+            envs.push(var(
+                "COVERAGE_OUTPUT_FILE",
+                &cov.join("coverage.dat").to_string_lossy(),
+            ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
             envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
             envs.push(var(

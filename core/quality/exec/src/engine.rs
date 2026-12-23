@@ -158,6 +158,7 @@ impl Engine<'_> {
             let _unused = subset.insert(path, text);
         }
         let scratch = self.scratch(tool)?;
+        self.stage_tool_files(index, &scratch, tool)?;
         let mut files = Vec::with_capacity(subset.len());
         let mut rels = Vec::with_capacity(subset.len());
         for (path, text) in subset {
@@ -167,7 +168,6 @@ impl Engine<'_> {
         for (path, text) in &self.context {
             let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
         }
-        self.stage_tool_files(index, &scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
             Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,

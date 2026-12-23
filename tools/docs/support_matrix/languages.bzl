@@ -558,8 +558,6 @@ NOT_LANGUAGES = [
     "tools",
 ]
 
-COMPILER_BLOCKERS = {}
-
 COMPILER_PROBES = {"gcc": "//cc/tests:identity_gcc", "llvm": "//cc/tests:identity", "msvc": "//cc/tests:identity_msvc"}
 
 COMPILER_PLATFORM_PROBES = {

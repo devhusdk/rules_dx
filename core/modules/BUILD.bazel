@@ -126,27 +126,11 @@ filegroup(
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
-TOOLCHAINS = [
-    "d",
-    "dotnet",
-    "elixir",
-    "erlang",
-    "fortran",
-    "go",
-    "haskell",
-    "javascript",
-    "lua",
-    "msix",
-    "ocaml",
-    "perl",
-    "php",
-    "powershell",
-    "python",
-    "ruby",
-    "rust",
-    "swift",
-    "zig",
-]
+TOOLCHAINS = sorted([
+    name
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "toolchains" in manifest
+])
 
 rust_test(
     name = "toolchains_test",

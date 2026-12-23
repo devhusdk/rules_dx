@@ -2,7 +2,7 @@
 
 load("@rules_py//py:defs.bzl", "PyInfo")
 load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
-load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources", "dx_light_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers")
@@ -146,6 +146,7 @@ def _go_client_impl(ctx):
         execution_requirements = _ISOLATED,
         mnemonic = "OpenapiGoClient",
         toolchain = "@rules_go//go:toolchain",
+        resource_set = dx_light_resources,
         progress_message = "oapi-codegen " + root.short_path,
     )
     return _client_providers(ctx, out, "go")

@@ -453,19 +453,6 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		result.Imports[i] = current
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)
-	hasOtherGen := len(result.Gen) > 0 || args.File != nil
-	corpus := &corpusPlan{}
-	if corpusEnabled(args.Config) {
-		corpus = planCorpus(args, hasOtherGen)
-		l.errors = append(l.errors, corpus.errs...)
-	}
-	if moduleSrcsEnabled(args.Config) {
-		corpus.gen = append(corpus.gen, planModuleSrcs(args, append(result.Gen, corpus.gen...))...)
-	}
-	result.Gen = append(result.Gen, corpus.gen...)
-	for range corpus.gen {
-		result.Imports = append(result.Imports, targetImports{})
-	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {

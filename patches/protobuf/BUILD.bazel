@@ -15,15 +15,6 @@ real_source_target(
 
 module_srcs(name = "module_srcs")
 
-filegroup(
-    name = "patches",
-    srcs = glob(
-        ["*.patch"],
-        allow_empty = True,
-    ),
-    visibility = ["//:__subpackages__"],
-)
-
 build_test(
     name = "upb_encoder_builds_test",
     targets = ["@protobuf//upb/wire"],

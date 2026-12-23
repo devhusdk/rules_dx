@@ -48,6 +48,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             manual: false,
             kind: None,
             sets_min_os: false,
+            sources_of: Vec::new(),
             upstream: Vec::new(),
         });
     }
@@ -72,7 +73,8 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             Vec::new()
         },
         produced,
-        upstream: edge_labels(rule, &["upstream"]),
+        upstream: edge_labels(rule, |edge| edge == "upstream"),
+        sources_of: edge_labels(rule, |edge| dx_families::source_edges().contains(edge)),
         sets_min_os: rule
             .attribute("sets_min_os")
             .is_some_and(|sets| sets.boolean_value == Some(true)),
@@ -325,14 +327,9 @@ impl<'de: 'a, 'a> Visitor<'de> for LooseVisitor<'a> {
     }
 }
 
-fn edge_labels(rule: &Rule<'_>, edges: &[&str]) -> Vec<String> {
+fn edge_labels(rule: &Rule<'_>, is_edge: impl Fn(&str) -> bool) -> Vec<String> {
     rule.attributes()
-        .filter(|attribute| {
-            attribute
-                .name
-                .text()
-                .is_some_and(|name| edges.contains(&name))
-        })
+        .filter(|attribute| attribute.name.text().is_some_and(&is_edge))
         .flat_map(|attribute| {
             let branches = attribute
                 .selector_list

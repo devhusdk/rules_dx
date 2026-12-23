@@ -91,6 +91,9 @@
     "file_extensions": [
       ".go"
     ],
+    "source_edges": [
+      "embed"
+    ],
     "capabilities": [
       "format",
       "lint",

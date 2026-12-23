@@ -294,6 +294,12 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
 }
 
 #[test]
+fn source_edges_name_the_attributes_that_lend_another_target_its_sources() {
+    let edges: Vec<&str> = source_edges().iter().map(String::as_str).collect();
+    assert_eq!(edges, ["crate", "embed"]);
+}
+
+#[test]
 fn setup_flags_follow_the_named_languages() {
     let manifests = shipped();
     let expected = |names: &[&str]| -> Vec<(String, Vec<String>)> {

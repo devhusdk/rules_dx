@@ -366,7 +366,7 @@ mod tests {
     use super::*;
     use crate::resolve::query::quote_label;
     use crate::resolve::resolve;
-    use crate::resolve::rule_graph::{QUERY_FLAGS, packages_expression};
+    use crate::resolve::rule_graph::{packages_expression, query_flags};
     use dx_process::Scope;
     use dx_test_scratch::write;
 
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
         let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
-        expected.extend(strings(&QUERY_FLAGS));
+        expected.extend(query_flags().iter().cloned());
         expected.push(packages_expression(&strings(&["//pkg:a.py"])));
         assert_eq!(calls[0].0, expected);
     }

@@ -184,6 +184,9 @@
     "file_extensions": [
       ".rs"
     ],
+    "source_edges": [
+      "crate"
+    ],
     "capabilities": [
       "format",
       "lint",

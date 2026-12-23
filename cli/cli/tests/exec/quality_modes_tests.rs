@@ -9,7 +9,7 @@ use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
 use dx_exec_core::common::PhaseRun;
-use dx_plan::resolve::rule_graph::QUERY_FLAGS;
+use dx_plan::resolve::rule_graph::query_flags;
 use dx_testing::cli;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -325,8 +325,8 @@ fn file_scope_resolves_to_owners_before_planning() {
     let graphs = calls
         .iter()
         .filter(|argv| {
-            argv.windows(QUERY_FLAGS.len())
-                .any(|flags| flags.iter().eq(QUERY_FLAGS.iter()))
+            argv.windows(query_flags().len())
+                .any(|flags| flags.iter().eq(query_flags().iter()))
         })
         .count();
     assert_eq!(graphs, 1, "one rule graph query: {calls:?}");

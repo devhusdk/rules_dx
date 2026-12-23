@@ -200,6 +200,8 @@ struct ManifestQuality {
     family: Option<String>,
     #[serde(flatten)]
     files: QualityFiles,
+    #[serde(default)]
+    source_edges: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -634,6 +636,19 @@ where
         .collect();
     found.sort();
     found
+}
+
+#[inline]
+#[must_use]
+pub fn source_edges() -> &'static BTreeSet<String> {
+    static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        shipped()
+            .into_iter()
+            .filter_map(|manifest| manifest.quality)
+            .flat_map(|quality| quality.source_edges)
+            .collect()
+    })
 }
 
 #[inline]

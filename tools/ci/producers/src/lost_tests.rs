@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use core::cmp::Reverse;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -32,6 +31,26 @@ type Shards = BTreeMap<u32, u64>;
 struct Test {
     configurations: BTreeMap<String, Shards>,
     outcome: String,
+    several_in_a_report: bool,
+}
+
+impl Test {
+    fn executed(&self) -> impl Iterator<Item = (&String, &Shards)> {
+        self.configurations
+            .iter()
+            .filter(|(_, shards)| !shards.is_empty())
+    }
+
+    fn only_configuration(&self) -> Option<(&String, &Shards)> {
+        let mut executed = self.executed();
+        let only = executed.next()?;
+        (!self.several_in_a_report && executed.next().is_none()).then_some(only)
+    }
+
+    fn ids(&self) -> String {
+        let ids: Vec<&str> = self.configurations.keys().map(String::as_str).collect();
+        ids.join(", ")
+    }
 }
 
 type Tests = BTreeMap<String, Test>;
@@ -50,7 +69,7 @@ pub(crate) fn check(args: &[String]) -> Result<(), String> {
     }
     if !lost.is_empty() {
         return Err(format!(
-            "{after_dir} lost {} of the results in {before_dir}",
+            "{after_dir} lost or cannot show {} of the results in {before_dir}",
             lost.len()
         ));
     }
@@ -76,12 +95,18 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
                 file.display()
             ));
         }
+        let mut in_report: BTreeMap<String, String> = BTreeMap::new();
         for entry in report.results {
             let ran = matches!(
                 entry.outcome.as_str(),
                 "passed" | "passed_after_retry" | "failed" | "timeout" | "no_cases"
             );
             let test = tests.entry(entry.target.clone()).or_default();
+            let first = in_report
+                .entry(entry.target.clone())
+                .or_insert_with(|| entry.configuration.clone());
+            test.several_in_a_report |= *first != entry.configuration;
+            let shards = test.configurations.entry(entry.configuration).or_default();
             if ran {
                 let Some(total) = entry.cases_total else {
                     return Err(format!(
@@ -91,10 +116,7 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
                     ));
                 };
                 let executed = total.saturating_sub(entry.cases_skipped);
-                let _most = test
-                    .configurations
-                    .entry(entry.configuration)
-                    .or_default()
+                let _most = shards
                     .entry(entry.shard)
                     .and_modify(|most| *most = executed.max(*most))
                     .or_insert(executed);
@@ -114,7 +136,7 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
 fn ran(tests: &Tests) -> usize {
     tests
         .values()
-        .filter(|test| !test.configurations.is_empty())
+        .filter(|test| test.executed().next().is_some())
         .count()
 }
 
@@ -125,54 +147,53 @@ fn lost_tests(before: &Tests, after: &Tests) -> Vec<String> {
             lost.push(format!("{target}: {} -> missing", test.outcome));
             continue;
         };
-        if now.configurations.is_empty() && !test.configurations.is_empty() {
+        if test.executed().next().is_none() {
+            continue;
+        }
+        if now.executed().next().is_none() {
             lost.push(format!("{target}: {} -> {}", test.outcome, now.outcome));
             continue;
         }
-        for (configuration, shards, reached) in pair_configurations(test, now) {
-            let Some(reached) = reached else {
-                lost.push(format!(
-                    "{target}: ran in configuration {configuration} -> ran in fewer configurations"
-                ));
-                continue;
-            };
-            for (shard, cases) in shards {
-                match reached.get(shard) {
-                    None => lost.push(format!("{target} shard {shard}: {cases} cases -> missing")),
-                    Some(left) if left < cases => {
-                        lost.push(format!("{target} shard {shard}: {cases} cases -> {left}"));
-                    }
-                    Some(_) => {}
+        if let (Some((_, shards)), Some((_, reached))) =
+            (test.only_configuration(), now.only_configuration())
+        {
+            lost.extend(lost_shards(target, shards, reached));
+            continue;
+        }
+        if test
+            .executed()
+            .any(|(id, _)| !now.configurations.contains_key(id))
+        {
+            lost.push(format!(
+                "{target}: cannot match configurations {} -> {}",
+                test.ids(),
+                now.ids()
+            ));
+            continue;
+        }
+        for (id, shards) in test.executed() {
+            match now.configurations.get(id) {
+                Some(reached) if !reached.is_empty() => {
+                    lost.extend(lost_shards(target, shards, reached));
                 }
+                _ => lost.push(format!("{target}: configuration {id} ran -> did not run")),
             }
         }
     }
     lost
 }
 
-fn pair_configurations<'run>(
-    before: &'run Test,
-    after: &'run Test,
-) -> Vec<(&'run str, &'run Shards, Option<&'run Shards>)> {
-    let mut left = only_in(after, before).into_iter();
-    let same = before.configurations.iter().filter_map(|(id, shards)| {
-        Some((id.as_str(), shards, Some(after.configurations.get(id)?)))
-    });
-    let renamed = only_in(before, after)
-        .into_iter()
-        .map(|(id, shards)| (id, shards, left.next().map(|(_, reached)| reached)));
-    same.chain(renamed).collect()
-}
-
-fn only_in<'run>(test: &'run Test, other: &Test) -> Vec<(&'run str, &'run Shards)> {
-    let mut only: Vec<_> = test
-        .configurations
+fn lost_shards(target: &str, before: &Shards, after: &Shards) -> Vec<String> {
+    before
         .iter()
-        .filter(|(id, _)| !other.configurations.contains_key(*id))
-        .map(|(id, shards)| (id.as_str(), shards))
-        .collect();
-    only.sort_by_key(|(_, shards)| Reverse(shards.values().sum::<u64>()));
-    only
+        .filter_map(|(shard, cases)| match after.get(shard) {
+            None => Some(format!("{target} shard {shard}: {cases} cases -> missing")),
+            Some(left) if left < cases => {
+                Some(format!("{target} shard {shard}: {cases} cases -> {left}"))
+            }
+            Some(_) => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -191,6 +212,10 @@ mod tests {
 
     fn unrun(target: &str, outcome: &str) -> Value {
         json!({"target": target, "outcome": outcome, "configuration": "plain"})
+    }
+
+    fn skipped(target: &str, configuration: &str) -> Value {
+        json!({"target": target, "outcome": "skipped", "configuration": configuration})
     }
 
     fn passed(target: &str, cases: u64) -> Value {
@@ -339,28 +364,62 @@ mod tests {
                 ],
             },
             Case {
-                name: "coverage renames the configurations",
-                before: vec![vec![
-                    ran("//a:t", "passed", "x", 1, 2),
-                    ran("//a:t", "passed", "y", 1, 5),
-                ]],
-                after: vec![vec![
-                    ran("//a:t", "passed", "cov-x", 1, 5),
-                    ran("//a:t", "passed", "cov-y", 1, 2),
-                ]],
+                name: "coverage renames the only configuration",
+                before: vec![vec![ran("//a:t", "passed", "x", 1, 5)]],
+                after: vec![vec![ran("//a:t", "passed", "cov-x", 1, 5)]],
                 lost: &[],
             },
             Case {
-                name: "a renamed configuration ran fewer cases",
+                name: "the renamed configuration ran fewer cases",
+                before: vec![vec![ran("//a:t", "passed", "x", 1, 5)]],
+                after: vec![vec![ran("//a:t", "passed", "cov-x", 1, 3)]],
+                lost: &["//a:t shard 1: 5 cases -> 3"],
+            },
+            Case {
+                name: "a skipped configuration runs in place of another",
                 before: vec![vec![
-                    ran("//a:t", "passed", "x", 1, 2),
-                    ran("//a:t", "passed", "y", 1, 5),
+                    ran("//a:t", "passed", "x", 1, 5),
+                    skipped("//a:t", "y"),
                 ]],
                 after: vec![vec![
-                    ran("//a:t", "passed", "cov-x", 1, 5),
-                    ran("//a:t", "passed", "cov-y", 1, 1),
+                    skipped("//a:t", "cov-x"),
+                    ran("//a:t", "passed", "cov-y", 1, 5),
                 ]],
-                lost: &["//a:t shard 1: 2 cases -> 1"],
+                lost: &["//a:t: cannot match configurations x, y -> cov-x, cov-y"],
+            },
+            Case {
+                name: "another renamed configuration has as many cases",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 5),
+                    ran("//a:t", "passed", "y", 1, 2),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "cov-x", 1, 3),
+                    ran("//a:t", "passed", "cov-y", 1, 5),
+                ]],
+                lost: &["//a:t: cannot match configurations x, y -> cov-x, cov-y"],
+            },
+            Case {
+                name: "one renamed configuration stands for two",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 5),
+                    ran("//a:t", "passed", "y", 1, 2),
+                ]],
+                after: vec![vec![ran("//a:t", "passed", "cov-x", 1, 5)]],
+                lost: &["//a:t: cannot match configurations x, y -> cov-x"],
+            },
+            Case {
+                name: "the same configurations with one more",
+                before: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 5),
+                    skipped("//a:t", "y"),
+                ]],
+                after: vec![vec![
+                    ran("//a:t", "passed", "x", 1, 5),
+                    skipped("//a:t", "y"),
+                    ran("//a:t", "passed", "z", 1, 1),
+                ]],
+                lost: &[],
             },
             Case {
                 name: "one of two configurations did not run",
@@ -370,9 +429,18 @@ mod tests {
                 ]],
                 after: vec![vec![
                     ran("//a:t", "passed", "x", 1, 2),
-                    json!({"target": "//a:t", "outcome": "skipped", "configuration": "y"}),
+                    skipped("//a:t", "y"),
                 ]],
-                lost: &["//a:t: ran in configuration y -> ran in fewer configurations"],
+                lost: &["//a:t: configuration y ran -> did not run"],
+            },
+            Case {
+                name: "two phases that both ran a test joined into one",
+                before: vec![
+                    vec![ran("//a:t", "passed", "x", 1, 5)],
+                    vec![ran("//a:t", "passed", "y", 1, 2)],
+                ],
+                after: vec![vec![ran("//a:t", "passed", "z", 1, 5)]],
+                lost: &["//a:t: cannot match configurations x, y -> z"],
             },
             Case {
                 name: "two phases joined into one",

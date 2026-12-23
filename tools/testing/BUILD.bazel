@@ -523,6 +523,15 @@ rust_test(
 )
 
 rust_binary(
+    name = "rebuilt_identical_links",
+    testonly = True,
+    srcs = ["rebuilt_identical_links.rs"],
+    crate_name = "rebuilt_identical_links",
+    crate_root = "rebuilt_identical_links.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+)
+
+rust_binary(
     name = "rebuilt_identical_toy",
     srcs = ["rebuilt_identical_toy.rs"],
     crate_name = "rebuilt_identical_toy",

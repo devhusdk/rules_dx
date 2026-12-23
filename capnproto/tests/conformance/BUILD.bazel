@@ -29,6 +29,17 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "CppCompile",
+            "Javac",
+        ],
+        "given_toolchains": ["cc"],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+        ],
+    },
     lang = "capnproto",
     not_applicable = {
         "build_test": "capnproto has no binary rule",

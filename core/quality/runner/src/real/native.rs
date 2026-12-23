@@ -2,7 +2,7 @@ use core::iter;
 
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution};
-use quality_parse::{DART_OPTIONS_REL, DART_REPORT_REL};
+use quality_plan_types::{DART_OPTIONS_REL, DART_REPORT_REL};
 
 const DART_CACHE_REL: &str = ".dx-dart-analysis";
 

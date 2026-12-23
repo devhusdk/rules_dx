@@ -109,5 +109,5 @@ pub(super) fn spotbugs_invocation(
 }
 
 pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(quality_parse::DETEKT_REPORT_REL)
+    scratch_root.join(quality_plan_types::DETEKT_REPORT_REL)
 }

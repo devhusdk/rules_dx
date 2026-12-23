@@ -158,6 +158,54 @@ PINS = {
                 ],
                 "version": "3.41.0-eisop1",
             },
+            "dx_java17_classes_linux_arm64": {
+                "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
+                "strip_prefix": "jdk-17.0.21.1-lite",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-aarch64-lite.tar.gz",
+                ],
+                "version": "17.0.21.1+5",
+            },
+            "dx_java17_classes_linux_x86_64": {
+                "sha256": "fc3336f354d26d8ebd28f19a945cf3e0139a32087b313e5384620e2da4a9178c",
+                "strip_prefix": "jdk-17.0.21.1-lite",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-amd64-lite.tar.gz",
+                ],
+                "version": "17.0.21.1+5",
+            },
+            "dx_java17_classes_macos_arm64": {
+                "sha256": "05258e8488589f790f26401885cff6ffc244bf41c0ad65e089851e4685eb8040",
+                "strip_prefix": "jdk-17.0.21.1-lite.jdk",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-aarch64-lite.tar.gz",
+                ],
+                "version": "17.0.21.1+5",
+            },
+            "dx_java17_classes_macos_x86_64": {
+                "sha256": "4a6927a3f707a76ed90944bada9211b8ac4a76bf51d9c60287e62bc78dcfbd73",
+                "strip_prefix": "jdk-17.0.21.1-lite.jdk",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-amd64-lite.tar.gz",
+                ],
+                "version": "17.0.21.1+5",
+            },
+            "dx_java17_classes_windows_arm64": {
+                "sha256": "3a49b32476a0f4cffa22b8f3d3926731a06fc461736b4f1eac6aa1ba3a384649",
+                "strip_prefix": "jdk-17.0.21.1-lite",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-aarch64-lite.zip",
+                ],
+                "version": "17.0.21.1+5",
+            },
+            "dx_java17_classes_windows_x86_64": {
+                "sha256": "508582e96487cd22290e51ace43f6d3387308ac79a08c96e8b433324cbda8989",
+                "strip_prefix": "jdk-17.0.21.1-lite",
+                "urls": [
+                    "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-amd64-lite.zip",
+                ],
+                "version": "17.0.21.1+5",
+            },
             "dx_javabuilder_blaze_javac_main": {
                 "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
                 "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
@@ -1220,6 +1268,54 @@ ARCHIVES = {
             "https://github.com/hermeticbuild/hermetic-launcher/archive/0dc01c7a8a4656afb921fd99e1d1014e24daf104.tar.gz",
         ],
         "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104",
+    },
+    "dx_java17_classes_linux_arm64": {
+        "sha256": "aa21c1ce1ae19bd95538f94c177cd0392c697687c669a21bdd32b151fba58a80",
+        "strip_prefix": "jdk-17.0.21.1-lite",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-aarch64-lite.tar.gz",
+        ],
+        "version": "17.0.21.1+5",
+    },
+    "dx_java17_classes_linux_x86_64": {
+        "sha256": "fc3336f354d26d8ebd28f19a945cf3e0139a32087b313e5384620e2da4a9178c",
+        "strip_prefix": "jdk-17.0.21.1-lite",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-linux-amd64-lite.tar.gz",
+        ],
+        "version": "17.0.21.1+5",
+    },
+    "dx_java17_classes_macos_arm64": {
+        "sha256": "05258e8488589f790f26401885cff6ffc244bf41c0ad65e089851e4685eb8040",
+        "strip_prefix": "jdk-17.0.21.1-lite.jdk",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-aarch64-lite.tar.gz",
+        ],
+        "version": "17.0.21.1+5",
+    },
+    "dx_java17_classes_macos_x86_64": {
+        "sha256": "4a6927a3f707a76ed90944bada9211b8ac4a76bf51d9c60287e62bc78dcfbd73",
+        "strip_prefix": "jdk-17.0.21.1-lite.jdk",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-macos-amd64-lite.tar.gz",
+        ],
+        "version": "17.0.21.1+5",
+    },
+    "dx_java17_classes_windows_arm64": {
+        "sha256": "3a49b32476a0f4cffa22b8f3d3926731a06fc461736b4f1eac6aa1ba3a384649",
+        "strip_prefix": "jdk-17.0.21.1-lite",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-aarch64-lite.zip",
+        ],
+        "version": "17.0.21.1+5",
+    },
+    "dx_java17_classes_windows_x86_64": {
+        "sha256": "508582e96487cd22290e51ace43f6d3387308ac79a08c96e8b433324cbda8989",
+        "strip_prefix": "jdk-17.0.21.1-lite",
+        "urls": [
+            "https://download.bell-sw.com/java/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-amd64-lite.zip",
+        ],
+        "version": "17.0.21.1+5",
     },
     "dx_javabuilder_blaze_javac_main": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",

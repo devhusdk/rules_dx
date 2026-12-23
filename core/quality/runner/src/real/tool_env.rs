@@ -2,9 +2,9 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
 use dx_host::Os;
-use quality_adapter::parsers::cue;
 use quality_exec_schema::env_key;
 use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_plan_types::cue;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -39,13 +39,6 @@ const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
 const SYSTEM32_PATH: Op = Op::WindowsSet("PATH", Value::System32);
 
 const ROWS: &[Row] = &[
-    Row {
-        ops: &[
-            Op::Set("SOURCE_DATE_EPOCH", Value::Text("315532800")),
-            Op::Set("TZ", Value::Text("UTC")),
-        ],
-        tool: "asciidoctor",
-    },
     Row {
         ops: &[
             Op::Set("HOME", Value::ScratchDir(BICEP_HOME_REL)),
@@ -150,6 +143,10 @@ const ROWS: &[Row] = &[
             Op::Set("TFLINT_LOG", Value::Text("")),
         ],
         tool: "tflint",
+    },
+    Row {
+        ops: &[Op::Unset("SOURCE_DATE_EPOCH")],
+        tool: "tinymist",
     },
     Row {
         ops: &[

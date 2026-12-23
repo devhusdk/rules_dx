@@ -5,7 +5,7 @@ use crate::test_support::Harness;
 use dx_cli_testing::graph_rule;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::plan_summaries;
-use dx_plan::resolve::rule_graph::QUERY_FLAGS;
+use dx_plan::resolve::rule_graph::query_flags;
 use std::path::PathBuf;
 
 fn graph_calls(harness: &Harness) -> usize {
@@ -15,8 +15,8 @@ fn graph_calls(harness: &Harness) -> usize {
         .borrow()
         .iter()
         .filter(|argv| {
-            argv.windows(QUERY_FLAGS.len())
-                .any(|flags| flags.iter().eq(QUERY_FLAGS.iter()))
+            argv.windows(query_flags().len())
+                .any(|flags| flags.iter().eq(query_flags().iter()))
         })
         .count()
 }

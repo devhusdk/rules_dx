@@ -1,4 +1,5 @@
 use super::shard::{KILLED, Out, Planned, Shard, Texts, commands};
+use quality_commands::exec;
 use quality_exec::schema::Command;
 use quality_result::proto::{Diagnostic, Severity};
 
@@ -37,7 +38,11 @@ pub(super) fn tool_env(command: &Command) -> Vec<(&str, String)> {
     command
         .env
         .iter()
-        .filter(|pair| !["TMPDIR", "TEMP", "TMP", "LANG", "TZ"].contains(&pair.0.as_str()))
+        .filter(|pair| {
+            let key = pair.0.as_str();
+            !["TMPDIR", "TEMP", "TMP", "LANG"].contains(&key)
+                && exec::FIXED_ENV.iter().all(|fixed| fixed.0 != key)
+        })
         .map(|pair| (pair.0.as_str(), pair.1.replace('\\', "/")))
         .collect()
 }

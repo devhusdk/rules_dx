@@ -7,8 +7,9 @@ mod real;
 pub mod request;
 pub mod split;
 
-use quality_parse::outcome::{FileInput, RunnerError};
-use quality_result::MAX_COMPLETED_ROUNDS;
+use quality_plan_types::outcome::{FileInput, RunnerError};
+
+const MAX_ROUNDS: u32 = 10;
 
 #[must_use]
 #[inline]
@@ -16,6 +17,6 @@ pub fn max_rounds_for_capability(capability: &str) -> u32 {
     if capability == "typecheck" {
         1
     } else {
-        MAX_COMPLETED_ROUNDS
+        MAX_ROUNDS
     }
 }

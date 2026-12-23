@@ -1,10 +1,10 @@
 use alloc::collections::BTreeMap;
 
-use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
 
 use crate::cabal_fields::is_name;
-use crate::{Error, checked, is_version};
+use crate::{Error, is_version, yaml};
 
 pub const LOCK: &str = "stack.yaml.lock";
 
@@ -162,13 +162,6 @@ pub fn lock(text: &str) -> Result<Lock, Error> {
 #[inline]
 pub fn snapshot(text: &str) -> Result<Vec<Package>, Error> {
     Ok(hackage(yaml::<SnapshotLayer>(text)?.0))
-}
-
-fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
-    yaml_serde::from_str(checked(text)?).map_err(|error| Error {
-        line: error.location().map(|location| location.line()),
-        message: error.to_string(),
-    })
 }
 
 fn hackage(locations: impl IntoIterator<Item = PackageLocation>) -> Vec<Package> {

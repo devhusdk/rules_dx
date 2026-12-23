@@ -2,6 +2,7 @@ use alloc::fmt;
 use core::error::Error;
 use core::iter::once;
 use core::time::Duration;
+use std::env;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -265,6 +266,9 @@ pub fn git(cwd: &Path) -> Command {
 #[inline]
 #[must_use]
 pub fn git_ignores(root: &Path, path: &Path) -> bool {
+    if env::var_os("GIT_DIR").is_none() && outside_repository(root) {
+        return false;
+    }
     check_ignore(&mut git(root), path)
 }
 
@@ -276,6 +280,21 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
         let _: &mut Command = command.arg("--work-tree=.");
     }
     check_ignore(&mut command, path)
+}
+
+#[inline]
+#[must_use]
+pub fn outside_repository(root: &Path) -> bool {
+    root.canonicalize().is_ok_and(|dir| {
+        dir.ancestors().all(|above| {
+            above.join(".git").symlink_metadata().is_err_and(|error| {
+                matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                )
+            })
+        })
+    })
 }
 
 fn check_ignore(command: &mut Command, path: &Path) -> bool {

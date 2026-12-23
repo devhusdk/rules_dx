@@ -69,19 +69,6 @@ pub(crate) fn incompatible_changes(output: &str) -> Vec<String> {
     changes
 }
 
-fn proxy_escape(path: &str) -> String {
-    let mut out = String::new();
-    for ch in path.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('!');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
 fn proxy_previous(list: &str, tag: &str) -> Option<String> {
     highest_below(
         list.lines()
@@ -283,7 +270,7 @@ fn go_proxy_baseline(
     tag: &str,
     dir: &Path,
 ) -> Result<Option<(String, PathBuf)>, GoApiError> {
-    let base = format!("{GO_PROXY}/{}/@v", proxy_escape(path));
+    let base = format!("{GO_PROXY}/{}/@v", dx_gomod::proxy_escape(path));
     let Some(list) = fetch(&format!("{base}/list"), 1 << 20)? else {
         return Ok(None);
     };
@@ -330,11 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn proxy_paths_escape_capitals_and_pick_the_version_below() {
-        assert_eq!(
-            proxy_escape("github.com/Azure/SDK"),
-            "github.com/!azure/!s!d!k"
-        );
+    fn the_proxy_list_gives_the_version_below() {
         let list = "v1.0.0\nv1.2.0\nv1.3.0-rc.1\nv2.0.0\n";
         assert_eq!(proxy_previous(list, "v1.3.0").as_deref(), Some("v1.2.0"));
         assert_eq!(proxy_previous(list, "v1.0.0"), None);

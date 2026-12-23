@@ -2,7 +2,7 @@ use crate::config::parse;
 use crate::curated_defaults_gen::{
     CROSS_FAMILY_TOOLS, FAMILIES, OPT_IN_FAMILIES, SUPPORTED, TOOLS,
 };
-use crate::select::{SelectionProblem, effective};
+use crate::select::{SelectionProblem, closest, edit_distance, effective};
 
 fn problem(text: &str) -> SelectionProblem {
     effective(Some(&parse(text).unwrap())).unwrap_err()
@@ -217,4 +217,35 @@ fn a_full_list_names_each_tool_once() {
     let config = parse("[families.rust]\nlint = [\"clippy\", \"clippy\"]\n").unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["rust"].lint, ["clippy"]);
+}
+
+#[test]
+fn edit_distance_counts_changed_characters() {
+    for (source, target, want) in [
+        ("", "", 0),
+        ("", "abc", 3),
+        ("abc", "", 3),
+        ("abc", "abc", 0),
+        ("pythn", "python", 1),
+        ("kitten", "sitting", 3),
+        ("\u{e6}b", "ab", 1),
+    ] {
+        assert_eq!(edit_distance(source, target), want, "{source} {target}");
+    }
+}
+
+#[test]
+fn a_hint_allows_one_change_per_three_characters() {
+    for (name, candidate, want) in [
+        ("clipy", "clippy", Some("clippy")),
+        ("abcdefXYZ", "abcdefghi", Some("abcdefghi")),
+        ("abcdeWXYZ", "abcdefghi", None),
+        ("\u{e6}\u{e6}\u{e6}def", "abcdef", None),
+    ] {
+        assert_eq!(
+            closest(name, [candidate].into_iter()).as_deref(),
+            want,
+            "{name}"
+        );
+    }
 }

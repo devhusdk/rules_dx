@@ -27,7 +27,6 @@ toml = { version = "1", default-features = false, features = [
 ] }
 tracing = "0.1"
 url = "2"
-yaml_serde = "0.10"
 yarn-lock-parser = "0.14"
 
 [dev-dependencies]

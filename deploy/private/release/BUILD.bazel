@@ -61,6 +61,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",

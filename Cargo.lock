@@ -1695,7 +1695,6 @@ dependencies = [
  "toml",
  "tracing",
  "url",
- "yaml_serde",
  "yarn-lock-parser",
 ]
 

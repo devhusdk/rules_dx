@@ -3,9 +3,9 @@ use super::fixtures::{
     parsed, planned_from, request_flags, run, scratch_path, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
-use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
+use super::routes::{CLIPPY_FIXES, FIX_ROUTES, UPSTREAM_ONLY};
 use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS, ZIZMOR};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
@@ -473,6 +473,42 @@ fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
         assert_eq!(
             split.terminal_diagnostics, full.terminal_diagnostics,
             "{}",
+            case.id
+        );
+    }
+}
+
+fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
+    let out = root.join("upstream.pb");
+    let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
+    args.extend(request_flags(request.to_str().unwrap()));
+    quality_upstream_only::run_args(&args).unwrap();
+    decode_validated(&fs::read(out).unwrap()).unwrap()
+}
+
+fn owned_args(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+#[test]
+fn the_upstream_only_entry_writes_the_result_of_the_full_runner_for_every_upstream_tool() {
+    let covered: BTreeSet<&str> = UPSTREAM_ONLY.iter().map(|case| case.id).collect();
+    let missing: Vec<&str> = crate::real::upstream_only_tools()
+        .into_iter()
+        .filter(|tool| !covered.contains(tool))
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
+    let cases = UPSTREAM_ONLY
+        .iter()
+        .map(|case| (case, false))
+        .chain([(&CLIPPY_FIXES, false), (&CLIPPY_FIXES, true)]);
+    for (case, unsafe_fixes) in cases {
+        let (_dir, root, request) = upstream_request(case);
+        edited(&request, |doc| doc["unsafe_fixes"] = json!(unsafe_fixes));
+        assert_eq!(
+            upstream_only_result(&root, &request),
+            full_runner_result(&root, &request),
+            "{} with unsafe fixes {unsafe_fixes}",
             case.id
         );
     }

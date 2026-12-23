@@ -10,6 +10,7 @@ rust_library(
     name = "quality_parse_lib",
     srcs = [
         "src/action.rs",
+        "src/clippy_fixes.rs",
         "src/delegated.rs",
         "src/entry.rs",
         "src/lib.rs",
@@ -21,6 +22,7 @@ rust_library(
     visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/path_core:dx_path_core",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/markup:quality_parsers_markup",
@@ -41,6 +43,7 @@ rust_test(
     size = "small",
     srcs = [
         "src/action.rs",
+        "src/clippy_fixes.rs",
         "src/delegated.rs",
         "src/entry.rs",
         "src/lib.rs",
@@ -53,6 +56,7 @@ rust_test(
     crate_root = "src/lib.rs",
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",

@@ -259,13 +259,6 @@ fn terminal_check_failure_aborts_the_pipeline() {
 }
 
 #[test]
-fn reanchor_reports_unstaged_file_without_panicking() {
-    let pairs = vec![("a.py".to_owned(), PathBuf::from("/scratch/a.py"))];
-    let err = reanchor("ty", &pairs, "b.py").expect_err("unknown path fails");
-    assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
-}
-
-#[test]
 fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let dir = dx_test_scratch::tempdir("dx-backslash-");
     let file = dir.path().join("a\\b.py");

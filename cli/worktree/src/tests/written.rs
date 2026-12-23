@@ -328,11 +328,7 @@ fn a_long_list_of_blocking_files_is_cut() {
         dx_testing::write(&slot.path.join(format!("{index}.mine")), "x\n");
     }
     let refused = slot.release().expect_err("kept");
-    assert!(
-        refused.message.contains("10.mine, "),
-        "{}",
-        refused.message
-    );
+    assert!(refused.message.contains("10.mine, "), "{}", refused.message);
     assert!(
         refused.message.ends_with("19.mine and 2 more"),
         "{}",

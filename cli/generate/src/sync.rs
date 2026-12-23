@@ -48,7 +48,9 @@ impl SyncError {
     pub fn in_workspace(self, root: &Path) -> DxError {
         let place = match self {
             Self::Generate(problem) => return problem.into(),
-            Self::Io { ref path, .. } | Self::NotDxState { ref path } => Location::within(root, path),
+            Self::Io { ref path, .. } | Self::NotDxState { ref path } => {
+                Location::within(root, path)
+            }
             Self::Load(problem) => return problem.into(),
             Self::Module(ref error) => Location::within(root, error.path()),
         };
@@ -243,8 +245,7 @@ fn write_files(
     for (file, paths) in &snapshot.dx_refs {
         for path in paths {
             let under = format!("{path}/");
-            if files.contains_key(path)
-                || files.keys().any(|rendered| rendered.starts_with(&under))
+            if files.contains_key(path) || files.keys().any(|rendered| rendered.starts_with(&under))
             {
                 continue;
             }

@@ -145,6 +145,20 @@ _tool_output = rule(
     attrs = {"built": attr.label(cfg = "exec", mandatory = True, doc = "The target.")},
 )
 
+def _runner_impl(ctx):
+    link = ctx.actions.declare_symlink(ctx.label.name + ".link")
+    ctx.actions.symlink(output = link, target_path = "elsewhere")
+    return [DefaultInfo(files = ctx.attr.built[DefaultInfo].files, runfiles = ctx.runfiles(files = ctx.files.data + [link]))]
+
+_runner = rule(
+    implementation = _runner_impl,
+    doc = "Returns the outputs of one target and runs with those of others and an unresolved symlink.",
+    attrs = {
+        "built": attr.label(mandatory = True, doc = "The target with the default outputs."),
+        "data": attr.label_list(mandatory = True, doc = "The targets with the runfiles."),
+    },
+)
+
 _TOYS = {
     "fixed": {"contents": ["fixed"]},
     "fixed_tree": {"contents": ["fixed"], "tree": True},
@@ -174,7 +188,7 @@ _READERS = {
 
 def rebuilt_identical_behaviour_test(name):
     """Declares the toy targets, each with a manual rebuilt_identical_test, and the test name that runs them all."""
-    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["hidden_tool", "no_action", "template", "tool_output"]}
+    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["hidden_tool", "no_action", "runfile", "stable_runfile", "template", "tool_output"]}
     for toy, kwargs in _TOYS.items():
         _toy(name = toys[toy][1:], testonly = True, tags = ["manual"], tool = ":rebuilt_identical_toy", **kwargs)
     for toy, kwargs in _READERS.items():
@@ -183,6 +197,8 @@ def rebuilt_identical_behaviour_test(name):
     _toy(name = toys["hidden_tool"][1:], testonly = True, contents = ["fixed"], hidden_tool = ":" + name + "_tool_provider", tags = ["manual"])
     _template(name = toys["template"][1:], testonly = True, src = toys["fixed_tree"], tags = ["manual"])
     _tool_output(name = toys["tool_output"][1:], testonly = True, built = toys["fixed"], tags = ["manual"])
+    for toy, dep in {"runfile": "random", "stable_runfile": "mode"}.items():
+        _runner(name = toys[toy][1:], testonly = True, built = toys["fixed"], data = [toys[dep]], tags = ["manual"])
     native.filegroup(name = toys["no_action"][1:], srcs = ["rebuilt_identical_tests.bzl"], tags = ["manual"])
     tests = {toy: {"targets": [target]} for toy, target in toys.items()} | {
         "external_given": {"given_toolchains": ["cc"], "targets": [toys["external_given"]]},

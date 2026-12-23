@@ -101,6 +101,11 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}_test (module 'hello_tests')...*failed*",
     failing_test = ":fail_subject_test",
+    identical = {"given_toolchains": [
+        "cc",
+        "coreutils",
+        "rust",
+    ]},
     lang = "erlang",
     lock = {
         "binary": "//erlang/tests/conformance/lock:lock_hello",

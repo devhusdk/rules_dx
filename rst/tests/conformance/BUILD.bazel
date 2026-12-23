@@ -41,6 +41,7 @@ dx_conformance_suite(
         "coverage_test": "rst has no test rule",
         "cross_test": "rst has no binary rule",
         "fail_test": "rst has no test rule",
+        "identical_test": "rst has only lint and format; nothing is built",
         "lock_test": "rst has no package manager",
         "pass_test": "rst has no test rule",
         "runfiles_test": "rst has no binary rule",

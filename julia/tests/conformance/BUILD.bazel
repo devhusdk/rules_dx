@@ -68,6 +68,7 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "{case}: Test Failed",
     failing_test = ":fail_subject_test",
+    identical = {"given_toolchains": ["julia"]},
     lang = "julia",
     lock = {
         "binary": "//julia/tests/conformance/lock:lock_hello",

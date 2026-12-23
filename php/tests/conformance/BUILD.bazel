@@ -105,6 +105,10 @@ dx_conformance_suite(
     failing_case = "testCase",
     failing_pattern = "FailTest::{case}",
     failing_test = ":fail_subject_test",
+    identical = {"given_toolchains": [
+        "cc",
+        "rust",
+    ]},
     lang = "php",
     lock = {
         "binary": ":lock_hello",

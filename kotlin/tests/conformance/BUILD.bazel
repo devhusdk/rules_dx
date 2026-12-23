@@ -86,6 +86,13 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "AssertionError: {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "given_toolchains": ["java"],
+        "tools": [
+            "@rules_kotlin//src/main/kotlin:build",
+            "@rules_kotlin//src/main/kotlin:jdeps_merger",
+        ],
+    },
     lang = "kotlin",
     lock = {
         "binary": ":lock_hello",

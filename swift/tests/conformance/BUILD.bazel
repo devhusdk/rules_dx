@@ -86,6 +86,7 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "Test {case}() recorded an issue",
     failing_test = ":fail_subject_test",
+    identical = {"given_toolchains": ["cc"]},
     lang = "swift",
     lock = {
         "binary": ":lock_hello",

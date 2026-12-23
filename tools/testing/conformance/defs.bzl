@@ -14,12 +14,13 @@ load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
 visibility(["//..."])
 
-TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
+TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
 
 _QUALITY_TESTS = {
     "format": ["format_test", "format_error_test"],
@@ -30,6 +31,8 @@ _QUALITY_KEYS = {
     "format": ["clean", "format_dirty", "format_source"],
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
 }
+
+_IDENTICAL_KEYS = ["given_toolchains", "targets", "tools", "unstable_mnemonics"]
 
 _QUALITY_CONFIG = "default"
 
@@ -523,9 +526,24 @@ def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
         **kwargs,
     )
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def identical_targets(binary, identical, not_applicable):
+    """Returns the targets that identical_test builds twice: the binary, unless the language has none that runs, and those of the suite."""
+    return ([] if "build_test" in not_applicable else [binary]) + identical.get("targets", [])
+
+def identical_error(identical, targets, runs):
+    """Returns what is wrong with the identical argument of a suite, or an empty string."""
+    unknown = [key for key in identical if key not in _IDENTICAL_KEYS]
+    if unknown:
+        return "identical has unknown key %r" % unknown[0]
+    if runs and not targets:
+        return "identical_test needs identical targets, or a pending or not_applicable entry"
+    return ""
+
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
+    identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, tools, given_toolchains and
+    unstable_mnemonics.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -554,6 +572,11 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             fail("%s: runfiles is set but runfiles_test is pending or not applicable" % lang)
     elif _compatible_with(lang, "runfiles_test", not_applicable) != ["@platforms//:incompatible"]:
         fail("%s: runfiles_test needs runfiles, or a pending or not_applicable entry" % lang)
+    twice = identical_targets(binary, identical, not_applicable)
+    identical_compatible = _compatible_with(lang, "identical_test", not_applicable)
+    error = identical_error(identical, twice, identical_compatible != ["@platforms//:incompatible"])
+    if error:
+        fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
     _coverage_off_subject(
@@ -601,7 +624,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     }
     _manifest(
         name = prefix + "manifest",
-        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
+        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
         visibility = ["//:__subpackages__"],
     )
     for test, (subject, mode, text) in runs.items():
@@ -637,6 +660,18 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
         **kwargs,
     )
+
+    if twice:
+        rebuilt_identical_test(
+            name = prefix + "identical_test",
+            size = size,
+            given_toolchains = identical.get("given_toolchains", []),
+            target_compatible_with = identical_compatible,
+            targets = twice,
+            tools = identical.get("tools", []),
+            unstable_mnemonics = identical.get("unstable_mnemonics", []),
+            **kwargs,
+        )
 
     if lock:
         _case(

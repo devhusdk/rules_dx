@@ -79,6 +79,7 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "FAIL!  : FailTest::{case}()",
     failing_test = ":fail_subject_test",
+    identical = {"given_toolchains": ["cc"]},
     lang = "qt",
     not_applicable = {
         "coverage_test:windows_arm64": "Qt on Windows builds with MSVC, which has no coverage",

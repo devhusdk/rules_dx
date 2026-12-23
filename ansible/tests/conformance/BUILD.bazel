@@ -48,6 +48,7 @@ dx_conformance_suite(
         "coverage_test": "ansible has no test rule",
         "cross_test": "ansible has no binary rule",
         "fail_test": "ansible has no test rule",
+        "identical_test": "ansible has only lint and format; nothing is built",
         "pass_test": "ansible has no test rule",
         "runfiles_test": "ansible has no binary rule",
     },

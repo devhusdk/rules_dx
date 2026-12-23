@@ -29,10 +29,15 @@ _MAX_DEPTH = 10000
 _TOOLCHAINS = {
     "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
     "coreutils": ["@@+dx_pins+dx_coreutils__"],
+    "fortran": ["@@+fortran+dx_fortran_flang_rt//"],
+    "haskell": ["@@+haskell+dx_haskell_toolchains__"],
+    "java": ["@@%s//toolchains:" % Label("@rules_java").repo_name],
     "julia": ["@@//julia/private/runtime:"],
+    "lua": ["@@//lua/private/runtime:launcher"],
     "ocaml": ["@@+ocaml+dx_ocaml_toolchains__"],
     "prost": ["@@rules_rs++crate+rrprd__"],
     "rust": ["@@rules_rs++toolchains+dx_rust_toolchains//"],
+    "scala": ["@@+scala+io_bazel_rules_scala_scala_"],
     "zig": ["@@+zig_sdk+zig_"],
 }
 
@@ -43,6 +48,12 @@ def _name(file):
 def _default_files(targets):
     """Returns the default outputs of targets."""
     return depset(transitive = [target[DefaultInfo].files for target in targets]).to_list()
+
+def _results(targets, given):
+    """Returns the default outputs of targets and the generated files they run with, except those of the toolchains whose label prefixes are given."""
+    files = _default_files(targets)
+    run_with = depset(transitive = [target[DefaultInfo].default_runfiles.files for target in targets if target[DefaultInfo].default_runfiles])
+    return depset(files + [f for f in run_with.to_list() if not f.is_source and not str(f.owner).startswith(given)]).to_list()
 
 def _outputs(files):
     """Returns files in the form an action record lists its outputs."""
@@ -63,23 +74,23 @@ def _root(path):
     return path.split("/")[1]
 
 def _collect(targets, given):
-    """Returns what is behind the default outputs of targets, up to the files of the toolchains whose label prefixes are given.
+    """Returns what is behind the default outputs and the runfiles of targets, up to the files of the toolchains whose label prefixes are given.
 
     Args:
         targets: The targets of one build.
         given: The tuple of label prefixes whose files are taken as given.
     Returns:
-        A struct of the default output files, the spawn and direct actions behind them by output path, each once and in an order that both
+        A struct of the default output files, those with the generated runfiles, the spawn and direct actions behind them by output path, each once and in an order that both
         builds share, every generated file, and the files that no action the aspect saw writes.
     """
     spawned = {f.path: action for target in targets for action in target[ReplayInfo].actions.to_list() for f in action.outputs}
     direct = {f.path: action for target in targets for action in target[ReplayInfo].direct.to_list() for f in action.outputs}
-    files = _default_files(targets)
+    results = _results(targets, given)
     actions = {}
     links = {}
     unwritten = []
     seen = {}
-    pending = files
+    pending = results
     for _ in range(_MAX_DEPTH):
         inputs = []
         for f in pending:
@@ -103,7 +114,7 @@ def _collect(targets, given):
             break
     if pending:
         fail("more than %d actions follow one another" % _MAX_DEPTH)
-    return struct(actions = actions, files = files, links = links, seen = seen, unwritten = unwritten)
+    return struct(actions = actions, files = _default_files(targets), links = links, results = results, seen = seen, unwritten = unwritten)
 
 def _by_identity(actions):
     """Returns the actions of one build by what the same action of the other build has in common with them, one per configuration."""
@@ -121,8 +132,8 @@ def _file_problems(first, second, given):
         for path, f in first.seen.items()
         if path in second.seen and not str(f.owner).startswith(given) and (path in default or not is_exec(path))
     ]
-    if [_name(f) for f in first.files] != [_name(f) for f in second.files]:
-        problems.append("the builds have different default outputs")
+    if [_name(f) for f in first.results] != [_name(f) for f in second.results]:
+        problems.append("the builds have different default outputs or runfiles")
     unwritten = {}
     for f in first.unwritten + second.unwritten:
         if f.path not in first.seen or f.path not in second.seen:
@@ -154,11 +165,11 @@ def _pairs(first, second):
     return pairs, problems
 
 def _unstable_problems(pairs, files, unstable):
-    """Returns the problems with the mnemonics in unstable: one without an action hides nothing, and one that writes a default output hides a difference in the result."""
+    """Returns the problems with the mnemonics in unstable: one without an action hides nothing, and one that writes a default output or a runfile hides a difference in the result."""
     default = {f.path: True for f in files}
     found = {action.mnemonic: True for action, _ in pairs}
     return ["no action has the unstable mnemonic " + mnemonic for mnemonic in unstable if mnemonic not in found] + [
-        "the unstable %s of %s writes a default output: %s" % (action.mnemonic, action.label, _name(f))
+        "the unstable %s of %s writes a default output or a runfile: %s" % (action.mnemonic, action.label, _name(f))
         for action, _ in pairs
         if action.mnemonic in unstable
         for f in action.outputs
@@ -171,7 +182,7 @@ def _compared_actions(variants, tools, given, unstable):
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
     problems = _file_problems(first, second, given)
     pairs, unpaired = _pairs(first, second)
-    problems += unpaired + _unstable_problems(pairs, first.files, unstable)
+    problems += unpaired + _unstable_problems(pairs, first.results, unstable)
     builds = []
     staged = []
     for action, other in pairs:
@@ -184,13 +195,17 @@ def _compared_actions(variants, tools, given, unstable):
             if replayed:
                 problems.append("both builds share the unstable %s of %s, so they cannot show that its outputs differ" % (action.mnemonic, action.label))
             continue
+        dangling = [_name(f) for f in action.outputs if f.is_symlink]
+        if dangling:
+            problems.append("%s %s writes an unresolved symlink, which the test cannot read: %s" % (action.label, action.mnemonic, dangling[0]))
+            continue
         reason = skip_reason(record, tools) if replayed else ""
         if reason:
             problems.append("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason))
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
         builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None))
-    links = [(f, other) for f, other in zip(first.files, second.files) if f.path in first.links and f.path != other.path]
+    links = [(f, other) for f, other in zip(first.results, second.results) if f.path in first.links and f.path != other.path and not f.is_symlink]
     for f, other in links:
         staged.append(depset([f, other]))
         builds.append(_build(first.links[f.path].label, first.links[f.path].mnemonic, [f], [other]))
@@ -237,7 +252,7 @@ rebuilt_identical_test = rule(
             doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
         ),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
-        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or have one action key in both builds."),
+        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",
             executable = True,

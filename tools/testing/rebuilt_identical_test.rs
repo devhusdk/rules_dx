@@ -31,6 +31,7 @@ mod tests {
         ("NO_ACTION", &["no spawn action"]),
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
+        ("RUNFILE", &["_random_random.txt (", REPLAY]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
@@ -54,7 +55,7 @@ mod tests {
             "UNSTABLE_OUTPUT",
             &[
                 "the unstable RebuiltIdenticalToy of ",
-                " writes a default output: ",
+                " writes a default output or a runfile: ",
             ],
         ),
     ];
@@ -87,6 +88,7 @@ mod tests {
             "FIXED_TREE",
             "LISTED_TOOL",
             "MODE",
+            "STABLE_RUNFILE",
             "TWO_STABLE_CONFIGURATIONS",
             "UNSTABLE_INTERMEDIATE",
         ] {

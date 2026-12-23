@@ -3,20 +3,6 @@ mod tests {
     use serde_json::{Value, json};
     use std::{env, fs};
 
-    const TESTS: [&str; 11] = [
-        "build_test",
-        "coverage_test",
-        "cross_test",
-        "fail_test",
-        "format_error_test",
-        "format_test",
-        "lint_error_test",
-        "lint_test",
-        "lock_test",
-        "pass_test",
-        "runfiles_test",
-    ];
-
     fn read(var: &str) -> String {
         let key = env::var(var).unwrap_or_else(|_| panic!("{var} must be set"));
         let path = dx_testing::rlocation(&key).expect("file must resolve from runfiles");
@@ -50,7 +36,7 @@ mod tests {
                 out.push(format!("unknown language in: {line}"));
                 continue;
             };
-            if !TESTS.contains(&test) {
+            if !entries.iter().any(|entry| entry["capability"] == test) {
                 out.push(format!("unknown test in: {line}"));
                 continue;
             }

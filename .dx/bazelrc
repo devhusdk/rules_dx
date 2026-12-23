@@ -60,6 +60,24 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
+# Run actions in UTC, so a time that a tool writes does not depend on the time zone of this host.
+common --action_env=TZ=UTC
+
+# Run host-tool actions in UTC too.
+common --host_action_env=TZ=UTC
+
+# Give tools that stamp their output the start of 1980, the first time a zip file can hold, in place of the current time.
+common --action_env=SOURCE_DATE_EPOCH=315532800
+
+# Give host-tool actions that time too.
+common --host_action_env=SOURCE_DATE_EPOCH=315532800
+
+# Give Python actions a fixed hash seed, so the order of a set is the same in every build.
+common --action_env=PYTHONHASHSEED=0
+
+# Give host-tool Python actions that seed too.
+common --host_action_env=PYTHONHASHSEED=0
+
 # On Linux, give actions only the system directories, so a program installed in /usr/local/bin cannot change a result.
 common:linux --action_env=PATH=/bin:/usr/bin
 

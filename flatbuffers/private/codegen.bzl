@@ -1,10 +1,10 @@
 """FlatBuffers C++, Rust and Java code generation (flatc from the pinned source archive)."""
 
-load("//core:stage.bzl", "check_schema_imports")
+load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library")
+load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
 visibility(["//flatbuffers", "//flatbuffers/tests"])
@@ -15,39 +15,41 @@ _COMPILER_ATTRS = {
 
 _JAVA_RUNTIME = Label("//flatbuffers:runtime_java")
 
-def _run_flatc(ctx, schemas, flags, staged, out_dir, outputs, mnemonic, progress_message):
+def _run_flatc(ctx, schemas, flags, own, outputs, mnemonic, progress_message, include_root = []):
     args = ctx.actions.args()
-    args.add_all(schemas.stage_roots, before_each = "-I")
+    args.add_all(schemas.transitive_imports, map_each = schema_root, uniquify = True, before_each = "-I")
     args.add_all(flags)
-    args.add("-o", out_dir)
-    args.add_all(staged)
+    args.add_all("--include-root", include_root, map_each = schema_root, uniquify = True)
+    args.add_all("-o", outputs[:1], map_each = schema_out_dir, expand_directories = False)
+    args.add_all([entry.staged for entry in own])
     ctx.actions.run(
         executable = ctx.executable._flatc,
         toolchain = None,
         inputs = schemas.staged,
         outputs = outputs,
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = mnemonic,
         progress_message = progress_message,
     )
 
 def _generate_cc(ctx, target, schemas):
     subdir = target.label.name + ("_fbs_obj" if ctx.attr.gen_object_api else "_fbs")
-    flags = ["--cpp", "--keep-prefix", "--include-root", schemas.stage_root] + (["--gen-object-api"] if ctx.attr.gen_object_api else [])
+    flags = ["--cpp", "--keep-prefix"] + (["--gen-object-api"] if ctx.attr.gen_object_api else [])
     headers = []
-    staged_by_dir = {}
+    schemas_by_dir = {}
     headers_by_dir = {}
-    for src, staged in zip(schemas.direct_srcs, schemas.direct_staged):
-        header = ctx.actions.declare_file(subdir + "/" + src.short_path[:-len("." + src.extension)] + "_generated.h")
+    for schema in schemas.direct_imports:
+        header = ctx.actions.declare_file(subdir + "/" + schema.path.removesuffix("." + schema.file.extension) + "_generated.h")
         headers.append(header)
-        staged_by_dir.setdefault(header.dirname, []).append(staged)
+        schemas_by_dir.setdefault(header.dirname, []).append(schema)
         headers_by_dir.setdefault(header.dirname, []).append(header)
-    for out_dir, staged in staged_by_dir.items():
-        _run_flatc(ctx, schemas, flags, staged, out_dir, headers_by_dir[out_dir], "FlatcCpp", "flatc --cpp " + str(target.label))
+    for out_dir, own in schemas_by_dir.items():
+        _run_flatc(ctx, schemas, flags, own, headers_by_dir[out_dir], "FlatcCpp", "flatc --cpp " + str(target.label), include_root = own)
     pkg = target.label.package
     return struct(srcs = [], hdrs = headers, includes = [], quote_includes = [ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + subdir])
 
-_cc_aspect = schema_cc_aspect(
+flatbuffers_cc_aspect = schema_cc_aspect(
     info = FlatBuffersInfo,
     generate = _generate_cc,
     attrs = _COMPILER_ATTRS | {"gen_object_api": attr.bool(default = False)},
@@ -56,7 +58,7 @@ _cc_aspect = schema_cc_aspect(
 flatbuffers_cc_library = schema_cc_library(
     kind = "flatbuffers",
     info = FlatBuffersInfo,
-    cc_aspect = _cc_aspect,
+    cc_aspect = flatbuffers_cc_aspect,
     runtime = Label("@dx_flatbuffers//:runtime_cc"),
     doc = "C++ headers and runtime for flatbuffers_library schemas. Each library's headers are generated once, by its own aspect.",
     attrs = {"gen_object_api": attr.bool(default = False, doc = "Also generate the object API (--gen-object-api).")},
@@ -64,10 +66,10 @@ flatbuffers_cc_library = schema_cc_library(
 
 def _generate_java(ctx, target, schemas, path):
     tree = ctx.actions.declare_directory(path)
-    _run_flatc(ctx, schemas, ["--java"], schemas.direct_staged, tree.path, [tree], "FlatcJava", "flatc --java " + str(target.label))
+    _run_flatc(ctx, schemas, ["--java"], schemas.direct_imports, [tree], "FlatcJava", "flatc --java " + str(target.label))
     return [tree]
 
-_java_aspect = schema_java_aspect(
+flatbuffers_java_aspect = schema_java_aspect(
     info = FlatBuffersInfo,
     generate = _generate_java,
     attrs = _COMPILER_ATTRS,
@@ -79,28 +81,21 @@ _java_aspect = schema_java_aspect(
 flatbuffers_java_library = schema_java_library(
     kind = "flatbuffers",
     info = FlatBuffersInfo,
-    java_aspect = _java_aspect,
+    java_aspect = flatbuffers_java_aspect,
     runtime = _JAVA_RUNTIME,
     doc = "Java classes and runtime for flatbuffers_library schemas. Each library is generated and compiled once, by its own aspect.",
 )
 
-_RUST_IDENTIFIER_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
-
-def _is_rust_identifier(text):
-    return text != "" and not text[0].isdigit() and len([c for c in text.elems() if c not in _RUST_IDENTIFIER_CHARS]) == 0
-
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[FlatBuffersInfo]
     root = resolve_root("flatbuffers_rust_library", ctx.label, ctx.attr.library, ctx.file.root)
-    base = root.basename[:-len("." + root.extension)]
-    if not _is_rust_identifier(base):
-        fail("flatbuffers_rust_library {}: root schema {} names Rust module {}_generated, which is no Rust identifier; rename the schema".format(ctx.label, root.short_path, base))
+    module = schema_rust_module("flatbuffers_rust_library", root.short_path, root.basename.removesuffix("." + root.extension) + "_generated")
     check_schema_imports(ctx, "flatbuffers", [info])
-    generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + base + "_generated.rs")
-    staged = info.direct_staged[info.direct_srcs.index(root)]
-    _run_flatc(ctx, info, ["--rust", "--gen-all"], [staged], generated.dirname, [generated], "FlatcRust", "flatc --rust " + root.short_path)
+    generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + module + ".rs")
+    schema = info.direct_imports[info.direct_srcs.index(root)]
+    _run_flatc(ctx, info, ["--rust", "--gen-all"], [schema], [generated], "FlatcRust", "flatc --rust " + root.short_path)
     lib = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/lib.rs")
-    ctx.actions.write(lib, "pub mod {0}_generated;\npub use {0}_generated::*;\n".format(base))
+    ctx.actions.write(lib, "pub mod {0};\npub use {0}::*;\n".format(module))
     return [
         DefaultInfo(files = depset([lib, generated])),
         dx_quality_sources([], [], str(ctx.label)),

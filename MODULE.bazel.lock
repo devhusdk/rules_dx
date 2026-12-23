@@ -441,7 +441,7 @@
   "moduleExtensions": {
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "y8NI59x5vtfZ+p4vEGpZsh8JyKMTUvDvrZB+1axoIPQ=",
+        "bzlTransitiveDigest": "OHC4XUUbCK9pWOidBC8+pX2Bk3WtjVjpDYwkidvVib8=",
         "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",

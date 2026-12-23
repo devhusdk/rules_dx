@@ -3,7 +3,7 @@ load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
-load(":toolchain_tests.bzl", "kotlin_compile_locale_test", "kotlin_report_unused_deps_off_test")
+load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_report_unused_deps_off_test")
 
 package(
     default_testonly = True,
@@ -70,6 +70,11 @@ kotlin_test(
         ":hello_lib",
         "@maven//:junit_junit",
     ],
+)
+
+kotlin_binary_coverage_runner_test(
+    name = "binary_coverage_runner_test",
+    binary = ":hello",
 )
 
 kotlin_report_unused_deps_off_test(name = "report_unused_deps_off_test")

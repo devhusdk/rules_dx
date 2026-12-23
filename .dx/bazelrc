@@ -39,9 +39,6 @@ build --features=external_include_paths
 # Do the same for tools built in the exec configuration.
 build --host_features=external_include_paths
 
-# Keep the Zig cache in the execution root, not in a host directory that every build shares.
-common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache
-
 # Apply the linux, macos and windows config lines on matching hosts.
 common --enable_platform_specific_config
 

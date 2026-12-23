@@ -640,7 +640,7 @@ mod tests {
     use super::*;
     use crate::test_support;
     use crate::test_support::{
-        NoRunner, event, event_kinds, invocation, json_events, run, run_with,
+        NoRunner, adopt, event, event_kinds, invocation, json_events, run, run_with,
     };
     use dx_adopt::MODULE_VERSION;
     use dx_plan::args::Agent;
@@ -1167,8 +1167,7 @@ mod tests {
     fn status_files_lists_every_planned_file_and_flags_a_stale_pin() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
-        let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(init_code, 0i32, "{init_err}");
+        adopt(&root);
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 0i32, "{err}");
         let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
@@ -1252,8 +1251,7 @@ mod tests {
     fn status_default_output_omits_file_records() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-nofiles-");
         let root = scratch.path().to_path_buf();
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32, "{err}");
+        adopt(&root);
         let (_code, out, _err) = run(&invocation(&["status"]), &root);
         assert!(out.lines().all(|line| !line.starts_with("file ")), "{out}");
     }

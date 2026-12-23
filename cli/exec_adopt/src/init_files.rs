@@ -593,7 +593,7 @@ pub(super) fn drift(root: &Path, prefix: &str, files: &[InitFile]) -> Drift {
 #[cfg(test)]
 mod tests {
     use super::{plan, plan_for};
-    use crate::test_support::{drift_of, invocation, run};
+    use crate::test_support::{adopt_for_every_agent, drift_of, invocation, run};
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_adopt::preset::GITIGNORE;
     use dx_plan::args::{Agent, Ci};
@@ -945,11 +945,7 @@ mod tests {
     fn a_removed_planned_file_is_missing_only_when_essential() {
         let scratch = dx_test_scratch::tempdir("dx-init-planned-removed-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for file in &files {
             let full = root.join(&file.path);
@@ -988,11 +984,7 @@ mod tests {
     fn removing_an_owned_file_after_init_is_reported_missing() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-removed-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         let paths = vec![GITIGNORE.to_owned()];
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for path in paths {
@@ -1029,11 +1021,7 @@ mod tests {
     fn drift_names_each_owned_gap() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-gaps-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         assert_eq!(drift_of(root), super::Drift::default());
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");

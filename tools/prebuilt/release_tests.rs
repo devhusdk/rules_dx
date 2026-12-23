@@ -1,7 +1,7 @@
 use super::{
     Asset, Built, GitHub, Pin, PinFile, Pins, Release, Releases, built, built_for, checked,
-    distdir, parse_pins, parse_registry, pin_texts, prune, publish, push, release_name,
-    render_pins, upload, verify,
+    parse_pins, parse_registry, pin_texts, prune, publish, push, release_name, render_pins, upload,
+    verify,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -42,12 +42,6 @@ impl GitHub for Fake {
 
     fn publish(&mut self, tag: &str, target: &str) -> Result<(), String> {
         self.calls.push(format!("publish {tag} {target}"));
-        Ok(())
-    }
-
-    fn download(&mut self, tag: &str, names: &[String], _dir: &Path) -> Result<(), String> {
-        self.calls
-            .push(format!("download {tag} {}", names.join(" ")));
         Ok(())
     }
 
@@ -376,54 +370,6 @@ fn publish_publishes_the_pinned_drafts_and_fails_on_a_missing_release() {
         error.contains("prebuilt-b-1, which does not exist"),
         "{error}"
     );
-}
-
-#[test]
-fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
-    let pins: Pins = [
-        (
-            "deadnix".to_owned(),
-            pin(
-                "prebuilt-deadnix-1",
-                &[("linux_x86_64", "s"), ("macos_arm64", "s")],
-            ),
-        ),
-        (
-            "maven_resolver".to_owned(),
-            pin("prebuilt-maven_resolver-1", &[("any", "s")]),
-        ),
-    ]
-    .into();
-    let mut gh = Fake::default();
-    drop(
-        gh.releases
-            .insert("prebuilt-deadnix-1".to_owned(), release(true, "", &[])),
-    );
-    drop(gh.releases.insert(
-        "prebuilt-maven_resolver-1".to_owned(),
-        release(false, "", &[]),
-    ));
-    let downloaded = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect("distdir");
-    assert_eq!(downloaded, ["prebuilt-deadnix-1"]);
-    assert_eq!(
-        gh.calls,
-        [
-            "releases",
-            "download prebuilt-deadnix-1 dx-deadnix-linux-x86_64 dx-deadnix-macos-arm64"
-        ]
-    );
-    drop(gh.releases.remove("prebuilt-deadnix-1"));
-    let error = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect_err("unseen");
-    assert!(
-        error.contains("prebuilt-deadnix-1, which this token cannot see"),
-        "{error}"
-    );
-    let mut idle = Fake::default();
-    assert_eq!(
-        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d")).expect("empty"),
-        Vec::<String>::new()
-    );
-    assert_eq!(idle.calls, Vec::<String>::new());
 }
 
 #[test]

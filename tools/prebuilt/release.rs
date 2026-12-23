@@ -32,7 +32,6 @@ const TIMEOUT: Duration = Duration::from_mins(30);
 
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
-       release distdir --repo OWNER/NAME --dir DIR --rc FILE
        release prune --repo OWNER/NAME --built-for SOURCE
        release verify --assets DIR --manifest FILE";
 
@@ -85,7 +84,6 @@ trait GitHub {
     fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String>;
     fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String>;
     fn publish(&mut self, tag: &str, target: &str) -> Result<(), String>;
-    fn download(&mut self, tag: &str, names: &[String], dir: &Path) -> Result<(), String>;
     fn delete(&mut self, tag: &str) -> Result<(), String>;
     fn open_pins(&mut self) -> Result<Vec<String>, String>;
 }
@@ -378,38 +376,6 @@ fn publish(gh: &mut dyn GitHub, pins: &Pins, target: &str) -> Result<Vec<String>
     Ok(published)
 }
 
-fn distdir(
-    gh: &mut dyn GitHub,
-    registry: &[Asset],
-    pins: &Pins,
-    dir: &Path,
-) -> Result<Vec<String>, String> {
-    if pins.is_empty() {
-        return Ok(Vec::new());
-    }
-    let releases = gh.releases()?;
-    let mut downloaded = Vec::new();
-    for (tool, pin) in pins {
-        let release = releases.get(&pin.release).ok_or_else(|| {
-            format!(
-                "{PINS} names release {}, which this token cannot see; reading a draft takes contents: write",
-                pin.release
-            )
-        })?;
-        if !release.draft {
-            continue;
-        }
-        let names: Vec<String> = registry
-            .iter()
-            .filter(|asset| &asset.tool == tool && pin.sha256.contains_key(&asset.key))
-            .map(|asset| asset.name.clone())
-            .collect();
-        gh.download(&pin.release, &names, dir)?;
-        downloaded.push(pin.release.clone());
-    }
-    Ok(downloaded)
-}
-
 fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
     let mut referenced = BTreeSet::new();
     for text in gh.open_pins()? {
@@ -610,15 +576,6 @@ impl GitHub for GhCli {
         .map(drop)
     }
 
-    fn download(&mut self, tag: &str, names: &[String], dir: &Path) -> Result<(), String> {
-        let mut command = self.gh(&["release", "download", tag, "--clobber", "--dir"]);
-        let _dir: &mut Command = command.arg(dir);
-        for name in names {
-            let _pattern: &mut Command = command.args(["--pattern", name]);
-        }
-        checked(command).map(drop)
-    }
-
     fn delete(&mut self, tag: &str) -> Result<(), String> {
         checked(self.gh(&["release", "delete", tag, "--yes"])).map(drop)
     }
@@ -721,20 +678,6 @@ fn run(args: &[String]) -> Result<String, String> {
                 required(&options, "target")?,
             )?;
             Ok(format!("published: {}", published.join(" ")))
-        }
-        "distdir" => {
-            let dir = PathBuf::from(required(&options, "dir")?);
-            fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
-            let downloaded = distdir(&mut github()?, &registry, &read_pins()?.tools, &dir)?;
-            let rc = required(&options, "rc")?;
-            let line = format!("common --distdir={}\n", dir.display()).replace('\\', "/");
-            fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(rc)
-                .and_then(|mut file| file.write_all(line.as_bytes()))
-                .map_err(|err| format!("{rc}: {err}"))?;
-            Ok(format!("downloaded the drafts: {}", downloaded.join(" ")))
         }
         "prune" => {
             let notes = built_for(required(&options, "built-for")?);

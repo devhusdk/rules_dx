@@ -2,6 +2,7 @@ extern crate alloc;
 
 use core::fmt;
 
+pub mod composer;
 pub mod cpanfile;
 pub mod dub;
 mod perl;

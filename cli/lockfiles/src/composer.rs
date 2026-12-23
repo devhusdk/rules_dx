@@ -1,0 +1,163 @@
+use serde_json::{Map, Value};
+
+use crate::{Error, checked, json};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Package {
+    pub branch: bool,
+    pub name: String,
+    pub version: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Requirement {
+    pub constraint: String,
+    pub dev: bool,
+    pub name: String,
+}
+
+#[inline]
+pub fn packages(text: &str) -> Result<Vec<Package>, Error> {
+    let root = json(checked(text)?)?;
+    let main = root
+        .get("packages")
+        .ok_or_else(|| Error::new("missing packages"))?;
+    let mut found = section(main, "packages")?;
+    if let Some(dev) = root.get("packages-dev").filter(|value| !value.is_null()) {
+        found.extend(section(dev, "packages-dev")?);
+    }
+    Ok(found)
+}
+
+fn section(entries: &Value, key: &str) -> Result<Vec<Package>, Error> {
+    entries
+        .as_array()
+        .ok_or_else(|| Error::new(format!("{key} is not a list")))?
+        .iter()
+        .map(|entry| package(entry, key))
+        .collect()
+}
+
+fn package(entry: &Value, key: &str) -> Result<Package, Error> {
+    let field = |name: &str| entry.get(name).and_then(Value::as_str);
+    let name = field("name").ok_or_else(|| Error::new(format!("{key} entry has no name")))?;
+    let version = field("version").ok_or_else(|| Error::new(format!("{name} has no version")))?;
+    Ok(Package {
+        branch: version.starts_with("dev-") || version.ends_with("-dev"),
+        name: name.to_owned(),
+        version: version.strip_prefix('v').unwrap_or(version).to_owned(),
+    })
+}
+
+#[inline]
+pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
+    let root = json(checked(text)?)?;
+    let manifest = object(&root, "the manifest")?;
+    let mut found = Vec::new();
+    for (key, dev) in [("require", false), ("require-dev", true)] {
+        let Some(entries) = manifest.get(key) else {
+            continue;
+        };
+        for (name, constraint) in object(entries, key)? {
+            let text_constraint = constraint
+                .as_str()
+                .ok_or_else(|| Error::new(format!("{key}.{name} must be a string")))?;
+            found.push(Requirement {
+                constraint: text_constraint.to_owned(),
+                dev,
+                name: name.clone(),
+            });
+        }
+    }
+    Ok(found)
+}
+
+fn object<'value>(value: &'value Value, place: &str) -> Result<&'value Map<String, Value>, Error> {
+    value
+        .as_object()
+        .ok_or_else(|| Error::new(format!("{place} must be an object")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_package_lists_are_read() {
+        let package = |name: &str, version: &str, branch: bool| Package {
+            branch,
+            name: name.to_owned(),
+            version: version.to_owned(),
+        };
+        for (text, expected) in [
+            (
+                "\u{feff}{\"packages\": [{\"name\": \"a/a\", \"version\": \"v1.2.0\"}, {\"name\": \"b/b\", \"version\": \"dev-main\"}], \"packages-dev\": [{\"name\": \"c/c\", \"version\": \"1.x-dev\"}]}",
+                vec![
+                    package("a/a", "1.2.0", false),
+                    package("b/b", "dev-main", true),
+                    package("c/c", "1.x-dev", true),
+                ],
+            ),
+            ("{\"packages\": [], \"packages-dev\": null}", Vec::new()),
+            ("{\"packages\": []}", Vec::new()),
+        ] {
+            assert_eq!(packages(text), Ok(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_lock_that_cannot_be_read_is_an_error() {
+        for (text, message, line) in [
+            ("{\n\"packages\": [\n", "EOF while parsing a list", Some(3)),
+            ("[]", "missing packages", None),
+            ("{}", "missing packages", None),
+            ("{\"packages\": {}}", "packages is not a list", None),
+            (
+                "{\"packages\": [], \"packages-dev\": 1}",
+                "packages-dev is not a list",
+                None,
+            ),
+            ("{\"packages\": [{}]}", "packages entry has no name", None),
+            (
+                "{\"packages\": [{\"name\": \"a/a\"}]}",
+                "a/a has no version",
+                None,
+            ),
+            ("<<<<<<< HEAD\n", "merge conflict marker on line 1", None),
+        ] {
+            let error = packages(text).expect_err(text);
+            assert!(error.to_string().starts_with(message), "{text}: {error}");
+            assert_eq!(error.line(), line, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_manifest_lists_its_requirements() {
+        let requirement = |name: &str, constraint: &str, dev: bool| Requirement {
+            constraint: constraint.to_owned(),
+            dev,
+            name: name.to_owned(),
+        };
+        assert_eq!(
+            requirements(
+                "{\"require\": {\"php\": \"^8\", \"a/a\": \"^1\"}, \"require-dev\": {\"b/b\": \"*\"}}"
+            ),
+            Ok(vec![
+                requirement("a/a", "^1", false),
+                requirement("php", "^8", false),
+                requirement("b/b", "*", true),
+            ])
+        );
+        assert_eq!(requirements("{}"), Ok(Vec::new()));
+        for (text, message) in [
+            ("[]", "the manifest must be an object"),
+            ("{\"require\": 1}", "require must be an object"),
+            (
+                "{\"require-dev\": {\"a/a\": 1}}",
+                "require-dev.a/a must be a string",
+            ),
+        ] {
+            assert_eq!(requirements(text), Err(Error::new(message)), "{text}");
+        }
+    }
+}

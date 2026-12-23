@@ -1,32 +1,23 @@
 use super::resolver::resolver;
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure, bazel,
-    composer_argv, composer_env, lang_command,
+    BackendError, BackendPlan, CheckPlan, Request, Selection, bazel, composer_argv, composer_env,
+    lang_command,
 };
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
     let dir = workspace.join(&set.dir);
     let dir_text = dir.to_string_lossy();
     let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(ref packages) = *selection {
         for package in packages {
             args.extend(["--upgrade", package]);
         }
@@ -37,15 +28,15 @@ pub(super) fn plan(
     })
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    _offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => Ok(CheckPlan::Run {
             argv: composer_argv(
                 workspace,

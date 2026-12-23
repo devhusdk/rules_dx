@@ -1,6 +1,7 @@
 use super::{dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, UvClosure, check_configured, plan_configured, strings,
+    BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
+    strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use std::fs;
@@ -37,40 +38,40 @@ fn swift_update(
     offline: bool,
     frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
-    plan_configured(
-        ws(),
-        &swift_set(),
-        &Selection::Packages(strings(packages)),
+    plan_configured(&Request {
+        workspace: ws(),
+        set: &swift_set(),
+        selection: &Selection::Packages(strings(packages)),
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 fn opam_update(offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
-    plan_configured(
-        ws(),
-        &opam_set(),
-        &Selection::Packages(vec!["astring".to_owned()]),
+    plan_configured(&Request {
+        workspace: ws(),
+        set: &opam_set(),
+        selection: &Selection::Packages(vec!["astring".to_owned()]),
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 #[test]
 fn swift_check_resolves_in_a_copy_and_compares() {
-    let plan = check_configured(
-        ws(),
-        &swift_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let plan = check_configured(&Request {
+        workspace: ws(),
+        set: &swift_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("plan");
     let CheckPlan::Sequence(runs) = plan else {
         panic!("expected a sequence");
@@ -102,15 +103,15 @@ fn swift_check_resolves_in_a_copy_and_compares() {
         (Selection::Full, true),
         (Selection::Packages(strings(&["a"])), false),
     ] {
-        let _unused = check_configured(
-            ws(),
-            &swift_set(),
-            &request,
+        let _unused = check_configured(&Request {
+            workspace: ws(),
+            set: &swift_set(),
+            selection: &request,
             offline,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
         .unwrap_err();
     }
 }
@@ -195,15 +196,15 @@ fn opam_update_refuses_frozen_and_offline() {
 
 #[test]
 fn opam_check_dry_runs_the_locked_install() {
-    let plan = check_configured(
-        ws(),
-        &opam_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let plan = check_configured(&Request {
+        workspace: ws(),
+        set: &opam_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("plan");
     let CheckPlan::Run { argv, .. } = plan else {
         panic!("expected a run");
@@ -220,15 +221,15 @@ fn opam_check_dry_runs_the_locked_install() {
         ]
     );
     assert!(matches!(
-        check_configured(
-            ws(),
-            &opam_set(),
-            &Selection::Full,
-            true,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        ),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &opam_set(),
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -257,15 +258,15 @@ fn pub_plan(
     offline: bool,
     frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
-    plan_configured(
+    plan_configured(&Request {
         workspace,
-        &pub_set(),
-        request,
+        set: &pub_set(),
+        selection: request,
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 #[test]
@@ -326,15 +327,15 @@ fn a_pubspec_it_cannot_read_fails_the_update_and_the_check() {
     let dir = pub_workspace("");
     fs::write(dir.path().join("app/pubspec.yaml"), b"\xff").expect("bytes");
     let update = pub_plan(dir.path(), &Selection::Full, false, false).map(|_| ());
-    let check = check_configured(
-        dir.path(),
-        &pub_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let check = check_configured(&Request {
+        workspace: dir.path(),
+        set: &pub_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .map(|_| ());
     for (verb, result) in [("update", update), ("check", check)] {
         let error = result.expect_err(verb);
@@ -378,15 +379,15 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
 fn flutter_pub_check_enforces_the_lockfile() {
     let dir = pub_workspace(FLUTTER_PUBSPEC);
     let check = |offline| {
-        check_configured(
-            dir.path(),
-            &pub_set(),
-            &Selection::Full,
+        check_configured(&Request {
+            workspace: dir.path(),
+            set: &pub_set(),
+            selection: &Selection::Full,
             offline,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let Ok(CheckPlan::Run { argv, .. }) = check(true) else {
         panic!("expected a run");
@@ -414,15 +415,15 @@ fn pub_check_runs_the_lock_step_check() {
     let dir = pub_workspace("name: app\n");
     let app = dir.path().join("app").display().to_string();
     let check = |offline, request: &Selection| {
-        check_configured(
-            dir.path(),
-            &pub_set(),
-            request,
+        check_configured(&Request {
+            workspace: dir.path(),
+            set: &pub_set(),
+            selection: request,
             offline,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let Ok(CheckPlan::Run { argv, .. }) = check(false, &Selection::Full) else {
         panic!("expected a run");

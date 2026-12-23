@@ -191,6 +191,21 @@ fn a_kept_base_of_a_free_slot_names_the_slot() {
 }
 
 #[test]
+fn an_unreadable_bazelisk_download_prints_why_every_version_stays() {
+    let file = PathBuf::from("/bazelisk/downloads/metadata/bazelbuild/bazel-8.1.0-linux-x86_64");
+    let base = ops::PruneKeptBase::new(
+        file.clone(),
+        ops::BaseOwner::Bazel,
+        "unreadable",
+        file.clone(),
+    );
+    assert_eq!(
+        kept_base_line(&base),
+        format!("kept every Bazel version (unreadable): {}", file.display())
+    );
+}
+
+#[test]
 fn skipped_slots_and_orphaned_bases_print_reason() {
     let slots = [ops::PruneSkippedSlot::new(
         PathBuf::from("/cache/slots/4"),

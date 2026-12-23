@@ -104,7 +104,7 @@ impl Slot {
         fs::write(&file, "# mine\n").expect("save");
         let _copied = ops::copy_includes(&self.host, &self.fixture.main, &self.path).expect("copy");
         assert_eq!(fs::read_to_string(&file).expect("read"), "# mine\n");
-        assert_eq!(written::copies(&self.path).get(name), None);
+        assert_eq!(written::copies(&self.path).expect("copies").get(name), None);
     }
 
     fn set_slot_rc(&self, lines: &[&str]) {

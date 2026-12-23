@@ -78,7 +78,7 @@ class TestAnsibleLintRun:
         code, findings = lint(
             {
                 "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
-                "unknown.yml": PLAYBOOK.format(method="unknown"),
+                "unknown.yml": PLAYBOOK.format(method="ansible.builtin.unknown"),
             },
             targets=["site.yml", "unknown.yml"],
         )
@@ -109,6 +109,29 @@ class TestAnsibleLintRun:
         """A vars file that is encrypted as a whole has nothing to check."""
         assert lint(
             {"group_vars/all/vault.yml": VAULT}, (), ["group_vars/all/vault.yml"]
+        ) == (0, [])
+
+    def test_roles_path_of_ansible_cfg_is_used(self) -> None:
+        """A role is found in the directory that ansible.cfg names and in roles/."""
+        role = """---
+- name: Report readiness
+  ansible.builtin.debug:
+    msg: ready
+"""
+        playbook = """---
+- name: Report
+  hosts: all
+  roles:
+    - role: local
+    - role: shared
+"""
+        assert lint(
+            {
+                "ansible.cfg": "[defaults]\nroles_path = shared_roles\n",
+                "roles/local/tasks/main.yml": role,
+                "shared_roles/shared/tasks/main.yml": role,
+                "site.yml": playbook,
+            }
         ) == (0, [])
 
     def test_a_short_module_name_has_its_options_checked(self) -> None:

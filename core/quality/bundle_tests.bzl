@@ -290,7 +290,46 @@ _names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_tes
 _names_no_dependency_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_SHELL_BUNDLE])
 _names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
 
+_names_unrecognized_part_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_clean.c\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+
+_CheckedInfo = provider(doc = "The targets behind a wrapper that a bundle checks.", fields = {"names": "depset of target names"})
+
+def _checked_probe_impl(target, ctx):
+    checked = OutputGroupInfo in target and len(getattr(target[OutputGroupInfo], "dx_results", depset()).to_list()) > 0
+    deps = [getattr(ctx.rule.attr, name, None) for name in _WRAPPED_ATTRS]
+    return [_CheckedInfo(names = depset(
+        [target.label.name] if checked else [],
+        transitive = [dep[_CheckedInfo].names for dep in deps if type(dep) == "Target" and _CheckedInfo in dep],
+    ))]
+
+_WRAPPED_ATTRS = ["ts_project", "upstream"]
+
+_checked_probe = aspect(
+    implementation = _checked_probe_impl,
+    attr_aspects = _WRAPPED_ATTRS,
+    doc = "Lists the targets that the JavaScript format bundle checks among a wrapper and the private targets behind it.",
+    requires = [_JS_BUNDLE],
+)
+
+def _checked_once_impl(env, target):
+    asserts.equals(env, [target.label.name], sorted(target[_CheckedInfo].names.to_list()))
+
+_checked_once_test = target_test(_checked_once_impl, extra_target_under_test_aspects = [_checked_probe])
+
+_JS_TYPECHECK_BUNDLE = real_make_bundle_aspect("typecheck", [_JS_MEMBER])
+
+def _unconfigured_impl(env, target):
+    asserts.equals(env, [], [action.mnemonic for action in target.actions if action.mnemonic == "TscDiagnostics"])
+    asserts.equals(
+        env,
+        ["tsc on typescript/tests/fixtures/typecheck_config/src/alias.ts typescript/tests/fixtures/typecheck_config/src/lib/label.ts: skipped, give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them\n"],
+        _group_contents(target, "dx_skips"),
+    )
+
+_unconfigured_test = target_test(_unconfigured_impl, extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE])
+
 def _unrecognized_tests(name):
+    _names_unrecognized_part_test(name = name + "_part_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_part")
     _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
@@ -305,7 +344,7 @@ def _unrecognized_tests(name):
     }
     for case, target in silent.items():
         _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["dependency", "named", "shapes", "unselected", "web"] + silent.keys()]
+    return [name + "_" + case + "_test" for case in ["dependency", "named", "part", "shapes", "unselected", "web"] + silent.keys()]
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
@@ -371,4 +410,9 @@ def bundle_analysis_tests(name):
     _plain_js_library_test(name = name + "_plain_js_library", size = "small", target_under_test = "//javascript/tests/conformance:upstream_format_dirty")
     _plain_js_binary_test(name = name + "_plain_js_binary", size = "small", target_under_test = "//javascript/tests/conformance:upstream_lint_dirty")
     _plain_ts_project_test(name = name + "_plain_ts_project", size = "small", target_under_test = "//typescript/tests/conformance:upstream_format_dirty")
-    native.test_suite(name = name, tests = guard_tests + _unrecognized_tests(name + "_unrecognized") + [name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    once = []
+    for subject in ["app_main", "app_test"]:
+        once.append(name + "_checks_" + subject + "_once")
+        _checked_once_test(name = once[-1], size = "small", target_under_test = "//core/quality/testdata/eslint_typed_owned/app:" + subject)
+    _unconfigured_test(name = name + "_unconfigured_ts", size = "small", target_under_test = "//typescript/tests/fixtures/typecheck_config:unconfigured")
+    native.test_suite(name = name, tests = guard_tests + once + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

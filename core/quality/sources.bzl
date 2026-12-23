@@ -110,9 +110,13 @@ def language_source_class(extension):
     """Returns a class of the language the extension names, or "" when the extension does not name one."""
     return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
 
+def spec_extensions(spec):
+    """Returns the extensions that a (class, extension or extensions, optional excluded suffixes) spec names."""
+    return spec[1] if type(spec[1]) == "list" else [spec[1]]
+
 def spec_source_files(files, spec):
     """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches."""
-    extensions = spec[1] if type(spec[1]) == "list" else [spec[1]]
+    extensions = spec_extensions(spec)
     excluded = tuple(spec[2]) if len(spec) > 2 else ()
     return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
 

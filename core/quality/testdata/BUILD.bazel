@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
@@ -6,6 +7,7 @@ load("@rules_perl//perl:perl_binary.bzl", upstream_perl_binary = "perl_binary")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_py//py:defs.bzl", upstream_py_binary = "py_binary")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
+load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
@@ -335,6 +337,21 @@ attribute_shapes(
     tags = ["manual"],
 )
 
+upstream_sh_binary(
+    name = "fixture_upstream_sh_python",
+    srcs = ["real_clean.py"],
+    tags = ["manual"],
+)
+
+upstream_js_library(
+    name = "fixture_unrecognized_part",
+    srcs = [
+        "real_clean.c",
+        "real_clean.js",
+    ],
+    tags = ["manual"],
+)
+
 attribute_shapes(
     name = "fixture_unrecognized_web",
     label_list = [
@@ -521,6 +538,12 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_shell_python_subject",
+    testonly = True,
+    target = ":fixture_upstream_sh_python",
+)
+
+upstream_ownership_subject(
     name = "upstream_shell_extensionless_subject",
     testonly = True,
     target = "//tools/coverage/conformance:upstream_extensionless_dirty",
@@ -606,6 +629,7 @@ upstream_ownership_tests(
         ":upstream_shell_binary_subject",
         ":upstream_shell_extensionless_subject",
         ":upstream_shell_library_subject",
+        ":upstream_shell_python_subject",
     ],
 )
 

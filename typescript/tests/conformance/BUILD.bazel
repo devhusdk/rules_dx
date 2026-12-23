@@ -57,7 +57,10 @@ typescript_library(
 
 upstream_js_library(
     name = "upstream_lock_type_dirty",
-    srcs = ["lock_type_dirty.ts"],
+    srcs = [
+        "lock_type_dirty.ts",
+        "tsconfig.json",
+    ],
     aspect_hints = ["//core/quality/configs/eslint:config"],
     tags = ["manual"],
     deps = ["//:node_modules/clsx"],

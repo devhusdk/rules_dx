@@ -127,6 +127,10 @@ field recognized=True
 subject //core/quality/testdata:upstream_shell_library_subject
 field error=(none)
 field ownership=shell:clean.sh
+field recognized=True
+subject //core/quality/testdata:upstream_shell_python_subject
+field error=(none)
+field ownership=python:real_clean.py
 field recognized=True"""
 
 UPSTREAM_CGO_OWNERSHIP_OBSERVATIONS = """subject //core/quality/testdata:upstream_cgo_subject

@@ -107,9 +107,13 @@ SHARD_SPECS = {
 
 _PROGRAM_KINDS = ["js_binary", "js_test"]
 
+_NO_TSC_REASONS = {kind: "list them in a js_library or ts_project to type-check them" for kind in _PROGRAM_KINDS} | {
+    "js_library": "give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them",
+}
+
 def _tsc_hook(target, ctx, resolved, _capability, _what, _shared):
     if TscInfo not in target:
-        return without(resolved, "tsc", "list them in a js_library or ts_project to type-check them" if ctx.rule.kind in _PROGRAM_KINDS else "")
+        return without(resolved, "tsc", _NO_TSC_REASONS.get(ctx.rule.kind, ""))
     info = target[TscInfo]
     return real_context(
         upstream = info.logs,

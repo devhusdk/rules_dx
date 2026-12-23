@@ -2,6 +2,7 @@
 
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
+load("@aspect_rules_ts//ts:defs.bzl", "TsConfigInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
@@ -37,7 +38,9 @@ FRAMEWORKS = ["astro", "svelte", "vue", "mdx"]
 
 _DECLARATIONS = tuple(TS_DECLARATION_SUFFIXES)
 
-_EXTENSIONS = ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts")
+_JS_EXTENSIONS = ("js", "jsx", "mjs", "cjs")
+
+_EXTENSIONS = _JS_EXTENSIONS + ("ts", "tsx", "mts", "cts")
 
 def _launcher(ctx, framework):
     return {
@@ -47,16 +50,25 @@ def _launcher(ctx, framework):
         "vue": ctx.executable._vue_tsc,
     }.get(framework, ctx.executable._tsc)
 
-def _project_tsconfig(target):
-    """The deepest tsconfig.json among the target's sources, or None."""
+def _project_tsconfig(target, ctx):
+    """Returns the project tsconfig of a js_library and the files it extends: the deepest tsconfig.json of its sources, else the only one that its direct deps give, as a ts_config or as the tsconfig.json of its package; (None, None) when neither settles it."""
     found = None
     for f in target[JsInfo].sources.to_list():
         if f.basename == "tsconfig.json" and (found == None or len(f.path) > len(found.path)):
             found = f
-    return found
+    if found != None:
+        return (found, depset())
+    configs = {}
+    for dep in getattr(ctx.rule.attr, "deps", []):
+        for f in dep[DefaultInfo].files.to_list():
+            if TsConfigInfo in dep:
+                configs[f] = dep[TsConfigInfo].deps
+            elif f.basename == "tsconfig.json" and dep.label.package == target.label.package:
+                configs[f] = depset()
+    return configs.items()[0] if len(configs) == 1 else (None, None)
 
-def _tsc_js_run(ctx, target, name, framework, files, base):
-    """Runs one checker over files with a generated tsconfig that extends base."""
+def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
+    """Runs one checker over files with a generated tsconfig that extends base; JavaScript files need allowJs, which tsc refuses next to isolatedDeclarations."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
     up = "../" * (tsconfig.dirname.count("/") + 1)
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
@@ -69,11 +81,9 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
         "skipLibCheck": True,
         "target": "ES2022",
     }}))
-    options = {
-        "allowJs": True,
-        "checkJs": True,
-        "noEmit": True,
-    }
+    options = {"noEmit": True}
+    if framework != None or any([f.extension in _JS_EXTENSIONS for f in files]):
+        options |= {"allowJs": True, "checkJs": True, "isolatedDeclarations": False}
     extra = []
     if framework == "mdx":
         options["jsx"] = "preserve"
@@ -95,7 +105,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
         mnemonic = "TscDiagnostics",
         progress_message = "tsc diagnostics (js) %{label}",
         executable = _launcher(ctx, framework),
-        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].transitive_types, target[JsInfo].npm_sources]),
+        inputs = depset([tsconfig, defaults, base] + extra, transitive = [base_deps, target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].transitive_types, target[JsInfo].npm_sources]),
         outputs = [stdout, status],
         arguments = [args],
         env = {
@@ -107,22 +117,26 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
     return stdout, status
 
 def _tsc_js_impl(target, ctx):
-    """Type-checks a js_library's sources with one checker per framework, extending the project tsconfig."""
+    """Type-checks a js_library's sources with one checker per framework, extending the project tsconfig. Only the js_library behind a dx rule falls back to the default tsconfig, which is documented there; for any other, a guess reports errors the project does not have."""
     sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _EXTENSIONS + tuple(FRAMEWORKS) and not f.path.endswith(_DECLARATIONS)]
     if len(sources) == 0:
         return []
-    base = _project_tsconfig(target) or ctx.file._default_tsconfig
+    (base, base_deps) = _project_tsconfig(target, ctx)
+    if base == None:
+        if not target.label.name.endswith("_upstream"):
+            return []
+        (base, base_deps) = (ctx.file._default_tsconfig, depset())
 
     declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
     present = [fw for fw in FRAMEWORKS if any([f.extension == fw for f in sources])]
     plain = [f for f in sources if f.extension in _EXTENSIONS] + declarations
     outputs = []
     if len(present) == 0:
-        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base))
+        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base, base_deps))
     for i, fw in enumerate(present):
         files = [f for f in sources if f.extension == fw] + (plain if i == 0 else [])
         name = target.label.name if len(present) == 1 else "%s.%s" % (target.label.name, fw)
-        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base))
+        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_deps))
     return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None)]
 
 _PROJECT_ATTRS = ["ts_project", "upstream"]

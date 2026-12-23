@@ -1,7 +1,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//typescript:defs.bzl", "typescript_library")
+load("//javascript:defs.bzl", "javascript_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
 package(
@@ -9,12 +10,12 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
-js_library(
+javascript_library(
     name = "default_config",
     srcs = ["implicit_any.js"],
 )
 
-js_library(
+javascript_library(
     name = "nested/default_config",
     srcs = ["implicit_any.js"],
 )
@@ -27,6 +28,11 @@ js_library(
     ],
 )
 
+typescript_config(
+    name = "strict_config",
+    src = "strict.tsconfig.json",
+)
+
 js_library(
     name = "mixed",
     srcs = [
@@ -35,7 +41,10 @@ js_library(
         "page.mdx",
     ],
     tags = ["manual"],
-    deps = ["//:node_modules/vue"],
+    deps = [
+        ":strict_config",
+        "//:node_modules/vue",
+    ],
 )
 
 typescript_library(
@@ -46,13 +55,13 @@ typescript_library(
     tsconfig = "typed.tsconfig.json",
 )
 
-js_library(
+javascript_library(
     name = "npm_import",
     srcs = ["npm_import.js"],
     deps = ["//:node_modules/vue"],
 )
 
-js_library(
+javascript_library(
     name = "ts_dep",
     srcs = ["use_typed.js"],
     deps = [":typed"],

@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_source_files", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -679,14 +679,12 @@ def real_upstream_direct_sources(recognizers, target, ctx):
             if not holds_workspace_source(ctx.rule.files, generated = False):
                 continue
             return (True, {}, found.error)
-        specs = getattr(found, "specs", None)
-        if specs != None:
-            for spec in specs:
-                buckets.setdefault(spec[0], []).extend(spec_source_files(found.files, spec))
-            continue
+        specs = getattr(found, "specs", None) or []
+        for spec in specs:
+            buckets.setdefault(spec[0], []).extend(spec_source_files(found.files, spec))
         for f in found.files:
             class_id = upstream_source_class(f.extension)
-            if f.is_source and class_id != "":
+            if f.is_source and class_id != "" and not any([f.extension in spec_extensions(spec) for spec in specs]):
                 buckets.setdefault(class_id, []).append(f)
     if not recognized:
         return (False, {}, "")
@@ -838,21 +836,22 @@ def _skip_groups(ctx, target, stem, notes):
     ctx.actions.write(note_file, "\n".join(notes) + "\n")
     return {"dx_skips": depset([note_file])}
 
-def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
+def _shard_stages(cfg, target, ctx, capability, allowed_tools, what):
+    """Resolves the stages that one shard runs on the target."""
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
-    if len(resolved) == 0:
-        return []
     resolved = filter_pipeline_by_tools(resolved, allowed_tools)
-    if len(resolved) == 0:
-        return []
-    if len(cfg.tool_classes) > 0:
+    if len(resolved) > 0 and len(cfg.tool_classes) > 0:
         resolved = restrict_pipeline_classes(
             resolved,
             cfg.tool_classes,
             {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
         )
-        if len(resolved) == 0:
-            return []
+    return (resolved, direct_files, path_to_file)
+
+def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
+    (resolved, direct_files, path_to_file) = _shard_stages(cfg, target, ctx, capability, allowed_tools, what)
+    if len(resolved) == 0:
+        return []
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
@@ -1262,8 +1261,22 @@ def _owned_sources(cfgs, target, ctx, what):
                 paths[path] = True
     return sorted(paths.keys())
 
-def _unrecognized_paths(cfgs, tools, target, ctx, capability):
-    """Returns the source files the capability would check if a dx rule owned them, for a target whose rule no recognizer knows."""
+def _recognized_paths(pairs, target, ctx, capability, what):
+    """Returns the paths that the shards check on a plain target, with those that a recognizer names but leaves out, such as type declarations."""
+    paths = {}
+    for (cfg, shard_name) in pairs:
+        for path in ordered_pipeline_paths(_shard_stages(cfg, target, ctx, capability, cfg.shards[shard_name]["tools"], what)[0]):
+            paths[path] = True
+    for recognize in _union_unique([cfg.source_recognizers for (cfg, _) in pairs]):
+        found = recognize(target, ctx)
+        for spec in (getattr(found, "specs", None) or []):
+            for f in found.files:
+                if f.extension in spec_extensions(spec):
+                    paths[f.short_path] = True
+    return paths
+
+def _unrecognized_paths(pairs, tools, target, ctx, capability, what):
+    """Returns the source files of a plain target that the capability would check if a dx rule owned them, but that no shard checks."""
     if QualitySourcesInfo in target or target.label.repo_name != "" or target.label.name.endswith("_upstream") or aspect_capability_blocked(ctx.rule.attr, capability):
         return []
     sources = {}
@@ -1271,11 +1284,12 @@ def _unrecognized_paths(cfgs, tools, target, ctx, capability):
         class_id = language_source_class(f.extension)
         if class_id != "":
             sources.setdefault(class_id, {})[f.short_path] = True
-    if len(sources) == 0 or any([recognize(target, ctx) != None for cfg in cfgs for recognize in cfg.source_recognizers]):
+    if len(sources) == 0:
         return []
     paths = {class_id: sorted(found.keys()) for class_id, found in sources.items()}
     stages = resolve_pipeline(sorted(paths.keys()), paths, capability, ctx.attr._policy[QualityPolicyInfo].selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
-    return ordered_pipeline_paths(filter_pipeline_by_tools(stages, tools))
+    recognized = _recognized_paths(pairs, target, ctx, capability, what)
+    return [path for path in ordered_pipeline_paths(filter_pipeline_by_tools(stages, tools)) if path not in recognized]
 
 def _unrecognized_groups(paths, target, ctx, stem):
     """Writes the rule kind and path of each unrecognized source for the CLI, which knows whether another target checks it."""
@@ -1329,7 +1343,6 @@ def real_make_bundle_aspect(capability, members, guard = None):
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
     live = _live_pairs(pairs)
-    cfgs = [member.cfg for member in members]
     tools = _union_unique([shard["tools"] for shard in shards])
     unrecognized_stem = "-real-" + capability + shards[0]["suffix"]
 
@@ -1342,7 +1355,7 @@ def real_make_bundle_aspect(capability, members, guard = None):
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         if len(splits) > 0:
             found += _split_actions(ctx, splits)
-        found += _unrecognized_groups(_unrecognized_paths(cfgs, tools, target, ctx, capability), target, ctx, unrecognized_stem)
+        found += _unrecognized_groups(_unrecognized_paths(run, tools, target, ctx, capability, what), target, ctx, unrecognized_stem)
         found = [OutputGroupInfo(**real_merged_output_groups(found))]
         return _follow_crate(found, ctx) if follows_crate else found
 

@@ -29,7 +29,7 @@ def default_files_hook(extensions, only_capability = None, except_capability = N
     return _hook
 
 def upstream_files(srcs, kind, specs = None):
-    """Source recognizer result for an upstream target's srcs, or an ownership error; specs name the classes as in dx_quality_sources when the extension alone does not."""
+    """Source recognizer result for an upstream target's srcs, or an ownership error; specs name the classes as in dx_quality_sources for the extensions that alone do not."""
     if srcs == None:
         return struct(files = [], error = "upstream " + kind + " target has no readable srcs; unsupported ownership is unchecked, not clean")
     return struct(files = list(srcs), error = "", specs = specs)

@@ -1,0 +1,10 @@
+load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
+
+qt_cc_binary(
+    name = "window_bin",
+    srcs = ["window.cc"],
+    modules = [
+        "core",
+        "widgets",
+    ],
+)

@@ -1,0 +1,14 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "app",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "app_bin",
+    srcs = ["app.cc"],
+    deps = [":app"],
+)

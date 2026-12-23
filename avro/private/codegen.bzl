@@ -51,6 +51,7 @@ def _cc_library_impl(ctx):
         inputs = [union],
         outputs = [header],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroCpp",
         toolchain = None,
         progress_message = "avrogencpp " + str(ctx.label),

@@ -242,7 +242,7 @@ fn rustfmt_stages_its_supporting_modules_but_never_owns_them() {
 }
 
 #[test]
-fn rustfmt_fails_the_check_and_the_fix_on_a_missing_module() {
+fn rustfmt_fails_the_check_on_a_missing_module_and_its_fix_does_not_accept_that_exit() {
     let made = rustfmt_request(&[("src/lib.rs", "mod child;\n")], &[]);
     let (fixture, planned) = plan_fixture(made);
     let missing = format!(

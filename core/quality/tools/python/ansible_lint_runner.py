@@ -5,6 +5,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import types
 from collections.abc import Mapping, Sequence
 
 VIOLATIONS_FOUND = 2
@@ -30,6 +31,7 @@ def lint(
     files: Mapping[str, str],
     args: Sequence[str] = (),
     targets: Sequence[str] = ("site.yml",),
+    environ: Mapping[str, str] = types.MappingProxyType({}),
 ) -> tuple[int, list[tuple[str, str, str]]]:
     """Lint targets among files and return the exit code and (rule, path, text) findings."""
     with tempfile.TemporaryDirectory() as root:
@@ -59,6 +61,7 @@ def lint(
                 "PYTHONPYCACHEPREFIX": os.environ["TEST_TMPDIR"],
                 "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
                 "TMPDIR": str(scratch),
+                **environ,
             },
             capture_output=True,
             check=False,

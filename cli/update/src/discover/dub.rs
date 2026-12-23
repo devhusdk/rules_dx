@@ -1,35 +1,24 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use serde_json::Value;
+use dx_lockfiles::dub::Selection;
 
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
 #[inline]
 pub fn outdated(
     set: &str,
-    selections: &[String],
+    locks: &[BTreeMap<String, Selection>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    for text in selections {
-        let pinned = match pinned(text) {
-            Ok(pinned) => pinned,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    location: None,
-                    package: "selections file".to_owned(),
-                    reason: reason.to_string(),
-                    set: set.to_owned(),
-                });
-                continue;
-            }
-        };
-        for (name, current) in pinned {
+    for selections in locks {
+        for (name, current) in pinned(selections) {
             if !wanted(only, &name) {
                 continue;
             }
@@ -64,24 +53,17 @@ pub fn outdated(
     found
 }
 
-fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
-    let root: Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid dub selections file: {error}")))?;
-    let versions = root
-        .get("versions")
-        .and_then(Value::as_object)
-        .ok_or_else(|| DxError::failure("invalid dub selections file: missing versions"))?;
-    Ok(versions
+fn pinned(selections: &BTreeMap<String, Selection>) -> impl Iterator<Item = (String, String)> {
+    selections
         .iter()
-        .filter_map(|(name, entry)| {
-            let version = entry
-                .as_str()
-                .or_else(|| entry.get("version").and_then(Value::as_str))?;
-            version
-                .starts_with(|ch: char| ch.is_ascii_digit())
-                .then(|| (name.clone(), version.to_owned()))
+        .filter_map(|(name, selection)| match *selection {
+            Selection::Version(ref version)
+                if version.starts_with(|ch: char| ch.is_ascii_digit()) =>
+            {
+                Some((name.clone(), version.clone()))
+            }
+            Selection::Path | Selection::Repository(_) | Selection::Version(_) => None,
         })
-        .collect())
 }
 
 fn latest(body: &str) -> Result<String, DxError> {
@@ -93,7 +75,11 @@ fn latest(body: &str) -> Result<String, DxError> {
 mod tests {
     use super::*;
 
-    const SELECTIONS: &str = r#"{"fileVersion":1,"versions":{"semver":"0.8.0","vibe-d":"0.9.0","current":"1.0.0","branch":"~master","beta":"1.0.0"}}"#;
+    fn locks() -> [BTreeMap<String, Selection>; 1] {
+        [dx_lockfiles::dub::selections(SELECTIONS).expect("selections")]
+    }
+
+    const SELECTIONS: &str = r#"{"fileVersion":1,"versions":{"semver":"0.8.0","vibe-d":"0.9.0","current":"1.0.0","branch":"~master","near":{"path":"../near"},"forked":{"version":"0123abc","repository":"git+https://example.com/forked.git"},"beta":"1.0.0"}}"#;
 
     fn api(url: &str) -> Result<String, DxError> {
         let name = url
@@ -112,14 +98,7 @@ mod tests {
 
     #[test]
     fn lists_newer_releases_and_skips_branch_pins() {
-        let found = outdated(
-            "dub",
-            &[SELECTIONS.to_owned()],
-            &[],
-            false,
-            DEFAULT_BASE,
-            &api,
-        );
+        let found = outdated("dub", &locks(), &[], false, DEFAULT_BASE, &api);
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -132,12 +111,11 @@ mod tests {
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["beta".to_owned()];
-        let text = [SELECTIONS.to_owned()];
         assert_eq!(
-            outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            outdated("dub", &locks(), &only, false, DEFAULT_BASE, &api).candidates,
             Vec::<Candidate>::new()
         );
-        let found = outdated("dub", &text, &only, true, DEFAULT_BASE, &api);
+        let found = outdated("dub", &locks(), &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);
     }
 }

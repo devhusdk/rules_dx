@@ -139,10 +139,10 @@ impl Case {
         full.push(&flag);
         let run = self.bazel(&full);
         assert!(run.status.success(), "{}", run.combined());
-        let bytes = fs::read(&log_path).unwrap_or_default();
         let local =
             compose::local_override_repos(&dx_testing::read(&self.root().join("MODULE.bazel")));
-        record::contexts(&bytes)
+        record::contexts(&log_path)
+            .unwrap_or_else(|error| panic!("{error}"))
             .into_iter()
             .filter(|context| !local.contains(context))
             .collect()

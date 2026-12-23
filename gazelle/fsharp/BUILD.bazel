@@ -41,12 +41,10 @@ go_test(
     embed = [":fsharp"],
     deps = [
         "//gazelle/common/fixture",
-        "//gazelle/common/treesitter",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/merger",
-        "@gazelle//v2/rule",
     ],
 )
 

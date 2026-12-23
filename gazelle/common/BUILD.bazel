@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -121,9 +120,11 @@ go_test(
     size = "small",
     srcs = [
         "android_test.go",
+        "buildsnapshot_symlink_test.go",
         "buildsnapshot_test.go",
         "classlang_test.go",
         "common_test.go",
+        "computed_symlink_test.go",
         "deps_test.go",
         "dirs_test.go",
         "entries_test.go",
@@ -141,6 +142,7 @@ go_test(
         "outputs_test.go",
         "policyconfig_test.go",
         "qttranslation_test.go",
+        "readsource_symlink_test.go",
         "registry_test.go",
         "remedy_test.go",
         "singlelang_test.go",
@@ -158,18 +160,6 @@ go_test(
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],
-)
-
-go_test(
-    name = "common_symlink_test",
-    size = "small",
-    srcs = [
-        "buildsnapshot_symlink_test.go",
-        "computed_symlink_test.go",
-        "readsource_symlink_test.go",
-    ],
-    embed = [":common"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 real_source_target(

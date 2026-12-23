@@ -10,8 +10,8 @@ mod tests {
     use dx_plan::args::parser::OFFLINE_OPTION;
     use dx_plan::args::{BuildMode, Command, WorkflowVerb};
     use dx_plan::plan::{
-        Selection, plan_build, plan_docs, plan_generate, plan_managed_with_roots, plan_run_targets,
-        plan_shared_build, plan_workflow,
+        Selection, plan_build, plan_checks_with_tests, plan_docs, plan_generate,
+        plan_managed_with_roots, plan_run_targets, plan_shared_build, plan_workflow,
     };
     use dx_plan::resolve::{
         QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph, fetch_options,
@@ -204,6 +204,17 @@ mod tests {
             (
                 "check",
                 plan_shared_build(
+                    &[Command::Format, Command::Lint, Command::Typecheck],
+                    &scope,
+                    &options,
+                    bep,
+                    &startup(),
+                    Selection::default(),
+                ),
+            ),
+            (
+                "check with tests",
+                plan_checks_with_tests(
                     &[Command::Format, Command::Lint, Command::Typecheck],
                     &scope,
                     &options,

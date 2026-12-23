@@ -34,11 +34,6 @@ go_test(
     size = "small",
     srcs = ["lang_test.go"],
     embed = [":ocaml"],
-    deps = [
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//v2/rule",
-    ],
 )
 
 real_source_target(

@@ -1,5 +1,7 @@
 package dx.quality.worker;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -9,12 +11,16 @@ import java.util.function.UnaryOperator;
 
 /** Names the jars of a request in output that names the copies a worker opened. */
 final class OriginalPaths {
-  /** How output names a path: as it is, in a JSON string, or as in a URI. */
+  /** How output names a path: as it is, in a JSON string, with slashes, or in a URI. */
   private static final List<UnaryOperator<String>> SPELLINGS =
       List.of(
           UnaryOperator.identity(),
           path -> path.replace("\\", "\\\\"),
-          path -> path.replace('\\', '/'));
+          path -> path.replace('\\', '/'),
+          OriginalPaths::encoded);
+
+  /** The first segment of a relative path. */
+  private static final String HERE = "./";
 
   /** The name of the directory of the copies, which output without a copy does not have. */
   private final String directory;
@@ -46,6 +52,17 @@ final class OriginalPaths {
       }
     }
     return result.getBytes(StandardCharsets.ISO_8859_1);
+  }
+
+  private static String encoded(final String path) {
+    try {
+      // Why: without a first segment, URI reads a drive as a scheme and "//" as a host.
+      return new URI(null, null, HERE + path.replace('\\', '/'), null)
+          .toASCIIString()
+          .substring(HERE.length());
+    } catch (URISyntaxException err) {
+      throw new IllegalArgumentException(err);
+    }
   }
 
   private static String read(final String path) {

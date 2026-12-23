@@ -101,7 +101,7 @@ public final class HostedInputsTest {
               ran.startsWith("ran ") && ran.contains(tool.output()),
               tool.name() + " reports " + tool.output(),
               ran);
-          expect(!ran.contains(copies.toString()), tool.name() + " names its inputs", ran);
+          expect(!ran.contains(HeldInputs.COPIES), tool.name() + " names its inputs", ran);
           HeldInputs.release(host.pid(), inputs);
         }
       }

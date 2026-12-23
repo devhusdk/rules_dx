@@ -54,7 +54,7 @@ public final class Scala3CheckTest {
         () -> badOption(dir),
         () ->
             ScalacInputsCases.inputsAreReleased(
-                dir, JARS, "dotty.tools.dotc.Main", MACRO, "WARTS_SCALA3"),
+                dir, JARS, "dotty.tools.dotc.Main", MACRO, "WARTS_SCALA3", List.of()),
         () -> srcjar(dir),
         () -> javaSource(dir),
         Scala3CheckTest::malformed);

@@ -72,7 +72,10 @@ java_test(
 java_test(
     name = "jar_copies_test",
     size = "small",
-    srcs = ["src/dx/quality/worker/JarCopiesTest.java"],
+    srcs = [
+        "src/dx/quality/worker/JarCopiesTest.java",
+        "src/dx/quality/worker/JarRequestCases.java",
+    ],
     main_class = "dx.quality.worker.JarCopiesTest",
     use_testrunner = False,
     deps = [
@@ -109,6 +112,12 @@ java_test(
         "//java/private/quality/tools/jvm_host:jvm_host_lib",
         "//java/private/quality/tools/worker",
     ],
+)
+
+runtime_jars_rule(
+    name = "dependency_analyzer_jars",
+    testonly = True,
+    deps = ["@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer"],
 )
 
 runtime_jars_rule(
@@ -205,12 +214,14 @@ java_test(
     ],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [
+        ":dependency_analyzer_jars",
         ":scalac_compiler_jars",
         "//core/quality/configs/wartremover:config.txt",
         "//core/quality/configs/wartremover:scala2.txt",
         "@dx_wartremover_2_13_18//jar",
     ],
     env = {
+        "ANALYZER_JARS": "$(rlocationpaths :dependency_analyzer_jars)",
         "STRICT_FLAGS": " ".join(SCALA2_STRICT_FLAGS),
         "WARTREMOVER_JAR": "$(rlocationpath @dx_wartremover_2_13_18//jar)",
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",

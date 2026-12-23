@@ -28,9 +28,6 @@ public final class JarCopies {
   /** The name suffix of the files that are copied. */
   private static final String JAR = ".jar";
 
-  /** Separates the jars of one request value. */
-  private static final String TAB = "\t";
-
   /** The request key of an argument for another process, which opens the jar itself. */
   private static final String ARGUMENT = "arg=";
 
@@ -39,6 +36,9 @@ public final class JarCopies {
 
   /** The copy of each content and path. */
   private final Map<String, Path> copies = new ConcurrentHashMap<>();
+
+  /** The copy of the last content of each jar of a request. */
+  private final Map<String, String> latest = new ConcurrentHashMap<>();
 
   /** The path of the request for each copy. */
   private final OriginalPaths originals;
@@ -67,43 +67,30 @@ public final class JarCopies {
     return new JarCopies(Optional.of(CopyDirectory.create(parent)));
   }
 
-  /** The request {@code lines} with a copy for every jar that {@code inputs} has a digest of. */
+  /**
+   * The request {@code lines} with a copy for every jar that {@code inputs} has a digest of, also
+   * inside compiler options.
+   */
   List<String> request(final List<String> lines, final Object inputs) throws IOException {
     if (this.directory.isEmpty()) {
       return lines;
     }
-    final Map<String, String> digests = digests(inputs);
+    final InputJars jars = new InputJars(inputs);
     final List<String> opened = new ArrayList<>();
     for (final String line : lines) {
-      opened.add(line.startsWith(ARGUMENT) ? line : request(line, digests));
+      opened.add(line.startsWith(ARGUMENT) ? line : jars.replaced(line, this::current));
     }
     return opened;
   }
 
-  private String request(final String line, final Map<String, String> digests) throws IOException {
-    final int value = line.indexOf('=') + 1;
-    final StringJoiner opened = new StringJoiner(TAB, line.substring(0, value), "");
-    for (final String part : line.substring(value).split(TAB, -1)) {
-      final String digest = digests.get(part);
-      opened.add(digest == null ? part : copy(digest, part, Path.of(part), part));
+  /** The copy of {@code jar}, after closing the compiler that has its earlier content open. */
+  private String current(final String jar, final String digest) throws IOException {
+    final String copy = copy(digest, jar, Path.of(jar), jar);
+    final String earlier = latest.put(jar, copy);
+    if (earlier != null && !earlier.equals(copy)) {
+      CompilerLoader.close(Path.of(earlier));
     }
-    return opened.toString();
-  }
-
-  private static Map<String, String> digests(final Object inputs) {
-    final Map<String, String> digests = new ConcurrentHashMap<>();
-    if (inputs instanceof List<?> files) {
-      for (final Object file : files) {
-        if (file instanceof Map<?, ?> input
-            && input.get("path") instanceof String path
-            && path.endsWith(JAR)
-            && input.get("digest") instanceof String digest
-            && !digest.isEmpty()) {
-          digests.put(path, digest);
-        }
-      }
-    }
-    return digests;
+    return copy;
   }
 
   /**
@@ -137,14 +124,17 @@ public final class JarCopies {
     }
   }
 
-  /** The copy of {@code jar}, which the request names {@code original}. */
+  /**
+   * The copy of {@code jar}, which the request names {@code original}. It has forward slashes, as
+   * Bazel's paths do: the Scala dependency analyzer drops backslashes from its options.
+   */
   private String copy(final String digest, final String path, final Path jar, final String original)
       throws IOException {
-    final String key = digest + TAB + path;
+    final String key = digest + "\t" + path;
     final Path known = copies.get(key);
     if (known != null) {
       originals.put(known, original);
-      return known.toString();
+      return slashed(known);
     }
     final Path own = directory.orElseThrow().resolve(String.valueOf(copies.size()));
     final Path copy = own.resolve(jar.toFile().getName());
@@ -156,7 +146,11 @@ public final class JarCopies {
       Files.copy(in, copy, StandardCopyOption.REPLACE_EXISTING);
     }
     copies.put(key, copy);
-    return copy.toString();
+    return slashed(copy);
+  }
+
+  private static String slashed(final Path path) {
+    return path.toString().replace(File.separatorChar, '/');
   }
 
   /** The output {@code bytes} with the path of the request for every copy they name. */

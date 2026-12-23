@@ -20,13 +20,13 @@ import java.util.Objects;
 /** Tests for {@link JarCopies}. */
 public final class JarCopiesTest {
   /** The digest of the first content of a jar. */
-  private static final String FIRST = "first";
+  static final String FIRST = "first";
 
   /** The request line prefix the tests use. */
   private static final String LINE = "classpath=";
 
   /** The jar of a request, below the directory of its test. */
-  private static final String JAR = "in/a.jar";
+  static final String JAR = "in/a.jar";
 
   private JarCopiesTest() {}
 
@@ -43,6 +43,9 @@ public final class JarCopiesTest {
     }
     final Path dir = Files.createTempDirectory("jar_copies_test").toRealPath();
     copiesFollowContentAndPath(Files.createDirectory(dir.resolve("content")));
+    JarRequestCases.onlyWindowsCopies(Files.createDirectory(dir.resolve("host")));
+    JarRequestCases.compilerOptionsNameCopies(Files.createDirectory(dir.resolve("options")));
+    JarRequestCases.changedCompilersAreClosed(Files.createDirectory(dir.resolve("compiler")));
     onlyInputsAreCopied(Files.createDirectory(dir.resolve("inputs")));
     classPathsShareCopiesAcrossDirectories(Files.createDirectory(dir.resolve("classpath")));
     outputNamesTheOriginal(Files.createDirectory(dir.resolve("output")));
@@ -61,6 +64,8 @@ public final class JarCopiesTest {
         !copied(jars, twin.toString(), FIRST).equals(copy.toString()),
         "equal jars at two paths stay two jars",
         copy.toString());
+    // Why: Windows deletes no read-only file.
+    expect(jar.toFile().setWritable(true), "the input can be deleted", "");
     Files.delete(jar);
     expect(
         copied(jars, jar.toString(), FIRST).equals(copy.toString()),
@@ -116,12 +121,19 @@ public final class JarCopiesTest {
   private static void outputNamesTheOriginal(final Path dir) throws IOException {
     final JarCopies jars = JarCopies.in(dir);
     final String jar = write(dir, JAR, FIRST).toString();
-    final String copy = copied(jars, jar, FIRST);
+    final String copy = Path.of(copied(jars, jar, FIRST)).toString();
     final String text = "bad " + copy + ": " + JsonText.quote(copy) + " " + copy.replace('\\', '/');
     final String wanted = "bad " + jar + ": " + JsonText.quote(jar) + " " + jar.replace('\\', '/');
     final String restored =
         new String(jars.restored(text.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
     expect(restored.equals(wanted), "every spelling is restored", restored);
+    final Path spaced = write(dir, "in/a b.jar", FIRST);
+    final String uri = Path.of(copied(jars, spaced.toString(), FIRST)).toUri().toString();
+    expect(
+        new String(jars.restored(uri.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8)
+            .equals(spaced.toUri().toString()),
+        "a path that a URI encodes is restored",
+        uri);
     final byte[] invalid = {(byte) 0xff, (byte) 0xc3};
     expect(
         Arrays.equals(
@@ -163,14 +175,14 @@ public final class JarCopiesTest {
     }
   }
 
-  private static String copied(final JarCopies jars, final String jar, final String digest)
+  static String copied(final JarCopies jars, final String jar, final String digest)
       throws IOException {
     return jars.request(List.of(LINE + jar), List.of(input(jar, digest)))
         .get(0)
         .substring(LINE.length());
   }
 
-  private static Map<String, String> input(final String path, final String digest) {
+  static Map<String, String> input(final String path, final String digest) {
     return Map.of("path", path, "digest", digest);
   }
 }

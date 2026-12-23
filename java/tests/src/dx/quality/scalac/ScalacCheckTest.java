@@ -54,7 +54,7 @@ public final class ScalacCheckTest {
         () -> ScalacWarningCases.unusedOverridesInfo(dir),
         () -> ScalacWarningCases.guards(dir),
         () ->
-            ScalacInputsCases.inputsAreReleased(
+            ScalacInputsCases.dependenciesAreMatched(
                 dir, JARS, "scala.tools.nsc.Main", MACRO, "WARTS_SCALA2"),
         () -> srcjar(dir),
         () -> javaSource(dir),

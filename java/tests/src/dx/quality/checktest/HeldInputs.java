@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -27,6 +29,9 @@ public final class HeldInputs {
   /** The requests one worker answers with the same paths, as a cached jar would serve the next. */
   private static final int REQUESTS = 2;
 
+  /** The name prefix of a worker's directory of copies, which no output names. */
+  public static final String COPIES = "dx-worker-jars-";
+
   /** Separates the jars of one request line. */
   private static final Pattern TAB = Pattern.compile("\t");
 
@@ -34,20 +39,23 @@ public final class HeldInputs {
 
   /**
    * Has one worker run {@code check} on {@code request} twice, with every jar staged as an input,
-   * and expects it to hold none of them after either and to name none of its own copies.
+   * and expects it to hold none of them after either and to name none of its own copies. Returns
+   * its last log.
    */
-  public static void releasedBy(
+  public static String releasedBy(
       final Worker.Check check, final Path dir, final List<String> request) throws IOException {
     final Path inputs = Files.createDirectories(dir.resolve("inputs")).toRealPath();
     final Path log = dir.resolve("log.json");
     final Path copies = Files.createDirectories(dir.resolve("copies"));
     final JarCopies jars = JarCopies.in(copies);
+    String found = "";
     for (int i = 0; i < REQUESTS; i++) {
       expectAnswer(check, jars, log, staged(request, inputs));
-      final String found = Files.readString(log);
-      expect(!found.contains(copies.toString()), "the log names the inputs", found);
+      found = Files.readString(log);
+      expect(!found.contains(COPIES), "the log names the inputs", found);
       release(ProcessHandle.current().pid(), inputs);
     }
+    return found;
   }
 
   private static void expectAnswer(
@@ -74,7 +82,7 @@ public final class HeldInputs {
         lines.stream()
             .filter(line -> !line.startsWith("arg="))
             .flatMap(line -> TAB.splitAsStream(line.substring(line.indexOf('=') + 1)))
-            .filter(path -> path.endsWith(".jar"))
+            .filter(path -> path.endsWith(".jar") && !path.startsWith("-"))
             .map(path -> "{\"path\":" + JsonText.quote(path) + ",\"digest\":\"same\"}")
             .collect(Collectors.joining(",", "\"inputs\":[", "]"));
     return lines.stream()
@@ -112,20 +120,25 @@ public final class HeldInputs {
     return held.stream().filter(name -> name.contains(inputs.toString())).toList();
   }
 
+  /** The {@code request} with every jar that a line of its own names staged, wherever it is. */
   private static List<String> staged(final List<String> request, final Path inputs)
       throws IOException {
-    final List<String> lines = new ArrayList<>();
+    final Map<String, String> jars = new ConcurrentHashMap<>();
     for (final String line : request) {
-      if (!line.endsWith(".jar")) {
-        lines.add(line);
-      } else {
-        final int value = line.indexOf('=') + 1;
-        final Path jar = Path.of(line.substring(value));
-        lines.add(
-            line.substring(0, value) + stage(jar, inputs.resolve(String.valueOf(lines.size()))));
+      final String jar = line.substring(line.indexOf('=') + 1);
+      if (jar.endsWith(".jar") && !jar.startsWith("-") && !jars.containsKey(jar)) {
+        jars.put(jar, stage(Path.of(jar), inputs.resolve(String.valueOf(jars.size()))).toString());
       }
     }
-    return lines;
+    return request.stream().map(line -> renamed(line, jars)).toList();
+  }
+
+  private static String renamed(final String line, final Map<String, String> jars) {
+    String renamed = line;
+    for (final Map.Entry<String, String> jar : jars.entrySet()) {
+      renamed = renamed.replace(jar.getKey(), jar.getValue());
+    }
+    return renamed;
   }
 
   /** Copies {@code file} to {@code directory} as Bazel stages an input, and returns the copy. */

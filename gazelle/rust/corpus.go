@@ -83,8 +83,8 @@ func moduleSrcsLoads() rule.LoadInfo {
 	return rule.LoadInfo{Name: "//tools/testing:module_srcs.bzl", Symbols: []string{moduleSrcsKind}}
 }
 
-func planModuleSrcs(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
-	if args.File == nil && len(gen) == 0 && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
+func planModuleSrcs(args language.GenerateArgs) []*rule.Rule {
+	if args.File == nil && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
 		return nil
 	}
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
@@ -102,14 +102,42 @@ func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interfac
 	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
-func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
+func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
+	defer common.OriginalKinds(args, l.Kinds())()
+	plan := &corpusPlan{}
+	if corpusEnabled(args.Config) {
+		plan = planCorpus(args)
+	}
+	if moduleSrcsEnabled(args.Config) {
+		plan.gen = append(plan.gen, planModuleSrcs(args)...)
+	}
+	common.MarkFixtureTestonly(args, plan.gen...)
+	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, plan.gen)); err != nil {
+		plan.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
+		return language.GenerateResult{}, plan.errs
+	}
+	return language.GenerateResult{
+		Gen:     plan.gen,
+		Imports: make([]interface{}, len(plan.gen)),
+		Empty:   staleCorpus(args, plan.gen),
+	}, plan.errs
+}
+
+func staleCorpus(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
+	existing := common.ExistingRule(args.File, corpusKind, corpusName)
+	if existing == nil || ruleKeys(gen)[ruleKey(existing)] || common.HasComputedSources(existing) || common.ConsumesGenerated(args)(existing) {
+		return nil
+	}
+	return []*rule.Rule{rule.NewRule(corpusKind, corpusName)}
+}
+
+func planCorpus(args language.GenerateArgs) *corpusPlan {
 	plan := &corpusPlan{}
 	rel := args.Rel
 	if rel == "node_modules" || strings.Contains(rel, "/node_modules/") || strings.HasPrefix(rel, "node_modules/") {
 		return plan
 	}
-	hasOtherGen = hasOtherGen || len(args.OtherGen) > 0
-	if args.File == nil && !hasOtherGen {
+	if args.File == nil && len(args.OtherGen) == 0 {
 		return plan
 	}
 	existing := map[string]*rule.Rule{}
@@ -235,12 +263,6 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		}
 	}
 	siblings := slices.Sorted(maps.Keys(siblingSet))
-	onlySelf := len(collected["markdown"]) == 0 && len(siblings) == 0 &&
-		len(collected["toml"]) == 0 && len(collected["json"]) == 0 &&
-		len(collected["starlark"]) == 1 && collected["starlark"][0] == "BUILD.bazel"
-	if onlySelf && args.File == nil && !hasOtherGen {
-		return plan
-	}
 	r := rule.NewRule(corpusKind, corpusName)
 	for typ, srcs := range collected {
 		attr := typ + "_srcs"

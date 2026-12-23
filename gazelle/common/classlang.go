@@ -88,7 +88,6 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				DirName:      DirTargetName,
 				Parse:        s.Parse,
 				MainRule:     s.MainRule,
-				MainPhrase:   "main-bearing sources",
 				IsStdLib:     s.IsStdLib,
 				Candidates:   s.Candidates,
 				OrderSrcs:    s.OrderSrcs,

@@ -473,7 +473,6 @@ func TestGenerateExtendSkipsHandwrittenMainFiles(t *testing.T) {
 					DirName:      DirTargetName,
 					DefinesMain:  func(content []byte) bool { return strings.HasPrefix(string(content), "main") },
 					MainRule:     "dot_binary",
-					MainPhrase:   "main sources",
 					ParseImports: func([]byte) []string { return nil },
 					Extend: func(_ *rule.Rule, _ []string, contents map[string][]byte) error {
 						for file := range contents {

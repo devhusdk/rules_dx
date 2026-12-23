@@ -1,0 +1,16 @@
+load("@rules_dx//cuda:defs.bzl", "cuda_binary")
+
+cuda_binary(
+    name = "server",
+    srcs = ["server_main.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+cuda_binary(
+    name = "worker",
+    srcs = ["worker.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+    deps = ["//third_party:queue"],
+)

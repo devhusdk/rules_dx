@@ -1,0 +1,19 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "one",
+    srcs = [
+        "deep.zig",
+        "util.zig",
+    ],
+    main = "one.zig",
+)
+
+zig_binary(
+    name = "two",
+    srcs = [
+        "deep.zig",
+        "util.zig",
+    ],
+    main = "two.zig",
+)

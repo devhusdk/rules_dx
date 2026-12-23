@@ -1,0 +1,14 @@
+load("@rules_dx//cuda:defs.bzl", "cuda_binary")
+
+cuda_binary(
+    name = "one",
+    srcs = ["one.cu"],
+    gpu_archs = ["sm_89"],
+)
+
+cuda_binary(
+    name = "two",
+    srcs = ["two.cu"],
+    gpu_archs = ["sm_89"],
+    deps = ["//pkg/app:app_cuda"],
+)

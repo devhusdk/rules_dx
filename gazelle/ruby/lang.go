@@ -13,6 +13,7 @@ const languageName = "ruby"
 
 var rubyKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 	TestKind:    common.LibraryKindInfo(),
 }
 
@@ -23,7 +24,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          rubyKinds,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{BinaryKind, TestKind},
 		DefsPackage:    "ruby:defs.bzl",
 		ImportAttr:     "srcs",
 		Identity:       ClassIdentity,
@@ -58,16 +59,27 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	required := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return requiredFiles(content, args.Rel) }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
 		DirName:      DirTargetName,
-		MainRule:     "ruby_binary",
-		MainPhrase:   "main-bearing sources",
-		Parse:        func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
-		IsStdLib:     IsStdLib,
-		Wrap:         common.WrapImportSet,
+		MainRule:     BinaryKind,
+		Binaries: &common.BinarySpec{
+			Shared: func(src string, _ common.ParsedSource) bool {
+				return required(RelativeKey(args.Rel, src)) || required(LoadPath(args.Rel, src))
+			},
+			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
+				if existing.Rule == nil {
+					r.SetAttr("main", src)
+				}
+				return nil
+			},
+		},
+		Parse:    func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
+		IsStdLib: IsStdLib,
+		Wrap:     common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },

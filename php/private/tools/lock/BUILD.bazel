@@ -9,7 +9,7 @@ lock_tool(
     path_args = {"--php-version": "//php:php_version"},
     test_deps = [
         "//cli/archive:dx_archive_testing",
-        "//cli/semver:dx_semver",
+        "//cli/version_order:dx_version_order",
         "//tools/testing:dx_testing",
     ],
     test_files = {
@@ -21,7 +21,7 @@ lock_tool(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
-        "//cli/semver:dx_semver",
+        "//cli/version_order:dx_version_order",
         "//core/quality/portable_name:dx_portable_name",
     ],
 )

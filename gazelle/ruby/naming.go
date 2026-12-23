@@ -14,6 +14,8 @@ var TestSourceSuffixes = []string{"_spec", "_test"}
 
 const LibraryKind = "ruby_library"
 
+const BinaryKind = "ruby_binary"
+
 const TestKind = "ruby_test"
 
 func IsTestSource(name string) bool {

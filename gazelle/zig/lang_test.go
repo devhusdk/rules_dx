@@ -187,13 +187,34 @@ func TestGenerateSkipsTheCModule(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	lang := NewLanguage()
-	result := generate(t, lang, map[string]string{
-		"greet.zig": "pub fn main() void {}\n",
-	})
-	if len(result.Gen) != 0 || !failed(lang) {
-		t.Fatalf("generated %d rules for a main file, want 0 with a recorded failure", len(result.Gen))
+func TestGenerateMain(t *testing.T) {
+	const main = "pub fn main() void {}\n"
+	const mainWithUtil = "const util = @import(\"util.zig\");\n\n" + main
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.zig": main, "root.zig": ""}, Want: map[string]string{"demo.main": `"root.zig"`, "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.srcs": `["util.zig"]`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"cli.zig": main}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.main": `"cli.zig"`, "cli.srcs": ""}},
+		fixture.Step{Remove: []string{"cli.zig"}, Want: map[string]string{"demo": LibraryKind, "cli": ""}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo": "", "cli.srcs": `["util.zig"]`}},
+		fixture.Step{Write: map[string]string{"other.zig": "const util = @import(\"util.zig\");\n", "demo.zig": ""}, Want: map[string]string{"demo.srcs": `["other.zig","util.zig"]`, "cli.srcs": `["util.zig"]`, "cli.deps": `[":demo"]`}},
+	)
+	fixture.Rerun(t, NewLanguage, "zig_library(\n    name = \"demo\",\n    main = \"util.zig\",\n)\n",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo.main": `"util.zig"`, "cli.srcs": `["util.zig"]`}},
+	)
+	fixture.Rerun(t, NewLanguage, "zig_binary(\n    name = \"cli\",\n    srcs = [\"extra.zig\"],\n    main = \"cli.zig\",\n    tags = [\"manual\"],\n)\n",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": "", "extra.zig": ""}, Want: map[string]string{"cli.srcs": `["extra.zig","util.zig"]`, "cli.deps": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	const build = "zig_binary(\n    name = \"app\",\n    main = \"start.zig\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"start.zig": "export fn _start() void {}\n", "root.zig": ""}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": ""}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
 	}
 }
 
@@ -325,4 +346,27 @@ func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
 	lang := NewLanguage()
 	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
 	fixture.WantRefusals(t, lang, nil)
+}
+
+func TestGenerateKeepsSourcesOfInFileTests(t *testing.T) {
+	const build = "zig_test(\n    name = \"demo_unit\",\n    main = \"demo.zig\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, "zig_library(\n    name = \"demo\",\n    srcs = [\"util.zig\"],\n    main = \"demo.zig\",\n)\n\n"+build,
+		fixture.Step{Write: map[string]string{"demo.zig": "const util = @import(\"util.zig\");\n\ntest \"demo\" {}\n", "util.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["util.zig"]`}},
+		fixture.Step{Write: map[string]string{"more.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["more.zig","util.zig"]`}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten test changed in\n%s", got)
+	}
+}
+
+func TestGenerateMainImportedByLibrary(t *testing.T) {
+	const main = "pub fn main() void {}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"root.zig": "const util = @import(\"util.zig\");\n", "util.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig","util.zig"]`, "cli.main": `"cli.zig"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"util.zig": ""}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.main": `"cli.zig"`}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"root.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig"]`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"root.zig"}, Want: map[string]string{"demo": "", "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": ""}},
+	)
 }

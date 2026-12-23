@@ -1,0 +1,22 @@
+load("@rules_dx//cuda:defs.bzl", "cuda_binary", "cuda_library")
+
+cuda_library(
+    name = "removed_cuda",
+    srcs = ["keep.cu"],
+    gpu_archs = ["sm_89"],
+    visibility = ["//visibility:public"],
+)
+
+cuda_binary(
+    name = "old",
+    srcs = ["old.cu"],
+    gpu_archs = ["sm_89"],
+    deps = [":removed_cuda"],
+)
+
+cuda_binary(
+    name = "server",
+    srcs = ["deleted.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)

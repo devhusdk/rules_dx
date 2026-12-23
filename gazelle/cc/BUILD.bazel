@@ -78,6 +78,7 @@ real_source_target(
         "testdata/android_native/README.md",
         "testdata/binaries/README.md",
         "testdata/computed_srcs/README.md",
+        "testdata/cuda_binaries/README.md",
         "testdata/cuda_generate/README.md",
         "testdata/cuda_keep/README.md",
         "testdata/entries/README.md",

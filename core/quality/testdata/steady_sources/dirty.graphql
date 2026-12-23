@@ -1,0 +1,7 @@
+type Query {
+  getUser: user
+}
+
+type user {
+  Name: String
+}

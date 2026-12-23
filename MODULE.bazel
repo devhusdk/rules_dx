@@ -2506,6 +2506,9 @@ dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
 
+dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+use_repo(dart_dev, "dart_analyzer_source")
+
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")
 single_version_override(

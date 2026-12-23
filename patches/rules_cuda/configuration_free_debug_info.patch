@@ -8,7 +8,7 @@ Why: The debug info of an object nvcc writes does not name the output directory 
          args.add_all(cmd)
 +        if cuda_helper.is_enabled(cuda_feature_config, "host_debug_prefix_map"):
 +            # The debug info names the intermediates nvcc writes next to the object.
-+            args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/cfg/bin".format(ctx.bin_dir.path)])
++            args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/bin".format(ctx.bin_dir.path)])
          if keep_dir:
              args.add("--keep")
              args.add("--keep-dir", keep_dir.path)

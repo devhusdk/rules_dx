@@ -52,7 +52,7 @@ dx_conformance_suite(
             "//android/tests/fixtures/android_library:jvm_app_unsigned_file",
         ],
         "tools": [
-            "@dx_androidsdk//:aapt2_binary",
+            "@dx_androidsdk//:aapt2",
             "@rules_android//src/tools/ak",
             "@rules_kotlin//src/main/kotlin:build",
         ],

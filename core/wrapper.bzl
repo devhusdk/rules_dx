@@ -232,16 +232,6 @@ def dx_lcov_merger_attr():
         ),
     }
 
-def dx_collect_cc_coverage_attr():
-    """Returns the C/C++ coverage collector attribute for test forwarders."""
-    return {
-        "_collect_cc_coverage": attr.label(
-            default = Label("@dx_prebuilt//dx:collect_native"),
-            executable = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
-    }
-
 DxProfileToolsInfo = provider(
     doc = "The LLVM tools that read the coverage profiles one executable writes, when it carries another LLVM's profile runtime than the cc toolchain's.",
     fields = {

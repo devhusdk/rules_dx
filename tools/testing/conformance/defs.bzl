@@ -192,7 +192,7 @@ def _forward_subject(ctx, subject):
     manifest = ctx.actions.declare_file(ctx.label.name + ".coverage_manifest")
     ctx.actions.write(manifest, "".join(
         [f.path + "\n" for f in instrumented] +
-        [runfiles_path(ctx.workspace_name, f.short_path) + "\n" for f in metadata.to_list()],
+        [(f.path if f.is_source else runfiles_path(ctx.workspace_name, f.short_path)) + "\n" for f in metadata.to_list()],
     ))
     profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(
@@ -373,12 +373,10 @@ dx_conformance_manifest = rule(
     doc = "Writes one JSON with the entries of every language and the platforms of each.",
 )
 
-def dx_coverage_test(name, subject, covered_source, args = [], size = "small", split_postprocessing = False, uncovered_lines = [], **kwargs):
-    """Declares a coverage test that requires every line of covered_source to run except uncovered_lines, which must be reported with no hits. With split_postprocessing the subject's own COVERAGE_OUTPUT_FILE is dropped, as Bazel does when it post-processes coverage in a second spawn."""
+def dx_coverage_test(name, subject, covered_source, args = [], size = "small", uncovered_lines = [], **kwargs):
+    """Declares a coverage test that requires every line of covered_source to run except uncovered_lines, which must be reported with no hits."""
     args_env = {"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}
     coverage_env = {"DX_CONFORMANCE_UNCOVERED": " ".join([str(line) for line in uncovered_lines])} if uncovered_lines else {}
-    if split_postprocessing:
-        coverage_env["DX_CONFORMANCE_SPLIT_POSTPROCESSING"] = "1"
     _coverage_off_subject(
         name = name + "_off_subject",
         subject = subject,

@@ -75,9 +75,9 @@ def _make_tracer(owner: Callable[[str], str], hits: _Hits) -> _Trace:
 
 
 def _make_writer(
-    owner: Callable[[str], str], hits: _Hits, output: str
+    owner: Callable[[str], str], hits: _Hits, directory: str
 ) -> Callable[[], None]:
-    """Return the exit hook that appends the LCOV records for hits to output."""
+    """Return the exit hook that writes the LCOV records for hits to a file of this process in directory."""
 
     def write() -> None:
         sys.settrace(None)
@@ -90,8 +90,8 @@ def _make_writer(
                 for line in sorted(_executable_lines(filename))
             )
             records.append("end_of_record")
-        with Path(output).open("a", encoding="utf-8") as handle:
-            handle.write("\n".join(records) + "\n")
+        report = Path(directory) / f"python.{os.getpid()}.dat"
+        report.write_text("\n".join(records) + "\n", encoding="utf-8")
 
     return write
 
@@ -99,8 +99,8 @@ def _make_writer(
 def _install() -> None:
     """Start tracing when the coverage environment is set up."""
     manifest = os.environ.get("COVERAGE_MANIFEST", "")
-    output = os.environ.get("COVERAGE_OUTPUT_FILE", "")
-    if not manifest or not output or not Path(manifest).is_file():
+    directory = os.environ.get("COVERAGE_DIR", "")
+    if not manifest or not directory or not Path(manifest).is_file():
         return
     sources = _manifest(manifest)
     if not sources:
@@ -108,7 +108,7 @@ def _install() -> None:
     hits: _Hits = {}
     owner = _owner_finder(sources)
     tracer = _make_tracer(owner, hits)
-    atexit.register(_make_writer(owner, hits, output))
+    atexit.register(_make_writer(owner, hits, directory))
     threading.settrace(tracer)
     sys.settrace(tracer)
 

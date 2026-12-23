@@ -231,6 +231,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "dep_group_files.bzl",
         "dep_group_tests.bzl",
         "fuzz_gate_tests.bzl",
         "runtime_tests.bzl",

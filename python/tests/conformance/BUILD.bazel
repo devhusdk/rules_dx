@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -124,20 +125,22 @@ filegroup(
     output_group = "pyc",
 )
 
-filegroup(
+dep_group_files(
     name = "rust_sdist",
-    srcs = select({
-        ":linux_x86_64": ["//python/tests:rust_sdist_test"],
-        ":windows_x86_64": ["//python/tests:rust_sdist_test"],
+    dep_group = "rust_sdist",
+    deps = select({
+        ":linux_x86_64": ["@rust_sdist_pypi//rpds_py"],
+        ":windows_x86_64": ["@rust_sdist_pypi//rpds_py"],
         "//conditions:default": [],
     }),
 )
 
-filegroup(
-    name = "native_sdist",
-    srcs = select({
+dep_group_files(
+    name = "sdist",
+    dep_group = "sdist-native",
+    deps = ["@dx_pypi_sdist//docopt"] + select({
         ":windows_arm64": [],
-        "//conditions:default": ["//python/tests/sdist_native:geohash_test"],
+        "//conditions:default": ["@dx_pypi_sdist//python_geohash"],
     }),
 )
 
@@ -171,9 +174,8 @@ dx_conformance_suite(
             ":bytecode",
             ":grpc_stubs",
             ":lock_hello",
-            ":native_sdist",
             ":rust_sdist",
-            "//python/tests/sdist_native:docopt_test",
+            ":sdist",
             "//python/tests:site_merge_test",
             "//tools/docs/python/fixture:npylib_docs",
         ],

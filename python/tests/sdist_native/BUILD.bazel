@@ -36,16 +36,6 @@ python_test(
     ],
 )
 
-python_test(
-    name = "docopt_test",
-    size = "small",
-    srcs = ["docopt_test.py"],
-    dep_group = "sdist-native",
-    main = "docopt_test.py",
-    runner = "plain",
-    deps = ["@dx_pypi_sdist//docopt"],
-)
-
 cc_toolchain_test(
     name = "geohash_msvc_test",
     size = "small",

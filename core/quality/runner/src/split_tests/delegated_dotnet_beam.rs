@@ -1,4 +1,4 @@
-use super::delegated::Source;
+use super::delegated::{Files, Source};
 
 const ROSLYN: Source = Source {
     capability: "lint",
@@ -68,7 +68,7 @@ fn removable(labels: &[&str]) -> String {
 #[test]
 fn roslyn_fails_without_a_usable_csc_exit_status() {
     let clean = sarif(&[]);
-    let cases: [(&[(&str, &str)], &str); 3] = [
+    let cases: [(Files<'_>, &str); 3] = [
         (&[], "csc exit status"),
         (&[(NET8_EXIT, "oops")], "csc exit status"),
         (&[(NET8_EXIT, "1\r\n")], "csc exit 1"),
@@ -103,7 +103,7 @@ fn roslyn_marks_a_finding_with_the_frameworks_that_report_it() {
 #[test]
 fn one_clean_framework_never_hides_another_that_failed() {
     let clean = sarif(&[]);
-    let cases: [(&str, &[(&str, &str)], &str); 3] = [
+    let cases: [(&str, Files<'_>, &str); 3] = [
         (&clean, &[(NET8_EXIT, "0")], "exit status for net10.0"),
         (&clean, &[(NET8_EXIT, "1"), (NET10_EXIT, "0")], "csc exit 1"),
         ("{<error", &BOTH_PASSED, "roslyn"),

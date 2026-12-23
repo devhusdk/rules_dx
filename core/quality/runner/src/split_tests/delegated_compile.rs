@@ -1,4 +1,4 @@
-use super::delegated::Source;
+use super::delegated::{Files, Source};
 
 struct Compiler {
     foreign: &'static str,
@@ -78,7 +78,7 @@ fn a_failed_compile_check_without_an_owned_error_is_never_clean() {
     } in &COMPILERS
     {
         let id = source.id;
-        let cases: [(&str, &[(&str, &str)], &str); 3] = [
+        let cases: [(&str, Files<'_>, &str); 3] = [
             ("", &[], "exit status"),
             ("", &[(COMPILE_EXIT, "1")], "exit 1"),
             (foreign, &[(COMPILE_EXIT, "1")], id),

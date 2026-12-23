@@ -175,7 +175,7 @@ fn dart_analyzes_against_its_summaries() {
         "--summary".to_owned(),
         summary("sums/meta.sum"),
     ]
-    .map(|line| line + "\n")
+    .map(|line| format!("{line}\n"))
     .concat();
     assert_eq!(command.make_files, [(joined(".dx-dart-summaries"), list)]);
     assert_eq!(command.argv[0], "bin/summary_analyzer");

@@ -6,6 +6,8 @@ use quality_result::proto::{Diagnostic, QualityResult};
 use serde_json::json;
 use std::fs;
 
+pub(super) type Files<'text> = &'text [(&'text str, &'text str)];
+
 pub(super) struct Source {
     pub(super) capability: &'static str,
     pub(super) file: &'static str,

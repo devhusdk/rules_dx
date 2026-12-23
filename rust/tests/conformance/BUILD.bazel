@@ -155,7 +155,8 @@ rust_library(
 rebuilt_identical_test(
     name = "greet_generated_rebuilt_identical_test",
     size = "small",
-    target = ":greet_generated",
+    given_toolchains = ["rust"],
+    targets = [":greet_generated"],
 )
 
 copy_file(

@@ -147,8 +147,16 @@ opt_files(
 rebuilt_identical_test(
     name = "opt_identical_test",
     size = "small",
-    target = ":opt_binaries",
+    given_toolchains = [
+        "cc",
+        "zig",
+    ],
     target_compatible_with = ["@platforms//os:macos"],
+    targets = [":opt_binaries"],
+    unstable_mnemonics = [
+        "ZigBuildExe",
+        "ZigBuildTest",
+    ],
 )
 
 opt_files(

@@ -104,8 +104,12 @@ rust_library(
 rebuilt_identical_test(
     name = "native_cc_build_script_rebuilt_identical_test",
     size = "small",
-    target = ":native_cc_build_script",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":native_cc_build_script"],
 )
 
 build_script_flag_files(
@@ -116,7 +120,11 @@ build_script_flag_files(
 rebuilt_identical_test(
     name = "native_cc_flag_files_rebuilt_identical_test",
     size = "small",
-    target = ":native_cc_flag_files",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
+    targets = [":native_cc_flag_files"],
 )
 
 rust_test(

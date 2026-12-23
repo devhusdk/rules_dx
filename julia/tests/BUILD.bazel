@@ -267,8 +267,8 @@ julia_depots(
 rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
-    target = ":formatter_depots",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    targets = [":formatter_depots"],
 )
 
 julia_sysimage(
@@ -288,8 +288,9 @@ julia_precompile_cpu_target_test(
 rebuilt_identical_test(
     name = "sysimage_identical_test",
     size = "small",
-    target = ":greet_sysimage",
+    given_toolchains = ["julia"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    targets = [":greet_sysimage"],
 )
 
 test_suite(

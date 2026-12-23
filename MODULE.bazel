@@ -1410,6 +1410,8 @@ dx_pins.archive(
         "//patches/rules_zig:translate_c_cache.patch",
         "//patches/rules_zig:translate_c_absolute_include_dirs.patch",
         "//patches/rules_zig:strip_object.patch",
+        "//patches/rules_zig:link_strip.patch",
+        "//patches/rules_zig:proc_self_cwd.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",

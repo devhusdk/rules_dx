@@ -151,12 +151,15 @@ rebuilt_identical_test(
         "cc",
         "zig",
     ],
-    target_compatible_with = ["@platforms//os:macos"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     targets = [":opt_binaries"],
-    unstable_mnemonics = [
-        "ZigBuildExe",
-        "ZigBuildTest",
-    ],
+    unstable_mnemonics = select({
+        "@platforms//os:macos": [
+            "ZigBuildExe",
+            "ZigBuildTest",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 opt_files(

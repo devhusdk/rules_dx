@@ -1,0 +1,16 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: the link step on macOS compiles the Zig runtime with debug info, and the Mach-O linker writes the sandbox and cache paths of it to the binary, so two builds give different bytes
+diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
+--- a/zig/private/common/zig_build.bzl
++++ b/zig/private/common/zig_build.bzl
+@@ -679,6 +679,10 @@ def zig_build_impl(ctx, *, kind):
+         )
+         link_args.add_all(root_module.module_context.zigopts)
+ 
++        # This step compiles Zig's own runtime. The Mach-O linker writes the
++        # paths of its debug info to the output, and the UUID covers them.
++        link_args.add("-fstrip")
++
+     if settings.use_zig_new_linker:
+         if output_kind == "executable":
+             link_args.add("-fnew-linker")

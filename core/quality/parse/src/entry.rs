@@ -87,6 +87,12 @@ mod tests {
             matches!(error, RunnerError::UnreadableSibling { ref workspace, ref detail } if workspace == "pkg/a.py" && !detail.is_empty()),
             "{error:?}"
         );
+        assert!(
+            error
+                .to_string()
+                .starts_with("cannot read sibling \"pkg/a.py\": "),
+            "{error}"
+        );
         fs::write(&exec, b"x = 1\n").expect("sibling file");
         let read = read_siblings(&siblings).expect("siblings");
         assert_eq!(read.len(), 1);

@@ -209,8 +209,6 @@ quality_exec_key_workspace_test = analysistest.make(
     config_settings = _WORKSPACE,
 )
 
-_PIPELINE_PACKAGES = ["cli"] + ["core/quality/" + name for name in ["adapter", "capture", "exec", "manifest", "notebook", "parse", "plan", "plan_types", "portable_name", "result", "runner", "tool_sys", "worker"]]
-
 _STEP_BINARIES = {
     "parse": Label("//core/quality/parse:quality_parse"),
     "plan": Label("//core/quality/plan:quality_plan"),
@@ -218,10 +216,11 @@ _STEP_BINARIES = {
 }
 
 def _pipeline_owned(file):
-    """Returns whether file comes from a package that holds code of a quality action."""
+    """Returns whether file comes from a package of a quality action's code: any under //cli or //core/quality that is not tool configuration or a fixture."""
     if not file.owner or file.owner.workspace_name:
         return False
-    return len([p for p in _PIPELINE_PACKAGES if (file.owner.package + "/").startswith(p + "/")]) > 0
+    package = file.owner.package + "/"
+    return package.startswith(("cli/", "core/quality/")) and not package.startswith(("core/quality/configs/", "core/quality/testdata/"))
 
 def _step(action):
     """Names the step an action is when it launches no tool, or returns None."""

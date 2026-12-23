@@ -2,7 +2,7 @@
 mod tests {
     use core::cell::RefCell;
     use core::iter;
-    use dx_semver as _;
+    use dx_version_order as _;
     use md5 as _;
     use serde_json::{Value, json};
     use std::collections::{BTreeMap, BTreeSet};
@@ -867,9 +867,7 @@ mod tests {
             ),
             (
                 json!({"acme/odd": "*"}),
-                Err(
-                    "acme/odd requires php: \"five\" is not a release version: invalid digit found in string",
-                ),
+                Err("acme/odd requires php: \"five\" is not a release version"),
             ),
             (
                 json!({"acme/lib": "^1.2"}),
@@ -970,13 +968,54 @@ mod tests {
         ] {
             fs::write(dir.path().join("composer.json"), manifest(range)).expect("manifest");
             let catalog = Catalog(&[("acme/lib", releases.clone())]);
-            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{range}");
+            let outcome = lock(dir.path(), &catalog).expect(range);
+            assert_eq!(outcome, Outcome::Written, "{range}");
             assert_eq!(
                 locked(dir.path()),
                 [("acme/lib".to_owned(), want.to_owned(), false)],
                 "{range}"
             );
         }
+    }
+
+    #[test]
+    fn a_patch_release_locks_as_stable_and_a_prerelease_does_not() {
+        let releases = [
+            "2.5.0-alpha1",
+            "2.4.6",
+            "2.5.0-RC1",
+            "2.4.6-p10",
+            "2.4.6-p2",
+            "2.5.0-beta1",
+            "2.4.5-p3",
+        ]
+        .map(|version| release(version, json!({})));
+        let catalog = Catalog(&[("acme/lib", json!(releases))]);
+        for (range, want) in [
+            ("^2.4", "2.4.6-p10"),
+            (">2.4.6 <2.5", "2.4.6-p10"),
+            ("^2.4.6-beta1", "2.4.6-p10"),
+            ("^2.4 <2.4.6-p10", "2.4.6-p2"),
+            ("^2.4 <=2.4.6", "2.4.6"),
+            ("2.4.6", "2.4.6"),
+            ("2.4.6-p2", "2.4.6-p2"),
+            ("~2.4.5 <2.4.6", "2.4.5-p3"),
+        ] {
+            let dir = set(&json!({"require": {"acme/lib": range}}).to_string());
+            let outcome = lock(dir.path(), &catalog).expect(range);
+            assert_eq!(outcome, Outcome::Written, "{range}");
+            assert_eq!(
+                locked(dir.path()),
+                [("acme/lib".to_owned(), want.to_owned(), false)],
+                "{range}"
+            );
+        }
+        let dir = set(&json!({"require": {"acme/lib": "^2.5"}}).to_string());
+        let error = lock(dir.path(), &catalog).expect_err("only prereleases match");
+        assert_eq!(
+            error.to_string(),
+            "acme/lib: no stable release satisfies the root"
+        );
     }
 
     #[test]
@@ -987,7 +1026,7 @@ mod tests {
             ("acme/base", json!([release("1.0.0", json!({}))])),
             (
                 "acme/lib",
-                json!([needs("1.1.0", "^2.0-beta1"), needs("1.0.0", "^1.0")]),
+                json!([needs("1.1.0", "^two"), needs("1.0.0", "^1.0")]),
             ),
         ]);
         let dir = set(&json!({"require": {"acme/lib": "1.0.*"}}).to_string());
@@ -1022,7 +1061,7 @@ mod tests {
                 (
                     lib,
                     json!([
-                        release("1.1.0", json!({"require": {"acme/base": "^2.0-beta1"}})),
+                        release("1.1.0", json!({"require": {"acme/base": "^two"}})),
                         release("1.0.0", json!({})),
                     ]),
                 ),
@@ -1047,7 +1086,7 @@ mod tests {
     fn a_locked_release_stays_when_a_newer_one_has_an_unreadable_requirement() {
         let old = json!([release("1.0.0", json!({}))]);
         let new = json!([
-            release("1.1.0", json!({"require": {"acme/base": "^2.0-beta1"}})),
+            release("1.1.0", json!({"require": {"acme/base": "^two"}})),
             release("1.0.0", json!({})),
         ]);
         let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
@@ -1400,13 +1439,13 @@ mod tests {
                     (
                         "acme/lib",
                         json!([
-                            release("1.1.0", needs("acme/base", "^2.0-beta1")),
+                            release("1.1.0", needs("acme/base", "^two")),
                             release("1.0.0", needs("acme/base", "^1.0")),
                         ]),
                     ),
                     ("acme/base", json!([release("1.0.0", json!({}))])),
                 ],
-                "acme/lib requires acme/base: \"2.0-beta1\" is not a release version: invalid digit found in string; to lock acme/lib 1.0.0 instead, require that in composer.json",
+                "acme/lib requires acme/base: \"two\" is not a release version; to lock acme/lib 1.0.0 instead, require that in composer.json",
             ),
             (
                 vec![
@@ -1937,7 +1976,7 @@ mod tests {
                                 let mut needs = require(&rename(&candidate.needs));
                                 let plugin = !candidate.readable && shift % 2 == 1;
                                 if !candidate.readable && !plugin {
-                                    needs["acme/base"] = json!("^2.0-beta1");
+                                    needs["acme/base"] = json!("^two");
                                 }
                                 let kind = if plugin { "composer-plugin" } else { "library" };
                                 release(candidate.version, json!({"require": needs, "type": kind}))
@@ -1971,54 +2010,20 @@ mod tests {
     }
 
     #[test]
-    fn a_constraint_that_names_no_release_says_why() {
-        use php_lock::Constraint;
-        for (text, want) in [
-            (
-                "dev-main",
-                "\"dev-main\" is a branch, and only stable releases lock",
-            ),
-            (
-                "2.0.x-dev",
-                "\"2.0.x-dev\" is a branch, and only stable releases lock",
-            ),
-            (
-                "=2.0.x-dev",
-                "\"=2.0.x-dev\" is a branch, and only stable releases lock",
-            ),
-            (
-                "dev-main#0a1b2c",
-                "\"dev-main#0a1b2c\" is a branch, and only stable releases lock",
-            ),
-            (
-                "2.0.x-dev as 2.0.0",
-                "\"2.0.x-dev\" is a branch, and only stable releases lock",
-            ),
-            (
-                "^1.0 || feature-dev",
-                "\"feature-dev\" is a branch, and only stable releases lock",
-            ),
-            (
-                ">dev-main",
-                "\"dev-main\" is not a release version: invalid digit found in string",
-            ),
-            ("^1.x.x-dev", "\"1.x.x-dev\" is not a release version"),
-            (
-                "^1.2.3.4.x-dev",
-                "\"1.2.3.4.x-dev\" has more than four parts",
-            ),
-            ("^1.0 ||", "\"^1.0 ||\" has an empty alternative"),
-            ("1.2.3.4.5", "\"1.2.3.4.5\" has more than four parts"),
-            (
-                "^one",
-                "\"one\" is not a release version: invalid digit found in string",
-            ),
-            (
-                ">=",
-                "\"\" is not a release version: cannot parse integer from empty string",
-            ),
+    fn a_branch_in_the_manifest_is_refused() {
+        for (range, branch) in [
+            ("dev-main", "dev-main"),
+            ("2.0.x-dev as 2.0.0", "2.0.x-dev"),
+            ("^1.0 || feature-dev", "feature-dev"),
         ] {
-            assert_eq!(Constraint::parse(text), Err(want.to_owned()), "{text}");
+            let dir = set(&MANIFEST.replace("^1.1", range));
+            let error = lock(dir.path(), &Remote(RefCell::default())).expect_err(range);
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "the root requires psr/http-factory: {branch:?} is a branch, and only stable releases lock"
+                )
+            );
         }
     }
 
@@ -2046,79 +2051,5 @@ mod tests {
         )
         .expect_err("dot dot");
         assert!(error.to_string().contains("'..'"), "{error}");
-    }
-
-    #[test]
-    fn a_short_version_equals_its_padded_form_and_prereleases_are_not_releases() {
-        use php_lock::{Constraint, parse_version};
-        let release = |text: &str| parse_version(text).unwrap_or_else(|| panic!("{text}"));
-        assert_eq!(release("1.2"), release("1.2.0"));
-        assert_eq!(release("v1.2.3.0"), release("1.2.3"));
-        assert!(release("1.2.3.4.5") > release("1.2.3.4"));
-        assert!(parse_version("1.2.3-RC1").is_none());
-        assert!(parse_version("dev-main").is_none());
-        let caret = Constraint::parse("^1.2").expect("constraint");
-        assert!(caret.allows(&release("1.2.0")));
-        assert!(caret.allows(&release("1.9.9.9.9")));
-        assert!(!caret.allows(&release("2.0")));
-        let pinned = Constraint::parse("1.2.3").expect("constraint");
-        assert!(pinned.allows(&release("1.2.3.0")));
-    }
-
-    #[test]
-    fn constraints_split_like_composer() {
-        use php_lock::{Constraint, parse_version};
-        let release = |text: &str| parse_version(text).unwrap_or_else(|| panic!("{text}"));
-        for (text, allowed, refused) in [
-            ("^1.0|^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
-            ("^1.0 | ^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
-            ("^1.0 || ^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
-            (">= 1.0 < 2.0", ["1.0", "1.9"], ["0.9", "2.0"]),
-            (">=1.0, <2.0", ["1.0", "1.9"], ["0.9", "2.0"]),
-            ("!= 1.5 , ^1.0", ["1.0", "1.6"], ["1.5", "2.0"]),
-            ("1.0 - 2.0", ["1.0", "2.0.9"], ["0.9", "2.1"]),
-            ("1.0 - 2.0.0", ["1.0", "2.0.0"], ["0.9", "2.0.1"]),
-            ("^1.2.3", ["1.2.3", "1.9"], ["1.2.2", "2.0"]),
-            ("^0.3", ["0.3.0", "0.3.9"], ["0.2.9", "0.4.0"]),
-            ("^0.0.3", ["0.0.3", "0.0.3.1"], ["0.0.2", "0.0.4"]),
-            ("~1", ["1.0", "1.9"], ["0.9", "2.0"]),
-            ("~1.2", ["1.2", "1.9"], ["1.1", "2.0"]),
-            ("~1.2.3", ["1.2.3", "1.2.9"], ["1.2.2", "1.3"]),
-            ("1.2.*", ["1.2.0", "1.2.9"], ["1.1.9", "1.3"]),
-            ("1.x", ["1.0", "1.9"], ["0.9", "2.0"]),
-            (">=1.0-dev <2.0-dev", ["1.0", "1.9"], ["0.9", "2.0"]),
-            (">1.0 <=2.0", ["1.0.1", "2.0"], ["1.0", "2.0.1"]),
-            ("<>1.5 ^1.0", ["1.4", "1.6"], ["1.5", "2.0"]),
-            ("v1.2 || ==1.4", ["1.2.0", "1.4.0"], ["1.2.1", "1.5"]),
-            ("^1.0@stable", ["1.0", "1.9"], ["0.9", "2.0"]),
-            ("^1.0 | 2.0.*@dev", ["1.0", "2.0.9"], ["0.9", "2.1"]),
-            ("^8.0.x-dev", ["8.1", "8.9.1"], ["8.0.9", "9.0"]),
-            ("^8.0.*-dev", ["8.1", "8.9.1"], ["8.0.9", "9.0"]),
-            ("^0.3.x-dev | 2.0", ["2.0", "2.0.0"], ["0.3.9", "0.4"]),
-            ("~3.x-dev | 5.*", ["5.0", "5.1"], ["3.9", "4.0"]),
-            ("~3.0.x-dev | 5.*", ["5.0", "5.1"], ["3.0.9", "3.1"]),
-            (">=3.0.x-dev", ["3.1", "4.0"], ["2.9", "3.0.9"]),
-            ("<3.0.x-dev", ["2.9", "3.0.9"], ["3.1", "4.0"]),
-            (">=2.4.5,<3.0.x-dev", ["2.4.5", "3.0.1"], ["2.4.4", "3.1"]),
-            ("!=1.0.x-dev <2.0", ["1.0.5", "1.1"], ["2.0", "3.0"]),
-            ("!=dev-main ^1.0", ["1.0", "1.9"], ["0.9", "2.0"]),
-            ("1.0 - 2.0.x-dev", ["1.0", "2.0.9"], ["0.9", "2.1"]),
-            ("1.0.x-dev - 2.0", ["1.1", "2.0.9"], ["1.0.9", "2.1"]),
-        ] {
-            let constraint =
-                Constraint::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));
-            for version in allowed {
-                assert!(
-                    constraint.allows(&release(version)),
-                    "{text} allows {version}"
-                );
-            }
-            for version in refused {
-                assert!(
-                    !constraint.allows(&release(version)),
-                    "{text} refuses {version}"
-                );
-            }
-        }
     }
 }

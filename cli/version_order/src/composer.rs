@@ -18,6 +18,18 @@ pub struct ComposerVersion {
 }
 
 impl ComposerVersion {
+    pub(crate) fn dev(parts: Vec<u64>) -> Self {
+        Self {
+            numbers: Numbers::new(parts).without_trailing_zeros(),
+            stability: Stability::Dev,
+            step: Numbers::default(),
+        }
+    }
+
+    pub(crate) const fn is_dev(&self) -> bool {
+        matches!(self.stability, Stability::Dev)
+    }
+
     #[must_use]
     #[inline]
     pub fn is_prerelease(&self) -> bool {

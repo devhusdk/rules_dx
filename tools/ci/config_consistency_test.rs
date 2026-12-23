@@ -14,7 +14,6 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    const BIOME_BASE: &str = "core/quality/configs/biome/config.json";
     const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
@@ -265,23 +264,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_root_biome_config_keeps_the_shipped_ignores() {
-        let own = json_strings(&json("biome.json"), "/files/includes");
-        let shipped = json_strings(&json(BIOME_BASE), "/files/includes");
-        assert!(!own.is_empty(), "biome.json ignores nothing");
-        for entry in own {
-            assert!(
-                entry.starts_with("!!"),
-                "biome.json files.includes lists {entry}; only an ignore keeps those of {BIOME_BASE}"
-            );
-            assert!(
-                !shipped.contains(&entry),
-                "biome.json repeats {entry} from {BIOME_BASE}"
-            );
-        }
-    }
-
     fn ignored_dir(text: &str, dir: &str) -> bool {
         let wanted = format!("{dir}/");
         text.lines()
@@ -293,10 +275,13 @@ mod tests {
             .any(|line| wanted.starts_with(line))
     }
 
-    fn biome_force_ignored() -> Vec<String> {
-        [BIOME_BASE, "biome.json"]
+    fn biome_force_ignored(biome: &str) -> Vec<String> {
+        let config: serde_json::Value = serde_json::from_str(biome).expect("biome.json is JSON");
+        config["files"]["includes"]
+            .as_array()
+            .expect("biome.json files.includes is a list")
             .iter()
-            .flat_map(|path| json_strings(&json(path), "/files/includes"))
+            .filter_map(|entry| entry.as_str().map(str::to_owned))
             .collect()
     }
 
@@ -316,6 +301,7 @@ mod tests {
     fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
         let gitignore = read_runfiles(".gitignore");
         let bazelignore = read_runfiles(".bazelignore");
+        let biome = read_runfiles("biome.json");
         assert!(
             ignored_dir(&gitignore, LOCAL_DIR),
             ".gitignore never ignores {LOCAL_DIR}/"
@@ -327,11 +313,10 @@ mod tests {
                 .any(|line| !line.is_empty() && Path::new(LOCAL_DIR).starts_with(line)),
             ".bazelignore never ignores {LOCAL_DIR}/"
         );
-        let force_ignored = biome_force_ignored();
         for dir in [DX_DIR, CACHE_DIR] {
             assert!(
-                force_ignored.contains(&format!("!!**/{dir}")),
-                "no biome files.includes force-ignores {dir}"
+                biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
+                "biome.json files.includes never force-ignores {dir}"
             );
         }
     }
@@ -340,7 +325,8 @@ mod tests {
     fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
         let bazelignore = read_runfiles(".bazelignore");
         let gitignore = read_runfiles(".gitignore");
-        let force_ignored = biome_force_ignored();
+        let biome = read_runfiles("biome.json");
+        let force_ignored = biome_force_ignored(&biome);
         let dirs = bazelignored_dirs(&bazelignore);
         assert!(!dirs.is_empty(), ".bazelignore lists no dot dirs");
         for dir in dirs {
@@ -351,7 +337,7 @@ mod tests {
             let top = dir.split('/').next().unwrap_or(&dir);
             assert!(
                 force_ignored.contains(&format!("!!**/{top}")),
-                "no biome files.includes force-ignores {dir} listed in .bazelignore"
+                "biome.json files.includes never force-ignores {dir} listed in .bazelignore"
             );
         }
     }

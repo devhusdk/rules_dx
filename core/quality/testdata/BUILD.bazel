@@ -92,6 +92,7 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
+        "biome_narrow/biome.json",
         "biome_profiles/biome.json",
         "runner_matrix_tests.bzl",
         "ruff.toml",

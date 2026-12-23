@@ -1,7 +1,4 @@
 {
-	"files": {
-		"includes": ["**", "!!**/.cache", "!!**/.dx", "!!bazel-*"]
-	},
 	"linter": {
 		"rules": {
 			"preset": "none",

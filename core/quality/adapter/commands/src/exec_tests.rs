@@ -215,6 +215,8 @@ fn hermetic_env_is_deterministic_for_an_empty_ambient() {
             pair("TMP", "/tmp/dx"),
             pair("LANG", "C.UTF-8"),
             pair("TZ", "UTC"),
+            pair("SOURCE_DATE_EPOCH", "315532800"),
+            pair("PYTHONHASHSEED", "0"),
             pair("LD_LIBRARY_PATH", "/lib"),
         ]
     );

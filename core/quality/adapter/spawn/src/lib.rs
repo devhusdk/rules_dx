@@ -115,6 +115,8 @@ mod tests {
             OsString::from(require("TMP", &root_text)),
             OsString::from(require("LANG", "C.UTF-8")),
             OsString::from(require("TZ", "UTC")),
+            OsString::from(require("SOURCE_DATE_EPOCH", "315532800")),
+            OsString::from(require("PYTHONHASHSEED", "0")),
             OsString::from(forbid("PATH")),
             OsString::from(forbid("HOME")),
             OsString::from(forbid("USERPROFILE")),
@@ -142,6 +144,8 @@ mod tests {
             "TMP",
             "LANG",
             "TZ",
+            "SOURCE_DATE_EPOCH",
+            "PYTHONHASHSEED",
             "__LLVM_PROFILE_RT_INIT_ONCE",
         ];
         if Os::host() == Os::Windows {
@@ -215,6 +219,43 @@ mod tests {
         assert_eq!(temp.code, Some(0));
         assert_eq!(String::from_utf8_lossy(&temp.stdout).trim(), "pinned");
         scratch.close().expect("close");
+    }
+
+    #[test]
+    fn a_python_tool_stamps_and_hashes_alike_in_every_run() {
+        let session = dx_test_scratch::tempdir("a_python_tool_stamps_and_hashes_alike");
+        let ambient: Vec<(OsString, OsString)> = std::env::vars_os()
+            .filter(|(key, _)| key != "SOURCE_DATE_EPOCH" && key != "PYTHONHASHSEED")
+            .collect();
+        let env = hermetic_env(session.path(), &[], &ambient);
+        let source = session.path().join("tool.py");
+        std::fs::write(&source, "").expect("source");
+        let script = "import py_compile, sys; \
+                      print(hash('dx'), open(py_compile.compile(sys.argv[1]), 'rb').read()[4:16])";
+        let argv = [
+            dx_testing::env_file("DX_TEST_PYTHON").into_os_string(),
+            OsString::from("-c"),
+            OsString::from(script),
+            source.clone().into_os_string(),
+        ];
+        let runs = [1, 1_000_000_000].map(|seconds| {
+            std::fs::File::options()
+                .write(true)
+                .open(&source)
+                .and_then(|file| {
+                    file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds))
+                })
+                .expect("source time");
+            let run = spawn(&argv, session.path(), &env).expect("python runs");
+            assert_eq!(
+                run.code,
+                Some(0),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            String::from_utf8(run.stdout).expect("text")
+        });
+        assert_eq!(runs[0], runs[1]);
     }
 
     #[test]

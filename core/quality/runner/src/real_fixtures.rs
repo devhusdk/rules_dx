@@ -186,7 +186,9 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
         );
     }
     assert_eq!(pinned("LANG"), OsString::from("C.UTF-8"));
-    assert_eq!(pinned("TZ"), OsString::from("UTC"));
+    for (key, value) in exec::FIXED_ENV {
+        assert_eq!(pinned(key), OsString::from(value));
+    }
 }
 
 pub(super) fn last_file(argv: &[OsString]) -> String {
@@ -1039,14 +1041,10 @@ fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {
         ("TEMP", "/scratch/t"),
         ("TMP", "/scratch/t"),
         ("LANG", "C.UTF-8"),
-        ("TZ", "UTC"),
     ]
-    .iter()
-    .map(|item| {
-        let key = &item.0;
-        let value = &item.1;
-        (OsString::from(key), OsString::from(value))
-    })
+    .into_iter()
+    .chain(exec::FIXED_ENV)
+    .map(|(key, value)| (OsString::from(key), OsString::from(value)))
     .collect();
     if let Some(home_dir) = home {
         env.push((OsString::from("HOME"), OsString::from(home_dir)));

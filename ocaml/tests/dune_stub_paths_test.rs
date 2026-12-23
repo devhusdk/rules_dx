@@ -1,0 +1,28 @@
+#[cfg(test)]
+mod tests {
+    use dx_testing::env_files;
+    use std::fs;
+
+    #[test]
+    fn c_stubs_name_the_ocaml_headers_below_the_mapped_root() {
+        let stubs = env_files("OUTPUTS")
+            .into_iter()
+            .find(|path| path.ends_with("libfarewell_stubs.a"))
+            .expect("the stub archive");
+        let bytes = fs::read(&stubs).expect("the stub archive is readable");
+        let headers: Vec<_> = bytes
+            .split(|byte| *byte == 0)
+            .map(String::from_utf8_lossy)
+            .filter(|text| text.contains("/lib/ocaml/caml"))
+            .collect();
+        assert!(!headers.is_empty(), "no OCaml header in {stubs:?}");
+        for header in headers {
+            assert!(
+                header
+                    .trim_start_matches("/dx/")
+                    .starts_with("root/external/"),
+                "{header}"
+            );
+        }
+    }
+}

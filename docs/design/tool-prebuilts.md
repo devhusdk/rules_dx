@@ -45,6 +45,7 @@ Each tool and host takes the first rule that applies.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
 - On a macOS host a recipe compiles and links with `@llvm` and the pinned `@macos_sdk`, not with Xcode: `FIXED_SETTINGS` turns on `//cc/private/toolchain:macos_llvm`, which puts that toolchain ahead of the Xcode one. The Xcode of the runner image therefore does not reach the shipped bytes or the cache keys.
+- `FIXED_SETTINGS` also sets the minimum macOS of every recipe to `min_os` in `platforms/platforms.json`. The rc files set it only on a macOS host, so a Linux host would build for another version.
 - `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
 - `recipe_tests_no_xcode`, on a macOS host, fails when an action of any recipe names an Xcode in its environment.
 - A recipe writes four assets:

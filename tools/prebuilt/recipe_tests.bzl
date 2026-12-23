@@ -16,6 +16,7 @@ _DIRTY = {
     "//command_line_option:host_conlyopt": ["-DDX_RECIPE_LEAK"],
     "//command_line_option:host_copt": ["-DDX_RECIPE_LEAK"],
     "//command_line_option:host_cxxopt": ["-DDX_RECIPE_LEAK"],
+    "//command_line_option:host_macos_minimum_os": "99.0",
     "//command_line_option:instrument_test_targets": True,
     "//command_line_option:instrumentation_filter": "^//",
     str(Label("//cc/private/toolchain:macos_llvm")): False,

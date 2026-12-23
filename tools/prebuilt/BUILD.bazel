@@ -4,11 +4,9 @@ load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":recipe.bzl", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
-load(":reproducible_tests.bzl", "prebuilt_reproducible_behaviour_test")
 
 exports_files(
     [
-        "build.sh",
         "build_twice.sh",
         "release.sh",
         "resolve.sh",
@@ -92,10 +90,7 @@ rust_test(
     srcs = ["build_twice_test.rs"],
     crate_name = "build_twice_test",
     crate_root = "build_twice_test.rs",
-    data = [
-        "build.sh",
-        "build_twice.sh",
-    ],
+    data = ["build_twice.sh"],
     env = {"DX_BUILD_TWICE": "$(rootpath build_twice.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -147,8 +142,6 @@ rust_test(
 
 prebuilt_recipes(name = "recipes")
 
-prebuilt_reproducible_behaviour_test(name = "reproducible_test")
-
 recipe_config_tests(
     name = "recipe_tests",
     tools = [
@@ -172,8 +165,6 @@ real_source_target(
         "BUILD.bazel",
         "recipe.bzl",
         "recipe_tests.bzl",
-        "reproducible.bzl",
-        "reproducible_tests.bzl",
     ],
     tags = ["corpus"],
 )
@@ -181,7 +172,6 @@ real_source_target(
 real_source_target(
     name = "corpus_shell",
     shell_srcs = [
-        "build.sh",
         "build_twice.sh",
         "release.sh",
         "resolve.sh",

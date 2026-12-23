@@ -46,7 +46,7 @@ jobs:
 
   prebuilt:
     name: prebuilt (${{ matrix.platform }})
-    timeout-minutes: 180
+    timeout-minutes: 300
     defaults:
       run:
         shell: bash
@@ -66,10 +66,20 @@ jobs:
         with:
           free-disk: true
           local-repo-contents-cache: false
-      - name: Rebuild the prebuilt tools of this host from scratch and stage their assets
+      - name: Build the prebuilt tools of this host twice from scratch, compare the files and stage them
         env:
           BAZEL_CONFIG: ""
-        run: bash tools/prebuilt/build.sh "$RUNNER_TEMP/dx-prebuilt"
+        run: bash tools/prebuilt/build_twice.sh "$RUNNER_TEMP/dx-prebuilt"
+      - name: Keep both builds when they differ
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuilt-differing-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/dx-prebuilt.first
+            ${{ runner.temp }}/dx-prebuilt.second
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Report the background disk cleanup without failing the build
         if: ${{ !cancelled() }}
         uses: ./.github/actions/free-disk-report

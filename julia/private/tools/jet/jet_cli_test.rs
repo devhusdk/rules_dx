@@ -10,6 +10,7 @@ mod tests {
 
     static FINDINGS: LazyLock<String> = LazyLock::new(|| {
         let scratch = dx_test_scratch::tempdir("julia-jet");
+        fs::write(scratch.path().join("part.jl"), "part() = 1\n").unwrap();
         let (out, report) = run_roots(
             scratch.path(),
             &[
@@ -18,11 +19,27 @@ mod tests {
                     "module Buggy\nfunction total(x)\n    return x + missing_global\nend\nend\n",
                 ),
                 ("broken.jl", "module Broken\nadd(a, b) = (a + b\nend\n"),
+                (
+                    "maybe.jl",
+                    "module Maybe\npick(x::Union{Int,Missing}) = x == 1 ? 1 : 2\nend\n",
+                ),
+                (
+                    "mapped.jl",
+                    "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
+                ),
             ],
         );
         assert_exit_code(&out, 0);
         fs::read_to_string(report).unwrap()
     });
+
+    fn finding(kind: &str) -> &'static str {
+        let kind = format!("\"kind\":\"{kind}\"");
+        FINDINGS
+            .lines()
+            .find(|line| line.contains(&kind))
+            .unwrap_or_else(|| panic!("{kind}: {}", *FINDINGS))
+    }
 
     fn run(dir: &Path, source: &str) -> (Output, PathBuf) {
         run_roots(dir, &[("source.jl", source)])
@@ -62,43 +79,28 @@ mod tests {
 
     #[test]
     fn undefined_global_is_reported_at_its_line() {
-        let body = &*FINDINGS;
+        let body = finding("UndefVarError");
         assert!(body.contains("\"v\":1"), "{body}");
-        assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");
         assert!(body.contains("buggy.jl\",\"line\":3"), "{body}");
     }
 
     #[test]
     fn syntax_error_is_reported_in_one_line_without_the_source() {
-        let body = &*FINDINGS;
-        assert!(body.contains("\"kind\":\"ParseError\""), "{body}");
+        let body = finding("ParseError");
         assert!(body.contains("\"message\":\"Syntax error: "), "{body}");
-        assert!(!body.contains("module Broken"), "{body}");
+        assert!(!FINDINGS.contains("module Broken"), "{}", *FINDINGS);
     }
 
     #[test]
     fn branch_on_a_possibly_missing_comparison_is_reported() {
-        let scratch = dx_test_scratch::tempdir("julia-jet");
-        let (out, report) = run(
-            scratch.path(),
-            "module Maybe\npick(x::Union{Int,Missing}) = x == 1 ? 1 : 2\nend\n",
-        );
-        assert_exit_code(&out, 0);
-        let body = fs::read_to_string(report).unwrap();
-        assert!(body.contains("\"kind\":\"NonBooleanCondError\""), "{body}");
+        let found = finding("NonBooleanCondError");
+        assert!(found.contains("maybe.jl\",\"line\":2"), "{found}");
     }
 
     #[test]
     fn code_that_jet_only_approximates_is_reported() {
-        let scratch = dx_test_scratch::tempdir("julia-jet");
-        fs::write(scratch.path().join("part.jl"), "part() = 1\n").unwrap();
-        let (out, report) = run(
-            scratch.path(),
-            "module Mapped\ninclude(identity, \"part.jl\")\nend\n",
-        );
-        assert_exit_code(&out, 0);
-        let body = fs::read_to_string(report).unwrap();
-        assert!(body.contains("\"kind\":\"UnsupportedFeature\""), "{body}");
+        let found = finding("UnsupportedFeature");
+        assert!(found.contains("mapped.jl\",\"line\":2"), "{found}");
     }
 
     #[test]

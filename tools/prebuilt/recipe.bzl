@@ -20,6 +20,7 @@ FIXED_SETTINGS = {
     "host_conlyopt": [],
     "host_copt": [],
     "host_cxxopt": [],
+    Label("//cc/private/toolchain:macos_llvm"): True,
     Label("//config:prebuilt"): False,
     Label("//ruby/private/quality:rubocop"): str(Label("//ruby/private/quality:rubocop_unconfigured")),
 }

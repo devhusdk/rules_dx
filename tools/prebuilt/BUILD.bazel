@@ -168,6 +168,7 @@ prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
     name = "recipe_tests",
+    recipes = ":recipes",
     tools = [
         "deadnix",
         "flatc",

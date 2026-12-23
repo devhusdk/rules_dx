@@ -200,6 +200,7 @@ def full_replay_aspect_requiring(required):
         implementation = _full_replay_aspect_impl,
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
         attr_aspects = _ALL,
+        apply_to_generating_rules = True,
         requires = required,
     )
 

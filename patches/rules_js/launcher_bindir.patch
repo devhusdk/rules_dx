@@ -1,0 +1,166 @@
+Upstream: held (aspect-build/rules_js)
+Why: The `js_binary` launcher finds its `bazel-out/<config>/bin` at run time instead of holding it, so the launcher is the same file in every configuration. Not reported upstream yet; drop when a rules_js release writes no output directory into the launcher
+diff --git a/js/private/js_binary.bzl b/js/private/js_binary.bzl
+index 39c8142..93da80b 100644
+--- a/js/private/js_binary.bzl
++++ b/js/private/js_binary.bzl
+@@ -316,10 +316,9 @@ _ENV_SET_IFF_NOT_SET_JS = """setEnvIfUnset({quoted_var}, {value_expr})"""
+ _NODE_OPTION_JS = """addNodeOption({quoted_value})"""
+ 
+ # An image runs the launcher from the container's working directory on whatever CPU the
+-# container has, so these two values, baked in here at analysis time, are wrong there.
+-# js_image_layer sets JS_IMAGE_LAYER to pick the other side of each ternary.
++# container has, so this value, baked in here at analysis time, is wrong there.
++# js_image_layer sets JS_IMAGE_LAYER to pick the other side of the ternary.
+ _JS_IMAGE_LAYER_OVERRIDES = {
+-    "JS_BINARY__BINDIR": "process.cwd()",
+     "JS_BINARY__TARGET_CPU": "os.machine()",
+ }
+ 
+@@ -504,7 +503,6 @@ def _launcher_envs(ctx, fixed_env, is_windows):
+ 
+     # Add common and useful make variables to the environment
+     makevars = {
+-        "JS_BINARY__BINDIR": "$(BINDIR)",
+         "JS_BINARY__COMPILATION_MODE": "$(COMPILATION_MODE)",
+         "JS_BINARY__TARGET_CPU": "$(TARGET_CPU)",
+     }
+@@ -590,6 +588,10 @@ def _launcher_paths(ctx, nodeinfo, is_windows):
+     )
+ 
+ def _bash_launcher(ctx, entry_point_path, log_prefix_rule_set, log_prefix_rule, fixed_args, envs, node_options, paths):
++    # The '_' avoids collisions with another file matching the label name.
++    # For example, test and test/my.spec.ts. This naming scheme is borrowed from rules_go:
++    # https://github.com/bazelbuild/rules_go/blob/f3cc8a2d670c7ccd5f45434ab226b25a76d44de1/go/private/context.bzl#L144
++    launcher = ctx.actions.declare_file("{}_/{}".format(ctx.label.name, ctx.label.name))
+     launcher_subst = {
+         "{{target_label}}": str(ctx.label),
+         "{{template_label}}": str(ctx.attr._launcher_template.label),
+@@ -607,6 +609,7 @@ def _bash_launcher(ctx, entry_point_path, log_prefix_rule_set, log_prefix_rule,
+         "{{log_prefix_rule_set}}": log_prefix_rule_set,
+         "{{log_prefix_rule}}": log_prefix_rule,
+         "{{launcher}}": ctx.file._launcher_preload.short_path,
++        "{{launcher_path}}": launcher.short_path,
+         "{{node_options}}": "\n".join([
+             _NODE_OPTION.format(value = value)
+             for value in node_options.all
+@@ -616,10 +619,6 @@ def _bash_launcher(ctx, entry_point_path, log_prefix_rule_set, log_prefix_rule,
+         "{{workspace_name}}": ctx.workspace_name,
+     }
+ 
+-    # The '_' avoids collisions with another file matching the label name.
+-    # For example, test and test/my.spec.ts. This naming scheme is borrowed from rules_go:
+-    # https://github.com/bazelbuild/rules_go/blob/f3cc8a2d670c7ccd5f45434ab226b25a76d44de1/go/private/context.bzl#L144
+-    launcher = ctx.actions.declare_file("{}_/{}".format(ctx.label.name, ctx.label.name))
+     ctx.actions.expand_template(
+         template = ctx.file._launcher_template,
+         output = launcher,
+@@ -661,6 +660,7 @@ def _js_launcher(ctx, nodeinfo, entry_point_path, log_prefix_rule_set, log_prefi
+             "{{template_label}}": str(ctx.attr._launcher_js_template.label),
+             "{{entry_point_label}}": str(ctx.attr.entry_point.label),
+             "{{entry_point_path}}": _quote(entry_point_path),
++            "{{launcher_path}}": _quote(launcher_js.short_path),
+             "{{envs}}": "\n".join([
+                 (_ENV_SET_IFF_NOT_SET_JS if iff_not_set else _ENV_SET_JS).format(
+                     quoted_var = _quote(var),
+diff --git a/js/private/js_binary.cjs.tpl b/js/private/js_binary.cjs.tpl
+index 964f379..123d03c 100644
+--- a/js/private/js_binary.cjs.tpl
++++ b/js/private/js_binary.cjs.tpl
+@@ -28,6 +28,7 @@ const path = require('node:path')
+ 
+ const WORKSPACE_NAME = {{workspace_name}}
+ const ENTRY_POINT_PATH = {{entry_point_path}}
++const LAUNCHER_PATH = {{launcher_path}}
+ const NODE_PATH = {{node}}
+ const NPM_PATH = {{npm}}
+ const LOG_PREFIX_RULE_SET = {{log_prefix_rule_set}}
+@@ -118,6 +119,33 @@ if (!runfiles) {
+ // directory, so we need to uphold that guarantee.
+ process.env.JS_BINARY__RUNFILES = withSlashes(path.resolve(runfiles))
+ 
++// The bazel-out/<config>/bin this launcher was built into, or '' when it is not in an output
++// tree. Found at run time so that the launcher is the same file in every configuration. A
++// runfiles tree sits in the bindir of the program it belongs to, so a link in one is followed
++// first; where runfiles are copies, that program's bindir is the best answer.
++function bindirOf(file) {
++    let bindir = ''
++    while (fs.existsSync(file)) {
++        file = path.join(fs.realpathSync(path.dirname(file)), path.basename(file))
++        const found = /^.*\/(bazel-out\/[^/]+\/bin)\/(.*)$/.exec(withSlashes(file))
++        if (found) {
++            bindir = found[1]
++            if (!found[2].includes('.runfiles/')) return bindir
++        }
++        if (!fs.lstatSync(file).isSymbolicLink()) return bindir
++        file = path.resolve(path.dirname(file), fs.readlinkSync(file))
++    }
++    return bindir
++}
++// A copy outside the output tree still has the launcher it was copied from in its runfiles.
++setEnv(
++    'JS_BINARY__BINDIR',
++    JS_IMAGE_LAYER
++        ? process.cwd()
++        : bindirOf(path.resolve(process.argv[1])) ||
++              bindirOf(path.resolve(runfiles, WORKSPACE_NAME, LAUNCHER_PATH))
++)
++
+ // ==============================================================================
+ // Prepare to run main program
+ // ==============================================================================
+diff --git a/js/private/js_binary.sh.tpl b/js/private/js_binary.sh.tpl
+index d12d5fb..51fb3e8 100644
+--- a/js/private/js_binary.sh.tpl
++++ b/js/private/js_binary.sh.tpl
+@@ -160,6 +160,34 @@ trap _exit EXIT
+ JS_BINARY__RUNFILES="$RUNFILES"
+ export JS_BINARY__RUNFILES
+ 
++# Prints the bazel-out/<config>/bin this launcher was built into, or nothing when it is not in an
++# output tree. Found at run time so that the launcher is the same file in every configuration. A
++# runfiles tree sits in the bindir of the program it belongs to, so a link in one is followed
++# first; where runfiles are copies, that program's bindir is the best answer. A copy outside the
++# output tree still has the launcher it was copied from in its runfiles.
++function launcher_bindir {
++    local bindir="" file launcher link
++    for launcher in "$0" "$JS_BINARY__RUNFILES/{{workspace_name}}/{{launcher_path}}"; do
++        file="$(_normalize_path "$launcher")"
++        while true; do
++            [[ "$file" == /* ]] || file="$PWD/$file"
++            cd -P "${file%/*}" 2>/dev/null || break
++            file="${PWD%/}/${file##*/}"
++            if [[ "$file" =~ ^.*/(bazel-out/[^/]+/bin)/(.*)$ ]]; then
++                bindir="${BASH_REMATCH[1]}"
++                [[ "${BASH_REMATCH[2]}" == *.runfiles/* ]] || break
++            fi
++            [ -L "$file" ] || break
++            link="$(readlink "$file")"
++            file="$(_normalize_path "$link")"
++        done
++        if [ "$bindir" ]; then break; fi
++    done
++    echo "$bindir"
++}
++JS_BINARY__BINDIR="$(launcher_bindir)"
++export JS_BINARY__BINDIR
++
+ # ==============================================================================
+ # Prepare to run main program
+ # ==============================================================================
+diff --git a/js/private/js_image_layer.bzl b/js/private/js_image_layer.bzl
+index a487a2e..0703e13 100644
+--- a/js/private/js_image_layer.bzl
++++ b/js/private/js_image_layer.bzl
+@@ -235,10 +235,9 @@ def _write_launcher(ctx, real_binary):
+ 
+     substitutions = {
+         "#!/usr/bin/env bash": _LAUNCHER_PREAMBLE,
+-        'export JS_BINARY__BINDIR="%s"' % real_binary.root.path: 'export JS_BINARY__BINDIR="$(pwd)"',
++        'JS_BINARY__BINDIR="$(launcher_bindir)"': 'JS_BINARY__BINDIR="$(pwd)"',
+         'export JS_BINARY__TARGET_CPU="%s"' % ctx.expand_make_variables("", "$(TARGET_CPU)", {}): 'export JS_BINARY__TARGET_CPU="$(uname -m)"',
+     }
+-    substitutions['export JS_BINARY__BINDIR="%s"' % ctx.bin_dir.path] = 'export JS_BINARY__BINDIR="$(pwd)"'
+ 
+     ctx.actions.expand_template(
+         template = real_binary,

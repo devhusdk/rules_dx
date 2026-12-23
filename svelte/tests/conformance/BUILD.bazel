@@ -79,10 +79,17 @@ dx_conformance_suite(
     failing_pattern = "Hello.svelte › {case}",
     failing_test = ":fail_subject_test",
     identical = {
-        "compiles": ["SvelteBuild"],
+        "compiles": [
+            "DxSvelteComponentMeta",
+            "SvelteBuild",
+            "SvelteSsrBuild",
+        ],
         "targets": [
+            "//svelte/tests/fixtures/app:components",
+            "//svelte/tests/fixtures/app:serve",
             "//svelte/tests/fixtures/app:site",
             "//svelte/tests/fixtures/app:site_ssr",
+            "//tools/docs/components/fixture/svelte:ui_docs",
         ],
     },
     lang = "svelte",

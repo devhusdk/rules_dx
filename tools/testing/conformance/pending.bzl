@@ -19,8 +19,8 @@ capnproto identical_test windows_arm64 #19942 compiles:CppCompile compiles:Javac
 capnproto identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
 cc identical_test windows_arm64 #19942 CppCompile:.d
 cc identical_test windows_x86_64 #19942 CppCompile:.d
-cuda identical_test windows_arm64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj unseen:cuda/private/toolchain/empty.cu
-cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj unseen:cuda/private/toolchain/empty.cu
+cuda identical_test windows_arm64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
+cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
@@ -39,11 +39,6 @@ java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps
 java identical_test macos_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_x86_64 #19942 Javac:hello_upstream.jdeps
-javascript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream
 julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
@@ -60,9 +55,4 @@ thrift identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac uns
 thrift identical_test macos_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
 thrift identical_test windows_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
 thrift identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
-typescript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream unseen:tsconfig_conformance.json unseen:tsconfig_hello_ts.json
-typescript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream unseen:tsconfig_conformance.json unseen:tsconfig_hello_ts.json
-typescript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream unseen:tsconfig_conformance.json unseen:tsconfig_hello_ts.json
-typescript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream unseen:tsconfig_conformance.json unseen:tsconfig_hello_ts.json
-typescript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream unseen:tsconfig_conformance.json unseen:tsconfig_hello_ts.json
 """

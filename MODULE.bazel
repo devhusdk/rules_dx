@@ -3173,6 +3173,7 @@ single_version_override(
         "//patches/rules_js:share_package_repos.patch",
         "//patches/rules_js:coverage_report_cjs.patch",
         "//patches/rules_js:hub_links_text.patch",
+        "//patches/rules_js:launcher_bindir.patch",
     ],
     version = "3.6.1",
 )

@@ -147,7 +147,7 @@ fn files_in_dx_local_are_refused_not_deleted() {
 fn an_empty_dx_local_is_removed() {
     let dir = synced();
     let local = dir.path().join(".dx/local");
-    fs::create_dir(&local).expect("local");
+    fs::create_dir_all(&local).expect("local");
     let report = run(dir.path(), &mut 0);
     assert_eq!(report.deleted, Vec::<String>::new());
     assert!(!local.exists());

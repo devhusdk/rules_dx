@@ -12,6 +12,7 @@ use core::fmt;
 use dx_error::{DxError, Location};
 use published::Published;
 use serde_json::{Map, Value};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Component;
 use std::path::Path;
@@ -22,6 +23,12 @@ pub const SET: &str = "pins";
 pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
 pub const DATA_FILE: &str = "core/pins_data.bzl";
+
+const DATA_DIR: &str = "core/pins";
+
+const QUALITY_DATA_FILE: &str = "core/quality_pins_data.bzl";
+
+pub const GENERATED_TARGET: &str = "//core/modules:update_generated";
 
 pub const QUALITY_FILE: &str = "core/quality/artifacts/pins.json";
 
@@ -123,6 +130,19 @@ impl<'pin> Urls<'pin> {
 struct Newest {
     published: Option<String>,
     version: String,
+}
+
+#[inline]
+#[must_use]
+pub fn data_files(workspace: &Path) -> Vec<String> {
+    let mut found = vec![DATA_FILE.to_owned(), QUALITY_DATA_FILE.to_owned()];
+    let entries = fs::read_dir(workspace.join(DATA_DIR));
+    found.extend(entries.into_iter().flatten().flatten().filter_map(|entry| {
+        let name = entry.file_name().into_string().ok()?;
+        let starlark = Path::new(&name).extension() == Some(OsStr::new("bzl"));
+        starlark.then(|| format!("{DATA_DIR}/{name}"))
+    }));
+    found
 }
 
 #[inline]

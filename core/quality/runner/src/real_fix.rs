@@ -1,16 +1,13 @@
 use std::ffi::OsStr;
 
 use quality_commands::commands;
-use quality_commands::exec::MirrorContents;
 
-use crate::StageSpec;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{CleanReport, FILES};
 
-use super::delegated::read_upstream;
 use super::{
-    BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, failed, missing_base, write_all,
+    BTreeMap, BTreeSet, Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch,
+    execution, missing_base,
 };
 
 const RUBOCOP_CRASH: &[&str] = &[
@@ -328,12 +325,6 @@ pub(super) enum Route {
     SwiftFormat,
 }
 
-pub(super) enum Outcome {
-    Failed(RunnerError),
-    Fixed,
-    Kept,
-}
-
 impl Route {
     const fn placeholder_extensions(self) -> &'static [&'static str] {
         match self {
@@ -351,55 +342,6 @@ impl Route {
             | Self::MixFormat
             | Self::Rewrite(_) => &[],
         }
-    }
-}
-
-struct SessionScratch {
-    live: Vec<String>,
-    placeholders: BTreeSet<String>,
-    scratch: Scratch,
-    tool_id: String,
-}
-
-impl SessionScratch {
-    fn stage(
-        &mut self,
-        current: &BTreeMap<String, String>,
-        targets: &[String],
-    ) -> Result<(), RunnerError> {
-        use core::mem;
-        use std::fs;
-        use std::io::ErrorKind;
-        let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in mem::take(&mut self.live) {
-            if targets.contains(&path) {
-                continue;
-            }
-            if self.placeholders.contains(&path) {
-                mirrors.push(MirrorFile {
-                    mirror_rel: PathBuf::from(&path),
-                    contents: MirrorContents::Bytes(Vec::new()),
-                });
-                continue;
-            }
-            let absolute = self.scratch.root().join(&path);
-            match fs::remove_file(absolute) {
-                Ok(()) => {}
-                Err(err) if err.kind() == ErrorKind::NotFound => {}
-                Err(err) => return Err(execution(&self.tool_id, format!("unstage {path}: {err}"))),
-            }
-        }
-        for path in targets {
-            let text = current
-                .get(path)
-                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(text.as_bytes().to_vec()),
-            });
-        }
-        self.live = targets.to_vec();
-        write_all(&self.scratch, &self.tool_id, &mirrors)
     }
 }
 
@@ -438,171 +380,6 @@ impl<'fix> FixFiles<'fix> {
     }
 }
 
-struct FixCall<'call> {
-    backend: &'call RealBackend,
-    route: Route,
-    tool: &'call RealTool,
-    tool_id: &'call str,
-}
-
-pub(super) struct FixSession<'session> {
-    backend: &'session RealBackend,
-    capability: &'session str,
-    known: &'session BTreeSet<String>,
-    scratches: BTreeMap<usize, SessionScratch>,
-}
-
-impl<'session> FixSession<'session> {
-    pub(super) fn close(self) -> Result<(), RunnerError> {
-        let mut first = Ok(());
-        for (_, session) in self.scratches {
-            let closed = cleaned(&session.tool_id, session.scratch, ());
-            if first.is_ok() {
-                first = closed;
-            }
-        }
-        first
-    }
-
-    pub(super) fn fix(
-        &mut self,
-        index: usize,
-        stage: &StageSpec,
-        current: &BTreeMap<String, String>,
-        targets: &[String],
-    ) -> Result<BTreeMap<String, String>, RunnerError> {
-        let tool_id = stage.tool_id.as_str();
-        let backend = self.backend;
-        let tool = backend.tool(tool_id)?;
-        if tool_id == "clippy" && self.capability != "typecheck" {
-            let upstream = read_upstream(tool_id, tool)?;
-            return backend
-                .clippy_fixes
-                .borrow_mut()
-                .apply(&upstream, current, targets, backend.unsafe_fixes)
-                .map_err(failed);
-        }
-        let route = fix_route(tool_id, tool, self.capability)?;
-        if matches!(route, Route::Keep) || targets.is_empty() {
-            return targets
-                .iter()
-                .map(|path| Ok((path.clone(), text_of(current, path)?)))
-                .collect();
-        }
-        if !self.scratches.contains_key(&index) {
-            let created = self.open(tool_id, tool, route, stage)?;
-            let _unused = self.scratches.insert(index, created);
-        }
-        let Some(session) = self.scratches.get_mut(&index) else {
-            return Err(execution(tool_id, "fix scratch missing".to_owned()));
-        };
-        let mut absolute = Vec::with_capacity(targets.len());
-        for path in targets {
-            absolute.push(
-                session
-                    .scratch
-                    .resolve(Path::new(path))
-                    .map_err(|err| execution(tool_id, format!("scratch file: {err}")))?,
-            );
-        }
-        let names: Vec<String> = stage
-            .source_paths
-            .iter()
-            .chain(&session.placeholders)
-            .map(|rel| {
-                session
-                    .scratch
-                    .root()
-                    .join(rel)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        let refs: Vec<&Path> = absolute.iter().map(PathBuf::as_path).collect();
-        if matches!(route, Route::Scalafix) {
-            RealBackend::extract_scalafix_semanticdb(tool_id, tool, &session.scratch)?;
-        }
-        let batches = if SINGLE_FILE_FIXERS.contains(&tool_id) {
-            refs.iter().map(|file| vec![*file]).collect()
-        } else {
-            commands::plan_invocation_batches(&refs, |batch| {
-                let files = FixFiles {
-                    batch,
-                    dirs: None,
-                    names: &[],
-                    staged: None,
-                };
-                backend.fix_invocation(route, tool_id, tool, files, &session.scratch)
-            })?
-        };
-        let call = FixCall {
-            backend,
-            route,
-            tool,
-            tool_id,
-        };
-        run_batches(&call, session, current, targets, batches, &names)
-    }
-
-    pub(super) const fn new(
-        backend: &'session RealBackend,
-        capability: &'session str,
-        known: &'session BTreeSet<String>,
-    ) -> Self {
-        Self {
-            backend,
-            capability,
-            known,
-            scratches: BTreeMap::new(),
-        }
-    }
-
-    fn open(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        route: Route,
-        stage: &StageSpec,
-    ) -> Result<SessionScratch, RunnerError> {
-        let scratch = self.backend.fresh_scratch(tool_id)?;
-        let mut candidates = self.known.clone();
-        candidates.extend(stage.source_paths.iter().cloned());
-        let placeholders: BTreeSet<String> =
-            placeholders_except(&[], &candidates, route.placeholder_extensions())
-                .into_keys()
-                .collect();
-        let mut mirrors: Vec<MirrorFile> = placeholders
-            .iter()
-            .map(|path| MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(Vec::new()),
-            })
-            .collect();
-        let reserved: Vec<MirrorFile> = stage
-            .source_paths
-            .iter()
-            .map(|path| MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(Vec::new()),
-            })
-            .chain(mirrors.iter().cloned())
-            .collect();
-        mirrors.extend(RealBackend::mirror_tool_files(
-            tool_id,
-            tool,
-            &reserved,
-            scratch.root(),
-        ));
-        write_all(&scratch, tool_id, &mirrors)?;
-        Ok(SessionScratch {
-            live: Vec::new(),
-            placeholders,
-            scratch,
-            tool_id: tool_id.to_owned(),
-        })
-    }
-}
-
 impl RealBackend {
     fn ansible_fix_invocation(
         &self,
@@ -626,40 +403,6 @@ impl RealBackend {
             &context,
             self.unsafe_fixes,
         ))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn apply_fix(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-    ) -> Result<String, RunnerError> {
-        self.apply_fix_in_context(tool_id, path, text, capability, &BTreeSet::new())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn apply_fix_in_context(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-        known: &BTreeSet<String>,
-    ) -> Result<String, RunnerError> {
-        let stage = StageSpec {
-            class_ids: Vec::new(),
-            source_paths: vec![path.to_owned()],
-            tool_id: tool_id.to_owned(),
-        };
-        let current = BTreeMap::from([(path.to_owned(), text.to_owned())]);
-        let mut session = FixSession::new(self, capability, known);
-        let mut fixed = session.fix(0, &stage, &current, &stage.source_paths)?;
-        session.close()?;
-        fixed.remove(path).ok_or_else(|| RunnerError::MissingFile {
-            path: path.to_owned(),
-        })
     }
 
     fn build_fix_invocation(
@@ -963,160 +706,6 @@ impl RealBackend {
             )),
         }
     }
-
-    pub(super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
-        use std::fs;
-        let fixed = fs::read(absolute)
-            .map_err(|err| execution(tool_id, format!("re-read fixed file: {err}")))?;
-        String::from_utf8(fixed).map_err(|err| RunnerError::ToolOutput {
-            detail: format!("fixed file is not UTF-8: {err}"),
-            tool_id: tool_id.to_owned(),
-        })
-    }
-
-    pub(super) fn settle(
-        tool_id: &str,
-        path: &str,
-        before: &str,
-        fixed: String,
-    ) -> Result<String, RunnerError> {
-        if keeps_source_newlines(tool_id) && !before.contains('\r') {
-            return Ok(fixed.replace("\r\n", "\n"));
-        }
-        if !super::has_extension(path, "ipynb") {
-            return Ok(fixed);
-        }
-        if tool_id == "notebook_outputs" {
-            let want = quality_notebook::strip_outputs(before)
-                .map_err(|err| execution(tool_id, format!("{path}: {err}")))?;
-            if fixed != want {
-                return Err(execution(
-                    tool_id,
-                    format!("{path}: rewrite changed more than outputs and execution counts"),
-                ));
-            }
-            return Ok(fixed);
-        }
-        if !splices_cells(tool_id) {
-            return Err(execution(
-                tool_id,
-                format!("{path}: only ruff may rewrite a notebook"),
-            ));
-        }
-        quality_notebook::splice_sources(before, &fixed)
-            .map_err(|err| execution(tool_id, format!("{path}: {err}")))
-    }
-
-    fn spawn_fix(
-        &self,
-        route: Route,
-        tool_id: &str,
-        tool: &RealTool,
-        files: FixFiles<'_>,
-        scratch: &Scratch,
-        names: &[String],
-    ) -> Result<Outcome, RunnerError> {
-        let run = || {
-            let invocation = self.fix_invocation(route, tool_id, tool, files, scratch)?;
-            self.run(tool_id, tool, &invocation, scratch)
-        };
-        Ok(match route {
-            Route::Sqlfluff => self.spawn_sqlfluff_fix(tool_id, tool, files.batch, scratch)?,
-            Route::Keep => {
-                let _unused = run()?;
-                Outcome::Kept
-            }
-            Route::Spec { format, .. } => {
-                let out = run()?;
-                let crash = fix_spec(tool_id, format)
-                    .and_then(|spec| quality_exec_schema::crash_line(spec.crash, &out.stderr));
-                let keep_exit_one =
-                    fix_spec(tool_id, format).is_some_and(|spec| spec.keep_exit_one);
-                if let Some(crash) = crash {
-                    Outcome::Failed(execution(tool_id, format!("cop crashed: {crash}")))
-                } else if out.code != Some(0) && !(keep_exit_one && out.code == Some(1)) {
-                    Outcome::Kept
-                } else {
-                    Outcome::Fixed
-                }
-            }
-            Route::Rustfmt => super::rustfmt::fix_outcome(scratch.root(), names, &run()?),
-            Route::Scalafix => {
-                if matches!(run()?.code, Some(0 | 64)) {
-                    Outcome::Fixed
-                } else {
-                    Outcome::Kept
-                }
-            }
-            Route::AnsibleLint => {
-                if matches!(run()?.code, Some(0 | 2 | 8)) {
-                    Outcome::Fixed
-                } else {
-                    Outcome::Kept
-                }
-            }
-            Route::Rewrite(_) if tool_id == "notebook_outputs" => {
-                let out = run()?;
-                if out.code == Some(0) {
-                    Outcome::Fixed
-                } else {
-                    Outcome::Failed(execution(
-                        tool_id,
-                        format!(
-                            "quality_notebook exited {:?}: {}",
-                            out.code,
-                            String::from_utf8_lossy(&out.stderr).trim()
-                        ),
-                    ))
-                }
-            }
-            Route::SwiftFormat | Route::Perltidy => {
-                if run()?.code == Some(0) {
-                    Outcome::Fixed
-                } else {
-                    Outcome::Kept
-                }
-            }
-            Route::Rewrite(_) | Route::MixFormat => {
-                let out = run()?;
-                if out.code == Some(0) && out.stderr.is_empty() {
-                    Outcome::Fixed
-                } else {
-                    Outcome::Kept
-                }
-            }
-        })
-    }
-
-    fn spawn_sqlfluff_fix(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        refs: &[&Path],
-        scratch: &Scratch,
-    ) -> Result<Outcome, RunnerError> {
-        use quality_preflight::sqlfluff_preflight;
-        use std::fs;
-        let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
-            return Err(missing_base(tool_id));
-        };
-        let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
-        for file in refs {
-            if let Ok(text) = fs::read_to_string(file) {
-                sqlfluff_preflight::check_inline_config(&text)
-                    .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
-            }
-        }
-        let mut fixed = true;
-        for run in &runs {
-            let files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
-            let invocation =
-                commands::sqlfluff_format_fix(&tool.binary, &files, &run.config, run.dialect);
-            let out = self.run(tool_id, tool, &invocation, scratch)?;
-            fixed &= matches!(out.code, Some(0i32 | 1i32));
-        }
-        Ok(if fixed { Outcome::Fixed } else { Outcome::Kept })
-    }
 }
 
 fn placeholders_except(
@@ -1299,85 +888,6 @@ pub(super) fn splices_cells(tool_id: &str) -> bool {
     tool_id == "ruff"
 }
 
-fn run_batches(
-    call: &FixCall<'_>,
-    session: &mut SessionScratch,
-    current: &BTreeMap<String, String>,
-    targets: &[String],
-    batches: Vec<Vec<&Path>>,
-    names: &[String],
-) -> Result<BTreeMap<String, String>, RunnerError> {
-    use core::slice;
-    let FixCall {
-        backend,
-        route,
-        tool,
-        tool_id,
-    } = *call;
-    let mut fixed = BTreeMap::new();
-    let mut offset = 0;
-    for batch in batches {
-        let Some(batch_targets) = targets.get(offset..offset + batch.len()) else {
-            return Err(execution(tool_id, "fix batch out of range".to_owned()));
-        };
-        offset += batch.len();
-        session.stage(current, batch_targets)?;
-        let files = FixFiles {
-            batch: &batch,
-            dirs: None,
-            names: &[],
-            staged: None,
-        };
-        let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
-        match outcome {
-            Outcome::Fixed => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    let reread = RealBackend::reread_fixed(tool_id, file)?;
-                    let before = text_of(current, path)?;
-                    let _unused = fixed.insert(
-                        path.clone(),
-                        RealBackend::settle(tool_id, path, &before, reread)?,
-                    );
-                }
-            }
-            Outcome::Kept if batch.len() == 1 => {
-                for path in batch_targets {
-                    let _unused = fixed.insert(path.clone(), text_of(current, path)?);
-                }
-            }
-            Outcome::Failed(err) if batch.len() == 1 => return Err(err),
-            Outcome::Kept | Outcome::Failed(_) => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, slice::from_ref(path))?;
-                    let alone = [*file];
-                    let text = match backend.spawn_fix(
-                        route,
-                        tool_id,
-                        tool,
-                        FixFiles {
-                            batch: &alone,
-                            dirs: None,
-                            names: &[],
-                            staged: None,
-                        },
-                        &session.scratch,
-                        names,
-                    )? {
-                        Outcome::Fixed => {
-                            let reread = RealBackend::reread_fixed(tool_id, file)?;
-                            RealBackend::settle(tool_id, path, &text_of(current, path)?, reread)?
-                        }
-                        Outcome::Kept => text_of(current, path)?,
-                        Outcome::Failed(err) => return Err(err),
-                    };
-                    let _unused = fixed.insert(path.clone(), text);
-                }
-            }
-        }
-    }
-    Ok(fixed)
-}
-
 pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
     tool_id == "latexindent"
 }
@@ -1513,11 +1023,4 @@ pub(super) fn split_fix(
             .collect(),
         quiet_stderr,
     }))
-}
-
-fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
-    current
-        .get(path)
-        .cloned()
-        .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })
 }

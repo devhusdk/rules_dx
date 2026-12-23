@@ -643,6 +643,7 @@ single_version_override(
     patches = [
         "//patches/rules_java:cc_common_bzl_library.patch",
         "//patches/rules_java:registered_toolchains_lazy.patch",
+        "//patches/rules_java:jdk25_without_jmods.patch",
     ],
     version = "10.0.0",
 )
@@ -3028,6 +3029,7 @@ single_version_override(
         "//patches/rules_py:default_python_version.patch",
         "//patches/rules_py:registered_toolchains_lazy.patch",
         "//patches/rules_py:wheel_platform_floors.patch",
+        "//patches/rules_py:stdlib_bytecode.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3319,6 +3321,18 @@ sdist_cargo_vendor.crates(
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
 
+_used_interpreter = use_repo_rule("//python/tests:stdlib_bytecode_repo.bzl", "used_interpreter")
+
+_used_interpreter(
+    name = "dx_used_python",
+    dev_dependency = True,
+    imported = [
+        "dbm/ndbm.py",
+        "turtle.py",
+    ],
+    interpreter = "@python_x86_64_unknown_linux_gnu//:BUILD.bazel",
+)
+
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(
     name = "dx_rust_toolchains",
@@ -3532,6 +3546,47 @@ crate.from_cargo(
 )
 use_repo(crate, "dx_quality_crates")
 
+crate.annotation(
+    crate = "taplo-cli",
+    gen_binaries = ["taplo"],
+    repositories = ["dx_taplo_crates"],
+)
+crate.annotation(
+    crate = "taplo-common",
+    patch_args = ["-p1"],
+    patches = [
+        "@rules_dx//patches/taplo-common:build_without_tls.patch",
+        "@rules_dx//patches/taplo-common:flush_log_lines.patch",
+    ],
+    repositories = ["dx_taplo_crates"],
+)
+crate.from_cargo(
+    name = "dx_taplo_crates",
+    cargo_lock = "//core/quality/tools/taplo:Cargo.lock",
+    cargo_toml = "//core/quality/tools/taplo:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "armv7-linux-androideabi",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
+    ],
+)
+use_repo(crate, "dx_taplo_crates")
+
 crate.from_cargo(
     name = "dx_thrift_crates",
     cargo_lock = "//thrift/private/crates:Cargo.lock",
@@ -3614,6 +3669,7 @@ crate_licenses_repo(
     dev_dependency = True,
     locks = {
         "//:Cargo.lock": "dx_crates",
+        "//core/quality/tools/taplo:Cargo.lock": "dx_taplo_crates",
         "//rust/private/quality/tools:Cargo.lock": "dx_quality_crates",
         "//rust/tests/fixtures/hello:Cargo.lock": "dx_rust_fixture_crates",
         "//thrift/private/crates:Cargo.lock": "dx_thrift_crates",
@@ -4065,12 +4121,6 @@ use_repo(
     "dx_swiftlint_macos_x86_64",
     "dx_swiftlint_windows_arm64",
     "dx_swiftlint_windows_x86_64",
-    "dx_taplo_linux_arm64",
-    "dx_taplo_linux_x86_64",
-    "dx_taplo_macos_arm64",
-    "dx_taplo_macos_x86_64",
-    "dx_taplo_windows_arm64",
-    "dx_taplo_windows_x86_64",
     "dx_terraform_linux_arm64",
     "dx_terraform_linux_x86_64",
     "dx_terraform_macos_arm64",

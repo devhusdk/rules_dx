@@ -9,11 +9,10 @@ fn main() {
 
 fn run(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--shard"])? {
-        entry::run_request(
+        quality_runner_live::run(
             &invocation.request,
             invocation.flags.required("--output")?,
             invocation.flags.optional("--shard"),
-            quality_spawn::spawn,
         )
         .map_err(|error| error.to_string())?;
     }

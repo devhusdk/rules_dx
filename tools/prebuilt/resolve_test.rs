@@ -89,8 +89,9 @@ cat commit
         ] {
             let (done, output, _asked) = resolve(reference, branch, commit, pins);
             dx_testing::assert_exit_code(&done, 1);
-            let stdout = String::from_utf8_lossy(&done.stdout);
-            assert!(stdout.contains(reason), "{stdout}");
+            let text = [done.stdout, done.stderr].concat();
+            let printed = String::from_utf8_lossy(&text);
+            assert!(printed.contains(reason), "{printed}");
             assert_eq!(output, "");
         }
     }

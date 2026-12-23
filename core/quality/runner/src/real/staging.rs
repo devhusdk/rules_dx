@@ -1,11 +1,9 @@
 use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use quality_commands::exec::{MirrorContents, MirrorFile};
-
 use super::{
-    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
-    StagedScratch, execution, missing_base, parent_rel, write_all,
+    BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, execution,
+    missing_base, parent_rel,
 };
 
 pub(crate) const BASE_TOOLS: &[&str] = &[
@@ -152,19 +150,6 @@ impl RealBackend {
         }
     }
 
-    pub(super) fn extract_scalafix_semanticdb(
-        tool_id: &str,
-        tool: &RealTool,
-        scratch: &Scratch,
-    ) -> Result<(), RunnerError> {
-        for (jar, into) in scalafix_classpath(&staged_names(tool), scratch.root()).extracts {
-            extract_semanticdb(&jar, &into).map_err(|err| {
-                execution(tool_id, format!("semanticdb from {}: {err}", jar.display()))
-            })?;
-        }
-        Ok(())
-    }
-
     pub(super) fn fsharplint_context(
         tool_id: &str,
         tool: &RealTool,
@@ -237,54 +222,6 @@ impl RealBackend {
         root.join(super::tool_env::LATEXINDENT_CRUFT_REL)
     }
 
-    pub(super) fn mirror_tool_files(
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &[MirrorFile],
-        root: &Path,
-    ) -> Vec<MirrorFile> {
-        let mut mirrors = Vec::with_capacity(tool.tool_files.len() + 1);
-        for row in &tool.tool_files {
-            let rel = &row.0;
-            let bytes = &row.1;
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(rel),
-                contents: MirrorContents::Bytes(bytes.clone()),
-            });
-        }
-        if let Some((rel, bytes)) = written_config(tool_id, tool, root) {
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(rel));
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(rel),
-                contents: MirrorContents::Bytes(bytes),
-            });
-        }
-        if tool_id == "selene" {
-            let target = selene_std_rel(
-                tool,
-                staged
-                    .iter()
-                    .chain(mirrors.iter())
-                    .map(|mirror| mirror.mirror_rel.as_path()),
-            );
-            mirrors.retain_mut(|mirror| {
-                if mirror.mirror_rel != Path::new(SELENE_STD_STAGED) {
-                    return true;
-                }
-                target.is_some_and(|rel| {
-                    mirror.mirror_rel = PathBuf::from(rel);
-                    true
-                })
-            });
-        }
-        mirrors.retain(|mirror| {
-            !staged
-                .iter()
-                .any(|done| done.mirror_rel == mirror.mirror_rel)
-        });
-        mirrors
-    }
-
     pub(super) fn rustfmt_edition(tool: &RealTool) -> Result<&str, RunnerError> {
         const TOOL_ID: &str = "rustfmt";
         tool.edition.as_deref().ok_or_else(|| {
@@ -292,62 +229,6 @@ impl RealBackend {
                 TOOL_ID,
                 "missing tool edition: the quality aspect must pass the CrateInfo edition as the request tool edition".to_owned(),
             )
-        })
-    }
-
-    pub(super) fn stage_scratch(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        files: &BTreeMap<String, String>,
-        siblings: &BTreeMap<String, String>,
-        resolve: &BTreeMap<String, String>,
-    ) -> Result<StagedScratch, RunnerError> {
-        let scratch = self.fresh_scratch(tool_id)?;
-        let mut mirrors = Vec::with_capacity(
-            files.len() + siblings.len() + resolve.len() + tool.tool_files.len() + 1,
-        );
-        let mut pairs = Vec::with_capacity(files.len());
-        for (path, text) in files {
-            let absolute = scratch
-                .resolve(Path::new(path))
-                .map_err(|err| execution(tool_id, format!("scratch file: {err}")))?;
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(text.as_bytes().to_vec()),
-            });
-            pairs.push((path.clone(), absolute));
-        }
-        let mut sibling_pairs = Vec::with_capacity(siblings.len());
-        for (path, text) in siblings {
-            let absolute = scratch
-                .resolve(Path::new(path))
-                .map_err(|err| execution(tool_id, format!("scratch sibling: {err}")))?;
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(text.as_bytes().to_vec()),
-            });
-            sibling_pairs.push((path.clone(), absolute));
-        }
-        let mut resolve_pairs = Vec::with_capacity(resolve.len());
-        for (path, text) in resolve {
-            let absolute = scratch
-                .resolve(Path::new(path))
-                .map_err(|err| execution(tool_id, format!("scratch resolve: {err}")))?;
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(path),
-                contents: MirrorContents::Bytes(text.as_bytes().to_vec()),
-            });
-            resolve_pairs.push((path.clone(), absolute));
-        }
-        let tools = Self::mirror_tool_files(tool_id, tool, &mirrors, scratch.root());
-        mirrors.extend(tools);
-        write_all(&scratch, tool_id, &mirrors)?;
-        Ok(StagedScratch {
-            pairs,
-            resolve_pairs,
-            scratch,
-            sibling_pairs,
         })
     }
 }
@@ -501,24 +382,6 @@ where
     Ok(roots.into_iter().collect())
 }
 
-pub(super) fn qml_import_roots(
-    tool_id: &str,
-    context: &[StagedPair],
-) -> Result<Vec<PathBuf>, RunnerError> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    for row in context {
-        let workspace = &row.0;
-        let absolute = &row.1;
-        if !is_qmldir(absolute) {
-            continue;
-        }
-        let text = std::fs::read_to_string(absolute)
-            .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-        add_qml_root(&mut roots, absolute, &text);
-    }
-    Ok(roots)
-}
-
 fn is_qmldir(path: &Path) -> bool {
     path.file_name().and_then(std::ffi::OsStr::to_str) == Some("qmldir")
 }
@@ -556,29 +419,6 @@ fn add_qml_root(roots: &mut Vec<PathBuf>, qmldir: &Path, text: &str) {
     }
 }
 
-pub(super) fn place_qmllint_settings(
-    tool_id: &str,
-    config: &Path,
-    sources: &[StagedPair],
-) -> Result<(), RunnerError> {
-    let mut placed: Vec<PathBuf> = Vec::new();
-    for row in sources {
-        let workspace = &row.0;
-        let absolute = &row.1;
-        let Some(dir) = absolute.parent() else {
-            continue;
-        };
-        let target = dir.join(".qmllint.ini");
-        if target == config || placed.contains(&target) {
-            continue;
-        }
-        dx_atomic_fs_core::copy_scratch(config, &target)
-            .map_err(|err| execution(tool_id, format!("place settings for {workspace}: {err}")))?;
-        placed.push(target);
-    }
-    Ok(())
-}
-
 pub(super) fn staged_names(tool: &RealTool) -> Vec<&str> {
     tool.tool_files
         .iter()
@@ -608,23 +448,6 @@ pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClassp
         extracts,
     }
 }
-
-fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    dx_tool_sys::fs::remove_tree(into).map_err(|err| err.to_string())?;
-    dx_archive::extract_matching(
-        jar,
-        dx_archive::Format::Zip,
-        into,
-        dx_archive::Limits::default(),
-        |name| name.starts_with("META-INF/semanticdb/"),
-    )
-    .map(drop)
-    .map_err(|err| err.to_string())
-}
-
-#[cfg(test)]
-#[path = "staging_semanticdb_tests.rs"]
-mod semanticdb_tests;
 
 #[cfg(test)]
 #[path = "staging_ansible_roots_tests.rs"]

@@ -1,11 +1,25 @@
 use super::*;
 use crate::request::{ResolveList, SearchList};
+use crate::split;
+use quality_exec_schema::schema::EXECROOT;
 
 fn listed(text: &str) -> Listed {
     Listed {
         name: "list-0".to_owned(),
         text: text.to_owned(),
     }
+}
+
+fn staged(
+    tool_id: &str,
+    entry: &RequestTool,
+    sources: &[(String, String)],
+) -> Result<Vec<(String, Vec<u8>)>, RunnerError> {
+    let mut out = Vec::new();
+    for (rel, exec) in split::tool_paths(tool_id, entry, &SourcePaths::of(sources))? {
+        stage_tool_file(tool_id, &rel, &exec, &mut out)?;
+    }
+    Ok(out)
 }
 
 #[test]
@@ -46,9 +60,9 @@ fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
     };
     let owned_exec = owned.display().to_string();
     let sources = [("pkg/owned.php".to_owned(), owned_exec)];
-    let tool = real_tool("phpstan", &entry, None, &SourcePaths::of(&sources)).expect("tool");
+    let files = staged("phpstan", &entry, &sources).expect("tool files");
     assert_eq!(
-        tool.tool_files,
+        files,
         [
             ("dx-phpstan/scan/pkg/dep.php".to_owned(), b"dep".to_vec()),
             ("dx-phpstan/pkg/pkg/other.php".to_owned(), b"other".to_vec()),
@@ -86,9 +100,9 @@ fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
         search_paths: Vec::new(),
         upstream: Vec::new(),
     };
-    let tool = real_tool("dialyzer", &entry, None, &SourcePaths::default()).expect("tool");
+    let files = staged("dialyzer", &entry, &[]).expect("tool files");
     assert_eq!(
-        tool.tool_files,
+        files,
         [
             ("owned/0/ebin/a.app".to_owned(), b"a".to_vec()),
             ("owned/0/ebin/b.beam".to_owned(), b"b".to_vec()),
@@ -251,9 +265,9 @@ fn classpath_lists_stage_the_deduped_auxiliary_jars() {
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("out/spotbugs.diag")],
     };
-    let tool = real_tool("spotbugs", &entry, None, &SourcePaths::default()).expect("tool");
+    let files = staged("spotbugs", &entry, &[]).expect("tool files");
     assert_eq!(
-        tool.tool_files,
+        files,
         [("dx-spotbugs/aux/0-libdep.jar".to_owned(), b"full".to_vec())]
     );
     for bad in [
@@ -305,15 +319,14 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("out/eslint.diag")],
     };
-    let tool = real_tool(
+    let files = staged(
         "eslint",
         &entry,
-        None,
-        &SourcePaths::of(&[("pkg/a.ts".to_owned(), "out/a.ts".to_owned())]),
+        &[("pkg/a.ts".to_owned(), "out/a.ts".to_owned())],
     )
-    .expect("tool");
+    .expect("tool files");
     assert_eq!(
-        tool.tool_files,
+        files,
         [
             ("pkg/tsconfig.json".to_owned(), b"export {};".to_vec()),
             ("pkg/dep.d.ts".to_owned(), b"export {};".to_vec()),
@@ -325,29 +338,13 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
         files: Vec::new(),
         ..entry
     };
-    match real_tool("eslint", &bad_entry, None, &SourcePaths::default()) {
+    match staged("eslint", &bad_entry, &[]) {
         Err(RunnerError::UnreadableToolFile { detail, .. }) => {
             assert!(detail.contains("no-tab"), "{detail}");
         }
         Err(other) => panic!("unexpected error: {other:?}"),
         Ok(_) => panic!("a malformed file list must fail"),
     }
-}
-
-#[test]
-fn relative_paths_resolve_against_the_workspace_only_when_known() {
-    assert_eq!(
-        absolute(Some(Path::new("/work")), PathBuf::from("bin/ruff")),
-        PathBuf::from("/work/bin/ruff")
-    );
-    assert_eq!(
-        absolute(None, PathBuf::from("bin/ruff")),
-        PathBuf::from("bin/ruff")
-    );
-    assert_eq!(
-        absolute(Some(Path::new("/work")), PathBuf::from("/usr/bin/ruff")),
-        PathBuf::from("/usr/bin/ruff")
-    );
 }
 
 #[test]
@@ -385,7 +382,6 @@ fn request_tools_become_real_tools() {
     let venv = dir.path().join("venv");
     let site = venv.join("lib/python3.12/site-packages");
     fs::create_dir_all(&site).expect("layout");
-    let cwd = Some(PathBuf::from("/work"));
     let entry = RequestTool {
         args: Vec::new(),
         binary: Some(PathBuf::from("bin/ruff")),
@@ -406,8 +402,8 @@ fn request_tools_become_real_tools() {
         search_paths: vec![venv],
         upstream: vec![PathBuf::from("out/ruff.diag")],
     };
-    let tool = real_tool("ruff", &entry, cwd.as_deref(), &SourcePaths::default()).expect("tool");
-    assert_eq!(tool.binary, PathBuf::from("/work/bin/ruff"));
+    let tool = split::split_tool("ruff", &entry, &SourcePaths::default()).expect("tool");
+    assert_eq!(tool.binary, PathBuf::from("bin/ruff"));
     assert_eq!(tool.config_rel.as_deref(), Some("ruff.toml"));
     assert_eq!(tool.edition.as_deref(), Some("3.9"));
     assert_eq!(
@@ -421,11 +417,9 @@ fn request_tools_become_real_tools() {
             ("A".to_owned(), "1".to_owned())
         ]
     );
-    assert_eq!(
-        tool.upstream_diagnostics,
-        [PathBuf::from("/work/out/ruff.diag")]
-    );
-    assert_eq!(tool.search_paths, [site]);
+    assert_eq!(tool.upstream_diagnostics, [PathBuf::from("out/ruff.diag")]);
+    let ty = split::split_tool("ty", &entry, &SourcePaths::default()).expect("ty");
+    assert_eq!(ty.search_paths, [Path::new(EXECROOT).join(site)]);
     let upstream_only = RequestTool {
         args: Vec::new(),
         binary: None,
@@ -443,26 +437,22 @@ fn request_tools_become_real_tools() {
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("/abs/ty.diag")],
     };
-    let ty_tool = real_tool(
-        "ty",
-        &upstream_only,
-        cwd.as_deref(),
-        &SourcePaths::default(),
-    )
-    .expect("upstream only");
+    let ty_tool =
+        split::split_tool("ty", &upstream_only, &SourcePaths::default()).expect("upstream only");
     assert_eq!(ty_tool.binary, PathBuf::new());
     assert_eq!(
         ty_tool.upstream_diagnostics,
         [PathBuf::from("/abs/ty.diag")]
     );
     let missing = RequestTool {
+        config_rel: Some("ty.toml".to_owned()),
         files: vec![(
             "ty.toml".to_owned(),
             dir.path().join("absent.toml").display().to_string(),
         )],
         ..upstream_only
     };
-    match real_tool("ty", &missing, cwd.as_deref(), &SourcePaths::default()) {
+    match split::split_tool("ty", &missing, &SourcePaths::default()) {
         Err(RunnerError::UnreadableToolFile {
             detail,
             rel,
@@ -679,34 +669,4 @@ fn source_paths_know_the_workspace_names_only() {
     for (rel, known) in [("pkg/a.php", true), ("bin/pkg/a.php", false)] {
         assert_eq!(paths.has_rel(rel), known, "{rel}");
     }
-}
-
-#[test]
-fn a_tool_that_cannot_start_fails_the_pipeline_and_writes_no_result() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let source = dir.path().join("a.toml");
-    fs::write(&source, b"a = 1\n").expect("source");
-    let request = dir.path().join("request.json");
-    let document = serde_json::json!({
-        "schema_version": 1i32,
-        "producer": "//pkg:a",
-        "capability": "lint",
-        "stages": [{"tool": "taplo", "classes": ["toml"], "sources": ["a.toml"]}],
-        "sources": [{"workspace": "a.toml", "exec": source.display().to_string()}],
-        "tools": {"taplo": {"binary": "external/taplo/taplo", "files": [], "env": [], "upstream": []}},
-    });
-    fs::write(&request, document.to_string()).expect("request");
-    let output = dir.path().join("out.pb");
-    let error = run_request(
-        &read_request(&request.display().to_string()).expect("request"),
-        &output.display().to_string(),
-        None,
-        |_, _, _| Err(io::Error::from(io::ErrorKind::NotFound)),
-    )
-    .expect_err("a tool that cannot start");
-    assert!(
-        matches!(error, RunnerError::PipelineFailed { ref detail } if detail.contains("taplo")),
-        "{error:?}"
-    );
-    assert!(!output.exists(), "{}", output.display());
 }

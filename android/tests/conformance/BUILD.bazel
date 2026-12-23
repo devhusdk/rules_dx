@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
+load("//tools/testing:android_rebuilt_identical.bzl", "android_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "java_format_subject", "java_lint_subject")
 
@@ -37,8 +38,24 @@ dx_conformance_suite(
     failing_case = "",
     failing_test = ":conformance",
     identical = {
-        "compiles": ["Javac"],
-        "targets": [":conformance"],
+        "compiles": [
+            "Javac",
+            "KotlinCompile",
+            "MergeManifests",
+        ],
+        "given_toolchains": ["android"],
+        "rule": android_rebuilt_identical_test,
+        "targets": [
+            ":conformance",
+            "//android/tests/fixtures/android_library:jvm_app_aab_file",
+            "//android/tests/fixtures/android_library:jvm_app_file",
+            "//android/tests/fixtures/android_library:jvm_app_unsigned_file",
+        ],
+        "tools": [
+            "@dx_androidsdk//:aapt2_binary",
+            "@rules_android//src/tools/ak",
+            "@rules_kotlin//src/main/kotlin:build",
+        ],
     },
     lang = "android",
     not_applicable = {

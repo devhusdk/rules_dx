@@ -32,7 +32,7 @@ _QUALITY_KEYS = {
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
 }
 
-_IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "targets", "tools", "unstable_mnemonics"]
+_IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "targets", "tools", "unstable_mnemonics"]
 
 _QUALITY_CONFIG = "default"
 
@@ -569,7 +569,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     """Declares the conformance tests of one language.
 
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
-    tools, given_toolchains and unstable_mnemonics.
+    tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -688,7 +688,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     )
 
     if twice:
-        rebuilt_identical_test(
+        identical.get("rule", rebuilt_identical_test)(
             name = prefix + "identical_test",
             size = size,
             compiles = identical.get("compiles", []),

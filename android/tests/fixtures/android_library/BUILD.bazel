@@ -81,7 +81,7 @@ android_apk(
     testonly = True,
     activity = "com.example.dxapp.App",
     app_id = "com.example.dxjvmapp",
-    visibility = ["//visibility:private"],
+    visibility = ["//android/tests/conformance:__pkg__"],
     deps = [
         ":app_resources",
         ":java_app",

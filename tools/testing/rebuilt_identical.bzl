@@ -3,7 +3,7 @@
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason")
+load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect_requiring", "is_exec", "replay_tool", "skip_reason")
 
 visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
 
@@ -27,6 +27,7 @@ _split = transition(
 _MAX_DEPTH = 10000
 
 _TOOLCHAINS = {
+    "android": ["@@%s//tools/android:" % Label("@rules_android").repo_name],
     "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
     "coreutils": ["@@+dx_pins+dx_coreutils__"],
     "d": ["@@//d/private/toolchain:"],
@@ -279,41 +280,47 @@ def _impl(ctx):
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_MANIFEST": rlocation_path(ctx, manifest)}),
     ]
 
-rebuilt_identical_test = rule(
-    implementation = _impl,
-    doc = "Builds targets a second time in another output tree, replays each action whose key both builds share, and fails when an output differs or an action ran only once.",
-    test = True,
-    attrs = {
-        "targets": attr.label_list(
-            allow_empty = False,
-            aspects = [full_replay_aspect],
-            cfg = _split,
-            mandatory = True,
-            doc = "Targets whose outputs must not depend on where or when they are built.",
-        ),
-        "tools": attr.label_list(
-            cfg = "exec",
-            doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
-        ),
-        "compiles": attr.string_list(doc = "Mnemonics that have to be among the compared actions."),
-        "compiles_nothing": attr.string(doc = "Why the test may compare only files that Bazel writes itself."),
-        "expected": attr.string_list(doc = "The differences behind pending, each as a mnemonic and the end of a file name: `Javac:.jdeps`. Instead of a mnemonic, `unseen` stands for a file whose action the test does not see, `results` for a default output or a runfile that only one build has, and `compiles` for a mnemonic of compiles that the test does not compare. Any other problem fails the test, and so does a difference that is gone."),
-        "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
-        "intermittent": attr.string_dict(doc = "Differences in the form of expected that only some runs show, each with the reason. The test passes with and without them."),
-        "pending": attr.string(doc = "The issue about the differences in expected and intermittent."),
-        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
-        "_check": attr.label(
-            default = "//tools/testing:rebuilt_identical_check",
-            executable = True,
-            cfg = no_coverage_transition,
-            doc = "Compares the outputs of both builds.",
-        ),
-        "_links": attr.label(
-            default = "//tools/testing:rebuilt_identical_links",
-            executable = True,
-            cfg = "exec",
-            doc = "Writes the targets of unresolved symlinks to files.",
-        ),
-        "_windows_os": windows_os_attr(),
-    },
-)
+def rebuilt_identical_rule(aspect):
+    """Returns a rebuilt_identical_test that finds the actions of its targets with aspect, which full_replay_aspect_requiring returned."""
+    return rule(
+        implementation = _impl,
+        doc = "Builds targets a second time in another output tree, replays each action whose key both builds share, and fails when an output differs or an action ran only once.",
+        test = True,
+        attrs = {
+            "targets": attr.label_list(
+                allow_empty = False,
+                aspects = [aspect],
+                cfg = _split,
+                mandatory = True,
+                doc = "Targets whose outputs must not depend on where or when they are built.",
+            ),
+            "tools": attr.label_list(
+                cfg = "exec",
+                doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
+            ),
+            "compiles": attr.string_list(doc = "Mnemonics that have to be among the compared actions."),
+            "compiles_nothing": attr.string(doc = "Why the test may compare only files that Bazel writes itself."),
+            "expected": attr.string_list(doc = "The differences behind pending, each as a mnemonic and the end of a file name: `Javac:.jdeps`. Instead of a mnemonic, `unseen` stands for a file whose action the test does not see, `results` for a default output or a runfile that only one build has, and `compiles` for a mnemonic of compiles that the test does not compare. Any other problem fails the test, and so does a difference that is gone."),
+            "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
+            "intermittent": attr.string_dict(doc = "Differences in the form of expected that only some runs show, each with the reason. The test passes with and without them."),
+            "pending": attr.string(doc = "The issue about the differences in expected and intermittent."),
+            "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
+            "_check": attr.label(
+                default = "//tools/testing:rebuilt_identical_check",
+                executable = True,
+                cfg = no_coverage_transition,
+                doc = "Compares the outputs of both builds.",
+            ),
+            "_links": attr.label(
+                default = "//tools/testing:rebuilt_identical_links",
+                executable = True,
+                cfg = "exec",
+                doc = "Writes the targets of unresolved symlinks to files.",
+            ),
+            "_windows_os": windows_os_attr(),
+        },
+    )
+
+_full_replay_aspect = full_replay_aspect_requiring([])
+
+rebuilt_identical_test = rebuilt_identical_rule(_full_replay_aspect)

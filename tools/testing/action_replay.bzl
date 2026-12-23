@@ -192,11 +192,14 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
-full_replay_aspect = aspect(
-    implementation = _full_replay_aspect_impl,
-    doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
-    attr_aspects = _ALL,
-)
+def full_replay_aspect_requiring(required):
+    """Returns an aspect that collects the actions of a target and of everything behind its attributes but the tools, with those of the aspects required."""
+    return aspect(
+        implementation = _full_replay_aspect_impl,
+        doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
+        attr_aspects = _ALL,
+        requires = required,
+    )
 
 def replay_aspect_requiring(required):
     """Returns an aspect that collects the actions action_replay_test sees and the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
@@ -215,11 +218,7 @@ def skip_reason(record, tools):
 
 def _action_replay_impl(ctx):
     """Writes the replay manifest and carries every action input and output."""
-    collected = [
-        action
-        for action in depset(transitive = [target[ReplayInfo].actions for target in ctx.attr.targets]).to_list()
-        if not ctx.attr.mnemonics or action.mnemonic in ctx.attr.mnemonics
-    ]
+    collected = depset(transitive = [target[ReplayInfo].actions for target in ctx.attr.targets]).to_list()
     infos = [target[ReplayInfo] for target in ctx.attr.targets]
     listed = [replay_tool(ctx, tool) for tool in ctx.attr.tools]
     tools = {tool.name: tool.paths for tool in depset(listed, transitive = [info.tools for info in infos]).to_list()}
@@ -251,9 +250,6 @@ _action_replay = rule(
     implementation = _action_replay_impl,
     doc = "Writes the spawn actions of targets and their deps to a replay manifest.",
     attrs = {
-        "mnemonics": attr.string_list(
-            doc = "Mnemonics of the actions to replay, every action when empty.",
-        ),
         "targets": attr.label_list(
             aspects = [_replay_aspect],
             cfg = no_coverage_transition,
@@ -270,12 +266,11 @@ _action_replay = rule(
     },
 )
 
-def action_replay_test(name, targets, mnemonics = [], relocated = False, tools = [], size = "small", **kwargs):
-    """Replays the spawn actions of targets, or only those with one of the mnemonics, once and fails when an output differs from the one Bazel wrote, or with relocated from a replay with the external repositories elsewhere."""
+def action_replay_test(name, targets, relocated = False, tools = [], size = "small", **kwargs):
+    """Replays the spawn actions of targets once and fails when an output differs from the one Bazel wrote, or with relocated from a replay with the external repositories elsewhere."""
     _action_replay(
         name = name + "_actions",
         testonly = True,
-        mnemonics = mnemonics,
         targets = targets,
         tools = tools,
         relocated = relocated,

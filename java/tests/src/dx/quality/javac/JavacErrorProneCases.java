@@ -31,6 +31,10 @@ final class JavacErrorProneCases {
   /** The flag that turns warnings into errors. */
   private static final String WERROR = "-Werror";
 
+  /** The severity of a diagnostic that fails a build under {@link #WERROR}; a note does not. */
+  private static final Pattern FAILING_SEVERITY =
+      Pattern.compile("\"severity\":\"(?:error|warning)\"");
+
   /** The request line prefix of one annotation processor jar. */
   private static final String PROCESSORPATH = "processorpath=";
 
@@ -59,10 +63,13 @@ final class JavacErrorProneCases {
     return JavacCheck.check(request);
   }
 
-  private static boolean reports(final String log, final Path source, final String check) {
+  private static boolean failsUnderWerror(
+      final String log, final Path source, final String check) {
     final String file = "\"" + source.toString().replace('\\', '/') + "\"";
     for (final String entry : log.split(Pattern.quote("{\"file\":"), -1)) {
-      if (entry.startsWith(file) && entry.contains(check)) {
+      if (entry.startsWith(file)
+          && entry.contains(check)
+          && FAILING_SEVERITY.matcher(entry).find()) {
         return true;
       }
     }
@@ -164,8 +171,8 @@ final class JavacErrorProneCases {
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     for (final Map.Entry<Path, String> finding : findings.entrySet()) {
       expect(
-          reports(log, finding.getKey(), finding.getValue()),
-          "Error Prone reports " + finding.getValue(),
+          failsUnderWerror(log, finding.getKey(), finding.getValue()),
+          "Error Prone fails " + finding.getValue(),
           log);
     }
     for (final String check : MOCKITO_FINALS) {

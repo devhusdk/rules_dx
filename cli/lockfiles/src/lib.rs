@@ -1,6 +1,9 @@
 extern crate alloc;
 
 use core::fmt;
+use dx_error::line_at;
+use serde::Deserialize;
+use toml::Spanned;
 
 pub mod cabal;
 mod cabal_fields;
@@ -10,6 +13,7 @@ pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
 pub mod hub;
+pub mod julia;
 pub mod opam;
 mod perl;
 pub mod pnpm;
@@ -84,4 +88,17 @@ fn json(text: &str) -> Result<serde_json::Value, Error> {
         line: Some(error.line()),
         message: error.to_string(),
     })
+}
+
+fn read_toml<'text, T: Deserialize<'text>>(text: &'text str) -> Result<T, Error> {
+    toml::from_str(text).map_err(|error| {
+        error.span().map_or_else(
+            || Error::new(error.message()),
+            |span| Error::at(line_at(text, span.start), error.message()),
+        )
+    })
+}
+
+fn spanned_error<T>(text: &str, value: &Spanned<T>, problem: &str) -> Error {
+    Error::at(line_at(text, value.span().start), problem)
 }

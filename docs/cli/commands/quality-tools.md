@@ -179,7 +179,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `erlfmt` | Format Erlang | |
 | `elvis` | Lint Erlang | |
 | `erlc` | Typecheck Erlang | |
-| `elixirc` | Typecheck Elixir | `windows_x86_64`, `windows_arm64` |
+| `elixirc` | Typecheck Elixir | |
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
 | `weeder` | Lint Haskell for unused code | `windows_arm64` |

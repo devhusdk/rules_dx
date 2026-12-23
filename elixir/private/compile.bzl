@@ -6,7 +6,7 @@ load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:erl_libs.bzl", "app_providers", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
-visibility(["//elixir/private/tools"])
+visibility(["//elixir/private/tools", "//erlang/private/quality"])
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
 
@@ -19,6 +19,13 @@ _DRIVER_ATTR = attr.label(
     doc = "Runs the Elixir driver script.",
 )
 
+def elixirc_arguments(args, erl_libs, opts, srcs):
+    """Adds the arguments both commands of the Elixir driver that run elixirc end with."""
+    args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
+    args.add_all(opts)
+    args.add("--")
+    args.add_all(srcs)
+
 def _elixir_bytecode_impl(ctx):
     out = ctx.actions.declare_directory(ctx.attr.dest)
     erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
@@ -27,10 +34,7 @@ def _elixir_bytecode_impl(ctx):
     args.add_all([out], expand_directories = False)
     args.add(ctx.file.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
-    args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
-    args.add_all(ctx.attr.elixirc_opts)
-    args.add("--")
-    args.add_all(ctx.files.srcs)
+    elixirc_arguments(args, erl_libs, ctx.attr.elixirc_opts, ctx.files.srcs)
     ctx.actions.run(
         mnemonic = "ELIXIRC",
         progress_message = "Compiling %{label} with elixirc",

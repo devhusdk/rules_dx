@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//elixir/private:kwargs.bzl", "PLATFORM_SUPPORT")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":driver.bzl", "elixir_driver")
@@ -16,6 +17,11 @@ elixir_driver(
     name = "elixir_driver",
     driver = "elixir_driver.exs",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+alias(
+    name = "elixir_driver_or_stub",
+    actual = select({setting: ":elixir_driver" for setting in PLATFORM_SUPPORT.settings} | {"//conditions:default": "@dx_prebuilt//dx:capture"}),
 )
 
 elixir_stdlib(

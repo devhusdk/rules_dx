@@ -100,8 +100,7 @@ def compiler_fixture(name, sources, compiler, rejected, target_compatible_with, 
     rust_test(
         name = name + "_test",
         size = "small",
-        srcs = ["//tools/testing/hermetic:compiler_fixture_test.rs"],
-        crate_root = "//tools/testing/hermetic:compiler_fixture_test.rs",
+        crate = "//tools/testing/hermetic:compiler_fixture_test_crate",
         data = [name + "_artifacts"],
         env = {
             "DX_ARTIFACTS": "$(rootpaths %s_artifacts)" % name,

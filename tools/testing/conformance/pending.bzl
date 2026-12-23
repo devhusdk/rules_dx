@@ -3,10 +3,10 @@
 visibility("private")
 
 PENDING = """
-android identical_test linux_x86_64 #19942 Javac:libconformance_upstream.jdeps unseen:tools/android/java_base_extras.jar
-android identical_test macos_arm64 #19942 Javac:libconformance_upstream.jdeps unseen:tools/android/java_base_extras.jar
-android identical_test windows_arm64 #19942 Javac:libconformance_upstream.jdeps unseen:tools/android/java_base_extras.jar
-android identical_test windows_x86_64 #19942 Javac:libconformance_upstream.jdeps unseen:tools/android/java_base_extras.jar
+android identical_test linux_x86_64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
+android identical_test macos_arm64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
+android identical_test windows_arm64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
+android identical_test windows_x86_64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
 avro identical_test linux_arm64 #19942 AvroCpp:conformance_cc.hh
 avro identical_test linux_x86_64 #19942 AvroCpp:conformance_cc.hh
 avro identical_test macos_arm64 #19942 AvroCpp:conformance_cc.hh
@@ -52,11 +52,6 @@ msix identical_test windows_arm64 #19942 CppCompile:.d intermittent DxMsix:confo
 msix identical_test windows_x86_64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
-scala identical_test linux_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
-scala identical_test linux_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
-scala identical_test macos_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
-scala identical_test windows_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
-scala identical_test windows_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o
 swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o

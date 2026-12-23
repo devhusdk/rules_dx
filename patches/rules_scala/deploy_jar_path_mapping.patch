@@ -1,0 +1,27 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: singlejar writes the path of its output to `build-data.properties`, so the deploy jar of one target was not the same in two configurations. `java_binary` maps the paths of this action too.
+--- a/scala/private/phases/phase_merge_jars.bzl
++++ b/scala/private/phases/phase_merge_jars.bzl
+@@ -18,7 +18,7 @@
+     progress_message = "Merging Scala jar %s: %s" % (output, ctx.label)
+     args = ctx.actions.args()
+     args.add_all(["--compression", "--normalize", "--sources"])
+-    args.add_all(jars, map_each = _fileToPath)
++    args.add_all(jars)
+ 
+     if main_class:
+         args.add_all(["--main_class", main_class])
+@@ -33,12 +33,10 @@
+         mnemonic = "ScalaDeployJar",
+         progress_message = progress_message,
+         arguments = [args],
++        execution_requirements = {"supports-path-mapping": "1"},
+     )
+ 
+ def phase_merge_jars(ctx, p):
+     deploy_jar = ctx.outputs.deploy_jar
+     runtime_jars = p.compile.rjars
+     merge_jars_to_output(ctx, deploy_jar, runtime_jars)
+-
+-def _fileToPath(file):
+-    return file.path

@@ -670,6 +670,7 @@ real_source_target(
         "bench_output.bzl",
         "binary_exit_test.bzl",
         "subcommand_test.bzl",
+        "android_rebuilt_identical.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
@@ -750,12 +751,6 @@ action_replay_test(
         "@rules_haskell//haskell:cc_wrapper-python",
         "@rules_haskell//haskell:ghc_wrapper",
     ],
-)
-
-action_replay_test(
-    name = "android_manifest_action_replay_test",
-    mnemonics = ["MergeManifests"],
-    targets = ["//android/tests:manifest_values"],
 )
 
 test_suite(

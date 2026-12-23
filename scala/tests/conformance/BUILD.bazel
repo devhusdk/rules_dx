@@ -91,6 +91,7 @@ dx_conformance_suite(
             "java",
             "scala",
         ],
+        "targets": [":hello_deploy.jar"],
         "tools": ["@rules_scala//src/java/io/bazel/rulesscala/scalac"],
     },
     lang = "scala",

@@ -18,8 +18,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:resolve rust serde_json @dx_crates//serde_json
 # gazelle:resolve rust thiserror @dx_crates//thiserror
 # gazelle:resolve rust similar @dx_crates//similar
+# gazelle:resolve rust tar @dx_crates//tar
 # gazelle:resolve rust tempfile @dx_crates//tempfile
+# gazelle:resolve rust yaml_serde @dx_crates//yaml_serde
 # gazelle:resolve rust zip @dx_crates//zip
+# gazelle:resolve rust object @dx_crates//object
+# gazelle:resolve rust starlark_syntax @dx_crates//starlark_syntax
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:resolve rust dx_platforms //core/modules:dx_platforms
 # gazelle:dx_rust_corpus true

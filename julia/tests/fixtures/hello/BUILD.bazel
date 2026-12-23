@@ -66,7 +66,9 @@ julia_coverage_test(
 
 rust_test(
     name = "relocate_test",
+    size = "medium",
     srcs = ["relocate_test.rs"],
+    crate_root = "relocate_test.rs",
     data = ["//julia/tests/fixtures/hello/app:hello_standalone"],
     env = {"DX_HELLO_BIN": "$(rootpath //julia/tests/fixtures/hello/app:hello_standalone)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,

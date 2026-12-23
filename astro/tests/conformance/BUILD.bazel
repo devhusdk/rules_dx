@@ -78,8 +78,16 @@ dx_conformance_suite(
     failing_pattern = "Hello.astro › {case}",
     failing_test = ":fail_subject_test",
     identical = {
-        "compiles": ["AstroBuild"],
-        "targets": ["//astro/tests/fixtures/app:site"],
+        "compiles": [
+            "AstroBuild",
+            "DxAstroComponentMeta",
+        ],
+        "targets": [
+            "//astro/tests/fixtures/app:components",
+            "//astro/tests/fixtures/app:serve",
+            "//astro/tests/fixtures/app:site",
+            "//tools/docs/components/fixture/astro:ui_docs",
+        ],
     },
     lang = "astro",
     not_applicable = {

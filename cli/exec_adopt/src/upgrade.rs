@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::path::Path;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind, Location};
@@ -24,7 +24,7 @@ use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
 use dx_adopt::Applied;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{self, if_exists, read_if_exists, read_to_string_if_exists};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::tools_gen::TOOL_CONFIGS;
@@ -38,7 +38,6 @@ use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
 use std::collections::BTreeSet;
-use std::fs;
 
 const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
 
@@ -479,11 +478,17 @@ fn upgrade_with(
             return hand_off(invocation, workspace, runner, &bazel, to, out, err);
         }
     }
-    let before = dx_snapshot(workspace);
+    let before = match dx_snapshot(workspace) {
+        Ok(before) => before,
+        Err(what) => return landed(out, err, &wrote, &what),
+    };
     if let Err(what) = refresh_files(workspace, &files, &mut wrote, err) {
         return landed(out, err, &wrote, &what);
     }
-    let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
+    let bases = match dx_snapshot(workspace) {
+        Ok(after) => dx_adopt::base_changes(&before, &after),
+        Err(what) => return landed(out, err, &wrote, &what),
+    };
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
     let bazel =
         match refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote) {
@@ -563,27 +568,30 @@ fn finish_upgrade(
     0
 }
 
-fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
-    let mut files = BTreeMap::new();
+fn paths_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    Ok(if_exists(path_io::read_dir(dir).map_err(io::Error::from))?.unwrap_or_default())
+}
+
+fn dx_snapshot(workspace: &Path) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let bases = dx_generate::bases_dir();
-    let Ok(dirs) = fs::read_dir(workspace.join(&bases)) else {
-        return files;
-    };
-    for dir in dirs.flatten() {
-        let Ok(entries) = fs::read_dir(dir.path()) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with("base.")
-                && let Ok(bytes) = fs::read(entry.path())
-            {
-                let dir = dir.file_name().to_string_lossy().into_owned();
-                let _replaced = files.insert(format!("{bases}/{dir}/{name}"), bytes);
+    let snapshot = || -> io::Result<BTreeMap<String, Vec<u8>>> {
+        let mut files = BTreeMap::new();
+        for dir in paths_in(&workspace.join(&bases))? {
+            for path in paths_in(&dir)? {
+                let (Some(tool), Some(name)) = (dir.file_name(), path.file_name()) else {
+                    continue;
+                };
+                let (tool, name) = (tool.to_string_lossy(), name.to_string_lossy());
+                if name.starts_with("base.")
+                    && let Some(bytes) = read_if_exists(&path)?
+                {
+                    let _replaced = files.insert(format!("{bases}/{tool}/{name}"), bytes);
+                }
             }
         }
-    }
-    files
+        Ok(files)
+    };
+    snapshot().map_err(|error| DxError::from_io(error.to_string(), &error))
 }
 
 fn git(workspace: &Path, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>> {
@@ -628,8 +636,7 @@ fn stale_override(
     root: &str,
     base: &str,
 ) -> Result<Option<StaleOverride>, String> {
-    let Some(bytes) = if_exists(fs::read(workspace.join(root)))
-        .map_err(|error| format!("cannot read the file: {error}"))?
+    let Some(bytes) = read_if_exists(&workspace.join(root)).map_err(|error| error.to_string())?
     else {
         return Ok(None);
     };
@@ -637,8 +644,8 @@ fn stale_override(
     else {
         return Ok(None);
     };
-    let Some(new_base) = if_exists(fs::read_to_string(workspace.join(base)))
-        .map_err(|error| format!("cannot read {base}: {error}"))?
+    let Some(new_base) =
+        read_to_string_if_exists(&workspace.join(base)).map_err(|error| error.to_string())?
     else {
         return Ok(None);
     };
@@ -732,8 +739,7 @@ mod tests {
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
-    use std::io;
-    use std::path::PathBuf;
+    use std::fs;
 
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
@@ -1029,6 +1035,20 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join("typos.toml")).expect("root"),
             text
+        );
+    }
+
+    #[test]
+    fn a_base_that_cannot_be_read_is_an_error_and_a_missing_one_is_not() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-snapshot-");
+        let root = scratch.path();
+        assert_eq!(dx_snapshot(root), Ok(BTreeMap::new()));
+        let base = root.join(TYPOS_BASE);
+        fs::create_dir_all(&base).expect("a directory as the base");
+        let message = dx_snapshot(root).expect_err("unreadable").to_string();
+        assert!(
+            message.starts_with("cannot read ") && message.contains(&*base.to_string_lossy()),
+            "{message}"
         );
     }
 
@@ -1516,7 +1536,10 @@ mod tests {
             fs::read_to_string(root.join("MODULE.bazel.lock")).expect_err("a directory");
         refused(
             &err,
-            &format!("cannot read MODULE.bazel.lock: {unreadable}"),
+            &format!(
+                "cannot read {}: {unreadable}",
+                root.join("MODULE.bazel.lock").display()
+            ),
         );
         assert_eq!(module_text(&root), dep(OLD));
         assert!(runner.calls.borrow().is_empty());

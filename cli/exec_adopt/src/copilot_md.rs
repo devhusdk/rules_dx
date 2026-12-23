@@ -1,31 +1,24 @@
 use std::io;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
+
 use super::agents::{FILE as AGENTS, eol, target};
 use std::fs;
-use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = ".github/copilot-instructions.md";
 
 pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md.\n";
 
-fn read(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
 pub(crate) fn imported(workspace: &Path) -> io::Result<bool> {
-    Ok(read(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
+    Ok(read_to_string_if_exists(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
 }
 
 pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     if imported(workspace)? {
         return Ok(false);
     }
-    let text = read(&workspace.join(FILE))?.unwrap_or_default();
+    let text = read_to_string_if_exists(&workspace.join(FILE))?.unwrap_or_default();
     let eol = eol(&text);
     let mut out = text.clone();
     if !out.is_empty() && !out.ends_with('\n') {

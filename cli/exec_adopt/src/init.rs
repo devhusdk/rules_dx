@@ -21,6 +21,7 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
+use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
@@ -183,7 +184,9 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
     if ids.is_empty() {
         return Ok(false);
     }
-    let old = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
+    let old = read_to_string_if_exists(&root.join("MODULE.bazel"))
+        .map_err(|error| AdoptError::path_io(root, &error))?
+        .unwrap_or_default();
     let mut new = old.clone();
     if !new.is_empty() && !new.ends_with('\n') {
         new.push('\n');
@@ -279,11 +282,11 @@ fn placed_under(prefix: &str, error: DxError) -> DxError {
     error.with_location(place)
 }
 
-fn locked_pin(root: &Path) -> Option<Vec<u8>> {
+fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
     if !root.join(ROOT_LOCK).exists() {
-        return None;
+        return Ok(None);
     }
-    fs::read(root.join(BAZEL_PIN)).ok()
+    read_if_exists(&root.join(BAZEL_PIN)).map_err(|error| AdoptError::path_io(root, &error))
 }
 
 pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
@@ -335,7 +338,18 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     }
     let mut notes = collect_init_notes(root);
     let mut applied = Applied::default();
-    let old_pin = locked_pin(root);
+    let old_pin = match locked_pin(root) {
+        Ok(pin) => pin,
+        Err(error) => {
+            return report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::InitFailed,
+                &from_adopt(&target.prefix, &error),
+            );
+        }
+    };
     let mut result = init_files::apply(
         root,
         &target.prefix,
@@ -357,7 +371,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         }
         Ok(())
     });
-    if let Some(old) = old_pin.filter(|old| locked_pin(root).as_ref() != Some(old)) {
+    if let Some(old) = old_pin.filter(|old| locked_pin(root).ok().flatten().as_ref() != Some(old)) {
         let mut refreshed = Vec::new();
         result = result
             .and_then(|()| {
@@ -655,7 +669,10 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps, placed_under};
+    use super::{
+        BAZEL_PIN, DX_RUNNER, license_ids, locked_pin, next_steps, placed_under,
+        write_license_accept,
+    };
     use crate::agents;
     use crate::execute_adoption;
     use crate::pinned_lock::refresh_with_pinned_bazel;
@@ -1428,6 +1445,36 @@ mod tests {
         assert_eq!(code_20, 0i32, "{err_11}");
         assert_eq!(fs::read_to_string(&module).expect("module"), edited_module);
         assert_eq!(fs::read_to_string(&source).expect("source"), "edited\n");
+    }
+
+    #[test]
+    fn license_accept_stops_at_a_module_file_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-init-module-dir-");
+        let module = scratch.path().join("MODULE.bazel");
+        fs::create_dir_all(&module).expect("a directory as the module file");
+        let error = write_license_accept(scratch.path(), &BTreeSet::from(["x".to_owned()]))
+            .expect_err("unreadable");
+        let message = error.to_string();
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", module.display())),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_bazel_pin_is_an_error_only_beside_a_lock() {
+        let scratch = dx_test_scratch::tempdir("dx-init-pin-dir-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join(BAZEL_PIN)).expect("a directory as the pin");
+        assert_eq!(locked_pin(root), Ok(None));
+        fs::write(root.join(ROOT_LOCK), "{}\n").expect("lock");
+        let message = locked_pin(root).expect_err("unreadable").to_string();
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", root.join(BAZEL_PIN).display())),
+            "{message}"
+        );
+        fs::remove_dir(root.join(BAZEL_PIN)).expect("remove");
+        assert_eq!(locked_pin(root), Ok(None));
     }
 
     #[test]

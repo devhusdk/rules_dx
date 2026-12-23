@@ -7,6 +7,7 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
+use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::DxError;
 
 use super::claude_md::State;
@@ -329,12 +330,12 @@ pub(super) fn apply(
         .collect();
     let mut own = Applied::default();
     let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
-    if fs::read_to_string(root.join(".bazelignore"))
-        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-    {
-        notes.push(format!(
+    match read_to_string_if_exists(&root.join(".bazelignore")) {
+        Ok(Some(text)) if !dx_adopt::bazelignore_covers_dx(&text) => notes.push(format!(
             "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
-        ));
+        )),
+        Ok(_) => {}
+        Err(error) => notes.push(error.to_string()),
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
@@ -529,11 +530,13 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                     drift.stale.push(file.path.clone());
                 }
             }
-            Kind::Generated => {
-                if fs::read(root.join(path)).is_ok_and(|bytes| bytes != file.content.as_bytes()) {
+            Kind::Generated => match read_if_exists(&root.join(path)) {
+                Ok(Some(bytes)) if bytes != file.content.as_bytes() => {
                     drift.stale.push(file.path.clone());
                 }
-            }
+                Ok(_) => {}
+                Err(error) => drift.other.push(error.to_string()),
+            },
             Kind::Hooks => {
                 if let Some((_, lacks)) = hooks.iter().find(|entry| {
                     let hook = &entry.0;

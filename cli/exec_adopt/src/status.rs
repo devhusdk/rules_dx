@@ -390,9 +390,8 @@ fn remote_cache_check(
         RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
         RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
     };
-    let hits = remote_cache::last_run(workspace).map_or_else(
-        || "no run recorded yet".to_owned(),
-        |run| {
+    let hits = match remote_cache::last_run(workspace) {
+        Ok(Some(run)) => {
             let percent = run
                 .remote
                 .saturating_mul(100)
@@ -403,8 +402,10 @@ fn remote_cache_check(
                 run.remote,
                 counted(run.actions(), "action", "actions")
             )
-        },
-    );
+        }
+        Ok(None) => "no run recorded yet".to_owned(),
+        Err(error) => error.to_string(),
+    };
     if reachable(&state) {
         let hint = if dx_process::rc::current().rc_names_other_remote_cache("build", &[]) {
             "your rc files set another --remote_cache, so builds use that cache instead"
@@ -793,6 +794,17 @@ mod tests {
             (ok.status.as_str(), ok.detail.clone()),
             ("ok", format!("{reached}; {last_run}"))
         );
+        let record = dx_path::state::local_dir(root).join(dx_path::state::REMOTE_CACHE_LAST_RUN);
+        let recorded = fs::read(&record).expect("record");
+        fs::remove_file(&record).expect("remove");
+        fs::create_dir_all(&record).expect("a directory as the record");
+        let unread = remote_cache_check(root, &env, &|_| true).detail;
+        assert!(
+            unread.starts_with(&format!("{reached}; cannot read {}: ", record.display())),
+            "{unread}"
+        );
+        fs::remove_dir(&record).expect("remove");
+        fs::write(&record, recorded).expect("record");
         let down = remote_cache_check(root, &env, &|_| false);
         assert_eq!(
             (

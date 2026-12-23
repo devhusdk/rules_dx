@@ -1,5 +1,6 @@
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::last_stderr_line;
 use dx_path::host::Os;
@@ -11,21 +12,14 @@ use dx_process::root_lock::{ROOT_LOCK, require_workspace_registries};
 use dx_process_core::{launcher_argv0, state_loss, with_program};
 use dx_worktree::bazelisk;
 use std::ffi::{OsStr, OsString};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 const VERSION_ENV: &str = "USE_BAZEL_VERSION";
 
 pub(super) fn read_lock(workspace: &Path) -> Result<Option<Vec<u8>>, DxError> {
-    match fs::read(workspace.join(ROOT_LOCK)) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(DxError::new(
-            ErrorKind::Infra,
-            format!("cannot read {ROOT_LOCK}: {error}"),
-        )
-        .with_location(Some(Location::new(ROOT_LOCK)))),
-    }
+    read_if_exists(&workspace.join(ROOT_LOCK)).map_err(|error| {
+        DxError::infra(error.to_string()).with_location(Some(Location::new(ROOT_LOCK)))
+    })
 }
 
 pub(super) fn refresh_lock(

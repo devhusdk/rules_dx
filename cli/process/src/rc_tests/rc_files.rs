@@ -387,6 +387,7 @@ impl RegistryCase<'_> {
             &|key| machine.env.get(key).cloned(),
             Path::new("/ws"),
             &|path| machine.files.get(path).cloned(),
+            &|path| path.ends_with("ignored.bazelrc"),
             &head,
             verb,
         );
@@ -412,7 +413,7 @@ fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its
     let imported_first = format!("{USER_IMPORT}{PRIVATE}");
     let imported_last = format!("{PRIVATE}{USER_IMPORT}");
     let user = "/ws/user.bazelrc:2";
-    let cases: [(&str, RcFiles<'_>, Option<&str>); 18] = [
+    let cases: [(&str, RcFiles<'_>, Option<&str>); 19] = [
         (
             "no registry",
             &[("/home/u/.bazelrc", "common --jobs=4\n")],
@@ -450,6 +451,14 @@ fn a_registry_from_outside_the_workspace_is_named_unless_the_workspace_lists_its
                 ("/opt/shared.bazelrc", MIRROR),
             ],
             Some("/opt/shared.bazelrc:2"),
+        ),
+        (
+            "mirror in an imported file that git ignores",
+            &[
+                ("/ws/.bazelrc", "import %workspace%/ignored.bazelrc\n"),
+                ("/ws/ignored.bazelrc", MIRROR),
+            ],
+            Some("/ws/ignored.bazelrc:2"),
         ),
         (
             "mirror in user.bazelrc",

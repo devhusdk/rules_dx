@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
 use dx_preset::PresetError;
+use dx_process_core::capture::git_ignores;
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
@@ -187,7 +188,7 @@ fn sets_registry(root: &Path) -> bool {
         let text = fs::read_to_string(path).ok()?;
         Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
     };
-    let lines = dx_rc::load_rc(&|_| None, root, &read_file, false, &[]);
+    let lines = dx_rc::own_rc(root, &read_file, &|path| git_ignores(root, path));
     dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG])
 }
 
@@ -297,7 +298,7 @@ mod tests {
     fn the_central_registry_is_added_once_and_only_to_a_repo_without_a_registry() {
         const USER: &str = "try-import %workspace%/user.bazelrc\n";
         const PRIVATE: &str = "common --registry=https://registry.example\n";
-        let cases: [(&str, Files<'_>, bool); 6] = [
+        let cases: [(&str, Files<'_>, bool); 7] = [
             ("fresh", &[], true),
             ("other flags", &[(BAZELRC, "build --jobs=2\n")], true),
             ("private", &[(BAZELRC, PRIVATE)], false),
@@ -317,12 +318,23 @@ mod tests {
             (
                 "user file",
                 &[(BAZELRC, USER), ("user.bazelrc", PRIVATE)],
-                false,
+                true,
+            ),
+            (
+                "ignored file",
+                &[
+                    (BAZELRC, "import %workspace%/local.bazelrc\n"),
+                    (GITIGNORE, "local.bazelrc\n"),
+                    ("local.bazelrc", PRIVATE),
+                ],
+                true,
             ),
         ];
         for (name, files, added) in cases {
             let scratch = tempdir("dx-preset-registry-");
+            let sandbox = tempdir("dx-preset-registry-git-");
             let root = scratch.path();
+            dx_test_git::init_main(root, sandbox.path());
             for (file, text) in files {
                 fs::write(root.join(file), text).expect(name);
             }
@@ -339,6 +351,28 @@ mod tests {
                 "{name}: {wrote:?} {notes:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_tracked_file_counts_as_owned_even_when_an_ignore_line_names_it() {
+        let scratch = tempdir("dx-preset-tracked-");
+        let sandbox = tempdir("dx-preset-tracked-git-");
+        let root = scratch.path();
+        dx_test_git::init_main(root, sandbox.path());
+        for (file, text) in [
+            (BAZELRC, "import %workspace%/local.bazelrc\n"),
+            (GITIGNORE, "local.bazelrc\n"),
+            (
+                "local.bazelrc",
+                "common --registry=https://registry.example\n",
+            ),
+        ] {
+            fs::write(root.join(file), text).expect(file);
+        }
+        assert!(!sets_registry(root));
+        let add = ["add", "--force", "local.bazelrc"];
+        drop(dx_test_git::git_ok(root, sandbox.path(), &add));
+        assert!(sets_registry(root));
     }
 
     #[test]

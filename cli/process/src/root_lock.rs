@@ -3,6 +3,7 @@
 mod root_lock_tests;
 use crate::{BazelHead, Runner, rc};
 use dx_error::ErrorKind;
+use dx_process_core::capture;
 use std::env;
 use std::fs;
 use std::io;
@@ -117,8 +118,16 @@ pub fn require_workspace_registries(
         return Ok(());
     }
     let env_get = |name: &str| env::var(name).ok();
-    rc::outside_registry(&env_get, workspace, &rc::read_file, head, verb)
-        .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
+    let git_ignores = |path: &Path| capture::git_ignores(workspace, path);
+    rc::outside_registry(
+        &env_get,
+        workspace,
+        &rc::read_file,
+        &git_ignores,
+        head,
+        verb,
+    )
+    .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
 }
 
 #[inline]

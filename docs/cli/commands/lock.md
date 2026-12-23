@@ -20,7 +20,19 @@ dx lock [--check]
 
 ### Registries
 
-The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` does not count, because git ignores it. When a registry comes from anywhere else, such as `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line, every dx command that would write `MODULE.bazel.lock` stops, leaves the lock alone and names the file and line. To go on, list the registries this repository uses in its `.bazelrc`:
+The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and files that git ignores do not count.
+
+A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line. Then these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
+
+- `dx lock`, also when `dx update --pr` runs it, before it runs Bazel.
+- `dx generate --apply`, and the generate step of `dx check --apply` and `dx init --apply`, before that step runs Bazel.
+- `dx init --apply`, before it refreshes the lock for a new `.bazelversion`. It puts `.bazelversion` back.
+- `dx upgrade --apply`, before it writes a file.
+- `dx update --apply`, before it refreshes the lock after it updated a set. The updated sets keep their changes.
+
+No other command checks. `dx build`, `dx test` and plain `bazel build` can still write such a registry to the lock, unless `--lockfile_mode` is `error` or `off`.
+
+To go on, list the registries this repository uses in its `.bazelrc`:
 
 ```text
 common --registry=https://bcr.bazel.build
@@ -28,7 +40,7 @@ common --registry=https://bcr.bazel.build
 
 - Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
 - A registry in the system file, or in a `user.bazelrc` imported above your `--registry` lines, comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
-- [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and no `.bazelrc` file of the repository sets `--registry`. No other command adds a registry.
+- [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and the repository sets no `--registry` of its own. No other command adds a registry.
 
 ## Flags
 

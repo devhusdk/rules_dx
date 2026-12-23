@@ -9,10 +9,8 @@ use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool}
 
 use dx_error::stdio;
 use dx_path::host::Os;
-use dx_path::state::USER_BAZELRC;
 use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;
@@ -1068,18 +1066,17 @@ pub fn outside_registry(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
+    git_ignores: &dyn Fn(&Path) -> bool,
     head: &BazelHead,
     verb: &str,
 ) -> Option<String> {
-    let read_shared = |path: &Path| {
-        let shared =
-            path.starts_with(workspace) && path.file_name() != Some(OsStr::new(USER_BAZELRC));
-        shared.then(|| read_file(path)).flatten()
-    };
-    let own = dx_rc::load_rc(env_get, workspace, &read_shared, false, &[]);
     let every = dx_rc::load_rc(env_get, workspace, read_file, true, &head.startup);
-    let wanted = registries(&own, verb, &[]);
     let used = registries(&every, verb, &head.options);
+    if used.is_empty() {
+        return None;
+    }
+    let own = dx_rc::own_rc(workspace, read_file, git_ignores);
+    let wanted = registries(&own, verb, &[]);
     if used == wanted || (!wanted.is_empty() && used.starts_with(&wanted)) {
         return None;
     }

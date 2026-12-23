@@ -5,10 +5,11 @@ extern crate alloc;
 use alloc::collections::BTreeSet;
 use core::mem;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use dx_path::host::Os;
-use dx_path::state::PRESET;
+use dx_path::state::{PRESET, USER_BAZELRC};
 
 pub const MAX_IMPORT_DEPTH: usize = 16;
 
@@ -155,6 +156,22 @@ pub fn load_rc(
         load(&path, workspace, read_file, false, &mut seen, 0, &mut lines);
     }
     lines
+}
+
+#[must_use]
+#[inline]
+pub fn own_rc(
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    git_ignores: &dyn Fn(&Path) -> bool,
+) -> Vec<Line> {
+    let read_own = |path: &Path| {
+        let own = path.starts_with(workspace)
+            && path.file_name() != Some(OsStr::new(USER_BAZELRC))
+            && !git_ignores(path);
+        own.then(|| read_file(path)).flatten()
+    };
+    load_rc(&|_| None, workspace, &read_own, false, &[])
 }
 
 #[must_use]

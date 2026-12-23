@@ -124,7 +124,7 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/` and `/.vscode/.rules_rust_analyzer/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
 
 The `.bazelignore` lists `.cache/dx`. An existing `.bazelignore` is left alone. If it lists neither `.cache` nor `.cache/dx`, `dx init --apply` prints this to stderr:
 
@@ -344,8 +344,8 @@ builds with the same flags as CI. Before each command, dx writes it when it is
 missing or out of date. Plain `bazel` skips the import while the file does not exist.
 [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html) lists every line it writes.
 
-- With the import, dx adds `common --registry=https://bcr.bazel.build`, unless `.bazelrc` or a file it
-  imports already sets `--registry`. A registry in your own `~/.bazelrc` then comes last. See
+- With the import, dx adds `common --registry=https://bcr.bazel.build`, unless the repository
+  already sets a `--registry` of its own. A registry in your own `~/.bazelrc` then comes last. See
   [Registries](lock.md#registries).
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or

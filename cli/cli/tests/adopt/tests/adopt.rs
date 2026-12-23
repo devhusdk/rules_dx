@@ -393,6 +393,27 @@ fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
 }
 
 #[test]
+fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
+    for (name, ignored) in [("shared", ""), ("ignored", "local.bazelrc\n")] {
+        let (_guard, root, home) = setup(&format!("adopt-registry-git-{name}"));
+        locked_module(&root);
+        dx_test_git::init_main(&root, &home);
+        write(&root.join(".gitignore"), ignored);
+        write(&root.join(".bazelrc"), "import %workspace%/local.bazelrc\n");
+        write(&root.join("local.bazelrc"), PRIVATE);
+        let bin = home.parent().expect("base").join("fake-bin");
+        let path = dx_test_git::path_with_git([bin]);
+        let path_text = path.to_str().expect("utf-8 PATH");
+        let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
+        let out = dx_with_env(&root, &home, &["lock"], &env);
+        let line = format!("{}:1", root.join("local.bazelrc").display());
+        let stops = !ignored.is_empty();
+        assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
+        assert_eq!(out.stderr.contains(&line), stops, "{name}: {}", out.stderr);
+    }
+}
+
+#[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
     for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));

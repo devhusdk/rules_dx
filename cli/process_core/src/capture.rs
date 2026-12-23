@@ -264,6 +264,14 @@ pub fn git(cwd: &Path) -> Command {
 
 #[inline]
 #[must_use]
+pub fn git_ignores(root: &Path, path: &Path) -> bool {
+    let mut command = git(root);
+    let _: &mut Command = command.args(["check-ignore", "--quiet", "--"]).arg(path);
+    run_captured(&mut command, DEFAULT_TIMEOUT).is_ok_and(|output| output.success())
+}
+
+#[inline]
+#[must_use]
 pub fn git_isolated(cwd: &Path) -> Command {
     let mut command = git(cwd);
     for name in GIT_ENV {

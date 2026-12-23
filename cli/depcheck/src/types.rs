@@ -22,8 +22,6 @@ pub enum DepcheckError {
     LockJson(#[source] serde_json::Error),
     #[error("unreadable lock: {0}")]
     LockParse(String),
-    #[error("unreadable lock: {0}")]
-    LockRegex(#[source] regex::Error),
     #[error("unreadable manifest: {0}")]
     ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
@@ -110,11 +108,7 @@ impl DepcheckError {
     pub const fn is_in_lock(&self) -> bool {
         matches!(
             *self,
-            Self::LockFile(_)
-                | Self::LockIo(_)
-                | Self::LockJson(_)
-                | Self::LockParse(_)
-                | Self::LockRegex(_)
+            Self::LockFile(_) | Self::LockIo(_) | Self::LockJson(_) | Self::LockParse(_)
         )
     }
 
@@ -147,7 +141,6 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::ManifestVersion(_)
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
-            | DepcheckError::LockRegex(_)
             | DepcheckError::LockParse(_)
             | DepcheckError::SourcesRegex(_)
             | DepcheckError::JvmEntry

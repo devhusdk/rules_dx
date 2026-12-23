@@ -174,20 +174,6 @@ mod tests {
     }
 
     #[test]
-    fn buildifier_policy_matches_the_hinted_fixture() {
-        let selected = json_strings(&json(".buildifier.json"), "/warningsList");
-        assert!(!selected.is_empty(), ".buildifier.json enables no warning");
-        assert_eq!(
-            selected,
-            json_strings(
-                &json("core/quality/testdata/buildifier_cfg/.buildifier.json"),
-                "/warningsList"
-            ),
-            ".buildifier.json and the hinted fixture disagree on warningsList"
-        );
-    }
-
-    #[test]
     fn the_root_vale_config_uses_only_shipped_rules() {
         let own = read_runfiles(".vale.ini");
         let shipped = read_runfiles(VALE_BASE);

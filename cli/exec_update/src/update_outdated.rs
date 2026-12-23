@@ -849,10 +849,17 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.rsplit('/').next() == Some(lock_name))
         .cloned()
         .collect();
-    let texts = read_texts(workspace, name, &resolved, &mut acc.reads);
+    let pins = read_files(
+        workspace,
+        name,
+        &resolved,
+        &mut acc.reads,
+        dx_lockfiles::package_resolved::pins,
+    )
+    .concat();
     acc.found.merge(swiftpm::outdated(
         name,
-        &texts,
+        &pins,
         only,
         prereleases,
         swiftpm::DEFAULT_BASE,
@@ -2640,6 +2647,13 @@ pub(crate) mod tests {
                 "app/app.opam.locked",
                 "app/app.opam.locked",
                 "depends: [\n  \"fmt\" {= \"1\"}\n=======\n]\n",
+            ),
+            (
+                Ecosystem::SwiftPm,
+                "app/Package.swift",
+                "app/Package.resolved",
+                "app/Package.resolved",
+                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
             ),
             (
                 Ecosystem::Julia,

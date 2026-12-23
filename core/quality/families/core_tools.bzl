@@ -133,6 +133,7 @@ TOOLS = [
             files = [".buildifier.json"],
             ext = "json",
             ships_config = True,
+            stage_native = True,
         ),
         severity = severity(default = "error"),
         support = [

@@ -168,6 +168,55 @@ let package = Package(
     }
 
     #[test]
+    fn a_state_file_that_cannot_be_read_exactly_is_refused_with_its_line() {
+        let good = state("https://github.com/example/multi");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let name = hub.state.as_deref().expect("state");
+        for (from, to, message, line) in [
+            (
+                "\"version\" : 3",
+                "\"version\" : 1",
+                "unsupported lock version 1",
+                13,
+            ),
+            ("\"pins\"", "\"pin\"", "unknown field `pin`", 2),
+            (
+                "      \"kind\" : \"remoteSourceControl\",\n",
+                "",
+                "missing field `kind`",
+                10,
+            ),
+        ] {
+            let dir = set("https://github.com/example/multi");
+            fs::write(dir.path().join(name), good.replacen(from, to, 1)).expect("state");
+            let error = lock(dir.path(), &Archives::new(Vec::new()))
+                .expect_err(message)
+                .to_string();
+            assert!(error.contains(&format!("{name}: {message}")), "{error}");
+            assert!(error.contains(&format!("on line {line}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_registry_pin_fails() {
+        let dir = set("https://github.com/example/multi");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let registry = state("").replace("remoteSourceControl", "registry");
+        fs::write(
+            dir.path().join(hub.state.as_deref().expect("state")),
+            registry,
+        )
+        .expect("state");
+        let error = lock(dir.path(), &Archives::new(Vec::new())).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("pin multi is from a registry; only github.com is supported"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_pinned_package_with_dependencies_is_fetched_once_and_refused() {
         let manifest = MANIFEST.replace("name: \"app\"", "name: \"multi\"");
         let mut writer = dx_archive::TarWriter::new();

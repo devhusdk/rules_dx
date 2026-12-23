@@ -73,6 +73,8 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
   - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
   - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces. When GitHub limits the writes and names a time, the tool waits that long, 30 minutes in all, and sends the same request again. Any other refusal ends the run.
   - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
+- Every job that downloads the two sets names the artifact of each host and build, never a wildcard: branch code runs in the build jobs and could upload another artifact that replaces files of a set. A set that lacks files stops `release plan`, `release publish` and `release pin`.
+- One `publish` runs at a time and one waits. GitHub cancels the waiting one when a third arrives: re-run that job, the builds stay.
 - Only `app` and `publish` name the App secrets, in the `update-app` environment. No job that runs the branch's code does.
 - Pins name public files only, so a pull request, `main` and a consumer download the same bytes from the same URL without a token.
 - A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs both builds of `build.sh` on every host.

@@ -17,8 +17,10 @@ use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
-use quality_plan_types::OCI_LAYOUT_DIR_REL;
 use quality_plan_types::cue::cue_module_roots;
+use quality_plan_types::{
+    JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, OCI_LAYOUT_DIR_REL, ZANUDA_REPORT_REL,
+};
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -1124,24 +1126,19 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             input.scratch_root.join(&rel).display()
         ));
     }
-    let mut made = Made::default();
     if lines.is_empty() {
         return Ok(Explicit {
             invocations: Vec::new(),
-            made,
+            made: Made::default(),
             ..Explicit::default()
         });
     }
-    let dir = input.scratch_root.join("dx-zanuda");
-    let list = dir.join("list.tsv");
-    let report = dir.join("out.jsonl");
-    made.dirs.push(tokenized(TOOL, root, dir.as_os_str())?);
+    let (work, report, mut made) = work_report(input, TOOL, ZANUDA_REPORT_REL, root)?;
+    let list = work.join("list.tsv");
     made.files.push((
         tokenized(TOOL, root, list.as_os_str())?,
         tokenized(TOOL, root, OsStr::new(&format!("{}\n", lines.join("\n"))))?,
     ));
-    made.outputs
-        .push(tokenized(TOOL, root, report.as_os_str())?);
     Ok(Explicit {
         invocations: vec![commands::zanuda_check(
             &input.tool.binary,
@@ -1157,12 +1154,12 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
 fn work_report(
     input: &CheckInput<'_>,
     tool_id: &str,
-    dir: &str,
-    report_name: &str,
+    report_rel: &str,
     root: &str,
 ) -> Result<(PathBuf, PathBuf, Made), RunnerError> {
-    let work = input.scratch_root.join(dir);
-    let report = work.join(report_name);
+    let report = staged_path(input.scratch_root, report_rel);
+    let mut work = report.clone();
+    let _parent = work.pop();
     let mut made = Made::default();
     made.dirs.push(tokenized(tool_id, root, work.as_os_str())?);
     made.outputs
@@ -1179,7 +1176,7 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
             ..Explicit::default()
         });
     }
-    let (_, report, made) = work_report(input, TOOL, ".dx-jet", "report.json", root)?;
+    let (_, report, made) = work_report(input, TOOL, JET_REPORT_REL, root)?;
     Ok(Explicit {
         invocations: vec![commands::jet_check(
             &input.tool.binary,
@@ -1205,7 +1202,7 @@ fn julialint(
             ..Explicit::default()
         });
     }
-    let (work, report, mut made) = work_report(input, TOOL, ".dx-julialint", "report.json", root)?;
+    let (work, report, mut made) = work_report(input, TOOL, JULIALINT_REPORT_REL, root)?;
     let config = if let Some(path) = input.config {
         path.to_path_buf()
     } else {
@@ -1256,7 +1253,7 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
             format!("luals config is not plain JSON (.jsonc is unsupported): {err}"),
         )
     })?;
-    let (work, report, mut made) = work_report(input, TOOL, ".dx-luals", "check.json", root)?;
+    let (work, report, mut made) = work_report(input, TOOL, LUALS_REPORT_REL, root)?;
     let library = input
         .staged
         .iter()

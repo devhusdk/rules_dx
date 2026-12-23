@@ -216,7 +216,7 @@ archive_deploy(
 
 rust_test(
     name = "release_verify",
-    srcs = ["@rules_dx//deploy:verify_test.rs"],
+    crate = "@rules_dx//deploy:verify_test_crate",
     data = [
         ":release_archive",
         ":release_checksum",

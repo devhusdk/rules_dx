@@ -1,4 +1,4 @@
-use crate::entry::write_result;
+use crate::entry::{flag_groups, read_siblings, write_result};
 use crate::session::{ParseSession, SessionInputs};
 use alloc::collections::BTreeMap;
 use core::cmp::Reverse;
@@ -101,7 +101,7 @@ fn write_session(
         owned = entry::read_sources(&pairs(&parse_plan.sources))?;
         &owned
     };
-    let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
+    let siblings = read_siblings(&pairs(&parse_plan.siblings))?;
     let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
     let mut result =
         run((files, &siblings, &resolves)).map_err(|error| RunnerError::PipelineFailed {
@@ -161,7 +161,7 @@ pub fn parse_cli(args: &[String]) -> i32 {
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
     let scratch_parent = env::temp_dir();
-    for flags in entry::flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {
+    for flags in flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {
         let inputs = ParseInputs {
             capture: flags.required("--capture")?,
             parse_plan: flags.required("--parse-plan")?,

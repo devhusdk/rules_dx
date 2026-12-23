@@ -240,7 +240,7 @@ archive_deploy(
 
 rust_test(
     name = "tasks_deploy_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    crate = "//deploy:verify_test_crate",
     data = [
         ":tasks_deploy_archive",
         ":tasks_deploy_checksum",

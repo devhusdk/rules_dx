@@ -107,10 +107,8 @@ rust_library(
 rust_test(
     name = "quality_runner_live_test",
     size = "small",
-    srcs = ["src/live.rs"],
-    coverage_lib = ":quality_runner_live",
+    crate = ":quality_runner_live",
     crate_name = "quality_runner_live",
-    crate_root = "src/live.rs",
     deps = [
         ":quality_runner_lib",
         "//cli/test_scratch:dx_test_scratch",
@@ -138,10 +136,8 @@ rust_library(
 rust_test(
     name = "quality_upstream_only_test",
     size = "small",
-    srcs = ["src/upstream.rs"],
-    coverage_lib = ":quality_upstream_only",
+    crate = ":quality_upstream_only",
     crate_name = "quality_upstream_only",
-    crate_root = "src/upstream.rs",
     deps = [
         ":quality_runner_lib",
         "//cli/test_scratch:dx_test_scratch",

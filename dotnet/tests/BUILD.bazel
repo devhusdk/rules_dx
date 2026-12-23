@@ -4,7 +4,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
 load("//dotnet/private:wrapper.bzl", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 
 toolchain_tests(
@@ -91,11 +91,17 @@ starlark_test(
     mode = "unit",
 )
 
+rust_library(
+    name = "tool_version_test_crate",
+    testonly = True,
+    srcs = ["tool_version_test.rs"],
+)
+
 [
     rust_test(
         name = "%s_version_test" % tool,
         size = "small",
-        srcs = ["tool_version_test.rs"],
+        crate = ":tool_version_test_crate",
         data = ["//dotnet/private/quality/tools:%s" % tool],
         env = {
             "TOOL": "$(rootpath //dotnet/private/quality/tools:%s)" % tool,

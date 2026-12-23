@@ -93,7 +93,7 @@ def compile_failures_test(name, cases, absent = [], compiler = "", target_compat
     rust_test(
         name = name,
         size = "small",
-        srcs = [Label("//tools/testing/hermetic:compile_failures_test.rs")],
+        crate = Label("//tools/testing/hermetic:compile_failures_test_crate"),
         data = logs,
         env = {"DX_COMPILE_FAILURES": json.encode(messages)},
         target_compatible_with = target_compatible_with,

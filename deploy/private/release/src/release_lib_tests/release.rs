@@ -3,8 +3,9 @@ use crate::{
     PublishError, RELEASE_REMOTE, ReleaseError, SIGNING_BUNDLE_MEDIA_TYPE, SIGNING_TRUST_ROOT,
     SigningError, TagError, bcr_integrity_of_digest, bcr_run, bcr_submit_record, candidate,
     path_io, release_live_records, release_remote_error, release_remote_record, release_run,
-    render_bcr_dry_run, render_release_dry_run, render_signing_dry_run, signing_run,
+    render_bcr_dry_run, render_release_dry_run, render_signing_dry_run, signing_run, workspace_dir,
 };
+use dx_deploy_tools::Env;
 use std::fs;
 use std::path::Path;
 
@@ -537,4 +538,15 @@ fn release_error_passes_ledger_and_publish_messages_through() {
         "publish_dry_run_check: missing required --matrix <path>"
     );
     assert!(missing.source().is_none());
+}
+
+#[test]
+fn the_workspace_dir_must_be_absolute() {
+    let scratch = dx_test_scratch::tempdir("dx-release-");
+    let absolute = scratch.path().to_str().expect("utf8");
+    let read = |value| workspace_dir(&Env::from([("BUILD_WORKSPACE_DIRECTORY", value)]));
+    assert_eq!(workspace_dir(&Env::default()), None);
+    assert_eq!(read(""), None);
+    assert_eq!(read("repo"), None);
+    assert_eq!(read(absolute).as_deref(), Some(scratch.path()));
 }

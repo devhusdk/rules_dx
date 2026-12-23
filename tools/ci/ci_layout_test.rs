@@ -9,7 +9,6 @@ mod tests {
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
-        ".github/workflows/ci.yml:check-update",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt.yml:app",
         ".github/workflows/prebuilt.yml:build",
@@ -284,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn a_branch_of_an_update_gets_the_whole_check_with_a_token_that_only_reads() {
+    fn every_change_gets_the_one_check_with_a_token_that_only_reads() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let jobs = ci_workflow::jobs_of(&document);
         let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
@@ -301,29 +300,13 @@ mod tests {
                 })
                 .collect()
         };
-        for branch in ["dx-update/tool", "locks/refresh"] {
-            for (head, reference) in [(branch, "7/merge"), ("", branch)] {
-                assert_eq!(
-                    started("synchronize", head, reference),
-                    [("check-update", 1)],
-                    "{branch}"
-                );
+        for branch in ["dx-update/tool", "locks/refresh", "fix"] {
+            for (action, head, reference) in [("synchronize", branch, "7/merge"), ("", "", branch)]
+            {
+                assert_eq!(started(action, head, reference), [("check", 1)], "{branch}");
             }
             assert_eq!(started("closed", branch, "7/merge"), []);
         }
-        for (head, reference) in [("fix", "7/merge"), ("", "main"), ("", "locks/other")] {
-            assert_eq!(started("", head, reference), [("check", 2)], "{reference}");
-        }
-        assert_eq!(started("closed", "fix", "7/merge"), []);
-        let shared = |name: &str| -> Value {
-            let mut job = ci_workflow::job(".github/workflows/ci.yml", name).expect("a job");
-            let fields = job.as_object_mut().expect("a mapping");
-            for own in ["if", "permissions"] {
-                drop(fields.remove(own).expect("a field of its own"));
-            }
-            job
-        };
-        assert_eq!(shared("check-update"), shared("check"));
     }
 
     #[test]

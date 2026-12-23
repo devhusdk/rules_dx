@@ -264,6 +264,27 @@ pub fn git(cwd: &Path) -> Command {
 
 #[inline]
 #[must_use]
+pub fn git_ignores(root: &Path, path: &Path) -> bool {
+    check_ignore(&mut git(root), path)
+}
+
+#[inline]
+#[must_use]
+pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
+    let mut command = git(workspace);
+    if git_ignores(workspace, Path::new(".bazelrc")) {
+        let _: &mut Command = command.arg("--work-tree=.");
+    }
+    check_ignore(&mut command, path)
+}
+
+fn check_ignore(command: &mut Command, path: &Path) -> bool {
+    let _: &mut Command = command.args(["check-ignore", "--quiet", "--"]).arg(path);
+    run_captured(command, DEFAULT_TIMEOUT).is_ok_and(|output| output.success())
+}
+
+#[inline]
+#[must_use]
 pub fn git_isolated(cwd: &Path) -> Command {
     let mut command = git(cwd);
     for name in GIT_ENV {

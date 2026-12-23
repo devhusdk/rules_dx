@@ -110,20 +110,4 @@ mod tests {
         assert_eq!(code, 0i32, "{stderr}");
         assert!(dir.join("shard.ir.pb").exists());
     }
-
-    #[test]
-    fn namespaces_merged_with_values_get_their_own_ids() {
-        let shard = fixture();
-        let ids: Vec<&str> = shard.symbols.iter().map(|sym| sym.id.as_str()).collect();
-        for id in [
-            "typescript:geometry:Canvas",
-            "typescript:geometry:Canvas#namespace",
-            "typescript:geometry:Canvas#namespace.Options",
-            "typescript:geometry:draw",
-            "typescript:geometry:draw#namespace",
-            "typescript:geometry:draw#namespace.lineWidth",
-        ] {
-            assert!(ids.contains(&id), "{id} is missing: {ids:?}");
-        }
-    }
 }

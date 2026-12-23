@@ -49,7 +49,11 @@ path_mapping_test = target_test(
 )
 
 def _path_mapping_clippy_impl(env, target):
-    _assert_mapped(env, _actions(target, ["Clippy"]).values(), "Clippy")
+    actions = _actions(target, ["Clippy"]).values()
+    _assert_mapped(env, actions, "Clippy")
+    for action in actions:
+        remapped = [action.argv[i + 1] for i, arg in enumerate(action.argv) if arg == "--remap-canonical-path"]
+        asserts.equals(env, ["clippy.toml"], [path.split("/")[-1] for path in remapped], "the canonical path of the Clippy config is not remapped: %s" % action.argv)
 
 def _assert_unmapped(env, actions, what):
     asserts.true(env, len(actions) > 0, "no %s action" % what)

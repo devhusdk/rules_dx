@@ -45,7 +45,7 @@ mod tests {
         );
         assert_eq!(
             workflow["jobs"]["evidence"]["permissions"],
-            json!({"contents": "write"})
+            json!({"contents": "read"})
         );
         assert_eq!(workflow["permissions"], json!({"contents": "read"}));
     }

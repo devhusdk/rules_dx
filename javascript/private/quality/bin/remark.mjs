@@ -96,7 +96,7 @@ const bare = (node) => {
     return node;
   }
   const out = {};
-  for (const key of Object.keys(node).sort()) {
+  for (const key of Object.keys(node).sort((a, b) => (a < b ? -1 : 1))) {
     if (key !== "position" && key !== "data") {
       out[key] = bare(node[key]);
     }
@@ -105,7 +105,7 @@ const bare = (node) => {
 };
 
 const located = (file, error) => {
-  const reason = String(error?.reason ?? error?.message ?? error).split("\n")[0];
+  const [reason] = String(error?.reason ?? error?.message ?? error).split("\n");
   const spelled = /\((\d+):(\d+)(?:-\d+:\d+)?\)/.exec(reason);
   const start = error?.place?.start ?? error?.place;
   const line = error?.line ?? start?.line ?? (spelled ? Number(spelled[1]) : 1);

@@ -6,6 +6,7 @@ mod tests {
     use std::process::{Command, Output};
 
     const PINS: &str = "cli/prebuilt/prebuilt.json";
+    const NO_PINS: &str = r#"{"tools": {}, "urls": ["https://prebuilts/{release}/{asset}"]}"#;
     const GH: &str = r#"printf '%s ' "$@" | tr '\n' ' ' >> calls
 echo >> calls
 case "$1 $2 $*" in
@@ -23,7 +24,7 @@ esac
         fn new(releases: &str) -> Self {
             let dir = tempdir("prebuilt-release");
             for (path, text) in [
-                (PINS, "{}\n"),
+                (PINS, NO_PINS),
                 ("releases", releases),
                 ("open", "{}"),
                 ("refused", "nothing is refused"),
@@ -71,11 +72,14 @@ esac
                 .collect()
         }
 
+        fn pins(&self) -> serde_json::Value {
+            serde_json::from_str(&self.read(PINS)).expect("pins are JSON")
+        }
+
         fn pinned(&self) -> BTreeSet<String> {
-            let pins: serde_json::Value =
-                serde_json::from_str(&self.read(PINS)).expect("pins are JSON");
-            pins.as_object()
-                .expect("pins are an object")
+            self.pins()["tools"]
+                .as_object()
+                .expect("tools are an object")
                 .values()
                 .map(|pin| pin["release"].as_str().expect("release").to_owned())
                 .collect()
@@ -104,6 +108,10 @@ esac
                 .map(|call| tag(call))
                 .collect::<BTreeSet<_>>(),
             pinned
+        );
+        assert_eq!(
+            workspace.pins()["urls"],
+            serde_json::json!(["https://prebuilts/{release}/{asset}"])
         );
         for call in &created {
             assert!(
@@ -160,7 +168,7 @@ esac
         })
         .concat();
         let workspace = Workspace::new(&releases);
-        let pins = r#"{"a": {"release": "prebuilt-a-2", "sha256": {}}}"#;
+        let pins = r#"{"tools": {"a": {"release": "prebuilt-a-2", "sha256": {}}}, "urls": []}"#;
         let open = serde_json::json!({"pins0": {"text": pins}, "pins1": null});
         write_file(workspace.0.path(), "open", &open.to_string());
         dx_testing::assert_success(&workspace.run(&["prune", "--built-for", "topic"]));

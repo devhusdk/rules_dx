@@ -20,6 +20,9 @@ export interface Io {
 export const USAGE =
 	"usage: registry [--file PATH] list | latest NAME | next NAME major|minor|patch | satisfy NAME RANGE | schema | where";
 
+const UNREADABLE = 3;
+const NOT_FOUND = 4;
+
 const BUMPS: readonly string[] = ["major", "minor", "patch"];
 
 const ARITY: ReadonlyMap<string | undefined, number> = new Map([
@@ -31,7 +34,7 @@ const ARITY: ReadonlyMap<string | undefined, number> = new Map([
 
 function lookup(entries: Entry[], name: string | undefined): Entry | number {
 	const entry = name === undefined ? undefined : findEntry(entries, name);
-	return entry ?? 4;
+	return entry ?? NOT_FOUND;
 }
 
 export function run(
@@ -43,7 +46,7 @@ export function run(
 	const args = [...argv];
 	let file = envFile ?? defaultFile;
 	if (args[0] === "--file") {
-		const given = args[1];
+		const [, given] = args;
 		if (given === undefined) {
 			io.err(USAGE);
 			return 2;
@@ -73,7 +76,7 @@ export function run(
 		} else {
 			io.err("registry: cannot read registry file");
 		}
-		return 3;
+		return UNREADABLE;
 	}
 	if (command === "list") {
 		for (const entry of entries) {
@@ -91,7 +94,7 @@ export function run(
 			const version = latestStable(entry);
 			if (version === undefined) {
 				io.err(`registry: package ${entry.name} has no stable release`);
-				return 4;
+				return NOT_FOUND;
 			}
 			io.out(version);
 		} else if (command === "next") {
@@ -101,14 +104,14 @@ export function run(
 			const version = satisfying(entry, range);
 			if (version === undefined) {
 				io.err(`registry: no version of ${entry.name} satisfies ${range}`);
-				return 4;
+				return NOT_FOUND;
 			}
 			io.out(version);
 		}
 	} catch (error) {
 		if (error instanceof RegistryError) {
 			io.err(`registry: ${error.message}`);
-			return error.code === "bad_range" ? 2 : 4;
+			return error.code === "bad_range" ? 2 : NOT_FOUND;
 		}
 		throw error;
 	}

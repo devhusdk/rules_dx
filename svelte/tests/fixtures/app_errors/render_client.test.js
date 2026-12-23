@@ -12,7 +12,7 @@ const site = path.join(
 
 test("mounting the built app rejects with the thrown error", async () => {
 	const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
-	const entry = /<script type="module"[^>]*src="\/([^"]+)"/.exec(html)[1];
+	const [, entry] = /<script type="module"[^>]*src="\/([^"]+)"/.exec(html);
 	document.body.innerHTML = '<div id="app"></div>';
 	await expect(
 		import(pathToFileURL(path.join(site, entry)).href),

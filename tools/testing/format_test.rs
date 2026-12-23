@@ -1,4 +1,4 @@
-use dx_testing::{env_file, env_rootpaths, path_text};
+use dx_testing::{Staged, env_file, env_rootpaths, parse_rootpaths};
 use std::env;
 
 #[cfg(test)]
@@ -8,15 +8,23 @@ mod tests {
     #[test]
     fn sources_match_the_pinned_formatter() {
         let tool = env_file("DX_FORMAT_TOOL");
-        let config = env::var("DX_FORMAT_CONFIG")
-            .map(|rel| path_text(&dx_testing::resolve_runfiles(&rel)))
+        let sources = env_rootpaths("DX_FORMAT_SRCS");
+        assert!(!sources.is_empty(), "no sources were listed");
+        let listed = |var| parse_rootpaths(&env::var(var).unwrap_or_default());
+        let configs = listed("DX_FORMAT_CONFIG");
+        let inputs = [
+            sources.clone(),
+            configs.clone(),
+            listed("DX_FORMAT_CONFIG_DATA"),
+        ]
+        .concat();
+        let staged = Staged::copy(&inputs);
+        let config = configs
+            .first()
+            .map(|rel| staged.path(rel))
             .unwrap_or_default();
         let template = env::var("DX_FORMAT_ARGS").unwrap_or_default();
-        let sources: Vec<String> = env_rootpaths("DX_FORMAT_SRCS")
-            .iter()
-            .map(|rel| path_text(&rel.resolve()))
-            .collect();
-        assert!(!sources.is_empty(), "no sources were listed");
+        let sources: Vec<String> = sources.iter().map(|rel| staged.path(rel)).collect();
         let words: Vec<&str> = template.split_whitespace().collect();
         let per_run = if words.contains(&"{srcs}") {
             sources.len()

@@ -273,6 +273,32 @@ fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
 }
 
 #[test]
+fn a_namespace_merged_with_a_function_gets_a_distinct_id() {
+    let namespace = json!({
+        "id": 44_i32, "name": "scale", "variant": "declaration", "kind": 4_i32, "flags": {},
+        "sources": source("src/a.ts", 6),
+        "children": [{
+            "id": 45_i32, "name": "step", "variant": "declaration", "kind": 32_i32,
+            "flags": {"isConst": true}, "type": number(), "sources": source("src/a.ts", 7)
+        }]
+    });
+    let shard = convert_ok(&json!([namespace, scale()]));
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![
+            "typescript:geo:scale",
+            "typescript:geo:scale#namespace",
+            "typescript:geo:scale#namespace.step",
+        ]
+    );
+}
+
+#[test]
 fn a_re_export_of_overloads_points_at_the_first_overload() {
     let mut overloaded = scale();
     let second = overloaded["signatures"][0].clone();

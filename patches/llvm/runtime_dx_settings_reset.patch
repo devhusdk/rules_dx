@@ -1,6 +1,44 @@
 Upstream: none (rules_dx only: loads the reset table from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition, so the cc toolchain no longer carries settings the runtimes do not read)
 Why: The runtimes build once per platform and stage, not again for each value of a rules_dx setting (`workspace`, the `tool_*` quality tool flags and the CUDA, Fortran, Haskell, OCaml and conformance ones) or a rules_dart, rules_flutter, rules_go, rules_py, rules_rust, rules_rust_wasm_bindgen, rules_scala or rules_zig setting that the targets reaching them carry, since the runtime transitions reset the settings in `//config:runtime_reset.bzl` to their defaults. Stays rules_dx only: it loads that table from the root module
 
+diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+--- a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
++++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+@@ -1,5 +1,6 @@
+ """Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
+ 
++load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
+ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+ load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
+ 
+@@ -29,8 +30,8 @@ _roots_aspect = aspect(
+     attr_aspects = ["actual"],
+ )
+ 
+-def _settings(coverage, exec_overwritten):
+-    return {
++def _settings(table, coverage, exec_overwritten):
++    return transition_settings(table) | {
+         "//command_line_option:collect_code_coverage": coverage,
+         "//command_line_option:instrument_test_targets": coverage,
+         "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
+@@ -64,13 +65,13 @@ _EXEC_OVERWRITTEN_CARRIED = {
+     "//command_line_option:strip": "never",
+ }
+ 
+-_OUTPUTS = _settings(False, _EXEC_OVERWRITTEN_PLAIN).keys()
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN).keys()
+ 
+ def _plain_impl(_settings_in, _attr):
+-    return _settings(False, _EXEC_OVERWRITTEN_PLAIN)
++    return _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN)
+ 
+ def _carried_impl(_settings_in, _attr):
+-    return _settings(True, _EXEC_OVERWRITTEN_CARRIED)
++    return _settings(RUNTIME_RESET_CARRIED, True, _EXEC_OVERWRITTEN_CARRIED)
+ 
+ _plain_transition = transition(
+     implementation = _plain_impl,
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
 --- a/tests/runtime_reset/runtime_reset_test.bzl
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
@@ -11,27 +49,27 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
  load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
  load("@with_cfg.bzl", "with_cfg")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "bootstrap_transition")
-@@ -30,7 +31,7 @@ stage0_bin_dir_probe = rule(
- )
+@@ -51,7 +52,7 @@ _CONSUMER_FEATURES = [
+ ]
  
- def _plain_impl(_settings, _attr):
+ def _plain_impl(settings, _attr):
 -    return {
 +    return transition_settings(RUNTIME_RESET_SETTINGS) | {
+         _FEATURES: settings[_FEATURES],
          "//command_line_option:allow_analysis_failures": False,
          "//command_line_option:collect_code_coverage": False,
-         "//command_line_option:instrument_test_targets": False,
-@@ -39,7 +40,7 @@ def _plain_impl(_settings, _attr):
+@@ -62,7 +63,7 @@ def _plain_impl(settings, _attr):
      }
  
- def _instrumented_impl(_settings, _attr):
+ def _instrumented_impl(settings, _attr):
 -    return {
 +    return transition_settings(RUNTIME_RESET_CARRIED) | {
+         _FEATURES: settings[_FEATURES] + _CONSUMER_FEATURES,
          "//command_line_option:allow_analysis_failures": True,
          "//command_line_option:collect_code_coverage": True,
-         "//command_line_option:instrument_test_targets": True,
-@@ -53,7 +54,7 @@ _OUTPUTS = [
-     "//command_line_option:instrument_test_targets",
+@@ -80,7 +81,7 @@ _OUTPUTS = [
      "//command_line_option:instrumentation_filter",
+     "//command_line_option:xcode_version_config",
      "//runtimes:linkmode",
 -]
 +] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
@@ -47,10 +85,10 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
  load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
  load(":fdo.bzl", "FDO_OPTIONS")
  
-@@ -24,7 +26,7 @@ RUNTIME_RESET_SETTINGS = {
-     "collect_code_coverage": False,
-     "instrument_test_targets": False,
+@@ -34,7 +36,7 @@ RUNTIME_RESET_SETTINGS = {
      "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+     # The runtimes never read Xcode, so they keep the Bazel default.
+     "xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
 -}
 +} | DX_RUNTIME_RESET_SETTINGS
  

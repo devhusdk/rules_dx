@@ -1,0 +1,40 @@
+Upstream: held (hermeticbuild/windows_support)
+Why: `@windows_sdk` drops the MIDL, WMI and schema sources (`.idl`, `.acf`, `.odl`, `.mof`, `.xml`, `.xsd`) from its `ucrt`, `shared`, `um` and `winrt` include directories, so each clang-cl compile carries about 1070 fewer SDK files
+
+diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extensions/windows_sdk.bzl
+--- a/windows/private/extensions/windows_sdk.bzl
++++ b/windows/private/extensions/windows_sdk.bzl
+@@ -11,6 +11,7 @@ _ARCH_PACKAGES = {
+     "x64": "Microsoft.Windows.SDK.CPP.x64",
+ }
+ _CASE_SENSITIVITY_PROBE = ".windows_sdk_case_sensitivity_probe"
++_NON_HEADER_EXTENSIONS = ["acf", "idl", "mof", "odl", "xml", "xsd"]
+ 
+ def _basename(path):
+     path_str = str(path).replace("\\", "/")
+@@ -28,6 +29,16 @@ def _keep_only_children(repository_ctx, directory, child_names):
+             continue
+         repository_ctx.delete(entry)
+ 
++def _delete_non_headers(repository_ctx, directory):
++    if not directory.exists:
++        return
++    files = []
++    _collect_files_recursive(directory, files)
++    for file in files:
++        name = _basename(file).lower()
++        if "." in name and name.rpartition(".")[2] in _NON_HEADER_EXTENSIONS:
++            repository_ctx.delete(file)
++
+ def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version, architectures, host_tools):
+     _keep_only_children(repository_ctx, repository_ctx.path(sysroot_dir), ["base"] + architectures)
+     _keep_only_children(repository_ctx, repository_ctx.path("{}/base".format(sysroot_dir)), ["c"])
+@@ -41,6 +52,8 @@ def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version
+         repository_ctx.path("{}/base/c/Include/{}".format(sysroot_dir, include_version)),
+         ["ucrt", "shared", "um", "winrt"],
+     )
++    for include_dir in ["ucrt", "shared", "um", "winrt"]:
++        _delete_non_headers(repository_ctx, repository_ctx.path("{}/base/c/Include/{}/{}".format(sysroot_dir, include_version, include_dir)))
+ 
+     seen_architectures = {}
+     for arch in architectures:

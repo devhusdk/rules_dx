@@ -57,6 +57,18 @@ fn errors_name_the_path_and_the_cause() {
     );
 }
 
+#[cfg(unix)]
+fn deny_read(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).expect("deny");
+    fs::File::open(path).is_err()
+}
+
+#[cfg(not(unix))]
+const fn deny_read(_path: &Path) -> bool {
+    false
+}
+
 #[test]
 fn only_an_absent_file_reads_as_none() {
     let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
@@ -65,22 +77,15 @@ fn only_an_absent_file_reads_as_none() {
     write_scratch(&at("latin1"), b"caf\xe9").expect("write latin1");
     write_scratch(&at("denied"), b"x").expect("write denied");
     create_dir_all(&at("dir")).expect("create dir");
-    let mut cases = vec![
+    let cases = [
         ("text", Some(Some("x")), Some(Some(b"x".as_slice()))),
         ("missing", Some(None), Some(None)),
         ("text/below", Some(None), Some(None)),
         ("latin1", None, Some(Some(b"caf\xe9".as_slice()))),
         ("dir", None, None),
     ];
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(at("denied"), fs::Permissions::from_mode(0o000)).expect("deny");
-        if fs::File::open(at("denied")).is_err() {
-            cases.push(("denied", None, None));
-        }
-    }
-    for (name, text, bytes) in cases {
+    let denied = deny_read(&at("denied")).then_some(("denied", None, None));
+    for (name, text, bytes) in cases.into_iter().chain(denied) {
         let path = at(name);
         let named = |error: PathIoError| {
             assert_eq!(error.path(), path, "{name}");

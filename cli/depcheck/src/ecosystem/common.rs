@@ -1,6 +1,7 @@
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
+use dx_lockfiles::hub;
 use regex::Regex;
 use serde_json::Value;
 
@@ -16,42 +17,15 @@ pub(crate) fn lock_json(path: &Path) -> Result<Value, DepcheckError> {
     serde_json::from_str(&text).map_err(DepcheckError::LockJson)
 }
 
-pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>, DepcheckError> {
-    let data = lock_json(path)?;
-    Ok(data
-        .get("packages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|package| {
-            let name = package.get("name")?.as_str()?.to_owned();
-            let version = package
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            Some((name, version))
-        })
-        .collect())
-}
-
-pub(crate) fn locked_versions(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(lock_packages(path)?
-        .into_iter()
-        .filter_map(|(name, version)| Some((name, version?)))
-        .collect())
-}
-
-pub(crate) fn locked_versions_or_zero(
+pub(crate) fn locked_versions(
     path: &Path,
+    normalize: fn(&str) -> String,
 ) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(lock_packages(path)?
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(hub::packages(&text)
+        .map_err(DepcheckError::LockFile)?
         .into_iter()
-        .map(|(name, version)| {
-            (
-                normalize_lower(&name),
-                version.unwrap_or_else(|| "0".to_owned()),
-            )
-        })
+        .map(|package| (normalize(&package.name), package.version))
         .collect())
 }
 

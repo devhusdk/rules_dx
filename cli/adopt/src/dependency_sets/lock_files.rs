@@ -1,7 +1,9 @@
+use super::types::ResolvedSet;
 use crate::AdoptError;
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
 use core::iter;
 use dx_ecosystems::Ecosystem;
+use std::path::Path;
 
 #[inline]
 pub fn cargo_lock() -> Result<&'static str, AdoptError> {
@@ -36,6 +38,15 @@ pub fn dub_selections() -> Result<&'static str, AdoptError> {
 pub(super) fn dub_manifests() -> Result<impl Iterator<Item = &'static str>, AdoptError> {
     Ok(iter::once(manifest_of("dub")?)
         .chain(Ecosystem::Dub.alt_manifests().iter().map(String::as_str)))
+}
+
+#[inline]
+pub fn json_locks(set: &ResolvedSet) -> impl Iterator<Item = &String> {
+    set.locks.iter().filter(|lock| {
+        Path::new(lock)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    })
 }
 
 #[inline]

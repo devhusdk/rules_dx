@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use super::put;
+use super::{normalize_lower, put};
 
 #[inline]
 pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
@@ -93,10 +93,7 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
 
 #[inline]
 pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(super::lock_packages(path)?
-        .into_iter()
-        .filter_map(|(name, version)| Some((name.to_lowercase(), version?)))
-        .collect())
+    super::locked_versions(path, normalize_lower)
 }
 
 pub(crate) fn declares(requirements: &Path) -> Result<bool, DepcheckError> {

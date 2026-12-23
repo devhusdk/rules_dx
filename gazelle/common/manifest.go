@@ -93,6 +93,7 @@ type PackageRecord struct {
 	Rel      string
 	Dir      string
 	File     *rule.File
+	Content  []byte
 	Gen      []*rule.Rule
 	GenKinds []string
 	OldKinds []string
@@ -171,6 +172,7 @@ func (r *ManifestRecorder) Record(args language.GenerateArgs, res language.Gener
 		rec.GenKinds = append(rec.GenKinds, g.Kind())
 	}
 	if args.File != nil {
+		rec.Content = args.File.Content
 		for _, old := range args.File.Rules {
 			rec.OldKinds = append(rec.OldKinds, old.Kind())
 		}
@@ -343,7 +345,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 		file.CreateContent = built.Format()
 		return file, true, nil
 	}
-	original := rec.File.Content
+	original := rec.Content
 	loads, err := r.KnownLoads(rec)
 	if err != nil {
 		return file, false, err

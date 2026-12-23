@@ -150,6 +150,24 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_package_needs_the_same_name_version_and_only_url() {
+        let mut two = package("two", "https://example.com/two");
+        two.archives.push(two.archives[0].clone());
+        let one = package("one", "https://example.com/one");
+        let lock = lock_of(vec![one.clone(), two], BTreeMap::new());
+        let url = "https://example.com/one";
+        assert_eq!(lock.locked("one", "1.0.0", url), Some(&one));
+        for (name, version, wanted) in [
+            ("other", "1.0.0", url),
+            ("one", "1.0.1", url),
+            ("one", "1.0.0", "https://example.com/moved"),
+            ("two", "1.0.0", "https://example.com/two"),
+        ] {
+            assert_eq!(lock.locked(name, version, wanted), None, "{name} {version}");
+        }
+    }
+
+    #[test]
     fn missing_hub_exits_2() {
         assert_eq!(missing_hub("demo"), 2i32);
     }

@@ -17,7 +17,7 @@ This page fixes the shape of every language directory. A language directory is a
 - A public platform, constraint value or flag is a target in `<lang>/BUILD.bazel`. No public package sits below it.
 - Language code lives under `<lang>/`, not in `core/quality/tools/<lang>` or `tools/coverage/<lang>`.
 - No target in a `<lang>/private/` `BUILD.bazel` file has `//visibility:public`, a `tools/visibility` package group whose `packages` include `public`, or a `tools/visibility/visibility.bzl` constant that names either.
-- Every `.bzl` file that is not public API calls `visibility()` after its loads and names only the packages that load it. `//tools/api:bzl_visibility_test` fails on one that does not; `_STARLARK_SRCS` in `tools/api/BUILD.bazel` lists the public files.
+- Every `.bzl` file that is not public API calls `visibility()` after its loads and names only the packages that load it. `//tools/api:bzl_visibility_test` fails on one that does not; the public files are those directly in a top-level package with a name from `_PUBLIC_NAMES` in `tools/api/public_bzl_repo.bzl`.
 
 ## Private directories
 
@@ -110,7 +110,6 @@ Name | Holds
 A new language takes these steps only.
 
 1. Run `dx run //tools/new_language -- <lang>` and fill in `<lang>/lang.json`. Delete `pins.json` or `extensions.bzl` if the language needs none.
-2. List every public `.bzl` file of the language in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
-3. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when `defs.bzl` exports a rule or macro.
-4. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
-5. Run the generators.
+2. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when `defs.bzl` exports a rule or macro.
+3. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
+4. Run the generators.

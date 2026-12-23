@@ -64,7 +64,7 @@ def env_plan_exec_error(path):
     """Validates one BEP-matching exec-path suffix."""
     if path == "":
         return ""
-    if path.endswith(DX_ENV_SHARD_SUFFIX):
+    if path.lower().endswith(DX_ENV_SHARD_SUFFIX):
         return "invalid env plan exec path '" + path + "': must not use the reserved shard suffix '" + DX_ENV_SHARD_SUFFIX + "'"
     if plan_shard_path_is_absolute(path):
         return "invalid env plan exec path '" + path + "': must not be absolute"

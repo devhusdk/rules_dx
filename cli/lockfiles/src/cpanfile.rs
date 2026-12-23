@@ -1,8 +1,8 @@
-use core::mem::take;
+use core::mem::replace;
 use core::ops::Range;
 
-use crate::scan::string_end;
-use crate::{Error, checked};
+use crate::Error;
+use crate::perl::{self, Token};
 
 const KEYWORDS: [&str; 6] = [
     "build_requires",
@@ -27,49 +27,73 @@ pub struct Version {
     pub text: String,
 }
 
-enum Token<'text> {
-    Punct(char),
-    Text(usize, &'text str),
-    Word(usize, &'text str),
-}
-
 #[inline]
 pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
-    let tokens = tokens(text)?;
+    let tokens = perl::tokens(text)?;
     let mut rest = tokens.as_slice();
     let mut found = Vec::new();
     let mut outer = Vec::new();
     let mut phase = String::new();
     let mut next_phase = None;
-    let mut starts = true;
+    let mut statement = None;
     while let [ref first, ref tail @ ..] = *rest {
         rest = tail;
         match *first {
-            Token::Punct('{') => {
+            Token::Punct(at, '{') => {
                 let inner = next_phase.take().unwrap_or_else(|| phase.clone());
-                outer.push(take(&mut phase));
-                phase = inner;
+                outer.push((at, replace(&mut phase, inner)));
+                statement = None;
             }
-            Token::Punct('}') => phase = outer.pop().unwrap_or_default(),
-            Token::Punct(';') => next_phase = None,
-            Token::Word(_, "on") if starts => {
-                next_phase = phase_name(tail);
+            Token::Punct(at, '}') => {
+                (_, phase) = outer
+                    .pop()
+                    .ok_or_else(|| perl::on_line(text, at, "unexpected '}' on"))?;
+                statement = None;
             }
-            Token::Word(_, keyword) if starts && KEYWORDS.contains(&keyword) => {
-                if let [Token::Text(_, module), ref after @ ..] = *skip(tail, &['(']) {
-                    found.push(Requirement {
-                        keyword: keyword.to_owned(),
-                        module: module.to_owned(),
-                        phase: phase.clone(),
-                        version: version(after),
-                    });
+            Token::Punct(_, ';') => {
+                next_phase = None;
+                statement = None;
+            }
+            Token::Word(at, keyword)
+                if (keyword == "on" || KEYWORDS.contains(&keyword)) && !is_key(tail) =>
+            {
+                if let Some(start) = statement.replace(at) {
+                    return Err(perl::unfinished(text, start));
+                }
+                if keyword == "on" {
+                    next_phase = phase_name(tail);
+                } else if let [Token::Text(start, module), ref after @ ..] = *skip(tail, &['(']) {
+                    let version = version(after);
+                    let literals = [
+                        Some(module),
+                        version.as_ref().map(|item| item.text.as_str()),
+                    ];
+                    if literals.iter().flatten().any(|item| item.contains('\n')) {
+                        return Err(perl::unclosed(text, start));
+                    }
+                    if module != "perl" {
+                        found.push(Requirement {
+                            keyword: keyword.to_owned(),
+                            module: module.to_owned(),
+                            phase: phase.clone(),
+                            version,
+                        });
+                    }
                 }
             }
-            Token::Punct(_) | Token::Text(..) | Token::Word(..) => {}
+            Token::Punct(..) | Token::Text(..) | Token::Variable | Token::Word(..) => {}
         }
-        starts = matches!(*first, Token::Punct(';' | '{' | '}'));
     }
-    Ok(found)
+    outer.first().map_or(Ok(found), |&(at, _)| {
+        Err(perl::on_line(text, at, "unclosed '{' on"))
+    })
+}
+
+fn is_key(tokens: &[Token<'_>]) -> bool {
+    matches!(
+        *tokens,
+        [Token::Punct(_, '='), Token::Punct(_, '>'), ..] | [Token::Punct(_, '}'), ..]
+    )
 }
 
 fn skip<'tokens, 'text>(
@@ -78,7 +102,7 @@ fn skip<'tokens, 'text>(
 ) -> &'tokens [Token<'text>] {
     let count = tokens
         .iter()
-        .take_while(|token| matches!(**token, Token::Punct(ref ch) if puncts.contains(ch)))
+        .take_while(|token| matches!(**token, Token::Punct(_, ref ch) if puncts.contains(ch)))
         .count();
     tokens.get(count..).unwrap_or_default()
 }
@@ -97,84 +121,13 @@ fn version(tokens: &[Token<'_>]) -> Option<Version> {
     }
     let (at, text) = match *argument {
         [Token::Text(at, text), ..] => (at, text),
-        [Token::Word(at, word), ..]
-            if word
-                .trim_start_matches('v')
-                .starts_with(|ch: char| ch.is_ascii_digit()) =>
-        {
-            (at, word)
-        }
+        [Token::Word(at, word), ..] if perl::is_number(word) => (at, word),
         _ => return None,
     };
     Some(Version {
         span: at..at.saturating_add(text.len()),
         text: text.to_owned(),
     })
-}
-
-fn tokens(source: &str) -> Result<Vec<Token<'_>>, Error> {
-    let text = checked(source)?;
-    let bom = source.len().saturating_sub(text.len());
-    let mut found = Vec::new();
-    let mut rest = text;
-    while let Some(first) = rest.chars().next() {
-        let at = text.len().saturating_sub(rest.len());
-        let inner = rest.get(first.len_utf8()..).unwrap_or_default();
-        let taken = match first {
-            '#' => rest.find('\n').unwrap_or(rest.len()),
-            '"' | '\'' => {
-                let end = string_end(inner, first).ok_or_else(|| unclosed(text, at))?;
-                found.push(Token::Text(
-                    bom.saturating_add(at).saturating_add(1),
-                    inner.get(..end).unwrap_or_default(),
-                ));
-                end.saturating_add(2)
-            }
-            '=' if starts_pod(text, at) => rest
-                .find("\n=cut")
-                .map_or(rest.len(), |end| end.saturating_add("\n=cut".len())),
-            _ if is_word(first) => {
-                let end = rest.find(|ch| !is_word(ch)).unwrap_or(rest.len());
-                if matches!(rest.get(..end), Some("__END__" | "__DATA__")) {
-                    break;
-                }
-                found.push(Token::Word(
-                    bom.saturating_add(at),
-                    rest.get(..end).unwrap_or_default(),
-                ));
-                end
-            }
-            _ => {
-                if !first.is_whitespace() {
-                    found.push(Token::Punct(first));
-                }
-                first.len_utf8()
-            }
-        };
-        rest = rest.get(taken..).unwrap_or_default();
-    }
-    Ok(found)
-}
-
-fn starts_pod(text: &str, at: usize) -> bool {
-    let (before, line) = text.split_at_checked(at).unwrap_or_default();
-    (before.is_empty() || before.ends_with('\n'))
-        && line
-            .strip_prefix('=')
-            .is_some_and(|name| name.starts_with(|ch: char| ch.is_ascii_alphabetic()))
-}
-
-fn is_word(ch: char) -> bool {
-    ch.is_alphanumeric() || matches!(ch, '_' | ':' | '.')
-}
-
-fn unclosed(text: &str, at: usize) -> Error {
-    let before = text.get(..at).unwrap_or(text);
-    let line = before.matches('\n').count().saturating_add(1);
-    Error {
-        line: Some(line),
-        message: format!("unclosed string on line {line}"),
-    }
 }
 
 #[cfg(test)]
@@ -225,6 +178,68 @@ mod tests {
                 vec![("requires", "B", "", None)],
             ),
             (
+                "requires 'A' if $#ARGV < 0;\nrequires 'B' if $#{$x} > 0;",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A' if $$ > 1; # it's\nlocal $' = 1; local $\" = 2;\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "feature 'x', q{Don't {need}} => sub { requires 'A'; };",
+                vec![("requires", "A", "", None)],
+            ),
+            (
+                "feature 'x', qq#it's# => sub { requires 'A'; };",
+                vec![("requires", "A", "", None)],
+            ),
+            (
+                "my @x = qw(it's 'x); my $y = qx`'`; requires 'A';",
+                vec![("requires", "A", "", None)],
+            ),
+            (
+                "requires 'A' if $x =~ m{it's};\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A' if $x =~ /it's\\/'/i;\nrequires 'B' if $x / 2 > 1 / $y;",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A' if grep { m<'> } split /'/, $x;\n$x =~ s/'/\"/g;\n$x =~ s{'} # it's\n  ['];\n($y = $x) =~ tr!'!\"!;\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires q(A), qq<1.0>;\nrequires qw/B 2.0/;",
+                vec![
+                    ("requires", "A", "", Some("1.0")),
+                    ("requires", "B", "", Some("2.0")),
+                ],
+            ),
+            (
+                "my %h = (q => 1, s => 'it', y => 2); requires 'A' if $h{s} && $s && $x->y('x');\nrequires 'B' unless -s 'x';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "$x and requires 'A';\n$y && requires('B');",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A', 'a' . 'b' x 3;\nrequires 'B' if 'a' eq 'b' or 1 == 2;",
+                vec![
+                    ("requires", "A", "", Some("a")),
+                    ("requires", "B", "", None),
+                ],
+            ),
+            (
+                "requires 'A';\n\n=pod\n\n=cut it's not code\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'perl', '5.010';\nrequires 'perl' => 5.010;\nrequires 'A';",
+                vec![("requires", "A", "", None)],
+            ),
+            (
                 "# requires 'A', it's\nrequires $module;\nmy %h = (requires => 'B');\n",
                 Vec::new(),
             ),
@@ -264,6 +279,57 @@ mod tests {
                 "requires 'A';\nrequires 'B;\n",
                 "unclosed string on line 2",
                 Some(2),
+            ),
+            (
+                "requires 'A'\nrequires 'B';\n",
+                "missing ';' after line 1",
+                Some(1),
+            ),
+            (
+                "requires 'A', 1.5\nrequires 'B';\n",
+                "missing ';' after line 1",
+                Some(1),
+            ),
+            (
+                "requires 'A';\nrequires 'B' if $x\nrequires 'C';\n",
+                "missing ';' after line 2",
+                Some(2),
+            ),
+            (
+                "requires 'A' if $x\non test => sub { requires 'B'; };\n",
+                "missing ';' after line 1",
+                Some(1),
+            ),
+            (
+                "requires 'A';\nrequires 'B;\nrequires 'C';\n",
+                "unclosed string on line 2",
+                Some(2),
+            ),
+            (
+                "requires 'A', '>= 1;\nfeature 'x', 'y';\n",
+                "unclosed string on line 1",
+                Some(1),
+            ),
+            (
+                "requires 'A;\nrequires '';\n",
+                "unclosed string on line 1",
+                Some(1),
+            ),
+            (
+                "requires 'A';\nrequires q{B;\n",
+                "unclosed string on line 2",
+                Some(2),
+            ),
+            (
+                "\non test => sub {\n  requires 'A';\nrequires 'B';\n",
+                "unclosed '{' on line 2",
+                Some(2),
+            ),
+            ("requires 'A';\n};\n", "unexpected '}' on line 2", Some(2)),
+            (
+                "requires 'A', <<EOT;\nit's\nEOT\n",
+                "unsupported here-document on line 1",
+                Some(1),
             ),
             (
                 "requires 'A';\n<<<<<<< HEAD\n",

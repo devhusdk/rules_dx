@@ -61,7 +61,7 @@ fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
 }
 
 #[test]
-fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_a_missing_log() {
+fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_an_empty_log() {
     let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = dx_test_scratch::tempdir("nested-refetch-");
     let (bazel, log) = recorder(dir.path());

@@ -130,8 +130,7 @@ pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Pack
     }
     for requirement in requirements {
         let module = requirement.module.as_str();
-        if requirement.keyword == "requires" && !by_module.contains_key(module) && module != "perl"
-        {
+        if requirement.keyword == "requires" && !by_module.contains_key(module) {
             return Err(Error::new(format!(
                 "{module} is in no distribution of the snapshot; run carton install"
             )));

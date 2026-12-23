@@ -172,6 +172,11 @@ async function buildTwoCheckouts() {
 }
 
 const CASES = {
+	bundler_checks: () =>
+		build(buildTree(), "bundler_checks", [
+			"bundler_checks/index.html",
+			"bundler_checks/vite.config.mjs",
+		]),
 	compile_error: () =>
 		build(buildTree(), "build_fail", [
 			"build_fail/index.html",

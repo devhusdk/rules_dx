@@ -1,6 +1,6 @@
 """OCaml real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -36,6 +36,7 @@ SHARD_SPECS = {
     },
     "real_ocaml_typecheck": {
         "doc": "Additive OCaml typecheck family aspect (ocamlc -stop-after typing replay of the compile action).",
+        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }

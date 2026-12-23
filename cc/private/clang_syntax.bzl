@@ -46,7 +46,7 @@ def staged_tidy_diagnostics(info, staged, owned):
     ]
 
 _SOURCE_EXTENSIONS = sorted([e for exts in UPSTREAM_CC_CLASS_EXTENSIONS.values() for e in exts])
-_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
+CLANG_SYNTAX_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
 _CUDA_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-include"]
 _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
@@ -387,7 +387,7 @@ def _compile_actions(target):
     actions = getattr(target, "actions", None)
     if actions == None:
         return []
-    return [action for action in actions if action.mnemonic in _MNEMONICS]
+    return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 

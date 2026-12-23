@@ -1,7 +1,7 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
+load("//cc/private:clang_syntax.bzl", "CLANG_SYNTAX_MNEMONICS", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -77,10 +77,12 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_cc_lint": {
+        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "requires": [clang_syntax_aspect, _qml_context_aspect],
     },
     "real_cc_typecheck": {
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
+        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
         "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
     },
 }

@@ -1,18 +1,19 @@
 """Tests that a bundle aspect matches the member shard aspects it replaces."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality/testdata:request_args.bzl", "config_free")
+load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
+load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
 load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
-load(":sources.bzl", "quality_sources_info")
 
 visibility(["//core/quality/..."])
 
@@ -104,6 +105,7 @@ def bundle_unit_tests(name):
             expect_equal("the ansible shard formats only the ansible files", ["play.yml"], _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
             expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
+            expect_equal("a consumer, which cannot edit the registry, gets no guard", None, real_make_guard_aspect(_GUARDED_MEMBERS, own_repo = "rules_dx+")),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
             expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),
             expect_equal("every family that wires trivy_config keeps it in its own shard", {"real_bicep_lint": ["trivy_config"], "real_kubernetes_lint": ["trivy_config"], "real_terraform_lint": ["trivy_config"]}, _shard_tools(_TRIVY_MERGED)),
@@ -226,34 +228,26 @@ def _classified_impl(expected):
 _classified_test = target_test(_classified_impl(True), extra_target_under_test_aspects = [_classified_probe])
 _unclassified_test = target_test(_classified_impl(False), extra_target_under_test_aspects = [_classified_probe])
 
-_GUARD = real_make_guard_aspect([_RUST_MEMBER, _CC_MEMBER])
-
-def _unregistered_subject_impl(ctx):
-    if ctx.attr.carries == "sources":
-        return [quality_sources_info({"rust": ctx.files.srcs}, str(ctx.label))]
-    return [CcInfo()] if ctx.attr.carries == "cc_info" else []
-
-_unregistered_subject = rule(
-    implementation = _unregistered_subject_impl,
-    attrs = {
-        "carries": attr.string(doc = "How the target shows its sources to the quality aspects.", values = ["cc_info", "nothing", "sources"]),
-        "srcs": attr.label_list(allow_files = True, doc = "The sources the target owns."),
-    },
-    doc = "A rule of a .bzl file that no registry of quality carriers lists.",
-)
+_GUARDED_MEMBERS = [_BEAM_MEMBER, _CC_MEMBER, _RUST_MEMBER, _ZIG_MEMBER]
+_GUARD = real_make_guard_aspect(_GUARDED_MEMBERS)
+_GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
-    for part in ["rule kind _unregistered_subject owns quality sources that no check visits: " + ctx.attr.path, "carriers in core/quality/core_aspects.json"]:
+    for part in ["rule kind " + ctx.attr.problem, "carriers in core/quality/core_aspects.json"]:
         asserts.expect_failure(env, part)
     return analysistest.end(env)
 
-_guard_fails_test = analysistest.make(
-    _guard_fails_impl,
-    attrs = {"path": attr.string(doc = "The source the failure names.")},
-    expect_failure = True,
-    extra_target_under_test_aspects = [_GUARD],
-)
+def _guard_fails(aspect):
+    return analysistest.make(
+        _guard_fails_impl,
+        attrs = {"problem": attr.string(doc = "The kind and the problem the failure names.")},
+        expect_failure = True,
+        extra_target_under_test_aspects = [aspect],
+    )
+
+_guard_fails_test = _guard_fails(_GUARD)
+_guarded_bundle_fails_test = _guard_fails(_GUARDED_BUNDLE)
 
 def _guard_passes_impl(env, target):
     asserts.true(env, DefaultInfo in target)
@@ -261,18 +255,30 @@ def _guard_passes_impl(env, target):
 _guard_passes_test = target_test(_guard_passes_impl, extra_target_under_test_aspects = [_GUARD])
 
 def _guard_tests(name):
-    source = "core/quality/testdata/clean.rs"
-    tests = []
-    for carries in ["cc_info", "nothing", "sources"]:
-        subject = name + "_" + carries
-        _unregistered_subject(name = subject, srcs = ["//core/quality/testdata:plain"], carries = carries, tags = ["manual"])
-        tests.append(subject + "_test")
-        if carries == "nothing":
-            _guard_passes_test(name = subject + "_test", size = "small", target_under_test = ":" + subject)
-        else:
-            _guard_fails_test(name = subject + "_test", size = "small", path = source, target_under_test = ":" + subject)
+    owns = "unregistered_subject owns quality sources that no check visits: core/quality/testdata/clean.rs"
+    replays = "{} has compile actions that no check replays"
+    subjects = {
+        "cc_info": owns,
+        "compile_action": replays.format("unregistered_subject"),
+        "nothing": "",
+        "sources": owns,
+    }
+    for carries in subjects:
+        unregistered_subject(name = name + "_" + carries, srcs = ["//core/quality/testdata:plain"], carries = carries, mnemonic = COMPILE_CHECK_MNEMONICS[0], tags = ["manual"])
+    elixir_bytecode(name = name + "_replayed_kind", tags = ["manual"])
+    subjects["replayed_kind"] = replays.format("elixir_bytecode")
+    tests = [name + "_registered_test"]
     _guard_passes_test(name = name + "_registered_test", size = "small", target_under_test = "//core/quality/testdata:fixture_real_mixed")
-    return tests + [name + "_registered_test"]
+    for subject, problem in subjects.items():
+        test = name + "_" + subject + "_test"
+        tests.append(test)
+        if problem == "":
+            _guard_passes_test(name = test, size = "small", target_under_test = ":" + name + "_" + subject)
+            continue
+        _guard_fails_test(name = test, size = "small", problem = problem, target_under_test = ":" + name + "_" + subject)
+        tests.append(name + "_" + subject + "_bundle_test")
+        _guarded_bundle_fails_test(name = tests[-1], size = "small", problem = problem, target_under_test = ":" + name + "_" + subject)
+    return tests
 
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""

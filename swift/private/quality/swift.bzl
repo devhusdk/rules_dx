@@ -1,6 +1,6 @@
 """Swift real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
@@ -29,6 +29,7 @@ TOOLS = {
 SHARD_SPECS = {
     "real_swift_typecheck": {
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
+        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }

@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "unregistered_kind", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -1253,20 +1253,30 @@ def _owned_sources(cfgs, target, ctx, what):
 def _guard_admits(ctx):
     return real_in_main_repo(ctx) and unregistered_kind(ctx)
 
-def real_make_guard_aspect(members):
-    """Builds the aspect that fails for a target the bundles skip although it owns sources they would check."""
+def _fail_unregistered(what, ctx, problem):
+    fail(what + ": rule kind " + ctx.rule.kind + " " + problem + "; list the .bzl file that exports the rule under carriers in core/quality/core_aspects.json")
+
+def real_make_guard_aspect(members, own_repo = OWN_REPO):
+    """Builds the aspect that fails for a target the bundles skip although a check would read its sources or replay its compile actions; returns None in a consumer, which cannot edit the list the failure names."""
+    if own_repo != "":
+        return None
     cfgs = [member.cfg for member in members]
+    shards = [shard for cfg in cfgs for shard in cfg.shards.values()]
+    kinds = {kind: True for shard in shards for kind in shard.get("replayed_kinds", [])}
+    mnemonics = {mnemonic: True for shard in shards for mnemonic in shard.get("replayed_mnemonics", [])}
 
     def _impl(target, ctx):
         what = "real_aspect (" + str(target.label) + ")"
         paths = _owned_sources(cfgs, target, ctx, what)
         if len(paths) > 0:
-            fail(what + ": rule kind " + ctx.rule.kind + " owns quality sources that no check visits: " + ", ".join(paths) + "; list the .bzl file that exports the rule under carriers in core/quality/core_aspects.json")
+            _fail_unregistered(what, ctx, "owns quality sources that no check visits: " + ", ".join(paths))
+        if ctx.rule.kind in kinds or any([action.mnemonic in mnemonics for action in getattr(target, "actions", [])]):
+            _fail_unregistered(what, ctx, "has compile actions that no check replays")
         return []
 
     return aspect(
         implementation = _impl,
-        doc = "Fails for a rules_dx rule kind that owns quality sources but is no registered carrier.",
+        doc = "Fails for a rules_dx rule kind that owns quality sources, or compile actions a check replays, but is no registered carrier.",
         propagation_predicate = _guard_admits,
     )
 

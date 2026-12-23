@@ -6,6 +6,8 @@ load("//erlang/private:compile.bzl", "ErlcInputsInfo", "erlc_arguments")
 
 visibility(["//erlang/..."])
 
+ERLC_KINDS = ["_erlang_app_info"]
+
 _TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 
 ErlcInfo = provider(
@@ -54,7 +56,7 @@ def _replay(ctx, bytecode):
 
 def _erlc_impl(_target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind == "_erlang_app_info":
+    if ctx.rule.kind in ERLC_KINDS:
         if ctx.toolchains[_TOOLCHAIN] == None:
             return []
         infos = [_replay(ctx, beam) for beam in attrs.beam if ErlcInputsInfo in beam]

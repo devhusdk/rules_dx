@@ -278,6 +278,8 @@ _SPECS = {
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
 
+COMPILE_CHECK_MNEMONICS = _SPECS.keys()
+
 _LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
 
 def _forwarded(info):

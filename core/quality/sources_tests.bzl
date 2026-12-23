@@ -41,6 +41,9 @@ def _kind(file_label, rule_name, target = "//pkg:subject"):
     return struct(rule = struct(label = Label(target), qualified_kind = struct(file_label = file_label, rule_name = rule_name)))
 
 _ADMITTED_KINDS = [
+    _kind(Label("//apple/private/ios:app.bzl"), "_device_app"),
+    _kind(Label("//apple/private/ios:app.bzl"), "_simulator_app"),
+    _kind(Label("//apple/private/macos:app.bzl"), "_macos_app_check"),
     _kind(Label("//flutter/private:defs.bzl"), "flutter_app"),
     _kind(Label("//core/quality:source_libraries.bzl"), "latex_library"),
     _kind(Label("@rules_cc//cc/private/rules_impl:cc_import.bzl"), "cc_import"),
@@ -69,7 +72,6 @@ _INERT_KINDS = [
 ]
 
 _UNREGISTERED_KINDS = [
-    _kind(Label("//apple/private/ios:app.bzl"), "_device_app"),
     _kind(Label("//newlang/private:rules.bzl"), "newlang_library"),
     _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
 ]

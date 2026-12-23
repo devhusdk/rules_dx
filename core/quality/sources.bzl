@@ -223,7 +223,7 @@ _INERT_RULE_FILES = {Label(f): True for f in QUALITY_INERT["rule_files"]}
 
 _FIXTURE_RULE_FILE = Label("//core/quality:fixtures.bzl")
 
-_OWN_REPO = Label("//core").repo_name
+OWN_REPO = Label("//core").repo_name
 
 def _is_inert(kind):
     if kind.file_label == None:
@@ -233,7 +233,7 @@ def _is_inert(kind):
 def unregistered_kind(ctx):
     """Propagation predicate of the guard aspect: a rule of rules_dx whose .bzl file is neither inert nor a registered carrier of quality sources."""
     kind = ctx.rule.qualified_kind
-    return kind.file_label != None and kind.file_label.repo_name == _OWN_REPO and kind.file_label not in _CARRIER_RULE_FILES and not _is_inert(kind)
+    return kind.file_label != None and kind.file_label.repo_name == OWN_REPO and kind.file_label not in _CARRIER_RULE_FILES and not _is_inert(kind)
 
 def quality_admits(ctx):
     """Propagation predicate for the bundle aspects: visits the rules_dx rule files registered as carriers, and every other repository's rule kinds except those known to carry no sources."""
@@ -303,10 +303,7 @@ _RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
     ],
 }.items() for f in files}
 
-_CARRIER_RULE_FILES = {
-    Label(f): True
-    for f in ["//{}/private:defs.bzl".format(name) for name in QUALITY_CARRIERS["languages"]] + QUALITY_CARRIERS["rule_files"]
-} | {f: True for f in _RULE_FILE_LANGUAGES}
+_CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
 
 def language_helper_admits(language):
     """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""

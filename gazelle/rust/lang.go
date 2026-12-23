@@ -97,6 +97,7 @@ type rustConfig struct {
 	corpus     bool
 	moduleSrcs bool
 	cratesHub  string
+	mapped     map[label.Label]bool
 }
 
 type targetImports struct {
@@ -115,6 +116,8 @@ type targetImports struct {
 	crateLabels   map[string]string
 	cargoDeps     cargoDeps
 	inheritedDeps []string
+	writtenDeps   []string
+	declared      map[string]bool
 }
 
 func NewLanguage() language.Language { return &rustLang{} }
@@ -146,14 +149,20 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	corpus := false
 	moduleSrcs := false
 	cratesHub := ""
+	mapped := make(map[label.Label]bool)
 	if raw, ok := c.Exts[languageName]; ok {
 		parent := raw.(*rustConfig)
 		corpus = parent.corpus
 		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
+		maps.Copy(mapped, parent.mapped)
 	}
 	if file != nil {
 		for _, directive := range file.Directives {
+			if dep, ok := resolvedCrate(directive); ok {
+				mapped[common.CanonicalLabel(label.New("", rel, ""), dep)] = true
+				continue
+			}
 			if directive.Key == cratesHubDirective {
 				if !validCratesHub(directive.Value) {
 					l.fail(common.InPackage(rel), "rust: malformed # gazelle:%s %q: want a repository name such as crates", cratesHubDirective, directive.Value)
@@ -182,7 +191,15 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub}
+	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
+}
+
+func resolvedCrate(directive rule.Directive) (string, bool) {
+	fields := strings.Fields(directive.Value)
+	if directive.Key != "resolve" && directive.Key != "resolve_regexp" || len(fields) < 3 || fields[0] != languageName {
+		return "", false
+	}
+	return fields[len(fields)-1], true
 }
 
 func corpusEnabled(c *config.Config) bool {
@@ -322,11 +339,17 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	}
 
 	excluded := func(name string) bool { return common.Excluded(args.Config, name) }
-	roots := DiscoverCrateRoots(args.Rel, slices.DeleteFunc(slices.Clone(files), excluded))
+	visible := slices.DeleteFunc(slices.Clone(files), excluded)
+	roots := DiscoverCrateRoots(args.Rel, visible)
+	packageTests, err := discoverPackageTests(args, visible, roots)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
 	if args.Rel == "" && args.Config != nil {
 		roots.RootName = args.Config.RepoName
 	}
-	if !roots.HasRoots() {
+	if !roots.HasRoots() && len(packageTests) == 0 {
 		return l.finish(args, walked, rulesDxEdition, language.GenerateResult{})
 	}
 	read := func(name string) ([]byte, error) {
@@ -349,6 +372,12 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		}
 		trees[root] = tree
 		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
+			l.fail(common.InPackage(args.Rel), "%v", err)
+			return language.GenerateResult{}
+		}
+	}
+	for _, test := range packageTests {
+		if trees[test.Root], err = sources.load(test.Root, exists); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 			return language.GenerateResult{}
 		}
@@ -383,7 +412,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
 	}
-	for _, test := range shape.Tests {
+	for _, test := range append(shape.Tests, packageTests...) {
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
@@ -405,7 +434,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	if selfContained {
 		return imports
 	}
-	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest}
+	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, declared: imports.declared}
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
@@ -447,7 +476,15 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		current.cargoDeps.file = args.File
 		if args.File != nil {
 			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
-				current.cargoDeps.computed = len(splitDeps(args.File, old.Attr("deps")).rest) > 0
+				hand := splitDeps(args.File, old.Attr("deps"))
+				current.cargoDeps.computed = len(hand.rest) > 0
+				if !hasCargoManifest(args) && !keptAttr(old, "deps") {
+					for _, item := range hand.items {
+						if !rule.ShouldKeep(item) {
+							current.writtenDeps = append(current.writtenDeps, item.Value)
+						}
+					}
+				}
 			}
 		}
 		result.Imports[i] = current

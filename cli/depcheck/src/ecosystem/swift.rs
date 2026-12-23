@@ -7,7 +7,7 @@ use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
 use dx_lockfiles::code_chars;
-use dx_lockfiles::package_resolved::{self, Source};
+use dx_lockfiles::package_resolved;
 
 use super::put;
 
@@ -180,12 +180,7 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
         .map_err(DepcheckError::LockFile)?
         .into_iter()
         .map(|pin| {
-            let locked = match pin.source {
-                Source::Registry => pin.version,
-                Source::Repository {
-                    branch, revision, ..
-                } => pin.version.or(branch).or(Some(revision)),
-            };
+            let locked = pin.version.or(pin.branch).or(pin.revision);
             (identity(&pin.identity), locked.unwrap_or_default())
         })
         .collect())

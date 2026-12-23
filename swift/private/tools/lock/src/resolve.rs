@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
-use dx_lockfiles::package_resolved::{self, Source};
+use dx_lockfiles::package_resolved;
 use serde_json::{Map, Value, json};
 
 pub struct Swift<'a> {
@@ -143,10 +143,8 @@ impl<'a> Swift<'a> {
             .into_iter()
             .map(|pin| {
                 let identity = pin.identity;
-                let Source::Repository {
-                    location, revision, ..
-                } = pin.source
-                else {
+                let location = pin.location;
+                let Some(revision) = pin.revision else {
                     return Err(Error::new(format!(
                         "pin {identity} is from a registry; only github.com is supported"
                     )));

@@ -1,3 +1,4 @@
+use crate::locks::sort_unique;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_lockfiles::package_resolved;
@@ -14,7 +15,7 @@ pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError>
             Some(LockedPackage::new(SWIFT_SET, pin.name(), version))
         })
         .collect();
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    sort_unique(&mut out);
     Ok(out)
 }
 

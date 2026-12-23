@@ -1057,7 +1057,8 @@ mod tests {
         fs::create_dir_all(&base).expect("a directory as the base");
         let message = dx_snapshot(root).expect_err("unreadable").to_string();
         assert!(
-            message.starts_with("cannot read ") && message.contains(&*base.to_string_lossy()),
+            dx_path::posix_str(&message)
+                .starts_with(&format!("cannot read {}: ", dx_path::posix(&base))),
             "{message}"
         );
     }

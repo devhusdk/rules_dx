@@ -78,8 +78,6 @@ pub use locks_uv::*;
 
 #[cfg(test)]
 pub(crate) use locks_npm::package_lock_name;
-#[cfg(test)]
-pub(crate) use locks_paket::split_paket_line;
 
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {

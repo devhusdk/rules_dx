@@ -7,28 +7,21 @@ use crate::{Error, checked};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pin {
+    pub branch: Option<String>,
     pub identity: String,
-    pub source: Source,
+    pub location: String,
+    pub revision: Option<String>,
     pub version: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Source {
-    Registry,
-    Repository {
-        branch: Option<String>,
-        location: String,
-        revision: String,
-    },
 }
 
 impl Pin {
     #[inline]
     #[must_use]
     pub fn name(&self) -> String {
-        match self.source {
-            Source::Registry => self.identity.clone(),
-            Source::Repository { ref location, .. } => url_name(location),
+        if self.revision.is_some() {
+            url_name(&self.location)
+        } else {
+            self.identity.clone()
         }
     }
 }
@@ -63,42 +56,32 @@ fn read_pin(text: &str, raw: &str) -> Result<Pin, Error> {
         kind,
         location,
         state,
+        ..
     } = object(text, raw)?;
-    let state: State = object(text, state.get())?;
-    let filled = |what: &str, value: Option<String>| {
-        value
-            .filter(|found| !found.trim().is_empty())
-            .ok_or_else(|| {
-                let problem = format!("no {what} for the pin {identity:?}");
-                Error::at(line_of(text, raw), &problem)
-            })
-    };
-    let identity = filled("identity", Some(identity.clone()))?;
-    let version = state
-        .version
-        .map(|version| filled("version", Some(version)))
-        .transpose()?;
-    let source = match kind.as_str() {
-        "registry" => {
-            drop(filled("version", version.clone())?);
-            Source::Registry
+    let State {
+        branch,
+        revision,
+        version,
+    } = object(text, state.get())?;
+    let is_read = match kind.as_str() {
+        "localSourceControl" | "remoteSourceControl" => {
+            revision.is_some() && !location.trim().is_empty()
         }
-        "localSourceControl" | "remoteSourceControl" => Source::Repository {
-            branch: state
-                .branch
-                .map(|branch| filled("branch", Some(branch)))
-                .transpose()?,
-            location: filled("location", Some(location))?,
-            revision: filled("revision", state.revision)?,
-        },
-        _ => {
-            let problem = format!("unknown kind {kind:?} for the pin {identity:?}");
-            return Err(Error::at(line_of(text, raw), &problem));
-        }
+        "registry" => version.is_some(),
+        _ => false,
     };
+    let is_blank = [&branch, &revision, &version]
+        .into_iter()
+        .flatten()
+        .any(|value| value.trim().is_empty());
+    if !is_read || identity.trim().is_empty() || is_blank {
+        return Err(Error::unreadable("pin", &identity, line_of(text, raw)));
+    }
     Ok(Pin {
+        branch,
         identity,
-        source,
+        location,
+        revision: revision.filter(|_| kind != "registry"),
         version,
     })
 }
@@ -151,6 +134,8 @@ struct Fields<'text> {
     identity: String,
     kind: String,
     location: String,
+    #[serde(rename = "originalLocation")]
+    _original_location: Option<String>,
     #[serde(borrow)]
     state: &'text RawValue,
 }
@@ -204,30 +189,29 @@ mod tests {
 
     #[test]
     fn a_lock_lists_every_pin() {
-        let pin = |identity: &str, source: Source, version: Option<&str>| Pin {
-            identity: identity.to_owned(),
-            source,
-            version: version.map(str::to_owned),
-        };
-        let repository =
-            |location: &str, branch: Option<&str>, revision: &str| Source::Repository {
-                branch: branch.map(str::to_owned),
+        let pin = |identity: &str, location: &str, branch: &str, revision: &str, version: &str| {
+            let filled = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+            Pin {
+                branch: filled(branch),
+                identity: identity.to_owned(),
                 location: location.to_owned(),
-                revision: revision.to_owned(),
-            };
+                revision: filled(revision),
+                version: filled(version),
+            }
+        };
         let want = [
-            pin(
-                "a",
-                repository("https://github.com/o/a.git", None, "r1"),
-                Some("1.0.0"),
-            ),
-            pin("b", repository("/src/b", Some("main"), "r2"), None),
-            pin("mona.c", Source::Registry, Some("3.0.0")),
+            pin("a", "https://github.com/o/a.git", "", "r1", "1.0.0"),
+            pin("b", "/src/b", "main", "r2", ""),
+            pin("mona.c", "", "", "", "3.0.0"),
         ];
         for text in [
             LOCK.to_owned(),
             LOCK.replace('\n', "\r\n"),
             format!("\u{feff}{LOCK}"),
+            LOCK.replace(
+                "\"location\" : \"\",\n",
+                "\"location\" : \"\",\n      \"originalLocation\" : \"https://github.com/mona/c.git\",\n",
+            ),
             LOCK.replace("\"version\" : 3\n", "\"version\" : 2\n"),
         ] {
             let found = pins(&text).expect(&text);
@@ -304,7 +288,7 @@ mod tests {
             (
                 "\"identity\" : \"b\"",
                 "\"identity\" : \"\"",
-                "no identity for the pin \"\"",
+                "cannot read the pin \"\"",
                 13,
             ),
             (
@@ -322,7 +306,7 @@ mod tests {
             (
                 "\"kind\" : \"registry\"",
                 "\"kind\" : \"fileSystem\"",
-                "unknown kind \"fileSystem\" for the pin \"mona.c\"",
+                "cannot read the pin \"mona.c\"",
                 22,
             ),
             (
@@ -346,7 +330,7 @@ mod tests {
             (
                 "\"location\" : \"/src/b\"",
                 "\"location\" : \" \"",
-                "no location for the pin \"b\"",
+                "cannot read the pin \"b\"",
                 13,
             ),
             (
@@ -377,7 +361,7 @@ mod tests {
             (
                 "        \"revision\" : \"r1\",\n",
                 "",
-                "no revision for the pin \"a\"",
+                "cannot read the pin \"a\"",
                 4,
             ),
             (
@@ -395,7 +379,7 @@ mod tests {
             (
                 "\"version\" : \"1.0.0\"",
                 "\"version\" : \"\"",
-                "no version for the pin \"a\"",
+                "cannot read the pin \"a\"",
                 4,
             ),
             (
@@ -407,7 +391,7 @@ mod tests {
             (
                 "        \"version\" : \"3.0.0\"\n",
                 "",
-                "no version for the pin \"mona.c\"",
+                "cannot read the pin \"mona.c\"",
                 22,
             ),
         ] {

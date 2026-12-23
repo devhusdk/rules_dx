@@ -82,16 +82,13 @@ fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
 mod tests {
     use super::*;
     use dx_error::DxError;
-    use dx_lockfiles::package_resolved::Source;
 
     fn pin(location: &str, version: &str) -> Pin {
         Pin {
+            branch: None,
             identity: "x".to_owned(),
-            source: Source::Repository {
-                branch: None,
-                location: location.to_owned(),
-                revision: "r".to_owned(),
-            },
+            location: location.to_owned(),
+            revision: Some("r".to_owned()),
             version: Some(version.to_owned()),
         }
     }

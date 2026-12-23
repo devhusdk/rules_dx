@@ -318,15 +318,26 @@ _checked_once_test = target_test(_checked_once_impl, extra_target_under_test_asp
 
 _JS_TYPECHECK_BUNDLE = real_make_bundle_aspect("typecheck", [_JS_MEMBER])
 
-def _unconfigured_impl(env, target):
-    asserts.equals(env, [], [action.mnemonic for action in target.actions if action.mnemonic == "TscDiagnostics"])
-    asserts.equals(
-        env,
-        ["tsc on typescript/tests/fixtures/typecheck_config/src/alias.ts typescript/tests/fixtures/typecheck_config/src/lib/label.ts: skipped, give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them\n"],
-        _group_contents(target, "dx_skips"),
-    )
+def _unconfigured_impl(sources):
+    def _impl(env, target):
+        asserts.equals(env, [], [action.mnemonic for action in target.actions if action.mnemonic == "TscDiagnostics"])
+        asserts.equals(
+            env,
+            ["tsc on " + " ".join(sources) + ": skipped, give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them\n"],
+            _group_contents(target, "dx_skips"),
+        )
 
-_unconfigured_test = target_test(_unconfigured_impl, extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE])
+    return _impl
+
+_unconfigured_test = target_test(
+    _unconfigured_impl(["typescript/tests/fixtures/typecheck_config/src/alias.ts", "typescript/tests/fixtures/typecheck_config/src/lib/label.ts"]),
+    extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
+)
+
+_several_configs_test = target_test(
+    _unconfigured_impl(["javascript/tests/fixtures/typecheck/plain.vue"]),
+    extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
+)
 
 def _unrecognized_tests(name):
     _names_unrecognized_part_test(name = name + "_part_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_part")
@@ -415,4 +426,8 @@ def bundle_analysis_tests(name):
         once.append(name + "_checks_" + subject + "_once")
         _checked_once_test(name = once[-1], size = "small", target_under_test = "//core/quality/testdata/eslint_typed_owned/app:" + subject)
     _unconfigured_test(name = name + "_unconfigured_ts", size = "small", target_under_test = "//typescript/tests/fixtures/typecheck_config:unconfigured")
-    native.test_suite(name = name, tests = guard_tests + once + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    several = []
+    for subject in ["several_configs", "several_configs_plain"]:
+        several.append(name + "_" + subject)
+        _several_configs_test(name = several[-1], size = "small", target_under_test = "//javascript/tests/fixtures/typecheck:" + subject)
+    native.test_suite(name = name, tests = guard_tests + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

@@ -15,6 +15,7 @@ TscInfo = provider(
     fields = {
         "inputs": "depset of File: what the ts_project's tsc action reads, empty for js_library.",
         "logs": "list of File: tsc diagnostics (`--pretty false`) of each checker, cwd-relative to the bin directory.",
+        "skipped": "str: why no checker ran, empty when one did.",
         "statuses": "list of File: tsc exit code of each checker, in the order of logs.",
         "tsconfig": "str: bin-relative path of the bin copy of the ts_project's tsconfig, None for js_library.",
     },
@@ -50,22 +51,22 @@ def _launcher(ctx, framework):
         "vue": ctx.executable._vue_tsc,
     }.get(framework, ctx.executable._tsc)
 
-def _project_tsconfig(target, ctx):
-    """Returns the project tsconfig of a js_library and the files it extends: the deepest tsconfig.json of its sources, else the only one that its direct deps give, as a ts_config or as the tsconfig.json of its package; (None, None) when neither settles it."""
+def _project_tsconfigs(target, ctx):
+    """Maps each project tsconfig that a js_library could mean to the files it extends: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package. A ts_project also provides TsConfigInfo, but its files are its outputs, not a config."""
     found = None
     for f in target[JsInfo].sources.to_list():
         if f.basename == "tsconfig.json" and (found == None or len(f.path) > len(found.path)):
             found = f
     if found != None:
-        return (found, depset())
+        return {found: depset()}
     configs = {}
     for dep in getattr(ctx.rule.attr, "deps", []):
+        extended = dep[TsConfigInfo].deps if TsConfigInfo in dep else depset()
+        known = extended.to_list()
         for f in dep[DefaultInfo].files.to_list():
-            if TsConfigInfo in dep:
-                configs[f] = dep[TsConfigInfo].deps
-            elif f.basename == "tsconfig.json" and dep.label.package == target.label.package:
-                configs[f] = depset()
-    return configs.items()[0] if len(configs) == 1 else (None, None)
+            if f in known or (f.basename == "tsconfig.json" and dep.label.package == target.label.package):
+                configs[f] = extended
+    return configs
 
 def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     """Runs one checker over files with a generated tsconfig that extends base; JavaScript files need allowJs, which tsc refuses next to isolatedDeclarations."""
@@ -121,11 +122,12 @@ def _tsc_js_impl(target, ctx):
     sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _EXTENSIONS + tuple(FRAMEWORKS) and not f.path.endswith(_DECLARATIONS)]
     if len(sources) == 0:
         return []
-    (base, base_deps) = _project_tsconfig(target, ctx)
-    if base == None:
-        if not target.label.name.endswith("_upstream"):
-            return []
-        (base, base_deps) = (ctx.file._default_tsconfig, depset())
+    configs = _project_tsconfigs(target, ctx)
+    if len(configs) == 0 and target.label.name.endswith("_upstream"):
+        configs = {ctx.file._default_tsconfig: depset()}
+    if len(configs) != 1:
+        return [TscInfo(logs = [], statuses = [], inputs = depset(), tsconfig = None, skipped = "give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them")]
+    (base, base_deps) = configs.items()[0]
 
     declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(_DECLARATIONS)]
     present = [fw for fw in FRAMEWORKS if any([f.extension == fw for f in sources])]
@@ -137,7 +139,7 @@ def _tsc_js_impl(target, ctx):
         files = [f for f in sources if f.extension == fw] + (plain if i == 0 else [])
         name = target.label.name if len(present) == 1 else "%s.%s" % (target.label.name, fw)
         outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_deps))
-    return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None)]
+    return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None, skipped = "")]
 
 _PROJECT_ATTRS = ["ts_project", "upstream"]
 
@@ -179,7 +181,7 @@ def _tsc_impl(target, ctx):
         },
         resource_set = dx_node_resources,
     )
-    return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path)]
+    return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path, skipped = "")]
 
 tsc_aspect = aspect(
     implementation = _tsc_impl,

@@ -4,6 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
+load("//vue:defs.bzl", "vue_library")
 
 package(
     default_testonly = True,
@@ -31,6 +32,33 @@ js_library(
 typescript_config(
     name = "strict_config",
     src = "strict.tsconfig.json",
+)
+
+typescript_config(
+    name = "typed_config",
+    src = "typed.tsconfig.json",
+)
+
+vue_library(
+    name = "several_configs",
+    srcs = ["plain.vue"],
+    tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
+    deps = [
+        ":strict_config",
+        ":typed_config",
+    ],
+)
+
+js_library(
+    name = "several_configs_plain",
+    srcs = ["plain.vue"],
+    tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
+    deps = [
+        ":strict_config",
+        ":typed_config",
+    ],
 )
 
 js_library(
@@ -199,6 +227,54 @@ tsc_stdout_test(
     expected = None,
     report = ":nested_default_config_stdout_report",
 )
+
+javascript_library(
+    name = "clean_ts_dep",
+    srcs = ["use_typed_clean.js"],
+    deps = [":typed"],
+)
+
+js_library(
+    name = "clean_ts_dep_and_config",
+    srcs = ["use_typed_clean.js"],
+    deps = [
+        ":strict_config",
+        ":typed",
+    ],
+)
+
+[
+    tsc_report(
+        name = "%s_%s_report" % (case, kind),
+        kind = kind,
+        target = ":" + case,
+    )
+    for case in [
+        "clean_ts_dep",
+        "clean_ts_dep_and_config",
+    ]
+    for kind in [
+        "stdout",
+        "exit",
+    ]
+]
+
+[
+    diff_test(
+        name = "%s_%s_test" % (case, kind),
+        size = "small",
+        file1 = "loose.%s.expected" % kind,
+        file2 = ":%s_%s_report" % (case, kind),
+    )
+    for case in [
+        "clean_ts_dep",
+        "clean_ts_dep_and_config",
+    ]
+    for kind in [
+        "stdout",
+        "exit",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

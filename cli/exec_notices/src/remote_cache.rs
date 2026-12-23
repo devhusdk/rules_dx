@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::path_io::{PathIoError, read_to_string_if_exists};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
@@ -8,7 +9,6 @@ use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
 use dx_process::remote_cache::{RemoteCache, RemoteStatus};
 use serde_json::{Value, json};
-use std::fs;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -98,11 +98,14 @@ pub fn record_last_run(workspace: &Path, tally: &ActionTally) {
     ));
 }
 
-#[must_use]
 #[inline]
-pub fn last_run(workspace: &Path) -> Option<LastRun> {
-    let text = fs::read_to_string(last_run_path(workspace)).ok()?;
-    let value: Value = serde_json::from_str(&text).ok()?;
+pub fn last_run(workspace: &Path) -> Result<Option<LastRun>, PathIoError> {
+    let text = read_to_string_if_exists(&last_run_path(workspace))?;
+    Ok(text.as_deref().and_then(parse_last_run))
+}
+
+fn parse_last_run(text: &str) -> Option<LastRun> {
+    let value: Value = serde_json::from_str(text).ok()?;
     let count = |name: &str| value.get(name).and_then(Value::as_u64).unwrap_or(0);
     Some(LastRun {
         disk: count("disk"),

@@ -1,6 +1,7 @@
 use std::io;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_plan::args::Command;
 use std::fs;
 use std::io::ErrorKind;
@@ -65,11 +66,7 @@ pub(crate) fn render(text: &str) -> io::Result<String> {
 }
 
 fn read(workspace: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(workspace.join(FILE)) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
+    Ok(read_to_string_if_exists(&workspace.join(FILE))?)
 }
 
 #[cfg(test)]

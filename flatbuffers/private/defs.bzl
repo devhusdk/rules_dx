@@ -29,8 +29,8 @@ flatbuffers_library = rule(
 )
 
 def resolve_root(rule_kind, label, library_target, root_file):
-    """Picks the root schema of a flatbuffers_library."""
-    owned = library_target[FlatBuffersInfo].direct_srcs
+    """Returns the entry in direct_imports of the root schema of a flatbuffers_library."""
+    owned = library_target[FlatBuffersInfo].direct_imports
     if root_file == None:
         if len(owned) != 1:
             fail(
@@ -38,9 +38,10 @@ def resolve_root(rule_kind, label, library_target, root_file):
                 display_label(library_target.label) + " owns " + str(len(owned)) + " schemas (want exactly one root)",
             )
         return owned[0]
-    if root_file not in owned:
-        fail(
-            rule_kind + " " + display_label(label) + ": root " + root_file.short_path +
-            " is not owned by " + display_label(library_target.label),
-        )
-    return root_file
+    for entry in owned:
+        if entry.file == root_file:
+            return entry
+    fail(
+        rule_kind + " " + display_label(label) + ": root " + root_file.short_path +
+        " is not owned by " + display_label(library_target.label),
+    )

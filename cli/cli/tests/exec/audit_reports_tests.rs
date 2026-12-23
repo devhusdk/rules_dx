@@ -786,6 +786,24 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
 }
 
 #[test]
+fn secrets_scan_fails_on_a_config_it_cannot_read() {
+    let harness = Harness::new("audit-secrets-config-dir");
+    harness.query.script_git(0, "");
+    harness.write_source(".gitleaks.toml/kept", "");
+    let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
+    let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    let error = incomplete.expect("an unreadable config");
+    let config = harness.workspace.join(".gitleaks.toml");
+    assert!(
+        error
+            .message()
+            .starts_with(&format!("cannot read {}: ", config.display())),
+        "{error}"
+    );
+    assert!(runner.calls.borrow().is_empty());
+}
+
+#[test]
 fn secrets_scan_extends_the_default_rules_when_git_gives_nothing() {
     for case in ["exit-128", "empty", "unscripted"] {
         for user_config in [true, false] {

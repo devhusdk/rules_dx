@@ -89,11 +89,10 @@ flatbuffers_java_library = schema_java_library(
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[FlatBuffersInfo]
     root = resolve_root("flatbuffers_rust_library", ctx.label, ctx.attr.library, ctx.file.root)
-    module = schema_rust_module("flatbuffers_rust_library", root.short_path, root.basename.removesuffix("." + root.extension) + "_generated")
+    module = schema_rust_module("flatbuffers_rust_library", root.path, root.file.basename.removesuffix("." + root.file.extension) + "_generated")
     check_schema_imports(ctx, "flatbuffers", [info])
     generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + module + ".rs")
-    schema = info.direct_imports[info.direct_srcs.index(root)]
-    _run_flatc(ctx, info, ["--rust", "--gen-all"], [schema], [generated], "FlatcRust", "flatc --rust " + root.short_path)
+    _run_flatc(ctx, info, ["--rust", "--gen-all"], [root], [generated], "FlatcRust", "flatc --rust " + root.path)
     lib = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/lib.rs")
     ctx.actions.write(lib, "pub mod {0};\npub use {0}::*;\n".format(module))
     return [

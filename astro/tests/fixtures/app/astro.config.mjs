@@ -5,5 +5,5 @@ import { defineConfig, passthroughImageService } from "astro/config";
 export default defineConfig({
 	image: { service: passthroughImageService() },
 	integrations: [preact()],
-	vite: { plugins: [tailwindcss()] },
+	vite: { build: { sourcemap: true }, plugins: [tailwindcss()] },
 });

@@ -1561,11 +1561,19 @@ pub(crate) fn bazelisk_host(fixture: &Fixture, pin: &str) -> (FakeHost, PathBuf)
 
 pub(crate) fn bazel_binary(home: &Path, fork: &str, version: &str, hash: &str) -> PathBuf {
     let downloads = home.join("downloads");
-    let name = format!("metadata/{fork}/bazel-{version}-linux-x86_64");
-    dx_test_scratch::write(&downloads, &name, hash).unwrap();
+    let metadata = bazel_metadata(home, fork, version);
+    fs::create_dir_all(metadata.parent().expect("a parent")).expect("mkdir");
+    fs::write(&metadata, hash).expect("metadata");
     dx_test_scratch::write(&downloads, &format!("sha256/{hash}/bin/bazel"), "bin").unwrap();
-    set_time(&downloads.join(&name), STALE);
+    set_time(&metadata, STALE);
     downloads.join("sha256").join(hash)
+}
+
+pub(crate) fn bazel_metadata(home: &Path, fork: &str, version: &str) -> PathBuf {
+    home.join("downloads")
+        .join("metadata")
+        .join(fork)
+        .join(format!("bazel-{version}-linux-x86_64"))
 }
 
 pub(super) fn bazel_rows(plan: &ops::PrunePlan) -> Vec<PathBuf> {

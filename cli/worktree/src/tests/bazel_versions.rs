@@ -240,7 +240,7 @@ fn an_unreadable_bazelisk_download_keeps_every_version_and_is_named() {
     let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(bazel_rows(&plan), vec![old.clone()]);
-    let unread = home.join("downloads/metadata/bazelbuild/bazel-8.0.0-linux-x86_64");
+    let unread = bazel_metadata(&home, "bazelbuild", "8.0.0");
     fs::write(&unread, b"\xff").expect("not UTF-8");
     let applied =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");

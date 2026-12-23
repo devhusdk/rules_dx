@@ -1,5 +1,4 @@
 [default]
-locale = "en"
 extend-ignore-re = ["~2E\\w+", "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"]
 
 [default.extend-words]
@@ -15,7 +14,6 @@ udid = "udid"
 UDID = "UDID"
 flate = "flate"
 caf = "caf"
-CPY = "CPY"
 unparseable = "unparseable"
 Unparseable = "Unparseable"
 configed = "configed"
@@ -30,7 +28,6 @@ excpt = "excpt"
 parenthese = "parenthese"
 squirl = "squirl"
 offen = "offen"
-dout = "dout"
 numer = "numer"
 EDE = "EDE"
 advices = "advices"
@@ -43,12 +40,3 @@ xdescribe = "xdescribe"
 writeable = "writeable"
 vertica = "vertica"
 thr = "thr"
-
-[files]
-extend-exclude = [
-  "*.lock",
-  "*.min.js",
-  "*.svg",
-  "**/*_test.rs",
-  "**/*_tests.rs",
-]

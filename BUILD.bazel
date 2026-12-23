@@ -480,7 +480,6 @@ real_source_target(
         "security.toml",
         "dx.toml",
         "typos.toml",
-        "lychee.toml",
         "clippy.toml",
         "Cargo.toml",
     ],

@@ -3070,6 +3070,16 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_go_typos_generated_pass",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "go",
+        generated = {
+            "matrix/typos_generated.pb.go": "// recieve the word\npackage typos\n",  # spellchecker:disable-line
+        },
+    ),
+    matrix_case(
         name = "matrix_rust_typos_fail",
         capability = "lint",
         tool = "typos",

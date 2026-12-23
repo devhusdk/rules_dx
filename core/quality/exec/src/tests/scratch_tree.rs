@@ -183,3 +183,40 @@ fn scratch_never_writes_through_a_link() {
     assert_eq!(fs::read_to_string(&outside).expect("outside"), "kept");
     scratch.close().expect("close");
 }
+
+#[test]
+fn scratch_never_reaches_through_a_linked_directory() {
+    let root = temp("linked_directory");
+    let outside = root.join("outside");
+    fs::create_dir_all(&outside).expect("outside dir");
+    fs::write(outside.join("kept"), "kept").expect("outside file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    fs::create_dir(scratch.root().join("sub")).expect("sub");
+    for link in ["evil", "sub/evil"] {
+        dx_os_sys_core::fs::link_dir(&outside, &scratch.root().join(link)).expect("link");
+        for name in ["pwned", "kept", "made/pwned"] {
+            let rel = format!("{link}/{name}");
+            for (action, outcome) in [
+                ("write", scratch.write(&rel, b"pwned").map(drop)),
+                ("copy", scratch.copy(&rel, &outside.join("kept")).map(drop)),
+                ("remove", scratch.remove(&rel)),
+            ] {
+                assert_eq!(
+                    outcome.expect_err("a linked directory is refused").kind(),
+                    ErrorKind::InvalidInput,
+                    "{action} {rel}"
+                );
+            }
+        }
+    }
+    let names: Vec<_> = fs::read_dir(&outside)
+        .expect("outside")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(names, ["kept"]);
+    assert_eq!(
+        fs::read_to_string(outside.join("kept")).expect("kept"),
+        "kept"
+    );
+    scratch.close().expect("close");
+}

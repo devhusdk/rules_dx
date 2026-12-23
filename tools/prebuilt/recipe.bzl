@@ -283,6 +283,7 @@ def prebuilt_recipes(name):
         name: Name of the filegroup of the host's recipes.
     """
     by_key = {}
+    cross = []
     for tool in PREBUILT_TOOLS:
         family = FAMILIES.get(tool, "")
         for platform, key in zip(TOOLS[tool].platforms, recipe_keys(tool)):
@@ -325,6 +326,15 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(key),
             )
             by_key.setdefault(key, []).append(":" + recipe)
+            if key.startswith("macos_") and family != "haskell" and tool not in ["odoc", "zanuda"]:
+                _recipe(
+                    name = recipe + "_cross",
+                    build = ":" + recipe + "_build",
+                    exec_compatible_with = platform_constraints(key),
+                    exec_platforms = [str(Label("//tools/platforms:" + key))],
+                    tags = ["manual"],
+                )
+                cross.append(":" + recipe + "_cross")
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
             host = archive_host(platform)
@@ -355,6 +365,11 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(host),
             )
             by_key.setdefault(host, []).append(":" + recipe)
+            if platform.startswith("macos_"):
+                _recipe(name = recipe + "_cross", build = ":" + recipe + "_build", tags = ["manual"])
+                cross.append(":" + recipe + "_cross")
+                by_key.setdefault("macos_x86_64", []).append(":" + recipe + "_cross")
+    by_key["linux_x86_64"] = cross
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
     native.filegroup(

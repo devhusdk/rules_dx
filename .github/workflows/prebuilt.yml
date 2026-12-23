@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Branch of this repository to build and to push the new pins to
+        description: unused in this trial
         required: true
         type: string
 
@@ -12,301 +12,181 @@ permissions:
   contents: read
 
 env:
-  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
-  BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-  MSYS2_ARG_CONV_EXCL: "//"
-  GIT_CONFIG_COUNT: "1"
-  GIT_CONFIG_KEY_0: init.defaultBranch
-  GIT_CONFIG_VALUE_0: main
+  BAZEL_CONFIG: ""
+  BUILDBUDDY_API_KEY: ""
 
 jobs:
-  resolve:
-    name: resolve (the commit of the branch)
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      commit: ${{ steps.resolve.outputs.commit }}
-      prebuilts: ${{ steps.resolve.outputs.prebuilts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Resolve the branch and the repository of the releases
-        id: resolve
-        env:
-          BRANCH: ${{ inputs.branch }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/prebuilt/resolve.sh
-
-  app:
-    name: app (the update App can write the prebuilt releases)
-    needs: resolve
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    environment: update-app
-    permissions: {}
-    env:
-      HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
-      PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-    steps:
-      - name: Require the update App
-        if: ${{ env.HAS_APP != 'true' }}
-        run: echo "::error::DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY are not set, so nothing was built. The App creates the releases, and a pins commit pushed with the workflow token starts no CI." && exit 1
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: key
-        with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          permission-metadata: read
-      - name: Say that the key or the App ID is wrong
-        if: ${{ failure() && steps.key.outcome == 'failure' }}
-        run: echo "::error::GitHub refused the update App for $GITHUB_REPOSITORY itself, so DX_UPDATE_APP_ID or DX_UPDATE_APP_PRIVATE_KEY is wrong. Compare App ID and Private keys on https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/apps/devhusdk-dx-update with the secrets on $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions and in the environment update-app. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: installed
-        with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ needs.resolve.outputs.prebuilts }}
-          permission-metadata: read
-      - name: Say that the App is not installed on the prebuilt repository
-        if: ${{ failure() && steps.installed.outcome == 'failure' }}
-        run: echo "::error::the key works, but the update App is not installed on $GITHUB_REPOSITORY_OWNER/$PREBUILTS. Open https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/installations, devhusdk-dx-update, Configure, Repository access, add $PREBUILTS and save. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: prebuilts
-        with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ needs.resolve.outputs.prebuilts }}
-          permission-contents: write
-      - name: Say that the App may not write contents
-        if: ${{ failure() && steps.prebuilts.outcome == 'failure' }}
-        run: echo "::error::the update App is installed on $GITHUB_REPOSITORY_OWNER/$PREBUILTS without Contents write. Open https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/apps/devhusdk-dx-update/permissions, Repository permissions, set Contents to Read and write and save, then accept the new permission on https://github.com/organizations/$GITHUB_REPOSITORY_OWNER/settings/installations. The step above holds GitHub's answer; a 5xx or network error there is an outage, not a setting."
-      - name: List a release of the prebuilt repository
-        env:
-          GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY_OWNER/$PREBUILTS/releases?per_page=1" --silent
-
-  build:
-    name: build (${{ matrix.platform }}, ${{ matrix.build }})
-    needs: [resolve, app]
-    timeout-minutes: 120
+  x86_first:
+    timeout-minutes: 240
+    runs-on: macos-15-intel
     defaults:
       run:
         shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
-        build: [first, second]
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
-    permissions:
-      contents: read
-    env:
-      BAZEL_CONFIG: ""
-      BUILDBUDDY_API_KEY: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
           local-repo-contents-cache: false
-      - name: Build the recipes of this host without any cache and stage them
-        env:
-          BUILD: ${{ matrix.build }}
-        run: bash tools/prebuilt/build.sh "$BUILD" "$RUNNER_TEMP/dx-prebuilt"
-      - name: Report the background disk cleanup without failing the build
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/free-disk-report
-        with:
-          on-failure: warning
+      - run: bash tools/prebuilt/build.sh first "$RUNNER_TEMP/dx-prebuilt"
+      - run: file "$RUNNER_TEMP"/dx-prebuilt/*
+      - run: cd "$RUNNER_TEMP/dx-prebuilt" && openssl dgst -sha256 -r *
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: prebuilt-${{ matrix.build }}-${{ matrix.platform }}
+          name: proof-x86_first
           path: ${{ runner.temp }}/dx-prebuilt
           if-no-files-found: error
 
-  gather:
-    name: gather
-    needs: [resolve, build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    env:
-      BAZEL_CONFIG: ""
-      BUILDBUDDY_API_KEY: ""
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.resolve.outputs.commit }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          local-repo-contents-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt-second
-      - name: Compare both builds and plan the release of every tool the branch registers
-        run: bash tools/prebuilt/release.sh plan --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --out "$RUNNER_TEMP/dx-plan"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: plan
-          path: ${{ runner.temp }}/dx-plan
-          if-no-files-found: error
-
-  check:
-    name: check (the plan lists the files that both builds made)
-    needs: gather
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    outputs:
-      sums: ${{ steps.sums.outputs.artifact-id }}
-    env:
-      BAZEL_CONFIG: ""
-      BUILDBUDDY_API_KEY: ""
+  x86_second:
+    timeout-minutes: 240
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
         with:
+          free-disk: true
           local-repo-contents-cache: false
-      - name: Build the release tool of main without the remote cache, which the jobs of the branch can write
-        run: bazel build --lockfile_mode=error //tools/prebuilt:release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt-second
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plan
-          path: ${{ runner.temp }}/dx-plan
-      - name: Compare both builds again, check the files against the plan and list their sha256
-        run: bazel-bin/tools/prebuilt/release check --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --out "$RUNNER_TEMP/sha256sums.txt"
+      - run: bash tools/prebuilt/build.sh second "$RUNNER_TEMP/dx-prebuilt"
+      - run: file "$RUNNER_TEMP"/dx-prebuilt/*
+      - run: cd "$RUNNER_TEMP/dx-prebuilt" && openssl dgst -sha256 -r *
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: sums
         with:
-          name: checked-sums
-          path: ${{ runner.temp }}/sha256sums.txt
+          name: proof-x86_second
+          path: ${{ runner.temp }}/dx-prebuilt
           if-no-files-found: error
 
-  attest:
-    name: attest
-    needs: [resolve, check]
+  arm_first:
+    timeout-minutes: 240
+    runs-on: macos-15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-repo-contents-cache: false
+      - run: bash tools/prebuilt/build.sh first "$RUNNER_TEMP/dx-prebuilt"
+      - run: file "$RUNNER_TEMP"/dx-prebuilt/*
+      - run: cd "$RUNNER_TEMP/dx-prebuilt" && openssl dgst -sha256 -r *
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-arm_first
+          path: ${{ runner.temp }}/dx-prebuilt
+          if-no-files-found: error
+
+  arm_second:
+    timeout-minutes: 240
+    runs-on: macos-15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-repo-contents-cache: false
+      - run: bash tools/prebuilt/build.sh second "$RUNNER_TEMP/dx-prebuilt"
+      - run: file "$RUNNER_TEMP"/dx-prebuilt/*
+      - run: cd "$RUNNER_TEMP/dx-prebuilt" && openssl dgst -sha256 -r *
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-arm_second
+          path: ${{ runner.temp }}/dx-prebuilt
+          if-no-files-found: error
+
+  linux:
+    timeout-minutes: 240
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-repo-contents-cache: false
+      - run: bash tools/prebuilt/build.sh second "$RUNNER_TEMP/dx-prebuilt"
+      - run: file "$RUNNER_TEMP"/dx-prebuilt/*
+      - run: cd "$RUNNER_TEMP/dx-prebuilt" && openssl dgst -sha256 -r *
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-linux
+          path: ${{ runner.temp }}/dx-prebuilt
+          if-no-files-found: error
+
+  x86_twice:
+    needs: [x86_first, x86_second]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      attestations: write
-      id-token: write
-    env:
-      BAZEL_CONFIG: ""
-      BUILDBUDDY_API_KEY: ""
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.check.outputs.sums }}
-          path: ${{ runner.temp }}/dx-sums
-      - name: Attest that this workflow run built the files
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+          name: proof-x86_first
+          path: a
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          subject-checksums: ${{ runner.temp }}/dx-sums/sha256sums.txt
-      - name: Attest the branch and the commit that the files were built from
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: ${{ runner.temp }}/dx-sums/sha256sums.txt
-          predicate-type: https://github.com/${{ github.repository }}/prebuilt-source/v1
-          predicate: '{"branch": ${{ toJSON(inputs.branch) }}, "commit": ${{ toJSON(needs.resolve.outputs.commit) }}}'
+          name: proof-x86_second
+          path: b
+      - run: comm -12 <(ls a) <(ls b) > both && test "$(wc -l < both)" -eq 56 && xargs -I{} cmp a/{} b/{} < both
 
-  publish:
-    name: publish
-    needs: [resolve, check, attest]
+  arm_twice:
+    needs: [arm_first, arm_second]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    environment: update-app
-    concurrency:
-      group: prebuilt-releases
-    permissions:
-      contents: read
-    env:
-      BAZEL_CONFIG: ""
-      BUILDBUDDY_API_KEY: ""
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          local-repo-contents-cache: false
-      - name: Build the release tool of main without the remote cache, which the jobs of the branch can write
-        run: bazel build --lockfile_mode=error //tools/prebuilt:release
-      - name: Take the release tool out of the checkout
-        run: cp bazel-bin/tools/prebuilt/release "$RUNNER_TEMP/release"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt
+          name: proof-arm_first
+          path: a
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
-          merge-multiple: true
-          path: ${{ runner.temp }}/dx-prebuilt-second
+          name: proof-arm_second
+          path: b
+      - run: comm -12 <(ls a) <(ls b) > both && test "$(wc -l < both)" -eq 72 && xargs -I{} cmp a/{} b/{} < both
+
+  intel_linux:
+    needs: [x86_first, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: plan
-          path: ${{ runner.temp }}/dx-plan
+          name: proof-x86_first
+          path: a
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.check.outputs.sums }}
-          path: ${{ runner.temp }}/dx-sums
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: prebuilts
+          name: proof-linux
+          path: b
+      - run: comm -12 <(ls a) <(ls b) > both && test "$(wc -l < both)" -eq 56 && xargs -I{} cmp a/{} b/{} < both
+
+  arm_linux:
+    needs: [arm_first, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ needs.resolve.outputs.prebuilts }}
-          permission-contents: write
-      - name: Compare both builds again, check the files against the plan and the attested sha256 and publish the releases that are missing
-        env:
-          COMMIT: ${{ needs.resolve.outputs.commit }}
-          GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
-          PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --attested "$RUNNER_TEMP/dx-sums/sha256sums.txt" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: branch
+          name: proof-arm_first
+          path: a
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.resolve.outputs.commit }}
-          path: branch
-          token: ${{ steps.branch.outputs.token }}
-      - name: Push the pins to the branch
-        env:
-          BRANCH: ${{ inputs.branch }}
-        run: '"$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH"'
+          name: proof-linux
+          path: b
+      - run: comm -12 <(ls a) <(ls b) > both && test "$(wc -l < both)" -eq 52 && xargs -I{} cmp a/{} b/{} < both

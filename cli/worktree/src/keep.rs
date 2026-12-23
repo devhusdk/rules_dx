@@ -11,8 +11,8 @@ use super::WorktreeError;
 use super::git::{self, Files};
 use super::host::Host;
 use super::ops::{
-    SLOT_BAZELRC_LIMIT, USER_BAZELRC, WORKTREE_INCLUDE, open_regular, read_bounded,
-    split_slot_block, user_bazelrc,
+    SLOT_BAZELRC_LIMIT, WORKTREE_INCLUDE, open_regular, read_bounded, split_slot_block,
+    user_bazelrc,
 };
 use super::written::{self, Copies};
 
@@ -350,7 +350,7 @@ fn unchanged_copy(
         return false;
     }
     let recorded = copies.get(relative).map(String::as_str);
-    if relative == USER_BAZELRC {
+    if relative == state::USER_BAZELRC {
         return read_bounded(&copy, SLOT_BAZELRC_LIMIT)
             .is_ok_and(|text| unchanged_bazelrc(host, &original, checkout, &text, recorded));
     }
@@ -376,7 +376,7 @@ pub(crate) fn unchanged_bazelrc(
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(_) => return false,
     };
-    let Ok((block, user)) = split_slot_block(&checkout.join(USER_BAZELRC), text) else {
+    let Ok((block, user)) = split_slot_block(&checkout.join(state::USER_BAZELRC), text) else {
         return false;
     };
     if recorded == Some(&dx_digest::sha256_hex(text.as_bytes())) {

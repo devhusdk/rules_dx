@@ -160,8 +160,14 @@ def _flutter_ios_simulator_app_impl(ctx):
 
 _flutter_ios_simulator_app = rule(
     implementation = _flutter_ios_simulator_app_impl,
-    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set.",
-    cfg = ios_app_transition({"//command_line_option:compilation_mode": "dbg"}),
+    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set. Without `-c dbg` it holds no debug map and nothing for flutter_bazel, which both name paths of the configuration.",
+    cfg = ios_app_transition(
+        {"//command_line_option:compilation_mode": "dbg"},
+        unless_debug = {
+            "//command_line_option:linkopt": ["-Wl,-S"],
+            str(Label("@rules_flutter//flutter:dev_tool_support")): False,
+        },
+    ),
     attrs = {
         "bundle": attr.label(
             doc = "The upstream Flutter iOS application.",

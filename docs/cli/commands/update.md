@@ -324,7 +324,7 @@ Before the sets, dx closes open `dx-update/<set>` pull requests on the base bran
 
 ### Generated files
 
-In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_generated` before `dx check`. That target runs every generator whose output depends on modules or pins, such as the digests of the Python bytecode. To add one, list its `write_source_files` target in `additional_update_targets`, and its output in `tools/ci/maintenance/update_paths.sh`. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run it yourself.
+In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_all` before `dx check`. That target refreshes every generated file of the checkout, such as the digests of the Python bytecode. To add one, list its `write_source_files` target in `additional_update_targets`. When its output depends on modules or pins, list the output in `tools/ci/maintenance/update_paths.sh` too. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run `dx generate --apply`.
 
 ### Patches
 

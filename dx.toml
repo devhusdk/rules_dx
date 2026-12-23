@@ -16,3 +16,6 @@ lint = ["taplo", "typos"]
 [families.xml]
 
 [families.protobuf]
+
+[generate]
+targets = ["//core/modules:update_all"]

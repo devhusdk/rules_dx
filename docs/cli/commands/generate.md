@@ -102,7 +102,7 @@ Reports: none.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or a `[generate]` target, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `3` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
@@ -170,6 +170,22 @@ Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>;
 `dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
+
+## Your own generated files
+
+When a target of yours writes files you commit, such as a `write_source_files` target, list it in `dx.toml`:
+
+```toml
+[generate]
+targets = ["//tools:update"]
+```
+
+`dx generate --apply` then runs `bazel run` on each target, in order, after it wrote the `BUILD` files. `dx check --apply` does the same.
+
+- The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
+- Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
+- When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
+- When a language extension fails, none runs.
 
 ## Patches from rules_dx
 

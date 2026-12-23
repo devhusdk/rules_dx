@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod host_inputs;
 mod locks;
+mod targets;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -43,6 +44,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use targets::run_targets;
 use wiring::{Wiring, wire, wire_module};
 
 const CLEAN: &[u8] = b"clean\n";
@@ -317,6 +319,9 @@ fn run_generate_request(
         );
     }
     let at_root = generate_scope_visits(&resolved, ".");
+    if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
+        run_targets(request, &mut env, &mut wiring);
+    }
     let crate_inputs = at_root || crate_inputs_visited(env.tree, &resolved);
     if apply || ((at_root || crate_inputs) && !unchanged) {
         root_lock(request, &mut env, &mut wiring, at_root);

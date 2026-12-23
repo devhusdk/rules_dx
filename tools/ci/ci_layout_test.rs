@@ -10,11 +10,6 @@ mod tests {
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
-        ".github/workflows/prebuilt.yml:app",
-        ".github/workflows/prebuilt.yml:build",
-        ".github/workflows/prebuilt.yml:prune",
-        ".github/workflows/prebuilt.yml:publish",
-        ".github/workflows/prebuilt.yml:upload",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -34,7 +29,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_the_check_the_docs_and_the_prebuilt_jobs() {
+    fn changes_run_only_the_check_and_the_docs() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -339,6 +334,46 @@ mod tests {
             Value::Object(ref fields) => fields.values().any(names_app_secret),
             Value::Null | Value::Bool(_) | Value::Number(_) => false,
         }
+    }
+
+    #[test]
+    fn no_prebuilt_job_runs_code_of_the_branch_where_it_can_read_the_app_key() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let document = ci_workflow::document(PATH).expect("workflow parses");
+        assert!(!names_app_secret(&document["env"]));
+        let mut on_branch = 0;
+        let mut with_key = 0;
+        for (job, body) in ci_workflow::jobs_of(&document) {
+            let steps = ci_workflow::steps_of(body);
+            let refs: Vec<&Value> = steps
+                .iter()
+                .map(|step| &step["with"])
+                .filter(|with| with.get("ref").is_some())
+                .collect();
+            if refs.iter().any(|with| with.get("path").is_none()) {
+                on_branch += 1;
+                assert!(!names_app_secret(body), "{job} can read the App's key");
+                assert!(body.get("environment").is_none(), "{job}");
+            }
+            if !names_app_secret(body) {
+                continue;
+            }
+            with_key += 1;
+            assert_eq!(body["environment"], "update-app", "{job}");
+            for with in refs {
+                let path = text_at(with, "/path");
+                for step in steps {
+                    let runs_there = ["/uses", "/working-directory"].iter().any(|key| {
+                        step.pointer(key)
+                            .and_then(Value::as_str)
+                            .is_some_and(|at| at.trim_start_matches("./").starts_with(path))
+                    });
+                    assert!(!runs_there, "{job} runs code of the branch: {step}");
+                }
+            }
+        }
+        assert!(on_branch > 0, "no job builds the branch");
+        assert!(with_key > 0, "no job holds the App's key");
     }
 
     #[test]

@@ -113,6 +113,13 @@ impl<'text> Lexer<'text> {
         self.at = end;
     }
 
+    fn operator(&mut self, ch: char, length: usize, term: bool) {
+        self.found.push(Token::Punct(self.at, ch));
+        self.literal = None;
+        self.term = term;
+        self.at = self.at.saturating_add(length);
+    }
+
     fn pod_end(&self) -> usize {
         let rest = self.rest();
         let end = rest
@@ -133,10 +140,7 @@ impl<'text> Lexer<'text> {
         if ch == ';' {
             self.long_string = None;
         }
-        self.found.push(Token::Punct(self.at, ch));
-        self.literal = None;
-        self.term = matches!(ch, ')' | ']' | '}');
-        self.at = self.at.saturating_add(ch.len_utf8());
+        self.operator(ch, ch.len_utf8(), matches!(ch, ')' | ']' | '}'));
     }
 
     fn quoted(&mut self, name: &str, open: usize) -> Result<(), Error> {
@@ -230,6 +234,10 @@ impl<'text> Lexer<'text> {
                 self.end_term(end);
             }
             '`' => self.quoted("qx", self.at)?,
+            '/' if self.term && rest.starts_with("//") => self.operator(first, 2, false),
+            '+' | '-' if self.term && (rest.starts_with("++") || rest.starts_with("--")) => {
+                self.operator(first, 2, true);
+            }
             '/' if !self.term => self.quoted("m", self.at)?,
             '<' if starts_here_document(rest) => {
                 return Err(on_line(
@@ -251,7 +259,7 @@ impl<'text> Lexer<'text> {
     fn step_word(&mut self) -> Result<(), Error> {
         let name = self.rest();
         let name = name.get(..name_length(name)).unwrap_or_default();
-        if ["$", "$#", "%", "->", "@"]
+        if ["$", "$#", "%", "->", "::", "@"]
             .iter()
             .any(|sigil| self.before().ends_with(sigil))
         {
@@ -264,13 +272,21 @@ impl<'text> Lexer<'text> {
         if let Some(open) = self.quote_start(name) {
             return self.quoted(name, open);
         }
-        let word = self.word();
+        let word = if self.term && is_repetition(name) {
+            "x"
+        } else {
+            self.word()
+        };
         let operator = OPERATORS.contains(&word);
         if !operator {
             self.refuse_after_literal()?;
         }
+        let imports = matches!(
+            *self.found,
+            [.., Token::Word(_, "use" | "no"), Token::Word(..)]
+        );
         self.found.push(Token::Word(self.at, word));
-        self.literal = is_number(word).then_some(self.at);
+        self.literal = (is_number(word) && !imports).then_some(self.at);
         self.term = !operator && !BEFORE_PATTERN.contains(&word);
         self.at = self.at.saturating_add(word.len());
         Ok(())
@@ -316,6 +332,11 @@ const fn closing(open: char) -> char {
 
 fn is_name(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
+}
+
+fn is_repetition(name: &str) -> bool {
+    name.strip_prefix('x')
+        .is_some_and(|count| !count.is_empty() && count.chars().all(|ch| ch.is_ascii_digit()))
 }
 
 fn line_end(text: &str) -> usize {

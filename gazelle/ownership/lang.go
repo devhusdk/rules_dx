@@ -319,14 +319,16 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	removed := removedTargets(args)
 	binary := soleBinary(args, removed)
+	stale := func(existing *rule.Rule) bool {
+		return !common.HasKept(existing, kinds[existing.Kind()]) &&
+			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed))
+	}
 	gen := appimageRules(args, binary)
-	if r := msixRule(args, binary, removed, rep); r != nil {
+	if r := msixRule(args, binary, stale, rep); r != nil {
 		gen = append(gen, r)
 	}
 	result := language.GenerateResult{Gen: gen, Imports: make([]interface{}, len(gen))}
-	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed)
-	})
+	return common.MergeStaleOwned(args, result, kinds, stale)
 }
 
 func removedTargets(args language.GenerateArgs) map[string]bool {
@@ -350,7 +352,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs, binary string, removed map[string]bool, rep common.Reporter) *rule.Rule {
+func msixRule(args language.GenerateArgs, binary string, stale func(*rule.Rule) bool, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -358,7 +360,7 @@ func msixRule(args language.GenerateArgs, binary string, removed map[string]bool
 	if len(notices) == 0 {
 		return nil
 	}
-	if binary == "" || handwrittenMsix(args, binary, removed) {
+	if binary == "" || handwrittenMsix(args.File, binary, stale) {
 		return nil
 	}
 	data, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, msixManifest)
@@ -387,13 +389,13 @@ func msixRule(args language.GenerateArgs, binary string, removed map[string]bool
 	return r
 }
 
-func handwrittenMsix(args language.GenerateArgs, binary string, removed map[string]bool) bool {
-	if args.File == nil {
+func handwrittenMsix(file *rule.File, binary string, stale func(*rule.Rule) bool) bool {
+	if file == nil {
 		return false
 	}
 	var names []string
-	for _, r := range args.File.Rules {
-		if r.Kind() == msixKind && (r.ShouldKeep() || !msixStale(r, args.RegularFiles, removed)) {
+	for _, r := range file.Rules {
+		if r.Kind() == msixKind && !stale(r) {
 			names = append(names, r.Name())
 		}
 	}

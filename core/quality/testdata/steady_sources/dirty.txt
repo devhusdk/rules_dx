@@ -4,3 +4,4 @@ b
 a
 d
 # keep-sorted end
+say teh word

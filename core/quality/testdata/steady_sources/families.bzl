@@ -1,4 +1,4 @@
-"""Sources and tools of each language whose tools no real result case runs on the host."""
+"""Sources and tools of each language whose tools find nothing in any real result case on the host."""
 
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:sources.bzl", "CAPABILITIES")
@@ -14,7 +14,7 @@ STEADY_FAMILIES = {
     "d": struct(class_id = "d", source = "dirty.d", tools = {"lint": ["dscanner"]}),
     "gherkin": struct(class_id = "gherkin", source = "dirty.feature", tools = {"lint": ["gplint"]}),
     "graphql": struct(class_id = "graphql", config = ":graphql_config", source = "dirty.graphql", tools = {"lint": ["graphql_eslint"]}),
-    "jsonnet": struct(class_id = "jsonnet", source = "dirty.jsonnet", tools = {"lint": ["jsonnet_lint"]}),
+    "jsonnet": struct(class_id = "jsonnet", source = "dirty.jsonnet", tools = {"format": ["jsonnetfmt"], "lint": ["jsonnet_lint"]}),
     "jupyter": struct(class_id = "jupyter", source = "dirty.ipynb", tools = {"lint": ["notebook_outputs"]}),
     "make": struct(class_id = "make", source = "Makefile", tools = {"format": ["mbake"], "lint": ["checkmake"]}),
     "markdown": struct(class_id = "markdown", source = "dirty.md", tools = {"lint": ["lychee"]}),
@@ -22,7 +22,9 @@ STEADY_FAMILIES = {
     "nix": struct(class_id = "nix", source = "dirty.nix", tools = {"format": ["nixfmt"], "lint": ["deadnix"]}),
     "python": struct(class_id = "python", source = "dirty.py", tools = {"lint": ["pydoclint"]}),
     "rust": struct(class_id = "rust", source = "dirty.rs", tools = {"format": ["rustfmt"]}),
-    "text": struct(class_id = "text", source = "dirty.txt", tools = {"lint": ["keep_sorted"]}),
+    "shell": struct(class_id = "shell", source = "dirty.sh", tools = {"format": ["shfmt"]}),
+    "starlark": struct(class_id = "starlark", source = "dirty.bzl", tools = {"lint": ["buildifier"]}),
+    "text": struct(class_id = "text", source = "dirty.txt", tools = {"lint": ["keep_sorted", "typos"]}),
     "xml": struct(class_id = "xml", source = "dirty.xml", tools = {"lint": ["xml_check"]}),
 }
 
@@ -33,6 +35,8 @@ STEADY_CASES = [
     for tool in tools
 ] + [
     {"config": "shared", "target": "//core/quality/testdata/luals_dirty:many", "tool": "luals"},
+    {"config": "shared", "target": "//core/quality/testdata/steady_sources:typst_unformatted", "tool": "typstyle"},
+    {"config": "workspace", "target": "//core/quality/testdata:spotbugs_dirty", "tool": "spotbugs"},
 ]
 
 def steady_families(name):

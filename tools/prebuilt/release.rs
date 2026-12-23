@@ -41,7 +41,7 @@ const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_
 
 const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
        release check --assets DIR --second DIR --plan DIR --out FILE
-       release publish --assets DIR --second DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
+       release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL
        release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
        release verify --assets DIR --second DIR --manifest FILE
        release attested --dir CHECKOUT --base COMMIT --repo OWNER/NAME --out DIR
@@ -508,6 +508,22 @@ fn parse_plan(text: &str) -> Result<(Vec<Asset>, BTreeMap<String, String>), Stri
     Ok((assets, releases))
 }
 
+fn lists_exactly(path: &Path, digests: &BTreeMap<String, String>) -> Result<(), String> {
+    let sums = fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+    let actual = render_sums(digests);
+    if sums == actual {
+        return Ok(());
+    }
+    let listed: BTreeSet<&str> = sums.lines().collect();
+    let found: BTreeSet<&str> = actual.lines().collect();
+    Err(format!(
+        "{} does not list the files as they are: it has {:?}, they are {:?}",
+        path.display(),
+        listed.difference(&found).collect::<Vec<_>>(),
+        found.difference(&listed).collect::<Vec<_>>()
+    ))
+}
+
 fn planned(
     plan: &Path,
     first: &Path,
@@ -545,17 +561,7 @@ fn planned(
         }
     }
     let digests = digests(&built)?;
-    let actual = render_sums(&digests);
-    let sums = read(SUMS)?;
-    if sums != actual {
-        let listed: BTreeSet<&str> = sums.lines().collect();
-        let found: BTreeSet<&str> = actual.lines().collect();
-        return Err(format!(
-            "{SUMS} does not list the files as they are: it has {:?}, they are {:?}",
-            listed.difference(&found).collect::<Vec<_>>(),
-            found.difference(&listed).collect::<Vec<_>>()
-        ));
-    }
+    lists_exactly(&plan.join(SUMS), &digests)?;
     same_twice(&assets, first, second)?;
     Ok((built, digests))
 }
@@ -1267,6 +1273,7 @@ fn run(args: &[String]) -> Result<String, String> {
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
             )?;
+            lists_exactly(Path::new(required(&options, "attested")?), &digests)?;
             let notes = format!(
                 "Prebuilt tool binaries with their sources and licence texts, built from {} in {}.",
                 required(&options, "commit")?,

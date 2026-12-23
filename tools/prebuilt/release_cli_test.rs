@@ -123,6 +123,7 @@ cp "assets/${9##*/}" "$8"
 
         fn plan(&self) {
             dx_testing::assert_success(&self.try_plan());
+            dx_testing::assert_success(&self.check());
         }
 
         fn check(&self) -> Output {
@@ -154,6 +155,8 @@ cp "assets/${9##*/}" "$8"
                 "second",
                 "--plan",
                 "plan",
+                "--attested",
+                "checked",
                 "--repo",
                 "owner/repo",
                 "--commit",
@@ -393,7 +396,7 @@ cp "assets/${9##*/}" "$8"
     #[test]
     fn only_a_plan_that_lists_the_files_as_they_are_gives_digests_to_sign() {
         let workspace = Workspace::new();
-        workspace.plan();
+        dx_testing::assert_success(&workspace.try_plan());
         let checked = workspace.0.path().join("checked");
         let sums = workspace.read("plan/sha256sums.txt");
         let (digest, rest) = sums.split_once(' ').expect("a digest and a name");
@@ -426,6 +429,36 @@ cp "assets/${9##*/}" "$8"
         }
         dx_testing::assert_success(&workspace.check());
         assert_eq!(workspace.read("checked"), sums);
+    }
+
+    #[test]
+    fn files_that_differ_from_the_attested_list_reach_github_with_nothing() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        write_file(workspace.0.path(), "refused", "api");
+        let attested = workspace.read("checked");
+        let (first, rest) = attested.split_once('\n').expect("two files");
+        let refused = || {
+            let done = workspace.publish();
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(
+                stderr.contains("checked does not list the files as they are"),
+                "{stderr}"
+            );
+            assert_eq!(workspace.read("calls"), "");
+        };
+        for list in [rest.to_owned(), format!("{attested}{first}-lost\n")] {
+            write_file(workspace.0.path(), "checked", &list);
+            refused();
+        }
+        write_file(workspace.0.path(), "checked", &attested);
+        let (_, asset) = first.split_once("  ").expect("a digest and a name");
+        for build in ["assets", "second"] {
+            write_file(workspace.0.path(), &format!("{build}/{asset}"), "swapped");
+        }
+        dx_testing::assert_success(&workspace.try_plan());
+        refused();
     }
 
     #[test]

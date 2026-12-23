@@ -407,15 +407,22 @@ mod tests {
     }
 
     #[test]
-    fn the_digests_that_are_attested_come_only_from_a_job_that_runs_the_code_of_main() {
+    fn the_digests_that_are_attested_and_published_come_from_a_job_that_runs_the_code_of_main() {
         const PATH: &str = ".github/workflows/prebuilt.yml";
-        let attest = ci_workflow::job(PATH, "attest").expect("attest job");
-        let ids: Vec<&Value> = ci_workflow::steps_of(&attest)
-            .iter()
-            .filter(|step| text_at(step, "/uses").starts_with("actions/download-artifact@"))
-            .map(|step| &step["with"]["artifact-ids"])
-            .collect();
-        assert_eq!(ids, ["${{ needs.check.outputs.sums }}"]);
+        for reader in ["attest", "publish"] {
+            let job = ci_workflow::job(PATH, reader).expect("a job that reads the digests");
+            let ids: Vec<&Value> = ci_workflow::steps_of(&job)
+                .iter()
+                .filter_map(|step| step["with"].get("artifact-ids"))
+                .collect();
+            assert_eq!(ids, ["${{ needs.check.outputs.sums }}"], "{reader}");
+            assert!(
+                job["needs"]
+                    .as_array()
+                    .is_some_and(|needs| needs.contains(&Value::from("check"))),
+                "{reader}"
+            );
+        }
         let check = ci_workflow::job(PATH, "check").expect("check job");
         assert_eq!(
             check["outputs"]["sums"],

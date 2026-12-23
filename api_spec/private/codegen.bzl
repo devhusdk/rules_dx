@@ -2,7 +2,7 @@
 
 load("@rules_py//py:defs.bzl", "PyInfo")
 load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
-load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources", "dx_light_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers")
@@ -34,6 +34,10 @@ _CLIENT_ATTRS = {
     "_preflight": attr.label(default = Label("@dx_prebuilt//dx:api_spec_preflight"), executable = True, cfg = "exec"),
 } | CODEGEN_LIBRARY_ATTRS
 
+_PATH_MAPPING = {"supports-path-mapping": "1"}
+
+_ISOLATED = _PATH_MAPPING | {"block-network": "1"}
+
 def _root(ctx, info, rule):
     label = display_label(ctx.label)
     if ctx.file.root:
@@ -61,6 +65,7 @@ def _checked_root(ctx, info, rule):
         inputs = info.files,
         outputs = [stamp],
         arguments = [args],
+        execution_requirements = _PATH_MAPPING,
         mnemonic = "OpenapiPreflight",
         resource_set = dx_check_resources,
         toolchain = None,
@@ -79,13 +84,19 @@ def _client_impl(ctx):
     root, stamp = _checked_root(ctx, info, "api_spec_typescript_client")
     out = ctx.actions.declare_file(ctx.attr.out if ctx.attr.out else ctx.label.name + ".ts")
     raw = ctx.actions.declare_file(ctx.label.name + ".redocly.ts")
+    args = ctx.actions.args()
+    args.add("generate-client")
+    args.add(root)
+    args.add(raw, format = "--output=%s")
+    args.add(ctx.file._config, format = "--config=%s")
+    args.add_all(_TYPESCRIPT_FLAGS)
     ctx.actions.run(
         executable = ctx.executable._redocly,
         inputs = depset([stamp, ctx.file._config], transitive = [info.files]),
         outputs = [raw],
-        arguments = ["generate-client", root.path, "--output=" + raw.path, "--config=" + ctx.file._config.path] + _TYPESCRIPT_FLAGS,
+        arguments = [args],
         env = _ENV,
-        execution_requirements = {"block-network": "1"},
+        execution_requirements = _ISOLATED,
         mnemonic = "OpenapiTypescriptClient",
         toolchain = None,
         resource_set = dx_heavy_resources,
@@ -95,8 +106,9 @@ def _client_impl(ctx):
         executable = ctx.executable._isolate,
         inputs = [raw],
         outputs = [out],
-        arguments = [raw.path, out.path],
+        arguments = [ctx.actions.args().add_all([raw, out])],
         env = _ENV,
+        execution_requirements = _PATH_MAPPING,
         mnemonic = "OpenapiTypescriptIsolate",
         toolchain = None,
         progress_message = "Annotating " + out.short_path + " for isolatedDeclarations",
@@ -119,16 +131,22 @@ def _go_client_impl(ctx):
     root, stamp = _checked_root(ctx, info, "api_spec_go_client")
     out = ctx.actions.declare_file(ctx.attr.out if ctx.attr.out else ctx.label.name + ".go")
     sdk = ctx.toolchains["@rules_go//go:toolchain"].sdk
+    args = ctx.actions.args()
+    args.add_all(["oapi_codegen", sdk.go, ctx.executable._oapi_codegen, out])
+    args.add("-package", ctx.attr.package)
+    args.add("-generate", "types,client")
+    args.add(root)
     ctx.actions.run(
         executable = ctx.executable._driver,
         tools = [ctx.executable._oapi_codegen],
         inputs = depset([stamp, sdk.go], transitive = [info.files, sdk.srcs, sdk.libs, sdk.tools, sdk.headers]),
         outputs = [out],
         env = {"GOFLAGS": "-mod=mod", "GOPROXY": "off"},
-        arguments = ["oapi_codegen", sdk.go.path, ctx.executable._oapi_codegen.path, out.path, "-package", ctx.attr.package, "-generate", "types,client", root.path],
-        execution_requirements = {"block-network": "1"},
+        arguments = [args],
+        execution_requirements = _ISOLATED,
         mnemonic = "OpenapiGoClient",
         toolchain = "@rules_go//go:toolchain",
+        resource_set = dx_light_resources,
         progress_message = "oapi-codegen " + root.short_path,
     )
     return _client_providers(ctx, out, "go")
@@ -149,20 +167,19 @@ def _python_client_impl(ctx):
     info = ctx.attr.spec[ApiSpecInfo]
     root, stamp = _checked_root(ctx, info, "api_spec_python_client")
     out = ctx.actions.declare_directory(ctx.attr.out if ctx.attr.out else ctx.label.name)
+    args = ctx.actions.args()
+    args.add("generate")
+    args.add(root, format = "--path=%s")
+    args.add_all([out], format_each = "--output-path=%s", expand_directories = False)
+    args.add(ctx.file._config, format = "--config=%s")
+    args.add_all(["--meta=none", "--overwrite"])
     ctx.actions.run(
         executable = ctx.executable._generator,
         inputs = depset([stamp, ctx.file._config], transitive = [info.files]),
         outputs = [out],
-        arguments = [
-            "generate",
-            "--path=" + root.path,
-            "--output-path=" + out.path,
-            "--config=" + ctx.file._config.path,
-            "--meta=none",
-            "--overwrite",
-        ],
+        arguments = [args],
         env = {"HOME": "/nonexistent"},
-        execution_requirements = {"block-network": "1"},
+        execution_requirements = _ISOLATED,
         mnemonic = "OpenapiPythonClient",
         toolchain = None,
         progress_message = "openapi-python-client " + root.short_path,
@@ -196,8 +213,8 @@ def _rust_client_impl(ctx):
         executable = ctx.executable._generator,
         inputs = depset([stamp], transitive = [info.files]),
         outputs = [out],
-        arguments = [root.path, out.path],
-        execution_requirements = {"block-network": "1"},
+        arguments = [ctx.actions.args().add_all([root, out])],
+        execution_requirements = _ISOLATED,
         mnemonic = "OpenapiRustClient",
         toolchain = None,
         progress_message = "progenitor " + root.short_path,

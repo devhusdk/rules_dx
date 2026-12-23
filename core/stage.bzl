@@ -50,7 +50,7 @@ def check_schema_outputs(ctx, kind, schemas, output):
     return outputs
 
 def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = [], **fields):
-    """Stages the srcs of a schema library and returns its info: own schemas, their import root and the closure with deps and implicit_deps."""
+    """Stages the srcs of a schema library and returns its info: own schemas and the closure with deps and implicit_deps, each with its staged copy."""
     direct = ctx.files.srcs
     for f in direct:
         if f.short_path.startswith("../"):

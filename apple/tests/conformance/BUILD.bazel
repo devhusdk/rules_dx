@@ -62,7 +62,6 @@ dx_conformance_suite(
             "rust",
         ],
         "targets": [
-            ":conformance",
             "//apple/tests/fixtures/macos_bundle:desk_app",
             "//apple/tests/fixtures/swift_app:ledger_app",
             "//apple/tests/fixtures/swift_app:ledger_device",

@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
+load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -49,7 +50,11 @@ path_mapping_test = target_test(
 )
 
 def _path_mapping_clippy_impl(env, target):
-    _assert_mapped(env, _actions(target, ["Clippy"]).values(), "Clippy")
+    actions = _actions(target, ["Clippy"]).values()
+    _assert_mapped(env, actions, "Clippy")
+    for action in actions:
+        remapped = [action.argv[i + 1] for i, arg in enumerate(action.argv) if arg == "--remap-canonical-path"]
+        asserts.equals(env, ["clippy.toml"], [path.split("/")[-1] for path in remapped], "the canonical path of the Clippy config is not remapped: %s" % action.argv)
 
 def _assert_unmapped(env, actions, what):
     asserts.true(env, len(actions) > 0, "no %s action" % what)
@@ -155,11 +160,15 @@ def _path_mapping_doc_test_exec_impl(env, subject):
 
 path_mapping_doc_test_exec_test = target_test(
     _path_mapping_doc_test_exec_impl,
-    config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
+    config_settings = _PATH_MAPPING_SETTINGS | {
+        "//command_line_option:collect_code_coverage": False,
+        "//command_line_option:features": MSVC_STATIC_CRT,
+        "//command_line_option:host_features": MSVC_STATIC_CRT,
+    },
 )
 
 def path_mapping_doc_test_exec_pair_test(name, doc_test, size = "small"):
-    """Fails when doc_test runs rustdoc differently in the exec configuration."""
+    """Fails when doc_test runs rustdoc differently in the exec configuration, both with the static MSVC CRT, which .bazelrc gives exec tools alone."""
     _exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
     path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size)
 

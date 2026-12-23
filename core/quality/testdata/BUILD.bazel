@@ -28,6 +28,7 @@ load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "stub_launcher", "windows_failure_test", "windows_node", "windows_tool_files_test")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
+load(":real_captures.bzl", "lua_typecheck_capture_test")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_rust_lint_subject", "real_typecheck_subject")
@@ -189,6 +190,7 @@ dx_tool_config(
 dx_tool_config(
     name = "biome_cfg",
     src = "biome_cfg/biome.json",
+    data = ["//core/quality/configs/biome:config.json"],
     tool = "biome",
 )
 
@@ -324,6 +326,11 @@ no_context_cc(
 )
 
 no_context_cc(
+    name = "fixture_upstream_cc_no_context_generated",
+    sources = [":upstream_generated_header"],
+)
+
+no_context_cc(
     name = "fixture_upstream_cc_sourceless",
 )
 
@@ -424,6 +431,11 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_cc_no_context_generated_subject",
+    target = ":fixture_upstream_cc_no_context_generated",
+)
+
+upstream_ownership_subject(
     name = "upstream_cc_no_context_subject",
     tags = ["manual"],
     target = ":fixture_upstream_cc_no_context",
@@ -441,6 +453,7 @@ upstream_ownership_tests(
         ":upstream_cc_configured_subject",
         ":upstream_cc_empty_subject",
         ":upstream_cc_generated_subject",
+        ":upstream_cc_no_context_generated_subject",
         ":upstream_cc_sourceless_subject",
         ":upstream_cc_subject",
         ":upstream_rust_subject",
@@ -1558,6 +1571,16 @@ java_library(
 )
 
 real_result_cases(name = "real_results")
+
+lua_typecheck_capture_test(
+    name = "luals_capture_test",
+    config = "shared",
+    contains = [
+        '"stdout":""',
+        "missing-global-doc",
+    ],
+    target = "//core/quality/testdata/luals_dirty:undocumented",
+)
 
 test_configs_test(name = "test_configs_test")
 

@@ -1,8 +1,8 @@
 "use strict";
 
-const fs = require("fs");
-const process = require("process");
-const zlib = require("zlib");
+const fs = require("node:fs");
+const process = require("node:process");
+const zlib = require("node:zlib");
 
 function fail(message) {
   process.stdout.write(`::error::${message}\n`);
@@ -37,6 +37,8 @@ try {
 }
 
 const seen = new Set();
+const gzipMagic = Buffer.from("1f8b", "hex");
+const zstdMagic = Buffer.from("28b52ffd", "hex");
 
 function holdsSecret(path) {
   const real = fs.realpathSync(path);
@@ -56,12 +58,12 @@ function holdsSecret(path) {
 }
 
 function unpacked(raw) {
-  const starts = (magic) => magic.every((byte, index) => raw[index] === byte);
+  const starts = (magic) => raw.subarray(0, magic.length).equals(magic);
   try {
-    if (starts([0x1f, 0x8b])) {
+    if (starts(gzipMagic)) {
       return [zlib.gunzipSync(raw, { finishFlush: zlib.constants.Z_SYNC_FLUSH })];
     }
-    if (starts([0x28, 0xb5, 0x2f, 0xfd])) {
+    if (starts(zstdMagic)) {
       return [zlib.zstdDecompressSync(raw)];
     }
   } catch {

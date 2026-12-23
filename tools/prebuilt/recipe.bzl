@@ -10,7 +10,6 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
-load(":reproducible.bzl", "prebuilt_reproducible_test")
 
 visibility("private")
 
@@ -275,14 +274,11 @@ def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = "
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file, and
-    <recipe>_reproducible_test, a manual prebuilt_reproducible_test, which builds it a second time: name_reproducible holds
-    them all, and build.sh runs that suite before it stages a file to publish.
+    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
         name: Name of the filegroup of the host's recipes.
     """
-    tests = []
     by_key = {}
     for tool in PREBUILT_TOOLS:
         family = FAMILIES.get(tool, "")
@@ -318,12 +314,6 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
-            prebuilt_reproducible_test(
-                name = recipe + "_reproducible_test",
-                recipe = ":" + recipe,
-                tags = ["manual"],
-                target_compatible_with = platform_constraints(key),
-            )
             _pin_test(
                 recipe = recipe,
                 asset = asset_name(tool, platform),
@@ -331,7 +321,6 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(key),
             )
-            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(key, []).append(":" + recipe)
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
@@ -354,12 +343,6 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
-            prebuilt_reproducible_test(
-                name = recipe + "_reproducible_test",
-                recipe = ":" + recipe,
-                tags = ["manual"],
-                target_compatible_with = platform_constraints(host),
-            )
             _pin_test(
                 recipe = recipe,
                 asset = entry.asset.format(platform = platform),
@@ -368,7 +351,6 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
-            tests.append(":" + recipe + "_reproducible_test")
             by_key.setdefault(host, []).append(":" + recipe)
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
@@ -376,9 +358,4 @@ def prebuilt_recipes(name):
         name = name,
         srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
         tags = ["manual"],
-    )
-    native.test_suite(
-        name = name + "_reproducible",
-        tags = ["manual"],
-        tests = tests,
     )

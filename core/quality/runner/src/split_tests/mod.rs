@@ -1,5 +1,13 @@
+mod analyzers;
 mod config_tools;
+mod core_tools;
+mod delegated;
+mod delegated_compile;
+mod delegated_dotnet_beam;
+mod delegated_jvm_go;
+mod delegated_rust;
 mod fixtures;
+mod formatters;
 mod full_runner_parity;
 mod parsed_tools;
 mod plan_bytes;

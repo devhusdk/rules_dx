@@ -387,7 +387,7 @@ _runner_matrix_test = rule(
             doc = "Files written, by relative path, into the directory the runner's scratch dirs live under.",
         ),
         "_runner": attr.label(
-            default = "//core/quality/runner:quality_runner",
+            default = "//core/quality/runner:matrix_runner",
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),

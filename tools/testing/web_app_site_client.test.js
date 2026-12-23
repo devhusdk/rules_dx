@@ -9,7 +9,7 @@ const site = path.join(path.dirname(fileURLToPath(import.meta.url)), "site");
 
 test("mounts the built app and handles a click", async () => {
 	const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
-	const entry = /<script type="module"[^>]*src="\/([^"]+)"/.exec(html)[1];
+	const [, entry] = /<script type="module"[^>]*src="\/([^"]+)"/.exec(html);
 	document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)[1];
 	await import(pathToFileURL(path.join(site, entry)).href);
 

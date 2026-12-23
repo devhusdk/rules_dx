@@ -1,0 +1,70 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: Clippy canonicalizes the path of its `clippy.toml` before it loads the file, and rustc hashes the name of every loaded file into the crate metadata. The canonical path is outside the execroot when the input is a symlink, and starts with `\\?\` on Windows, so no execroot remap matched it and the `.rmeta` of a Clippy action differed between checkouts and between symlinked and copied inputs. The process wrapper takes `--remap-canonical-path` and remaps the canonical path of the config to its execroot path, after the other remaps because rustc applies the last match (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -294,6 +294,7 @@
+         map_each = _get_dirname,
+     )
+     env["CLIPPY_CONF_DIR"] = "${pwd}/${clippy_conf_dir}"
++    args.process_wrapper_flags.add("--remap-canonical-path", config)
+     compile_inputs = depset([config], transitive = [compile_inputs])
+ 
+     ctx.actions.run(
+diff --git a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
+--- a/util/process_wrapper/options.rs
++++ b/util/process_wrapper/options.rs
+@@ -73,6 +73,7 @@
+     let mut arg_file_raw = None;
+     let mut bin_arg_file_raw = None;
+     let mut cargo_bin_name = None;
++    let mut remap_canonical_path_raw = None;
+     let mut check_output_for_working_dir_raw = None;
+     let mut touch_file = None;
+     let mut copy_output_raw = None;
+@@ -127,6 +128,11 @@
+         &mut cargo_bin_name,
+     );
+     flags.define_repeated_flag(
++        "--remap-canonical-path",
++        "File(s) whose canonical path rustc remaps to the path given here.",
++        &mut remap_canonical_path_raw,
++    );
++    flags.define_repeated_flag(
+         "--check-output-for-working-dir",
+         "Compiler output(s) checked for an embedded absolute working directory.",
+         &mut check_output_for_working_dir_raw,
+@@ -363,13 +369,16 @@
+     // Append all the arguments fetched from files to those provided via command line.
+     child_args.append(&mut file_arguments);
+     let unsubstituted_command = child_args.clone();
+-    let child_args = prepare_args(
++    let mut child_args = prepare_args(
+         child_args,
+         &subst_mappings,
+         require_explicit_unstable_features,
+         None,
+         None,
+     )?;
++    for path in remap_canonical_path_raw.unwrap_or_default() {
++        child_args.push(remap_canonical_path(&path)?);
++    }
+     // Split the executable path from the rest of the arguments.
+     let (exec_path, args) = child_args.split_first().ok_or_else(|| {
+         OptionError::Generic(
+@@ -395,6 +404,15 @@
+     })
+ }
+ 
++fn remap_canonical_path(path: &str) -> Result<String, OptionError> {
++    let canonical = std::fs::canonicalize(path)
++        .map_err(|e| OptionError::Generic(format!("failed to canonicalize '{path}': {e}")))?;
++    let canonical = canonical
++        .to_str()
++        .ok_or_else(|| OptionError::Generic(format!("canonical path of '{path}' not utf-8")))?;
++    Ok(format!("--remap-path-prefix={canonical}={path}"))
++}
++
+ fn args_from_file(paths: Vec<String>) -> Result<Vec<String>, OptionError> {
+     let mut args = vec![];
+     for path in paths.iter() {

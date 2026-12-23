@@ -43,6 +43,7 @@ use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{launcher, wrapper};
 
 use crate::RunnerError;
+use quality_parse::clippy_fixes::ClippyFixes;
 use quality_parse::session::{cleaned, execution, failed, located};
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
@@ -50,6 +51,8 @@ pub(crate) use quality_real_tools::REAL_TOOLS;
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
 pub(crate) use pipeline::run_real_pipeline_with_resolve;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
+#[cfg(test)]
+pub(crate) use split::upstream_only_tools;
 pub(crate) use split::{is_delegated, split_stage};
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
@@ -105,11 +108,9 @@ struct StagedScratch {
     sibling_pairs: Vec<StagedPair>,
 }
 
-type AppliedClippy = (String, String, u64, u64);
-
 pub(crate) struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
-    clippy_fixes: RefCell<delegated::ClippyFixes>,
+    clippy_fixes: RefCell<ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
     scratch_parent: PathBuf,
     shard: String,
@@ -763,21 +764,6 @@ pub(crate) fn step_parsers(
         .collect()
 }
 
-fn reanchor(
-    tool_id: &str,
-    pairs: &[(String, PathBuf)],
-    workspace: &str,
-) -> Result<PathBuf, RunnerError> {
-    pairs
-        .iter()
-        .find(|(known, _)| known == workspace)
-        .map(|(_, absolute)| absolute.clone())
-        .ok_or_else(|| RunnerError::UnplaceableFinding {
-            tool_id: tool_id.to_owned(),
-            detail: format!("finding names unstaged file: {workspace}"),
-        })
-}
-
 fn write_all(scratch: &Scratch, tool_id: &str, mirrors: &[MirrorFile]) -> Result<(), RunnerError> {
     exec::materialize(scratch, mirrors)
         .map(|_| ())
@@ -862,7 +848,7 @@ fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
+pub(crate) use pipeline::run_real_pipeline;
 
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;
@@ -870,10 +856,6 @@ pub(crate) use split::split_tool_ids;
 #[cfg(test)]
 #[path = "real_core.rs"]
 mod real_core;
-
-#[cfg(test)]
-#[path = "real_delegated/mod.rs"]
-mod real_delegated;
 
 #[cfg(test)]
 #[path = "real_fixtures.rs"]

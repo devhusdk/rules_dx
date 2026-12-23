@@ -10,7 +10,7 @@ import shlex
 import sys
 import tempfile
 import types
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Callable, Iterator, MutableMapping, Sequence
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
@@ -84,13 +84,11 @@ def shim_main(name: str, args: Sequence[str]) -> int:
         The CLI's exit code.
 
     """
-    for site in reversed(site_packages()):
-        sys.path.insert(0, str(site))
-    module = importlib.import_module(SHIM_MODULES[name])
+    entry = import_tool(SHIM_MODULES[name], "main")
     if name == "ansible-doc":
         list_linked_plugins()
     sys.argv = [name, *list(args)]
-    return int(module.main())
+    return int(entry())
 
 
 def write_shims(directory: str, script: str) -> str:
@@ -334,6 +332,64 @@ def tolerate_empty_sections(rule: Dynamic) -> None:
     rule.matchyaml = check_yaml
 
 
+class BecomeMethods:
+    """The become methods that Ansible knows, listed when they are first read."""
+
+    def __init__(self, load: Callable[[], Sequence[str]]) -> None:
+        """Keep how to list the methods.
+
+        Parameters
+        ----------
+        load : Callable[[], Sequence[str]]
+            Lists the methods with `ansible-doc`.
+
+        """
+        self.load = load
+
+    def __contains__(self, name: object) -> bool:
+        """Tell whether Ansible knows a method.
+
+        Returns
+        -------
+        bool
+            Whether the name is listed.
+
+        """
+        return name in self.load()
+
+    def __iter__(self) -> Iterator[str]:
+        """Go through the names.
+
+        Returns
+        -------
+        Iterator[str]
+            The sorted names.
+
+        """
+        return iter(self.load())
+
+
+def list_become_methods_late(rule: Dynamic) -> None:
+    """Let the schema rule start `ansible-doc` only for a file with a become method.
+
+    Parameters
+    ----------
+    rule : Dynamic
+        Rule to change.
+
+    """
+    kind = type(rule)
+    checks = kind.field_checks.fget
+
+    def load(checked: Dynamic) -> Sequence[str]:
+        (methods,) = checks(checked).values()
+        return [str(method) for method in methods]
+
+    kind.field_checks = property(
+        lambda self: {"become_method": BecomeMethods(lambda: load(self))}
+    )
+
+
 def guard_rule(rule: Dynamic, crashes: list[Crash]) -> None:
     """Collect what one rule raises and go on with the next task.
 
@@ -350,6 +406,8 @@ def guard_rule(rule: Dynamic, crashes: list[Crash]) -> None:
     """
     if rule.id in EMPTY_SECTION_RULES:
         tolerate_empty_sections(rule)
+    if rule.id == "schema":
+        list_become_methods_late(rule)
     matchtask = rule.matchtask
 
     def check_task(task: Dynamic, file: Dynamic = None) -> Dynamic:
@@ -472,6 +530,44 @@ def name_modules_like_ansible() -> None:
     utils.load_plugin = load_plugin
 
 
+def dump_config() -> str:
+    """Write Ansible's settings the way `ansible-config dump` prints them.
+
+    Returns
+    -------
+    str
+        One `name = value` line per setting.
+
+    """
+    constants: Dynamic = importlib.import_module("ansible.constants")
+    config = constants.config
+    lines = []
+    for name in sorted(config.get_configuration_definitions(ignore_private=True)):
+        value, origin = config.get_config_value_and_origin(
+            name, variables=vars(constants)
+        )
+        if origin == "default":
+            value = config.template_default(value, vars(constants))
+        lines.append(f"{name} = {value}\n")
+    return "".join(lines)
+
+
+def answer_without_ansible_commands() -> None:
+    """Keep ansible-lint from starting a command for what this process knows.
+
+    It runs `ansible-config dump` and `ansible --version` on each start.
+    """
+    runtime: Dynamic = importlib.import_module("ansible_compat.runtime")
+    load_config = runtime.AnsibleConfig
+
+    def ansible_config(**kwargs: Dynamic) -> Dynamic:
+        return load_config(config_dump=dump_config(), **kwargs)
+
+    runtime.AnsibleConfig = ansible_config
+    version = runtime.Version(import_tool("ansible.release", "__version__"))
+    runtime.Runtime.version = property(lambda _runtime: version)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run ansible-lint, or one ansible shim when invoked as a dispatcher.
 
@@ -503,6 +599,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
     name_modules_like_ansible()
     report_rule_errors()
+    answer_without_ansible_commands()
     return int(entry())
 
 

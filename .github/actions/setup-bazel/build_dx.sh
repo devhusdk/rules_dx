@@ -16,11 +16,7 @@ if [[ -n ${DX_PROFILE_DIR-} ]]; then
   mkdir -p "${DX_PROFILE_DIR}"
   flags+=("--profile=${DX_PROFILE_DIR}/setup-dx.json.gz")
 fi
-targets=(//cli/cli:dx)
-if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
-  targets+=(//tools/prebuilt:release)
-fi
-"${bazel}" build "${flags[@]}" "${targets[@]}" ${later[@]+"${later[@]}"}
+"${bazel}" build "${flags[@]}" //cli/cli:dx ${later[@]+"${later[@]}"}
 mkdir -p "${bin}"
 suffix=""
 if [[ ${RUNNER_OS:-} == Windows ]]; then
@@ -28,6 +24,3 @@ if [[ ${RUNNER_OS:-} == Windows ]]; then
 fi
 cp "bazel-bin/cli/cli/dx${suffix}" "${bin}/dx${suffix}"
 echo "${bin}" >> "${GITHUB_PATH:?}"
-if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
-  "bazel-bin/tools/prebuilt/release${suffix}" distdir --repo "${GITHUB_REPOSITORY:?}" --dir "${RUNNER_TEMP}/dx-prebuilt-distdir" --rc user.bazelrc
-fi

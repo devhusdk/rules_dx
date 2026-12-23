@@ -1,5 +1,6 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+	"extends": ["./core/quality/configs/biome/config.json"],
 	"files": {
 		"includes": [
 			"**",
@@ -22,25 +23,30 @@
 			"!!**/release"
 		]
 	},
-	"linter": {
-		"enabled": true,
-		"rules": {
-			"preset": "recommended",
-			"style": {
-				"useTemplate": "error"
-			}
-		}
-	},
-	"formatter": {
-		"enabled": true,
-		"indentStyle": "tab"
-	},
 	"overrides": [
 		{
 			"includes": ["**/*.bicepconfig.json", "**/bicepconfig.json"],
 			"json": {
 				"parser": {
 					"allowComments": true
+				}
+			}
+		},
+		{
+			"includes": [
+				"javascript/private/quality/bin/component_meta_common.mjs",
+				"javascript/private/quality/bin/*_component_meta.mjs"
+			],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noBitwiseOperators": {
+							"level": "error",
+							"options": {
+								"allow": ["&"]
+							}
+						}
+					}
 				}
 			}
 		}

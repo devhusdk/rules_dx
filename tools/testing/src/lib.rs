@@ -38,9 +38,9 @@ pub use fakes::{
 #[cfg(unix)]
 pub use files::shell_script;
 pub use files::{
-    cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree, empty_git_repo,
-    executable_script, path_text, pinned_dir, read, read_bytes, read_json, shadow_tree, write,
-    write_at, write_json,
+    Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree,
+    empty_git_repo, executable_script, path_text, pinned_dir, read, read_bytes, read_json,
+    shadow_tree, write, write_at, write_json,
 };
 pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning};
 pub use jvm::{classpath, compile_jvm};

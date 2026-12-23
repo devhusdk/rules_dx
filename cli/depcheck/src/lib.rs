@@ -22,7 +22,7 @@ pub use ecosystem::dart::{
     parse_dart_manifest_packages,
 };
 pub use ecosystem::dlang::{parse_d_lock, parse_d_manifest};
-pub use ecosystem::dotnet::parse_dotnet_manifest;
+pub use ecosystem::dotnet::{parse_dotnet_manifest, parse_paket_lock};
 pub use ecosystem::fortran::{parse_fortran_lock, parse_fortran_manifest};
 pub use ecosystem::go::{parse_go_lock, parse_go_manifest};
 pub use ecosystem::haskell::{parse_haskell_lock, parse_haskell_manifest};

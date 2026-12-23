@@ -327,12 +327,12 @@ func TestGenerateMainRefusesInternalNames(t *testing.T) {
 func TestGenerateMainAcceptsSplit(t *testing.T) {
 	const main = "module Demo.Program\n\nopen System.Text\nopen Acme\n\nlet run () = Other.count ()\n\n[<EntryPoint>]\nlet main _ = run ()\n"
 	for name, other := range map[string]string{
-		"unused internal function": "module Acme.Other\n\nlet count () = 0\nlet internal reset (count: int) = 0\n",
+		"unused internal function":         "module Acme.Other\n\nlet count () = 0\nlet internal reset (count: int) = 0\n",
 		"private module that opens itself": "module Acme.Other\n\n[<AutoOpen>]\nmodule private Impl =\n  let zero = 0\n\nlet count () = zero\n",
-		"private function":         "module Acme.Other\n\nlet private run () = 0\nlet count () = run ()\n",
-		"name in the header":       "namespace Acme\n\ntype internal Demo() = class end\n\nmodule Other =\n  let count () = 0\n",
-		"name of a system module":  "namespace Acme\n\nmodule internal Text =\n  let size = 0\n\nmodule Other =\n  let count () = 0\n",
-		"internal in a comment":    "module Acme.Other\n\n// let internal count\nlet count () = 0\n",
+		"private function":                 "module Acme.Other\n\nlet private run () = 0\nlet count () = run ()\n",
+		"name in the header":               "namespace Acme\n\ntype internal Demo() = class end\n\nmodule Other =\n  let count () = 0\n",
+		"name of a system module":          "namespace Acme\n\nmodule internal Text =\n  let size = 0\n\nmodule Other =\n  let count () = 0\n",
+		"internal in a comment":            "module Acme.Other\n\n// let internal count\nlet count () = 0\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "",
@@ -396,7 +396,8 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := lang.Kinds()[r.Kind()]; ok {
 			return lang

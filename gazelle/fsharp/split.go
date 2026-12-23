@@ -29,7 +29,7 @@ var (
 	firstCaseRe    = regexp.MustCompile(`=\s*(?:(?:internal|private)\s+)?(` + namePattern + `)\s*(?:of\b|\|)`)
 	fieldRe        = regexp.MustCompile(`(` + namePattern + `)\s*:`)
 	openedModuleRe = regexp.MustCompile(`\[<[^\n]*?\bAutoOpen(?:Attribute)?\b[^\n]*?>\]\s*(?:\[<[^\n]*?>\]\s*)*module\s+(?:\[<[^\n]*?>\]\s*)*(?:rec\s+)?(internal|private)\b|\bmodule\s+\[<[^\n]*?\bAutoOpen(?:Attribute)?\b[^\n]*?>\]\s*(?:rec\s+)?(internal|private)\b`)
-	indexedRe = regexp.MustCompile(`[\p{L}\p{N}_')\]]\.?\[`)
+	indexedRe      = regexp.MustCompile(`[\p{L}\p{N}_')\]]\.?\[`)
 	autoOpenRe     = regexp.MustCompile(`\bAutoOpen(?:Attribute)?\b`)
 )
 

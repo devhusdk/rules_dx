@@ -1,0 +1,206 @@
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_doc_shard")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":uncopied.bzl", "uncopied_library")
+
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
+
+_BESIDE = [
+    "README.md",
+    "notes.md",
+    "package.json",
+]
+
+uncopied_library(
+    name = "uncopied",
+    src = "src/uncopied.js",
+)
+
+typescript_doc_shard(
+    name = "declared_docs",
+    srcs = ["src/index.ts"] + _BESIDE,
+    entry_points = ["src/index.ts"],
+    options = ["--includeVersion"],
+    package = "declared",
+    tsconfig = "tsconfig.json",
+    deps = [":uncopied"],
+)
+
+js_run_binary(
+    name = "unexported",
+    srcs = [
+        "src/unexported.ts",
+        "tsconfig.json",
+        ":unexported_inputs",
+    ] + _BESIDE,
+    args = [
+        "unexported_inputs.txt",
+        "../../../../..",
+        "--tsconfig",
+        "tsconfig.json",
+        "--entryPoints",
+        "src/unexported.ts",
+        "--json",
+        "unexported.json",
+        "--treatValidationWarningsAsErrors",
+    ],
+    chdir = package_name(),
+    exit_code_out = "unexported.exit",
+    mnemonic = "DxTypedoc",
+    stderr = "unexported.stderr",
+    stdout = "unexported.stdout",
+    tool = "//javascript/private/quality/bin:typedoc_tool",
+)
+
+typedoc_inputs(
+    name = "unexported_inputs",
+    srcs = [
+        "src/unexported.ts",
+        "tsconfig.json",
+    ] + _BESIDE,
+)
+
+_TSCONFIG = [
+    "--tsconfig",
+    "tsconfig.json",
+]
+
+_LINKED = [
+    "src/linked.ts",
+    "tsconfig.json",
+]
+
+_PACKAGES = [
+    "--tsconfig",
+    "packages/tsconfig.json",
+    "--entryPointStrategy",
+    "packages",
+    "--entryPoints",
+    "packages/*",
+]
+
+_PACKAGE_ONE = glob(["packages/one/**"]) + [
+    "packages/tsconfig.json",
+    "tsconfig.json",
+]
+
+copy_file(
+    name = "target",
+    src = "src/linked.ts",
+    out = "alias/target.ts",
+)
+
+copy_file(
+    name = "alias",
+    src = ":target",
+    out = "alias/alias.ts",
+    allow_symlink = True,
+)
+
+_ALIAS = [
+    ":alias",
+    "alias/tsconfig.json",
+    "tsconfig.json",
+]
+
+[
+    [
+        typedoc_inputs(
+            name = name + "_inputs",
+            srcs = declared,
+        ),
+        js_run_binary(
+            name = name,
+            srcs = declared + [":" + name + "_inputs"] + undeclared,
+            outs = [name + ".json"],
+            args = [
+                name + "_inputs.txt",
+                "../../../../..",
+                "--json",
+                name + ".json",
+                "--name",
+                "fixture",
+                "--includeVersion",
+                "--disableGit",
+                "--sourceLinkTemplate",
+                "{path}",
+            ] + entry_points,
+            chdir = package_name(),
+            mnemonic = "DxTypedoc",
+            patch_node_fs = patch_node_fs,
+            tool = "//javascript/private/quality/bin:typedoc_tool",
+        ),
+    ]
+    for name, declared, undeclared, entry_points, patch_node_fs in [
+        (
+            "alone",
+            _LINKED,
+            [],
+            _TSCONFIG + [
+                "--entryPoints",
+                "src/linked.ts",
+            ],
+            True,
+        ),
+        (
+            "undeclared",
+            _LINKED,
+            _BESIDE,
+            _TSCONFIG + [
+                "--entryPoints",
+                "src/linked.ts",
+            ],
+            True,
+        ),
+        (
+            "alias_alone",
+            _ALIAS,
+            [":target"],
+            [
+                "--tsconfig",
+                "alias/tsconfig.json",
+                "--entryPoints",
+                "alias/alias.ts",
+            ],
+            False,
+        ),
+        (
+            "alias_glob",
+            _ALIAS,
+            [":target"],
+            [
+                "--tsconfig",
+                "alias/tsconfig.json",
+                "--entryPoints",
+                "alias/*.ts",
+            ],
+            False,
+        ),
+        ("packages_alone", _PACKAGE_ONE, [], _PACKAGES, True),
+        (
+            "packages_undeclared",
+            _PACKAGE_ONE,
+            glob(["packages/two/**"]),
+            _PACKAGES,
+            True,
+        ),
+    ]
+]
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = [
+        "README.md",
+        "notes.md",
+    ],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "uncopied.bzl",
+    ],
+    tags = ["corpus"],
+)

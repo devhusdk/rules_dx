@@ -28,6 +28,7 @@ load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "stub_launcher", "windows_failure_test", "windows_node", "windows_tool_files_test")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
+load(":real_captures.bzl", "lua_typecheck_capture_test")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_rust_lint_subject", "real_typecheck_subject")
@@ -1570,6 +1571,16 @@ java_library(
 )
 
 real_result_cases(name = "real_results")
+
+lua_typecheck_capture_test(
+    name = "luals_capture_test",
+    config = "shared",
+    contains = [
+        '"stdout":""',
+        "missing-global-doc",
+    ],
+    target = "//core/quality/testdata/luals_dirty:undocumented",
+)
 
 test_configs_test(name = "test_configs_test")
 

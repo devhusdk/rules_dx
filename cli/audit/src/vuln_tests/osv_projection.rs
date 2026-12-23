@@ -402,6 +402,45 @@ fn osv_typed_severity_unknown_fails_closed_and_last_affected_inclusive() {
 }
 
 #[test]
+fn a_packagist_repository_entry_belongs_to_packagist() {
+    let text = r#"[{
+        "id": "DRUPAL-CONTRIB-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"name": "drupal/token", "ecosystem": "Packagist:https://packages.drupal.org/8"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.5.0"}]}]
+        }]
+    },
+    {
+        "id": "GHSA-packagist-0002",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"name": "a/one", "ecosystem": "Packagist"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.0.0"}]}]
+        }]
+    }]"#;
+    let parsed = parse_snapshot(text).expect("osv parses");
+    let read: Vec<(&str, &str, &str)> = parsed
+        .iter()
+        .map(|entry| {
+            (
+                entry.set.as_str(),
+                entry.package.as_str(),
+                entry.versions.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("packagist", "drupal/token", "<1.5.0"),
+            ("packagist", "a/one", "<2.0.0"),
+        ]
+    );
+    drop(parse_snapshot(&text.replace("Packagist:https", "Packagists:https")).unwrap_err());
+}
+
+#[test]
 fn osv_typed_malformed_fails_closed() {
     drop(parse_snapshot(r#"[{"id":"GHSA-bad","affected":[]}]"#).unwrap_err());
     drop(parse_snapshot("not json").unwrap_err());

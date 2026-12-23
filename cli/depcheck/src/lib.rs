@@ -16,7 +16,7 @@ pub use consistency::{cmd_consistency, cmd_locks};
 pub use ecosystem::ansible::{parse_ansible_lock, parse_ansible_manifest};
 pub use ecosystem::beam::{parse_elixir_manifest, parse_erlang_manifest};
 pub use ecosystem::cc::{parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest};
-pub use ecosystem::common::{normalize_lower, normalize_snake, parse_paren_lock};
+pub use ecosystem::common::{normalize_lower, normalize_snake};
 pub use ecosystem::dart::{
     lock_candidates as dart_lock_candidates, parse_dart_lock, parse_dart_manifest,
     parse_dart_manifest_packages,
@@ -35,7 +35,7 @@ pub use ecosystem::perl::{parse_perl_lock, parse_perl_manifest};
 pub use ecosystem::php::{parse_php_lock, parse_php_manifest};
 pub use ecosystem::powershell::{parse_powershell_lock, parse_powershell_manifest};
 pub use ecosystem::python::{normalize_py, parse_python_lock, parse_python_manifest, satisfies_py};
-pub use ecosystem::ruby::parse_ruby_manifest;
+pub use ecosystem::ruby::{parse_ruby_lock, parse_ruby_manifest};
 pub use ecosystem::rust::{parse_rust_lock, parse_rust_manifest};
 pub use ecosystem::swift::{parse_swift_lock, parse_swift_manifest};
 pub use ecosystem::zig::{parse_zig_lock, parse_zig_manifest};

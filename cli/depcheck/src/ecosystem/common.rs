@@ -2,7 +2,6 @@ use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_lockfiles::hub;
-use regex::Regex;
 use serde_json::Value;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
@@ -56,20 +55,6 @@ pub fn normalize_lower(name: &str) -> String {
 #[must_use]
 pub fn normalize_snake(name: &str) -> String {
     name.to_lowercase().replace('-', "_")
-}
-
-#[inline]
-pub fn parse_paren_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let pattern =
-        Regex::new(r"^    ([A-Za-z0-9_.\-]+) \(([^)]+)\)").map_err(DepcheckError::LockRegex)?;
-    let mut pkgs = BTreeMap::new();
-    for line in text.lines() {
-        if let Some(caps) = pattern.captures(line) {
-            let _previous = pkgs.insert(normalize_lower(&caps[1]), caps[2].trim().to_owned());
-        }
-    }
-    Ok(pkgs)
 }
 
 pub(crate) fn push_version(pkgs: &mut LockVersions, name: String, version: String) {

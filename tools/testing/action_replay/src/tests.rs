@@ -1,6 +1,6 @@
 use super::{
-    Outputs, config_stripped, different, is_path_mapped, keep_pair, link_input, run_each,
-    same_output, staged_outputs, zip_entries,
+    Outputs, config_stripped, different, is_mapped_at_execution, is_path_mapped, keep_pair,
+    link_input, run_each, same_output, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
@@ -22,6 +22,60 @@ fn a_command_that_names_its_own_output_directory_is_not_path_mapped() {
         "-o",
         "bazel-out/k8-fastbuild/bin/a.o",
     ]));
+}
+
+#[test]
+fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
+    let scratch = dx_test_scratch::tempdir("mapped-late");
+    for (path, content) in [
+        ("k8/bin/same", "a"),
+        ("k8-exec/bin/same", "a"),
+        ("k8/bin/other", "a"),
+        ("k8-exec/bin/other", "b"),
+        ("k8/bin/tree/file", "a"),
+        ("k8-exec/bin/tree/file", "a"),
+        ("k8-exec/bin/tree/extra", "a"),
+    ] {
+        let file = scratch.path().join("bazel-out").join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+    let is_mapped = |sibling: &str, inputs: &[&str], output: &str| {
+        let inputs: Vec<_> = inputs
+            .iter()
+            .map(|input| json!([format!("bazel-out/{input}"), "", false, false]))
+            .collect();
+        let action = json!({
+            "inputs": inputs,
+            "outputs": [[format!("bazel-out/{output}"), false]],
+            "mnemonic": "Make",
+        });
+        let manifest = json!({"actions": [action, {
+            "argv": ["make", sibling],
+            "mnemonic": "Make",
+            "outputs": [["bazel-out/k8/bin/sibling", false]],
+        }]});
+        is_mapped_at_execution(&action, &manifest, |path| Ok(scratch.path().join(path))).unwrap()
+    };
+    let mapped_sibling = "bazel-out/cfg/bin/sibling";
+    let same = ["k8/bin/same", "k8-exec/bin/same"];
+    assert!(is_mapped(mapped_sibling, &same, "k8/bin/out"));
+    assert!(!is_mapped("bazel-out/k8/bin/sibling", &same, "k8/bin/out"));
+    assert!(!is_mapped(mapped_sibling, &same[..1], "k8/bin/out"));
+    assert!(!is_mapped(
+        mapped_sibling,
+        &["k8-exec/bin/same"],
+        "k8/bin/same"
+    ));
+    for name in ["other", "tree"] {
+        let both = [format!("k8/bin/{name}"), format!("k8-exec/bin/{name}")];
+        let [target, exec] = both.each_ref().map(String::as_str);
+        assert!(!is_mapped(
+            mapped_sibling,
+            &[same[0], same[1], target, exec],
+            "k8/bin/out"
+        ));
+    }
 }
 
 #[test]

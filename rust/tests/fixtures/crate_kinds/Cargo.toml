@@ -1,0 +1,21 @@
+[package]
+license = "Apache-2.0"
+name = "crate_kinds"
+version = "0.0.0"
+edition = "2024"
+workspace = "../hello"
+
+[lib]
+name = "crate_kinds"
+path = "lib.rs"
+
+[[bin]]
+name = "crate_kinds"
+path = "main.rs"
+
+[dependencies]
+anyhow = "1"
+const_format = "0.2.37"
+hello = { path = "../hello" }
+proc-macro2 = "1"
+quote = "1"

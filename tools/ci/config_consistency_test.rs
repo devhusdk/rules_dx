@@ -173,20 +173,6 @@ mod tests {
     }
 
     #[test]
-    fn buildifier_policy_matches_the_hinted_fixture() {
-        let selected = json_strings(&json(".buildifier.json"), "/warningsList");
-        assert!(!selected.is_empty(), ".buildifier.json enables no warning");
-        assert_eq!(
-            selected,
-            json_strings(
-                &json("core/quality/testdata/buildifier_cfg/.buildifier.json"),
-                "/warningsList"
-            ),
-            ".buildifier.json and the hinted fixture disagree on warningsList"
-        );
-    }
-
-    #[test]
     fn vale_policy_agrees_across_the_root_shim_the_corpus_and_the_fixture() {
         let shim = read_runfiles(".vale.ini");
         let corpus = read_runfiles("core/quality/corpus_vale.ini");

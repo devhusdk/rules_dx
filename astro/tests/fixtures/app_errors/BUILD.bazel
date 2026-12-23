@@ -10,6 +10,7 @@ package(
 
 _APPS = [
     "build_fail",
+    "bundler_checks",
     "import_fail",
     "undeclared_input",
 ]

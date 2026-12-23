@@ -20,6 +20,17 @@ test("svelte_build fails on a compile error and names the file", () => {
 	expect(files).toEqual({});
 });
 
+test("the bundler does not report timings and keeps the other checks of the app", () => {
+	const { files, status, stderr } = recordedBuild("bundler_checks");
+	expect(stderr).toBe("");
+	expect(status).toBe(0);
+	const checks = { bundlerTimings: false, circularDependency: true };
+	expect(JSON.parse(files["checks.json"].text)).toEqual({
+		build: checks,
+		worker: checks,
+	});
+});
+
 test("Tailwind does not see a file that is not an input", () => {
 	const { files, status, stderr } = recordedBuild("undeclared_input");
 	expect(stderr).toBe("");

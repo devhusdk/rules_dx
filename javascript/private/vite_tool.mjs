@@ -167,6 +167,10 @@ function keepBuildTreePaths(root, bin) {
 	};
 }
 
+function withoutTimings() {
+	return { rolldownOptions: { checks: { bundlerTimings: false } } };
+}
+
 function hashSvelteStylesFrom(rootDir) {
 	return {
 		name: "vite-tool:hash-svelte-styles",
@@ -197,9 +201,11 @@ async function buildVite(prefix, tree, out, config, ssrEntry) {
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
 			build: {
+				...withoutTimings(),
 				outDir,
 				...(ssrEntry ? { ssr: ssrEntry, copyPublicDir: false } : {}),
 			},
+			worker: withoutTimings(),
 		}),
 	);
 	return outDir;
@@ -291,11 +297,13 @@ async function buildAstro(prefix, tree, out, config) {
 			logLevel: "warn",
 			telemetry: false,
 			vite: {
+				build: withoutTimings(),
 				cacheDir: path.join(scratch, "vite"),
 				plugins: [
 					keepBuildTreePaths(toPosix(root), toPosix(bin)),
 					hashSvelteStylesFrom(root),
 				],
+				worker: withoutTimings(),
 			},
 		}),
 	);

@@ -70,13 +70,13 @@ def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
     return not f.short_path.startswith("../")
 
-def holds_workspace_source(rule_files):
-    """Reports whether a public rule attribute holds a main-repository file of an upstream source class."""
+def holds_workspace_source(rule_files, generated = True):
+    """Reports whether a public rule attribute holds a main-repository file of an upstream source class, counting generated files unless generated is False."""
     for name in dir(rule_files):
         if name.startswith("_"):
             continue
         for f in getattr(rule_files, name):
-            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f):
+            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f) and (generated or f.is_source):
                 return True
     return False
 

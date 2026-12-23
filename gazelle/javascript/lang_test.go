@@ -58,6 +58,9 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
 		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
 	}
+	if got := test.AttrString("size"); got != "small" {
+		t.Errorf("test size = %q, want small", got)
+	}
 	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
 		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
 	}

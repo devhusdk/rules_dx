@@ -181,11 +181,10 @@ function hashSvelteStylesFrom(rootDir) {
 	};
 }
 
-async function buildVite(prefix, tree, outDir, config, ssrEntry) {
+async function buildVite(prefix, tree, out, config, ssrEntry) {
 	const vite = await importPackage("vite");
-	const cwd = process.cwd();
-	process.on("exit", () => process.chdir(cwd));
 	const { root, bin } = materialize(tree, () => true);
+	const outDir = path.join(root, out);
 	process.chdir(root);
 	await reportErrors(prefix, root, () =>
 		vite.build({
@@ -198,12 +197,12 @@ async function buildVite(prefix, tree, outDir, config, ssrEntry) {
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
 			build: {
-				emptyOutDir: true,
 				outDir,
 				...(ssrEntry ? { ssr: ssrEntry, copyPublicDir: false } : {}),
 			},
 		}),
 	);
+	return outDir;
 }
 
 function declaredInputs() {
@@ -275,12 +274,14 @@ function linkOutsideAppScope(root, target) {
 	return link;
 }
 
-async function buildAstro(prefix, tree, outDir, config) {
+async function buildAstro(prefix, tree, out, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
 	const { root } = materialize(tree, (entry) => entry.startsWith(app));
 	const bin = linkOutsideAppScope(root, tree.bin);
+	const outDir = path.join(root, out);
+	process.chdir(root);
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,
@@ -295,10 +296,10 @@ async function buildAstro(prefix, tree, outDir, config) {
 					keepBuildTreePaths(toPosix(root), toPosix(bin)),
 					hashSvelteStylesFrom(root),
 				],
-				build: { rolldownOptions: { cwd: root } },
 			},
 		}),
 	);
+	return outDir;
 }
 
 async function reportErrors(prefix, root, build) {
@@ -322,15 +323,18 @@ async function main([builder, out, config, ssrEntry]) {
 	if (!out || !config) {
 		usage("a build requires an output directory and a config");
 	}
+	const cwd = process.cwd();
+	process.on("exit", () => process.chdir(cwd));
 	const outDir = path.resolve(out);
 	const tree = buildTree();
-	await BUILDERS[builder](toPosix(tree.app) || ".", tree, outDir, config, ssrEntry);
-	if (ssrEntry && !nonEmptyDir(outDir)) {
+	const built = await BUILDERS[builder](toPosix(tree.app) || ".", tree, out, config, ssrEntry);
+	if (ssrEntry && !nonEmptyDir(built)) {
 		usage(`SSR build produced an empty ${out}`);
 	}
-	if (!ssrEntry && !fs.existsSync(path.join(outDir, "index.html"))) {
+	if (!ssrEntry && !fs.existsSync(path.join(built, "index.html"))) {
 		usage(`build produced no ${out}/index.html`);
 	}
+	fs.cpSync(built, outDir, { recursive: true });
 }
 
 await main(process.argv.slice(2));

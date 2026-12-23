@@ -16,7 +16,7 @@ fs.writeFileSync(list, inputs.join("\n"));
 try {
 	const { error, signal, status, stderr } = spawnSync(
 		process.execPath,
-		[tool, "astro", path.join(tmp, "o"), "astro.config.mjs"],
+		[tool, "astro", "o", "astro.config.mjs"],
 		{
 			cwd: app,
 			encoding: "utf8",

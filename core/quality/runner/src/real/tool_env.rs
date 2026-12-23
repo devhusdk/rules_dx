@@ -41,13 +41,6 @@ const SYSTEM32_PATH: Op = Op::WindowsSet("PATH", Value::System32);
 const ROWS: &[Row] = &[
     Row {
         ops: &[
-            Op::Set("SOURCE_DATE_EPOCH", Value::Text("315532800")),
-            Op::Set("TZ", Value::Text("UTC")),
-        ],
-        tool: "asciidoctor",
-    },
-    Row {
-        ops: &[
             Op::Set("HOME", Value::ScratchDir(BICEP_HOME_REL)),
             Op::Set("USERPROFILE", Value::ScratchDir(BICEP_HOME_REL)),
             Op::Set(
@@ -150,6 +143,10 @@ const ROWS: &[Row] = &[
             Op::Set("TFLINT_LOG", Value::Text("")),
         ],
         tool: "tflint",
+    },
+    Row {
+        ops: &[Op::Unset("SOURCE_DATE_EPOCH")],
+        tool: "tinymist",
     },
     Row {
         ops: &[

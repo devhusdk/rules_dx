@@ -5,6 +5,12 @@ use std::path::Path;
 
 pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
+pub const FIXED_ENV: [(&str, &str); 3] = [
+    ("TZ", "UTC"),
+    ("SOURCE_DATE_EPOCH", "315532800"),
+    ("PYTHONHASHSEED", "0"),
+];
+
 #[must_use]
 pub fn hermetic_env(
     scratch: &Path,
@@ -41,15 +47,17 @@ fn build_env(
     os: Os,
 ) -> Vec<(OsString, OsString)> {
     let scratch = scratch.as_os_str().to_owned();
-    let mut out = Vec::with_capacity(5 + extra.len() + 1);
+    let mut out = Vec::with_capacity(4 + FIXED_ENV.len() + extra.len() + 1);
     let mut seen = HashSet::new();
     for (key, value) in [
         (OsString::from("TMPDIR"), scratch.clone()),
         (OsString::from("TEMP"), scratch.clone()),
         (OsString::from("TMP"), scratch),
         (OsString::from("LANG"), OsString::from("C.UTF-8")),
-        (OsString::from("TZ"), OsString::from("UTC")),
-    ] {
+    ]
+    .into_iter()
+    .chain(FIXED_ENV.map(|(key, value)| (OsString::from(key), OsString::from(value))))
+    {
         push_env_once(&mut out, &mut seen, key, value, os);
     }
     for row in extra {

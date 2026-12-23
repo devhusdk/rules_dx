@@ -1728,12 +1728,8 @@ fn unchanged<'lock>(
     version: &str,
     url: &str,
 ) -> Option<&'lock Package> {
-    old?.packages.iter().find(|package| {
-        package.name == name
-            && package.version == version
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
-            && package.extra.contains_key("composer_manifest")
-    })
+    old?.locked(name, version, url)
+        .filter(|package| package.extra.contains_key("composer_manifest"))
 }
 
 fn unread_requirements(

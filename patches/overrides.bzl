@@ -275,7 +275,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_java/cc_common_bzl_library.patch",
       "rules_java/registered_toolchains_lazy.patch",
-      "rules_java/jdk25_without_jmods.patch"
+      "rules_java/jdk25_without_jmods.patch",
+      "rules_java/ijar_path_mapping.patch"
     ],
     "version": "10.0.0"
   },
@@ -297,6 +298,7 @@ OVERRIDES = json.decode("""[
       "rules_android/aar_actions_path_mapped.patch",
       "rules_android/bundle_keystore_properties.patch",
       "rules_android/create_system_jar_extract.patch",
+      "rules_android/create_system_path_mapping.patch",
       "rules_android/databinding_generated_path.patch",
       "rules_android/desugar_entry_time.patch",
       "rules_android/dex_forwarded_deps.patch",
@@ -337,7 +339,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_jvm_external/rules_java_defs.patch",
       "rules_jvm_external/aar_import_on_demand.patch",
-      "rules_jvm_external/stamp_compile_jar.patch"
+      "rules_jvm_external/stamp_compile_jar.patch",
+      "rules_jvm_external/compile_jar_path_mapping.patch"
     ],
     "version": "7.2"
   },

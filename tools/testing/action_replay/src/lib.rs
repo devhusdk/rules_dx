@@ -129,6 +129,19 @@ fn mapped(path: &str, strip: bool) -> String {
     }
 }
 
+// Why: a command that is not mapped can name bazel-out/cfg too, as the new prefix of -fdebug-prefix-map.
+fn is_path_mapped(argv: &[String], outputs: &Value) -> bool {
+    let names = |root: &str| argv.iter().any(|arg| arg.contains(root));
+    names("bazel-out/cfg/")
+        && !list(outputs).iter().any(|out| {
+            let path = text(&out[0]);
+            let configuration = path
+                .strip_prefix("bazel-out/")
+                .and_then(|tail| tail.split_once('/'));
+            configuration.is_some_and(|(name, _)| names(&format!("bazel-out/{name}/")))
+        })
+}
+
 fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
     for tree in list(&action["runfiles_trees"]) {
         let tool = text(tree);
@@ -323,7 +336,7 @@ pub fn replay(
     let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
     let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
-    let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
+    let strip = is_path_mapped(&argv, &action["outputs"]);
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);

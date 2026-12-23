@@ -1,10 +1,27 @@
 use super::{
-    Outputs, config_stripped, different, keep_pair, link_input, run_each, same_output,
-    staged_outputs,
+    Outputs, config_stripped, different, is_path_mapped, keep_pair, link_input, run_each,
+    same_output, staged_outputs,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
 use std::fs;
+
+#[test]
+fn a_command_that_names_its_own_output_directory_is_not_path_mapped() {
+    let outputs = json!([["bazel-out/k8-fastbuild/bin/a.o", false]]);
+    let is_mapped = |argv: &[&str]| {
+        let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
+        is_path_mapped(&argv, &outputs)
+    };
+    assert!(is_mapped(&["cc", "-o", "bazel-out/cfg/bin/a.o"]));
+    assert!(!is_mapped(&["cc", "-o", "bazel-out/k8-fastbuild/bin/a.o"]));
+    assert!(!is_mapped(&[
+        "nvcc",
+        "-fdebug-prefix-map=bazel-out/k8-fastbuild/bin=bazel-out/cfg/bin",
+        "-o",
+        "bazel-out/k8-fastbuild/bin/a.o",
+    ]));
+}
 
 #[test]
 fn a_path_mapped_output_matches_its_unmapped_replay() {

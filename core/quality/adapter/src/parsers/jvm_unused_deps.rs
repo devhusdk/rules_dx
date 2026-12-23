@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use prost::Message;
 use serde::Deserialize;
 
 use super::common::ParseError;
@@ -9,9 +10,9 @@ pub const RULE_ID: &str = "unused_deps";
 
 const UPSTREAM_SUFFIX: &str = "_upstream";
 
-const UNUSED_KINDS: [u64; 2] = [2, 3];
+const UNUSED_KINDS: [i32; 2] = [2, 3];
 
-const NOT_NAMED_IN_SOURCE_KINDS: [u64; 3] = [1, 2, 3];
+const NOT_NAMED_IN_SOURCE_KINDS: [i32; 3] = [1, 2, 3];
 
 const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
 
@@ -78,6 +79,20 @@ struct ScalacLog {
 struct ScalacDiagnostic {
     code: String,
     message: String,
+}
+
+#[derive(Clone, PartialEq, Message)]
+struct Jdeps {
+    #[prost(message, repeated, tag = "1")]
+    dependencies: Vec<JdepsDependency>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+struct JdepsDependency {
+    #[prost(string, tag = "1")]
+    path: String,
+    #[prost(int32, tag = "2")]
+    kind: i32,
 }
 
 fn config_free(path: &str) -> String {
@@ -283,71 +298,14 @@ pub fn parse_scalac_missing_dependencies(
         .collect())
 }
 
-fn used_jars(bytes: &[u8], not_used: &[u64]) -> Result<BTreeSet<String>, String> {
-    let mut used = BTreeSet::new();
-    let mut rest = bytes;
-    while !rest.is_empty() {
-        let (field, wire, value) = next_field(&mut rest)?;
-        if field != 1 || wire != 2 {
-            continue;
-        }
-        let mut path = None;
-        let mut kind = 0;
-        let mut inner = value;
-        while !inner.is_empty() {
-            let (inner_field, inner_wire, inner_value) = next_field(&mut inner)?;
-            match (inner_field, inner_wire) {
-                (1, 2) => path = Some(String::from_utf8_lossy(inner_value).into_owned()),
-                (2, 0) => kind = varint(inner_value)?.0,
-                _ => {}
-            }
-        }
-        if let Some(found_path) = path.filter(|_| !not_used.contains(&kind)) {
-            let _: bool = used.insert(config_free(&found_path));
-        }
-    }
-    Ok(used)
-}
-
-fn next_field<'input>(rest: &mut &'input [u8]) -> Result<(u64, u64, &'input [u8]), String> {
-    let (tag, used) = varint(rest)?;
-    let (_, body) = split(rest, used)?;
-    let (value, after) = match tag & 7 {
-        0 => {
-            let (_, len) = varint(body)?;
-            body.split_at(len)
-        }
-        1 => split(body, 8)?,
-        5 => split(body, 4)?,
-        2 => {
-            let (raw_len, prefix) = varint(body)?;
-            let len = usize::try_from(raw_len)
-                .map_err(|error| format!("length out of range: {error}"))?;
-            let (_, tail) = split(body, prefix)?;
-            split(tail, len)?
-        }
-        wire => return Err(format!("unsupported wire type {wire}")),
-    };
-    *rest = after;
-    Ok((tag >> 3, tag & 7, value))
-}
-
-fn split(bytes: &[u8], len: usize) -> Result<(&[u8], &[u8]), String> {
-    if bytes.len() < len {
-        return Err("truncated jdeps file".to_owned());
-    }
-    Ok(bytes.split_at(len))
-}
-
-fn varint(bytes: &[u8]) -> Result<(u64, usize), String> {
-    let mut value = 0u64;
-    for (index, byte) in bytes.iter().enumerate().take(10) {
-        value |= u64::from(byte & 0x7f) << (7 * index);
-        if byte & 0x80 == 0 {
-            return Ok((value, index + 1));
-        }
-    }
-    Err("bad varint in jdeps file".to_owned())
+fn used_jars(bytes: &[u8], not_used: &[i32]) -> Result<BTreeSet<String>, String> {
+    let jdeps = Jdeps::decode(bytes).map_err(|error| format!("jdeps file: {error}"))?;
+    Ok(jdeps
+        .dependencies
+        .iter()
+        .filter(|dependency| !not_used.contains(&dependency.kind))
+        .map(|dependency| config_free(&dependency.path))
+        .collect())
 }
 
 #[cfg(test)]
@@ -421,11 +379,19 @@ mod tests {
 
     #[test]
     fn a_truncated_jdeps_file_is_an_error() {
-        assert!(
-            parse_unused_dependencies("javac", MAP.as_bytes(), &[0x0a, 0x09, 0x01])
-                .err()
-                .is_some()
-        );
+        for jdeps in [
+            &[0x0a, 0x09, 0x01][..],
+            &[0x80],
+            &[0x18, 0x80],
+            &[0x0e, 0x01],
+        ] {
+            assert!(
+                parse_unused_dependencies("javac", MAP.as_bytes(), jdeps)
+                    .err()
+                    .is_some(),
+                "{jdeps:?}"
+            );
+        }
         assert!(
             parse_unused_dependencies("javac", b"{", &[])
                 .err()

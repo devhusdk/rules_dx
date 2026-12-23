@@ -2,8 +2,7 @@ use crate::locks::{
     cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
     parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
-    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_pnpm_key,
-    split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
+    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -103,25 +102,6 @@ fn lock_fallback_parsers_match_normal_paths() {
         ("node_modules/@scope/deep/", None),
     ] {
         assert_eq!(package_lock_name(path).as_deref(), expected, "{path}");
-    }
-    for key in [
-        "@scope/demo@1.0.0",
-        "@scope/demo@",
-        "@scope/demo",
-        "@scope/demo@1.0.0-beta",
-    ] {
-        assert_eq!(
-            split_pnpm_scoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
-    }
-    for key in ["demo@1.0.0", "demo@", "demo", "@", "demo@1.0.0-beta"] {
-        assert_eq!(
-            split_pnpm_unscoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
     }
     drop(
         parse_cargo_lock(
@@ -643,7 +623,9 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
             ("packagist", "d/dev", "0.5.1"),
         ]
     );
-    drop(parse_composer_lock("[").unwrap_err());
+    for broken in ["[", "[]", "{}"] {
+        drop(parse_composer_lock(broken).expect_err(broken));
+    }
 }
 
 #[test]

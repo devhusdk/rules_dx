@@ -1,8 +1,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_lockfiles::pnpm::{self, Dependency};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
-use yaml_serde::Value as Yaml;
 
 use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError};
@@ -177,130 +177,46 @@ pub fn pnpm_importer_key(manifest: &Path, lock: &Path) -> Result<String, Depchec
     Ok(normalize_importer_key(&parts.join("/")))
 }
 
-fn string_field(
-    map: &yaml_serde::Mapping,
-    field: &str,
-    context: &str,
-) -> Result<String, DepcheckError> {
-    map.get(field)
-        .and_then(Yaml::as_str)
-        .filter(|text| !text.trim().is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| lock_error(format!("{context} needs a string {field}")))
-}
-
-fn parse_importer(key: &str, value: &Yaml) -> Result<BTreeMap<String, PnpmEntry>, DepcheckError> {
+fn importer_entries(
+    key: &str,
+    dependencies: Vec<Dependency>,
+) -> Result<BTreeMap<String, PnpmEntry>, DepcheckError> {
     let mut entries: BTreeMap<String, PnpmEntry> = BTreeMap::new();
-    if value.is_null() {
-        return Ok(entries);
-    }
-    let map = value
-        .as_mapping()
-        .ok_or_else(|| lock_error(format!("importer '{key}' must be a mapping")))?;
-    for section in ["dependencies", "optionalDependencies", "devDependencies"] {
-        let Some(section_value) = map.get(section).filter(|found| !found.is_null()) else {
-            continue;
+    for dependency in dependencies {
+        let entry = PnpmEntry {
+            specifier: dependency.specifier,
+            version: dependency.version,
         };
-        let deps = section_value
-            .as_mapping()
-            .ok_or_else(|| lock_error(format!("importer '{key}' {section} must be a mapping")))?;
-        for (name_key, entry_value) in deps {
-            let Some(name) = name_key.as_str() else {
-                return Err(lock_error(format!(
-                    "importer '{key}' {section} has a non-string name"
-                )));
-            };
-            let context = format!("importer '{key}' {section}.{name}");
-            let Some(entry) = entry_value.as_mapping() else {
-                return Err(lock_error(format!(
-                    "{context} must be a mapping with specifier and version"
-                )));
-            };
-            let parsed = PnpmEntry {
-                specifier: string_field(entry, "specifier", &context)?,
-                version: string_field(entry, "version", &context)?,
-            };
-            match entries.get(&normalize_lower(name)) {
-                Some(prev) if *prev != parsed => {
-                    return Err(lock_error(format!(
-                        "importer '{key}' resolves '{name}' more than once"
-                    )));
-                }
-                Some(_) => {}
-                None => {
-                    let _previous = entries.insert(normalize_lower(name), parsed);
-                }
-            }
+        let previous = entries.insert(normalize_lower(&dependency.name), entry.clone());
+        if previous.is_some_and(|found| found != entry) {
+            return Err(lock_error(format!(
+                "importer '{key}' resolves '{}' more than once",
+                dependency.name
+            )));
         }
     }
     Ok(entries)
 }
 
-fn package_identity(key: &str) -> Result<(String, String), DepcheckError> {
-    let trimmed = key.trim().trim_start_matches('/');
-    let bare = trimmed.split('(').next().unwrap_or("");
-    match bare.rsplit_once('@') {
-        Some((name, version)) if !name.is_empty() && !version.is_empty() => {
-            Ok((normalize_lower(name), version.to_owned()))
-        }
-        _ => Err(lock_error(format!("malformed package key '{key}'"))),
-    }
-}
-
-fn collect_packages(
-    root: &yaml_serde::Mapping,
-    out: &mut BTreeSet<(String, String)>,
-) -> Result<(), DepcheckError> {
-    for section in ["packages", "snapshots"] {
-        let Some(section_value) = root.get(section).filter(|found| !found.is_null()) else {
-            continue;
-        };
-        let map = section_value
-            .as_mapping()
-            .ok_or_else(|| lock_error(format!("{section} must be a mapping")))?;
-        for key in map.keys() {
-            let Some(text) = key.as_str() else {
-                return Err(lock_error(format!("{section} has a non-string key")));
-            };
-            let _previous = out.insert(package_identity(text)?);
-        }
-    }
-    Ok(())
-}
-
 #[inline]
 pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let value: Yaml = yaml_serde::from_str(&text).map_err(|err| lock_error(err.to_string()))?;
-    let Some(root) = value.as_mapping() else {
-        return Err(lock_error("pnpm lock must be a mapping"));
-    };
+    let found = pnpm::lock(&text)
+        .map_err(DepcheckError::LockFile)?
+        .ok_or_else(|| lock_error("pnpm lock is empty"))?;
     let mut lock = PnpmLock::default();
-    if let Some(importers_value) = root.get("importers").filter(|found| !found.is_null()) {
-        let importers = importers_value
-            .as_mapping()
-            .ok_or_else(|| lock_error("importers must be a mapping"))?;
-        for (importer_key, body) in importers {
-            let Some(key) = importer_key.as_str() else {
-                return Err(lock_error("importers has a non-string key"));
-            };
-            let norm = normalize_importer_key(key);
-            if lock.importers.contains_key(&norm) {
-                return Err(lock_error(format!("importer '{norm}' is listed twice")));
-            }
-            let _previous = lock.importers.insert(norm, parse_importer(key, body)?);
-        }
-    } else {
-        let single = ["dependencies", "optionalDependencies", "devDependencies"]
-            .iter()
-            .any(|field| root.get(*field).is_some());
-        if single {
-            let _previous = lock
-                .importers
-                .insert(".".to_owned(), parse_importer(".", &value)?);
+    for (key, dependencies) in found.importers {
+        let entries = importer_entries(&key, dependencies)?;
+        let norm = normalize_importer_key(&key);
+        if lock.importers.insert(norm, entries).is_some() {
+            return Err(lock_error(format!("importer '{key}' is listed twice")));
         }
     }
-    collect_packages(root, &mut lock.packages)?;
+    lock.packages = found
+        .packages
+        .into_iter()
+        .map(|package| (normalize_lower(&package.name), package.version))
+        .collect();
     Ok(lock)
 }
 

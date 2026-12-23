@@ -28,6 +28,7 @@ rust_library(
 
 subcommand_binary(
     name = "env_shard_writer",
+    args_as = "os",
     entry = "env_shard::writer::run_process",
     lib = ":env_shard",
 )

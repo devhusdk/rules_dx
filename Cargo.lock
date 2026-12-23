@@ -1643,6 +1643,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2101,7 +2102,9 @@ dependencies = [
 name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
+ "serde",
  "serde_json",
+ "yaml_serde",
 ]
 
 [[package]]

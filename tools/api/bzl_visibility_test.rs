@@ -32,7 +32,7 @@ mod tests {
             .filter(|entry| !declares_visibility(entry.0, entry.1))
             .map(|entry| {
                 format!(
-                    "{}: any package can load it: call visibility() after the loads with the packages that load it, or list it in `_STARLARK_SRCS` in tools/api/BUILD.bazel if it is public",
+                    "{}: any package can load it: call visibility() after the loads with the packages that load it, or give it a public name from `_PUBLIC_NAMES` in tools/api/public_bzl_repo.bzl",
                     entry.0
                 )
             })

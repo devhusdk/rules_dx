@@ -99,7 +99,7 @@ func stableContent(t *testing.T, rec *ManifestRecorder, path, pkg, seed string) 
 	content := []byte(seed)
 	for i := 0; i < 3; i++ {
 		f := mustLoadData(t, path, pkg, string(content))
-		file, changed, err := rec.Witness(PackageRecord{Rel: pkg, File: f, Cfg: manifestConfig()})
+		file, changed, err := rec.Witness(PackageRecord{Rel: pkg, File: f, Content: f.Content, Cfg: manifestConfig()})
 		if err != nil {
 			t.Fatalf("witness: %v", err)
 		}
@@ -488,6 +488,32 @@ func TestWitnessEditsAnExistingBuildFile(t *testing.T) {
 			)
 			if got, changed, err := rec.Witness(rec.Visited[1]); err != nil || changed {
 				t.Fatalf("Witness on a stable file changed = %v, err = %v, file = %+v", changed, err, got)
+			}
+		})
+	}
+}
+
+func TestWitnessReportsAFileGazelleAlreadyWrote(t *testing.T) {
+	for _, prefix := range recorderPrefixes {
+		t.Run(prefix, func(t *testing.T) {
+			rec := manifestRecorder(t, prefix)
+			old := "load(\"@rules_dx//dot:defs.bzl\", \"dot_library\")\n\ndot_library(\n    name = \"demo\",\n)\n"
+			f := mustLoadData(t, "/repo/pkg/BUILD.bazel", "pkg", old)
+			rec.Record(
+				language.GenerateArgs{Rel: "pkg", Dir: "/repo/pkg", File: f, Config: manifestConfig()},
+				language.GenerateResult{},
+			)
+			rule.NewRule(dotKind, "extra").Insert(f)
+			f.Content = f.Format()
+			file, changed, err := rec.Witness(rec.Visited[0])
+			if err != nil || !changed {
+				t.Fatalf("Witness changed = %v, err = %v, want the change Gazelle wrote", changed, err)
+			}
+			if string(file.OriginalContent) != old {
+				t.Errorf("original content = %q, want %q", file.OriginalContent, old)
+			}
+			if got := string(applyEdits(t, []byte(old), file.Edits)); got != string(f.Content) {
+				t.Errorf("edits apply to %q, want %q", got, f.Content)
 			}
 		})
 	}

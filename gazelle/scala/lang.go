@@ -10,6 +10,8 @@ import (
 
 const languageName = "scala"
 
+const BinaryKind = "scala_binary"
+
 const LibraryKind = "scala_library"
 
 var SupportedExts = []string{".scala"}
@@ -22,7 +24,8 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "scala_binary",
+		MainRule:       BinaryKind,
+		Binary:         true,
 		DefsPackage:    "scala:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,

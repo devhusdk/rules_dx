@@ -1,6 +1,8 @@
-use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use super::{Fetch, Findings, Latest, github_repo, list_outdated};
 use alloc::collections::BTreeMap;
+use alloc::fmt;
 use dx_error::DxError;
+use dx_lockfiles::composer::{Package, Requirement};
 use dx_version_order::ComposerVersion;
 use serde_json::Value;
 
@@ -8,99 +10,47 @@ pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
 struct Release {
     order: ComposerVersion,
-    published: Option<String>,
-    repo: Option<String>,
     version: String,
+}
+
+impl fmt::Display for Release {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.version)
+    }
 }
 
 #[inline]
 pub fn outdated(
     set: &str,
-    manifests: &[String],
-    locks: &[String],
+    manifests: &[Vec<Requirement>],
+    locks: &[Vec<Package>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let locked = locked_versions(locks);
-    let mut direct: Vec<String> = manifests.iter().flat_map(|text| requires(text)).collect();
-    direct.sort();
-    direct.dedup();
-    for name in direct {
-        if !wanted(only, &name) {
-            continue;
-        }
-        let Some(current) = locked.get(&name) else {
-            continue;
-        };
-        let url = format!("{base}/p2/{name}.json");
-        let release = installed_order(current).and_then(|installed| {
-            let latest = newest(&fetch.get(&url)?, &name, prereleases)?;
-            Ok((latest.order > installed).then_some(latest))
-        });
-        match release {
-            Ok(Some(latest)) => found.candidates.push(Candidate {
-                set: set.to_owned(),
-                package: name,
-                current: current.clone(),
-                prerelease: latest.order.is_prerelease(),
-                latest: latest.version,
-                published: latest.published,
-                repo: latest.repo,
-                tags: None,
-            }),
-            Ok(None) => {}
-            Err(reason) => found.errors.push(LookupError {
-                location: None,
-                set: set.to_owned(),
-                package: name,
-                reason: reason.to_string(),
-            }),
-        }
-    }
-    found
-}
-
-fn requires(text: &str) -> Vec<String> {
-    let Ok(json) = serde_json::from_str::<Value>(text) else {
-        return Vec::new();
-    };
-    ["require", "require-dev"]
+    let locked: BTreeMap<&str, &str> = locks
         .iter()
-        .filter_map(|key| json.get(key)?.as_object())
-        .flat_map(|map| map.keys())
+        .flatten()
+        .filter(|package| !package.branch)
+        .map(|package| (package.name.as_str(), package.version.as_str()))
+        .collect();
+    let declared = manifests
+        .iter()
+        .flatten()
+        .map(|requirement| requirement.name.as_str())
         .filter(|name| name.contains('/'))
-        .cloned()
-        .collect()
-}
-
-fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    for text in locks {
-        let Ok(json) = serde_json::from_str::<Value>(text) else {
-            continue;
-        };
-        for key in ["packages", "packages-dev"] {
-            for entry in json
-                .get(key)
-                .and_then(|value| value.as_array())
-                .into_iter()
-                .flatten()
-            {
-                if let (Some(name), Some(version)) =
-                    (entry["name"].as_str(), entry["version"].as_str())
-                {
-                    let bare_version = version.strip_prefix('v').unwrap_or(version);
-                    if !bare_version.starts_with("dev-") && !bare_version.ends_with("-dev") {
-                        drop(out.insert(name.to_owned(), bare_version.to_owned()));
-                    }
-                }
-            }
-        }
-    }
-    out
+        .filter_map(|name| Some((name.to_owned(), (*locked.get(name)?).to_owned())));
+    list_outdated(
+        set,
+        declared,
+        only,
+        |latest: &Release, current| Ok(latest.order > installed_order(current)?),
+        |name| {
+            let body = fetch.get(&format!("{base}/p2/{name}.json"))?;
+            newest(&body, name, prereleases).map(Some)
+        },
+    )
 }
 
 fn installed_order(version: &str) -> Result<ComposerVersion, DxError> {
@@ -108,7 +58,7 @@ fn installed_order(version: &str) -> Result<ComposerVersion, DxError> {
         .ok_or_else(|| DxError::failure(format!("cannot order the installed version {version:?}")))
 }
 
-fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
+fn newest(body: &str, name: &str, prereleases: bool) -> Result<Latest<Release>, DxError> {
     let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let entries = json
@@ -133,20 +83,25 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 .and_then(|source| source.get("url"))
                 .and_then(Value::as_str)
                 .and_then(github_repo);
-            Some(Release {
-                order,
+            Some(Latest {
+                prerelease: order.is_prerelease(),
                 published: entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 repo,
-                version: bare_version.to_owned(),
+                version: Release {
+                    order,
+                    version: bare_version.to_owned(),
+                },
             })
         })
-        .max_by(|first, second| first.order.cmp(&second.order))
+        .max_by(|first, second| first.version.order.cmp(&second.version.order))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::Candidate;
     use super::*;
+    use dx_lockfiles::composer::{packages, requirements};
 
     const JSON: &str = r#"{"require":{"php":"^8.2","ext-json":"*","psr/log":"^1.0","acme/gone":"^1.0"},"require-dev":{"phpunit/phpunit":"^10.0","acme/fresh":"^2.0"}}"#;
 
@@ -172,8 +127,8 @@ mod tests {
     fn run(only: &[String], prereleases: bool) -> Findings {
         outdated(
             "php",
-            &[JSON.to_owned()],
-            &[LOCK.to_owned()],
+            &[requirements(JSON).expect("manifest")],
+            &[packages(LOCK).expect("lock")],
             only,
             prereleases,
             DEFAULT_BASE,
@@ -240,8 +195,8 @@ mod tests {
         });
         outdated(
             "php",
-            &[r#"{"require":{"acme/shop":"^1.0"}}"#.to_owned()],
-            &[lock.to_string()],
+            &[requirements(r#"{"require":{"acme/shop":"^1.0"}}"#).expect("manifest")],
+            &[packages(&lock.to_string()).expect("lock")],
             &[],
             prereleases,
             DEFAULT_BASE,

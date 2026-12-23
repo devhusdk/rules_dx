@@ -1,30 +1,22 @@
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure,
-    configured_node_argv, configured_pnpm_argv, dependency_sets, npm_env, strings,
+    BackendError, BackendPlan, CheckPlan, Request, Selection, configured_node_argv,
+    configured_pnpm_argv, dependency_sets, npm_env, strings,
 };
 use dx_adopt::dependency_sets::NpmBackend;
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        closure,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
     let backend = dependency_sets::npm_backend(set)?;
-    let command = match *request {
+    let command = match *selection {
         Selection::Full => match backend {
             Some(NpmBackend::Yarn) => strings(&["install", "--mode=update-lockfile"]),
             Some(NpmBackend::Npm) => {
@@ -54,15 +46,17 @@ pub(super) fn plan(
     })
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        offline,
+        head,
+        closure,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
             let backend = dependency_sets::npm_backend(set)?;
             let mut command = match backend {

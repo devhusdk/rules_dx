@@ -80,7 +80,10 @@ pub(crate) const UV: Hub = Hub {
 pub(crate) const HUBS: &[Hub] = &[
     Hub {
         ecosystem: Ecosystem::Composer,
-        locks: &[("composer.lock.json", "{}"), ("composer.lock", "{}")],
+        locks: &[
+            ("composer.lock.json", "{}"),
+            ("composer.lock", "{\"packages\": []}"),
+        ],
         module: [
             r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")"#,
             r#"composer.lock(name = "deps", lock = "//app:composer.lock.json")"#,

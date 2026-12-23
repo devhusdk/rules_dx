@@ -1,8 +1,8 @@
 use super::npm_cargo::{cargo_fetch, cargo_set};
 use super::{no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, MAVEN_COURSIER_ENV, MAVEN_ONE_PACKAGE, UvClosure,
-    check_configured, host_env_refusal, plan_configured, strings,
+    BackendError, BackendPlan, CheckPlan, MAVEN_COURSIER_ENV, MAVEN_ONE_PACKAGE, Request,
+    UvClosure, check_configured, host_env_refusal, plan_configured, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
@@ -43,15 +43,15 @@ fn dx_written_maven_set_runs_the_lock_step() {
     let dir = catalog_workspace("{\n  \"__DX_INPUTS_SHA256\": \"x\"\n}\n");
     let jvm = dir.path().join("jvm").display().to_string();
     let run = |request: &Selection| {
-        plan_configured(
-            dir.path(),
-            &catalog_set(),
-            request,
-            false,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+        plan_configured(&Request {
+            workspace: dir.path(),
+            set: &catalog_set(),
+            selection: request,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let Ok(BackendPlan::Run { argv, .. }) = run(&Selection::Full) else {
         panic!("expected a run");
@@ -66,15 +66,15 @@ fn dx_written_maven_set_runs_the_lock_step() {
     ));
     let Ok(CheckPlan::Run {
         argv: check_argv, ..
-    }) = check_configured(
-        dir.path(),
-        &catalog_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    }) = check_configured(&Request {
+        workspace: dir.path(),
+        set: &catalog_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     else {
         panic!("expected a check run");
     };
@@ -87,15 +87,15 @@ fn dx_written_maven_set_runs_the_lock_step() {
 #[test]
 fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
     let dir = catalog_workspace("{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}\n");
-    let plan = plan_configured(
-        dir.path(),
-        &catalog_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let plan = plan_configured(&Request {
+        workspace: dir.path(),
+        set: &catalog_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("maven update");
     assert_eq!(
         plan,
@@ -114,15 +114,15 @@ fn configured_maven_update_runs_only_its_pin_target() {
         vec!["--output_base=/ob".to_owned()],
     );
     let set = maven_set("tools", "tool_maven");
-    let plan = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &head,
-        &UvClosure::default(),
-    )
+    let plan = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &UvClosure::default(),
+    })
     .expect("maven update");
     assert_eq!(
         plan,
@@ -156,15 +156,15 @@ fn configured_maven_check_fetches_without_repin_env() {
         ),
     ] {
         assert_eq!(
-            check_configured(
-                ws(),
-                &set,
-                &Selection::Full,
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
                 offline,
-                false,
-                &no_head(),
-                &UvClosure::default()
-            )
+                frozen: false,
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            })
             .expect("maven check"),
             CheckPlan::Run {
                 argv: cargo_fetch(&no_head(), &args),
@@ -195,15 +195,15 @@ fn configured_maven_refuses_offline_frozen_and_packages() {
         ),
     ] {
         assert_eq!(
-            plan_configured(
-                ws(),
-                &set,
-                &Selection::Full,
+            plan_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
                 offline,
                 frozen,
-                &no_head(),
-                &UvClosure::default()
-            ),
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            }),
             Err(want)
         );
     }
@@ -213,27 +213,27 @@ fn configured_maven_refuses_offline_frozen_and_packages() {
         reason: MAVEN_ONE_PACKAGE,
     });
     assert_eq!(
-        plan_configured(
-            ws(),
-            &set,
-            &packages,
-            false,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        ),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
         unsupported
     );
     assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &packages,
-            false,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        ),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
         unsupported.map(|_: BackendPlan| CheckPlan::Pinned)
     );
 }

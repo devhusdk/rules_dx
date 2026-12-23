@@ -349,30 +349,30 @@ fn plan_target(
 ) -> Result<CheckPlan, BackendError> {
     let head = invocation.bazel_head();
     match mode {
-        RunMode::Update => backend::plan_configured(
+        RunMode::Update => backend::plan_configured(&backend::Request {
             workspace,
-            &target.set,
-            &target.request,
-            invocation.offline,
-            invocation.frozen,
-            &head,
+            set: &target.set,
+            selection: &target.request,
+            offline: invocation.offline,
+            frozen: invocation.frozen,
+            head: &head,
             closure,
-        )
+        })
         .map(|plan| match plan {
             BackendPlan::Run { argv, env } => CheckPlan::Run { argv, env },
             BackendPlan::Staged(run) => CheckPlan::Staged(run),
             BackendPlan::Sequence(runs) => CheckPlan::Sequence(runs),
             BackendPlan::Noop => CheckPlan::Pinned,
         }),
-        RunMode::Check => backend::check_configured(
+        RunMode::Check => backend::check_configured(&backend::Request {
             workspace,
-            &target.set,
-            &target.request,
-            invocation.offline,
-            invocation.frozen,
-            &head,
+            set: &target.set,
+            selection: &target.request,
+            offline: invocation.offline,
+            frozen: invocation.frozen,
+            head: &head,
             closure,
-        ),
+        }),
     }
 }
 

@@ -1,0 +1,29 @@
+load("@rules_dx//appimage:defs.bzl", "appimage_package")
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//msix:defs.bzl", "msix_package")
+
+cc_binary(
+    name = "old",
+    srcs = ["old.cc"],
+)
+
+appimage_package(
+    name = "hello_appimage",
+    app_name = "hello",
+    binary = ":old",
+    desktop = "hello.desktop",
+    icon = "hello.svg",  # keep
+    notice = ["NOTICE.txt"],
+    version = "1.0",
+)
+
+msix_package(
+    name = "old_msix",
+    binary = ":old",
+    display_name = "Hello",
+    identity_name = "Example.Hello",
+    logo = "logo.png",
+    notice = ["NOTICE.txt"],
+    publisher = "CN=Store",  # keep
+    version = "1.0.0.0",
+)

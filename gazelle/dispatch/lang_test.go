@@ -92,6 +92,39 @@ func TestGenerateRulesRecordsOtherGenUnion(t *testing.T) {
 	}
 }
 
+func TestGenerateRulesFinishesPackagesOfLaterLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		langs []string
+		want  []string
+	}{
+		{"all languages", nil, []string{"corpus_sources", "module_srcs"}},
+		{"without the finishing language", []string{"swift", languageName}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(common.EnvIntendedManifest, filepath.Join(t.TempDir(), "intended.json"))
+			c := freshConfig(t)
+			c.Langs = tc.langs
+			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_rust_corpus true\n# gazelle:dx_module_srcs true\n")
+			composedByName()["rust"]().Configure(c, "", root)
+			l := &dispatchLang{}
+			l.Before(context.Background())
+			library := rule.NewRule("swift_library", "greeter")
+			result := l.GenerateRules(language.GenerateArgs{Config: c, Dir: filepath.Join(c.RepoRoot, "greeter"), Rel: "greeter", OtherGen: []*rule.Rule{library}})
+			var names []string
+			for _, r := range result.Gen {
+				names = append(names, r.Name())
+			}
+			if len(l.errors) != 0 || !slices.Equal(names, tc.want) || len(result.Imports) != len(names) {
+				t.Errorf("generated %v with errors %v, want %v", names, common.Messages(l.errors), tc.want)
+			}
+			if recorded := l.manifest.Visited[0].Gen; len(recorded) != 1+len(tc.want) {
+				t.Errorf("recorded %d rules, want the library and %v", len(recorded), tc.want)
+			}
+		})
+	}
+}
+
 func TestUnionLoadsCoverAllExtensions(t *testing.T) {
 	loads := unionApparentLoads(func(string) string { return "" })
 	for _, want := range []string{

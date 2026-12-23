@@ -29,7 +29,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      "ZigModuleInfo",
      "zig_module_info",
      "zig_module_specifications",
-@@ -303,11 +304,26 @@ def _references_auto_c(root_module):
+@@ -300,11 +301,26 @@ def _references_auto_c(root_module):
                  return True
      return False
  
@@ -57,7 +57,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      zig_cache_output(
          zigtoolchaininfo = zigtoolchaininfo,
          args = args,
-@@ -657,6 +673,12 @@ def zig_build_impl(ctx, *, kind):
+@@ -652,6 +668,12 @@ def zig_build_impl(ctx, *, kind):
              "zig_shared_library": ("build-lib", "shared_library", "ZigBuildSharedLib"),
          }[kind]
  
@@ -70,7 +70,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      args = ctx.actions.args()
      args.use_param_file("@%s")
  
-@@ -665,6 +687,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -660,6 +682,7 @@ def zig_build_impl(ctx, *, kind):
          settings = settings,
          zigtargetinfo = zigtargetinfo,
          args = args,
@@ -78,7 +78,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      )
  
      link_args = args
-@@ -676,6 +699,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -671,6 +694,7 @@ def zig_build_impl(ctx, *, kind):
              settings = settings,
              zigtargetinfo = zigtargetinfo,
              args = link_args,
@@ -86,7 +86,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          )
          link_args.add_all(root_module.module_context.zigopts)
  
-@@ -825,6 +849,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -820,6 +844,7 @@ def zig_build_impl(ctx, *, kind):
          root_module = root_module,
          args = args,
          c_module = c_module,
@@ -94,7 +94,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      )
  
      transitive_inputs.append(root_module.transitive_inputs)
-@@ -843,7 +868,10 @@ def zig_build_impl(ctx, *, kind):
+@@ -838,7 +863,10 @@ def zig_build_impl(ctx, *, kind):
          env = {
              "ZIG_GLOBAL_CACHE_DIR": zigtoolchaininfo.zig_cache,
              "ZIG_LOCAL_CACHE_DIR": zigtoolchaininfo.zig_cache,
@@ -106,7 +106,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      ) | zig_exec_group_action_kwargs()
  
      linkopts = location_expansion(
-@@ -994,6 +1022,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -974,6 +1002,7 @@ def zig_build_impl(ctx, *, kind):
                  settings = settings,
                  zigtargetinfo = zigtargetinfo,
                  args = runtime_args,
@@ -114,7 +114,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
              )
  
              # -lc sets builtin.link_libc, affecting runtime/panic code and
-@@ -1019,7 +1048,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -999,7 +1028,7 @@ def zig_build_impl(ctx, *, kind):
                  runtime_output = ctx.actions.declare_file(ctx.label.name + ".compiler_rt.raw.bc")
                  runtime_args.add_all(["-fllvm", "-fno-libllvm", "-fno-lld", "-fno-emit-bin"])
              runtime_args.add(runtime_output, format = "--verbose-llvm-bc=%s" if cc_codegen else "-femit-bin=%s")

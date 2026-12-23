@@ -253,12 +253,15 @@ def _staged(ctx, files):
     return staged | {STAGED + "/" + link.path: text for link, text in zip(links, texts)}
 
 def _impl(ctx):
+    if bool(ctx.attr.pending) != bool(ctx.attr.expected or ctx.attr.intermittent):
+        fail("pending needs a difference in expected or intermittent, and they need pending")
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
     compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing)
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
         "expected": ctx.attr.expected,
+        "intermittent": ctx.attr.intermittent,
         "pending": ctx.attr.pending,
         "problems": compared.problems,
         "staged": ctx.workspace_name + "/" + STAGED,
@@ -294,9 +297,10 @@ rebuilt_identical_test = rule(
         ),
         "compiles": attr.string_list(doc = "Mnemonics that have to be among the compared actions."),
         "compiles_nothing": attr.string(doc = "Why the test may compare only files that Bazel writes itself."),
-        "expected": attr.string_list(doc = "The differences behind pending, each as a mnemonic and the end of a file name: `Javac:.jdeps`. Instead of a mnemonic, `unseen` stands for a file whose action the test does not see, `results` for a default output or a runfile that only one build has, and `compiles` for a mnemonic of compiles that the test does not compare. Any other problem fails the test."),
+        "expected": attr.string_list(doc = "The differences behind pending, each as a mnemonic and the end of a file name: `Javac:.jdeps`. Instead of a mnemonic, `unseen` stands for a file whose action the test does not see, `results` for a default output or a runfile that only one build has, and `compiles` for a mnemonic of compiles that the test does not compare. Any other problem fails the test, and so does a difference that is gone."),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
-        "pending": attr.string(doc = "The issue about the differences in expected. The test then passes with them and fails when there is none."),
+        "intermittent": attr.string_dict(doc = "Differences in the form of expected that only some runs show, each with the reason. The test passes with and without them."),
+        "pending": attr.string(doc = "The issue about the differences in expected and intermittent."),
         "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",

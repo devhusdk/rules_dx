@@ -85,7 +85,14 @@ const BUILDIFIER: ToolCase = ToolCase {
 };
 
 const TYPOS: ToolCase = ToolCase {
-    args: &["--isolated", "--format", "json", "--", "${files}"],
+    args: &[
+        "--isolated",
+        "--force-exclude",
+        "--format",
+        "json",
+        "--",
+        "${files}",
+    ],
     dirty: exit(
         2,
         concat!(
@@ -97,6 +104,7 @@ const TYPOS: ToolCase = ToolCase {
     fix: Some(ToolFix {
         args: &[
             "--isolated",
+            "--force-exclude",
             "--write-changes",
             "--no-check-filenames",
             "--format",

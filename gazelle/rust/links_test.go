@@ -60,11 +60,8 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 			args.File = file
 			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
-			result := l.GenerateRules(args)
-			var got []string
-			for _, e := range l.errors {
-				got = append(got, e.Message)
-			}
+			result := fixture.GenerateAndFinish(l, args)
+			got := fixture.Refusals(t, l)
 			if !slices.EqualFunc(got, tc.want, func(message, prefix string) bool {
 				return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, "not a regular file")
 			}) {

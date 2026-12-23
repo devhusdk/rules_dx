@@ -1,3 +1,5 @@
+//go:build !windows
+
 package rust
 
 import (
@@ -60,7 +62,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 		{"BUILD link to a directory", "", "fixtures/BUILD", link("a"), nil, nil, nil},
 		{"BUILD link to itself", "", "fixtures/BUILD", link("BUILD"), []string{"rust: skipped fixtures/BUILD: "}, nil, nil},
 		{"folder no rule lists", "", "data", lock, unlessRoot("rust: skipped data: "), nil, nil},
-		{"folder a rule lists", listing, "data", lock, nil, unlessRoot("rust: : open "), nil},
+		{"folder a rule lists", listing, "data", lock, unlessRoot("rust: skipped data: "), unlessRoot("rust: : open "), nil},
 		{"folder in a fixture", "", "fixtures/a/shut", lock, unlessRoot("rust: skipped fixtures/a/shut: "), nil, nil},
 		{"fixture BUILD", "", "fixtures/a/BUILD.bazel", lock, unlessRoot("rust: skipped fixtures/a/BUILD.bazel: "), unlessRoot("rust: fixtures/a: read BUILD.bazel: "), nil},
 	} {
@@ -86,14 +88,11 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 			l := &rustLang{}
 			listed := map[string][]string{}
 			notes := stderrOf(t, func() {
-				for _, r := range l.GenerateRules(args).Gen {
+				for _, r := range fixture.GenerateAndFinish(l, args).Gen {
 					listed[r.Name()] = append(r.AttrStrings("starlark_srcs"), r.AttrStrings("markdown_srcs")...)
 				}
 			})
-			var errors []string
-			for _, e := range l.errors {
-				errors = append(errors, e.Message)
-			}
+			errors := fixture.Refusals(t, l)
 			for _, check := range []struct{ got, want []string }{{notes, tc.notes}, {errors, tc.errors}} {
 				if !slices.EqualFunc(check.got, check.want, strings.HasPrefix) {
 					t.Errorf("messages = %q, want %q", check.got, check.want)

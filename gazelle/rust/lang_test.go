@@ -1585,7 +1585,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	fixture.Write(t, root, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nserde_json = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n[lib]\npath = \"src/lib.rs\"\n")
 	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
+	result := fixture.GenerateAndFinish(l, withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root, Exts: map[string]interface{}{languageName: &rustConfig{corpus: true}}},
 		Dir:          filepath.Join(root, "crates/app"),
 		Rel:          "crates/app",
@@ -2121,7 +2121,7 @@ func TestCorpusKeepsExistingTagsAndCollectsNamedBuildFiles(t *testing.T) {
 		Dir:          root,
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel", "x.BUILD.bazel", "README.md"},
-	}, false)
+	})
 	if len(plan.gen) != 1 {
 		t.Fatalf("generated %v, want one target", plan.gen)
 	}
@@ -2150,7 +2150,7 @@ func TestCorpusLeavesATargetOfAnotherKind(t *testing.T) {
 		Dir:          root,
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel", "README.md"},
-	}, false)
+	})
 	if len(plan.gen) != 0 {
 		t.Errorf("generated %v, want nothing", plan.gen)
 	}
@@ -2170,7 +2170,7 @@ func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
 		Dir:          root,
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel", "README.md", "guide.md"},
-	}, false)
+	})
 	if len(plan.gen) != 1 || !reflect.DeepEqual(plan.gen[0].AttrStrings("markdown_srcs"), []string{"README.md"}) {
 		t.Errorf("generated %v, want one target with README.md only", plan.gen)
 	}
@@ -2192,7 +2192,7 @@ func TestCorpusLeavesFilesAnotherPackagesCorpusTargetLists(t *testing.T) {
 		Rel:          "lang",
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel", "README.md", "defs.bzl"},
-	}, true)
+	})
 	if len(plan.errs) != 0 || len(plan.gen) != 0 {
 		t.Errorf("generated %v with errors %v, want nothing", plan.gen, plan.errs)
 	}
@@ -2212,7 +2212,7 @@ func TestCorpusKeepsTheLabelsOfOtherPackagesItLists(t *testing.T) {
 		Rel:          "lang/private/quality",
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel", "lang.bzl"},
-	}, true)
+	})
 	got := map[string][]string{}
 	for _, r := range plan.gen {
 		got[r.Name()] = append(r.AttrStrings("markdown_srcs"), r.AttrStrings("starlark_srcs")...)
@@ -2233,7 +2233,7 @@ func TestCorpusCoversNewBuildFileFromOtherLanguage(t *testing.T) {
 		Dir:          root,
 		RegularFiles: []string{"tool.py"},
 		OtherGen:     []*rule.Rule{rule.NewRule("python_library", "tool")},
-	}, false)
+	})
 	if len(plan.errs) != 0 || len(plan.gen) != 1 || plan.gen[0].Name() != "corpus_sources" ||
 		!reflect.DeepEqual(plan.gen[0].AttrStrings("starlark_srcs"), []string{"BUILD.bazel"}) {
 		t.Errorf("generated %v with errors %v, want corpus_sources over BUILD.bazel", plan.gen, plan.errs)
@@ -2285,7 +2285,7 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		Dir:          root,
 		File:         file,
 		RegularFiles: []string{"BUILD.bazel"},
-	}, false)
+	})
 	var starlark *rule.Rule
 	for _, r := range plan.gen {
 		if r.Name() == "corpus_sources" {
@@ -2305,6 +2305,42 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	}
 	if starlark == nil || !reflect.DeepEqual(starlark.AttrStrings("starlark_srcs"), want) {
 		t.Errorf("corpus_sources = %+v, want %v", starlark, want)
+	}
+}
+
+func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
+	const generated = "real_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n)\n"
+	for _, tc := range []struct {
+		name, build string
+		corpus      bool
+		want        []string
+	}{
+		{"corpus on", generated, true, nil},
+		{"corpus off", generated, false, []string{corpusName}},
+		{"another name", strings.ReplaceAll(generated, corpusName, "prose"), false, nil},
+		{"computed sources", strings.ReplaceAll(generated, `["a.md"]`, `glob(["*.md"])`), false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg", map[string]string{"pkg/BUILD.bazel": tc.build, "pkg/a.md": ""}, []string{"BUILD.bazel", "a.md"})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "pkg", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: tc.corpus}}
+			l := &rustLang{}
+			if early := l.GenerateRules(args); len(early.Gen) != 0 || len(early.Empty) != 0 {
+				t.Errorf("GenerateRules generated %v and removed %v, want neither", early.Gen, early.Empty)
+			}
+			result, errs := l.FinishPackage(args)
+			var removed []string
+			for _, r := range result.Empty {
+				removed = append(removed, r.Name())
+			}
+			if len(errs) != 0 || !slices.Equal(removed, tc.want) {
+				t.Errorf("removed %v with errors %v, want %v", removed, errs, tc.want)
+			}
+		})
 	}
 }
 

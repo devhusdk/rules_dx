@@ -159,3 +159,8 @@ pub fn recursive_dir(text: &str) -> Option<&str> {
 pub fn is_valid_pattern(text: &str) -> bool {
     parse_pattern(text).is_some()
 }
+
+#[must_use]
+pub fn is_target(text: &str) -> bool {
+    parse_pattern(text).is_some_and(|pattern| pattern.kind == PatternKind::Target)
+}

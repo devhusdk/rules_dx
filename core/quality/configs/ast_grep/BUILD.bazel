@@ -41,6 +41,7 @@ write_file(
 write_source_files(
     name = "pack",
     files = {"config.yml": ":pack_gen"},
+    visibility = ["//core/modules:__pkg__"],
 )
 
 dx_tool_config(

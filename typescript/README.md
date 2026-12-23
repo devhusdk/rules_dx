@@ -96,12 +96,12 @@ dx lint
 dx typecheck
 ```
 
-To lint with `eslint` too, add it in `dx.toml`. dx binds an
+To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
 `eslint.config.mjs` at the workspace root:
 
-```toml
-[families.typescript]
-lint = ["+eslint"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "typescript", lint = ["+eslint"])
 ```
 
 ### Browser tests

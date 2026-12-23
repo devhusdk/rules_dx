@@ -45,6 +45,8 @@ pub enum AdoptError {
     ReadModuleFile { detail: String },
     #[error("scaffold path escapes the workspace root: {path}")]
     ScaffoldEscapesRoot { path: String },
+    #[error("{detail}")]
+    Settings { detail: DxError },
     #[error("unknown shell {shell:?}: want bash|zsh|fish|powershell")]
     UnknownShell { shell: String },
     #[error("watch failed: {detail}")]
@@ -69,7 +71,8 @@ impl AdoptError {
             | Self::LoadModuleFile { ref detail }
             | Self::ModulePin { ref detail, .. }
             | Self::ParseFile { ref detail, .. }
-            | Self::PathIo { ref detail } => detail.location().cloned(),
+            | Self::PathIo { ref detail }
+            | Self::Settings { ref detail } => detail.location().cloned(),
             Self::ReadFile { ref path, .. } if Path::new(path).is_relative() => {
                 Some(Location::new(path.as_str()))
             }

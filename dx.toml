@@ -5,18 +5,6 @@ remote = "grpcs://remote.buildbuddy.io"
 [coverage]
 min = 100
 
-[families.toml]
-format = ["taplo"]
-lint = ["taplo", "typos"]
-
-[families.oci_image]
-
-[families.jupyter]
-
-[families.xml]
-
-[families.protobuf]
-
 [generate]
 targets = [
   "//core/modules:update_lang_projections",

@@ -30,7 +30,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 - Each tool has one base profile.
 - A tool shared by several families uses the root profile.
-- `dx.toml` is rejected when families that share a tool disagree about it.
+- The tool choices are the tags of the `dx` module extension. Bazel and dx read them from one definition.
 
 ## Rule IDs
 

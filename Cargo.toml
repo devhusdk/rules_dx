@@ -126,6 +126,7 @@ members = [
   "cli/sbom",
   "cli/sbom/schema",
   "cli/semver",
+  "cli/settings",
   "cli/setup",
   "cli/shard_writer",
   "cli/shim",

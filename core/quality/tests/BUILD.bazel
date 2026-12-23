@@ -21,6 +21,7 @@ load("//core/quality:policy_tests.bzl", "policy_analysis_tests", "policy_profile
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
+load("//core/quality:settings_tests.bzl", "settings_unit_tests")
 load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
@@ -174,6 +175,8 @@ policy_analysis_tests(name = "policy_analysis")
 coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
+
+settings_unit_tests(name = "settings_unit")
 
 workspace_repo_unit_tests(name = "workspace_repo_unit")
 

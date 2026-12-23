@@ -109,11 +109,11 @@ and reports syntax and AST errors. It also fails on
 `// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
-To typecheck, turn on `zig` in `dx.toml`:
+To typecheck, turn on `zig` in `MODULE.bazel`:
 
-```toml
-[families.zig]
-typecheck = ["+zig"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "zig", typecheck = ["+zig"])
 ```
 
 `dx typecheck` then replays the compile action of each `zig_binary` and

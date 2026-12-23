@@ -220,7 +220,7 @@ def _root_file(rctx, names):
 
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
-    policy = json.decode(rctx.getenv("DX_POLICY") or "{}")
+    policy = json.decode(rctx.attr.policy)
     configs = {}
     off = []
     clippy_toml = None
@@ -248,6 +248,9 @@ def _dx_workspace_repo_impl(rctx):
 
 dx_workspace_repo = repository_rule(
     implementation = _dx_workspace_repo_impl,
-    environ = ["DX_FAMILIES", "DX_POLICY"],
-    doc = "Binds the root tool configs and the dx.toml policy that `dx` passes in .dx/bazelrc; without --repo_env=DX_FAMILIES it holds the shipped defaults.",
+    attrs = {
+        "policy": attr.string(default = "{}", doc = "JSON of the disabled families and of the tools of each family that differs from the curated defaults."),
+    },
+    environ = ["DX_FAMILIES"],
+    doc = "Binds the policy and the root tool configs of the families that `dx` lists in .dx/bazelrc; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
 )

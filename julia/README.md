@@ -76,12 +76,15 @@ to drop both, or turn them off for the whole build in `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`julialint` and `typos` run by default. Turn on the others in `dx.toml`:
+`julialint` and `typos` run by default. Turn on the others in `MODULE.bazel`:
 
-```toml
-[families.julia]
-format = ["+julia_format"]
-typecheck = ["+jet"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "julia",
+    format = ["+julia_format"],
+    typecheck = ["+jet"],
+)
 ```
 
 | Command | Tool | Override flag |

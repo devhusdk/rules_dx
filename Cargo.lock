@@ -2033,7 +2033,6 @@ dependencies = [
 name = "dx_generate"
 version = "0.0.0"
 dependencies = [
- "serde_json",
  "thiserror 2.0.20",
 ]
 
@@ -2270,6 +2269,14 @@ version = "0.0.0"
 dependencies = [
  "semver",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "dx_settings"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

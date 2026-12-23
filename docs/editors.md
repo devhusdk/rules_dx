@@ -71,7 +71,7 @@ The `@pypi` hub is the Bazel repository that holds the Python packages from
 
 The settings use the `.cache/dx/bin` links for `ruff.path`, `biome.lsp.bin`,
 `shellcheck.executablePath` and `clangd.path`. ruff, biome and shellcheck are
-only set when `dx.toml` selects them.
+only set when a selected language runs them.
 
 ## VS Code extensions
 

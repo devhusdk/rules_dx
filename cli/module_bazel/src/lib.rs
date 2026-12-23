@@ -121,6 +121,25 @@ fn rules_dx_repo_with<E>(
         .unwrap_or_else(|| RULES_DX.to_owned()))
 }
 
+#[must_use]
+#[inline]
+pub fn rules_dx_labels(files: &[(Option<String>, ModuleFile)], label: &str) -> Vec<String> {
+    let repo = files
+        .iter()
+        .find_map(|entry| repo_in_file(&entry.1))
+        .unwrap_or(RULES_DX);
+    let mut labels = vec![format!("@{repo}{label}")];
+    if files.iter().any(|entry| {
+        entry
+            .1
+            .calls_named("module")
+            .any(|call| call.str("name") == Some(RULES_DX))
+    }) {
+        labels.push(label.to_owned());
+    }
+    labels
+}
+
 fn repo_in_file(file: &ModuleFile) -> Option<&str> {
     match file
         .calls_named("module")

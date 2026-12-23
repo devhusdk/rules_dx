@@ -61,12 +61,16 @@ fn go_files_get_the_gopls_view() {
 }
 
 #[test]
-fn broken_dx_toml_is_an_error() {
-    let root = dx_test_scratch::tempdir("broken-dx-toml");
-    fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
+fn a_bad_tag_is_an_error() {
+    let root = dx_test_scratch::tempdir("bad-tag");
+    fs::write(
+        root.path().join("MODULE.bazel"),
+        "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(lint = [])\n",
+    )
+    .expect("write");
     let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
-    let expected = "dx.toml:1:15: invalid TOML: unclosed array, expected `]`";
+    let expected = "MODULE.bazel:2: `dx.tools` needs `language`";
     assert_eq!(
         [error.to_string(), plan_error.to_string()],
         [expected, expected]

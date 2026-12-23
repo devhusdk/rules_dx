@@ -90,14 +90,14 @@ fn entry(
 }
 
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
-    let config = dx_config::load(workspace)?;
+    let settings = dx_settings::load(workspace)?;
     let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace))
         .map_err(|error| {
             DxError::failure(error.to_string())
                 .with_location(Some(Location::within(workspace, error.path())))
         })?;
     let root_files = root_names(workspace)?;
-    let tools = dx_generate::selected_configs(config.as_ref(), &families)?;
+    let tools = dx_generate::selected_configs(&settings, &families);
     let mut entries: Vec<Entry> = tools
         .into_iter()
         .filter_map(|tool| entry(workspace, tool, &root_files).transpose())

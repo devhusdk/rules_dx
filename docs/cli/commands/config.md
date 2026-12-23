@@ -1,6 +1,6 @@
 # Config Reference
 
-Use this page to see which config file each tool reads and to set up `dx.toml`, `security.toml` and `license.toml`.
+Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `dx.toml`, `security.toml` and `license.toml`.
 
 All three files live in the workspace root, the directory that holds `MODULE.bazel`. All three are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
 
@@ -87,26 +87,63 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | `override` when the root file already exists, a missing base file, or a `dx.toml` dx cannot load. |
+| `1` | `override` when the root file already exists, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
 | `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
 | `3` | dx could not run git or read a file. |
 
+## MODULE.bazel
+
+Picks the tools of each language. dx and plain `bazel` both read these tags:
+
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.settings(skip_tools = ["typos"])
+dx.tools(language = "rust", lint = ["clippy"])
+dx.tools(language = "go", disabled = True)
+```
+
+Without a tag, every language found in the tree runs its default tools with the shipped config.
+
+- Only the tags of the root module count, also those in a file it includes with `include()`.
+- Write each tag as a plain call with literal values. dx rejects a tag in a list comprehension or with a computed value.
+- An unknown name fails the run with the file and line of the tag.
+
+### dx.settings
+
+Settings of the whole workspace. Write it at most once.
+
+| Attribute | Type | Default | Meaning |
+|---|---|---|---|
+| `skip_tools` | list of strings | `[]` | Tools dropped from every language, such as `["typos"]`. |
+
+### dx.tools
+
+The tools of one language. Write at most one tag per language. A list you leave out keeps the default tools. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists them. A language that is not listed there has none, so nothing checks it until you add its tag.
+
+| Attribute | Type | Default | Meaning |
+|---|---|---|---|
+| `language` | string | required | The language or file type, such as `"python"` or `"toml"`. |
+| `lint` | list of strings | default tools | Tools that lint the language. |
+| `format` | list of strings | default tools | Tools that format the language. |
+| `typecheck` | list of strings | default tools | Tools that typecheck the language. |
+| `disabled` | boolean | `False` | Turns the whole language off. |
+
+A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
+
+Each language supports its own tools for each list. Any other tool fails the run, and the error lists the ones you can use:
+
+```text
+MODULE.bazel:9: language `yaml` has no `format` tool `yamllint`; choose from `yamlfmt`
+```
+
+A tool that does not run on your platform is still a valid choice.
+
 ## dx.toml
 
-Picks the tools of each language family and what dx leaves out.
-
-With no `dx.toml`, every family found in the tree runs its curated tools with the shipped config. dx writes the `.dx/` directory from this file. Never edit `.dx/` by hand.
-
-Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every family and tool id. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json), a release asset.
+Holds the other settings of dx. Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every key. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json), a release asset.
 
 ```toml
 #:schema https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json
-
-[families.rust]
-lint = ["clippy", "typos"]
-
-[families.go]
-disabled = true
 
 [scope]
 exclude = ["//third_party/..."]
@@ -116,8 +153,6 @@ exclude = ["//third_party/..."]
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `skip_tools` | array of strings | `[]` | Tool ids dropped from every family, such as `["typos"]`. An unknown id fails the run. |
-| `families` | table | empty | Per-family settings, keyed by family id. An unknown id fails the run. |
 | `scope` | table | empty | What dx leaves out. |
 | `large_files` | table | empty | Files the large-file check skips. |
 | `check` | table | empty | Extra checks for `dx check`. |
@@ -125,27 +160,6 @@ exclude = ["//third_party/..."]
 | `git` | table | empty | The base branch of the commit subject check, the released patch check and `min_changed_lines`. See below. |
 | `coverage` | table | empty | Coverage minimums. See below. |
 | `cache` | table | empty | The remote cache every build uses. See below. |
-
-### dx.toml `[families.<id>]`
-
-Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools). A family that is not listed there has none, so nothing checks it until you add its table.
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `lint` | array of strings | curated | Tool ids that lint the family. |
-| `format` | array of strings | curated | Tool ids that format the family. |
-| `typecheck` | array of strings | curated | Tool ids that typecheck the family. |
-| `disabled` | boolean | `false` | Turns the whole family off. |
-
-A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+pydoclint", "-typos"]` under `[families.python]`. Mixing the two forms fails the run.
-
-Each family supports its own tools for each capability. Any other tool id fails the run, and the error lists the ones you can use:
-
-```text
-family `yaml` in dx.toml has no `format` tool `yamllint`; choose from `yamlfmt`
-```
-
-A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[scope]`
 

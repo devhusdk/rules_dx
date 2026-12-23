@@ -209,9 +209,9 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 
 ## The `.dx` tree
 
-Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
+Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with the `dx` tags in `MODULE.bazel`. It writes:
 
-- The `.dx/bazelrc` preset, with the language families of the tree and what `dx.toml` changes.
+- The `.dx/bazelrc` preset, with the languages of the tree and of the `dx.tools` tags.
 - The tool bases under `.cache/dx/config/`.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.

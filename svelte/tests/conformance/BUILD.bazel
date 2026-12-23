@@ -78,6 +78,13 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "Hello.svelte › {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["SvelteBuild"],
+        "targets": [
+            "//svelte/tests/fixtures/app:site",
+            "//svelte/tests/fixtures/app:site_ssr",
+        ],
+    },
     lang = "svelte",
     not_applicable = {
         "build_test": "svelte has no binary rule",

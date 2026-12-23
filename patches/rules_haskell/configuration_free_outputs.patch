@@ -1,0 +1,78 @@
+Upstream: held (tweag/rules_haskell)
+Why: The interface files, the package cache and the linked binary do not name the output directory of the configuration, so they are the same in every configuration
+--- a/haskell/experimental/private/module.bzl
++++ b/haskell/experimental/private/module.bzl
+@@ -248,7 +248,9 @@
+     optp_args.add_all(cc.cpp_flags)
+     optp_args.set_param_file_format("multiline")
+     hs.actions.write(optp_args_file, optp_args)
+-    args.add(optp_args_file, format = "-optP@%s")
++    # GHC records this path in the interface file, and it names the output directory of the configuration.
++    if cc.cpp_flags:
++        args.add(optp_args_file, format = "-optP@%s")
+ 
+     args.add_all(cc.include_args)
+ 
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -186,7 +186,9 @@
+     optp_args.add_all(cc.cpp_flags)
+     optp_args.set_param_file_format("multiline")
+     hs.actions.write(optp_args_file, optp_args)
+-    compile_flags.append("-optP@" + optp_args_file.path)
++    # GHC records this path in the interface file, and it names the output directory of the configuration.
++    if cc.cpp_flags:
++        compile_flags.append("-optP@" + optp_args_file.path)
+ 
+     compile_flags += cc.include_args
+ 
+--- a/haskell/private/actions/link.bzl
++++ b/haskell/private/actions/link.bzl
+@@ -105,6 +105,15 @@
+     )
+     return linker_flags_file
+ 
++def _links_with_lld(linker_flags, ghc_flags):
++    """Returns whether the last flag that names a linker names LLD."""
++    linkers = [
++        flag
++        for flag in linker_flags + [flag.removeprefix("-optl") for flag in ghc_flags]
++        if flag.startswith(("-fuse-ld=", "--ld-path="))
++    ]
++    return bool(linkers) and linkers[-1].endswith("lld")
++
+ def link_binary(
+         hs,
+         cc,
+@@ -233,6 +242,17 @@
+         args.add("-optl@{}".format(extra_ldflags_file.path))
+         input_files.append(extra_ldflags_file)
+ 
++    if not hs.toolchain.is_darwin and not hs.toolchain.is_windows and _links_with_lld(cc.linker_flags, hs.toolchain.ghcopts + compiler_flags):
++        # GHC stores the paths of the object files in this section for `ghc --make`, which Bazel does not use.
++        # The paths name the output directory of the configuration. Only LLD knows OVERWRITE_SECTIONS.
++        discard_link_info = hs.actions.declare_file(executable.basename + ".discard_link_info.lds")
++        hs.actions.write(
++            discard_link_info,
++            "OVERWRITE_SECTIONS { /DISCARD/ : { *(.debug-ghc-link-info) } }\n",
++        )
++        args.add(discard_link_info, format = "-optl%s")
++        input_files.append(discard_link_info)
++
+     hs.toolchain.actions.run_ghc(
+         hs,
+         cc,
+--- a/haskell/private/cc_libraries.bzl
++++ b/haskell/private/cc_libraries.bzl
+@@ -216,10 +216,7 @@
+     if not hs.toolchain.is_darwin and cc_dynamic_libs:
+         opts.append("-Wl,--no-as-needed")
+         for lib in cc_dynamic_libs:
+-            opts.extend([
+-                "-L" + lib.dirname,
+-                "-l" + get_lib_name(lib),
+-            ])
++            opts.append("-l" + get_lib_name(lib))
+         opts.append("-Wl,--as-needed")
+ 
+     return opts

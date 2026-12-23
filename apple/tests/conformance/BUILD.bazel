@@ -55,6 +55,7 @@ dx_conformance_suite(
     expected = "hello world",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {"compiles": ["SwiftCompile"]},
     lang = "apple",
     not_applicable = {
         "coverage_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",

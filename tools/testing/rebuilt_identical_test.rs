@@ -20,6 +20,7 @@ mod tests {
 
     const FAILURES: &[(&str, &[&str])] = &[
         ("ASPECT_INPUT", &[UNSEEN, "_no_action.note of "]),
+        ("COMPILES_MISSING", &["the test compares no Missing action"]),
         ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
         ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
         ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
@@ -28,10 +29,26 @@ mod tests {
             &["RebuiltIdenticalToy, and it cannot be replayed: tools has no "],
         ),
         ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
+        ("LINK", &["no spawn action"]),
         ("NO_ACTION", &["no spawn action"]),
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
+        ("PENDING_OTHER_FILE", &["_random_random.txt (", REPLAY]),
+        ("PENDING_OTHER_MNEMONIC", &["_random_random.txt (", REPLAY]),
+        ("PENDING_REPLAY_ERROR", &["it cannot be replayed"]),
+        (
+            "PENDING_STABLE",
+            &[
+                "no difference RebuiltIdenticalToy:.txt: remove it from the pending line that names #1",
+            ],
+        ),
+        (
+            "PENDING_VANISHED",
+            &["no difference RebuiltIdenticalToy:_gone.txt: remove it"],
+        ),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
         ("REPLAYED_RANDOM", &["_no_action.note (", REPLAY]),
+        ("RUNFILE", &["_random_random.txt (", REPLAY]),
+        ("SYMLINK", &["_symlink.link (", REBUILD]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
@@ -39,6 +56,7 @@ mod tests {
             &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
         ),
         ("TOOL_OUTPUT", &["both builds use one output of "]),
+        ("TOOL_RUNFILE", &["both builds use one output of "]),
         ("TREE", &["_tree_random/sub/file (", REPLAY]),
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
         ("UNMAPPED", &["_unmapped_random.txt (", REBUILD]),
@@ -55,7 +73,7 @@ mod tests {
             "UNSTABLE_OUTPUT",
             &[
                 "the unstable RebuiltIdenticalToy of ",
-                " writes a default output: ",
+                " writes a default output or a runfile: ",
             ],
         ),
     ];
@@ -83,17 +101,32 @@ mod tests {
     #[test]
     fn a_stable_target_passes() {
         for toy in [
+            "COMPILES",
             "EXTERNAL_GIVEN",
             "FIXED",
             "FIXED_TREE",
+            "LINK_WITH_REASON",
             "LISTED_TOOL",
             "LINK_INPUT",
             "MODE",
             "REPLAYED_FIXED",
+            "STABLE_RUNFILE",
             "TWO_STABLE_CONFIGURATIONS",
             "UNSTABLE_INTERMEDIATE",
         ] {
             assert_eq!(run(toy), (true, String::new()), "{toy}");
+        }
+    }
+    #[test]
+    fn a_pending_target_passes_and_shows_its_differences() {
+        for (toy, shown) in [
+            ("PENDING", REPLAY),
+            ("PENDING_INTERMITTENT", " this time: a reason"),
+            ("PENDING_UNSEEN", UNSEEN),
+        ] {
+            let (passed, stderr) = run(toy);
+            assert!(passed, "{toy}: {stderr}");
+            assert!(stderr.contains(shown), "{toy}: {stderr}");
         }
     }
 }

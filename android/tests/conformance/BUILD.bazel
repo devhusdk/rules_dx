@@ -36,6 +36,10 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["Javac"],
+        "targets": [":conformance"],
+    },
     lang = "android",
     not_applicable = {
         "build_test": "an APK runs on a device, not on the host",

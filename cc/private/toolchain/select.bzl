@@ -9,7 +9,7 @@ load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr", "dx_symlink_executable", "dx_symlink_executable_name")
 load(":bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 
-visibility(["//cc/tests", "//cc/tests/fixtures/custom_gcc", "//cc/tests/fixtures/foreign_cmake", "//cc/tests/fixtures/gcc_coverage", "//cc/tests/fixtures/llvm_windows_cross", "//cc/tests/gcc_cross", "//cc/tests/gcc_linux_arm64", "//cc/tests/gcc_linux_x86_64", "//cc/tests/msvc_cross", "//cc/tests/msvc_x86_64", "//cc/tests/windows_resources", "//cuda/tests", "//go/tests/fixtures/cgo", "//julia/private/runtime", "//python/tests", "//python/tests/fixtures/native_ext", "//python/tests/sdist_native", "//qt/tests", "//rust/tests/fixtures/native_call", "//tools/testing/hermetic"])
+visibility(["//cc/tests", "//cc/tests/fixtures/custom_gcc", "//cc/tests/fixtures/foreign_cmake", "//cc/tests/fixtures/gcc_coverage", "//cc/tests/fixtures/llvm_windows_cross", "//cc/tests/gcc_cross", "//cc/tests/gcc_linux_arm64", "//cc/tests/gcc_linux_x86_64", "//cc/tests/msvc_cross", "//cc/tests/msvc_x86_64", "//cc/tests/windows_resources", "//cuda/tests", "//go/tests/fixtures/cgo", "//haskell/tests", "//julia/private/runtime", "//python/tests", "//python/tests/fixtures/native_ext", "//python/tests/sdist_native", "//qt/tests", "//rust/tests/fixtures/native_call", "//tools/testing/hermetic"])
 
 _COMPILER = str(Label("//cc:compiler"))
 

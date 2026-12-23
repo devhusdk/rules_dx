@@ -108,13 +108,13 @@ _reader = rule(
     },
 )
 
-def _link_impl(ctx):
+def _dangling_impl(ctx):
     link = ctx.actions.declare_symlink(ctx.label.name)
     ctx.actions.symlink(output = link, target_path = "missing/target")
     return [DefaultInfo(files = depset([link]))]
 
-_link = rule(
-    implementation = _link_impl,
+_dangling = rule(
+    implementation = _dangling_impl,
     doc = "Writes a link to a path that does not exist, which Bazel does not resolve.",
 )
 
@@ -149,12 +149,32 @@ _template = rule(
 )
 
 def _tool_output_impl(ctx):
-    return [DefaultInfo(files = ctx.attr.built[DefaultInfo].files)]
+    link = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.symlink(output = link, target_file = ctx.files.built[0])
+    return [DefaultInfo(files = depset([link]) if ctx.attr.linked else ctx.attr.built[DefaultInfo].files)]
 
 _tool_output = rule(
     implementation = _tool_output_impl,
-    doc = "Returns outputs built in the exec configuration, which both builds share.",
-    attrs = {"built": attr.label(cfg = "exec", mandatory = True, doc = "The target.")},
+    doc = "Returns outputs built in the exec configuration, which both builds share, or a link to one.",
+    attrs = {
+        "built": attr.label(cfg = "exec", mandatory = True, doc = "The target."),
+        "linked": attr.bool(doc = "Return a link of the target configuration."),
+    },
+)
+
+def _runner_impl(ctx):
+    link = ctx.actions.declare_symlink(ctx.label.name + ".link")
+    ctx.actions.symlink(output = link, target_path = ctx.bin_dir.path if ctx.attr.varying_link else "elsewhere")
+    return [DefaultInfo(files = ctx.attr.built[DefaultInfo].files, runfiles = ctx.runfiles(files = ctx.files.data + [link]))]
+
+_runner = rule(
+    implementation = _runner_impl,
+    doc = "Returns the outputs of one target and runs with those of others and an unresolved symlink.",
+    attrs = {
+        "built": attr.label(mandatory = True, doc = "The target with the default outputs."),
+        "data": attr.label_list(mandatory = True, doc = "The targets with the runfiles."),
+        "varying_link": attr.bool(doc = "Let the symlink name the output directory."),
+    },
 )
 
 _TOYS = {
@@ -179,7 +199,7 @@ _READERS = {
     "external_given": {"noted": [_EXTERNAL]},
     "external_input": {"noted": [_EXTERNAL]},
     "external_intermediate": {"passed_on": [_EXTERNAL]},
-    "link_input": {"compile_data": ["link"], "mapped": True},
+    "link_input": {"compile_data": ["dangling"], "mapped": True},
     "replayed_fixed": {"passed_on": ["fixed_note"]},
     "replayed_random": {"passed_on": ["no_action"]},
     "two_configurations": {"modes": ["random_in_opt"]},
@@ -189,7 +209,7 @@ _READERS = {
 
 def rebuilt_identical_behaviour_test(name):
     """Declares the toy targets, each with a manual rebuilt_identical_test, and the test name that runs them all."""
-    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["fixed_note", "hidden_tool", "link", "no_action", "template", "tool_output"]}
+    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["dangling", "fixed_note", "hidden_tool", "link", "no_action", "runfile", "stable_runfile", "symlink", "template", "tool_output", "tool_runfile"]}
     for toy, kwargs in _TOYS.items():
         _toy(name = toys[toy][1:], testonly = True, tags = ["manual"], tool = ":rebuilt_identical_toy", **kwargs)
     for toy, kwargs in _READERS.items():
@@ -198,12 +218,26 @@ def rebuilt_identical_behaviour_test(name):
     _toy(name = toys["hidden_tool"][1:], testonly = True, contents = ["fixed"], hidden_tool = ":" + name + "_tool_provider", tags = ["manual"])
     _template(name = toys["template"][1:], testonly = True, src = toys["fixed_tree"], tags = ["manual"])
     _tool_output(name = toys["tool_output"][1:], testonly = True, built = toys["fixed"], tags = ["manual"])
+    _tool_output(name = toys["link"][1:], testonly = True, built = toys["fixed"], linked = True, tags = ["manual"])
+    for toy, dep in {"runfile": "random", "stable_runfile": "mode", "symlink": "mode", "tool_runfile": "tool_output"}.items():
+        _runner(name = toys[toy][1:], testonly = True, built = toys["fixed"], data = [toys[dep]], tags = ["manual"], varying_link = toy == "symlink")
     native.filegroup(name = toys["no_action"][1:], srcs = ["rebuilt_identical_tests.bzl"], tags = ["manual"])
     native.filegroup(name = toys["fixed_note"][1:], srcs = ["rebuilt_identical_tests.bzl"], tags = ["fixed", "manual"])
-    _link(name = toys["link"][1:], testonly = True, tags = ["manual"])
-    tests = {toy: {"targets": [target]} for toy, target in toys.items() if toy not in ["fixed_note", "link"]} | {
+    _dangling(name = toys["dangling"][1:], testonly = True, tags = ["manual"])
+    tests = {toy: {"targets": [target]} for toy, target in toys.items() if toy not in ["dangling", "fixed_note"]} | {
         "external_given": {"given_toolchains": ["cc"], "targets": [toys["external_given"]]},
+        "compiles": {"compiles": ["RebuiltIdenticalToy"], "targets": [toys["fixed"]]},
+        "compiles_missing": {"compiles": ["Missing"], "targets": [toys["fixed"]]},
+        "link_with_reason": {"compiles_nothing": "it is a link", "targets": [toys["link"]]},
         "listed_tool": {"targets": [toys["hidden_tool"]], "tools": [":rebuilt_identical_toy"]},
+        "pending": {"expected": ["RebuiltIdenticalToy:_random_random.txt"], "pending": "#1", "targets": [toys["random"]]},
+        "pending_intermittent": {"intermittent": {"RebuiltIdenticalToy:.txt": "a reason"}, "pending": "#1", "targets": [toys["fixed"]]},
+        "pending_other_file": {"intermittent": {"RebuiltIdenticalToy:_other.txt": "a reason"}, "pending": "#1", "targets": [toys["random"]]},
+        "pending_other_mnemonic": {"intermittent": {"Other:_random_random.txt": "a reason"}, "pending": "#1", "targets": [toys["random"]]},
+        "pending_replay_error": {"intermittent": {"RebuiltIdenticalToy:.txt": "a reason"}, "pending": "#1", "targets": [toys["hidden_tool"]]},
+        "pending_stable": {"expected": ["RebuiltIdenticalToy:.txt"], "pending": "#1", "targets": [toys["fixed"]]},
+        "pending_unseen": {"expected": ["unseen:_no_action.note"], "pending": "#1", "targets": [toys["aspect_input"]]},
+        "pending_vanished": {"expected": ["RebuiltIdenticalToy:_random_random.txt", "RebuiltIdenticalToy:_gone.txt"], "pending": "#1", "targets": [toys["random"]]},
         "unstable_intermediate": {"targets": [toys["unmapped_input"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
         "unstable_mapped": {"targets": [toys["compile_data"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
         "unstable_missing": {"targets": [toys["fixed"]], "unstable_mnemonics": ["Missing"]},

@@ -1,6 +1,6 @@
 load("//cc:defs.bzl", "cc_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//msix:defs.bzl", "msix_package")
+load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -24,6 +24,11 @@ msix_package(
     version = "1.0.0.0",
 )
 
+msix_sign(
+    name = "conformance_sign",
+    package = ":conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -35,7 +40,10 @@ dx_conformance_suite(
     identical = {
         "compiles": ["DxMsix"],
         "given_toolchains": ["cc"],
-        "targets": [":conformance"],
+        "targets": [
+            ":conformance",
+            ":conformance_sign",
+        ],
     },
     lang = "msix",
     not_applicable = {

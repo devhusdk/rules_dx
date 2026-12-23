@@ -36,7 +36,7 @@ dx_conformance_suite(
     failing_test = ":conformance",
     identical = {
         "compiles_nothing": "the target is its sources and files that Bazel writes",
-        "targets": [":schemas"],
+        "targets": ["//kubernetes/tests:schemas"],
     },
     lang = "kubernetes",
     not_applicable = {

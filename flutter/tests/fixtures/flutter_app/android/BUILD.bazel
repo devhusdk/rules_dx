@@ -8,7 +8,10 @@ flutter_android_app(
     application_id = "dk.devhus.flutterapp",
     platforms = ["android_x86_64"],
     tags = ["manual"],
-    visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
+    visibility = [
+        "//flutter/tests/conformance:__pkg__",
+        "//flutter/tests/fixtures/flutter_app/apk:__pkg__",
+    ],
 )
 
 flutter_android_app(

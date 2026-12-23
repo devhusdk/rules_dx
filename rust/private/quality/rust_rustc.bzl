@@ -18,6 +18,7 @@ DxRustcInfo = provider(
     fields = {
         "diagnostics": "list of File",
         "from_clippy": "bool: diagnostics is the Clippy output, which also holds clippy and unused dependency findings",
+        "sources": "list of File: the sources of DxClippyInfo",
     },
 )
 
@@ -101,19 +102,20 @@ def _dx_rustc_aspect_impl(target, ctx):
     forwarded = forwarded_info(ctx.rule.attr, DxRustcInfo)
     if forwarded != None:
         return [forwarded]
+    sources = target[DxClippyInfo].sources if DxClippyInfo in target else []
     if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
-        return [DxRustcInfo(diagnostics = target[DxClippyInfo].diagnostics, from_clippy = True)]
+        return [DxRustcInfo(diagnostics = target[DxClippyInfo].diagnostics, from_clippy = True, sources = sources)]
     if OutputGroupInfo not in target:
-        return [DxRustcInfo(diagnostics = [], from_clippy = False)]
+        return [DxRustcInfo(diagnostics = [], from_clippy = False, sources = sources)]
     groups = target[OutputGroupInfo]
     if hasattr(groups, "rustc_rmeta_output"):
-        return [DxRustcInfo(diagnostics = groups.rustc_rmeta_output.to_list(), from_clippy = False)]
+        return [DxRustcInfo(diagnostics = groups.rustc_rmeta_output.to_list(), from_clippy = False, sources = sources)]
     if not hasattr(groups, "rustc_output"):
-        return [DxRustcInfo(diagnostics = [], from_clippy = False)]
+        return [DxRustcInfo(diagnostics = [], from_clippy = False, sources = sources)]
     crate_info = _crate_info(target)
     if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.repo_root.startswith("external"):
-        return [DxRustcInfo(diagnostics = groups.rustc_output.to_list(), from_clippy = False)]
-    return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)], from_clippy = False)]
+        return [DxRustcInfo(diagnostics = groups.rustc_output.to_list(), from_clippy = False, sources = sources)]
+    return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)], from_clippy = False, sources = sources)]
 
 def _crate_info(target):
     if rust_common.crate_info in target:

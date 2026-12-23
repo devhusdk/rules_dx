@@ -74,19 +74,27 @@ def _impl(module_ctx):
     if version not in pins["versions"]:
         fail("python_version {} is not pinned; pinned: {}".format(version, ", ".join(pins["versions"])))
     index = PBS_STRIPPED.get(pins["release"], {})
+    archives = {}
     for triple in PLATFORMS:
         key = "{}/{}".format(version, triple)
         if key not in index:
             fail("python-build-standalone {} has no stripped {} in python/private/pbs_stripped.bzl".format(pins["release"], key))
-        filename, sha256 = index[key]
+        archives[triple] = index[key]
+    compilers = {
+        triple: ["{}/{}/{}".format(_PBS_BASE_URL, pins["release"], filename), sha256]
+        for triple, (filename, sha256) in archives.items()
+    }
+    for triple, (filename, _) in archives.items():
+        url, sha256 = compilers[triple]
         python_interpreter(
             name = _repo_name(triple),
             abi_flags = "",
+            bytecode_compilers = compilers,
             platform = triple,
             python_version = filename[len("cpython-"):filename.find("+")],
             sha256 = sha256,
             strip_prefix = "python",
-            url = "{}/{}/{}".format(_PBS_BASE_URL, pins["release"], filename),
+            url = url,
         )
     _hub(name = "dx_python_toolchains")
     return module_ctx.extension_metadata(reproducible = True)

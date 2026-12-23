@@ -534,6 +534,37 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
 }
 
 #[test]
+fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
+    let entry = |set: &str| UncoveredAcceptance {
+        set: set.to_owned(),
+        reason: "Test data.".to_owned(),
+        expires: "2027-01-01".to_owned(),
+        line: 0,
+    };
+    for (set, path, covered) in [
+        ("app/Cargo.lock", "app/Cargo.lock", true),
+        ("app/[id]/Cargo.lock", "app/[id]/Cargo.lock", true),
+        ("app", "app/Cargo.lock", false),
+        ("**/testdata/**", "testdata/Cargo.lock", true),
+        ("**/testdata/**", "go/testdata/a/b/go.sum", true),
+        ("**/testdata/**", "go/testdata2/go.sum", false),
+        ("app/*", "app/Cargo.lock", true),
+        ("app/*", "app/web/Cargo.lock", false),
+        ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
+        ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
+    ] {
+        assert_eq!(entry(set).covers_file(path), covered, "{set} {path}");
+        assert_eq!(
+            validate_uncovered(&entry(set), "2026-10-24"),
+            Ok(()),
+            "{set}"
+        );
+    }
+    let problem = validate_uncovered(&entry("app/[*"), "2026-10-24").expect_err("bad pattern");
+    assert!(problem.to_string().contains("app/[*"), "{problem}");
+}
+
+#[test]
 fn every_bad_entry_keeps_its_line_and_label() {
     let text = "\
 [[exception]]

@@ -27,7 +27,7 @@ mod tests {
 
         for line in &lines {
             let fields: Vec<&str> = line.split(' ').collect();
-            let &[lang, test, platform, issue] = fields.as_slice() else {
+            let &[lang, test, platform, issue, ref differences @ ..] = fields.as_slice() else {
                 out.push(format!("want '<lang> <test> <platform> #<issue>': {line}"));
                 continue;
             };
@@ -36,6 +36,17 @@ mod tests {
                 .is_none_or(|number| number.parse::<u32>().is_err())
             {
                 out.push(format!("want an issue such as #123: {line}"));
+            }
+            if differences.is_empty() == (test == "identical_test")
+                || !differences.iter().all(|difference| {
+                    difference
+                        .split_once(':')
+                        .is_some_and(|(kind, file)| !kind.is_empty() && !file.is_empty())
+                })
+            {
+                out.push(format!(
+                    "want <mnemonic>:<end of the file name> for identical_test only: {line}"
+                ));
             }
             let Some(known) = platforms.get(lang).and_then(Value::as_array) else {
                 out.push(format!("unknown language in: {line}"));
@@ -89,6 +100,7 @@ mod tests {
                 {"lang": "go", "capability": "pass_test", "platform": "macos_arm64", "status": "run"},
                 {"lang": "go", "capability": "coverage_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "coverage_test", "platform": "macos_arm64", "status": "pending"},
+                {"lang": "go", "capability": "identical_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "fail_test", "platform": "linux_x86_64", "status": "n/a"},
                 {"lang": "go", "capability": "fail_test", "platform": "macos_arm64", "status": "n/a"},
                 {"lang": "qt", "capability": "build_test", "platform": "*", "status": "pending"},
@@ -116,6 +128,20 @@ mod tests {
     #[test]
     fn star_line_for_empty_platform_language_passes() {
         assert_eq!(problems("\nqt build_test * #1\n", &manifest()).len(), 0);
+    }
+
+    #[test]
+    fn an_identical_test_line_names_its_differences() {
+        let line = "go identical_test linux_x86_64 #1";
+        assert_eq!(
+            problems(&format!("{line} Make:.o unseen:a.h"), &manifest()).len(),
+            0
+        );
+        assert!(bad(line));
+        assert!(bad(&format!("{line} Make")));
+        assert!(bad(&format!("{line} Make:")));
+        assert!(bad(&format!("{line} :.o")));
+        assert!(bad("go pass_test linux_x86_64 #1 Make:.o"));
     }
 
     #[test]

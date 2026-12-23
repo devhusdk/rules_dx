@@ -213,10 +213,7 @@ mod tests {
     #[test]
     fn holds_until_stdin_closes() {
         if std::env::var_os(HOLD).is_some() {
-            drop(std::io::Read::read_to_end(
-                &mut std::io::stdin(),
-                &mut Vec::new(),
-            ));
+            drop(io::Read::read_to_end(&mut io::stdin(), &mut Vec::new()));
         }
     }
 
@@ -233,7 +230,7 @@ mod tests {
 
     fn holder_running(test: &str) -> std::process::Command {
         let mut command = std::process::Command::new(std::env::current_exe().expect("exe"));
-        command
+        let _unused = command
             .args(["--exact", test])
             .env(HOLD, "1")
             .stdin(std::process::Stdio::piped())
@@ -297,7 +294,7 @@ mod tests {
         let error = path_appears(&path, Duration::ZERO).expect_err("absent");
         assert!(error.contains("appearing did not happen"), "{error}");
         let created = path.clone();
-        let writer = std::thread::spawn(move || {
+        let writer = thread::spawn(move || {
             std::fs::create_dir_all(created.parent().expect("parent"))?;
             std::fs::write(&created, "x")
         });

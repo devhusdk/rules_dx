@@ -88,7 +88,10 @@ dx_conformance_suite(
     failing_test = ":fail_subject_test",
     identical = {
         "compiles": ["SwiftCompile"],
-        "given_toolchains": ["cc"],
+        "given_toolchains": [
+            "cc",
+            "coreutils",
+        ],
     },
     lang = "swift",
     lock = {

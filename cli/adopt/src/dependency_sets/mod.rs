@@ -14,6 +14,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 pub use self::backends::{HexBackend, NpmBackend, hex_backend, npm_backend};
+pub(crate) use self::discovery::{GLOB_META, cargo_workspace_manifests};
 pub use self::discovery::{
     UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
 };

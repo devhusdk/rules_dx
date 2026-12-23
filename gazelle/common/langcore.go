@@ -454,6 +454,7 @@ type ParsedSource struct {
 	PackageErr error
 	Main       bool
 	MainClass  string
+	Launchable []string
 	Imports    []string
 	Facts      any
 	API        SourceAPI
@@ -579,7 +580,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				return testOwns(r) && (byName == nil || byName(r))
 			}
 		}
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, binaries, owns)))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -704,7 +705,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, binaries, owns))
+	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))
 		for _, c := range claimants {
@@ -764,6 +765,8 @@ type dirLibrary struct {
 	imports []string
 	mains   []mainSource
 	empty   bool
+
+	launchable map[string]bool
 }
 
 func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
@@ -911,6 +914,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	skipped := make(map[string]bool)
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
+	launchable := make(map[string]bool)
 	contents := make(map[string][]byte, len(sources))
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
@@ -943,6 +947,12 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		}
 		contents[file] = content
 		parsedSources[file] = parsed
+		for _, class := range parsed.Launchable {
+			if class == "" {
+				class = spec.fileClass(file)
+			}
+			launchable[class] = true
+		}
 		if spec.Parse != nil {
 			if parsed.PackageErr != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
@@ -1026,7 +1036,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	if android {
 		lib.SetAttr("platforms", []string{"android"})
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports, mains: mains}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports, mains: mains, launchable: launchable}, true
 }
 
 type ResolveSpec struct {

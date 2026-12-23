@@ -86,6 +86,7 @@ pub(super) fn wire_module<'tree>(
         Wiring::default()
     };
     wire_user_patches(workspace, apply, env.err, &mut wiring);
+    wire_cargo_members(request, env, &mut wiring);
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
         Err(error) => {
@@ -186,6 +187,122 @@ pub(super) fn seed_cargo_builds(
         }
     }
     unread_locks
+}
+
+pub(super) fn wire_cargo_members(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) {
+    let plan = match dx_adopt::plan_cargo_members(env.tree) {
+        Ok(Some(plan)) => plan,
+        Ok(None) => {
+            wire_stale_cargo_lock(request, env, wiring);
+            return;
+        }
+        Err(error) => {
+            wiring.failed(env.err, unread("Cargo workspace members", &error));
+            return;
+        }
+    };
+    let path = &plan.edit.path;
+    let changes = [("add", &plan.added), ("drop", &plan.gone)]
+        .into_iter()
+        .filter(|change| !change.1.is_empty())
+        .map(|(verb, dirs)| format!("{verb} {}", dirs.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if !request.applies() {
+        wiring.pending(
+            env.err,
+            format!("{path} members are out of date: {changes}; run dx generate --apply"),
+        );
+        return;
+    }
+    match write_cargo_members(request, env, &plan.edit) {
+        Ok(()) => wiring.info(env.err, format!("wrote {path} members: {changes}")),
+        Err(detail) => wiring.failed(
+            env.err,
+            format!("{path} members not written ({changes}): {detail}"),
+        ),
+    }
+}
+
+fn wire_stale_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let lock = Ecosystem::Cargo.lockfile();
+    match dx_adopt::cargo_lock_is_stale(env.tree) {
+        Ok(false) => {}
+        Ok(true) if !request.applies() => wiring.pending(
+            env.err,
+            format!(
+                "{lock} is out of step with the Cargo workspace members; run dx generate --apply"
+            ),
+        ),
+        Ok(true) => {
+            match cargo_update(request, env).and_then(|update| run_cargo_update(env, &update)) {
+                Ok(()) => wiring.info(env.err, format!("wrote {lock}")),
+                Err(detail) => wiring.failed(env.err, format!("{lock} not written: {detail}")),
+            }
+        }
+        Err(error) => wiring.failed(env.err, unread(lock, &error)),
+    }
+}
+
+fn write_cargo_members(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    edit: &dx_adopt::ModuleEdit,
+) -> Result<(), String> {
+    let write = |change: &dx_adopt::ModuleEdit| {
+        dx_adopt::write_module_edit(env.workspace, change).map_err(|error| error.to_string())
+    };
+    if !fs::metadata(env.workspace.join(Ecosystem::Cargo.lockfile()))
+        .is_ok_and(|meta| meta.len() > 0)
+    {
+        return write(edit);
+    }
+    let update = cargo_update(request, env)?;
+    write(edit)?;
+    let locked = run_cargo_update(env, &update);
+    if locked.is_err() {
+        write(&dx_adopt::ModuleEdit {
+            new: edit.old.clone(),
+            old: edit.new.clone(),
+            path: edit.path.clone(),
+        })?;
+    }
+    locked
+}
+
+fn cargo_update(request: &GenerateRequest, env: &Env<'_>) -> Result<backend::CargoRun, String> {
+    let closure = uv_tools::configured_cargo_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+    );
+    let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
+    backend::cargo_workspace_update(manifest.display().to_string(), &closure)
+        .map_err(|error| error.coded())
+}
+
+fn run_cargo_update(env: &Env<'_>, update: &backend::CargoRun) -> Result<(), String> {
+    let lock = Ecosystem::Cargo.lockfile();
+    let host = common::windows_env();
+    let pairs: Vec<(&str, &str)> = update
+        .1
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .chain(host.iter().map(|pair| (pair.0, pair.1.as_str())))
+        .collect();
+    match env.runner.run_hermetic(&update.0, env.workspace, &pairs) {
+        Ok(status) if status.code == Some(0i32) => Ok(()),
+        Ok(status) => Err(format!(
+            "{lock}: cargo update --workspace exited {}",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("{lock}: cargo update --workspace: {error}")),
+    }
 }
 
 pub(super) fn wire_pnpm_settings(

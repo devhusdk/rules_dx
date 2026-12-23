@@ -1,0 +1,36 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
+
+kotlin_library(
+    name = "classes",
+    srcs = [
+        "Named.kt",
+        "Nested.kt",
+        "Single.kt",
+        "my-tool.kt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_binary(
+    name = "Named",
+    main_class = "classes.Cli",
+    runtime_deps = [":classes"],
+)
+
+kotlin_binary(
+    name = "Nested",
+    main_class = "classes.Nested",
+    runtime_deps = [":classes"],
+)
+
+kotlin_binary(
+    name = "Single",
+    main_class = "classes.Single",
+    runtime_deps = [":classes"],
+)
+
+kotlin_binary(
+    name = "my-tool",
+    main_class = "classes.My_toolKt",
+    runtime_deps = [":classes"],
+)

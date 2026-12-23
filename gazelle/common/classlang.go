@@ -29,6 +29,7 @@ type ClassLangSpec struct {
 	TestClass      bool
 	Binary         bool
 	Binaries       *BinarySpec
+	FileClass      func(stem string) string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -64,7 +65,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	binaries := s.Binaries
 	if s.Binary {
-		binaries = &BinarySpec{MainClass: true}
+		binaries = &BinarySpec{MainClass: true, FileClass: s.FileClass}
 	}
 	spec := SingleLangSpec{
 		LanguageName:   s.LanguageName,

@@ -1,44 +1,11 @@
-use saphyr_parser::{Event, Parser};
-
 use dx_path_core::plain_relative;
-use quality_manifest::yaml_index::scan_yaml;
+use quality_manifest::yaml_index::strict_yaml;
 
 const URL: &str = "/capabilities/from/url";
 const FILE: &str = "/capabilities/from/file";
 
 pub fn check_config(text: &str) -> Result<(), String> {
-    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for item in Parser::new_from_str(body) {
-        let (event, _) = item.map_err(|err| format!("regal config is not valid YAML: {err}"))?;
-        let tagged = match event {
-            Event::Alias(_) => {
-                return Err("regal config may not use YAML aliases".to_owned());
-            }
-            Event::Scalar(_, _, _, tag)
-            | Event::MappingStart(_, tag)
-            | Event::SequenceStart(_, tag) => tag.is_some(),
-            _ => false,
-        };
-        if tagged {
-            return Err("regal config may not use YAML tags".to_owned());
-        }
-    }
-    let documents = scan_yaml(body, &[FILE]).map_err(|err| {
-        format!(
-            "regal config is not valid YAML at {}:{}: {}",
-            err.line + 1,
-            err.col + 1,
-            err.detail
-        )
-    })?;
-    for doc in documents {
-        if doc
-            .pointers
-            .keys()
-            .any(|pointer| pointer.split('/').any(|part| part == "<<"))
-        {
-            return Err("regal config may not use YAML merge keys".to_owned());
-        }
+    for doc in strict_yaml("regal config", text, &[FILE])? {
         if doc.pointers.contains_key(URL) {
             return Err(
                 "regal config may not set capabilities.from.url: dx runs regal offline".to_owned(),

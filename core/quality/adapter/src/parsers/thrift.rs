@@ -1,5 +1,7 @@
-use super::common::{self, FileFinding, ParseError, code_name, same_drive_path};
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use super::common::{
+    FileFinding, ParseError, code_name, digits, same_drive_path, severity_finding,
+};
+use crate::{TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
 
@@ -24,13 +26,6 @@ struct Scan {
     own_errors: usize,
 }
 
-fn number(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
 fn tagged<'input>(line: &'input str, kind: &str) -> Option<Tagged<'input>> {
     let body = line
         .strip_prefix('[')?
@@ -39,26 +34,19 @@ fn tagged<'input>(line: &'input str, kind: &str) -> Option<Tagged<'input>> {
     let (head, rest) = body.split_once(']')?;
     let (path, row) = head.rsplit_once(':')?;
     Some(Tagged {
-        line: number(row)?,
+        line: digits(row)?,
         path,
         rest: rest.trim(),
     })
 }
 
 fn finding(file: &str, severity: ToolSeverity, line: u64, message: &str) -> FileFinding {
-    let rule = if severity == ToolSeverity::Error {
-        "error"
-    } else {
-        "warning"
-    };
-    common::finding(
+    severity_finding(
         TOOL,
         file,
-        rule.to_owned(),
-        message.to_owned(),
         severity,
         TextPosition { line, column: 0 },
-        ColumnEncoding::Utf8,
+        message,
     )
 }
 

@@ -107,6 +107,16 @@ MARKDOWN_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_mdx_lychee_expression_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "mdx",
+        generated = {
+            "matrix/lychee_expression/page.mdx": "import logo from \"./logo.svg\";\n\n<img src={logo} alt=\"Logo\" />\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_markdown_lychee_fail",
         capability = "lint",
         tool = "lychee",

@@ -1,4 +1,4 @@
-# Hinted Ruff policy for the real-pipeline fixture, mirroring the workspace ruff.toml.
+# Hinted Ruff policy for the real-pipeline fixture.
 target-version = "py312"
 
 [lint]

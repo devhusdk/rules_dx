@@ -262,6 +262,20 @@ mod tests {
     }
 
     #[test]
+    fn a_state_that_cannot_be_read_names_the_line() {
+        let dir = set(GEMFILE);
+        let state = dir.path().join("Gemfile.lock");
+        fs::write(&state, "GEM\n  specs:\n    rainbow\n").expect("state");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("state");
+        assert_eq!(
+            error.to_string(),
+            "Gemfile.lock: cannot read the line \"rainbow\" on line 3"
+        );
+        fs::write(&state, "").expect("state");
+        assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
+    }
+
+    #[test]
     fn a_gemfile_that_cannot_be_locked_names_the_line() {
         for (gemfile, want) in [
             (

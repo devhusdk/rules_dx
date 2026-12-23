@@ -1,7 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_library = "js_library")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
 load("@rules_perl//perl:perl_binary.bzl", upstream_perl_binary = "perl_binary")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
@@ -94,8 +93,8 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
+        "biome_narrow/biome.json",
         "biome_profiles/biome.json",
-        "buildifier_cfg/.buildifier.json",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -112,12 +111,6 @@ exports_files(
     ],
 )
 
-copy_file(
-    name = "vale_profile",
-    src = "//core/quality/configs/vale:config.ini",
-    out = "vale_profile/.vale.ini",
-)
-
 genrule(
     name = "sqlfluff_profile",
     srcs = ["//core/quality/configs/sqlfluff:config.cfg"],
@@ -130,12 +123,6 @@ dx_tool_config(
     src = "vale_test.ini",
     data = ["styles/Dx/Markers.yml"],
     tool = "vale",
-)
-
-dx_tool_config(
-    name = "buildifier_cfg",
-    src = "buildifier_cfg/.buildifier.json",
-    tool = "buildifier",
 )
 
 dx_tool_config(
@@ -642,7 +629,7 @@ upstream_android_ownership_tests(
 
 real_source_target(
     name = "fixture_real_starlark",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     starlark_srcs = ["real_clean.bzl"],
 )
 
@@ -682,7 +669,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_mixed",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     toml_srcs = ["real_clean.toml"],
@@ -690,7 +677,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_no_lint",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     tags = ["no-lint"],
@@ -698,7 +685,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_no_format",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     tags = ["no-format"],

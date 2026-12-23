@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
 
 genrule(
     name = "mktemp_probe",
@@ -15,6 +16,18 @@ cp "$$dir/probe" $@
 build_test(
     name = "mktemp_action_test",
     targets = [":mktemp_probe"],
+)
+
+rust_test(
+    name = "bash_runfiles_test",
+    size = "small",
+    srcs = ["bash_runfiles_test.rs"],
+    crate_name = "bash_runfiles_test",
+    crate_root = "bash_runfiles_test.rs",
+    data = ["//core/msys2:bash"],
+    env = {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

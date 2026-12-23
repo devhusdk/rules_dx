@@ -22,6 +22,25 @@ JS_CASES = [
         config_files = [":biome_cfg/biome.json"],
     ),
     matrix_case(
+        name = "matrix_javascript_biome_narrowed_includes",
+        capability = "lint",
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "javascript",
+        generated = {
+            "matrix/biome_narrow_src/checked.js": "debugger;\n",
+            "matrix/biome_narrow_other/skipped.js": "debugger;\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_narrow/biome.json",
+            "//core/quality/configs/biome:config.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_narrow/biome.json"],
+    ),
+    matrix_case(
         name = "matrix_javascript_eslint_pass",
         capability = "lint",
         tool = "eslint",

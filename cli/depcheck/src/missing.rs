@@ -212,7 +212,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
             .package_names()
             .into_iter()
             .collect()),
-        Language::Ruby => Ok(crate::parse_paren_lock(lock)?.into_keys().collect()),
+        Language::Ruby => Ok(crate::parse_ruby_lock(lock)?.into_keys().collect()),
         Language::Perl => Ok(crate::parse_perl_lock(lock)?.into_keys().collect()),
         Language::Julia => Ok(crate::parse_julia_lock(lock)?.into_keys().collect()),
         Language::Zig => Ok(crate::parse_zig_lock(lock)?.into_keys().collect()),

@@ -1,0 +1,40 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+rust_library(
+    name = "crate_kinds_lib",
+    srcs = ["lib.rs"],
+    crate_name = "crate_kinds",
+    crate_root = "lib.rs",
+    edition = "2024",
+    deps = [
+        "@dx_rust_fixture_crates//const_format",
+        "@dx_rust_fixture_crates//proc-macro2",
+        "@dx_rust_fixture_crates//quote",
+    ],
+)
+
+rust_binary(
+    name = "crate_kinds",
+    srcs = ["main.rs"],
+    crate_name = "crate_kinds_bin",
+    crate_root = "main.rs",
+    edition = "2024",
+    deps = [
+        ":crate_kinds_lib",
+        "//rust/tests/fixtures/hello:hello_lib",
+        "@dx_rust_fixture_crates//anyhow",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)

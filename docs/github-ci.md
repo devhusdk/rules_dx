@@ -310,7 +310,7 @@ cosign verify-blob <asset> --bundle <asset>.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-`publish` gates the `release` job, which also needs a tag ref. With `publish: false`, the plan and dry run run on any ref and nothing is published. The `release.yml` that `dx init` writes has a `workflow_dispatch` with `publish` defaulting to `false`, so dispatching it from a branch only plans and dry-runs. Pass `true` on a tag to publish. Tag pushes always publish.
+`publish` gates the `release` job, which also needs a tag ref. With `publish: false`, the plan and the dry run work on any ref and nothing is published. The `release.yml` that `dx init` writes has a `workflow_dispatch` with `publish` defaulting to `false`, so dispatching it from a branch only plans and dry-runs. Pass `true` on a tag to publish. Tag pushes always publish.
 
 An existing `release.yml` keeps its triggers. Add the `workflow_dispatch` `publish` input by hand, and this line under `with:`:
 

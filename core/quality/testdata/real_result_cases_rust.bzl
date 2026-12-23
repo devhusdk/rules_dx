@@ -2,7 +2,7 @@
 
 visibility("private")
 
-def _generated_case(name, target, tool, capability, found, contains = []):
+def _generated_case(name, target, tool, capability, found, contains = [], absent = []):
     """A target whose generated input makes rules_rust compile links to its sources; found is the file and start byte of each finding."""
     package = "core/quality/testdata/rust_generated"
     return {
@@ -13,7 +13,7 @@ def _generated_case(name, target, tool, capability, found, contains = []):
         "capability": capability,
         "class": "rust",
         "contains": contains,
-        "absent": [],
+        "absent": absent,
         "diagnostics": [{"tool": tool, "path": package + "/" + path, "start_byte": start} for path, start in found],
         "typecheck_subject": capability == "typecheck",
         "linux_arm64": True,
@@ -146,6 +146,16 @@ RUST_CASES = [
         "clippy",
         "lint",
         [],
-        contains = ["/bin/core/quality/testdata/rust_generated/generated.rs:2:5: ", "clippy::len_zero"],
+        contains = ["generated file core/quality/testdata/rust_generated/generated.rs:2:5: ", "clippy::len_zero"],
+        absent = ["bazel-out/"],
+    ),
+    _generated_case(
+        "clippy_generated_data_included",
+        "includes_checked_in",
+        "clippy",
+        "lint",
+        [],
+        contains = ["core/quality/testdata/rust_generated/included.rs:2:5: ", "clippy::len_zero"],
+        absent = ["bazel-out/", "generated file"],
     ),
 ]

@@ -157,8 +157,6 @@ fn below_bin(exec_path: &str) -> Option<&str> {
     output.strip_prefix("bin/")
 }
 
-// Why: a rule may compile a link to a workspace source from bin. Bazel refuses a generated file
-// with the name of a source, so a checked file at the path below bin is always that source.
 #[must_use]
 #[inline]
 pub fn checked_source<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
@@ -173,6 +171,23 @@ pub fn checked_source<'input>(files: &[&'input str], path: &str) -> Option<&'inp
                 .copied()
                 .find(|file| dx_path_core::posix_str(file) == wanted)
         })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnconfiguredPath {
+    BelowBin(String),
+    Source(String),
+}
+
+#[must_use]
+#[inline]
+pub fn unconfigured_path(path: &str) -> UnconfiguredPath {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    below_bin(relative).map_or_else(
+        || UnconfiguredPath::Source(relative.to_owned()),
+        |below| UnconfiguredPath::BelowBin(below.to_owned()),
+    )
 }
 
 #[must_use]
@@ -1031,11 +1046,11 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, checked_source, code_name,
-        columned, expect_harmless, extend_last, external_source, finding, json_position, known,
-        known_native_for, known_relative, last_lines, lines, located, missing, numbered,
-        path_row_col, percent_decoded, prefixed, prefixed_for, require_error, require_findings,
-        row_col, unplaced, uri_path,
+        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, UnconfiguredPath,
+        checked_source, code_name, columned, expect_harmless, extend_last, external_source,
+        finding, json_position, known, known_native_for, known_relative, last_lines, lines,
+        located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
+        require_error, require_findings, row_col, unconfigured_path, unplaced, uri_path,
     };
     use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 
@@ -1063,6 +1078,22 @@ mod tests {
             ("other/pkg/lib.rs", None),
         ] {
             assert_eq!(checked_source(&files, path), checked, "{path}");
+        }
+    }
+
+    #[test]
+    fn an_unconfigured_path_does_not_name_the_configuration() {
+        let below = || UnconfiguredPath::BelowBin("pkg/x.rs".to_owned());
+        let source = || UnconfiguredPath::Source("pkg/x.rs".to_owned());
+        for (path, want) in [
+            ("bazel-out/k8-fastbuild/bin/pkg/x.rs", below()),
+            ("bazel-out/k8-opt-ST-1a2b/bin/pkg/x.rs", below()),
+            (r"bazel-out\x64\bin\pkg\x.rs", below()),
+            ("/b/execroot/_main/bazel-out/cfg/bin/pkg/x.rs", below()),
+            ("pkg/x.rs", source()),
+            ("/b/execroot/_main/pkg/x.rs", source()),
+        ] {
+            assert_eq!(unconfigured_path(path), want, "{path}");
         }
     }
 

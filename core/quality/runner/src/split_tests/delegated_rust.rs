@@ -146,7 +146,7 @@ fn clippy_places_and_fixes_a_finding_in_a_linked_source() {
 }
 
 #[test]
-fn a_finding_in_no_checked_file_keeps_its_raw_path_and_an_external_one_is_ignored() {
+fn a_finding_in_no_checked_file_names_the_file_without_the_configuration() {
     let log = |file: &str, code: &str| {
         message(
             "warning",
@@ -157,17 +157,27 @@ fn a_finding_in_no_checked_file_keeps_its_raw_path_and_an_external_one_is_ignore
         )
     };
     let generated = "bazel-out/k8-fastbuild/bin/src/generated.rs";
+    let linked = json!({"$message_type": "dx_linked_sources", "paths": ["src/part.rs"]});
     let text = lines(&[
         log(generated, "clippy::len_zero"),
         log(generated, "unused_variables"),
         log(generated, "unused_crate_dependencies"),
+        log("bazel-out/k8-opt/bin/src/part.rs", "unused_variables"),
+        log("src/direct.rs", "unused_variables"),
+        linked,
         log("external/dep/lib.rs", "unused_variables"),
         log("/rustc/abc/library/core/src/x.rs", "unused_variables"),
         message("warning", None, "2 warnings emitted", &[], &[]),
     ]);
-    for (tool, rules) in [
-        (&CLIPPY, vec!["clippy::len_zero", "unused_variables"]),
-        (&RUSTC, vec!["unused_variables"]),
+    let made = "generated file src/generated.rs:2:5: odd";
+    let shared = [
+        ("", "unused_variables", made),
+        ("", "unused_variables", "src/direct.rs:2:5: odd"),
+        ("", "unused_variables", "src/part.rs:2:5: odd"),
+    ];
+    for (tool, own) in [
+        (&CLIPPY, vec![("", "clippy::len_zero", made)]),
+        (&RUSTC, Vec::new()),
     ] {
         let result = reported(delegated(tool, LEN_ZERO, &text));
         let shown: Vec<(&str, &str, &str)> = result
@@ -181,11 +191,7 @@ fn a_finding_in_no_checked_file_keeps_its_raw_path_and_an_external_one_is_ignore
                 )
             })
             .collect();
-        let line = format!("{generated}:2:5: odd");
-        let want: Vec<(&str, &str, &str)> = rules
-            .into_iter()
-            .map(|rule| ("", rule, line.as_str()))
-            .collect();
+        let want: Vec<(&str, &str, &str)> = own.into_iter().chain(shared).collect();
         assert_eq!(shown, want, "{}", tool.id);
     }
 }

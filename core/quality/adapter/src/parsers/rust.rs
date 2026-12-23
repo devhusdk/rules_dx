@@ -1,12 +1,23 @@
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
-use super::common::{FileFinding, ParseError, checked_source, code_name, external_source, finding};
+use super::common::{
+    FileFinding, ParseError, UnconfiguredPath, checked_source, code_name, external_source, finding,
+    unconfigured_path,
+};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
 };
 
 const MAX_RELATED: usize = 32;
+
+const LINKED_MESSAGE_TYPE: &str = "dx_linked_sources";
+
+#[derive(Debug, Deserialize)]
+struct LinkedSources {
+    paths: Vec<String>,
+}
 
 #[derive(Debug, Deserialize)]
 struct ClippyMessage {
@@ -125,6 +136,7 @@ pub fn parse_unplaced(
     stderr: &[u8],
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    let linked: Vec<LinkedSources> = messages(tool, stderr, LINKED_MESSAGE_TYPE)?;
     let mut found = Vec::new();
     for diagnostic in diagnostics(tool, stderr)? {
         let rule_id = diagnostic.code.map_or_else(String::new, |rule| rule.code);
@@ -150,7 +162,7 @@ pub fn parse_unplaced(
         };
         found.push(finding(
             tool,
-            &span.file_name,
+            &shown_file(&linked, &span.file_name),
             rule_id,
             diagnostic.message,
             severity,
@@ -162,12 +174,20 @@ pub fn parse_unplaced(
 }
 
 fn diagnostics(tool: &'static str, stderr: &[u8]) -> Result<Vec<ClippyMessage>, ParseError> {
-    let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
+    messages(tool, stderr, "diagnostic")
+}
+
+fn messages<T: DeserializeOwned>(
+    tool: &'static str,
+    stream: &[u8],
+    message_type: &str,
+) -> Result<Vec<T>, ParseError> {
+    let stream_text = core::str::from_utf8(stream).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
     })?;
     let mut found = Vec::new();
-    for line in stderr_text.lines() {
+    for line in stream_text.lines() {
         if line.trim().is_empty() {
             continue;
         }
@@ -179,18 +199,29 @@ fn diagnostics(tool: &'static str, stderr: &[u8]) -> Result<Vec<ClippyMessage>, 
         if value
             .get("$message_type")
             .and_then(serde_json::Value::as_str)
-            != Some("diagnostic")
+            != Some(message_type)
         {
             continue;
         }
         found.push(
             serde_json::from_value(value).map_err(|err| ParseError::Shape {
                 tool,
-                detail: format!("malformed diagnostic: {err}"),
+                detail: format!("malformed {message_type}: {err}"),
             })?,
         );
     }
     Ok(found)
+}
+
+fn shown_file(linked: &[LinkedSources], path: &str) -> String {
+    match unconfigured_path(path) {
+        UnconfiguredPath::BelowBin(below)
+            if !linked.iter().any(|sources| sources.paths.contains(&below)) =>
+        {
+            format!("generated file {below}")
+        }
+        UnconfiguredPath::BelowBin(source) | UnconfiguredPath::Source(source) => source,
+    }
 }
 
 fn parse_rust_diagnostics(

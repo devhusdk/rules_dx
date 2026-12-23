@@ -131,6 +131,15 @@ impl<'files> Upstream<'files> {
         Ok(findings)
     }
 
+    fn joined(&self) -> Vec<u8> {
+        let mut stream = Vec::new();
+        for report in &self.reports {
+            stream.extend_from_slice(&report.bytes);
+            stream.push(b'\n');
+        }
+        stream
+    }
+
     fn ending(&self, suffix: &str) -> Option<&Report> {
         self.reports
             .iter()
@@ -609,8 +618,8 @@ pub fn pathless_diagnostics(
 ) -> Result<Vec<Diagnostic>, Failure> {
     let mut found = build_dep_diagnostics(tool_id, upstream)?;
     let unplaced = match tool_id {
-        "clippy" => upstream.each(tool_id, |bytes| parse_unplaced("clippy", bytes, rels))?,
-        "rustc" => upstream.each(tool_id, |bytes| parse_unplaced("rustc", bytes, rels))?,
+        "clippy" => parsed(tool_id, parse_unplaced("clippy", &upstream.joined(), rels))?,
+        "rustc" => parsed(tool_id, parse_unplaced("rustc", &upstream.joined(), rels))?,
         _ => Vec::new(),
     };
     found.extend(
@@ -676,14 +685,9 @@ fn build_dep_diagnostics(
 }
 
 fn rust_unused(tool_id: &str, upstream: &Upstream<'_>) -> Result<Vec<UnusedDependency>, Failure> {
-    let mut stream = Vec::new();
-    for report in &upstream.reports {
-        stream.extend_from_slice(&report.bytes);
-        stream.push(b'\n');
-    }
     parsed(
         tool_id,
-        rust_unused_deps::parse_unused_dependencies(&stream),
+        rust_unused_deps::parse_unused_dependencies(&upstream.joined()),
     )
 }
 

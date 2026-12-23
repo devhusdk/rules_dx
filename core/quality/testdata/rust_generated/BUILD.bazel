@@ -57,6 +57,17 @@ rust_library(
     tags = ["manual"],
 )
 
+rust_library(
+    name = "includes_checked_in",
+    srcs = ["includes_checked_in.rs"],
+    compile_data = [
+        "included.rs",
+        ":data",
+    ],
+    crate_root = "includes_checked_in.rs",
+    tags = ["manual"],
+)
+
 upstream_rust_library(
     name = "native_library",
     srcs = ["library.rs"],

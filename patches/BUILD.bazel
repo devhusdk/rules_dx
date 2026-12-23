@@ -5,7 +5,7 @@ load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":users.bzl", "USER_PATCHES", "user_patches_rs")
+load(":users.bzl", "ROOT_ONLY_PATCHES", "USER_PATCHES", "user_patches_rs")
 
 # gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
@@ -148,6 +148,12 @@ filegroup(
     name = "user_patch_files",
     srcs = [":user_patches_rs"],
     output_group = "patches",
+)
+
+filegroup(
+    name = "root_only_patches",
+    srcs = ["//patches/" + patch.replace("/", ":") for patch in ROOT_ONLY_PATCHES],
+    visibility = ["//cli/adopt:__pkg__"],
 )
 
 rust_library(

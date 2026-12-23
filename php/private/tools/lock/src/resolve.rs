@@ -1333,17 +1333,11 @@ fn releases_in(text: &str) -> Result<Constraint, String> {
 
 fn required(from: &str, name: &str, requirement: &str) -> Result<Constraint, Error> {
     let parsed = if from == ROOT {
-        range(requirement).and_then(|constraint| {
-            if ["@dev", ".x-dev"]
-                .iter()
-                .any(|dev| requirement.contains(dev))
-            {
-                Err(format!(
-                    "{requirement:?} asks for dev versions, and only stable releases lock"
-                ))
-            } else {
-                Ok(constraint)
-            }
+        range(requirement).and_then(|constraint| match constraint.prerelease() {
+            Some(stability) if !is_php(name) => Err(format!(
+                "{requirement:?} asks for {stability} versions, and only stable releases lock"
+            )),
+            _ => Ok(constraint),
         })
     } else {
         releases_in(requirement)

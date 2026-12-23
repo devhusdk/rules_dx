@@ -1,4 +1,5 @@
 use crate::ComposerVersion;
+use crate::composer::Stability;
 use core::mem;
 
 const BRANCH: u64 = 9_999_999;
@@ -27,6 +28,8 @@ enum Point {
 struct Alternative {
     all: Vec<Comparator>,
     branch: Option<String>,
+    flag: Option<Stability>,
+    implied: Option<Stability>,
 }
 
 struct Bound {
@@ -106,6 +109,20 @@ impl ComposerConstraint {
 
     #[must_use]
     #[inline]
+    pub fn prerelease(&self) -> Option<&'static str> {
+        let flag = self.0.iter().filter_map(|found| found.flag).min();
+        let implied = self.0.iter().filter_map(|found| found.implied).min();
+        match flag.or(implied)? {
+            Stability::Dev => Some("dev"),
+            Stability::Alpha => Some("alpha"),
+            Stability::Beta => Some("beta"),
+            Stability::ReleaseCandidate => Some("RC"),
+            Stability::Stable | Stability::Patch => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
     pub fn without_branches(mut self) -> Self {
         self.0.retain(|alternative| alternative.branch.is_none());
         self
@@ -142,14 +159,27 @@ impl Alternative {
         Ok(out)
     }
 
+    fn imply(&mut self, version: &ComposerVersion) {
+        let stability = version.stability();
+        self.implied = Some(self.implied.map_or(stability, |known| known.min(stability)));
+    }
+
     fn push(&mut self, op: Op, version: ComposerVersion) {
         self.all.push((op, Point::Version(version)));
     }
 
     fn read(&mut self, text: &str) -> Result<(), String> {
         let (head, flag) = text.split_once('@').unwrap_or((text, "stable"));
-        if !["dev", "alpha", "beta", "rc", "stable"].contains(&flag.to_ascii_lowercase().as_str()) {
-            return Err(format!("{text:?} does not name a stability after \"@\""));
+        let stability = match flag.to_ascii_lowercase().as_str() {
+            "dev" => Stability::Dev,
+            "alpha" => Stability::Alpha,
+            "beta" => Stability::Beta,
+            "rc" => Stability::ReleaseCandidate,
+            "stable" => Stability::Stable,
+            _ => return Err(format!("{text:?} does not name a stability after \"@\"")),
+        };
+        if text.contains('@') {
+            self.flag = Some(self.flag.map_or(stability, |known| known.min(stability)));
         }
         if head.split('.').all(is_wildcard) || head.is_empty() {
             return Ok(());
@@ -168,6 +198,7 @@ impl Alternative {
         }
         if let Some(rest) = head.strip_prefix('^') {
             let low = Bound::parse(rest)?;
+            self.imply(&low.exact);
             let zeros = low.parts.iter().take_while(|&&part| part == 0).count();
             let fixed = zeros.saturating_add(1).min(low.parts.len()).min(3);
             self.push(Op::Lt, above(&low.parts, fixed));
@@ -176,6 +207,7 @@ impl Alternative {
         }
         if let Some(rest) = head.strip_prefix('~') {
             let low = Bound::parse(rest)?;
+            self.imply(&low.exact);
             let open = usize::from(!low.series);
             let fixed = low.parts.len().saturating_sub(open).max(1);
             self.push(Op::Lt, above(&low.parts, fixed));
@@ -195,9 +227,12 @@ impl Alternative {
             .strip_prefix("==")
             .or_else(|| head.strip_prefix('='))
             .unwrap_or(head);
-        let point = match branch_name(exact) {
-            Some(name) => Point::Branch(name.to_owned()),
-            None => Point::Version(Bound::parse(without_reference(exact))?.exact),
+        let point = if let Some(name) = branch_name(exact) {
+            Point::Branch(name.to_owned())
+        } else {
+            let version = Bound::parse(without_reference(exact))?.exact;
+            self.imply(&version);
+            Point::Version(version)
         };
         if point.is_dev() {
             let _first = self.branch.get_or_insert_with(|| text.to_owned());
@@ -214,6 +249,7 @@ impl Alternative {
             return Ok(());
         }
         let mut bound = Bound::parse(text)?;
+        self.imply(&bound.exact);
         if !bound.modified && !flag.eq_ignore_ascii_case("stable") {
             bound = Bound::parse(&format!("{text}-{flag}"))?;
         }
@@ -524,6 +560,34 @@ mod tests {
             let constraint = parse(text);
             assert_eq!(constraint.branch(), branch, "{text}");
             assert_eq!(constraint.without_branches().is_empty(), only, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_constraint_asks_for_its_least_stable_flag_or_else_its_least_stable_version() {
+        for (text, want) in [
+            ("^1.0", None),
+            ("^1.0@stable", None),
+            ("1.0-p1", None),
+            ("1.2.*", None),
+            ("@dev", Some("dev")),
+            ("^1.0@DEV", Some("dev")),
+            ("^1.0@alpha", Some("alpha")),
+            ("*@beta", Some("beta")),
+            ("^1.0@RC", Some("RC")),
+            ("^1.0@rc || ^2.0@beta", Some("beta")),
+            ("^1.0 || 2.0.*@RC", Some("RC")),
+            ("^1.0-beta1", Some("beta")),
+            ("~1.0.1-a2", Some("alpha")),
+            ("1.0-RC1", Some("RC")),
+            (">=1.0 <2.0-dev", Some("dev")),
+            ("^1.0.x-dev", Some("dev")),
+            ("^1.0-RC1 || ^2.0-beta1", Some("beta")),
+            ("^1.0-beta1@stable", None),
+            ("^1.0-beta1 || ^2.0@RC", Some("RC")),
+            ("1.0-beta1 - 2.0", None),
+        ] {
+            assert_eq!(parse(text).prerelease(), want, "{text}");
         }
     }
 

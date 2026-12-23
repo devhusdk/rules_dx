@@ -162,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn a_branch_constraint_names_the_requirement() {
+    fn a_branch_or_prerelease_in_the_manifest_names_the_requirement() {
         for (range, why) in [
             (
                 "dev-main",
@@ -175,6 +175,26 @@ mod tests {
             (
                 "^1.0.x-dev",
                 "\"^1.0.x-dev\" asks for dev versions, and only stable releases lock",
+            ),
+            (
+                "^1.1@alpha",
+                "\"^1.1@alpha\" asks for alpha versions, and only stable releases lock",
+            ),
+            (
+                "^1.1@beta",
+                "\"^1.1@beta\" asks for beta versions, and only stable releases lock",
+            ),
+            (
+                "^1.1@RC",
+                "\"^1.1@RC\" asks for RC versions, and only stable releases lock",
+            ),
+            (
+                "^1.1-beta1",
+                "\"^1.1-beta1\" asks for beta versions, and only stable releases lock",
+            ),
+            (
+                "^1.0 || 2.0.0-RC1",
+                "\"^1.0 || 2.0.0-RC1\" asks for RC versions, and only stable releases lock",
             ),
         ] {
             let dir = set(&MANIFEST.replace("^1.1", range));
@@ -994,7 +1014,7 @@ mod tests {
         for (range, want) in [
             ("^2.4", "2.4.6-p10"),
             (">2.4.6 <2.5", "2.4.6-p10"),
-            ("^2.4.6-beta1", "2.4.6-p10"),
+            ("^2.4.6-beta1@stable", "2.4.6-p10"),
             ("^2.4 <2.4.6-p10", "2.4.6-p2"),
             ("^2.4 <=2.4.6", "2.4.6"),
             ("2.4.6", "2.4.6"),
@@ -1121,6 +1141,8 @@ mod tests {
             "dev-main ^2.0 | ^1.0",
             "^1.0@dev",
             "@dev",
+            "^1.0@beta",
+            "^1.0-beta1",
         ] {
             let catalog = Catalog(&[
                 (

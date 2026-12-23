@@ -1,7 +1,7 @@
 use crate::Numbers;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum Stability {
+pub(crate) enum Stability {
     Dev,
     Alpha,
     Beta,
@@ -24,6 +24,10 @@ impl ComposerVersion {
             stability: Stability::Dev,
             step: Numbers::default(),
         }
+    }
+
+    pub(crate) const fn stability(&self) -> Stability {
+        self.stability
     }
 
     pub(crate) const fn is_dev(&self) -> bool {

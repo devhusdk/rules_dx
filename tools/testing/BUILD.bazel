@@ -509,7 +509,6 @@ rust_test(
 
 rust_binary(
     name = "rebuilt_identical_toy",
-    testonly = True,
     srcs = ["rebuilt_identical_toy.rs"],
     crate_name = "rebuilt_identical_toy",
     crate_root = "rebuilt_identical_toy.rs",

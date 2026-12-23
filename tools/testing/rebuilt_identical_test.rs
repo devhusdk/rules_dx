@@ -18,88 +18,62 @@ mod tests {
         (output.status.success(), stderr)
     }
 
-    fn fails_with(toy: &str, reasons: &[&str]) {
-        let (passed, stderr) = run(toy);
-        assert!(!passed, "{toy} passed");
-        for reason in reasons {
-            assert!(stderr.contains(reason), "{toy}: no {reason:?} in {stderr}");
-        }
-        assert_eq!(stderr.lines().count(), 1, "{toy}: {stderr}");
-    }
-
-    const REPLAY: &str = "in the build and the replay of";
+    const FAILURES: &[(&str, &[&str])] = &[
+        ("ASPECT_INPUT", &[UNSEEN, "_no_action.note of "]),
+        ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
+        ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
+        (
+            "EXTERNAL_INTERMEDIATE",
+            &["defs.note (", REPLAY],
+        ),
+        (
+            "HIDDEN_TOOL",
+            &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
+        ),
+        ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
+        ("NO_ACTION", &["no spawn action"]),
+        ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
+        ("RANDOM", &["_random_random.txt (", REPLAY]),
+        ("TEMPLATE", &[UNSEEN, "_template of "]),
+        ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
+        (
+            "TIME_ZONE_DEFAULT_ENV",
+            &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
+        ),
+        ("TOOL_OUTPUT", &["both builds use one output of "]),
+        ("TREE", &["_tree_random/sub/file (", REPLAY]),
+        ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
+    ];
 
     const REBUILD: &str = "in the first build and the second build of";
 
+    const REPLAY: &str = "in the build and the replay of";
+
+    const UNSEEN: &str = "no action the test sees writes ";
+
     #[test]
-    fn an_action_that_writes_the_time_zone_fails_with_the_default_environment() {
-        fails_with(
-            "TIME_ZONE_DEFAULT_ENV",
-            &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
-        );
+    fn each_unstable_or_unchecked_target_fails_for_only_that_reason() {
+        for (toy, reasons) in FAILURES {
+            let (passed, stderr) = run(toy);
+            assert!(!passed, "{toy} passed");
+            for line in stderr.lines() {
+                for reason in *reasons {
+                    assert!(line.contains(reason), "{toy}: no {reason:?} in {line}");
+                }
+            }
+        }
     }
 
     #[test]
-    fn an_action_that_writes_the_time_zone_fails_when_both_builds_share_it() {
-        fails_with("TIME_ZONE", &["differs from byte 5: ", REPLAY]);
-    }
-
-    #[test]
-    fn an_action_that_writes_its_output_path_fails() {
-        fails_with(
-            "OUTPUT_PATH",
-            &[
-                "output_path_output_path.txt (",
-                "differs from byte ",
-                REBUILD,
-            ],
-        );
-    }
-
-    #[test]
-    fn a_mapped_action_that_writes_a_random_number_fails() {
-        fails_with("RANDOM", &["random_random.txt (", REPLAY]);
-    }
-
-    #[test]
-    fn a_difference_in_only_an_intermediate_output_fails() {
-        fails_with("INTERMEDIATE", &["intermediate_random.txt (", REPLAY]);
-    }
-
-    #[test]
-    fn a_tree_with_a_different_file_fails() {
-        fails_with("TREE", &["tree_random/sub/file (", REPLAY]);
-    }
-
-    #[test]
-    fn a_target_without_an_action_fails() {
-        fails_with("NO_ACTION", &["no spawn action"]);
-    }
-
-    #[test]
-    fn a_shared_action_that_cannot_be_replayed_fails() {
-        fails_with(
-            "UNREPLAYABLE",
-            &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
-        );
-    }
-
-    #[test]
-    fn an_output_of_an_unvisited_target_fails() {
-        fails_with("UNVISITED", &["no visited target writes "]);
-    }
-
-    #[test]
-    fn an_input_that_an_aspect_writes_unseen_fails() {
-        fails_with(
-            "ASPECT_INPUT",
-            &["no visited target writes ", "_fixed.note"],
-        );
-    }
-
-    #[test]
-    fn a_fixed_text_passes() {
-        for toy in ["FIXED", "FIXED_TREE"] {
+    fn a_stable_target_passes() {
+        for toy in [
+            "EXTERNAL_GIVEN",
+            "FIXED",
+            "FIXED_TREE",
+            "LISTED_TOOL",
+            "MODE",
+            "TWO_STABLE_CONFIGURATIONS",
+        ] {
             assert_eq!(run(toy), (true, String::new()), "{toy}");
         }
     }

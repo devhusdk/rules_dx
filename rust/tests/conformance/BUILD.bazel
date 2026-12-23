@@ -155,6 +155,7 @@ rust_library(
 rebuilt_identical_test(
     name = "greet_generated_rebuilt_identical_test",
     size = "small",
+    given_toolchains = ["rust"],
     targets = [":greet_generated"],
 )
 

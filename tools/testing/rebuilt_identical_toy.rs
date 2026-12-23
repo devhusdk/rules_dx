@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let text = match content.as_str() {
         "fixed" => "the same bytes everywhere".to_owned(),
+        "opt" => "the opt build".to_owned(),
         "output_path" => out.clone(),
         "random" => RandomState::new().hash_one(0).to_string(),
         "time_zone" => format!("zone {}", env::var("TZ").unwrap_or_default()),

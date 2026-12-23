@@ -3,7 +3,7 @@
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":action_replay.bzl", "ReplayInfo", "STAGED", "replay_aspect", "skip_reason")
+load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason")
 
 visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
 
@@ -29,17 +29,20 @@ _split = transition(
     outputs = [_ACTION_ENV, _HOST_ACTION_ENV] + COVERAGE_SETTINGS,
 )
 
-_MAX_LINKS = 32
-
 _MAX_DEPTH = 10000
+
+_TOOLCHAINS = {
+    "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name],
+    "coreutils": ["@@+dx_pins+dx_coreutils__"],
+    "julia": ["@@//julia/private/runtime:"],
+    "ocaml": ["@@+ocaml+dx_ocaml_toolchains__"],
+    "prost": ["@@rules_rs++crate+rrprd__"],
+    "rust": ["@@rules_rs++toolchains+dx_rust_toolchains//"],
+}
 
 def _name(file):
     """Returns the path of file without its configuration directory."""
     return file.path.split("/", 3)[-1] if file.path.startswith("bazel-out/") else file.path
-
-def _identity(action):
-    """Returns what the same action of the other build has in common with action."""
-    return (action.label, action.mnemonic, _name(action.outputs[0]))
 
 def _default_files(targets):
     """Returns the default outputs of targets."""
@@ -59,122 +62,129 @@ def _build(label, mnemonic, first, second, action = None):
         "second": _outputs(second),
     }
 
-def _producers(actions):
-    """Returns the action that writes each output path."""
-    return {f.path: action for action in actions for f in action.outputs}
+def _root(path):
+    """Returns the configuration directory of path."""
+    return path.split("/")[1]
 
-def _wanted(files, spawned, direct):
-    """Returns the output paths of spawn actions that files come from, the direct actions between them, and the files no visited action writes."""
-    spawn_paths = {}
+def _collect(targets, given):
+    """Returns what is behind the default outputs of targets, up to the files of the toolchains whose label prefixes are given.
+
+    Args:
+        targets: The targets of one build.
+        given: The tuple of label prefixes whose files are taken as given.
+    Returns:
+        A struct of the default output files, the spawn and direct actions behind them by output path, each once and in an order that both
+        builds share, every generated file, and the files that no action the aspect saw writes.
+    """
+    spawned = {f.path: action for target in targets for action in target[ReplayInfo].actions.to_list() for f in action.outputs}
+    direct = {f.path: action for target in targets for action in target[ReplayInfo].direct.to_list() for f in action.outputs}
+    files = _default_files(targets)
+    actions = {}
     links = {}
-    unknown = {}
-    pending = files
-    for _ in range(_MAX_LINKS):
-        found = []
-        for f in pending:
-            if f.is_source or f.path in spawn_paths or f.path in links:
-                continue
-            if f.path in spawned:
-                spawn_paths[f.path] = True
-            elif f.path in direct:
-                links[f.path] = f
-                found += direct[f.path].inputs.to_list()
-            else:
-                unknown[f.path] = True
-        pending = found
-    return spawn_paths, links, list(unknown) + [f.path for f in pending if not f.is_source and f.path not in spawn_paths and f.path not in links]
-
-def _needed(files, spawned, direct):
-    """Returns the generated files that files are made from, files included, and those no visited action writes."""
-    seen = {}
     unwritten = []
+    seen = {}
     pending = files
     for _ in range(_MAX_DEPTH):
-        if not pending:
-            break
-        inputs = {}
+        inputs = []
         for f in pending:
             if f.is_source or f.path in seen:
                 continue
-            seen[f.path] = True
+            seen[f.path] = f
+            if str(f.owner).startswith(given):
+                continue
             if f.path in spawned:
                 action = spawned[f.path]
-                inputs[action.outputs[0].path] = action.files
+                if action.outputs[0].path not in actions:
+                    actions[action.outputs[0].path] = action
+                    inputs.append(action.files)
             elif f.path in direct:
-                inputs[f.path] = direct[f.path].inputs
+                links[f.path] = direct[f.path]
+                inputs.append(direct[f.path].inputs)
             else:
                 unwritten.append(f)
-        pending = depset(transitive = inputs.values()).to_list()
-    return seen, unwritten
+        pending = depset(transitive = inputs).to_list()
+        if not pending:
+            break
+    if pending:
+        fail("more than %d actions follow one another" % _MAX_DEPTH)
+    return struct(actions = actions, files = files, links = links, seen = seen, unwritten = unwritten)
 
-def _compared_actions(variants):
-    """Returns the manifest entries of the actions of both variants, the files they need and the problems that leave an output without a second build."""
-    problems = []
-    first, second = [
-        struct(
-            actions = depset(transitive = [target[ReplayInfo].actions for target in targets]).to_list(),
-            direct = _producers(depset(transitive = [target[ReplayInfo].direct for target in targets]).to_list()),
-            files = _default_files(targets),
-            tools = {tool.name: tool.paths for target in targets for tool in target[ReplayInfo].tools.to_list()},
-        )
-        for targets in variants
+def _by_identity(actions):
+    """Returns the actions of one build by what the same action of the other build has in common with them, one per configuration."""
+    found = {}
+    for action in actions.values():
+        found.setdefault((action.label, action.mnemonic, _name(action.outputs[0])), []).append(action)
+    return found
+
+def _file_problems(first, second, given):
+    """Returns the problems with files that were not built twice where the test could see it. Tools, which both builds take from one exec configuration, are none."""
+    default = {f.path: True for f in first.files + second.files}
+    problems = ["the test takes %s as given and also checks it" % f.owner for f in first.files if str(f.owner).startswith(given)]
+    problems += [
+        "both builds use one output of %s: %s" % (f.owner, path)
+        for path, f in first.seen.items()
+        if path in second.seen and not str(f.owner).startswith(given) and (path in default or not is_exec(path))
     ]
-    repositories = {target.label.repo_name: True for target in variants[0]} | {"": True}
-    wanted, links, unknown = _wanted(first.files, _producers(first.actions), first.direct)
-    needed, unwritten = _needed(first.files, _producers(first.actions), first.direct)
-    second_needed, _ = _needed(second.files, _producers(second.actions), second.direct)
-    visited = {action.label: True for action in first.actions}
-    unknown += [f.path for f in unwritten if str(f.owner) in visited and f.path not in second_needed]
-    problems += ["no visited target writes %s" % path for path in {path: True for path in unknown}]
-    second_paths = {f.path: True for action in second.actions for f in action.outputs}
-    second_actions = {_identity(action): action for action in second.actions}
+    if [_name(f) for f in first.files] != [_name(f) for f in second.files]:
+        problems.append("the builds have different default outputs")
+    unwritten = {}
+    for f in first.unwritten + second.unwritten:
+        if f.path not in first.seen or f.path not in second.seen:
+            unwritten.setdefault(f.owner, {})[_name(f)] = True
+    return problems + [
+        "no action the test sees writes %s of %s%s" % (names.keys()[0], owner, ", and %d more" % (len(names) - 1) if len(names) > 1 else "")
+        for owner, names in unwritten.items()
+    ]
+
+def _pairs(first, second):
+    """Returns the pairs of an action in both builds, and a problem for each action that has no partner in the same configuration."""
+    problems = []
+    pairs = []
+    roots = {}
+    others = _by_identity(second.actions)
+    found = _by_identity(first.actions)
+    for identity, actions in found.items():
+        partners = others.get(identity, [])
+        if len(actions) != len(partners):
+            problems.append("the first build runs %s %s for %s in %d configurations and the second in %d" % (identity + (len(actions), len(partners))))
+            continue
+        for action, partner in zip(actions, partners):
+            root, other = _root(action.outputs[0].path), _root(partner.outputs[0].path)
+            if roots.setdefault(root, other) != other:
+                problems.append("%s %s of %s has no partner in the configuration %s" % (action.label, action.mnemonic, root, roots[root]))
+                continue
+            pairs.append((action, partner))
+    problems += ["only the second build has %s %s: %s" % identity for identity in others if identity not in found]
+    return pairs, problems
+
+def _compared_actions(variants, tools, given):
+    """Returns the manifest entries of the actions of both variants, the files they need and the problems that leave a file without a second build."""
+    first, second = [_collect(targets, given) for targets in variants]
+    tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
+    problems = _file_problems(first, second, given)
+    pairs, unpaired = _pairs(first, second)
+    problems += unpaired
     builds = []
     staged = []
-    kept = {}
-    for action in first.actions:
-        if not any([f.path in needed for f in action.outputs]):
-            continue
-        name = "%s %s" % (action.label, action.mnemonic)
-        required = any([f.path in wanted for f in action.outputs])
-        if action.outputs[0].path in second_paths:
-            if required:
-                problems.append("both builds use one output of %s: %s" % (name, action.outputs[0].path))
-            continue
-        if not required and action.repository not in repositories:
-            continue
-        identity = _identity(action)
-        if identity in kept:
-            continue
-        kept[identity] = True
-        other = second_actions.get(identity)
-        if other == None:
-            problems.append("only the first build has %s: %s" % (name, _name(action.outputs[0])))
+    for action, other in pairs:
+        if action.outputs[0].path == other.outputs[0].path:
             continue
         record = json.decode(action.record)
         other_record = json.decode(other.record)
         replayed = record["argv"] == other_record["argv"] and record["env"] == other_record["env"]
-        reason = skip_reason(record, first.tools) if replayed else ""
+        reason = skip_reason(record, tools) if replayed else ""
         if reason:
-            problems.append("both builds share %s, and it cannot be replayed: %s" % (name, reason))
+            problems.append("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason))
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
         builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None))
+    links = [(f, other) for f, other in zip(first.files, second.files) if f.path in first.links and f.path != other.path]
+    for f, other in links:
+        staged.append(depset([f, other]))
+        builds.append(_build(first.links[f.path].label, first.links[f.path].mnemonic, [f], [other]))
     if not builds and not problems:
         problems.append("the targets have no spawn action to build twice")
-    first_paths = {f.path: True for action in first.actions for f in action.outputs}
-    for action in second.actions:
-        if action.repository in repositories and any([f.path in second_needed for f in action.outputs]) and action.outputs[0].path not in first_paths and _identity(action) not in kept:
-            problems.append("only the second build has %s %s: %s" % (action.label, action.mnemonic, _name(action.outputs[0])))
-    second_links = {_name(f): f for action in second.direct.values() for f in action.outputs}
-    for path, link in links.items():
-        action = first.direct[path]
-        other = second_links.get(_name(link))
-        if other == None or other.path == path:
-            problems.append("only one build has %s %s: %s" % (action.label, action.mnemonic, path))
-            continue
-        staged.append(depset([link, other]))
-        builds.append(_build(action.label, action.mnemonic, [link], [other]))
-    return struct(builds = builds, problems = problems, staged = staged, tools = first.tools)
+    return struct(builds = builds, problems = problems, staged = staged, tools = tools)
 
 def _compared_files(label, variants):
     """Returns the manifest entry of the default outputs of both variants, whose exec configurations differ."""
@@ -188,7 +198,7 @@ def _compared_files(label, variants):
 
 def _impl(ctx):
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_files(ctx.label, variants) if ctx.attr.in_exec else _compared_actions(variants)
+    compared = _compared_files(ctx.label, variants) if ctx.attr.in_exec else _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]))
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
@@ -201,7 +211,7 @@ def _impl(ctx):
     runfiles = ctx.runfiles(
         files = [manifest],
         symlinks = {STAGED + "/" + f.path: f for f in depset(transitive = compared.staged).to_list()},
-    ).merge_all([ctx.attr._check[0][DefaultInfo].default_runfiles] + [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools])
+    ).merge_all([ctx.attr._check[0][DefaultInfo].default_runfiles] + [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         OutputGroupInfo(rebuilt_identical_manifest = depset([manifest])),
@@ -216,11 +226,16 @@ rebuilt_identical_test = rule(
         "in_exec": attr.bool(doc = "Vary the exec configuration too, for targets that build their outputs in one, like a prebuilt recipe, and compare only the default outputs."),
         "targets": attr.label_list(
             allow_empty = False,
-            aspects = [replay_aspect],
+            aspects = [full_replay_aspect],
             cfg = _split,
             mandatory = True,
             doc = "Targets whose outputs must not depend on where or when they are built.",
         ),
+        "tools": attr.label_list(
+            cfg = "exec",
+            doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
+        ),
+        "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",
             executable = True,

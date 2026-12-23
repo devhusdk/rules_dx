@@ -77,6 +77,7 @@ sys_cell_test(
 rebuilt_identical_test(
     name = "greet_dune_identical_test",
     size = "small",
+    given_toolchains = ["cc", "coreutils"],
     target_compatible_with = ["@platforms//os:linux"],
     targets = [":greet"],
 )

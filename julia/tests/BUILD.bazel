@@ -288,6 +288,7 @@ julia_precompile_cpu_target_test(
 rebuilt_identical_test(
     name = "sysimage_identical_test",
     size = "small",
+    given_toolchains = ["julia"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
     targets = [":greet_sysimage"],
 )

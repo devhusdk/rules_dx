@@ -48,6 +48,8 @@ _EDGES = [
     "upstream",
 ]
 
+_ALL = ["*"]
+
 STAGED = "_replay_files"
 
 def _param_file(action):
@@ -85,8 +87,9 @@ def replay_tool(ctx, tool):
     )
 
 def _targets(value):
-    """Returns the targets in the value of a label or label list attribute."""
-    return [item for item in (value if type(value) == "list" else [value]) if type(item) == "Target"]
+    """Returns the targets in the value of an attribute."""
+    items = value if type(value) == "list" else value.keys() + value.values() if type(value) == "dict" else [value]
+    return [item for item in items if type(item) == "Target"]
 
 def _rule_tools(ctx, trees):
     """Returns the targets in the attributes of the visited rule whose executables have one of the runfiles trees."""
@@ -100,8 +103,19 @@ def _rule_tools(ctx, trees):
                     tools[name] = tool
     return tools.values()
 
-def _replay_info(target, ctx, info_of):
+def is_exec(path):
+    """Returns whether the file at path is built in an exec configuration, as a tool."""
+    return path.startswith("bazel-out/") and "exec" in path.split("/")[1].split("-")
+
+def _attr_targets(ctx, edges):
+    """Returns the targets in the attributes edges of the visited rule, or in all of them for *."""
+    names = dir(ctx.rule.attr) if edges == _ALL else edges
+    return [dep for name in names for dep in _targets(getattr(ctx.rule.attr, name, None))]
+
+def _replay_info(target, ctx, edges, info_of):
     """Returns the ReplayInfo of target and its deps, whose own infos info_of returns."""
+    if edges == _ALL and is_exec(ctx.bin_dir.path + "/"):
+        return ReplayInfo(actions = depset(), direct = depset(), tool_runfiles = ctx.runfiles(), tools = depset())
     records = []
     direct = []
     read_trees = {}
@@ -138,11 +152,10 @@ def _replay_info(target, ctx, info_of):
             }),
         ))
     deps = [target[AspectReplayInfo].replay] if AspectReplayInfo in target else []
-    for attr in _EDGES:
-        for dep in _targets(getattr(ctx.rule.attr, attr, None)):
-            info = info_of(dep)
-            if info:
-                deps.append(info)
+    for dep in _attr_targets(ctx, edges):
+        info = info_of(dep)
+        if info:
+            deps.append(info)
     tools = _rule_tools(ctx, read_trees)
     return ReplayInfo(
         actions = depset(records, transitive = [dep.actions for dep in deps]),
@@ -151,23 +164,35 @@ def _replay_info(target, ctx, info_of):
         tools = depset([replay_tool(ctx, tool) for tool in tools], transitive = [dep.tools for dep in deps]),
     )
 
+def _own_info(dep):
+    return dep[ReplayInfo] if ReplayInfo in dep else None
+
 def _replay_aspect_impl(target, ctx):
-    return [_replay_info(target, ctx, lambda dep: dep[ReplayInfo] if ReplayInfo in dep else None)]
+    return [_replay_info(target, ctx, _EDGES, _own_info)]
+
+def _full_replay_aspect_impl(target, ctx):
+    return [_replay_info(target, ctx, _ALL, _own_info)]
 
 def _requiring_aspect_impl(target, ctx):
-    return [AspectReplayInfo(replay = _replay_info(target, ctx, lambda dep: dep[AspectReplayInfo].replay if AspectReplayInfo in dep else None))]
+    return [AspectReplayInfo(replay = _replay_info(target, ctx, _EDGES, lambda dep: dep[AspectReplayInfo].replay if AspectReplayInfo in dep else None))]
 
-replay_aspect = aspect(
+_replay_aspect = aspect(
     implementation = _replay_aspect_impl,
     doc = "Collects the spawn actions of a target and its deps.",
     attr_aspects = _EDGES,
 )
 
+full_replay_aspect = aspect(
+    implementation = _full_replay_aspect_impl,
+    doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
+    attr_aspects = _ALL,
+)
+
 def replay_aspect_requiring(required):
-    """Returns a replay_aspect that also collects the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
+    """Returns a full_replay_aspect that also collects the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
     return aspect(
         implementation = _requiring_aspect_impl,
-        doc = "Collects the spawn actions of a target and its deps with those of another aspect.",
+        doc = "Collects the actions of a target and of everything behind its attributes with those of another aspect.",
         attr_aspects = _EDGES,
         requires = [required],
     )
@@ -220,7 +245,7 @@ _action_replay = rule(
             doc = "Mnemonics of the actions to replay, every action when empty.",
         ),
         "targets": attr.label_list(
-            aspects = [replay_aspect],
+            aspects = [_replay_aspect],
             cfg = no_coverage_transition,
             mandatory = True,
             doc = "Targets whose spawn actions are replayed, built without coverage because gcov objects embed the absolute path of their .gcda file.",

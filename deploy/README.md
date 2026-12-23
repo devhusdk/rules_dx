@@ -1207,11 +1207,11 @@ fetched with `rules_oci` and `rules_pkg`.
 
 | Repository | Image |
 | --- | --- |
-| `@distroless_static` | `gcr.io/distroless/static-debian12` |
-| `@distroless_cc` | `gcr.io/distroless/cc-debian12` |
-| `@distroless_python` | `gcr.io/distroless/python3-debian12` |
-| `@distroless_java` | `gcr.io/distroless/java21-debian12` |
-| `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian12` |
+| `@distroless_static` | `gcr.io/distroless/static-debian13` |
+| `@distroless_cc` | `gcr.io/distroless/cc-debian13` |
+| `@distroless_python` | `gcr.io/distroless/python3-debian13` |
+| `@distroless_java` | `gcr.io/distroless/java21-debian13` |
+| `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian13` |
 
 Each pin is the multi-arch index digest. `@<name>_linux_amd64` and
 `@<name>_linux_arm64_v8` hold the single-platform images.

@@ -3052,8 +3052,8 @@ bazel_dep(name = "rules_pkg", version = "1.4.0")
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 oci.pull(
     name = "distroless_static",
-    digest = "sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2",
-    image = "gcr.io/distroless/static-debian12",
+    digest = "sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a",
+    image = "gcr.io/distroless/static-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3061,8 +3061,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_cc",
-    digest = "sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa",
-    image = "gcr.io/distroless/cc-debian12",
+    digest = "sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a",
+    image = "gcr.io/distroless/cc-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3070,8 +3070,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_python",
-    digest = "sha256:2fdb05402a2cf21cf78fdb3ba4c5db167241e9e498140f5bf689d7efb773731f",
-    image = "gcr.io/distroless/python3-debian12",
+    digest = "sha256:d8a7b1a5a8bacc87574b8e37fafaa834f87acfca20ee2cbeddda6f4c8fa4764d",
+    image = "gcr.io/distroless/python3-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3079,8 +3079,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_java",
-    digest = "sha256:f34fd3e4e2d7a246d764d0614f5e6ffb3a735930723fac4cfc25a72798950262",
-    image = "gcr.io/distroless/java21-debian12",
+    digest = "sha256:29750d2a367acdc928604e0e188e7ca8025ee29b0e6d19eae15a72e4e43dc8fe",
+    image = "gcr.io/distroless/java21-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3088,8 +3088,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_nodejs",
-    digest = "sha256:8a3e96fe3345b5d83ecec2066e7c498139a02a6d1214e4f6c39f9ce359f3f5bc",
-    image = "gcr.io/distroless/nodejs22-debian12",
+    digest = "sha256:18cfb30cddc42315df630272b093422e18cc692168fc5c0d46b201a1735c250b",
+    image = "gcr.io/distroless/nodejs22-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",

@@ -812,7 +812,7 @@ pub fn hold_busy(workspace: &Path, wait: Duration) -> Option<Result<BusyHold, dx
             let error = io::Error::from(unread);
             return Some(Err(dx_error::DxError::from_io(
                 format!(
-                    "{error}, so dx cannot tell who holds this slot; repair that file, or run dx worktree release --force"
+                    "{error}, so dx cannot tell who holds this slot; repair that file, or save what you need from the slot and run dx worktree release --force"
                 ),
                 &error,
             )));

@@ -26,6 +26,12 @@ pub(crate) fn copies(checkout: &Path) -> Result<Copies, PathIoError> {
         .collect())
 }
 
+pub(crate) fn drop_unreadable_copies(checkout: &Path) -> Result<(), PathIoError> {
+    copies(checkout)
+        .map(drop)
+        .or_else(|unread| fs::remove_file(unread.path()).map_err(|_undeletable| unread))
+}
+
 struct Tee<'file> {
     source: File,
     target: &'file mut File,

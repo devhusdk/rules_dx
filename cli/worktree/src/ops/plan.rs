@@ -10,7 +10,7 @@ use crate::host::{
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
 use dx_atomic_fs::lease::try_lock_file;
-use dx_atomic_fs::path_io;
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::{DirEntry, File};
@@ -28,7 +28,7 @@ use super::{
     Applied, BaseOwner, DAY_SECS, HIDDEN, PruneBase, PruneCache, PruneExternal, PruneKept,
     PruneKeptBase, PrunePlan, PruneRelease, PruneSlot, Pruned, RELEASE_IDLE_SECS,
     RELEASE_LIVE_IDLE_SECS, SOURCE_CHECKOUT_FILE, SOURCE_DIR, SOURCE_LOCK_FILE, STALE_AFTER_SECS,
-    Trigger,
+    Trigger, UNREADABLE,
 };
 
 #[inline]
@@ -361,9 +361,24 @@ pub(super) fn plan_installs(
     Ok((installs, kept))
 }
 
-pub(super) fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>, WorktreeError> {
+pub(super) fn plan_bazel(
+    pool: &Pool,
+    host: &dyn Host,
+) -> Result<(Vec<PruneBase>, Option<PruneKeptBase>), WorktreeError> {
+    let binaries = match unpinned_bazel(pool, host) {
+        Ok(binaries) => binaries,
+        Err(unread) => {
+            let kept = PruneKeptBase {
+                dir: unread.path().to_path_buf(),
+                owner: BaseOwner::Bazel,
+                reason: UNREADABLE,
+                workspace: unread.path().to_path_buf(),
+            };
+            return Ok((Vec::new(), Some(kept)));
+        }
+    };
     let mut rows = Vec::new();
-    for binary in unpinned_bazel(pool, host) {
+    for binary in binaries {
         rows.push(PruneBase {
             bytes: measure(host, &binary.dir)?,
             workspace: binary
@@ -375,18 +390,18 @@ pub(super) fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>,
             owner: BaseOwner::Bazel,
         });
     }
-    Ok(rows)
+    Ok((rows, None))
 }
 
-pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
+pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<Binary>, PathIoError> {
     let Some(tool) = host.bazelisk() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let pins = bazel_pins(pool, tool.pinned.as_deref());
     if !pins.complete() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    bazelisk::unpinned(&tool.home, &pins.known, host.now()).unwrap_or_default()
+    bazelisk::unpinned(&tool.home, &pins.known, host.now())
 }
 
 #[derive(Debug, Default)]
@@ -720,7 +735,9 @@ pub(super) fn plan_with_age(
     kept_bases.extend(kept_listed);
     let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
     base_rows.extend(configs);
-    base_rows.extend(plan_bazel(pool, host)?);
+    let (binaries, kept_binaries) = plan_bazel(pool, host)?;
+    base_rows.extend(binaries);
+    kept_bases.extend(kept_binaries);
     let caches = plan_caches(pool, host, trigger, &slots)?;
     Ok(PrunePlan {
         bases: base_rows,

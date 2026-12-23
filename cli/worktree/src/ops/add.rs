@@ -5,6 +5,7 @@ use crate::host::{
 };
 use crate::keep::keep_on_reuse;
 use crate::pool::{Health, Pool, Record, Records, Who};
+use crate::written;
 use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
@@ -958,6 +959,9 @@ pub(super) fn switch_slot(
         )?;
     } else {
         clean_slot(host, &path)?;
+        written::drop_unreadable_copies(&path).map_err(|unread| {
+            WorktreeError::refused(ErrorCode::SlotUnclean, &unread.to_string())
+        })?;
     }
     let ready = switch_to_branch(&path, branch, start)
         .and_then(|()| copy_includes(host, &pool.main, &path).map(drop));

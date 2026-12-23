@@ -302,7 +302,7 @@ mod tests {
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let lacks = setup::workspace_missing(root)
-            .expect("hooks")
+            .0
             .into_iter()
             .find(|entry| entry.0 == setup::SETTINGS)
             .map(|entry| entry.1.join("; "))

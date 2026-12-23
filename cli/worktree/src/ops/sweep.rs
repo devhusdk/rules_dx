@@ -109,13 +109,14 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     }
     let mut versions = 0usize;
     let mut maybe_used = 0usize;
-    for binary in unpinned_bazel(pool, host) {
-        if !unused(bazelisk::last_used(&binary, &labels)) {
+    let binaries = unpinned_bazel(pool, host);
+    for binary in binaries.iter().flatten() {
+        if !unused(bazelisk::last_used(binary, &labels)) {
             continue;
         }
         if !unknown.is_empty() {
             maybe_used = maybe_used.saturating_add(1);
-        } else if host.interrupted().is_none() && drop_binary(host, &binary) {
+        } else if host.interrupted().is_none() && drop_binary(host, binary) {
             versions = versions.saturating_add(1);
         }
     }
@@ -203,6 +204,9 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
             unread.len(),
             unread.join(", ")
         ));
+    }
+    if let Err(error) = &binaries {
+        parts.push(format!("kept every Bazel version, because dx {error}"));
     }
     if maybe_used > 0 {
         parts.push(format!(

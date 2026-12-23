@@ -242,20 +242,23 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
 }
 
 #[inline]
-pub fn workspace_missing(
-    workspace: &Path,
-) -> Result<Vec<(&'static str, Vec<String>)>, PathIoError> {
+#[must_use]
+pub fn workspace_missing(workspace: &Path) -> (Vec<(&'static str, Vec<String>)>, Vec<PathIoError>) {
     let mut found = Vec::new();
+    let mut unread = Vec::new();
     for file in HOOK_FILES {
-        let Some(existing) = path_io::read_to_string_if_exists(&workspace.join(file.path))? else {
-            continue;
-        };
-        let missing = missing_entries(file, &existing);
-        if !missing.is_empty() {
-            found.push((file.path, missing));
+        match path_io::read_to_string_if_exists(&workspace.join(file.path)) {
+            Ok(None) => {}
+            Ok(Some(existing)) => {
+                let missing = missing_entries(file, &existing);
+                if !missing.is_empty() {
+                    found.push((file.path, missing));
+                }
+            }
+            Err(error) => unread.push(error),
         }
     }
-    Ok(found)
+    (found, unread)
 }
 
 #[inline]
@@ -420,7 +423,7 @@ mod tests {
             assert!(missing_entries(file, &text).is_empty(), "{}", file.path);
         }
         assert_eq!(
-            workspace_missing(dir.path()).expect("hooks"),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -432,7 +435,7 @@ mod tests {
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!dir.path().join(CLAUDE.path).exists());
         assert_eq!(
-            workspace_missing(dir.path()).expect("hooks"),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -643,7 +646,7 @@ mod tests {
     fn no_file_is_reported_when_absent() {
         let dir = tempdir("dx-worktree-setup-absent-");
         assert_eq!(
-            workspace_missing(dir.path()).expect("hooks"),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }

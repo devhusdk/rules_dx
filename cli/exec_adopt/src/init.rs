@@ -806,7 +806,7 @@ mod tests {
         assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("empty");
         let lacks = setup::workspace_missing(&root)
-            .expect("hooks")
+            .0
             .into_iter()
             .find(|entry| entry.0 == setup::SETTINGS)
             .map(|entry| entry.1.join("; "))
@@ -1109,7 +1109,7 @@ mod tests {
         );
         assert!(
             setup::workspace_missing(&root)
-                .expect("hooks")
+                .0
                 .iter()
                 .all(|entry| entry.0 != setup::SETTINGS),
             "{settings}"

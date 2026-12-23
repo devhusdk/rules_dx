@@ -5,6 +5,7 @@ load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
 csharp_library(
     name = "my_project",
     srcs = ["Greet.cs"],
+    internals_visible_to = ["greet_test"],
     visibility = ["//visibility:public"],
 )
 

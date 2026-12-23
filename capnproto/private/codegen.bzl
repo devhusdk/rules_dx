@@ -1,11 +1,11 @@
 """Cap'n Proto C++, Rust and Java code generation from the pinned source archives."""
 
 load("//core:resources.bzl", "dx_tiny_resources")
-load("//core:stage.bzl", "check_schema_imports")
+load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library")
+load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
@@ -19,14 +19,17 @@ _CC_RUNTIME = Label("@dx_capnproto//src/capnp:capnp_runtime")
 
 _JAVA_RUNTIME = Label("//capnproto:runtime_java")
 
-def _run_capnp(ctx, schemas, plugin, out_dir, outputs, mnemonic):
+def _plugin_out(out):
+    return "-o" + out.plugin.path + ":" + schema_root(out)
+
+def _run_capnp(ctx, schemas, plugin, out, outputs, mnemonic):
     args = ctx.actions.args()
     args.add("compile")
     args.add("--no-standard-import")
-    args.add_all(schemas.stage_roots, before_each = "-I")
-    args.add("--src-prefix", schemas.stage_root)
-    args.add("-o" + plugin.path + ":" + out_dir)
-    args.add_all(schemas.direct_staged)
+    args.add_all(schemas.transitive_imports, map_each = schema_root, uniquify = True, before_each = "-I")
+    args.add_all("--src-prefix", schemas.direct_imports, map_each = schema_root, uniquify = True)
+    args.add_all([struct(plugin = plugin, path = out.path, staged = out.staged)], map_each = _plugin_out)
+    args.add_all([schema.staged for schema in schemas.direct_imports])
     ctx.actions.run(
         executable = ctx.executable._capnp,
         toolchain = None,
@@ -34,20 +37,21 @@ def _run_capnp(ctx, schemas, plugin, out_dir, outputs, mnemonic):
         inputs = schemas.staged,
         outputs = outputs,
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = mnemonic,
         progress_message = "capnp compile -o" + plugin.basename + " %{label}",
     )
 
 def _generate_cc(ctx, target, schemas):
-    pkg = target.label.package
     subdir = target.label.name + "_capnp_cc"
-    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + subdir
     headers = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".h") for src in schemas.direct_srcs]
     sources = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".c++") for src in schemas.direct_srcs]
-    _run_capnp(ctx, schemas, ctx.executable._capnpc_cxx, out_root, headers + sources, "CapnpCpp")
+    out = struct(path = schemas.direct_imports[0].path + ".h", staged = headers[0])
+    _run_capnp(ctx, schemas, ctx.executable._capnpc_cxx, out, headers + sources, "CapnpCpp")
+    out_root = schema_root(out)
     return struct(srcs = sources, hdrs = headers, includes = [out_root], quote_includes = [out_root])
 
-_cc_aspect = schema_cc_aspect(
+capnproto_cc_aspect = schema_cc_aspect(
     info = CapnprotoInfo,
     generate = _generate_cc,
     attrs = _COMPILER_ATTRS | {
@@ -60,17 +64,17 @@ _cc_aspect = schema_cc_aspect(
 capnproto_cc_library = schema_cc_library(
     kind = "capnp",
     info = CapnprotoInfo,
-    cc_aspect = _cc_aspect,
+    cc_aspect = capnproto_cc_aspect,
     runtime = _CC_RUNTIME,
     doc = "C++ code and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect.",
 )
 
 def _generate_java(ctx, _target, schemas, path):
     tree = ctx.actions.declare_directory(path)
-    _run_capnp(ctx, schemas, ctx.executable._capnpc_java, tree.path, [tree], "CapnpJava")
+    _run_capnp(ctx, schemas, ctx.executable._capnpc_java, struct(path = "", staged = tree), [tree], "CapnpJava")
     return [tree]
 
-_java_aspect = schema_java_aspect(
+capnproto_java_aspect = schema_java_aspect(
     info = CapnprotoInfo,
     generate = _generate_java,
     attrs = _COMPILER_ATTRS | {
@@ -84,7 +88,7 @@ _java_aspect = schema_java_aspect(
 capnproto_java_library = schema_java_library(
     kind = "capnp",
     info = CapnprotoInfo,
-    java_aspect = _java_aspect,
+    java_aspect = capnproto_java_aspect,
     runtime = _JAVA_RUNTIME,
     doc = "Java classes and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect. Every schema needs the $Java.package annotation from /capnp/java.capnp.",
 )
@@ -102,7 +106,7 @@ def _module_name(path):
     stem = path.rpartition("/")[2]
     if not stem.endswith(".capnp") or len(stem) == len(".capnp"):
         fail("capnproto_rust_library: " + path + " is not a .capnp schema")
-    return stem[:-len(".capnp")].replace("-", "_") + "_capnp"
+    return schema_rust_module("capnproto_rust_library", path, stem.removesuffix(".capnp").replace("-", "_") + "_capnp")
 
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[CapnprotoInfo]
@@ -132,14 +136,12 @@ def _rust_srcs_impl(ctx):
         generated.append(ctx.actions.declare_file(out_subdir + "/" + (dirname + "/" if dirname else "") + modules[src.short_path] + ".rs"))
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
     check_schema_imports(ctx, "capnp", [info])
-    pkg = ctx.label.package
-    out_dir = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + out_subdir
     args = ctx.actions.args()
     args.add("capnpc_rust_dx")
     args.add("--capnp", ctx.executable._capnp)
-    args.add("--root", info.stage_root)
-    args.add_all(info.stage_roots, before_each = "--import-path")
-    args.add("--out", out_dir)
+    args.add_all("--root", info.direct_imports, map_each = schema_root, uniquify = True)
+    args.add_all(info.transitive_imports, map_each = schema_root, uniquify = True, before_each = "--import-path")
+    args.add_all("--out", [lib], map_each = schema_out_dir)
     for src in info.direct_srcs:
         args.add("--own", src.short_path)
     for dep in crates.values():
@@ -152,6 +154,7 @@ def _rust_srcs_impl(ctx):
         inputs = info.staged,
         outputs = generated + [lib],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "CapnpRust",
         resource_set = dx_tiny_resources,
         progress_message = "capnp compile --rust " + display_label(ctx.attr.library.label),

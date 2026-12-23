@@ -240,6 +240,30 @@ mod tests {
                 vec![("requires", "A", "", None)],
             ),
             (
+                "my $v = $ENV{V} // 0;\nrequires 'A';\nmy $w = $ENV{W} // 0;\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A' if $ENV{X} // '1.0';\n$x //= 'it';\nrequires 'B' if shift // 'x';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "$x = $i++ / 2;\nrequires 'A';\n$x = $i-- / 2;\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "use List::Util 1.33 'any';\nrequires 'A';\nuse List::Util 1.33 qw(any);\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "print '-'x20, $x x3;\nrequires 'A';\nrequires 'B';",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
+                "requires 'A' if $main::s;\n$::y = @main::q;\nrequires 'B' if $main::requires;",
+                vec![("requires", "A", "", None), ("requires", "B", "", None)],
+            ),
+            (
                 "# requires 'A', it's\nrequires $module;\nmy %h = (requires => 'B');\n",
                 Vec::new(),
             ),

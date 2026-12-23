@@ -1,0 +1,23 @@
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
+
+scala_library(
+    name = "tools",
+    srcs = [
+        "One.scala",
+        "Two.scala",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//pkg/app"],
+)
+
+scala_binary(
+    name = "One",
+    main_class = "tools.One",
+    runtime_deps = [":tools"],
+)
+
+scala_binary(
+    name = "Two",
+    main_class = "tools.Two",
+    runtime_deps = [":tools"],
+)

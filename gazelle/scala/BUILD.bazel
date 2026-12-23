@@ -66,6 +66,7 @@ go_test(
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = [
+        "testdata/binaries/README.md",
         "testdata/compile_external/README.md",
         "testdata/entries/README.md",
         "testdata/merge/README.md",

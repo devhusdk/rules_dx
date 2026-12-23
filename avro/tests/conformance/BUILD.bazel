@@ -59,6 +59,7 @@ dx_conformance_suite(
             "//avro/tests:cc_roundtrip_test",
             "//tools/docs/avro/fixture:shop_docs",
         ],
+        "tools": ["//java/private/quality/tools:avro_tools"],
     },
     lang = "avro",
     not_applicable = {

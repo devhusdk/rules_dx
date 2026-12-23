@@ -20,7 +20,8 @@ mod tests {
     #[test]
     fn actions_run_in_utc() {
         for report in reports() {
-            assert_eq!(line(&report, "zone"), "UTC 0");
+            assert_eq!(line(&report, "zone"), "UTC");
+            assert_eq!(line(&report, "offset"), "0");
         }
     }
 

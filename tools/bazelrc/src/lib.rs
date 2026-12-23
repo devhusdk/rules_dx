@@ -105,7 +105,7 @@ const COVERAGE_FLAGS: [Flag; 6] = [
 const ACTION_ENV_FLAGS: [Flag; 6] = [
     (
         "common --action_env=TZ=UTC",
-        "Run actions in UTC, so a time that a tool writes does not depend on the time zone of this host.",
+        "Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.",
     ),
     (
         "common --host_action_env=TZ=UTC",

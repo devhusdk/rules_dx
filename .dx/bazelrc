@@ -60,7 +60,7 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
-# Run actions in UTC, so a time that a tool writes does not depend on the time zone of this host.
+# Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.
 common --action_env=TZ=UTC
 
 # Run host-tool actions in UTC too.

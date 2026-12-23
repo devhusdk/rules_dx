@@ -424,6 +424,8 @@ _CFG = real_merged_config(
     check_policy = True,
 )
 
+_RUST_COMPILE_TOOLS = ["clippy", "rustc"]
+
 merge_inherited_sources = _merge_inherited_sources
 
 def real_policy_error(policy, capability, what):
@@ -445,6 +447,10 @@ def real_shard_result_stems():
 def real_wired_capabilities():
     """Maps each tool to the sorted capabilities a built shard aspect runs for it."""
     return _real_wired_capabilities(_CFG)
+
+def real_captured_tools():
+    """Returns the tools whose output a quality action captures. Clippy and rustc report through the compile that Bazel already runs."""
+    return sorted([tool for tool, spec in _CFG.tools.items() if spec["kind"] != "upstream" and tool not in _RUST_COMPILE_TOOLS])
 
 real_tool_table_shape_error = _real_tool_table_shape_error
 real_skip_notes = _real_skip_notes

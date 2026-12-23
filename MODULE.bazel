@@ -671,6 +671,7 @@ single_version_override(
         "//patches/rules_android:aar_actions_path_mapped.patch",
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:databinding_generated_path.patch",
         "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
@@ -2502,6 +2503,9 @@ single_version_override(
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
+
+dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+use_repo(dart_dev, "dart_analyzer_source")
 
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")

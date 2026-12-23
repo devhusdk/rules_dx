@@ -2,8 +2,9 @@
 
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
+load("//core:resources.bzl", "dx_test_execution_info")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason")
+load(":action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason", "staged_runfiles")
 
 visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//rust/...", "//tools/...", "//zig/..."])
 
@@ -25,6 +26,8 @@ _split = transition(
 )
 
 _MAX_DEPTH = 10000
+
+_MAX_CPUS = 4
 
 _TOOLCHAINS = {
     "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
@@ -225,18 +228,17 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
         problems.append(_error("the targets have no spawn action to build twice"))
     links = [(f, other) for f, other in zip(first.results, second.results) if f.path in first.links and f.path != other.path]
     for f, other in links:
-        staged.append(depset([f, other]))
+        staged.append(depset([link for link in [f, other] if not link.is_symlink]))
         builds.append(_build(first.links[f.path].label, first.links[f.path].mnemonic, [f], [other]))
     if not builds and not problems:
         problems.append(_error("the targets have no output to build twice"))
-    return struct(builds = builds, problems = problems, staged = staged, tools = tools)
+    unresolved = [link for pair in links for link in pair if link.is_symlink]
+    return struct(builds = builds, links = unresolved, problems = problems, staged = staged, tools = tools)
 
-def _staged(ctx, files):
-    """Returns the runfiles of files by the path the test looks up, with the text of its target for an unresolved symlink, which Bazel cannot stage under another name."""
-    staged = {STAGED + "/" + f.path: f for f in files if not f.is_symlink}
-    links = [f for f in files if f.is_symlink]
+def _link_texts(ctx, links):
+    """Returns, by the path the test looks up, a file with the text of the target of each unresolved symlink in links, which Bazel cannot stage under another name."""
     if not links:
-        return staged
+        return {}
     texts = [ctx.actions.declare_file("%s_links/%d" % (ctx.label.name, i)) for i in range(len(links))]
     args = ctx.actions.args()
     args.set_param_file_format("multiline")
@@ -250,34 +252,55 @@ def _staged(ctx, files):
         executable = ctx.executable._links,
         mnemonic = "RebuiltIdenticalLinks",
     )
-    return staged | {STAGED + "/" + link.path: text for link, text in zip(links, texts)}
+    return {STAGED + "/" + link.path: text for link, text in zip(links, texts)}
 
-def _impl(ctx):
-    if bool(ctx.attr.pending) != bool(ctx.attr.expected or ctx.attr.intermittent):
-        fail("pending needs a difference in expected or intermittent, and they need pending")
-    variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing)
+def _check_providers(ctx, compared, tool_runfiles, links = [], pending = "", expected = [], intermittent = {}):
+    """Returns the providers of a test that runs the check on the manifest of compared."""
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
+    cpus = max(1, min(_MAX_CPUS, len([build for build in compared.builds if build["action"]])))
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
-        "expected": ctx.attr.expected,
-        "intermittent": ctx.attr.intermittent,
-        "pending": ctx.attr.pending,
+        "cpus": cpus,
+        "expected": expected,
+        "intermittent": intermittent,
+        "pending": pending,
         "problems": compared.problems,
         "staged": ctx.workspace_name + "/" + STAGED,
         "tools": compared.tools,
     }))
     executable = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = executable, target_file = ctx.executable._check, is_executable = True)
-    runfiles = ctx.runfiles(
-        files = [manifest],
-        symlinks = _staged(ctx, depset(transitive = compared.staged).to_list()),
-    ).merge_all([ctx.attr._check[0][DefaultInfo].default_runfiles] + [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
+    runfiles = staged_runfiles(ctx, manifest, depset(transitive = compared.staged).to_list()).merge_all([ctx.runfiles(symlinks = _link_texts(ctx, links)), ctx.attr._check[0][DefaultInfo].default_runfiles] + tool_runfiles)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         OutputGroupInfo(rebuilt_identical_manifest = depset([manifest])),
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_MANIFEST": rlocation_path(ctx, manifest)}),
-    ]
+    ] + dx_test_execution_info(cpus)
+
+_CHECK_ATTRS = {
+    "_check": attr.label(
+        default = "//tools/testing:rebuilt_identical_check",
+        executable = True,
+        cfg = no_coverage_transition,
+        doc = "Compares the outputs.",
+    ),
+    "_windows_os": windows_os_attr(),
+}
+
+def _impl(ctx):
+    if bool(ctx.attr.pending) != bool(ctx.attr.expected or ctx.attr.intermittent):
+        fail("pending needs a difference in expected or intermittent, and they need pending")
+    variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
+    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing)
+    return _check_providers(
+        ctx,
+        compared,
+        [target[ReplayInfo].tool_runfiles for target in variants[0] if compared.tools] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools],
+        links = compared.links,
+        pending = ctx.attr.pending,
+        expected = ctx.attr.expected,
+        intermittent = ctx.attr.intermittent,
+    )
 
 rebuilt_identical_test = rule(
     implementation = _impl,
@@ -302,18 +325,42 @@ rebuilt_identical_test = rule(
         "intermittent": attr.string_dict(doc = "Differences in the form of expected that only some runs show, each with the reason. The test passes with and without them."),
         "pending": attr.string(doc = "The issue about the differences in expected and intermittent."),
         "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
-        "_check": attr.label(
-            default = "//tools/testing:rebuilt_identical_check",
-            executable = True,
-            cfg = no_coverage_transition,
-            doc = "Compares the outputs of both builds.",
-        ),
         "_links": attr.label(
             default = "//tools/testing:rebuilt_identical_links",
             executable = True,
             cfg = "exec",
             doc = "Writes the targets of unresolved symlinks to files.",
         ),
-        "_windows_os": windows_os_attr(),
-    },
+    } | _CHECK_ATTRS,
+)
+
+def _replayed_impl(ctx):
+    infos = [target[AspectReplayInfo].replay for target in ctx.attr.targets]
+    tools = {tool.name: tool.paths for tool in depset(transitive = [info.tools for info in infos]).to_list()}
+    builds = []
+    problems = []
+    staged = []
+    for action in depset(transitive = [info.actions for info in infos]).to_list():
+        record = json.decode(action.record)
+        reason = skip_reason(record, tools)
+        if reason:
+            problems.append(_error("%s %s cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
+            continue
+        staged.append(action.files)
+        builds.append(_build(action.label, action.mnemonic, action.outputs, action.outputs, record))
+    return _check_providers(ctx, struct(builds = builds, problems = problems, staged = staged, tools = tools), [info.tool_runfiles for info in infos])
+
+replayed_identical_test = rule(
+    implementation = _replayed_impl,
+    doc = "Runs each action that targets carry in AspectReplayInfo again as another host would, and fails when an output differs from the one Bazel wrote or an action cannot run again.",
+    test = True,
+    attrs = {
+        "targets": attr.label_list(
+            allow_empty = False,
+            cfg = no_coverage_transition,
+            mandatory = True,
+            providers = [AspectReplayInfo],
+            doc = "Targets that carry the actions.",
+        ),
+    } | _CHECK_ATTRS,
 )

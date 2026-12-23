@@ -158,7 +158,11 @@ fn check_all(
         return Err("the manifest compares nothing".to_owned());
     }
     let base = short_base(scratch, 0)?;
-    let checked = run_each(builds.len(), |job| {
+    let workers = manifest["cpus"]
+        .as_u64()
+        .and_then(|cpus| usize::try_from(cpus).ok())
+        .ok_or("the manifest does not say how many CPUs the test reserves")?;
+    let checked = run_each(workers, builds.len(), |job| {
         builds.get(job).map_or_else(
             || Ok(Vec::new()),
             |build| check(build, manifest, &base.path().join(job.to_string()), kept),
@@ -237,7 +241,7 @@ fn run() -> Result<Vec<String>, Vec<String>> {
 
 fn manifest() -> Result<Value, String> {
     let key = env::var(MANIFEST_ENV).map_err(|err| format!("{MANIFEST_ENV}: {err}"))?;
-    let path = dx_testing::rlocation(&key).map_err(|err| err.to_string())?;
+    let path = dx_testing_base::rlocation(&key).map_err(|err| err.to_string())?;
     let failed = |err: &dyn std::fmt::Display| format!("{}: {err}", path.display());
     let bytes = fs::read(&path).map_err(|err| failed(&err))?;
     serde_json::from_slice(&bytes).map_err(|err| failed(&err))
@@ -267,6 +271,7 @@ mod tests {
 
     fn problems(scratch: &TempDir, manifest: &mut Value) -> Result<Vec<String>, String> {
         manifest["staged"] = json!(scratch.path());
+        manifest["cpus"] = json!(2);
         let kept = scratch.path().join("kept");
         check_all(manifest, &scratch.path().join("runs"), Some(&kept)).map(texts)
     }
@@ -431,6 +436,7 @@ mod tests {
         });
         let mut manifest = json!({"builds": [build]});
         manifest["staged"] = json!(scratch.path());
+        manifest["cpus"] = json!(1);
         let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
         assert_eq!(found.len(), 1);
         let _unexpected =

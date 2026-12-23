@@ -2191,6 +2191,20 @@ fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
             "no delegated mode for format",
         ),
         (
+            "rubocop",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "deadnix",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
             "taplo",
             "lint",
             vec![report.clone()],
@@ -2283,45 +2297,4 @@ fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
             ("", "unused_crate_dependencies", None),
         ]
     );
-}
-
-#[test]
-fn deadnix_and_rubocop_reports_are_read_or_refused() {
-    let staged = staged();
-    let report = staged.scratch.root().join("up.log");
-    let files = texts(&[("src/a.txt", "xx\n")]);
-    let planned = UpstreamReports {
-        files: Vec::new(),
-        reports: vec![report.to_str().unwrap().to_owned()],
-    };
-    let read = |tool: &str| {
-        delegated::diagnose(
-            tool,
-            "lint",
-            &planned,
-            &files,
-            &staged.scratch,
-            &ClippyFixes::default(),
-        )
-    };
-    let deadnix = r#"{"file":"src/a.txt","results":[{"column":1,"endColumn":2,"line":1,"message":"Unused let binding: finding"}]}"#;
-    let rubocop = r#"{"files":[{"path":"src/a.txt","offenses":[]}]}"#;
-    for tool in ["deadnix", "rubocop"] {
-        let missing = format!("{:?}", read(tool).unwrap_err());
-        assert!(missing.contains("upstream diagnostics"), "{missing}");
-        fs::write(&report, "{<error malformed").unwrap();
-        let malformed = format!("{:?}", read(tool).unwrap_err());
-        assert!(malformed.contains(tool), "{malformed}");
-        fs::remove_file(&report).unwrap();
-    }
-    for (tool, text, want) in [
-        ("deadnix", "", Vec::new()),
-        ("deadnix", deadnix, vec!["src/a.txt"]),
-        ("rubocop", rubocop, Vec::new()),
-    ] {
-        fs::write(&report, text).unwrap();
-        let found = read(tool).unwrap();
-        let paths: Vec<&str> = found.iter().map(|each| &*each.path).collect();
-        assert_eq!(paths, want, "{tool}");
-    }
 }

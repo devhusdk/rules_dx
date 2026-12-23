@@ -14,6 +14,10 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
+    pub(crate) fn sample(&self) -> Option<[u64; 8]> {
+        self.job.accounting().ok()
+    }
+
     pub(crate) fn kill(&self) {
         let _gone = self.job.terminate(1);
     }

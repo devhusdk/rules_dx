@@ -14,6 +14,11 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
+    pub(crate) const fn sample(&self) -> Option<[u64; 8]> {
+        let _group = self.group;
+        None
+    }
+
     pub(crate) fn kill(&self) {
         let _gone = kill_process_group(self.group, Signal::KILL);
     }

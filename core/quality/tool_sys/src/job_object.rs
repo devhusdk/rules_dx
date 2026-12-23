@@ -11,8 +11,9 @@ use windows_sys::Win32::System::IO::{
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_ASSOCIATE_COMPLETION_PORT,
-    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectAssociateCompletionPortInformation, JobObjectBasicAccountingInformation,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectAssociateCompletionPortInformation,
+    JobObjectBasicAccountingInformation, JobObjectBasicAndIoAccountingInformation,
     JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
     SetInformationJobObject, TerminateJobObject,
 };
@@ -39,6 +40,50 @@ pub struct JobObject {
 }
 
 impl JobObject {
+    #[inline]
+    pub fn accounting(&self) -> io::Result<[u64; 8]> {
+        let mut info = JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION::default();
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        let size = struct_size::<JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION>()?;
+        let limits_size = struct_size::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()?;
+        // SAFETY: info is writable for the size passed and the job handle is live.
+        let queried = unsafe {
+            QueryInformationJobObject(
+                self.handle.as_raw_handle(),
+                JobObjectBasicAndIoAccountingInformation,
+                (&raw mut info).cast(),
+                size,
+                null_mut(),
+            )
+        };
+        if queried == 0i32 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: limits is writable for the size passed and the job handle is live.
+        let peaked = unsafe {
+            QueryInformationJobObject(
+                self.handle.as_raw_handle(),
+                JobObjectExtendedLimitInformation,
+                (&raw mut limits).cast(),
+                limits_size,
+                null_mut(),
+            )
+        };
+        if peaked == 0i32 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok([
+            info.BasicInfo.TotalUserTime.unsigned_abs(),
+            info.BasicInfo.TotalKernelTime.unsigned_abs(),
+            u64::from(info.BasicInfo.TotalPageFaultCount),
+            u64::from(info.BasicInfo.TotalProcesses),
+            info.IoInfo.ReadTransferCount,
+            info.IoInfo.WriteTransferCount,
+            info.IoInfo.OtherOperationCount,
+            u64::try_from(limits.PeakJobMemoryUsed).unwrap_or(u64::MAX),
+        ])
+    }
+
     #[inline]
     pub fn active_processes(&self) -> io::Result<u32> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();

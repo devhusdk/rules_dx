@@ -12,10 +12,15 @@ use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{RwLock, mpsc};
 use std::thread::{self, JoinHandle};
+use std::time::{Instant, SystemTime};
 
 pub(crate) use tree::shell_signal;
 
-pub const TIMEOUT: Duration = Duration::from_secs(120);
+pub const TIMEOUT: Duration = Duration::from_secs(1500);
+
+const SAMPLE_EVERY: Duration = Duration::from_secs(5);
+
+const MEASURED: &str = "D:/dxm";
 
 static FORK_GATE: RwLock<()> = RwLock::new(());
 
@@ -81,6 +86,37 @@ fn signal(status: ExitStatus) -> String {
     status.to_string().replacen("signal: ", "signal ", 1)
 }
 
+fn record(argv: &[OsString], began: SystemTime, wall: Duration, samples: &[(u128, [u64; 8])]) {
+    let directory = Path::new(MEASURED);
+    if samples.is_empty() || !directory.is_dir() {
+        return;
+    }
+    let stem = |arg: Option<&OsString>| {
+        arg.and_then(|path| Path::new(path).file_name())
+            .map(|name| name.to_string_lossy().replace(['"', '\\'], "_"))
+            .unwrap_or_default()
+    };
+    let start = began
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let line = format!(
+        "{{\"start_ms\":{start},\"wall_ms\":{},\"tool\":\"{}\",\"first\":\"{}\",\"last\":\"{}\",\"samples\":{}}}\n",
+        wall.as_millis(),
+        stem(argv.first()),
+        stem(argv.get(1)),
+        stem(argv.last()),
+        format!("{samples:?}").replace('(', "[").replace(')', "]"),
+    );
+    let file = directory.join(format!("tools-{}.jsonl", std::process::id()));
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+        .and_then(|mut out| io::Write::write_all(&mut out, line.as_bytes()));
+    drop(written);
+}
+
 #[inline]
 pub fn run(
     argv: &[OsString],
@@ -114,7 +150,20 @@ pub fn run(
         let _sent = done.send(());
         status
     });
-    let ended = within(&finished, timeout);
+    let began = SystemTime::now();
+    let clock = Instant::now();
+    let mut samples = Vec::new();
+    let ended = loop {
+        let left = timeout.saturating_sub(clock.elapsed());
+        let ended = within(&finished, left.min(SAMPLE_EVERY));
+        if let Some(sample) = tree.sample() {
+            samples.push((clock.elapsed().as_millis(), sample));
+        }
+        if ended.is_ok() || left <= SAMPLE_EVERY {
+            break ended;
+        }
+    };
+    record(argv, began, clock.elapsed(), &samples);
     tree.kill();
     let status = joined(waiter)?;
     let stdout = joined(stdout_reader)?;

@@ -63,7 +63,14 @@ case "${DX_TASK:?}" in
     export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
     export DX_PROFILE_DIR="${evidence}/dx-profiles"
     export SCOPE="--output=json ${patterns[*]}"
-    tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
+    mkdir -p /d/dxm "${evidence}/measured"
+    pwsh -NoProfile -File .measure/sample.ps1 "$(cygpath -w "${evidence}/measured/system.jsonl")" 2> "${evidence}/measured/sampler.err" &
+    sampler=$!
+    code=0
+    tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log" || code=$?
+    kill "${sampler}" || true
+    cat /d/dxm/tools-*.jsonl > "${evidence}/measured/tools.jsonl" || true
+    exit "${code}"
     ;;
   coverage)
     export DX_PROFILE_DIR="${evidence}/dx-profiles"

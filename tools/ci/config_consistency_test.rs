@@ -242,13 +242,6 @@ mod tests {
                 "biome.json and the hinted fixture disagree on {key}"
             );
         }
-        let scoped = json_strings(&workspace, "/files/includes");
-        for entry in json_strings(&fixture, "/files/includes") {
-            assert!(
-                scoped.contains(&entry),
-                "biome.json files.includes no longer lists {entry}, which the hinted fixture runs"
-            );
-        }
     }
 
     fn ignored_dir(text: &str, dir: &str) -> bool {

@@ -171,3 +171,18 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
     let err = { spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout") };
     assert_eq!(err.kind(), ErrorKind::TimedOut);
 }
+
+#[test]
+fn a_program_that_does_not_exist_fails_the_stage() {
+    let root = temp("missing_program");
+    let program = root.join("absent-tool");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        program.to_str().expect("utf8").to_owned(),
+        FILES.to_owned(),
+    ]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+        .expect_err("missing program");
+    assert!(err.0.starts_with("fake: spawn: "), "{}", err.0);
+}

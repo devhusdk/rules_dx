@@ -90,7 +90,7 @@ pub(super) fn stage_tool_files(root: &Path, request: &Path, tool_id: &str, files
         entries.push(json!({"mirror_rel": rel, "exec": staged.to_str().unwrap()}));
     }
     edited(request, |doc| {
-        doc["tools"][tool_id]["files"] = json!(entries)
+        doc["tools"][tool_id]["files"] = json!(entries);
     });
 }
 

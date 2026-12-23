@@ -450,7 +450,7 @@ fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
     }
 }
 
-fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
+pub(super) fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
     let out = root.join("upstream.pb");
     let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
     args.extend(request_flags(request.to_str().unwrap()));

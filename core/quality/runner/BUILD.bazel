@@ -337,6 +337,8 @@ rust_test(
         "src/request.rs",
         "src/split.rs",
         "src/split_tests/config_tools.rs",
+        "src/split_tests/core_tools.rs",
+        "src/split_tests/delegated_rust.rs",
         "src/split_tests/fixtures.rs",
         "src/split_tests/full_runner_parity.rs",
         "src/split_tests/mod.rs",

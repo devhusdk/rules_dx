@@ -1,4 +1,6 @@
 mod config_tools;
+mod core_tools;
+mod delegated_rust;
 mod fixtures;
 mod full_runner_parity;
 mod parsed_tools;

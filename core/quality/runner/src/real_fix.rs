@@ -1113,15 +1113,6 @@ impl RealBackend {
     }
 }
 
-#[cfg(test)]
-pub(super) fn placeholders(
-    path: &str,
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    placeholders_except(&[path.to_owned()], known, extensions)
-}
-
 fn placeholders_except(
     staged: &[String],
     known: &BTreeSet<String>,

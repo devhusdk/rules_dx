@@ -643,6 +643,7 @@ single_version_override(
     patches = [
         "//patches/rules_java:cc_common_bzl_library.patch",
         "//patches/rules_java:registered_toolchains_lazy.patch",
+        "//patches/rules_java:jdk25_without_jmods.patch",
     ],
     version = "10.0.0",
 )

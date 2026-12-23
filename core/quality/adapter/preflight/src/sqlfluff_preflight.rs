@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 pub const DIALECTS: &[&str] = &[
@@ -42,6 +43,8 @@ const BANNED_KEYS: &[&str] = &[
 const PYTHON_LINE_BREAKS: &[char] = &[
     '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
 ];
+
+const CONFIG_LINE_BREAKS: &[char] = &['\n', '\r'];
 
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
@@ -95,12 +98,15 @@ pub fn check_config(text: &str) -> Result<(), String> {
 }
 
 fn check(text: &str) -> Result<(), String> {
-    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let body = text
+        .strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .replace("\r\n", "\n");
     let mut section = String::new();
     let mut templater: Option<String> = None;
     let mut in_key = false;
     let mut indent_level = 0usize;
-    for (index, raw) in body.lines().enumerate() {
+    for (index, raw) in body.split(CONFIG_LINE_BREAKS).enumerate() {
         let number = index + 1;
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
@@ -163,10 +169,23 @@ fn check(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check_inline_config(sql: &str) -> Result<(), String> {
-    let body = sql
+fn sql_text(sql: &[u8]) -> Cow<'_, str> {
+    str::from_utf8(sql).map_or_else(
+        |_not_utf8| {
+            sql.iter()
+                .filter(|byte| !matches!(**byte, 0 | 0xfe | 0xff))
+                .map(|byte| char::from(*byte))
+                .collect()
+        },
+        Cow::Borrowed,
+    )
+}
+
+pub fn check_inline_config(sql: &[u8]) -> Result<(), String> {
+    let text = sql_text(sql);
+    let body = text
         .strip_prefix('\u{feff}')
-        .unwrap_or(sql)
+        .unwrap_or(&text)
         .replace("\r\n", "\n");
     for (index, raw) in body.split(PYTHON_LINE_BREAKS).enumerate() {
         let mut line = raw.trim_start();
@@ -328,10 +347,10 @@ mod tests {
             "-- sqlfluff:loader_search_path:x",
         ] {
             let sql = format!("select 1\n{line}\n");
-            assert!(check_inline_config(&sql).is_err(), "{line}");
+            assert!(check_inline_config(sql.as_bytes()).is_err(), "{line}");
         }
-        check_inline_config("-- sqlfluff:disable:LT01\nselect 1 -- library_path\n").unwrap();
-        check_inline_config("-- library_path is a name\n").unwrap();
+        check_inline_config(b"-- sqlfluff:disable:LT01\nselect 1 -- library_path\n").unwrap();
+        check_inline_config(b"-- library_path is a name\n").unwrap();
     }
 
     #[test]
@@ -353,13 +372,75 @@ mod tests {
             ("select 1\u{2028}", 2),
             ("select 1\u{2029}", 2),
         ] {
-            let err = check_inline_config(&format!("{before}{directive}\n")).expect_err(before);
+            let err =
+                check_inline_config(format!("{before}{directive}\n").as_bytes()).expect_err(before);
             assert!(
                 err.contains(&format!("on line {number}: `library_path`")),
                 "{before:?}: {err}"
             );
         }
-        check_inline_config(&format!("select 1\u{1f}{directive}\n")).unwrap();
+        check_inline_config(format!("select 1\u{1f}{directive}\n").as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn inline_directives_are_found_in_every_encoding_sqlfluff_detects() {
+        let utf16 = |text: &str, bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
+            text.encode_utf16().flat_map(bytes).collect()
+        };
+        let utf32 = |text: &str, bytes: fn(u32) -> [u8; 4]| -> Vec<u8> {
+            text.chars()
+                .flat_map(|letter| bytes(u32::from(letter)))
+                .collect()
+        };
+        let encoded = |text: &str| {
+            [
+                (
+                    "latin-1",
+                    [b"-- gr\xf6\xdfe\n".as_slice(), text.as_bytes()].concat(),
+                ),
+                (
+                    "shift_jis",
+                    [b"-- \x93\xfa\x96\x7b\n".as_slice(), text.as_bytes()].concat(),
+                ),
+                (
+                    "utf-16-le",
+                    utf16(&format!("\u{feff}{text}"), u16::to_le_bytes),
+                ),
+                (
+                    "utf-16-be",
+                    utf16(&format!("\u{feff}{text}"), u16::to_be_bytes),
+                ),
+                (
+                    "utf-16-le without a byte order mark",
+                    utf16(&format!("-- gr\u{f6}\u{df}e\n{text}"), u16::to_le_bytes),
+                ),
+                (
+                    "utf-32-le",
+                    utf32(&format!("\u{feff}{text}"), u32::to_le_bytes),
+                ),
+            ]
+        };
+        for (encoding, sql) in encoded("-- sqlfluff:templater:jinja:library_path:/d\n") {
+            let err = check_inline_config(&sql).expect_err(encoding);
+            assert!(err.contains("`library_path`"), "{encoding}: {err}");
+        }
+        for (encoding, sql) in encoded("-- sqlfluff:disable:LT01\nselect 1 -- library_path\n") {
+            assert_eq!(check_inline_config(&sql), Ok(()), "{encoding}");
+        }
+    }
+
+    #[test]
+    fn config_lines_end_where_python_reads_a_line_of_a_file() {
+        for line_break in ["\n", "\r", "\r\n"] {
+            let err = check_config(&format!(
+                "[sqlfluff]{line_break}# c{line_break}library_path = x{line_break}"
+            ))
+            .expect_err(line_break);
+            assert!(err.contains("line 3: `library_path`"), "{err}");
+        }
+        for text in ["\u{b}", "\u{c}", "\u{85}", "\u{2028}"] {
+            check_config(&format!("[sqlfluff]\n# c{text}library_path = x\n")).unwrap();
+        }
     }
 
     #[test]

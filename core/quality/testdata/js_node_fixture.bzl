@@ -1,4 +1,4 @@
-"""Stages node runtimes for the Windows js_tool_binary tests."""
+"""Fixtures and tests of the launchers js_tool_binary declares."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
@@ -66,4 +66,17 @@ def _windows_tool_files_impl(env, target):
 windows_tool_files_test = platform_target_test(
     _windows_tool_files_impl,
     config_settings = {"//command_line_option:platforms": str(Label("@llvm//platforms:windows_x86_64"))},
+)
+
+def _unix_tool_files_impl(env, target):
+    info = target[DefaultInfo]
+    link = info.files_to_run.executable
+    others = [f for f in info.files.to_list() if f != link]
+    asserts.true(env, len(others) > 0, "files miss the script the link runs")
+    for f in others:
+        asserts.equals(env, link.dirname, f.dirname, "the link names its script by a path beside itself")
+
+unix_tool_files_test = platform_target_test(
+    _unix_tool_files_impl,
+    config_settings = {"//command_line_option:platforms": str(Label("@llvm//platforms:linux_x86_64"))},
 )

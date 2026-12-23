@@ -454,14 +454,12 @@ pub fn parse_output(
         "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
         "sqlfluff" => {
             for (name, text) in inputs(tool_id, batch)? {
-                if let Ok(sql) = str::from_utf8(text) {
-                    sqlfluff_preflight::check_inline_config(sql).map_err(|err| {
-                        Failure::Execution {
-                            detail: format!("{err} (in {name})"),
-                            tool_id: tool_id.to_owned(),
-                        }
-                    })?;
-                }
+                sqlfluff_preflight::check_inline_config(text).map_err(|err| {
+                    Failure::Execution {
+                        detail: format!("{err} (in {name})"),
+                        tool_id: tool_id.to_owned(),
+                    }
+                })?;
             }
             parse_sqlfluff(&out.stdout, &out.stderr, out.code, names)
         }

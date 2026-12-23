@@ -31,6 +31,8 @@ const COMMITTER: [&str; 4] = [
     "user.email=41898282+github-actions[bot]@users.noreply.github.com",
 ];
 
+const SIGNER: &str = ".github/workflows/prebuilt.yml";
+
 const TIMEOUT: Duration = Duration::from_mins(30);
 
 const WAIT_LIMIT: Duration = Duration::from_mins(30);
@@ -38,9 +40,11 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_at | if . then fromdate else null end), assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
 const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
-       release publish --assets DIR --second DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
+       release check --assets DIR --second DIR --plan DIR --out FILE
+       release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL
        release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
        release verify --assets DIR --second DIR --manifest FILE
+       release attested --dir CHECKOUT --base COMMIT --repo OWNER/NAME --out DIR
        release clean --repo OWNER/NAME --source OWNER/NAME --dir CHECKOUT --older-than-days DAYS [--delete true|false]";
 
 const RELEASES_TOKEN: &str = "RELEASES_TOKEN";
@@ -504,6 +508,22 @@ fn parse_plan(text: &str) -> Result<(Vec<Asset>, BTreeMap<String, String>), Stri
     Ok((assets, releases))
 }
 
+fn lists_exactly(path: &Path, digests: &BTreeMap<String, String>) -> Result<(), String> {
+    let sums = fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+    let actual = render_sums(digests);
+    if sums == actual {
+        return Ok(());
+    }
+    let listed: BTreeSet<&str> = sums.lines().collect();
+    let found: BTreeSet<&str> = actual.lines().collect();
+    Err(format!(
+        "{} does not list the files as they are: it has {:?}, they are {:?}",
+        path.display(),
+        listed.difference(&found).collect::<Vec<_>>(),
+        found.difference(&listed).collect::<Vec<_>>()
+    ))
+}
+
 fn planned(
     plan: &Path,
     first: &Path,
@@ -541,17 +561,7 @@ fn planned(
         }
     }
     let digests = digests(&built)?;
-    let actual = render_sums(&digests);
-    let sums = read(SUMS)?;
-    if sums != actual {
-        let listed: BTreeSet<&str> = sums.lines().collect();
-        let found: BTreeSet<&str> = actual.lines().collect();
-        return Err(format!(
-            "{SUMS} does not list the files as they are: it has {:?}, they are {:?}",
-            listed.difference(&found).collect::<Vec<_>>(),
-            found.difference(&listed).collect::<Vec<_>>()
-        ));
-    }
+    lists_exactly(&plan.join(SUMS), &digests)?;
     same_twice(&assets, first, second)?;
     Ok((built, digests))
 }
@@ -723,6 +733,85 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
         ],
     ))?;
     Ok(true)
+}
+
+fn changed_pins<'a>(
+    registry: &'a [Asset],
+    base: &PinFile,
+    pins: &'a PinFile,
+) -> Result<Vec<(&'a Asset, &'a str, &'a str)>, String> {
+    let mut changed = Vec::new();
+    for (tool, pin) in &pins.tools {
+        let before = base
+            .tools
+            .get(tool)
+            .filter(|before| before.release == pin.release && base.urls == pins.urls);
+        for (key, sha) in &pin.sha256 {
+            let asset = registry
+                .iter()
+                .find(|asset| &asset.tool == tool && &asset.key == key)
+                .ok_or_else(|| format!("{PINS}: no recipe builds {tool} {key}"))?;
+            if before.and_then(|before| before.sha256.get(key)) != Some(sha) {
+                changed.push((asset, pin.release.as_str(), sha.as_str()));
+            }
+        }
+    }
+    Ok(changed)
+}
+
+fn check_attested(url: &str, sha: &str, repo: &str, file: &Path) -> Result<(), String> {
+    let mut download = Command::new("curl");
+    let _to_file: &mut Command = download
+        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args(["--proto", "=https", "--output"])
+        .arg(file)
+        .arg(url);
+    let _downloaded = checked(download)?;
+    let got = sha256_file_hex(file).map_err(|err| format!("{}: {err}", file.display()))?;
+    if got != sha {
+        return Err(format!("{PINS} pins sha256 {sha}, the file has {got}"));
+    }
+    let mut attestation = Command::new("gh");
+    let _of_file: &mut Command = attestation
+        .args(["attestation", "verify"])
+        .arg(file)
+        .args(["--repo", repo])
+        .args(["--signer-workflow", &format!("{repo}/{SIGNER}")])
+        .args(["--source-ref", "refs/heads/main"])
+        .arg("--deny-self-hosted-runners");
+    checked(attestation).map(drop)
+}
+
+fn attested(
+    registry: &[Asset],
+    dir: &Path,
+    base: &str,
+    repo: &str,
+    out: &Path,
+) -> Result<String, String> {
+    let before = checked(git(dir, &["show", &format!("{base}:{PINS}")]))?;
+    let pins = read_pins(dir)?;
+    let changed = changed_pins(registry, &parse_pins(&before)?, &pins)?;
+    fs::create_dir_all(out).map_err(|err| format!("{}: {err}", out.display()))?;
+    let mut errors = Vec::new();
+    for &(asset, release, sha) in &changed {
+        for url in &pins.urls {
+            let url = url
+                .replace("{release}", release)
+                .replace("{asset}", &asset.name);
+            if let Err(err) = check_attested(&url, sha, repo, &out.join(&asset.name)) {
+                errors.push(format!("{url}: {err}"));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(format!(
+            "{} changed pins are public and attested",
+            changed.len()
+        ))
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 fn now() -> Result<u64, String> {
@@ -1166,12 +1255,25 @@ fn run(args: &[String]) -> Result<String, String> {
             write(&out.join(SUMS), &render_sums(&digests(&built)?))?;
             Ok(format!("planned {} releases", built.pins.len()))
         }
+        "check" => {
+            let (_built, digests) = planned(
+                Path::new(required(&options, "plan")?),
+                Path::new(required(&options, "assets")?),
+                Path::new(required(&options, "second")?),
+            )?;
+            write(
+                Path::new(required(&options, "out")?),
+                &render_sums(&digests),
+            )?;
+            Ok(format!("the plan lists all {} files", digests.len()))
+        }
         "publish" => {
             let (built, digests) = planned(
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
             )?;
+            lists_exactly(Path::new(required(&options, "attested")?), &digests)?;
             let notes = format!(
                 "Prebuilt tool binaries with their sources and licence texts, built from {} in {}.",
                 required(&options, "commit")?,
@@ -1214,6 +1316,13 @@ fn run(args: &[String]) -> Result<String, String> {
                 render_kept(&kept)
             ))
         }
+        "attested" => attested(
+            &registry,
+            Path::new(required(&options, "dir")?),
+            required(&options, "base")?,
+            required(&options, "repo")?,
+            Path::new(required(&options, "out")?),
+        ),
         "clean" => {
             let days = required(&options, "older-than-days")?
                 .parse()

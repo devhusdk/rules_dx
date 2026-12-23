@@ -148,7 +148,11 @@ fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
     for file in ["b/B.java", "b-c.java", "A.java"] {
         dx_testing::write(&scratch.path().join(tree).join(file), file);
     }
-    let argv = |program: &str| [program, "c", "out.srcjar", tree].map(str::to_owned).to_vec();
+    let argv = |program: &str| {
+        [program, "c", "out.srcjar", tree]
+            .map(str::to_owned)
+            .to_vec()
+    };
     assert_eq!(
         zip_entries(scratch.path(), argv("external/bazel_tools/zipper")).unwrap(),
         [

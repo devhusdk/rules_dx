@@ -48,8 +48,8 @@
 			"typescript_test": ["entry_point"]
 		},
 		"//zig:defs.bzl": {
-			"zig_binary": ["llvm_strip"],
-			"zig_test": ["dsymutil", "llvm_strip"]
+			"zig_binary": ["strip_link"],
+			"zig_test": ["dsymutil", "strip_link"]
 		}
 	},
 	"not_wrapped": {

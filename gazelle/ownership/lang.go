@@ -292,15 +292,6 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			return language.GenerateResult{}
 		}
 	}
-	appimages := appimageRules(args)
-	result.Gen = append(result.Gen, appimages...)
-	for range appimages {
-		result.Imports = append(result.Imports, nil)
-	}
-	if r := msixRule(args, read, rep); r != nil {
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, nil)
-	}
 	images := ociImageNames(args.File)
 	for _, image := range images {
 		r := rule.NewRule(ociQualityKind, image+ociQualitySuffix)
@@ -321,7 +312,18 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
 			return f.kind == existing.Kind() && f.target == existing.Name()
-		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles) || lockCheckStale(existing, authoritative)
+		}) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
+	})
+}
+
+func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	gen := appimageRules(args)
+	if r := msixRule(args, rep); r != nil {
+		gen = append(gen, r)
+	}
+	result := language.GenerateResult{Gen: gen, Imports: make([]interface{}, len(gen))}
+	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
+		return appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles)
 	})
 }
 
@@ -335,7 +337,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *rule.Rule {
+func msixRule(args language.GenerateArgs, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -347,7 +349,7 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 	if binary == "" || handwrittenMsix(args.File, binary) {
 		return nil
 	}
-	data, ok := read(msixManifest)
+	data, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, msixManifest)
 	if !ok {
 		return nil
 	}
@@ -502,6 +504,14 @@ func handwritten(file *rule.File, f family, srcs []string) bool {
 	})
 }
 
+type ownershipLang struct {
+	*common.SingleLang
+}
+
+func (l *ownershipLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
+	return l.Finish(args, finish)
+}
+
 func NewLanguage() language.Language {
 	kindDefs := map[string]string{}
 	var extra, index []string
@@ -515,7 +525,7 @@ func NewLanguage() language.Language {
 	kindDefs[ociQualityKind] = "deploy:defs.bzl"
 	kindDefs[lockCheckKind] = "core:defs.bzl"
 	extra = append(extra, appimageKind, msixKind, ociQualityKind, lockCheckKind)
-	return common.NewSingleLang(common.SingleLangSpec{
+	return &ownershipLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    families[0].kind,
 		ExtraKinds:     extra[1:],
@@ -527,7 +537,7 @@ func NewLanguage() language.Language {
 		IsImportSource: func(string) bool { return true },
 		UnresolvedHint: "ownership rules have no dependencies",
 		Generate:       generate,
-	})
+	})}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

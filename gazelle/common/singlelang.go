@@ -47,6 +47,8 @@ func UnwrapRefImportSet(raw any) ([]ImportRef, bool) {
 
 func (s RefImportSet) Roots() []string { return RefRoots(s.Refs) }
 
+type GenerateFunc func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
+
 type SingleLangSpec struct {
 	LanguageName        string
 	DisplayName         string
@@ -69,7 +71,7 @@ type SingleLangSpec struct {
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
-	Generate            func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
+	Generate            GenerateFunc
 
 	KindDefs      map[string]string
 	IndexKinds    []string
@@ -252,17 +254,27 @@ func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	return l.generate(args, l.spec.Generate, l)
+}
+
+func (l *SingleLang) Finish(args language.GenerateArgs, finish GenerateFunc) (language.GenerateResult, []GenerationError) {
+	rep := NewSingleLang(l.spec)
+	result := l.generate(args, finish, rep)
+	return result, rep.errors
+}
+
+func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc, rep Reporter) language.GenerateResult {
 	defer OriginalKinds(args, l.spec.Kinds)()
 	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
 			var unreported discardReporter
-			if len(l.spec.Generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
+			if len(generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
 				NoticeAncestorOwned(args.Rel, owner)
 			}
 			return language.GenerateResult{}
 		}
 	}
-	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
+	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)

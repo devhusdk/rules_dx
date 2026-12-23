@@ -267,6 +267,10 @@ def _cgo_impl(env, target):
 _cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
 
 _names_unrecognized_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_every_shape_test = target_test(
+    _unrecognized_impl(["".join(["attribute_shapes\tcore/quality/testdata/" + name + "\n" for name in ["real_clean.js", "real_clean.jsx", "real_clean.ts", "real_clean.tsx", "real_dirty.js"]])]),
+    extra_target_under_test_aspects = [_JS_BUNDLE],
+)
 _names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
 _names_no_dependency_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_SHELL_BUNDLE])
 _names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
@@ -275,6 +279,7 @@ def _unrecognized_tests(name):
     _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
     _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
+    _names_every_shape_test(name = name + "_shapes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_shapes")
     silent = {
         "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
         "data": "//core/quality/testdata:fixture_unrecognized_js_data",
@@ -284,7 +289,7 @@ def _unrecognized_tests(name):
     }
     for case, target in silent.items():
         _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
-    return [name + "_" + case + "_test" for case in ["dependency", "named", "unselected"] + silent.keys()]
+    return [name + "_" + case + "_test" for case in ["dependency", "named", "shapes", "unselected"] + silent.keys()]
 
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)

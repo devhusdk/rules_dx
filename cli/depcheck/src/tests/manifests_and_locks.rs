@@ -437,6 +437,16 @@ fn php_lock_reads_both_package_lists() {
 }
 
 #[test]
+fn a_php_lock_without_its_packages_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let lock = dir.path().join("composer.lock");
+    for text in ["[]", "{\"packages\": [{\"name\": \"psr/log\"}]}"] {
+        dx_testing::write(&lock, text);
+        assert!(parse_php_lock(&lock).is_err(), "{text}");
+    }
+}
+
+#[test]
 fn php_manifest_reads_require_and_skips_platform() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let manifest = dir.path().join("composer.json");

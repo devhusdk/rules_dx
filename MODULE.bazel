@@ -1057,6 +1057,9 @@ use_repo(dx_platforms, "dx_platforms")
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
+dx_module_file = use_extension("//core/modules:extensions.bzl", "dx_module_file")
+use_repo(dx_module_file, "dx_module_file")
+
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
 

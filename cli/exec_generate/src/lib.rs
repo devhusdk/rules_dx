@@ -10,6 +10,7 @@ mod wiring;
 
 use alloc::collections::BTreeSet;
 use core::ops::Range;
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -516,24 +517,31 @@ fn read_generated(
     patch_written: bool,
 ) -> Result<Generated, i32> {
     let apply = request.applies();
-    let Some(witness) = fs::read(intended).ok() else {
-        if bazel_code != 0i32 {
-            *kind = PhaseKind::from_bazel_exit(bazel_code, false);
-            return Err(finish_incomplete_generate(
+    let read = read_if_exists(intended).map_err(|error| error.to_string());
+    let found = read.and_then(|bytes| {
+        bytes.ok_or_else(|| "generate completed without a result manifest".to_owned())
+    });
+    let witness = match found {
+        Ok(bytes) => bytes,
+        Err(message) => {
+            if bazel_code != 0i32 {
+                *kind = PhaseKind::from_bazel_exit(bazel_code, false);
+                return Err(finish_incomplete_generate(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    bazel_code,
+                ));
+            }
+            *kind = PhaseKind::Incomplete;
+            return Err(operational_output(
                 request.common.output,
                 env.out,
                 env.err,
-                bazel_code,
+                ErrorCode::InvalidResult,
+                &message,
             ));
         }
-        *kind = PhaseKind::Incomplete;
-        return Err(operational_output(
-            request.common.output,
-            env.out,
-            env.err,
-            ErrorCode::InvalidResult,
-            "generate completed without a result manifest",
-        ));
     };
     let finalized = finalize(&FinalizeInput {
         bazel_code,

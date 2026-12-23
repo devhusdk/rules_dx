@@ -1,6 +1,7 @@
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 
+use dx_atomic_fs::path_io;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     AppExit, Env, Failure, emit_event, emit_started, pre_exec, report_failure, resolve_failed,
@@ -33,13 +34,15 @@ fn out_dir(label: &str) -> String {
     }
 }
 
-fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
-    let entries = fs::read_dir(workspace.join(dir)).ok()?;
-    let newest = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("crash-"))
-        .max_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok())?;
-    Some(format!("{dir}{}", newest.file_name().to_string_lossy()))
+fn newest_crash(workspace: &Path, dir: &str) -> io::Result<Option<String>> {
+    let listed = path_io::read_dir(&workspace.join(dir)).map_err(io::Error::from);
+    Ok(path_io::if_exists(listed)?
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|path| Some((path, path.file_name()?.to_string_lossy())))
+        .filter(|(_, name)| name.starts_with("crash-"))
+        .max_by_key(|(path, _)| path.metadata().and_then(|meta| meta.modified()).ok())
+        .map(|(_, name)| format!("{dir}{name}")))
 }
 
 #[must_use]
@@ -85,7 +88,12 @@ fn report_crash(
     dir: &str,
 ) -> Result<i32, i32> {
     let run = runner_label(label);
-    let crash = newest_crash(workspace, dir).unwrap_or_else(|| dir.to_owned());
+    let crash = newest_crash(workspace, dir)
+        .unwrap_or_else(|error| {
+            dx_output::write_stderr(err, format_args!("dx: warning: {error}\n"));
+            None
+        })
+        .unwrap_or_else(|| dir.to_owned());
     let repro = [
         "dx".to_owned(),
         "run".to_owned(),
@@ -208,7 +216,7 @@ fn fuzz_targets(
 
 #[cfg(test)]
 mod tests {
-    use super::out_dir;
+    use super::{newest_crash, out_dir};
     use dx_cli_testing::{Cli, invocation};
     use dx_error::code::ErrorCode;
     use dx_exec_core::common::Env;
@@ -242,6 +250,14 @@ mod tests {
         assert_eq!(out_dir("//:x"), ".cache/dx/fuzz/x/");
         assert_eq!(out_dir("//parser:parser"), ".cache/dx/fuzz/parser/parser/");
         assert_ne!(out_dir("//parser:parser"), out_dir("//:parser"));
+    }
+
+    #[test]
+    fn a_crash_directory_that_cannot_be_listed_is_an_error() {
+        let scratch = dx_test_scratch::tempdir("fuzz-list-");
+        assert_eq!(newest_crash(scratch.path(), "absent/").ok(), Some(None));
+        let error = newest_crash(scratch.path(), "nul\0/").expect_err("not a path");
+        assert!(error.to_string().starts_with("cannot list "), "{error}");
     }
 
     #[test]

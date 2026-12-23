@@ -161,6 +161,7 @@ mod tests {
                 "core/fetch_files.bzl",
                 "core/ghcr.bzl",
                 "core/host.bzl",
+                "core/patchelf/patchelf.bzl",
             ],
         ),
         (
@@ -202,6 +203,7 @@ mod tests {
             &[
                 "core/ghcr.bzl",
                 "core/host.bzl",
+                "core/patchelf/patchelf.bzl",
                 "swift/private/toolchain/archives.bzl",
             ],
         ),

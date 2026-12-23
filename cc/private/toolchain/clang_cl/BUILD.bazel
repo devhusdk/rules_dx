@@ -1,10 +1,10 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@llvm//:case_insensitive_vfs.bzl", "case_insensitive_vfs_overlay")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":case_overlay.bzl", "case_overlay")
 load(":search_path.bzl", "search_path")
 load(":toolchains.bzl", "clang_cl_toolchains")
 
@@ -101,7 +101,7 @@ selects.config_setting_group(
     ],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvc_sdk_header_case_overlay",
     roots = [
         "@dx_msvc//:msvc_com_support_include",
@@ -114,13 +114,13 @@ case_insensitive_vfs_overlay(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvcstl_header_case_overlay",
     roots = ["@dx_msvc//:msvc_include"],
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvc_sdk_library_case_overlay",
     roots = [
         "@dx_msvc//:winsdk_ucrt_lib",
@@ -316,6 +316,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "case_overlay.bzl",
         "search_path.bzl",
         "toolchains.bzl",
     ],

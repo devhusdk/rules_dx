@@ -247,6 +247,11 @@ mod tests {
             "ruby_seven_zip",
             "fetches the 7-Zip extractor of the host",
         ),
+        (
+            "tools/ci/repos.bzl",
+            "test_tags_sources",
+            "links the checkout's own files, and a cache lookup costs more than making the snapshot again",
+        ),
     ];
 
     const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];

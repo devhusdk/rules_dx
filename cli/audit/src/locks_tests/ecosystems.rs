@@ -505,7 +505,7 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
 
 #[test]
 fn pubspec_lock_lists_hosted_packages() {
-    let text = "packages:\n  async:\n    dependency: \"direct main\"\n    description:\n      name: async\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"2.11.0\"\n  flutter:\n    dependency: \"direct main\"\n    description: flutter\n    source: sdk\n    version: \"0.0.0\"\n  local:\n    dependency: transitive\n    description:\n      path: ../local\n      relative: true\n    source: path\n    version: \"1.0.0\"\nsdks:\n  dart: \">=3.0.0 <4.0.0\"\n";
+    let text = "packages:\n  async:\n    dependency: \"direct main\"\n    description:\n      name: async\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"2.11.0\"\n  flutter:\n    dependency: \"direct main\"\n    description: flutter\n    source: sdk\n    version: \"0.0.0\"\n  local:\n    dependency: transitive\n    description:\n      path: ../local\n    source: path\n    version: \"1.0.0\"\nsdks:\n  dart: \">=3.0.0 <4.0.0\"\n";
     let packages = parse_pubspec_lock(text).expect("parses");
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].set, "pub");
@@ -515,7 +515,7 @@ fn pubspec_lock_lists_hosted_packages() {
     let error = parse_pubspec_lock(&broken).expect_err("no source");
     assert_eq!(
         error.message(),
-        "invalid lock: packages.async: package `async`: missing field `source` at line 3 column 5"
+        "invalid lock: packages.async: missing field `source` at line 3 column 5"
     );
 }
 

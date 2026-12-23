@@ -78,10 +78,6 @@ fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays 
         );
     }
     (runs, builds)
-
-    fn vars(&self) -> Vec<(OsString, OsString)> {
-        self.inner.vars()
-    }
 }
 
 fn leftover_events(harness: &Harness) -> Vec<String> {

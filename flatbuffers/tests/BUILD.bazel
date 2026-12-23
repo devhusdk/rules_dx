@@ -28,6 +28,7 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [":shapes_cc"],
 )
 
@@ -98,6 +99,7 @@ java_test(
     tags = ["no-lint"],
     test_class = "flatbuffers.tests.JavaRoundtripTest",
     use_testrunner = False,
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [":shapes_java"],
 )
 
@@ -118,6 +120,7 @@ flatbuffers_conform_test(
     name = "conform_added_field_test",
     baseline = "//flatbuffers/tests/fixtures/conform/v1:shape",
     library = "//flatbuffers/tests/fixtures/conform/v2:shape",
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
 )
 
 flatbuffers_rust_library(
@@ -225,6 +228,7 @@ real_source_target(
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
         ":shapes_rs",
         "//flatbuffers:runtime_rust",

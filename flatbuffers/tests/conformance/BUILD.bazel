@@ -32,17 +32,27 @@ dx_conformance_suite(
     identical = {
         "compiles": [
             "CppCompile",
+            "FlatcConform",
+            "FlatcCpp",
+            "FlatcJava",
+            "FlatcJavaSrcjar",
+            "FlatcRust",
             "Javac",
             "Rustc",
         ],
         "given_toolchains": [
             "cc",
+            "java",
             "rust",
         ],
         "targets": [
             ":conformance_cc",
             ":conformance_java",
             ":conformance_rust",
+            "//flatbuffers/tests:JavaRoundtripTest",
+            "//flatbuffers/tests:cc_roundtrip_test",
+            "//flatbuffers/tests:conform_added_field_test_conform",
+            "//flatbuffers/tests:rust_roundtrip_test",
         ],
     },
     lang = "flatbuffers",

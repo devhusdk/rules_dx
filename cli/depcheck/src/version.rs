@@ -1,4 +1,4 @@
-use crate::ecosystem::python;
+use crate::ecosystem::{python, ruby};
 use dx_ecosystems::Language;
 use dx_semver::Version;
 use dx_version_order::{ComposerConstraint, CpanVersion};
@@ -56,6 +56,7 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     match eco {
         Language::Php => return satisfies_php(spec, locked),
         Language::Perl => return satisfies_perl(spec, locked),
+        Language::Ruby => return ruby::satisfies_ruby(spec, locked),
         _ => {}
     }
     if eco.uses_semver_grammar() {

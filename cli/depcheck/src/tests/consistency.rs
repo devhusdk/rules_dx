@@ -684,6 +684,53 @@ fn ruby_consistency_accepts_pessimistic() {
 }
 
 #[test]
+fn every_gem_is_compared_with_all_its_requirements() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Gemfile");
+    let lock = dir.path().join("Gemfile.lock");
+    dx_testing::write(&lock, "GEM\n  specs:\n    rake (13.2.1)\n");
+    let stale = Some("stale lock entry for 'rake'");
+    for (gems, want) in [
+        ("gem(\"rake\", \"~> 13.0\")", None),
+        ("gem(\"rake\", \"~> 12.0\")", stale),
+        ("gem \"rake\", \">= 1\", \"< 14\"", None),
+        ("gem \"rake\", \">= 1\",\n  \"< 2\"", stale),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 13.0\"\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 13.0\"\nelse\n  gem \"rake\", \"~> 12.0\", group: :test\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 12.0\"\nend",
+            Some("manifest requires ~> 14.0 || ~> 12.0, lock has 13.2.1"),
+        ),
+        (
+            "gem \"rake\"\ngem name",
+            Some("a gem without a quoted name on line 2"),
+        ),
+    ] {
+        dx_testing::write(&manifest, format!("{gems}\n"));
+        let mut err = String::new();
+        let result = cmd_consistency(
+            Language::Ruby,
+            &manifest,
+            &lock,
+            &mut String::new(),
+            &mut err,
+        );
+        let problem = result.err().map(|error| format!("{err}{error}"));
+        assert_eq!(problem.is_some(), want.is_some(), "{gems} {problem:?}");
+        assert!(
+            problem.unwrap_or_default().contains(want.unwrap_or("")),
+            "{gems} {err}"
+        );
+    }
+}
+
+#[test]
 fn ruby_consistency_ok() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(

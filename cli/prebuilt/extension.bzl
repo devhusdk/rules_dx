@@ -28,7 +28,7 @@ def _declare_jars(jars):
                 name = jar.repo,
                 downloaded_file_path = jar.asset,
                 sha256 = jar.sha256,
-                urls = [jar.url],
+                urls = jar.urls,
             )
 
 def declare_downloads(assets):
@@ -42,7 +42,7 @@ def declare_downloads(assets):
                 downloaded_file_path = asset.exe,
                 executable = asset.executable,
                 sha256 = asset.sha256,
-                urls = [asset.url],
+                urls = asset.urls,
             )
 
 _BUNDLE_BUILD = """filegroup(
@@ -62,7 +62,7 @@ def _declare_bundles(assets):
                 build_file_content = _BUNDLE_BUILD,
                 sha256 = asset.sha256,
                 type = "tar.gz",
-                urls = [asset.url],
+                urls = asset.urls,
             )
 
 def _dx_prebuilt_impl(module_ctx):

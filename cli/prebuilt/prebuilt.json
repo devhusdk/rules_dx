@@ -1,1 +1,6 @@
-{}
+{
+  "tools": {},
+  "urls": [
+    "https://github.com/devhusdk/rules_dx_prebuilts/releases/download/{release}/{asset}"
+  ]
+}

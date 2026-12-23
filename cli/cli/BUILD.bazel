@@ -157,7 +157,7 @@ rust_binary(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/parse:quality_parse_lib",
         "//core/quality/runner:quality_runner_lib",
-        "//core/quality/runner:quality_runner_live",
+        "//core/quality/runner:quality_upstream_only",
         "//core/quality/tools/diff:diff_lib",
         "//core/quality/tools/xml:quality_xml_check",
         "//deploy/private:dx_deploy_tools",
@@ -750,20 +750,15 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

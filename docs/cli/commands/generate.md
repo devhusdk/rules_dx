@@ -125,6 +125,7 @@ When the scope reaches the workspace root or a Cargo manifest or lock, dx also c
 - A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
 - At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
 - `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
+- `--apply` stops before it runs Bazel when a `--registry` is not the repository's own. See [`dx lock`](lock.md#registries).
 - The `bazel mod` runs get the `--config`, repository, remote cache, remote downloader and credential options you pass after `--`.
 
 For a manifest at the workspace root, `dx generate --apply` can also write the first lock and add the hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target for every locked package. What it does depends on the manifest:

@@ -36,11 +36,11 @@ Each tool and host takes the first rule that applies.
 ## Release build
 
 - One release job per qualified host builds the tool on a native runner from the tree's lock with the source target's hermetic toolchain.
-- The source target stays in the tree as the job input. A `build_test` covers it on each host the job builds. No core default reaches it.
+- The source target stays in the tree as the job input. Two jobs build its recipe on each host. Rules and tests take the tool from the hub.
 - Linux artifacts are static.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
-- A third-party tool is marked `prebuilt` in the registry. A version release never ships it. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
+- A third-party tool is marked `prebuilt` in the registry. A version release never ships it. It ships in its own release, named by the bytes it ships, and `cli/prebuilt/prebuilt.json` names that release and the sha256 of each platform's binary under `tools`, and the URLs every download tries in order, with `{release}` and `{asset}` filled in, under `urls`. Those pins apply whether or not `rules_dx` is the root module, so no normal build compiles the tool.
 - `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
@@ -53,7 +53,9 @@ Each tool and host takes the first rule that applies.
 - Package metadata gives the other repos their texts:
   - A `pinned_archive`, such as a `dx_pins` archive, with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
-- Each recipe has a `prebuilt_reproducible_test`, `<recipe>_reproducible_test`, from `//tools/prebuilt:reproducible.bzl`; `//tools/prebuilt:recipes_reproducible` holds them all. It builds the recipe a second time in another output tree and exec configuration, so every action has its own key and runs again, and fails when the bytes differ. The failure names each differing file and the offset of its first differing byte, and keeps both builds of the file in the test's undeclared outputs. The tests are not manual, so the check job runs them on each host with the rest of `//tools/prebuilt`. Bazel caches them like any test, so one reruns only when its recipe's inputs change, and a tool ships prebuilt only while it rebuilds to the same bytes on each of its platforms. `//tools/prebuilt:reproducible_test` shows the test failing on a toy recipe that writes its output path and passing on one that writes fixed bytes.
+- `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it at the same time on separate runners, so neither can touch the other's files, and a cache entry that a branch job wrote reaches neither.
+  - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`, so a random value or a path of the host shows as a difference.
+  - Every `release` command takes both builds and fails when a file differs or is missing in one. The error names the tool, the platform, the file and both sha256s.
 - The tools `rules_dx` writes ship with each version release and are pinned in `pins.bzl`. When `rules_dx` is the root module, they build from source.
 - `--@rules_dx//config:prebuilt=false` builds every tool from source. The flag reaches the exec configuration, and every platform branch of a hub select matches only while it is `true`.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
@@ -61,24 +63,41 @@ Each tool and host takes the first rule that applies.
 
 ## Prebuilt releases
 
-`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step. Only a dispatch builds: dispatch it on `main` to pin what `main` builds, or on a branch to pin there first.
+The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `rules_dx` stay a short list. `.github/workflows/prebuilt.yml` builds the recipes of a branch, publishes their assets there and pushes the pins to the branch: `gh workflow run prebuilt.yml --ref main -f branch=<branch>`. The run uses the workflow of `main`, and `//tools/prebuilt:release` does each step.
 
-- The `app` job runs before any build and fails when the update App is not configured.
-- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
-- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. Each tool has a release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The job creates a missing one as a draft and adds the files that an existing one lacks, also when the pins do not change, so a new dispatch completes a half-uploaded release and restores a deleted one. The job then pushes the new pins on top of the branch it built, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
-- A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
-- A push to `main` that changes the pins publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. A dispatch on `main` pushes the pins and publishes them itself. Nothing repeats a failed `publish`, and until it succeeds consumers cannot download the pinned files: run that job again, or dispatch on `main`.
-- Closing a pull request that changes the pins deletes the drafts created for its branch, unless `main` or another open pull request pins them.
-- `upload` and `prune` jobs of all branches run one at a time, so no draft is created twice or deleted while another job pins it. GitHub keeps one waiting job and cancels an older waiting one: run a cancelled `upload` again, its build is kept.
-- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `tools/prebuilt/build.sh` on every host with a fresh output base and no remote cache.
-- The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
+- `resolve` turns the branch into one commit, which every later job uses. It refuses a run on another ref than `main`, and `main` as the branch: pins reach `main` through a pull request. It reads the name of the release repository from `urls` in `main`'s `cli/prebuilt/prebuilt.json`.
+- `app` stops the run before any build when the update App cannot write the prebuilt repository. The error tells a wrong key, a missing installation and a missing permission apart and names the page and setting for each.
+- `build` runs the branch's code: two jobs on every CI host each build the host's recipes with `build.sh` and stage their assets.
+- `gather` runs `release plan` of the branch, built without the remote cache. It compares both builds of every file. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
+- `check` runs only code of `main`, built without the remote cache, and holds no secret. `release check` compares both builds again, checks the plan against the files and lists the sha256 of every file as it computed them.
+- `attest` signs the sha256 of every file that `check` listed, sources and licence texts included, in two attestations stored in `rules_dx`: the build provenance, which names the workflow run on `main`, and one of type `https://github.com/devhusdk/rules_dx/prebuilt-source/v1` with the branch and the commit that were built. It checks out nothing and runs before `publish`. It takes the list by the artifact ID that `check` returned, so an artifact that branch code uploads cannot replace it. A signature proves that both build jobs of this run, which run the code of that commit, handed over the same bytes. It does not prove that the commit was reviewed or what its code did to make them.
+- `publish` is the only job that writes releases and pins. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` compares both builds again, since the branch can change the comparison that `gather` runs, computes every hash and release name again and stops at the first difference. It also takes the list that `attest` signed, by the same artifact ID, and refuses a file that the list lacks or names with another sha256, and a list that names a file it lacks, so it uploads no unsigned file.
+  - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
+  - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces. When GitHub limits the writes and names a time, the tool waits that long, 30 minutes in all, and sends the same request again. Any other refusal ends the run.
+  - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
+- Every job that downloads the two sets names the artifact of each host and build, never a wildcard: branch code runs in the build jobs and could upload another artifact that replaces files of a set. A set that lacks files stops `release plan`, `release check`, `release publish` and `release pin`.
+- One `publish` runs at a time and one waits. GitHub cancels the waiting one when a third arrives: re-run that job, the builds stay.
+- Only `app`, `publish` and the cleanup name the App secrets, in the `update-app` environment. No job that runs the branch's code does.
+- Pins name public files only, so a pull request, `main` and a consumer download the same bytes from the same URL without a token.
+- A pull request that changes `prebuilt.json` runs `.github/workflows/prebuilt-pins.yml`: `release attested` downloads every changed pin without a login, compares its sha256 and verifies its provenance, with read permissions only. A user runs the same check; `dx` does not verify at run time, because the pin already fixes the bytes:
+
+  ```sh
+  gh attestation verify <file> --repo devhusdk/rules_dx \
+    --signer-workflow devhusdk/rules_dx/.github/workflows/prebuilt.yml \
+    --source-ref refs/heads/main --deny-self-hosted-runners
+  ```
+
+  `--source-ref` rejects a signature that an edited workflow made on another branch. Add `--predicate-type https://github.com/devhusdk/rules_dx/prebuilt-source/v1 --format json` to read the commit that was built.
+- A file is public before `main` pins it, so a branch that is never merged leaves releases behind. `.github/workflows/prebuilt-clean.yml` lists the ones that are older than 30 days and that `main`, a tag, a branch and an open pull request never pinned, in any file of any commit. It deletes them only when dispatched with `-f delete=true`. A shallow clone, a failed query or a history without the present pins ends the run before the first delete. Right before each deletion it reads the pins and the open pull requests again, and it stops while a run of `prebuilt.yml` has not finished. It takes no concurrency group of `publish`, because a run that joins a group cancels the one that waits in it.
+- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs both builds of `build.sh` on every host.
+- The `prebuilt-verify` job gathers both builds of every host's assets and runs `release verify`. It fails when the builds differ, when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. It also fails when a pinned release is not public in the repository that `urls` names, lacks a file, or holds a binary with another digest, so a version never ships a pin that a consumer cannot download. A source or licence bundle that differs is reported. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
 
 ## Prebuilt archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and passes its `prebuilt_reproducible_test` like a tool.
-- `prebuilt.yml` uploads and pins an archive like a tool. Its entry in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
+- `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and is built twice like a tool.
+- `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
 
 ## Rule-set tools
@@ -111,6 +130,7 @@ Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | win
 nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
 deadnix | GPL-3.0 | source only | rel | rel | rel | rel
 selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
+taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
 odoc | ISC | source only | rel | rel | rel | no
@@ -121,6 +141,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
+- taplo: the upstream binaries exit before they write their last log lines, so findings are lost. `patches/taplo-common` flushes each line, so every host is release-built. Gate it on `//core/quality/tools/taplo/tests:findings_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.

@@ -106,12 +106,11 @@ pub fn root_file<'input>(
         .map(String::as_str)
 }
 
-fn own_files(config: &ToolConfig) -> impl Iterator<Item = &'static str> {
-    config
-        .files
-        .iter()
-        .copied()
-        .filter(|name| config.suffixes.iter().any(|suffix| name.ends_with(suffix)))
+#[inline]
+pub fn own_files(config: &ToolConfig) -> impl Iterator<Item = &'static str> {
+    config.files.iter().copied().filter(|name| {
+        !name.contains('*') && config.suffixes.iter().any(|suffix| name.ends_with(suffix))
+    })
 }
 
 #[inline]

@@ -78,7 +78,7 @@ Test | Passes when
 `format_test` | The format aspect reports nothing on the clean fixture.
 `format_error_test` | The format aspect reports the unformatted fixture file.
 `lock_test` | The fixture binary imports a package pinned by the checked-in lockfile. The lock check rejects a lockfile without it.
-`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
+`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. When the suite's `cross_runfile_platforms` says that the platform emulates another one for the language's runtime, such as Julia on `windows_arm64`, the CPU is the emulated one. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail, except on Windows, where the launcher finds its own runfiles directory.
 
 - A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target.
@@ -89,7 +89,7 @@ Test | Passes when
 - `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform. The list only shrinks. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
 - The suite declares `:manifest`, compatible on every platform, with no dependency on a suite test. It records the label, the reason or `pending` of each test on each platform.
 - `//tools/testing/conformance:manifest` depends on the `:manifest` of every language in `@dx_langs//:langs.bzl`. A language without a suite fails its build.
-- `docs/support-matrix.md` takes each suite test cell from the manifest.
+- The build of `docs/support-matrix.md` fails when the manifest lacks a suite test on one of a language's platforms.
 
 ## Wrapper upstream
 

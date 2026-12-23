@@ -41,9 +41,10 @@ alias(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 rust_test(
@@ -54,12 +55,6 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")

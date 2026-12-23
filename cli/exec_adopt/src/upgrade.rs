@@ -10,7 +10,7 @@ use dx_output::{
     status_event, write_stderr,
 };
 use dx_plan::args::Invocation;
-use dx_process::root_lock::ROOT_LOCK;
+use dx_process::root_lock::{ROOT_LOCK, require_workspace_registries_to_build};
 use dx_process::{Runner, operational_code};
 
 use dx_output::OutputMode;
@@ -425,6 +425,13 @@ fn upgrade_with(
     };
     if !invocation.applies() {
         return preview_upgrade(&preview, out, err);
+    }
+    if (hands_off || workspace.join(ROOT_LOCK).exists())
+        && let Err(error) =
+            require_workspace_registries_to_build(workspace, &invocation.bazel_head(), "run")
+    {
+        let refusal = DxError::new(error.kind(), error.to_string());
+        return refuse(invocation, out, err, &refusal);
     }
     let files = match init_files::plan(workspace, "refresh", false, &[]) {
         Ok(files) => files,

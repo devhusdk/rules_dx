@@ -42,6 +42,8 @@ __pycache__/
 *.pyc
 # JS dependency closures.
 node_modules/
+# Written by `dart pub get`, with absolute paths of the machine.
+.dart_tool/
 # Ruff cache.
 .ruff_cache/
 # Local opencode config.

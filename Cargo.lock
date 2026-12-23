@@ -1673,6 +1673,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "chrono",
+ "globset",
  "jsonschema",
  "mvn_version",
  "nodejs-semver",
@@ -4515,13 +4516,11 @@ version = "0.0.0"
 name = "quality_adapter"
 version = "0.0.0"
 dependencies = [
- "globset",
  "line-index",
  "quick-xml",
  "serde",
  "serde_json",
  "thiserror 2.0.20",
- "toml_edit",
  "url",
 ]
 
@@ -4592,6 +4591,18 @@ name = "quality_policy"
 version = "0.0.0"
 
 [[package]]
+name = "quality_plan_types"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "toml_edit",
+ "url",
+]
+
+[[package]]
 name = "quality_preflight"
 version = "0.0.0"
 dependencies = [
@@ -4614,7 +4625,6 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
 ]
 

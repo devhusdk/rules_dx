@@ -616,6 +616,10 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
         ),
         ("//app:empty", Node::Rule("test_suite", Vec::new())),
+        (
+            "//fixture:extracted",
+            Node::Rule("starlark_doc_extract", strings(&["//fixture:main.rs"])),
+        ),
     ] {
         drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
     }
@@ -687,6 +691,7 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             vec!["//fixture:hinted"],
             files(&["config/policy.toml", "fixture/main.rs"]),
         ),
+        (vec!["//fixture:extracted"], files(&[])),
         (vec!["//far:test"], None),
         (vec!["//broken:lib", "//app:gen"], None),
         (vec!["//app:empty"], None),

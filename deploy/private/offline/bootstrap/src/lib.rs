@@ -206,10 +206,7 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     let Some(raw) = options.bundle.as_deref().filter(|dir| !dir.is_empty()) else {
         return Err(BootstrapError::MissingBundle);
     };
-    let bundle = match fs::canonicalize(raw) {
-        Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::BundleNotFound(raw.to_owned())),
-    };
+    let bundle = existing_dir(raw).ok_or_else(|| BootstrapError::BundleNotFound(raw.to_owned()))?;
     let bazelisk = bundle.join("bazelisk");
     if !bazelisk.is_dir() {
         return Err(BootstrapError::BundleMissingDir("bazelisk", raw.to_owned()));
@@ -272,11 +269,15 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     Ok(())
 }
 
+fn existing_dir(raw: &str) -> Option<PathBuf> {
+    fs::canonicalize(raw)
+        .ok()
+        .filter(|path| path.is_dir())
+        .map(|path| dx_path::without_verbatim(&path))
+}
+
 fn advisory_day(raw: &str) -> Result<(PathBuf, String), BootstrapError> {
-    let dir = match fs::canonicalize(raw) {
-        Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::AdvisoryNotFound(raw.to_owned())),
-    };
+    let dir = existing_dir(raw).ok_or_else(|| BootstrapError::AdvisoryNotFound(raw.to_owned()))?;
     let day = dir
         .file_name()
         .and_then(|name| name.to_str())

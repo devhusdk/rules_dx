@@ -1,0 +1,48 @@
+load("@dx_crates//quality_plan_types:data.bzl", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_plan_types",
+    srcs = [
+        "src/cue.rs",
+        "src/entry.rs",
+        "src/json_schema.rs",
+        "src/lib.rs",
+        "src/outcome.rs",
+    ],
+    crate_name = "quality_plan_types",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//core/quality/exec:quality_exec_schema",
+    ],
+)
+
+rust_test(
+    name = "quality_plan_types_test",
+    size = "small",
+    crate = ":quality_plan_types",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/exec:quality_exec_schema",
+    ],
+)
+
+exports_files(["Cargo.toml"])
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")

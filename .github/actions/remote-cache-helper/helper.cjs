@@ -1,14 +1,16 @@
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
-const process = require("process");
+const fs = require("node:fs");
+const path = require("node:path");
+const process = require("node:process");
 
 function fail(message) {
   process.stdout.write(`::error::${message}\n`);
   process.exit(1);
 }
 
+const ownerOnly = 0o600;
+const ownerExecutable = 0o700;
 const keyName = "x-buildbuddy-api-key";
 const shell = `#!/bin/sh
 key_name=${keyName}
@@ -26,7 +28,7 @@ let args = process.env.DX_REMOTE_CACHE_ARG || "";
 const configured = process.env.REMOTE_CACHE_HEADER || "";
 const key = process.env.BUILDBUDDY_API_KEY || "";
 if (configured !== "" || key !== "") {
-  const header = configured !== "" ? configured : `${keyName}=${key}`;
+  const header = configured === "" ? `${keyName}=${key}` : configured;
   const at = header.indexOf("=");
   const name = at < 0 ? header : header.slice(0, at);
   const value = at < 0 ? header : header.slice(at + 1);
@@ -41,7 +43,7 @@ if (configured !== "" || key !== "") {
   if (configured !== "") {
     host = args.replace(/^--remote_cache=/, "");
     host = host.replace(/^.*?:\/\//, "");
-    host = host.split("/")[0];
+    [host] = host.split("/");
     host = host.slice(host.lastIndexOf("@") + 1);
     host = host.split(":")[0] || "remote.buildbuddy.io";
   }
@@ -49,11 +51,11 @@ if (configured !== "" || key !== "") {
   fs.mkdirSync(dir, { recursive: true });
   const windows = process.env.RUNNER_OS === "Windows";
   let helper = path.join(dir, windows ? "helper.bat" : "helper.sh");
-  fs.writeFileSync(helper, windows ? batch : shell, { mode: 0o700 });
-  fs.chmodSync(helper, 0o700);
+  fs.writeFileSync(helper, windows ? batch : shell, { mode: ownerExecutable });
+  fs.chmodSync(helper, ownerExecutable);
   const saved = path.join(dir, "header");
-  fs.writeFileSync(saved, `${name}=${value}\n`, { mode: 0o600 });
-  fs.chmodSync(saved, 0o600);
+  fs.writeFileSync(saved, `${name}=${value}\n`, { mode: ownerOnly });
+  fs.chmodSync(saved, ownerOnly);
   if (windows) {
     helper = helper.replace(/\\/g, "/");
   }

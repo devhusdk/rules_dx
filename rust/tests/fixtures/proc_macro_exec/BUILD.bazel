@@ -57,7 +57,7 @@ upstream_rust_proc_macro(
 genrule(
     name = "generated_answer",
     outs = ["generated_answer.rs"],
-    cmd = "echo 'pub const ANSWER: u32 = 42;' > $@",
+    cmd = "echo 'pub(crate) const ANSWER: u32 = 42;' > $@",
 )
 
 upstream_rust_proc_macro(

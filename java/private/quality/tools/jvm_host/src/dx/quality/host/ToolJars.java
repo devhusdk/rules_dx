@@ -1,6 +1,7 @@
 package dx.quality.host;
 
 import dx.quality.worker.Request;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -15,7 +16,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Writes a tool's jars for the host, with every call of {@link System#exit} bound to {@link
- * ExitCall#throwExit}.
+ * ExitCall#throwExit} and every {@link FileInputStream} it creates or extends made a {@link
+ * ToolFile}.
  */
 public final class ToolJars {
   /** The signature files of a jar, which no longer match once a class of it changes. */
@@ -46,7 +48,7 @@ public final class ToolJars {
   private static void write(final Path input, final Path output) throws IOException {
     try (ZipFile jar = new ZipFile(input.toFile())) {
       final List<? extends ZipEntry> entries = jar.stream().toList();
-      if (exits(jar, entries)) {
+      if (changes(jar, entries)) {
         rebind(jar, entries, output);
       } else {
         Files.copy(input, output);
@@ -54,7 +56,7 @@ public final class ToolJars {
     }
   }
 
-  private static boolean exits(final ZipFile jar, final List<? extends ZipEntry> entries)
+  private static boolean changes(final ZipFile jar, final List<? extends ZipEntry> entries)
       throws IOException {
     for (final ZipEntry entry : entries) {
       if (isClass(entry)) {
@@ -101,11 +103,16 @@ public final class ToolJars {
 
   private static byte[] rebound(final byte[] bytes) throws IOException {
     return ClassFile.rebound(
-        bytes,
+        Creations.moved(bytes, internal(FileInputStream.class), internal(ToolFile.class)),
         "java/lang/System",
         "exit",
         "(I)V",
-        ExitCall.class.getName().replace('.', '/'),
+        internal(ExitCall.class),
         "throwExit");
+  }
+
+  /** The name of {@code type} as class files spell it. */
+  private static String internal(final Class<?> type) {
+    return type.getName().replace('.', '/');
   }
 }

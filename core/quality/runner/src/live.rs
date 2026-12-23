@@ -1,32 +1,12 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use quality_parse::action::{ParseInputs, parse_request};
-use quality_parse::entry::{RunnerError, read_sources};
-use quality_runner::entry;
-use quality_runner::split;
+use quality_plan_types::entry::{RunnerError, read_sources};
+use quality_runner::request::RealRequest;
+use quality_runner::{entry, split};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-#[inline]
-#[must_use]
-pub fn run_cli(args: &[String]) -> i32 {
-    dx_output::init_diagnostics(false);
-    quality_worker::main_with("quality_runner", run_args, args)
-}
-
-fn run_args(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output", "--shard"])? {
-        entry::run_request(
-            &invocation.request,
-            invocation.flags.required("--output")?,
-            invocation.flags.optional("--shard"),
-            quality_spawn::spawn,
-        )
-        .map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
 
 #[inline]
 pub fn run_request(
@@ -34,7 +14,11 @@ pub fn run_request(
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    let request = entry::read_request(request_path)?;
+    run(&entry::read_request(request_path)?, output, shard)
+}
+
+#[inline]
+pub fn run(request: &RealRequest, output: &str, shard: Option<&str>) -> Result<(), RunnerError> {
     let files = read_sources(&request.sources)?;
     let scratch_parent = request
         .scratch_parent
@@ -54,7 +38,7 @@ pub fn run_request(
         parse_plan: &parse_plan_path,
         scratch_parent: &scratch_parent,
     };
-    let ran = split::plan_request(&request, Some(&files), &outputs)
+    let ran = split::plan_request(request, Some(&files), &outputs)
         .and_then(|()| {
             quality_exec::run_files(
                 Path::new(&plan_path),
@@ -75,10 +59,6 @@ pub fn run_request(
 mod tests {
     use super::*;
     use serde_json::json;
-
-    fn owned(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_owned()).collect()
-    }
 
     #[test]
     fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
@@ -115,74 +95,5 @@ mod tests {
         assert!(!root.join("out.pb.plan.json").exists());
         assert!(!root.join("out.pb.parse-plan.json").exists());
         assert!(!root.join("out.pb.capture.json").exists());
-    }
-
-    #[test]
-    fn cli_writes_one_result_per_request_and_fails_on_an_unreadable_source() {
-        let dir = dx_test_scratch::tempdir("live-cli");
-        let root = dir.path();
-        fs::write(root.join("a.rs"), "fn main() {}\n").unwrap();
-        fs::write(root.join("rustc.log"), "").unwrap();
-        fs::create_dir_all(root.join("scratch")).unwrap();
-        let text = |name: &str| root.join(name).to_str().unwrap().to_owned();
-        let group = |output: &str, exec: &str| {
-            let doc = json!({
-                "schema_version": 1i32,
-                "producer": format!("//pkg:{output}"),
-                "capability": "typecheck",
-                "scratch_parent": text("scratch"),
-                "stages": [{"tool": "rustc", "classes": ["rust"], "sources": ["a.rs"]}],
-                "sources": [{"workspace": "a.rs", "exec": text(exec)}],
-                "tools": {"rustc": {"binary": null, "files": [], "env": [], "upstream": [text("rustc.log")]}},
-            });
-            ["--output".to_owned(), text(output), format!("--json={doc}")]
-        };
-        let producer = |output: &str| {
-            let bytes = fs::read(root.join(output)).unwrap();
-            quality_result::decode_validated(&bytes).unwrap().producer
-        };
-        assert_eq!(
-            run_cli(&[group("one.pb", "a.rs"), group("two.pb", "a.rs")].concat()),
-            0i32
-        );
-        assert_eq!(producer("one.pb"), "//pkg:one.pb");
-        assert_eq!(producer("two.pb"), "//pkg:two.pb");
-        assert_eq!(
-            run_cli(&[group("good.pb", "a.rs"), group("bad.pb", "absent.rs")].concat()),
-            1i32
-        );
-        assert!(!root.join("bad.pb").exists());
-    }
-
-    #[test]
-    fn a_malformed_param_file_is_refused_with_its_mistake() {
-        let grouped = |rest: &[&str]| owned(&[&["--output", "o.pb"], rest].concat());
-        for (argv, message) in [
-            (owned(&["--nope"]), "unknown argument --nope"),
-            (
-                owned(&["--request", "r.json"]),
-                "unknown argument --request",
-            ),
-            (owned(&["--output"]), "--output needs a value"),
-            (owned(&["--json={}"]), "--json={} comes before --output"),
-            (grouped(&["--line=x"]), "--line=x comes before --list"),
-            (
-                grouped(&["--list=a", "--output", "p.pb", "--line=x"]),
-                "--line=x comes before --list",
-            ),
-            (
-                grouped(&["--list=a", "--line=x", "--list=a"]),
-                "list a given twice",
-            ),
-            (
-                grouped(&["--shard", "a", "--shard", "b"]),
-                "--shard given twice",
-            ),
-            (grouped(&["--json={not json"]), "invalid request: "),
-            (grouped(&["--output", "p.pb"]), "invalid request: "),
-        ] {
-            let error = run_args(&argv).expect_err("a malformed param file fails");
-            assert!(error.starts_with(message), "{argv:?}: {error}");
-        }
     }
 }

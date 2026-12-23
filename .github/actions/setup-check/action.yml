@@ -18,5 +18,4 @@ runs:
         build-dx-targets: //dx:generate_check
         local-cache: ${{ env.BAZEL_CONFIG == '' }}
         local-repo-contents-cache: false
-        prebuilt-distdir: true
         windows-symlinks: ${{ inputs.windows-symlinks }}

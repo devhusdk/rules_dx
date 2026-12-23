@@ -216,7 +216,7 @@ min = 80
 min_changed_lines = 90
 ```
 
-`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Build, test, and coverage](cli/commands/build-test-coverage.md) for output lines and error codes.
+`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
 
 ## Docs workflow
 

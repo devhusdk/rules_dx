@@ -45,7 +45,7 @@ impl ModuleFile {
     #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
-        self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
+        self.dx_tags("php", "composer", "lock")
             .map(|call| {
                 Ok(ComposerLock {
                     line: call.line,
@@ -159,7 +159,7 @@ impl ModuleFile {
     #[inline]
     pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
         const TAG: &str = "luarocks.lock";
-        self.tags(RUBY_MODULE, "lua:extensions.bzl", "luarocks", "lock")
+        self.dx_tags("lua", "luarocks", "lock")
             .map(|call| {
                 Ok(LuaRocksLock {
                     line: call.line,

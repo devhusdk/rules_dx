@@ -1,3 +1,4 @@
+use crate::rootpath::RootPath;
 use core::fmt::Write as _;
 use dx_os_sys_core::fs::{link_dir, link_file};
 use dx_path::without_verbatim;
@@ -10,6 +11,35 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::PoisonError;
+
+#[derive(Debug)]
+pub struct Staged {
+    root: PathBuf,
+    _scratch: dx_test_scratch::TempDir,
+}
+
+impl Staged {
+    #[must_use]
+    #[track_caller]
+    #[inline]
+    pub fn copy(files: &[RootPath]) -> Self {
+        let (scratch, root) = canonical_tempdir("staged");
+        for file in files {
+            let _path = write_at(&root, file.as_str(), read_bytes(&file.resolve()));
+        }
+        Self {
+            root,
+            _scratch: scratch,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn path(&self, file: &RootPath) -> String {
+        let path: PathBuf = self.root.join(file.as_str()).components().collect();
+        path_text(&path)
+    }
+}
 
 #[must_use]
 pub fn canonical_tempdir(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf) {

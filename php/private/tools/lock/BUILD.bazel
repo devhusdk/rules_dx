@@ -2,12 +2,11 @@
 
 load("@dx_crates//php_lock:data.bzl", "all_crate_deps")
 load("//cli/lock:lock_tool.bzl", "lock_tool")
-load("//core:pins_data.bzl", "PINS")
 
 lock_tool(
     name = "php_lock",
     all_crate_deps = all_crate_deps,
-    rustc_env = {"DX_PHP_VERSION": PINS["dx_php"]["version"]},
+    path_args = {"--php-version": "//php:php_version"},
     test_deps = [
         "//cli/archive:dx_archive_testing",
         "//cli/semver:dx_semver",

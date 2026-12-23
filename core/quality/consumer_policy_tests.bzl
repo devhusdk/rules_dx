@@ -7,6 +7,7 @@ load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "single_target")
 load(
     "//core/quality/testdata:all_languages.bzl",
+    "real_biome_lint_aspect",
     "real_python_lint_aspect",
     "real_python_typecheck_aspect",
     _ASPECTS_BY_RESULT = "REAL_ASPECTS_BY_RESULT",
@@ -181,8 +182,24 @@ _unknown_typecheck_lint_test = target_test(
 
 _unknown_typecheck_shard_test = failure_test_rule(_UNKNOWN_TYPECHECK_SETTINGS, [real_python_typecheck_aspect])
 
+_SHARED_SETTINGS = {
+    str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:shared_policy")),
+}
+
+def _config_is_source_impl(env, target):
+    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename == "biome.json"]
+    asserts.equals(env, ["core/quality/tests/fixtures/consumer_policy/checked_config/biome.json"], staged)
+
+_config_is_source_test = target_test(
+    _config_is_source_impl,
+    config_settings = _SHARED_SETTINGS,
+    extra_target_under_test_aspects = [real_biome_lint_aspect],
+)
+
+_config_collision_test = failure_test_rule(_SHARED_SETTINGS, [real_biome_lint_aspect])
+
 def policy_config_tests(name):
-    """Proves policy configs bind a target, aspect_hints override them, unbound tools run on the shipped config, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
+    """Proves policy configs bind a target, aspect_hints override them, unbound tools run on the shipped config, a config never replaces a checked file, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
     pkg = "core/quality/tests/fixtures/consumer_policy/"
     fixtures = "//core/quality/tests/fixtures/consumer_policy:"
     for suffix, target, expected in [
@@ -236,7 +253,26 @@ def policy_config_tests(name):
         expected_failure_substring = "pipeline: unknown tool 'nope': not in the ruleset adapter registry",
         target_under_test = fixture,
     )
+    _config_is_source_test(
+        name = name + "_is_source",
+        size = "small",
+        target_under_test = fixtures + "config_is_source",
+    )
+    config_source = pkg + "config_source/"
+    for suffix, target in [
+        ("_over_source", "config_over_source"),
+        ("_over_its_data", "config_over_its_data"),
+    ]:
+        _config_collision_test(
+            name = name + suffix,
+            size = "small",
+            expected_failure_substring = "two different files at %sbiome.json: %sbiome.json and %sstrict.json" % (config_source, config_source, config_source),
+            target_under_test = fixtures + target,
+        )
     native.test_suite(name = name, tests = [
+        name + "_is_source",
+        name + "_over_its_data",
+        name + "_over_source",
         name + "_policy",
         name + "_hint",
         name + "_clang_tidy",

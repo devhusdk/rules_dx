@@ -27,16 +27,11 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/config.md",
     ],
     markdown_srcs = ["//lua:README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "lua.bzl",
@@ -60,11 +55,6 @@ real_source_target(
         "//lua/private/toolchain:BUILD.bazel",
         "//lua/private/toolchain:toolchain.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["selene.toml"],
 )

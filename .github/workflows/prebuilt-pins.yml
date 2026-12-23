@@ -1,0 +1,39 @@
+name: prebuilt-pins
+
+on:
+  pull_request:
+    paths:
+      - cli/prebuilt/prebuilt.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prebuilt-pins-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  attested:
+    name: attested
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      attestations: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          local-repo-contents-cache: false
+      - name: Download every changed pin without a login and verify its attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/prebuilt/release.sh attested --dir . --base HEAD^1 --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/dx-pins"

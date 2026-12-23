@@ -57,7 +57,7 @@ use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    bound_config_files, exclude_inert,
+    bound_config_files, exclude_inert, unchecked_files,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -129,6 +129,7 @@ struct Round<'round> {
 struct Notices<'run> {
     bound: &'run [String],
     notified: &'run mut Notified,
+    unchecked: &'run [String],
     unread: &'run BTreeMap<String, String>,
 }
 
@@ -143,6 +144,10 @@ impl Notices<'_> {
         if !self.bound.is_empty() && !self.notified.bound_configs {
             notify_bound_configs(request, env, self.bound)?;
             self.notified.bound_configs = true;
+        }
+        if !self.unchecked.is_empty() && !self.notified.unchecked {
+            notify_unchecked_files(request, env, self.unchecked)?;
+            self.notified.unchecked = true;
         }
         self.notified
             .warn_unread(request.common.output, env.out, env.err, self.unread)
@@ -405,6 +410,32 @@ fn notify_bound_configs(
     Ok(())
 }
 
+fn notify_unchecked_files(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    unchecked: &[String],
+) -> Result<(), i32> {
+    const NEXT: &str = "run `dx check //...` to include the targets of other packages";
+    let message = format!(
+        "no target selected for these files checks them, so dx reports nothing about them: {}",
+        unchecked.join(" ")
+    );
+    if request.common.output == OutputMode::Json {
+        let notice = NoticeEvent {
+            related_command: Some(request.command.name().to_owned()),
+            scope: Some(unchecked.to_vec()),
+            ..NoticeEvent::warning(NoticeCode::FilesUnchecked, format!("{message}; {NEXT}"))
+        };
+        return emit_built(env.out, notice_event(&notice));
+    }
+    dx_output::write_stderr(
+        env.err,
+        format_args!("dx: {}: {message}\n", NoticeCode::FilesUnchecked.name()),
+    );
+    dx_output::write_next_step(env.err, NEXT);
+    Ok(())
+}
+
 fn run_quality_request(
     request: &QualityRequest,
     mut env: Env<'_>,
@@ -468,9 +499,18 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
+    let unchecked: Vec<String> = marked
+        .owned_files
+        .as_ref()
+        .map(|owned| unchecked_files(&request.targets, env.workspace, owned))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|file| !bound.contains(file))
+        .collect();
     let notices = Notices {
         bound: &bound,
         notified,
+        unchecked: &unchecked,
         unread: &marked.unread,
     };
     let consumer = Some(Consumer {
@@ -512,7 +552,8 @@ fn run_quality_request(
     };
     let Settled { status, failed, .. } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
+    if request.common.output == (OutputMode::Text { quiet: false }) && collected.complete && !failed
+    {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets.len())),
@@ -739,6 +780,7 @@ fn run_quality_build(
 pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
+    pub(crate) owned_files: Option<Vec<String>>,
     pub(crate) unread: BTreeMap<String, String>,
 }
 
@@ -761,6 +803,7 @@ pub(crate) fn quality_marks(
     Ok(Marked {
         extensions: marks.found,
         inert: widened.inert,
+        owned_files: widened.owned_files,
         unread: marks.unread,
     })
 }

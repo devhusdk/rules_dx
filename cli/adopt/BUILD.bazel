@@ -18,6 +18,7 @@ rust_library(
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
+        "src/dependency_sets/members.rs",
         "src/dependency_sets/mod.rs",
         "src/dependency_sets/npm.rs",
         "src/dependency_sets/selectors.rs",
@@ -103,6 +104,7 @@ rust_library(
         "//cli/path_core:dx_path_core",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
         "//cli/semver:dx_semver",
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
@@ -126,6 +128,7 @@ rust_test(
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
+        "src/dependency_sets/members.rs",
         "src/dependency_sets/mod.rs",
         "src/dependency_sets/npm.rs",
         "src/dependency_sets/selectors.rs",
@@ -136,6 +139,7 @@ rust_test(
         "src/dependency_sets/tests/hubs.rs",
         "src/dependency_sets/tests/link_confinement.rs",
         "src/dependency_sets/tests/maven_sets.rs",
+        "src/dependency_sets/tests/members.rs",
         "src/dependency_sets/tests/mod.rs",
         "src/dependency_sets/tests/module_loading.rs",
         "src/dependency_sets/tests/npm_sets.rs",
@@ -272,6 +276,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
@@ -300,13 +305,8 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

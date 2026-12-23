@@ -31,7 +31,7 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "archives.bzl",

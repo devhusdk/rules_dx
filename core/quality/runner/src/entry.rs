@@ -1,17 +1,8 @@
-use crate::real;
-use crate::real::PathTool;
 use crate::request;
-use crate::request::{Listed, Lists, RealRequest};
-use crate::{
-    real::{RealBackend, RealTool, SpawnFn},
-    request::RequestTool,
-};
+use crate::request::{Listed, Lists, RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_parse::entry::{
-    Flags, RunnerError, read_resolves, read_siblings, read_sources, write_result,
-};
-use std::env;
+use quality_plan_types::entry::{Flags, RunnerError};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,17 +22,6 @@ impl<'src> SourcePaths<'src> {
         Self {
             execs: sources.iter().map(|pair| pair.1.as_str()).collect(),
             rels: sources.iter().map(|pair| pair.0.as_str()).collect(),
-        }
-    }
-}
-
-fn absolute(cwd: Option<&Path>, path: PathBuf) -> PathBuf {
-    if path.is_absolute() {
-        path
-    } else {
-        match cwd {
-            Some(base) => base.join(path),
-            None => path,
         }
     }
 }
@@ -326,111 +306,6 @@ pub(crate) fn dep_entries(
         out.push((rel, exec));
     }
     Ok(out)
-}
-
-fn real_tool(
-    tool_id: &str,
-    entry: &RequestTool,
-    cwd: Option<&Path>,
-    sources: &SourcePaths<'_>,
-) -> Result<RealTool, RunnerError> {
-    let binary = entry
-        .binary
-        .clone()
-        .map(|binary| absolute(cwd, binary))
-        .unwrap_or_default();
-    let mut tool_files = Vec::with_capacity(entry.files.len());
-    let mut staged: BTreeSet<String> = BTreeSet::new();
-    for row in &entry.files {
-        let rel = &row.0;
-        let exec = &row.1;
-        stage_tool_file(tool_id, rel, exec, &mut tool_files)?;
-        let _unused = staged.insert(rel.clone());
-    }
-    for list in &entry.file_lists {
-        for (rel, exec) in read_tool_list(tool_id, list)? {
-            if sources.rels.contains(rel.as_str()) || !staged.insert(rel.clone()) {
-                continue;
-            }
-            stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-        }
-    }
-    for (rel, exec) in dep_entries(tool_id, entry, sources, &mut staged)? {
-        stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-    }
-    Ok(RealTool {
-        binary,
-        extra_env: entry.env.clone(),
-        config_rel: entry.config_rel.clone(),
-        dll_dirs: listed_dll_dirs(entry)
-            .into_iter()
-            .map(|dir| absolute(cwd, dir))
-            .collect(),
-        edition: entry.edition.clone(),
-        dialect: entry.dialect.clone(),
-        args: entry.args.clone(),
-        tool_files,
-        upstream_diagnostics: entry
-            .upstream
-            .iter()
-            .map(|exec| absolute(cwd, exec.clone()))
-            .collect(),
-        search_paths: listed_search_paths(entry)
-            .into_iter()
-            .map(|dir| site_packages(absolute(cwd, dir)))
-            .collect(),
-        path_tools: entry
-            .path_tools
-            .iter()
-            .map(|helper| PathTool {
-                binary: absolute(cwd, helper.binary.clone()),
-                ..helper.clone()
-            })
-            .collect(),
-    })
-}
-
-#[inline]
-pub fn run_request(
-    request: &RealRequest,
-    output: &str,
-    shard: Option<&str>,
-    spawn: SpawnFn,
-) -> Result<(), RunnerError> {
-    let cwd = env::current_dir().ok();
-    let files = read_sources(&request.sources)?;
-    let sibling_files = read_siblings(&request.siblings)?;
-    let resolves = listed_resolves(request)?;
-    let resolve_files = read_resolves(&resolves)?;
-    let mut tools: BTreeMap<String, RealTool> = BTreeMap::new();
-    let source_paths = SourcePaths::of(&request.sources);
-    for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(
-            tool_id.clone(),
-            real_tool(tool_id, entry, cwd.as_deref(), &source_paths)?,
-        );
-    }
-    let scratch_parent = request
-        .scratch_parent
-        .as_ref()
-        .map_or_else(env::temp_dir, PathBuf::from);
-    let backend = RealBackend::new(tools, scratch_parent)
-        .with_spawn(spawn)
-        .with_shard(shard.unwrap_or_default())
-        .with_unsafe_fixes(request.unsafe_fixes);
-    let result = real::run_real_pipeline_with_resolve(
-        &request.producer,
-        &request.capability,
-        &request.stages,
-        &files,
-        &sibling_files,
-        &resolve_files,
-        &backend,
-    )
-    .map_err(|error| RunnerError::PipelineFailed {
-        detail: error.to_string(),
-    })?;
-    write_result(&result, output)
 }
 
 #[inline]

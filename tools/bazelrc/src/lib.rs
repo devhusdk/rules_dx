@@ -102,6 +102,33 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     ),
 ];
 
+const ACTION_ENV_FLAGS: [Flag; 6] = [
+    (
+        "common --action_env=TZ=UTC",
+        "Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.",
+    ),
+    (
+        "common --host_action_env=TZ=UTC",
+        "Run host-tool actions in UTC too.",
+    ),
+    (
+        "common --action_env=SOURCE_DATE_EPOCH=315532800",
+        "Give tools that stamp their output the start of 1980, the first time a zip file can hold, in place of the current time.",
+    ),
+    (
+        "common --host_action_env=SOURCE_DATE_EPOCH=315532800",
+        "Give host-tool actions that time too.",
+    ),
+    (
+        "common --action_env=PYTHONHASHSEED=0",
+        "Give Python actions a fixed hash seed, so the order of a set is the same in every build.",
+    ),
+    (
+        "common --host_action_env=PYTHONHASHSEED=0",
+        "Give host-tool Python actions that seed too.",
+    ),
+];
+
 const LINUX_FLAGS: [Flag; 4] = [
     (
         "common:linux --action_env=PATH=/bin:/usr/bin",
@@ -504,6 +531,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &STRICTNESS_FLAGS,
             &TOOLCHAIN_FLAGS,
             &COVERAGE_FLAGS,
+            &ACTION_ENV_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,
             &WINDOWS_FLAGS,
@@ -659,7 +687,7 @@ pub fn import_line() -> String {
 
 #[must_use]
 #[inline]
-pub fn prepend_import(text: &str) -> String {
+pub fn prepend_import(text: &str, registry: Option<&str>) -> String {
     let (bom, rest) = match text.strip_prefix('\u{feff}') {
         Some(rest) => ("\u{feff}", rest),
         None => ("", text),
@@ -670,6 +698,11 @@ pub fn prepend_import(text: &str) -> String {
     out.push_str(eol);
     out.push_str(&import_line());
     out.push_str(eol);
+    if let Some(line) = registry {
+        out.push_str(eol);
+        out.push_str(line);
+        out.push_str(eol);
+    }
     if !rest.is_empty() {
         out.push_str(eol);
         out.push_str(rest);
@@ -992,24 +1025,38 @@ mod tests {
 
     #[test]
     fn prepend_import_keeps_bom_eol_and_rest() {
-        let crlf = prepend_import("\u{feff}build --x\r\n");
+        let crlf = prepend_import("\u{feff}build --x\r\n", None);
         assert!(crlf.starts_with("\u{feff}# dx Bazel preset"));
         assert!(crlf.ends_with("\r\n\r\nbuild --x\r\n\r\ntry-import %workspace%/user.bazelrc\r\n"));
         assert!(!crlf.replace("\r\n", "").contains('\n'));
-        let lf = prepend_import("build --x\n");
+        let lf = prepend_import("build --x\n", None);
         assert!(lf.ends_with("\n\nbuild --x\n\ntry-import %workspace%/user.bazelrc\n"));
         assert_eq!(import_state(&lf), ImportState::Active);
-        let kept = prepend_import("try-import %workspace%/user.bazelrc\n");
+        let kept = prepend_import("try-import %workspace%/user.bazelrc\n", None);
         assert_eq!(imports(&kept), [PRESET_FILE, USER_BAZELRC]);
         assert_eq!(
-            prepend_import(""),
+            prepend_import("", None),
             format!("{IMPORT_COMMENT}\n{}\n\n{USER_IMPORT}\n", import_line())
         );
     }
 
     #[test]
+    fn prepend_import_puts_the_registry_before_the_lines_and_imports_of_the_user() {
+        let registry = "common --registry=https://bcr.example";
+        for rest in ["", "try-import %workspace%/user.bazelrc\r\nbuild --x\r\n"] {
+            let text = prepend_import(rest, Some(registry));
+            let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+            assert_eq!(
+                lines.get(1..4),
+                Some([import_line().as_str(), registry, USER_IMPORT].as_slice()),
+                "{rest:?}"
+            );
+        }
+    }
+
+    #[test]
     fn prepend_import_adds_the_user_import_unless_a_line_imports_it() {
-        let prose = prepend_import("# Put personal flags in user.bazelrc\n");
+        let prose = prepend_import("# Put personal flags in user.bazelrc\n", None);
         assert_eq!(imports(&prose), [PRESET_FILE, USER_BAZELRC]);
         for rest in [
             "try-import %workspace%/user.bazelrc\n",
@@ -1017,7 +1064,7 @@ mod tests {
             "try-import \\\n  '%workspace%/user.bazelrc'\n",
             "# try-import %workspace%/user.bazelrc\n",
         ] {
-            assert!(prepend_import(rest).ends_with(rest), "{rest:?}");
+            assert!(prepend_import(rest, None).ends_with(rest), "{rest:?}");
         }
     }
 

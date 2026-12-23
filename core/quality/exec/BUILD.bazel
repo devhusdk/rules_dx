@@ -126,6 +126,7 @@ rust_test(
         "src/tests/runfiles.rs",
         "src/tests/scratch_tree.rs",
         "src/tests/semanticdb.rs",
+        "src/tests/spawning.rs",
         "src/tests/staged_inputs.rs",
         "src/tests/staging_and_timeouts.rs",
         "src/tests/steps.rs",
@@ -137,8 +138,10 @@ rust_test(
     data = [
         ":fake_tool",
         ":quality_exec",
+        "//tools/testing/process_probe",
     ],
     env = {
+        "DX_PROCESS_PROBE": "$(rlocationpath //tools/testing/process_probe)",
         "DX_QUALITY_EXEC": "$(rlocationpath :quality_exec)",
         "FAKE_TOOL": "$(rlocationpath :fake_tool)",
     },
@@ -171,7 +174,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "crate_allowlist_tests.bzl",

@@ -1,12 +1,10 @@
-use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
 use quality_preflight::cloudformation_preflight;
 
-use super::check::ToolDef;
+use super::execution;
 use super::split::SplitCheck;
-use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parse_child};
 
 const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
 
@@ -15,11 +13,6 @@ pub(super) fn empty_config(scratch_root: &Path) -> PathBuf {
     path.extend(Path::new(EMPTY_CONFIG_REL).components());
     path
 }
-
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "cfn_lint",
-    run: |backend, call| backend.check_cfn_lint(call.tool_id, call.tool, call.staged, call.config),
-};
 
 pub(super) const SPLIT: SplitCheck = SplitCheck {
     each_file: false,
@@ -49,82 +42,3 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
     }),
     per_file_on_failure: |_| false,
 };
-
-impl RealBackend {
-    pub(super) fn check_cfn_lint(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
-        config: Option<&Path>,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        use std::fs;
-        if !tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                "cfn_lint has no delegated mode".to_owned(),
-            ));
-        }
-        let scratch = &staged.scratch;
-        let config_path = if let Some(path) = config {
-            let text = fs::read_to_string(path)
-                .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-            cloudformation_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
-            path.to_path_buf()
-        } else {
-            let empty = scratch
-                .resolve(Path::new(EMPTY_CONFIG_REL))
-                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-            if let Some(parent) = empty.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-            }
-            fs::write(&empty, b"")
-                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-            empty
-        };
-        let mut findings = Vec::new();
-        let mut linted: Vec<&Path> = Vec::new();
-        for pair in &staged.pairs {
-            let workspace = &pair.0;
-            let absolute = &pair.1;
-            let bytes = fs::read(absolute)
-                .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-            let found =
-                quality_parse::preflight(TOOL.id, workspace, &absolute.to_string_lossy(), &bytes);
-            if found.is_empty() {
-                linted.push(absolute.as_path());
-            }
-            findings.extend(found);
-        }
-        if linted.is_empty() {
-            return Ok(findings);
-        }
-        for path in linted.iter().copied().chain([config_path.as_path()]) {
-            if path.to_string_lossy().contains(['*', '?', '[']) {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "cfn-lint would glob the path {}; move the workspace out of a directory with * ? [ in its name",
-                        path.display()
-                    ),
-                ));
-            }
-        }
-        let invocation = commands::cfn_lint_check(&tool.binary, &linted, &config_path);
-        let out = self.run(tool_id, tool, &invocation, scratch)?;
-        let names: Vec<String> = linted
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        findings.extend(parse_child(
-            tool_id,
-            "cfn_lint",
-            out,
-            &strs,
-            scratch.root(),
-        )?);
-        Ok(findings)
-    }
-}

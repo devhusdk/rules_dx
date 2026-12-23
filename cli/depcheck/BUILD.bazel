@@ -45,6 +45,7 @@ rust_library(
         "src/usage.rs",
         "src/version.rs",
     ],
+    compile_data = ["//haskell:pins.json"],
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
     deps = [
@@ -142,6 +143,7 @@ rust_test(
         "src/usage.rs",
         "src/version.rs",
     ],
+    compile_data = ["//haskell:pins.json"],
     coverage_lib = ":depcheck_lib",
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
@@ -278,13 +280,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

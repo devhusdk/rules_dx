@@ -5,11 +5,12 @@ use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
-use quality_parse::entry::{RunnerError, read_resolves, read_sources};
+use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-fn split_tool(
+pub(crate) fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -80,7 +81,7 @@ fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
     Ok(RealBackend::new(tools, scratch_parent).with_unsafe_fixes(request.unsafe_fixes))
 }
 
-fn tool_paths(
+pub(crate) fn tool_paths(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
@@ -141,11 +142,9 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
 }
 
 fn write_output(output: &str, text: &str) -> Result<(), RunnerError> {
-    dx_atomic_fs_core::write_scratch(Path::new(output), text.as_bytes()).map_err(|error| {
-        RunnerError::UnwritableOutput {
-            detail: error.to_string(),
-            output: output.to_owned(),
-        }
+    fs::write(output, text).map_err(|error| RunnerError::UnwritableOutput {
+        detail: error.to_string(),
+        output: output.to_owned(),
     })
 }
 
@@ -154,7 +153,7 @@ fn upstream_reports(entry: &RequestTool) -> UpstreamReports {
         files: entry
             .files
             .iter()
-            .filter(|pair| quality_parse::delegated::reads_file(&pair.0))
+            .filter(|pair| quality_plan_types::reads_file(&pair.0))
             .cloned()
             .collect(),
         reports: entry
@@ -177,6 +176,16 @@ pub fn plan_request(
     preread: Option<&[FileInput]>,
     outputs: &PlanOutputs<'_>,
 ) -> Result<(), RunnerError> {
+    let (planned, parse_plan) = plan_shard(request, preread)?;
+    write_output(outputs.parse_plan, &parse_plan.to_json())?;
+    write_output(outputs.plan, &planned.to_json())
+}
+
+#[inline]
+pub fn plan_shard(
+    request: &RealRequest,
+    preread: Option<&[FileInput]>,
+) -> Result<(Plan, ParsePlan), RunnerError> {
     let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(request)?;
@@ -238,7 +247,10 @@ pub fn plan_request(
                 },
             )
             .map_err(|error| RunnerError::PipelineFailed {
-                detail: error.to_string(),
+                detail: tool.config_rel.as_ref().map_or_else(
+                    || error.to_string(),
+                    |config| format!("{error} (config {config})"),
+                ),
             })?,
         );
     }
@@ -303,8 +315,7 @@ pub fn plan_request(
         sources: source_map,
         stages,
     };
-    write_output(outputs.parse_plan, &parse_plan.to_json())?;
-    write_output(outputs.plan, &planned.to_json())
+    Ok((planned, parse_plan))
 }
 
 #[inline]

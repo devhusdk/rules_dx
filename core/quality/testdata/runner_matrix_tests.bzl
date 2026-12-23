@@ -53,7 +53,9 @@ def _clean_report(producer, capability, stages):
 
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
-    runner = ctx.executable._runner
+    upstream_only = all([_request_stage(s)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
+    runner_target = ctx.attr._upstream_runner if upstream_only else ctx.attr._runner
+    runner = runner_target[DefaultInfo].files_to_run.executable
     printer = ctx.executable._printer
 
     staged = {}
@@ -282,7 +284,7 @@ def _runner_matrix_test_impl(ctx):
         ctx.attr.toolfile_group_srcs +
         ctx.attr.config_files +
         ctx.attr.upstream_srcs +
-        [ctx.attr._runner, ctx.attr._printer, ctx.attr._harness]
+        [runner_target, ctx.attr._printer, ctx.attr._harness]
     ):
         if DefaultInfo in target:
             runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
@@ -387,9 +389,15 @@ _runner_matrix_test = rule(
             doc = "Files written, by relative path, into the directory the runner's scratch dirs live under.",
         ),
         "_runner": attr.label(
+            default = "//core/quality/runner:matrix_runner",
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+        ),
+        "_upstream_runner": attr.label(
             default = "//core/quality/runner:quality_runner",
             executable = True,
             cfg = config.exec(exec_group = "test"),
+            doc = "Runs a case whose stages all read upstream diagnostics.",
         ),
         "_printer": attr.label(
             default = "//core/quality/result:print_result",

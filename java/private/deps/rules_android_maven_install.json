@@ -12,7 +12,7 @@
     "com.android.tools.build:apksig": -1518382387,
     "com.android.tools.build:apkzlib": 285298697,
     "com.android.tools.build:bundletool": 1244320477,
-    "com.android.tools.build:gradle": -100479777,
+    "com.android.tools.build:gradle": -1573299686,
     "com.android.tools:desugar_jdk_libs_configuration": 1628685326,
     "com.android.tools:desugar_jdk_libs_configuration_minimal": 1192686832,
     "com.android.tools:desugar_jdk_libs_configuration_nio": 1800584355,
@@ -36,7 +36,7 @@
     "com.google.flogger:flogger": -825712792,
     "com.google.flogger:flogger-system-backend": 1522076251,
     "com.google.guava:failureaccess": 1582410452,
-    "com.google.guava:guava": -1137009876,
+    "com.google.guava:guava": -1528933390,
     "com.google.guava:guava-testlib": -724978605,
     "com.google.jimfs:jimfs": -1004381565,
     "com.google.testing.compile:compile-testing": 421834972,
@@ -45,10 +45,15 @@
     "com.google.truth.extensions:truth-liteproto-extension": 103162706,
     "com.google.truth.extensions:truth-proto-extension": -89782976,
     "com.google.truth:truth": 2144119175,
+    "commons-io:commons-io": 1305681826,
     "info.picocli:picocli": 1728074233,
     "jakarta.inject:jakarta.inject-api": 190564362,
     "junit:junit": -744267592,
-    "org.bouncycastle:bcprov-jdk18on": 1958694455,
+    "org.apache.commons:commons-compress": -1289113474,
+    "org.apache.httpcomponents:httpclient": 1643860045,
+    "org.bitbucket.b_c:jose4j": 1831616572,
+    "org.bouncycastle:bcpkix-jdk18on": -980757033,
+    "org.bouncycastle:bcprov-jdk18on": 1762180950,
     "org.hamcrest:hamcrest-core": -1340662768,
     "org.mockito:mockito-core": 2076415653,
     "org.ow2.asm:asm": 905490297,
@@ -64,13 +69,13 @@
     "androidx.annotation:annotation-jvm": 755298383,
     "androidx.concurrent:concurrent-futures": 1877279226,
     "androidx.databinding:databinding-common": -830969719,
-    "androidx.databinding:databinding-compiler": 1048151336,
-    "androidx.databinding:databinding-compiler-common": -1924832877,
+    "androidx.databinding:databinding-compiler": -618649764,
+    "androidx.databinding:databinding-compiler-common": 1593177324,
     "androidx.lifecycle:lifecycle-common": 132345499,
     "androidx.privacysandbox.tools:tools": -915523372,
-    "androidx.privacysandbox.tools:tools-apigenerator": 12203445,
-    "androidx.privacysandbox.tools:tools-apipackager": -424316984,
-    "androidx.privacysandbox.tools:tools-core": 154923387,
+    "androidx.privacysandbox.tools:tools-apigenerator": -335750027,
+    "androidx.privacysandbox.tools:tools-apipackager": -1223368134,
+    "androidx.privacysandbox.tools:tools-core": 1006992807,
     "androidx.test.espresso:espresso-idling-resource:aar": -419264045,
     "androidx.test.ext:junit:aar": -9314161,
     "androidx.test.services:storage:aar": -2032638480,
@@ -82,125 +87,78 @@
     "com.android.databinding:baseLibrary": 1346054104,
     "com.android.tools.adblib:adblib": -1005989637,
     "com.android.tools.adblib:adblib-tools": 135180617,
-    "com.android.tools.analytics-library:crash": 1974526916,
     "com.android.tools.analytics-library:protos": 2027590314,
-    "com.android.tools.analytics-library:shared": -2090103599,
-    "com.android.tools.analytics-library:tracker": 469112493,
-    "com.android.tools.apkdeployer:apkdeployer": 1359439786,
-    "com.android.tools.apkparser:binary-resources": 422388365,
-    "com.android.tools.build.jetifier:jetifier-core": 1531128315,
-    "com.android.tools.build.jetifier:jetifier-processor": -2125786732,
+    "com.android.tools.analytics-library:shared": 1909754929,
+    "com.android.tools.apkdeployer:apkdeployer": 715064079,
+    "com.android.tools.apkparser:binary-resources": -1729989191,
+    "com.android.tools.build.jetifier:jetifier-core": -48482864,
     "com.android.tools.build:aapt2-proto": 1879136903,
-    "com.android.tools.build:aaptcompiler": -1851935348,
     "com.android.tools.build:apksig": -132861103,
-    "com.android.tools.build:apkzlib": -1156943369,
-    "com.android.tools.build:builder": -238368295,
-    "com.android.tools.build:builder-model": -428315610,
-    "com.android.tools.build:builder-test-api": 40026603,
-    "com.android.tools.build:bundletool": 492701178,
-    "com.android.tools.build:gradle": 1804224714,
-    "com.android.tools.build:gradle-api": -1037800157,
-    "com.android.tools.build:gradle-settings-api": -12563313,
-    "com.android.tools.build:manifest-merger": 521330918,
-    "com.android.tools.build:transform-api": -1603282576,
-    "com.android.tools.ddms:ddmlib": -344863490,
-    "com.android.tools.layoutlib:layoutlib-api": 1753594039,
-    "com.android.tools.lint:lint-model": -569778976,
-    "com.android.tools.lint:lint-typedef-remover": 1066906429,
-    "com.android.tools.utp:android-device-provider-ddmlib-proto": 713461290,
-    "com.android.tools.utp:android-device-provider-gradle-proto": -1641494983,
-    "com.android.tools.utp:android-device-provider-profile-proto": 1296661623,
-    "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto": -1407329698,
-    "com.android.tools.utp:android-test-plugin-host-apk-installer-proto": 1942554268,
-    "com.android.tools.utp:android-test-plugin-host-coverage-proto": 1644803478,
-    "com.android.tools.utp:android-test-plugin-host-emulator-control-proto": -87253430,
-    "com.android.tools.utp:android-test-plugin-host-logcat-proto": -1752569609,
-    "com.android.tools.utp:android-test-plugin-host-retention-proto": 269565690,
-    "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto": -462111362,
+    "com.android.tools.build:apkzlib": 2053669407,
+    "com.android.tools.build:builder": 866137896,
+    "com.android.tools.build:bundletool": -1635793754,
+    "com.android.tools.build:gradle": -2123010324,
+    "com.android.tools.ddms:ddmlib": -1299377413,
+    "com.android.tools.layoutlib:layoutlib-api": 1646193816,
     "com.android.tools:annotations": -474154037,
-    "com.android.tools:common": -97409,
+    "com.android.tools:common": -1149805613,
     "com.android.tools:desugar_jdk_libs_configuration": 70006298,
     "com.android.tools:desugar_jdk_libs_configuration_minimal": -1204210384,
     "com.android.tools:desugar_jdk_libs_configuration_nio": -1927002988,
     "com.android.tools:desugar_jdk_libs_minimal": 2138982643,
     "com.android.tools:desugar_jdk_libs_nio": 111027300,
-    "com.android.tools:dvlib": 1336874510,
+    "com.android.tools:dvlib": 2059611281,
     "com.android.tools:r8": 1243832708,
-    "com.android.tools:repository": 1486772552,
-    "com.android.tools:sdk-common": 1699346456,
-    "com.android.tools:sdklib": -212682908,
+    "com.android.tools:repository": 2066137095,
+    "com.android.tools:sdk-common": -1795309247,
+    "com.android.tools:sdklib": 675192265,
     "com.android:signflinger": -1328005565,
     "com.android:zipflinger": 1049675655,
     "com.beust:jcommander": -2120169146,
-    "com.github.ben-manes.caffeine:caffeine": 485938992,
+    "com.github.ben-manes.caffeine:caffeine": -1944876814,
     "com.github.kevinstern:software-and-algorithms": 2052480962,
-    "com.google.android:annotations": 2096496032,
-    "com.google.api.grpc:proto-google-common-protos": -1849982900,
-    "com.google.auto.service:auto-service": -1259184058,
+    "com.google.auto.service:auto-service": 903720675,
     "com.google.auto.service:auto-service-annotations": 262983930,
     "com.google.auto.value:auto-value": 1110951021,
     "com.google.auto.value:auto-value-annotations": 641018093,
-    "com.google.auto:auto-common": -1638517079,
+    "com.google.auto:auto-common": 504072661,
     "com.google.code.findbugs:jsr305": 870839855,
-    "com.google.code.gson:gson": -2085536727,
-    "com.google.crypto.tink:tink": 606277437,
+    "com.google.code.gson:gson": 6689547,
     "com.google.dagger:dagger": -657715774,
-    "com.google.errorprone:error_prone_annotation": 1981397787,
-    "com.google.errorprone:error_prone_annotations": 1146986774,
-    "com.google.errorprone:error_prone_check_api": -1269625186,
-    "com.google.errorprone:error_prone_core": 1998856892,
+    "com.google.errorprone:error_prone_annotation": -170979769,
+    "com.google.errorprone:error_prone_annotations": 1692443710,
+    "com.google.errorprone:error_prone_check_api": 1637876207,
+    "com.google.errorprone:error_prone_core": 252012702,
     "com.google.errorprone:error_prone_type_annotations": -850168805,
-    "com.google.flatbuffers:flatbuffers-java": -165420746,
     "com.google.flogger:flogger": -1346444653,
     "com.google.flogger:flogger-system-backend": 1919472289,
-    "com.google.guava:failureaccess": -718864417,
-    "com.google.guava:guava": 2139131367,
-    "com.google.guava:guava-testlib": -1172786314,
+    "com.google.guava:failureaccess": 1715931538,
+    "com.google.guava:guava": 1905058914,
+    "com.google.guava:guava-testlib": -1864358032,
     "com.google.guava:listenablefuture": 1079558157,
-    "com.google.j2objc:j2objc-annotations": -404209759,
-    "com.google.jimfs:jimfs": -1122068596,
+    "com.google.j2objc:j2objc-annotations": -1008747351,
+    "com.google.jimfs:jimfs": 1020521144,
     "com.google.protobuf:protobuf-java": 1668417350,
-    "com.google.protobuf:protobuf-java-util": -273222167,
-    "com.google.testing.compile:compile-testing": 626180405,
-    "com.google.testing.platform:core-proto": 527627836,
-    "com.google.testparameterinjector:test-parameter-injector": -1070902817,
-    "com.google.truth.extensions:truth-java8-extension": 1987726514,
-    "com.google.truth.extensions:truth-liteproto-extension": -1614796468,
-    "com.google.truth.extensions:truth-proto-extension": -1158956226,
-    "com.google.truth:truth": 183102370,
+    "com.google.protobuf:protobuf-java-util": -1474287282,
+    "com.google.testing.compile:compile-testing": -1777775549,
+    "com.google.testparameterinjector:test-parameter-injector": 1166151219,
+    "com.google.truth.extensions:truth-java8-extension": -2130319869,
+    "com.google.truth.extensions:truth-liteproto-extension": -1854894025,
+    "com.google.truth.extensions:truth-proto-extension": 1059219973,
+    "com.google.truth:truth": -81905480,
     "com.googlecode.juniversalchardet:juniversalchardet": -1689124048,
     "com.ibm.icu:icu4j": -2015640546,
     "com.squareup:javapoet": 1976481703,
-    "com.squareup:javawriter": 1260780548,
     "com.squareup:kotlinpoet": -1863489937,
     "com.sun.activation:javax.activation": 833641300,
     "com.sun.istack:istack-commons-runtime": -733848051,
     "com.sun.xml.fastinfoset:FastInfoset": 705289510,
-    "commons-codec:commons-codec": 1434473311,
-    "commons-io:commons-io": -269079134,
+    "commons-codec:commons-codec": 1545666683,
+    "commons-io:commons-io": 1072619124,
     "commons-logging:commons-logging": 1248790901,
     "info.picocli:picocli": -1004002055,
     "io.github.eisop:dataflow-errorprone": 1875600084,
     "io.github.java-diff-utils:java-diff-utils": -1540151507,
-    "io.grpc:grpc-api": -1580416076,
-    "io.grpc:grpc-context": -334820686,
-    "io.grpc:grpc-core": 1920833048,
-    "io.grpc:grpc-netty": -1693506054,
-    "io.grpc:grpc-protobuf": -329749950,
-    "io.grpc:grpc-protobuf-lite": -330957716,
-    "io.grpc:grpc-stub": -1744060168,
-    "io.netty:netty-buffer": 2136790867,
-    "io.netty:netty-codec": -1507877204,
-    "io.netty:netty-codec-http": 1682650710,
-    "io.netty:netty-codec-http2": 1647321664,
-    "io.netty:netty-codec-socks": -252623028,
-    "io.netty:netty-common": -2052466401,
-    "io.netty:netty-handler": -1647291088,
-    "io.netty:netty-handler-proxy": 291809139,
-    "io.netty:netty-resolver": 293070298,
-    "io.netty:netty-transport": 651303654,
-    "io.netty:netty-transport-native-unix-common": 642832620,
-    "io.perfmark:perfmark-api": 159265143,
     "jakarta.activation:jakarta.activation-api": 196614426,
     "jakarta.inject:jakarta.inject-api": 188991469,
     "jakarta.xml.bind:jakarta.xml.bind-api": 1749682402,
@@ -211,25 +169,23 @@
     "net.bytebuddy:byte-buddy-agent": 1999612366,
     "net.java.dev.jna:jna": 1182309070,
     "net.java.dev.jna:jna-platform": -1651247774,
-    "net.sf.jopt-simple:jopt-simple": -2071864669,
     "net.sf.kxml:kxml2": 181311874,
-    "org.apache.commons:commons-compress": 2110676592,
-    "org.apache.httpcomponents:httpclient": -277175505,
+    "org.apache.commons:commons-compress": 736091053,
+    "org.apache.commons:commons-lang3": -850748327,
+    "org.apache.httpcomponents:httpclient": -494700490,
     "org.apache.httpcomponents:httpcore": 67453319,
-    "org.apache.httpcomponents:httpmime": 98069319,
-    "org.bitbucket.b_c:jose4j": 1753430613,
-    "org.bouncycastle:bcpkix-jdk18on": 1479399750,
-    "org.bouncycastle:bcprov-jdk18on": -1198463192,
-    "org.bouncycastle:bcutil-jdk18on": 812437278,
+    "org.apache.httpcomponents:httpmime": 1339065965,
+    "org.bitbucket.b_c:jose4j": 1943021013,
+    "org.bouncycastle:bcpkix-jdk18on": 1203985943,
+    "org.bouncycastle:bcprov-jdk18on": -1966760047,
+    "org.bouncycastle:bcutil-jdk18on": -1837331697,
     "org.checkerframework:checker-compat-qual": -1467964223,
-    "org.checkerframework:checker-qual": -1158206121,
-    "org.codehaus.mojo:animal-sniffer-annotations": -759588484,
+    "org.checkerframework:checker-qual": -778702181,
     "org.conscrypt:conscrypt-openjdk-uber": 742580967,
     "org.glassfish.jaxb:jaxb-runtime": -1363105419,
     "org.glassfish.jaxb:txw2": 1008506230,
     "org.hamcrest:hamcrest": -820511133,
     "org.hamcrest:hamcrest-core": 1709140352,
-    "org.jdom:jdom2": 2016421531,
     "org.jetbrains.kotlin:kotlin-reflect": 60970917,
     "org.jetbrains.kotlin:kotlin-stdlib": 661411577,
     "org.jetbrains.kotlin:kotlin-stdlib-jdk7": 1378837705,
@@ -238,7 +194,7 @@
     "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm": 1392787226,
     "org.jetbrains.kotlinx:kotlinx-metadata-jvm": 1569126537,
     "org.jetbrains:annotations": -1663747638,
-    "org.jspecify:jspecify": 117231129,
+    "org.jspecify:jspecify": -109882726,
     "org.jvnet.staxex:stax-ex": -1540368555,
     "org.mockito:mockito-core": -1129661008,
     "org.objenesis:objenesis": 1798216877,
@@ -249,30 +205,28 @@
     "org.ow2.asm:asm-util": -824669353,
     "org.pcollections:pcollections": -1523748864,
     "org.robolectric:annotations": -405033800,
-    "org.robolectric:junit": -1693042492,
-    "org.robolectric:nativeruntime": 1143376221,
+    "org.robolectric:junit": 1158253218,
+    "org.robolectric:nativeruntime": -1387414687,
     "org.robolectric:nativeruntime-dist-compat": 1467761799,
-    "org.robolectric:pluginapi": 816510301,
-    "org.robolectric:plugins-maven-dependency-resolver": 470940045,
-    "org.robolectric:resources": -1471446418,
-    "org.robolectric:robolectric": 621675227,
-    "org.robolectric:sandbox": -226824678,
-    "org.robolectric:shadowapi": 1558856404,
-    "org.robolectric:shadows-framework": -2013999441,
-    "org.robolectric:utils": -74197370,
-    "org.robolectric:utils-reflector": -1293968723,
-    "org.slf4j:slf4j-api": -801231047,
-    "org.tensorflow:tensorflow-lite-metadata": -1344642840,
+    "org.robolectric:pluginapi": -123609423,
+    "org.robolectric:plugins-maven-dependency-resolver": -2019909644,
+    "org.robolectric:resources": -1190402883,
+    "org.robolectric:robolectric": 1915240663,
+    "org.robolectric:sandbox": -213763514,
+    "org.robolectric:shadowapi": -177455381,
+    "org.robolectric:shadows-framework": 1749918452,
+    "org.robolectric:utils": -529352856,
+    "org.robolectric:utils-reflector": 1579278898,
+    "org.slf4j:slf4j-api": -1521593912,
     "org.xerial:sqlite-jdbc": -1986691968,
     "org.yaml:snakeyaml": 1733283626
   },
   "conflict_resolution": {
     "com.android.tools.build:aapt2-proto:8.6.1-11315950": "com.android.tools.build:aapt2-proto:8.11.0-alpha10-12782657",
     "com.android:zipflinger:8.7.0": "com.android:zipflinger:8.11.0-alpha10",
-    "com.google.guava:failureaccess:1.0.1": "com.google.guava:failureaccess:1.0.2",
-    "com.google.guava:guava:32.1.2-jre": "com.google.guava:guava:33.3.1-jre",
+    "com.google.errorprone:error_prone_annotations:2.33.0": "com.google.errorprone:error_prone_annotations:2.52.0",
+    "com.google.guava:failureaccess:1.0.1": "com.google.guava:failureaccess:1.0.3",
     "com.google.testparameterinjector:test-parameter-injector:1.16": "com.google.testparameterinjector:test-parameter-injector:1.18",
-    "org.bouncycastle:bcprov-jdk18on:1.77": "org.bouncycastle:bcprov-jdk18on:1.79",
     "org.ow2.asm:asm-commons:9.6": "org.ow2.asm:asm-commons:9.7.1",
     "org.ow2.asm:asm-tree:9.6": "org.ow2.asm:asm-tree:9.7.1",
     "org.ow2.asm:asm-util:9.6": "org.ow2.asm:asm-util:9.7.1",
@@ -417,12 +371,6 @@
       },
       "version": "8.11.0-alpha10"
     },
-    "com.android.tools.analytics-library:crash": {
-      "shasums": {
-        "jar": "cca97ac29a1329bd310a3e832b6e57f46227e501aa529c00a63df217c5d7df41"
-      },
-      "version": "31.7.0"
-    },
     "com.android.tools.analytics-library:protos": {
       "shasums": {
         "jar": "fe08d0175ddf6ee17463aa047a44024b07626b41676e693b2091cb4e227fa598"
@@ -434,12 +382,6 @@
         "jar": "306355bafa0727ab1bffcab94ba4b607f8ce7b953c9ba20d58d72b325c1a8ce7"
       },
       "version": "31.11.0-alpha10"
-    },
-    "com.android.tools.analytics-library:tracker": {
-      "shasums": {
-        "jar": "e1f954973a4733f76027a5f96fa45472dc3cc22d27b1dc93f3fe6a46a75681be"
-      },
-      "version": "31.7.0"
     },
     "com.android.tools.apkdeployer:apkdeployer": {
       "shasums": {
@@ -459,23 +401,11 @@
       },
       "version": "1.0.0-beta10"
     },
-    "com.android.tools.build.jetifier:jetifier-processor": {
-      "shasums": {
-        "jar": "c5067a7b928237a1271a5e9cb5710e9f80b4973293945bc51e3a4c864ea4bfed"
-      },
-      "version": "1.0.0-beta10"
-    },
     "com.android.tools.build:aapt2-proto": {
       "shasums": {
         "jar": "8efcf192c2e54a1c1388b5f648280aa05773fc43e8e5d2a94051bc2380e107df"
       },
       "version": "8.11.0-alpha10-12782657"
-    },
-    "com.android.tools.build:aaptcompiler": {
-      "shasums": {
-        "jar": "ea4a886009444435f7a19fcaede1eaf180e8d85145f7c52a4ba87cbc356c563a"
-      },
-      "version": "8.7.0"
     },
     "com.android.tools.build:apksig": {
       "shasums": {
@@ -495,18 +425,6 @@
       },
       "version": "8.7.0"
     },
-    "com.android.tools.build:builder-model": {
-      "shasums": {
-        "jar": "a96dc78cf39b4e569de90e8150b5efa66642d25908caf2890c603cc647a16c78"
-      },
-      "version": "8.7.0"
-    },
-    "com.android.tools.build:builder-test-api": {
-      "shasums": {
-        "jar": "c32506113d10a5196b5e3f869802722c8f228c123086c04852f866cdf78c050d"
-      },
-      "version": "8.7.0"
-    },
     "com.android.tools.build:bundletool": {
       "shasums": {
         "jar": "80e02a1bc7063bed3d310c670f70f6de453d06c589ecb6dc05e0ac45fc9b2e50"
@@ -519,30 +437,6 @@
       },
       "version": "8.7.0"
     },
-    "com.android.tools.build:gradle-api": {
-      "shasums": {
-        "jar": "09e441732c94c811b9f685d840edee4a986ee7b322e10abb6f0abdfd6c7c3382"
-      },
-      "version": "8.7.0"
-    },
-    "com.android.tools.build:gradle-settings-api": {
-      "shasums": {
-        "jar": "7ddfc77332dee3585243152238ff00ac47b1707a419c0f1448453a0498fb6836"
-      },
-      "version": "8.7.0"
-    },
-    "com.android.tools.build:manifest-merger": {
-      "shasums": {
-        "jar": "ab92276434e5a61e86c590e7b19f2de161778fa275fc08a8eec84081e2703bb3"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.build:transform-api": {
-      "shasums": {
-        "jar": "4de4a3d05e1c534c2db9e4588bf34082bb2bd232d8abb9727c430290ce225740"
-      },
-      "version": "2.0.0-deprecated-use-gradle-api"
-    },
     "com.android.tools.ddms:ddmlib": {
       "shasums": {
         "jar": "839957f961100713ea0eed628a8684cc39aa479631c36249793e6df7e0cd63d8"
@@ -554,78 +448,6 @@
         "jar": "d06bc650247632a4a4e6596b87312019f45e900267c5476c47a5bfa6e3fd3132"
       },
       "version": "31.11.0-alpha10"
-    },
-    "com.android.tools.lint:lint-model": {
-      "shasums": {
-        "jar": "9f4c087a199174521d1bc7b8ff05ff1484f770f4518b7fd9f6dae6c261882dbd"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.lint:lint-typedef-remover": {
-      "shasums": {
-        "jar": "5b4f485215ca4d86ef2319fc398b5f2251e62f5446bc5fd0e00653648ddde318"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-device-provider-ddmlib-proto": {
-      "shasums": {
-        "jar": "da9f3f3dae26544c90668549584765d5854a87c425d2cfe577cd34d3600ea097"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-device-provider-gradle-proto": {
-      "shasums": {
-        "jar": "ad2342bb1d6f95563400a322493ea1c229cb93df3944f1261b7399f718494049"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-device-provider-profile-proto": {
-      "shasums": {
-        "jar": "10d100ced5d083714c1c68bbbb10bb375e8546f92ab0e4219c0e4a5ff298115e"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto": {
-      "shasums": {
-        "jar": "38450694de6328c2c4cba696f9c04ecdd5ce6952355f68c3a22f9541d1d6546f"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-apk-installer-proto": {
-      "shasums": {
-        "jar": "543eb6c8d72b2ed7451f8e939d5d80890566f14bc26b7df9c8347506b258d7ae"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-coverage-proto": {
-      "shasums": {
-        "jar": "efb4d7014aaa7355246a07c2e437a2231fb252540ff1bce6872c88dc8da89d12"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-emulator-control-proto": {
-      "shasums": {
-        "jar": "aedec5ec4627d898cccdf42d8038db20eba4495753c53d1b0b378734491caf5f"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-logcat-proto": {
-      "shasums": {
-        "jar": "9129024bd8e38353bca3eb26dfd8e3628e058d57d6e9d8451ffc35f016751e63"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-host-retention-proto": {
-      "shasums": {
-        "jar": "3db8ed38ef49b694caea466ae22e3b36cedc9557b3589d0e07c0cdd83294591c"
-      },
-      "version": "31.7.0"
-    },
-    "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto": {
-      "shasums": {
-        "jar": "cbdf71bca60e14c30e7b2cf4b90f0f0a3e8c138f7cadd874b0d9c0ae082e0274"
-      },
-      "version": "31.7.0"
     },
     "com.android.tools:annotations": {
       "shasums": {
@@ -729,18 +551,6 @@
       },
       "version": "1.0"
     },
-    "com.google.android:annotations": {
-      "shasums": {
-        "jar": "ba734e1e84c09d615af6a09d33034b4f0442f8772dec120efb376d86a565ae15"
-      },
-      "version": "4.1.1.4"
-    },
-    "com.google.api.grpc:proto-google-common-protos": {
-      "shasums": {
-        "jar": "4ef1fe0c327fc1521d1d753b0b1c4a875a54bd14ebded3afff0ca395320b6ea9"
-      },
-      "version": "2.17.0"
-    },
     "com.google.auto.service:auto-service": {
       "shasums": {
         "jar": "1f48f451503e623daba7d9ed368cca0f81e1e3815653a4560113e12c0129ebd5"
@@ -783,12 +593,6 @@
       },
       "version": "2.11.0"
     },
-    "com.google.crypto.tink:tink": {
-      "shasums": {
-        "jar": "88970a456a08ba4c66b01b23e5846ca1095cc14e54cb48363e5d2e15a1307308"
-      },
-      "version": "1.7.0"
-    },
     "com.google.dagger:dagger": {
       "shasums": {
         "jar": "f1dd23f8ae34a8e91366723991ead0d6499d1a3e9163ce550c200b02d76a872b"
@@ -803,9 +607,9 @@
     },
     "com.google.errorprone:error_prone_annotations": {
       "shasums": {
-        "jar": "d9f3af3974fa64cd0f0f34238f40d9898abf7df19ca15849e1978f5beb818cb6"
+        "jar": "24822b246a2da324006fc5a1c940b1d2cf9cd716e530155c39fea695d5ab01c4"
       },
-      "version": "2.33.0"
+      "version": "2.52.0"
     },
     "com.google.errorprone:error_prone_check_api": {
       "shasums": {
@@ -825,12 +629,6 @@
       },
       "version": "2.33.0"
     },
-    "com.google.flatbuffers:flatbuffers-java": {
-      "shasums": {
-        "jar": "3f8c088b4dd04a9858721f2e162508c94db0dd86f961e306ee63ef2eda871bf7"
-      },
-      "version": "1.12.0"
-    },
     "com.google.flogger:flogger": {
       "shasums": {
         "jar": "bebe7cd82be6c8d5208d6e960cd4344ea10672132ef06f5d4c71a48ab442b963"
@@ -845,15 +643,15 @@
     },
     "com.google.guava:failureaccess": {
       "shasums": {
-        "jar": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064"
+        "jar": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb"
       },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "com.google.guava:guava": {
       "shasums": {
-        "jar": "4bf0e2c5af8e4525c96e8fde17a4f7307f97f8478f11c4c8e35a0e3298ae4e90"
+        "jar": "97b79ec3f2c0a6313a0c2df51ce1abdf8907e6531803467b81efcaaf99b35161"
       },
-      "version": "33.3.1-jre"
+      "version": "33.8.0-jre"
     },
     "com.google.guava:guava-testlib": {
       "shasums": {
@@ -869,9 +667,9 @@
     },
     "com.google.j2objc:j2objc-annotations": {
       "shasums": {
-        "jar": "88241573467ddca44ffd4d74aa04c2bbfd11bf7c17e0c342c94c9de7a70a7c64"
+        "jar": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b"
       },
-      "version": "3.0.0"
+      "version": "3.1"
     },
     "com.google.jimfs:jimfs": {
       "shasums": {
@@ -896,12 +694,6 @@
         "jar": "92cfbee5ad356a403d36688ab7bae74be65db9a117478ace34ac3ab4d1f9feb9"
       },
       "version": "0.18"
-    },
-    "com.google.testing.platform:core-proto": {
-      "shasums": {
-        "jar": "6d8a8906774150f43a8fad08ca64e25c6070c39bd8a6fc13b2593f289242fe95"
-      },
-      "version": "0.0.9-alpha02"
     },
     "com.google.testparameterinjector:test-parameter-injector": {
       "shasums": {
@@ -951,12 +743,6 @@
       },
       "version": "1.10.0"
     },
-    "com.squareup:javawriter": {
-      "shasums": {
-        "jar": "fcfb09fb0ea0aa97d3cfe7ea792398081348e468f126b3603cb3803f240197f0"
-      },
-      "version": "2.5.0"
-    },
     "com.squareup:kotlinpoet": {
       "shasums": {
         "jar": "102d5d8a289d961cd7f39204c264d272e4aad775e388d909f6050e14558aae9b"
@@ -983,15 +769,15 @@
     },
     "commons-codec:commons-codec": {
       "shasums": {
-        "jar": "b3e9f6d63a790109bf0d056611fbed1cf69055826defeb9894a71369d246ed63"
+        "jar": "5c3881e4f556855e9c532927ee0c9dfde94cc66760d5805c031a59887070af5f"
       },
-      "version": "1.15"
+      "version": "1.19.0"
     },
     "commons-io:commons-io": {
       "shasums": {
-        "jar": "671eaa39688dac2ffaa4645b3c9980ae2d0ea2471e4ae6a5da199cd15ae23666"
+        "jar": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758"
       },
-      "version": "2.13.0"
+      "version": "2.22.0"
     },
     "commons-logging:commons-logging": {
       "shasums": {
@@ -1016,120 +802,6 @@
         "jar": "9990a2039778f6b4cc94790141c2868864eacee0620c6c459451121a901cd5b5"
       },
       "version": "4.12"
-    },
-    "io.grpc:grpc-api": {
-      "shasums": {
-        "jar": "8d2c384299f84ee8aa7f670f00e7cb26b87e231cf3091474307b32b76910f71c"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-context": {
-      "shasums": {
-        "jar": "953fcacd82f531e69b76e3834f5830bad4c22ae84144e058d71dc80a7430275d"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-core": {
-      "shasums": {
-        "jar": "3bee48c73bc4c5b55bed79be0e484adf26ba56bebbe5798ddbf34714ef1e1cea"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-netty": {
-      "shasums": {
-        "jar": "81d43f2d4ed18fa341bd840a3735f1403a70074a046e157e27f679b721b4c9ad"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-protobuf": {
-      "shasums": {
-        "jar": "49f986d4eab12610fdba4a6890fca52d5eb653598916fdb863a366d5e28eecf7"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-protobuf-lite": {
-      "shasums": {
-        "jar": "2c507c02d981b84a21763d44e09af4f279881dd3e25be3080f6361258607f198"
-      },
-      "version": "1.57.0"
-    },
-    "io.grpc:grpc-stub": {
-      "shasums": {
-        "jar": "6e6ee141539fa14d9fa479f7f511605544443c7e011e78e273cf9468aa183060"
-      },
-      "version": "1.57.0"
-    },
-    "io.netty:netty-buffer": {
-      "shasums": {
-        "jar": "007c7d9c378df02d390567d0d7ddf542ffddb021b7313dbf502392113ffabb08"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-codec": {
-      "shasums": {
-        "jar": "990c378168dc6364c6ff569701f4f2f122fffe8998b3e189eba4c4d868ed1084"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-codec-http": {
-      "shasums": {
-        "jar": "dacf78ce78ab2d29570325db4cd2451ea589639807de95881a0fa7155a9e6b55"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-codec-http2": {
-      "shasums": {
-        "jar": "d96cc09045a1341c6d47494352aa263b87b72fb1d2ea9eca161aa73820bfe8bb"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-codec-socks": {
-      "shasums": {
-        "jar": "0ea47b5ba23ca1da8eb9146c8fc755c1271414633b1e2be2ce1df764ba0fff2a"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-common": {
-      "shasums": {
-        "jar": "443bb316599fb16e3baeba2fb58881814d7ff0b7af176fe76e38071a6e86f8c0"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-handler": {
-      "shasums": {
-        "jar": "4e5f563ae14ed713381816d582f5fcfd0615aefb29203486cdfb782d8a00a02b"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-handler-proxy": {
-      "shasums": {
-        "jar": "2ac5f7fbefa0b73ef783889069344d5515505a14b2303be693c5002c486df2b4"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-resolver": {
-      "shasums": {
-        "jar": "e59770b66e81822e5d111ac4e544d7eb0c543e0a285f52628e53941acd8ed759"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-transport": {
-      "shasums": {
-        "jar": "a5a78019bc1cd43dbc3c7b7cdd3801912ca26d1f498fb560514fee497864ba96"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.netty:netty-transport-native-unix-common": {
-      "shasums": {
-        "jar": "774165a1c4dbaacb17f9c1ad666b3569a6a59715ae828e7c3d47703f479a53e7"
-      },
-      "version": "4.1.93.Final"
-    },
-    "io.perfmark:perfmark-api": {
-      "shasums": {
-        "jar": "b7d23e93a34537ce332708269a0d1404788a5b5e1949e82f5535fce51b3ea95b"
-      },
-      "version": "0.26.0"
     },
     "jakarta.activation:jakarta.activation-api": {
       "shasums": {
@@ -1191,12 +863,6 @@
       },
       "version": "5.6.0"
     },
-    "net.sf.jopt-simple:jopt-simple": {
-      "shasums": {
-        "jar": "26c5856e954b5f864db76f13b86919b59c6eecf9fd930b96baa8884626baf2f5"
-      },
-      "version": "4.9"
-    },
     "net.sf.kxml:kxml2": {
       "shasums": {
         "jar": "f264dd9f79a1fde10ce5ecc53221eff24be4c9331c830b7d52f2f08a7b633de2"
@@ -1205,9 +871,15 @@
     },
     "org.apache.commons:commons-compress": {
       "shasums": {
-        "jar": "6aecfd5459728a595601cfa07258d131972ffc39b492eb48bdd596577a2f244a"
+        "jar": "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca"
       },
-      "version": "1.21"
+      "version": "1.28.0"
+    },
+    "org.apache.commons:commons-lang3": {
+      "shasums": {
+        "jar": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720"
+      },
+      "version": "3.18.0"
     },
     "org.apache.httpcomponents:httpclient": {
       "shasums": {
@@ -1229,27 +901,27 @@
     },
     "org.bitbucket.b_c:jose4j": {
       "shasums": {
-        "jar": "808fb3166f3e67dad9811c331029ab1681242fd52b735bc3f33f281167fcc72e"
+        "jar": "f2da13ca454cb04af926b9d830fd429169e0198adbbbd0bd64f6ae94f7b3d3fb"
       },
-      "version": "0.9.5"
+      "version": "0.9.7"
     },
     "org.bouncycastle:bcpkix-jdk18on": {
       "shasums": {
-        "jar": "3639a24ddf9ba4b7eba0659b44770e91eba816421888e571f285aadefe532cd6"
+        "jar": "a44be2660d72ed88673372b8cc2d53a25a5aaf27122fb803ed93f07147536aa1"
       },
-      "version": "1.79"
+      "version": "1.87"
     },
     "org.bouncycastle:bcprov-jdk18on": {
       "shasums": {
-        "jar": "0d81ecc3124536b539bce9aa3fe9621b7f84c9cee371b635a5b31c78b79ab1da"
+        "jar": "12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa"
       },
-      "version": "1.79"
+      "version": "1.87"
     },
     "org.bouncycastle:bcutil-jdk18on": {
       "shasums": {
-        "jar": "c70b88ada58938cbc2f005d40329054078bcfa1149e6ffc03e9242eb6ab21836"
+        "jar": "af46dd381553fdc466cd0c18f8bf2144c7dbcb7337eee3e16cab15e96613ddf0"
       },
-      "version": "1.79"
+      "version": "1.87"
     },
     "org.checkerframework:checker-compat-qual": {
       "shasums": {
@@ -1259,15 +931,9 @@
     },
     "org.checkerframework:checker-qual": {
       "shasums": {
-        "jar": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6"
+        "jar": "ccaedd33af0b7894d9f2f3b644f4d19e43928e32902e61ac4d10777830f5aac7"
       },
-      "version": "3.43.0"
-    },
-    "org.codehaus.mojo:animal-sniffer-annotations": {
-      "shasums": {
-        "jar": "9ffe526bf43a6348e9d8b33b9cd6f580a7f5eed0cf055913007eda263de974d0"
-      },
-      "version": "1.23"
+      "version": "3.42.0"
     },
     "org.conscrypt:conscrypt-openjdk-uber": {
       "shasums": {
@@ -1298,12 +964,6 @@
         "jar": "094f5d92b4b7d9c8a2bf53cc69d356243ae89c3499457bcb4b92f7ed3bf95879"
       },
       "version": "2.2"
-    },
-    "org.jdom:jdom2": {
-      "shasums": {
-        "jar": "1345f11ba606d15603d6740551a8c21947c0215640770ec67271fe78bea97cf5"
-      },
-      "version": "2.0.6"
     },
     "org.jetbrains.kotlin:kotlin-reflect": {
       "shasums": {
@@ -1355,9 +1015,9 @@
     },
     "org.jspecify:jspecify": {
       "shasums": {
-        "jar": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab"
+        "jar": "070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66"
       },
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     "org.jvnet.staxex:stax-ex": {
       "shasums": {
@@ -1493,15 +1153,9 @@
     },
     "org.slf4j:slf4j-api": {
       "shasums": {
-        "jar": "cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57"
+        "jar": "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832"
       },
-      "version": "1.7.30"
-    },
-    "org.tensorflow:tensorflow-lite-metadata": {
-      "shasums": {
-        "jar": "2c2a264f842498c36d34d2a7b91342490d9a962862c85baac1acd54ec2fca6d9"
-      },
-      "version": "0.1.0-rc2"
+      "version": "2.0.17"
     },
     "org.xerial:sqlite-jdbc": {
       "shasums": {
@@ -1632,13 +1286,6 @@
       "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
       "org.jetbrains.kotlinx:kotlinx-coroutines-core"
     ],
-    "com.android.tools.analytics-library:crash": [
-      "com.android.tools:annotations",
-      "com.google.guava:guava",
-      "org.apache.httpcomponents:httpclient",
-      "org.apache.httpcomponents:httpcore",
-      "org.apache.httpcomponents:httpmime"
-    ],
     "com.android.tools.analytics-library:protos": [
       "com.google.protobuf:protobuf-java"
     ],
@@ -1649,15 +1296,6 @@
       "com.google.code.gson:gson",
       "com.google.guava:guava",
       "net.java.dev.jna:jna-platform",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.analytics-library:tracker": [
-      "com.android.tools.analytics-library:protos",
-      "com.android.tools.analytics-library:shared",
-      "com.android.tools:annotations",
-      "com.android.tools:common",
-      "com.google.guava:guava",
-      "com.google.protobuf:protobuf-java",
       "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
     ],
     "com.android.tools.apkdeployer:apkdeployer": [
@@ -1684,24 +1322,8 @@
       "com.google.code.gson:gson",
       "org.jetbrains.kotlin:kotlin-stdlib"
     ],
-    "com.android.tools.build.jetifier:jetifier-processor": [
-      "com.android.tools.build.jetifier:jetifier-core",
-      "org.jdom:jdom2",
-      "org.jetbrains.kotlin:kotlin-stdlib",
-      "org.ow2.asm:asm",
-      "org.ow2.asm:asm-commons",
-      "org.ow2.asm:asm-util"
-    ],
     "com.android.tools.build:aapt2-proto": [
       "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.build:aaptcompiler": [
-      "com.android.tools.build:aapt2-proto",
-      "com.android.tools.layoutlib:layoutlib-api",
-      "com.android.tools:common",
-      "com.google.guava:guava",
-      "com.google.protobuf:protobuf-java",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
     ],
     "com.android.tools.build:apkzlib": [
       "com.android.tools.build:apksig",
@@ -1712,12 +1334,8 @@
     ],
     "com.android.tools.build:builder": [
       "com.android.tools.analytics-library:protos",
-      "com.android.tools.analytics-library:tracker",
       "com.android.tools.build:apksig",
       "com.android.tools.build:apkzlib",
-      "com.android.tools.build:builder-model",
-      "com.android.tools.build:builder-test-api",
-      "com.android.tools.build:manifest-merger",
       "com.android.tools.ddms:ddmlib",
       "com.android.tools.layoutlib:layoutlib-api",
       "com.android.tools:common",
@@ -1725,23 +1343,12 @@
       "com.android.tools:sdklib",
       "com.android:signflinger",
       "com.android:zipflinger",
-      "com.squareup:javawriter",
       "commons-codec:commons-codec",
       "javax.inject:javax.inject",
       "org.bouncycastle:bcpkix-jdk18on",
       "org.bouncycastle:bcprov-jdk18on",
       "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
       "org.ow2.asm:asm-commons"
-    ],
-    "com.android.tools.build:builder-model": [
-      "com.android.tools:annotations",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.build:builder-test-api": [
-      "com.android.tools.ddms:ddmlib",
-      "com.android.tools:annotations",
-      "com.android.tools:common",
-      "com.google.guava:guava"
     ],
     "com.android.tools.build:bundletool": [
       "com.android.tools.build:aapt2-proto",
@@ -1759,49 +1366,21 @@
       "androidx.databinding:databinding-common",
       "androidx.databinding:databinding-compiler-common",
       "com.android.databinding:baseLibrary",
-      "com.android.tools.analytics-library:crash",
       "com.android.tools.analytics-library:shared",
       "com.android.tools.build.jetifier:jetifier-core",
-      "com.android.tools.build.jetifier:jetifier-processor",
       "com.android.tools.build:aapt2-proto",
-      "com.android.tools.build:aaptcompiler",
       "com.android.tools.build:builder",
-      "com.android.tools.build:builder-model",
-      "com.android.tools.build:builder-test-api",
       "com.android.tools.build:bundletool",
-      "com.android.tools.build:gradle-api",
-      "com.android.tools.build:gradle-settings-api",
-      "com.android.tools.build:transform-api",
       "com.android.tools.ddms:ddmlib",
       "com.android.tools.layoutlib:layoutlib-api",
-      "com.android.tools.lint:lint-model",
-      "com.android.tools.lint:lint-typedef-remover",
-      "com.android.tools.utp:android-device-provider-ddmlib-proto",
-      "com.android.tools.utp:android-device-provider-gradle-proto",
-      "com.android.tools.utp:android-device-provider-profile-proto",
-      "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto",
-      "com.android.tools.utp:android-test-plugin-host-apk-installer-proto",
-      "com.android.tools.utp:android-test-plugin-host-coverage-proto",
-      "com.android.tools.utp:android-test-plugin-host-emulator-control-proto",
-      "com.android.tools.utp:android-test-plugin-host-logcat-proto",
-      "com.android.tools.utp:android-test-plugin-host-retention-proto",
-      "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto",
       "com.android.tools:repository",
       "com.android.tools:sdk-common",
       "com.android.tools:sdklib",
       "com.google.code.gson:gson",
-      "com.google.crypto.tink:tink",
-      "com.google.flatbuffers:flatbuffers-java",
       "com.google.protobuf:protobuf-java",
       "com.google.protobuf:protobuf-java-util",
-      "com.google.testing.platform:core-proto",
       "com.squareup:javapoet",
       "commons-io:commons-io",
-      "io.grpc:grpc-core",
-      "io.grpc:grpc-netty",
-      "io.grpc:grpc-protobuf",
-      "io.grpc:grpc-stub",
-      "net.sf.jopt-simple:jopt-simple",
       "org.apache.httpcomponents:httpmime",
       "org.bouncycastle:bcpkix-jdk18on",
       "org.glassfish.jaxb:jaxb-runtime",
@@ -1809,24 +1388,7 @@
       "org.ow2.asm:asm",
       "org.ow2.asm:asm-analysis",
       "org.ow2.asm:asm-commons",
-      "org.ow2.asm:asm-util",
-      "org.tensorflow:tensorflow-lite-metadata"
-    ],
-    "com.android.tools.build:gradle-api": [
-      "com.android.tools.build:builder-test-api",
-      "com.google.guava:guava",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
-      "org.ow2.asm:asm"
-    ],
-    "com.android.tools.build:gradle-settings-api": [
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.build:manifest-merger": [
-      "com.android.tools:common",
-      "com.android.tools:sdk-common",
-      "com.android.tools:sdklib",
-      "com.google.code.gson:gson",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
+      "org.ow2.asm:asm-util"
     ],
     "com.android.tools.ddms:ddmlib": [
       "com.android.tools:common",
@@ -1839,57 +1401,6 @@
       "com.android.tools:common",
       "net.sf.kxml:kxml2",
       "org.jetbrains:annotations"
-    ],
-    "com.android.tools.lint:lint-model": [
-      "com.android.tools.build:builder-model",
-      "com.android.tools:common",
-      "com.android.tools:sdk-common",
-      "net.sf.kxml:kxml2",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.lint:lint-typedef-remover": [
-      "com.android.tools:annotations",
-      "com.google.guava:guava",
-      "org.ow2.asm:asm"
-    ],
-    "com.android.tools.utp:android-device-provider-ddmlib-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-device-provider-gradle-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-device-provider-profile-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-apk-installer-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-coverage-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-emulator-control-proto": [
-      "com.google.protobuf:protobuf-java",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-logcat-proto": [
-      "com.google.protobuf:protobuf-java"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-retention-proto": [
-      "com.google.protobuf:protobuf-java",
-      "org.jetbrains.kotlin:kotlin-stdlib-jdk8"
-    ],
-    "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto": [
-      "com.google.code.gson:gson",
-      "com.google.guava:guava",
-      "com.google.protobuf:protobuf-java",
-      "io.grpc:grpc-core",
-      "io.grpc:grpc-netty",
-      "io.grpc:grpc-protobuf",
-      "io.grpc:grpc-stub",
-      "javax.annotation:javax.annotation-api"
     ],
     "com.android.tools:common": [
       "com.android.tools:annotations",
@@ -1957,9 +1468,6 @@
       "com.google.errorprone:error_prone_annotations",
       "org.checkerframework:checker-qual"
     ],
-    "com.google.api.grpc:proto-google-common-protos": [
-      "com.google.protobuf:protobuf-java"
-    ],
     "com.google.auto.service:auto-service": [
       "com.google.auto.service:auto-service-annotations",
       "com.google.auto:auto-common",
@@ -1970,10 +1478,6 @@
     ],
     "com.google.code.gson:gson": [
       "com.google.errorprone:error_prone_annotations"
-    ],
-    "com.google.crypto.tink:tink": [
-      "com.google.code.gson:gson",
-      "com.google.protobuf:protobuf-java"
     ],
     "com.google.dagger:dagger": [
       "javax.inject:javax.inject"
@@ -2015,12 +1519,11 @@
       "org.checkerframework:checker-compat-qual"
     ],
     "com.google.guava:guava": [
-      "com.google.code.findbugs:jsr305",
       "com.google.errorprone:error_prone_annotations",
       "com.google.guava:failureaccess",
       "com.google.guava:listenablefuture",
       "com.google.j2objc:j2objc-annotations",
-      "org.checkerframework:checker-qual"
+      "org.jspecify:jspecify"
     ],
     "com.google.guava:guava-testlib": [
       "com.google.code.findbugs:jsr305",
@@ -2090,109 +1593,6 @@
     "com.sun.istack:istack-commons-runtime": [
       "jakarta.activation:jakarta.activation-api"
     ],
-    "io.grpc:grpc-api": [
-      "com.google.code.findbugs:jsr305",
-      "com.google.errorprone:error_prone_annotations",
-      "com.google.guava:guava"
-    ],
-    "io.grpc:grpc-context": [
-      "io.grpc:grpc-api"
-    ],
-    "io.grpc:grpc-core": [
-      "com.google.android:annotations",
-      "com.google.code.gson:gson",
-      "com.google.errorprone:error_prone_annotations",
-      "com.google.guava:guava",
-      "io.grpc:grpc-api",
-      "io.grpc:grpc-context",
-      "io.perfmark:perfmark-api",
-      "org.codehaus.mojo:animal-sniffer-annotations"
-    ],
-    "io.grpc:grpc-netty": [
-      "com.google.errorprone:error_prone_annotations",
-      "com.google.guava:guava",
-      "io.grpc:grpc-core",
-      "io.netty:netty-codec-http2",
-      "io.netty:netty-handler-proxy",
-      "io.netty:netty-transport-native-unix-common",
-      "io.perfmark:perfmark-api"
-    ],
-    "io.grpc:grpc-protobuf": [
-      "com.google.api.grpc:proto-google-common-protos",
-      "com.google.code.findbugs:jsr305",
-      "com.google.guava:guava",
-      "com.google.protobuf:protobuf-java",
-      "io.grpc:grpc-api",
-      "io.grpc:grpc-protobuf-lite"
-    ],
-    "io.grpc:grpc-protobuf-lite": [
-      "com.google.code.findbugs:jsr305",
-      "com.google.guava:guava",
-      "io.grpc:grpc-api"
-    ],
-    "io.grpc:grpc-stub": [
-      "com.google.errorprone:error_prone_annotations",
-      "com.google.guava:guava",
-      "io.grpc:grpc-api"
-    ],
-    "io.netty:netty-buffer": [
-      "io.netty:netty-common"
-    ],
-    "io.netty:netty-codec": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-common",
-      "io.netty:netty-transport"
-    ],
-    "io.netty:netty-codec-http": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-common",
-      "io.netty:netty-handler",
-      "io.netty:netty-transport"
-    ],
-    "io.netty:netty-codec-http2": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-codec-http",
-      "io.netty:netty-common",
-      "io.netty:netty-handler",
-      "io.netty:netty-transport"
-    ],
-    "io.netty:netty-codec-socks": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-common",
-      "io.netty:netty-transport"
-    ],
-    "io.netty:netty-handler": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-common",
-      "io.netty:netty-resolver",
-      "io.netty:netty-transport",
-      "io.netty:netty-transport-native-unix-common"
-    ],
-    "io.netty:netty-handler-proxy": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-codec-http",
-      "io.netty:netty-codec-socks",
-      "io.netty:netty-common",
-      "io.netty:netty-transport"
-    ],
-    "io.netty:netty-resolver": [
-      "io.netty:netty-common"
-    ],
-    "io.netty:netty-transport": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-common",
-      "io.netty:netty-resolver"
-    ],
-    "io.netty:netty-transport-native-unix-common": [
-      "io.netty:netty-buffer",
-      "io.netty:netty-common",
-      "io.netty:netty-transport"
-    ],
     "jakarta.xml.bind:jakarta.xml.bind-api": [
       "jakarta.activation:jakarta.activation-api"
     ],
@@ -2202,6 +1602,11 @@
     "net.java.dev.jna:jna-platform": [
       "net.java.dev.jna:jna"
     ],
+    "org.apache.commons:commons-compress": [
+      "commons-codec:commons-codec",
+      "commons-io:commons-io",
+      "org.apache.commons:commons-lang3"
+    ],
     "org.apache.httpcomponents:httpclient": [
       "commons-codec:commons-codec",
       "commons-logging:commons-logging",
@@ -2210,8 +1615,10 @@
     "org.apache.httpcomponents:httpmime": [
       "org.apache.httpcomponents:httpclient"
     ],
+    "org.bitbucket.b_c:jose4j": [
+      "org.slf4j:slf4j-api"
+    ],
     "org.bouncycastle:bcpkix-jdk18on": [
-      "org.bouncycastle:bcprov-jdk18on",
       "org.bouncycastle:bcutil-jdk18on"
     ],
     "org.bouncycastle:bcutil-jdk18on": [
@@ -2367,10 +1774,6 @@
       "org.ow2.asm:asm-commons",
       "org.ow2.asm:asm-util",
       "org.robolectric:utils"
-    ],
-    "org.tensorflow:tensorflow-lite-metadata": [
-      "com.google.flatbuffers:flatbuffers-java",
-      "org.checkerframework:checker-qual"
     ]
   },
   "packages": {
@@ -2527,18 +1930,12 @@
       "com.android.adblib.tools.tcpserver",
       "com.android.adblib.tools.tcpserver.impl"
     ],
-    "com.android.tools.analytics-library:crash": [
-      "com.android.tools.analytics.crash"
-    ],
     "com.android.tools.analytics-library:protos": [
       "com.android.tools.build.gradle.internal.profile",
       "com.google.wireless.android.play.playlog.proto",
       "com.google.wireless.android.sdk.stats"
     ],
     "com.android.tools.analytics-library:shared": [
-      "com.android.tools.analytics"
-    ],
-    "com.android.tools.analytics-library:tracker": [
       "com.android.tools.analytics"
     ],
     "com.android.tools.apkdeployer:apkdeployer": [
@@ -2566,29 +1963,9 @@
       "com.android.tools.build.jetifier.core.type",
       "com.android.tools.build.jetifier.core.utils"
     ],
-    "com.android.tools.build.jetifier:jetifier-processor": [
-      "com.android.tools.build.jetifier.processor",
-      "com.android.tools.build.jetifier.processor.archive",
-      "com.android.tools.build.jetifier.processor.com.android.tools.build.jetifier.processor.transform.java",
-      "com.android.tools.build.jetifier.processor.transform",
-      "com.android.tools.build.jetifier.processor.transform.bytecode",
-      "com.android.tools.build.jetifier.processor.transform.bytecode.asm",
-      "com.android.tools.build.jetifier.processor.transform.metainf",
-      "com.android.tools.build.jetifier.processor.transform.pom",
-      "com.android.tools.build.jetifier.processor.transform.proguard",
-      "com.android.tools.build.jetifier.processor.transform.proguard.patterns",
-      "com.android.tools.build.jetifier.processor.transform.resource",
-      "com.android.tools.build.jetifier.processor.type"
-    ],
     "com.android.tools.build:aapt2-proto": [
       "android.aapt.pb.internal",
       "com.android.aapt"
-    ],
-    "com.android.tools.build:aaptcompiler": [
-      "com.android.aaptcompiler",
-      "com.android.aaptcompiler.android",
-      "com.android.aaptcompiler.buffer",
-      "com.android.aaptcompiler.proto"
     ],
     "com.android.tools.build:apksig": [
       "com.android.apksig",
@@ -2684,19 +2061,6 @@
       "com.android.tools.r8.tracereferences",
       "com.android.tools.r8.utils",
       "com.android.tools.r8.utils.positions"
-    ],
-    "com.android.tools.build:builder-model": [
-      "com.android.build",
-      "com.android.builder.model",
-      "com.android.builder.model.level2",
-      "com.android.builder.model.v2",
-      "com.android.builder.model.v2.dsl",
-      "com.android.builder.model.v2.ide",
-      "com.android.builder.model.v2.models",
-      "com.android.builder.model.v2.models.ndk"
-    ],
-    "com.android.tools.build:builder-test-api": [
-      "com.android.builder.testing.api"
     ],
     "com.android.tools.build:bundletool": [
       "com.android.bundle",
@@ -2951,26 +2315,6 @@
       "com.android.tools.mlkit",
       "com.android.tools.profgen"
     ],
-    "com.android.tools.build:gradle-api": [
-      "com.android.build.api",
-      "com.android.build.api.artifact",
-      "com.android.build.api.attributes",
-      "com.android.build.api.component",
-      "com.android.build.api.dsl",
-      "com.android.build.api.instrumentation",
-      "com.android.build.api.instrumentation.manageddevice",
-      "com.android.build.api.transform",
-      "com.android.build.api.variant",
-      "com.android.build.gradle",
-      "com.android.build.gradle.api"
-    ],
-    "com.android.tools.build:gradle-settings-api": [
-      "com.android.build.api.dsl",
-      "com.android.build.gradle"
-    ],
-    "com.android.tools.build:manifest-merger": [
-      "com.android.manifmerger"
-    ],
     "com.android.tools.ddms:ddmlib": [
       "com.android.commands.am",
       "com.android.ddmlib",
@@ -2994,42 +2338,6 @@
     "com.android.tools.layoutlib:layoutlib-api": [
       "com.android.ide.common.rendering.api",
       "com.android.resources"
-    ],
-    "com.android.tools.lint:lint-model": [
-      "com.android.tools.lint.model"
-    ],
-    "com.android.tools.lint:lint-typedef-remover": [
-      "com.android.tools.lint.typedefs"
-    ],
-    "com.android.tools.utp:android-device-provider-ddmlib-proto": [
-      "com.android.tools.utp.plugins.deviceprovider.ddmlib.proto"
-    ],
-    "com.android.tools.utp:android-device-provider-gradle-proto": [
-      "com.android.tools.utp.plugins.deviceprovider.gradle.proto"
-    ],
-    "com.android.tools.utp:android-device-provider-profile-proto": [
-      "com.android.tools.utp.plugins.deviceprovider.profile.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto": [
-      "com.android.tools.utp.plugins.host.additionaltestoutput.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-apk-installer-proto": [
-      "com.android.tools.utp.plugins.host.apkinstaller.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-coverage-proto": [
-      "com.android.tools.utp.plugins.host.coverage.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-emulator-control-proto": [
-      "com.android.tools.utp.plugins.host.emulatorcontrol.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-logcat-proto": [
-      "com.android.tools.utp.plugins.host.logcat.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-host-retention-proto": [
-      "com.android.tools.utp.plugins.host.icebox.proto"
-    ],
-    "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto": [
-      "com.android.tools.utp.plugins.result.listener.gradle.proto"
     ],
     "com.android.tools:annotations": [
       "com.android.annotations",
@@ -3330,21 +2638,6 @@
       "blogspot.software_and_algorithms.stern_library.optimization",
       "blogspot.software_and_algorithms.stern_library.string"
     ],
-    "com.google.android:annotations": [
-      "android.annotation"
-    ],
-    "com.google.api.grpc:proto-google-common-protos": [
-      "com.google.api",
-      "com.google.cloud",
-      "com.google.cloud.audit",
-      "com.google.cloud.location",
-      "com.google.geo.type",
-      "com.google.logging.type",
-      "com.google.longrunning",
-      "com.google.rpc",
-      "com.google.rpc.context",
-      "com.google.type"
-    ],
     "com.google.auto.service:auto-service": [
       "com.google.auto.service.processor"
     ],
@@ -3406,34 +2699,6 @@
       "com.google.gson.reflect",
       "com.google.gson.stream"
     ],
-    "com.google.crypto.tink:tink": [
-      "com.google.crypto.tink",
-      "com.google.crypto.tink.aead",
-      "com.google.crypto.tink.aead.internal",
-      "com.google.crypto.tink.aead.subtle",
-      "com.google.crypto.tink.annotations",
-      "com.google.crypto.tink.config",
-      "com.google.crypto.tink.config.internal",
-      "com.google.crypto.tink.daead",
-      "com.google.crypto.tink.hybrid",
-      "com.google.crypto.tink.hybrid.internal",
-      "com.google.crypto.tink.hybrid.subtle",
-      "com.google.crypto.tink.internal",
-      "com.google.crypto.tink.jwt",
-      "com.google.crypto.tink.mac",
-      "com.google.crypto.tink.mac.internal",
-      "com.google.crypto.tink.monitoring",
-      "com.google.crypto.tink.prf",
-      "com.google.crypto.tink.proto",
-      "com.google.crypto.tink.signature",
-      "com.google.crypto.tink.signature.internal",
-      "com.google.crypto.tink.streamingaead",
-      "com.google.crypto.tink.subtle",
-      "com.google.crypto.tink.subtle.prf",
-      "com.google.crypto.tink.tinkkey",
-      "com.google.crypto.tink.tinkkey.internal",
-      "com.google.crypto.tink.util"
-    ],
     "com.google.dagger:dagger": [
       "dagger",
       "dagger.internal",
@@ -3488,9 +2753,6 @@
     ],
     "com.google.errorprone:error_prone_type_annotations": [
       "com.google.errorprone.annotations"
-    ],
-    "com.google.flatbuffers:flatbuffers-java": [
-      "com.google.flatbuffers"
     ],
     "com.google.flogger:flogger": [
       "com.google.common.flogger",
@@ -3551,13 +2813,6 @@
     "com.google.testing.compile:compile-testing": [
       "com.google.testing.compile"
     ],
-    "com.google.testing.platform:core-proto": [
-      "com.google.testing.platform.core.telemetry.proto",
-      "com.google.testing.platform.plugin.android.proto",
-      "com.google.testing.platform.proto.api.config",
-      "com.google.testing.platform.proto.api.core",
-      "com.google.testing.platform.proto.api.service"
-    ],
     "com.google.testparameterinjector:test-parameter-injector": [
       "com.google.testing.junit.testparameterinjector"
     ],
@@ -3601,9 +2856,6 @@
     ],
     "com.squareup:javapoet": [
       "com.squareup.javapoet"
-    ],
-    "com.squareup:javawriter": [
-      "com.squareup.javawriter"
     ],
     "com.squareup:kotlinpoet": [
       "com.squareup.kotlinpoet",
@@ -3651,6 +2903,7 @@
     "commons-io:commons-io": [
       "org.apache.commons.io",
       "org.apache.commons.io.build",
+      "org.apache.commons.io.channels",
       "org.apache.commons.io.charset",
       "org.apache.commons.io.comparator",
       "org.apache.commons.io.file",
@@ -3747,114 +3000,6 @@
       "com.github.difflib.patch",
       "com.github.difflib.text",
       "com.github.difflib.unifieddiff"
-    ],
-    "io.grpc:grpc-api": [
-      "io.grpc"
-    ],
-    "io.grpc:grpc-core": [
-      "io.grpc.inprocess",
-      "io.grpc.internal",
-      "io.grpc.util"
-    ],
-    "io.grpc:grpc-netty": [
-      "io.grpc.netty"
-    ],
-    "io.grpc:grpc-protobuf": [
-      "io.grpc.protobuf"
-    ],
-    "io.grpc:grpc-protobuf-lite": [
-      "io.grpc.protobuf.lite"
-    ],
-    "io.grpc:grpc-stub": [
-      "io.grpc.stub",
-      "io.grpc.stub.annotations"
-    ],
-    "io.netty:netty-buffer": [
-      "io.netty.buffer",
-      "io.netty.buffer.search"
-    ],
-    "io.netty:netty-codec": [
-      "io.netty.handler.codec",
-      "io.netty.handler.codec.base64",
-      "io.netty.handler.codec.bytes",
-      "io.netty.handler.codec.compression",
-      "io.netty.handler.codec.json",
-      "io.netty.handler.codec.marshalling",
-      "io.netty.handler.codec.protobuf",
-      "io.netty.handler.codec.serialization",
-      "io.netty.handler.codec.string",
-      "io.netty.handler.codec.xml"
-    ],
-    "io.netty:netty-codec-http": [
-      "io.netty.handler.codec.http",
-      "io.netty.handler.codec.http.cookie",
-      "io.netty.handler.codec.http.cors",
-      "io.netty.handler.codec.http.multipart",
-      "io.netty.handler.codec.http.websocketx",
-      "io.netty.handler.codec.http.websocketx.extensions",
-      "io.netty.handler.codec.http.websocketx.extensions.compression",
-      "io.netty.handler.codec.rtsp",
-      "io.netty.handler.codec.spdy"
-    ],
-    "io.netty:netty-codec-http2": [
-      "io.netty.handler.codec.http2"
-    ],
-    "io.netty:netty-codec-socks": [
-      "io.netty.handler.codec.socks",
-      "io.netty.handler.codec.socksx",
-      "io.netty.handler.codec.socksx.v4",
-      "io.netty.handler.codec.socksx.v5"
-    ],
-    "io.netty:netty-common": [
-      "io.netty.util",
-      "io.netty.util.collection",
-      "io.netty.util.concurrent",
-      "io.netty.util.internal",
-      "io.netty.util.internal.logging",
-      "io.netty.util.internal.shaded.org.jctools.queues",
-      "io.netty.util.internal.shaded.org.jctools.queues.atomic",
-      "io.netty.util.internal.shaded.org.jctools.util",
-      "io.netty.util.internal.svm"
-    ],
-    "io.netty:netty-handler": [
-      "io.netty.handler.address",
-      "io.netty.handler.flow",
-      "io.netty.handler.flush",
-      "io.netty.handler.ipfilter",
-      "io.netty.handler.logging",
-      "io.netty.handler.pcap",
-      "io.netty.handler.ssl",
-      "io.netty.handler.ssl.ocsp",
-      "io.netty.handler.ssl.util",
-      "io.netty.handler.stream",
-      "io.netty.handler.timeout",
-      "io.netty.handler.traffic"
-    ],
-    "io.netty:netty-handler-proxy": [
-      "io.netty.handler.proxy"
-    ],
-    "io.netty:netty-resolver": [
-      "io.netty.resolver"
-    ],
-    "io.netty:netty-transport": [
-      "io.netty.bootstrap",
-      "io.netty.channel",
-      "io.netty.channel.embedded",
-      "io.netty.channel.group",
-      "io.netty.channel.internal",
-      "io.netty.channel.local",
-      "io.netty.channel.nio",
-      "io.netty.channel.oio",
-      "io.netty.channel.pool",
-      "io.netty.channel.socket",
-      "io.netty.channel.socket.nio",
-      "io.netty.channel.socket.oio"
-    ],
-    "io.netty:netty-transport-native-unix-common": [
-      "io.netty.channel.unix"
-    ],
-    "io.perfmark:perfmark-api": [
-      "io.perfmark"
     ],
     "jakarta.activation:jakarta.activation-api": [
       "javax.activation"
@@ -3977,11 +3122,6 @@
       "com.sun.jna.platform.win32.COM.util.annotation",
       "com.sun.jna.platform.wince"
     ],
-    "net.sf.jopt-simple:jopt-simple": [
-      "joptsimple",
-      "joptsimple.internal",
-      "joptsimple.util"
-    ],
     "net.sf.kxml:kxml2": [
       "org.kxml2.io",
       "org.kxml2.kdom",
@@ -4027,6 +3167,26 @@
       "org.apache.commons.compress.java.util.jar",
       "org.apache.commons.compress.parallel",
       "org.apache.commons.compress.utils"
+    ],
+    "org.apache.commons:commons-lang3": [
+      "org.apache.commons.lang3",
+      "org.apache.commons.lang3.arch",
+      "org.apache.commons.lang3.builder",
+      "org.apache.commons.lang3.compare",
+      "org.apache.commons.lang3.concurrent",
+      "org.apache.commons.lang3.concurrent.locks",
+      "org.apache.commons.lang3.event",
+      "org.apache.commons.lang3.exception",
+      "org.apache.commons.lang3.function",
+      "org.apache.commons.lang3.math",
+      "org.apache.commons.lang3.mutable",
+      "org.apache.commons.lang3.reflect",
+      "org.apache.commons.lang3.stream",
+      "org.apache.commons.lang3.text",
+      "org.apache.commons.lang3.text.translate",
+      "org.apache.commons.lang3.time",
+      "org.apache.commons.lang3.tuple",
+      "org.apache.commons.lang3.util"
     ],
     "org.apache.httpcomponents:httpclient": [
       "org.apache.http.auth",
@@ -4100,12 +3260,17 @@
       "org.jose4j.zip"
     ],
     "org.bouncycastle:bcpkix-jdk18on": [
+      "org.bouncycastle.cades",
       "org.bouncycastle.cert",
       "org.bouncycastle.cert.bc",
+      "org.bouncycastle.cert.c509",
+      "org.bouncycastle.cert.c509.bc",
+      "org.bouncycastle.cert.c509.jcajce",
       "org.bouncycastle.cert.cmp",
       "org.bouncycastle.cert.crmf",
       "org.bouncycastle.cert.crmf.bc",
       "org.bouncycastle.cert.crmf.jcajce",
+      "org.bouncycastle.cert.ct",
       "org.bouncycastle.cert.dane",
       "org.bouncycastle.cert.dane.fetcher",
       "org.bouncycastle.cert.jcajce",
@@ -4113,6 +3278,9 @@
       "org.bouncycastle.cert.ocsp.jcajce",
       "org.bouncycastle.cert.path",
       "org.bouncycastle.cert.path.validations",
+      "org.bouncycastle.cert.plants",
+      "org.bouncycastle.cert.plants.bc",
+      "org.bouncycastle.cert.plants.jcajce",
       "org.bouncycastle.cert.selector",
       "org.bouncycastle.cert.selector.jcajce",
       "org.bouncycastle.cmc",
@@ -4144,6 +3312,7 @@
       "org.bouncycastle.pkcs",
       "org.bouncycastle.pkcs.bc",
       "org.bouncycastle.pkcs.jcajce",
+      "org.bouncycastle.pkcs.util",
       "org.bouncycastle.pkix",
       "org.bouncycastle.pkix.jcajce",
       "org.bouncycastle.pkix.util",
@@ -4160,9 +3329,11 @@
       "org.bouncycastle.asn1.bc",
       "org.bouncycastle.asn1.cryptopro",
       "org.bouncycastle.asn1.gm",
+      "org.bouncycastle.asn1.iana",
       "org.bouncycastle.asn1.nist",
       "org.bouncycastle.asn1.ocsp",
       "org.bouncycastle.asn1.pkcs",
+      "org.bouncycastle.asn1.plants",
       "org.bouncycastle.asn1.sec",
       "org.bouncycastle.asn1.teletrust",
       "org.bouncycastle.asn1.ua",
@@ -4175,21 +3346,29 @@
       "org.bouncycastle.asn1.x9",
       "org.bouncycastle.crypto",
       "org.bouncycastle.crypto.agreement",
+      "org.bouncycastle.crypto.agreement.ecjpake",
       "org.bouncycastle.crypto.agreement.jpake",
       "org.bouncycastle.crypto.agreement.kdf",
+      "org.bouncycastle.crypto.agreement.owl",
       "org.bouncycastle.crypto.agreement.srp",
+      "org.bouncycastle.crypto.bls",
       "org.bouncycastle.crypto.commitments",
       "org.bouncycastle.crypto.constraints",
       "org.bouncycastle.crypto.digests",
       "org.bouncycastle.crypto.ec",
       "org.bouncycastle.crypto.encodings",
       "org.bouncycastle.crypto.engines",
-      "org.bouncycastle.crypto.examples",
       "org.bouncycastle.crypto.fpe",
       "org.bouncycastle.crypto.generators",
+      "org.bouncycastle.crypto.hash2curve",
+      "org.bouncycastle.crypto.hash2curve.data",
+      "org.bouncycastle.crypto.hash2curve.impl",
       "org.bouncycastle.crypto.hpke",
       "org.bouncycastle.crypto.io",
       "org.bouncycastle.crypto.kems",
+      "org.bouncycastle.crypto.kems.cmce",
+      "org.bouncycastle.crypto.kems.frodo",
+      "org.bouncycastle.crypto.kems.mlkem",
       "org.bouncycastle.crypto.macs",
       "org.bouncycastle.crypto.modes",
       "org.bouncycastle.crypto.modes.gcm",
@@ -4200,18 +3379,21 @@
       "org.bouncycastle.crypto.prng",
       "org.bouncycastle.crypto.prng.drbg",
       "org.bouncycastle.crypto.signers",
+      "org.bouncycastle.crypto.signers.lms",
+      "org.bouncycastle.crypto.signers.mldsa",
+      "org.bouncycastle.crypto.signers.slhdsa",
+      "org.bouncycastle.crypto.signers.xmss",
+      "org.bouncycastle.crypto.threshold",
       "org.bouncycastle.crypto.tls",
       "org.bouncycastle.crypto.util",
       "org.bouncycastle.i18n",
       "org.bouncycastle.i18n.filter",
-      "org.bouncycastle.iana",
       "org.bouncycastle.internal.asn1.bsi",
       "org.bouncycastle.internal.asn1.cms",
       "org.bouncycastle.internal.asn1.cryptlib",
       "org.bouncycastle.internal.asn1.eac",
       "org.bouncycastle.internal.asn1.edec",
       "org.bouncycastle.internal.asn1.gnu",
-      "org.bouncycastle.internal.asn1.iana",
       "org.bouncycastle.internal.asn1.isara",
       "org.bouncycastle.internal.asn1.isismtt",
       "org.bouncycastle.internal.asn1.iso",
@@ -4226,6 +3408,8 @@
       "org.bouncycastle.jcajce.interfaces",
       "org.bouncycastle.jcajce.io",
       "org.bouncycastle.jcajce.provider.asymmetric",
+      "org.bouncycastle.jcajce.provider.asymmetric.cmce",
+      "org.bouncycastle.jcajce.provider.asymmetric.compositekem",
       "org.bouncycastle.jcajce.provider.asymmetric.compositesignatures",
       "org.bouncycastle.jcajce.provider.asymmetric.dh",
       "org.bouncycastle.jcajce.provider.asymmetric.dsa",
@@ -4235,17 +3419,29 @@
       "org.bouncycastle.jcajce.provider.asymmetric.ecgost12",
       "org.bouncycastle.jcajce.provider.asymmetric.edec",
       "org.bouncycastle.jcajce.provider.asymmetric.elgamal",
+      "org.bouncycastle.jcajce.provider.asymmetric.frodokem",
       "org.bouncycastle.jcajce.provider.asymmetric.gost",
       "org.bouncycastle.jcajce.provider.asymmetric.ies",
+      "org.bouncycastle.jcajce.provider.asymmetric.lms",
       "org.bouncycastle.jcajce.provider.asymmetric.mldsa",
       "org.bouncycastle.jcajce.provider.asymmetric.mlkem",
       "org.bouncycastle.jcajce.provider.asymmetric.rsa",
       "org.bouncycastle.jcajce.provider.asymmetric.slhdsa",
+      "org.bouncycastle.jcajce.provider.asymmetric.sm9",
       "org.bouncycastle.jcajce.provider.asymmetric.util",
       "org.bouncycastle.jcajce.provider.asymmetric.x509",
+      "org.bouncycastle.jcajce.provider.asymmetric.xmss",
+      "org.bouncycastle.jcajce.provider.asymmetric.xwing",
       "org.bouncycastle.jcajce.provider.config",
       "org.bouncycastle.jcajce.provider.digest",
       "org.bouncycastle.jcajce.provider.drbg",
+      "org.bouncycastle.jcajce.provider.kdf",
+      "org.bouncycastle.jcajce.provider.kdf.hkdf",
+      "org.bouncycastle.jcajce.provider.kdf.kbkdf",
+      "org.bouncycastle.jcajce.provider.kdf.kmac",
+      "org.bouncycastle.jcajce.provider.kdf.onestep",
+      "org.bouncycastle.jcajce.provider.kdf.pbkdf2",
+      "org.bouncycastle.jcajce.provider.kdf.scrypt",
       "org.bouncycastle.jcajce.provider.keystore",
       "org.bouncycastle.jcajce.provider.keystore.bc",
       "org.bouncycastle.jcajce.provider.keystore.bcfks",
@@ -4262,6 +3458,7 @@
       "org.bouncycastle.jce.netscape",
       "org.bouncycastle.jce.provider",
       "org.bouncycastle.jce.spec",
+      "org.bouncycastle.ldap",
       "org.bouncycastle.math",
       "org.bouncycastle.math.ec",
       "org.bouncycastle.math.ec.custom.djb",
@@ -4270,67 +3467,63 @@
       "org.bouncycastle.math.ec.endo",
       "org.bouncycastle.math.ec.rfc7748",
       "org.bouncycastle.math.ec.rfc8032",
+      "org.bouncycastle.math.ec.sm9",
       "org.bouncycastle.math.ec.tools",
       "org.bouncycastle.math.field",
       "org.bouncycastle.math.raw",
       "org.bouncycastle.pqc.asn1",
       "org.bouncycastle.pqc.crypto",
-      "org.bouncycastle.pqc.crypto.bike",
-      "org.bouncycastle.pqc.crypto.cmce",
-      "org.bouncycastle.pqc.crypto.crystals.dilithium",
+      "org.bouncycastle.pqc.crypto.aimer",
+      "org.bouncycastle.pqc.crypto.faest",
       "org.bouncycastle.pqc.crypto.falcon",
-      "org.bouncycastle.pqc.crypto.frodo",
-      "org.bouncycastle.pqc.crypto.gemss",
+      "org.bouncycastle.pqc.crypto.haetae",
       "org.bouncycastle.pqc.crypto.hqc",
-      "org.bouncycastle.pqc.crypto.lms",
-      "org.bouncycastle.pqc.crypto.mldsa",
-      "org.bouncycastle.pqc.crypto.mlkem",
+      "org.bouncycastle.pqc.crypto.mayo",
+      "org.bouncycastle.pqc.crypto.mqom",
       "org.bouncycastle.pqc.crypto.newhope",
       "org.bouncycastle.pqc.crypto.ntru",
+      "org.bouncycastle.pqc.crypto.ntruplus",
       "org.bouncycastle.pqc.crypto.ntruprime",
-      "org.bouncycastle.pqc.crypto.picnic",
-      "org.bouncycastle.pqc.crypto.rainbow",
+      "org.bouncycastle.pqc.crypto.qruov",
       "org.bouncycastle.pqc.crypto.saber",
-      "org.bouncycastle.pqc.crypto.slhdsa",
+      "org.bouncycastle.pqc.crypto.sdith",
+      "org.bouncycastle.pqc.crypto.smaugt",
+      "org.bouncycastle.pqc.crypto.snova",
       "org.bouncycastle.pqc.crypto.sphincs",
-      "org.bouncycastle.pqc.crypto.sphincsplus",
+      "org.bouncycastle.pqc.crypto.sqisign",
+      "org.bouncycastle.pqc.crypto.uov",
       "org.bouncycastle.pqc.crypto.util",
-      "org.bouncycastle.pqc.crypto.xmss",
       "org.bouncycastle.pqc.crypto.xwing",
       "org.bouncycastle.pqc.jcajce.interfaces",
       "org.bouncycastle.pqc.jcajce.provider",
+      "org.bouncycastle.pqc.jcajce.provider.aimer",
       "org.bouncycastle.pqc.jcajce.provider.bike",
-      "org.bouncycastle.pqc.jcajce.provider.cmce",
-      "org.bouncycastle.pqc.jcajce.provider.dilithium",
+      "org.bouncycastle.pqc.jcajce.provider.faest",
       "org.bouncycastle.pqc.jcajce.provider.falcon",
-      "org.bouncycastle.pqc.jcajce.provider.frodo",
-      "org.bouncycastle.pqc.jcajce.provider.gmss",
+      "org.bouncycastle.pqc.jcajce.provider.haetae",
       "org.bouncycastle.pqc.jcajce.provider.hqc",
-      "org.bouncycastle.pqc.jcajce.provider.kyber",
       "org.bouncycastle.pqc.jcajce.provider.lms",
-      "org.bouncycastle.pqc.jcajce.provider.mceliece",
+      "org.bouncycastle.pqc.jcajce.provider.mayo",
+      "org.bouncycastle.pqc.jcajce.provider.mqom",
       "org.bouncycastle.pqc.jcajce.provider.newhope",
       "org.bouncycastle.pqc.jcajce.provider.ntru",
+      "org.bouncycastle.pqc.jcajce.provider.ntruplus",
       "org.bouncycastle.pqc.jcajce.provider.ntruprime",
-      "org.bouncycastle.pqc.jcajce.provider.picnic",
-      "org.bouncycastle.pqc.jcajce.provider.rainbow",
+      "org.bouncycastle.pqc.jcajce.provider.qruov",
       "org.bouncycastle.pqc.jcajce.provider.saber",
+      "org.bouncycastle.pqc.jcajce.provider.sdith",
+      "org.bouncycastle.pqc.jcajce.provider.smaugt",
+      "org.bouncycastle.pqc.jcajce.provider.snova",
       "org.bouncycastle.pqc.jcajce.provider.sphincs",
-      "org.bouncycastle.pqc.jcajce.provider.sphincsplus",
+      "org.bouncycastle.pqc.jcajce.provider.sqisign",
+      "org.bouncycastle.pqc.jcajce.provider.uov",
       "org.bouncycastle.pqc.jcajce.provider.util",
       "org.bouncycastle.pqc.jcajce.provider.xmss",
       "org.bouncycastle.pqc.jcajce.spec",
-      "org.bouncycastle.pqc.legacy.crypto.gmss",
-      "org.bouncycastle.pqc.legacy.crypto.gmss.util",
-      "org.bouncycastle.pqc.legacy.crypto.mceliece",
-      "org.bouncycastle.pqc.legacy.crypto.ntru",
-      "org.bouncycastle.pqc.legacy.crypto.qtesla",
-      "org.bouncycastle.pqc.legacy.crypto.rainbow",
-      "org.bouncycastle.pqc.legacy.crypto.rainbow.util",
-      "org.bouncycastle.pqc.legacy.math.linearalgebra",
-      "org.bouncycastle.pqc.legacy.math.ntru.euclid",
-      "org.bouncycastle.pqc.legacy.math.ntru.polynomial",
-      "org.bouncycastle.pqc.legacy.math.ntru.util",
+      "org.bouncycastle.pqc.legacy.bike",
+      "org.bouncycastle.pqc.legacy.crystals.dilithium",
+      "org.bouncycastle.pqc.legacy.hawk",
+      "org.bouncycastle.pqc.legacy.sphincsplus",
       "org.bouncycastle.pqc.math.ntru",
       "org.bouncycastle.pqc.math.ntru.parameters",
       "org.bouncycastle.util",
@@ -4357,7 +3550,6 @@
       "org.bouncycastle.asn1.ess",
       "org.bouncycastle.asn1.est",
       "org.bouncycastle.asn1.gnu",
-      "org.bouncycastle.asn1.iana",
       "org.bouncycastle.asn1.icao",
       "org.bouncycastle.asn1.isara",
       "org.bouncycastle.asn1.isismtt",
@@ -4367,6 +3559,7 @@
       "org.bouncycastle.asn1.kisa",
       "org.bouncycastle.asn1.microsoft",
       "org.bouncycastle.asn1.misc",
+      "org.bouncycastle.asn1.mod",
       "org.bouncycastle.asn1.mozilla",
       "org.bouncycastle.asn1.nsri",
       "org.bouncycastle.asn1.ntt",
@@ -4374,6 +3567,8 @@
       "org.bouncycastle.asn1.rosstandart",
       "org.bouncycastle.asn1.smime",
       "org.bouncycastle.asn1.tsp",
+      "org.bouncycastle.cbor",
+      "org.bouncycastle.cbor.c509",
       "org.bouncycastle.oer",
       "org.bouncycastle.oer.its",
       "org.bouncycastle.oer.its.etsi102941",
@@ -4425,9 +3620,6 @@
       "org.checkerframework.common.value.qual",
       "org.checkerframework.dataflow.qual",
       "org.checkerframework.framework.qual"
-    ],
-    "org.codehaus.mojo:animal-sniffer-annotations": [
-      "org.codehaus.mojo.animal_sniffer"
     ],
     "org.conscrypt:conscrypt-openjdk-uber": [
       "org.conscrypt",
@@ -4481,23 +3673,6 @@
     ],
     "org.hamcrest:hamcrest-core": [
       "org.hamcrest.core.deprecated"
-    ],
-    "org.jdom:jdom2": [
-      "org.jdom2",
-      "org.jdom2.adapters",
-      "org.jdom2.filter",
-      "org.jdom2.input",
-      "org.jdom2.input.sax",
-      "org.jdom2.input.stax",
-      "org.jdom2.internal",
-      "org.jdom2.located",
-      "org.jdom2.output",
-      "org.jdom2.output.support",
-      "org.jdom2.transform",
-      "org.jdom2.util",
-      "org.jdom2.xpath",
-      "org.jdom2.xpath.jaxen",
-      "org.jdom2.xpath.util"
     ],
     "org.jetbrains.kotlin:kotlin-reflect": [
       "kotlin.reflect.full",
@@ -4833,11 +4008,6 @@
       "org.slf4j.helpers",
       "org.slf4j.spi"
     ],
-    "org.tensorflow:tensorflow-lite-metadata": [
-      "org.tensorflow.lite.schema",
-      "org.tensorflow.lite.support.metadata",
-      "org.tensorflow.lite.support.metadata.schema"
-    ],
     "org.xerial:sqlite-jdbc": [
       "org.sqlite",
       "org.sqlite.core",
@@ -4899,41 +4069,19 @@
       "com.android.databinding:baseLibrary",
       "com.android.tools.adblib:adblib",
       "com.android.tools.adblib:adblib-tools",
-      "com.android.tools.analytics-library:crash",
       "com.android.tools.analytics-library:protos",
       "com.android.tools.analytics-library:shared",
-      "com.android.tools.analytics-library:tracker",
       "com.android.tools.apkdeployer:apkdeployer",
       "com.android.tools.apkparser:binary-resources",
       "com.android.tools.build.jetifier:jetifier-core",
-      "com.android.tools.build.jetifier:jetifier-processor",
       "com.android.tools.build:aapt2-proto",
-      "com.android.tools.build:aaptcompiler",
       "com.android.tools.build:apksig",
       "com.android.tools.build:apkzlib",
       "com.android.tools.build:builder",
-      "com.android.tools.build:builder-model",
-      "com.android.tools.build:builder-test-api",
       "com.android.tools.build:bundletool",
       "com.android.tools.build:gradle",
-      "com.android.tools.build:gradle-api",
-      "com.android.tools.build:gradle-settings-api",
-      "com.android.tools.build:manifest-merger",
-      "com.android.tools.build:transform-api",
       "com.android.tools.ddms:ddmlib",
       "com.android.tools.layoutlib:layoutlib-api",
-      "com.android.tools.lint:lint-model",
-      "com.android.tools.lint:lint-typedef-remover",
-      "com.android.tools.utp:android-device-provider-ddmlib-proto",
-      "com.android.tools.utp:android-device-provider-gradle-proto",
-      "com.android.tools.utp:android-device-provider-profile-proto",
-      "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto",
-      "com.android.tools.utp:android-test-plugin-host-apk-installer-proto",
-      "com.android.tools.utp:android-test-plugin-host-coverage-proto",
-      "com.android.tools.utp:android-test-plugin-host-emulator-control-proto",
-      "com.android.tools.utp:android-test-plugin-host-logcat-proto",
-      "com.android.tools.utp:android-test-plugin-host-retention-proto",
-      "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto",
       "com.android.tools:annotations",
       "com.android.tools:common",
       "com.android.tools:desugar_jdk_libs_configuration",
@@ -4951,8 +4099,6 @@
       "com.beust:jcommander",
       "com.github.ben-manes.caffeine:caffeine",
       "com.github.kevinstern:software-and-algorithms",
-      "com.google.android:annotations",
-      "com.google.api.grpc:proto-google-common-protos",
       "com.google.auto.service:auto-service",
       "com.google.auto.service:auto-service-annotations",
       "com.google.auto.value:auto-value",
@@ -4960,14 +4106,12 @@
       "com.google.auto:auto-common",
       "com.google.code.findbugs:jsr305",
       "com.google.code.gson:gson",
-      "com.google.crypto.tink:tink",
       "com.google.dagger:dagger",
       "com.google.errorprone:error_prone_annotation",
       "com.google.errorprone:error_prone_annotations",
       "com.google.errorprone:error_prone_check_api",
       "com.google.errorprone:error_prone_core",
       "com.google.errorprone:error_prone_type_annotations",
-      "com.google.flatbuffers:flatbuffers-java",
       "com.google.flogger:flogger",
       "com.google.flogger:flogger-system-backend",
       "com.google.guava:failureaccess",
@@ -4979,7 +4123,6 @@
       "com.google.protobuf:protobuf-java",
       "com.google.protobuf:protobuf-java-util",
       "com.google.testing.compile:compile-testing",
-      "com.google.testing.platform:core-proto",
       "com.google.testparameterinjector:test-parameter-injector",
       "com.google.truth.extensions:truth-java8-extension",
       "com.google.truth.extensions:truth-liteproto-extension",
@@ -4988,7 +4131,6 @@
       "com.googlecode.juniversalchardet:juniversalchardet",
       "com.ibm.icu:icu4j",
       "com.squareup:javapoet",
-      "com.squareup:javawriter",
       "com.squareup:kotlinpoet",
       "com.sun.activation:javax.activation",
       "com.sun.istack:istack-commons-runtime",
@@ -4999,25 +4141,6 @@
       "info.picocli:picocli",
       "io.github.eisop:dataflow-errorprone",
       "io.github.java-diff-utils:java-diff-utils",
-      "io.grpc:grpc-api",
-      "io.grpc:grpc-context",
-      "io.grpc:grpc-core",
-      "io.grpc:grpc-netty",
-      "io.grpc:grpc-protobuf",
-      "io.grpc:grpc-protobuf-lite",
-      "io.grpc:grpc-stub",
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-codec-http",
-      "io.netty:netty-codec-http2",
-      "io.netty:netty-codec-socks",
-      "io.netty:netty-common",
-      "io.netty:netty-handler",
-      "io.netty:netty-handler-proxy",
-      "io.netty:netty-resolver",
-      "io.netty:netty-transport",
-      "io.netty:netty-transport-native-unix-common",
-      "io.perfmark:perfmark-api",
       "jakarta.activation:jakarta.activation-api",
       "jakarta.inject:jakarta.inject-api",
       "jakarta.xml.bind:jakarta.xml.bind-api",
@@ -5028,9 +4151,9 @@
       "net.bytebuddy:byte-buddy-agent",
       "net.java.dev.jna:jna",
       "net.java.dev.jna:jna-platform",
-      "net.sf.jopt-simple:jopt-simple",
       "net.sf.kxml:kxml2",
       "org.apache.commons:commons-compress",
+      "org.apache.commons:commons-lang3",
       "org.apache.httpcomponents:httpclient",
       "org.apache.httpcomponents:httpcore",
       "org.apache.httpcomponents:httpmime",
@@ -5040,13 +4163,11 @@
       "org.bouncycastle:bcutil-jdk18on",
       "org.checkerframework:checker-compat-qual",
       "org.checkerframework:checker-qual",
-      "org.codehaus.mojo:animal-sniffer-annotations",
       "org.conscrypt:conscrypt-openjdk-uber",
       "org.glassfish.jaxb:jaxb-runtime",
       "org.glassfish.jaxb:txw2",
       "org.hamcrest:hamcrest",
       "org.hamcrest:hamcrest-core",
-      "org.jdom:jdom2",
       "org.jetbrains.kotlin:kotlin-reflect",
       "org.jetbrains.kotlin:kotlin-stdlib",
       "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
@@ -5079,7 +4200,6 @@
       "org.robolectric:utils",
       "org.robolectric:utils-reflector",
       "org.slf4j:slf4j-api",
-      "org.tensorflow:tensorflow-lite-metadata",
       "org.xerial:sqlite-jdbc",
       "org.yaml:snakeyaml"
     ],
@@ -5107,41 +4227,19 @@
       "com.android.databinding:baseLibrary",
       "com.android.tools.adblib:adblib",
       "com.android.tools.adblib:adblib-tools",
-      "com.android.tools.analytics-library:crash",
       "com.android.tools.analytics-library:protos",
       "com.android.tools.analytics-library:shared",
-      "com.android.tools.analytics-library:tracker",
       "com.android.tools.apkdeployer:apkdeployer",
       "com.android.tools.apkparser:binary-resources",
       "com.android.tools.build.jetifier:jetifier-core",
-      "com.android.tools.build.jetifier:jetifier-processor",
       "com.android.tools.build:aapt2-proto",
-      "com.android.tools.build:aaptcompiler",
       "com.android.tools.build:apksig",
       "com.android.tools.build:apkzlib",
       "com.android.tools.build:builder",
-      "com.android.tools.build:builder-model",
-      "com.android.tools.build:builder-test-api",
       "com.android.tools.build:bundletool",
       "com.android.tools.build:gradle",
-      "com.android.tools.build:gradle-api",
-      "com.android.tools.build:gradle-settings-api",
-      "com.android.tools.build:manifest-merger",
-      "com.android.tools.build:transform-api",
       "com.android.tools.ddms:ddmlib",
       "com.android.tools.layoutlib:layoutlib-api",
-      "com.android.tools.lint:lint-model",
-      "com.android.tools.lint:lint-typedef-remover",
-      "com.android.tools.utp:android-device-provider-ddmlib-proto",
-      "com.android.tools.utp:android-device-provider-gradle-proto",
-      "com.android.tools.utp:android-device-provider-profile-proto",
-      "com.android.tools.utp:android-test-plugin-host-additional-test-output-proto",
-      "com.android.tools.utp:android-test-plugin-host-apk-installer-proto",
-      "com.android.tools.utp:android-test-plugin-host-coverage-proto",
-      "com.android.tools.utp:android-test-plugin-host-emulator-control-proto",
-      "com.android.tools.utp:android-test-plugin-host-logcat-proto",
-      "com.android.tools.utp:android-test-plugin-host-retention-proto",
-      "com.android.tools.utp:android-test-plugin-result-listener-gradle-proto",
       "com.android.tools:annotations",
       "com.android.tools:common",
       "com.android.tools:desugar_jdk_libs_configuration",
@@ -5159,8 +4257,6 @@
       "com.beust:jcommander",
       "com.github.ben-manes.caffeine:caffeine",
       "com.github.kevinstern:software-and-algorithms",
-      "com.google.android:annotations",
-      "com.google.api.grpc:proto-google-common-protos",
       "com.google.auto.service:auto-service",
       "com.google.auto.service:auto-service-annotations",
       "com.google.auto.value:auto-value",
@@ -5168,14 +4264,12 @@
       "com.google.auto:auto-common",
       "com.google.code.findbugs:jsr305",
       "com.google.code.gson:gson",
-      "com.google.crypto.tink:tink",
       "com.google.dagger:dagger",
       "com.google.errorprone:error_prone_annotation",
       "com.google.errorprone:error_prone_annotations",
       "com.google.errorprone:error_prone_check_api",
       "com.google.errorprone:error_prone_core",
       "com.google.errorprone:error_prone_type_annotations",
-      "com.google.flatbuffers:flatbuffers-java",
       "com.google.flogger:flogger",
       "com.google.flogger:flogger-system-backend",
       "com.google.guava:failureaccess",
@@ -5187,7 +4281,6 @@
       "com.google.protobuf:protobuf-java",
       "com.google.protobuf:protobuf-java-util",
       "com.google.testing.compile:compile-testing",
-      "com.google.testing.platform:core-proto",
       "com.google.testparameterinjector:test-parameter-injector",
       "com.google.truth.extensions:truth-java8-extension",
       "com.google.truth.extensions:truth-liteproto-extension",
@@ -5196,7 +4289,6 @@
       "com.googlecode.juniversalchardet:juniversalchardet",
       "com.ibm.icu:icu4j",
       "com.squareup:javapoet",
-      "com.squareup:javawriter",
       "com.squareup:kotlinpoet",
       "com.sun.activation:javax.activation",
       "com.sun.istack:istack-commons-runtime",
@@ -5207,25 +4299,6 @@
       "info.picocli:picocli",
       "io.github.eisop:dataflow-errorprone",
       "io.github.java-diff-utils:java-diff-utils",
-      "io.grpc:grpc-api",
-      "io.grpc:grpc-context",
-      "io.grpc:grpc-core",
-      "io.grpc:grpc-netty",
-      "io.grpc:grpc-protobuf",
-      "io.grpc:grpc-protobuf-lite",
-      "io.grpc:grpc-stub",
-      "io.netty:netty-buffer",
-      "io.netty:netty-codec",
-      "io.netty:netty-codec-http",
-      "io.netty:netty-codec-http2",
-      "io.netty:netty-codec-socks",
-      "io.netty:netty-common",
-      "io.netty:netty-handler",
-      "io.netty:netty-handler-proxy",
-      "io.netty:netty-resolver",
-      "io.netty:netty-transport",
-      "io.netty:netty-transport-native-unix-common",
-      "io.perfmark:perfmark-api",
       "jakarta.activation:jakarta.activation-api",
       "jakarta.inject:jakarta.inject-api",
       "jakarta.xml.bind:jakarta.xml.bind-api",
@@ -5236,9 +4309,9 @@
       "net.bytebuddy:byte-buddy-agent",
       "net.java.dev.jna:jna",
       "net.java.dev.jna:jna-platform",
-      "net.sf.jopt-simple:jopt-simple",
       "net.sf.kxml:kxml2",
       "org.apache.commons:commons-compress",
+      "org.apache.commons:commons-lang3",
       "org.apache.httpcomponents:httpclient",
       "org.apache.httpcomponents:httpcore",
       "org.apache.httpcomponents:httpmime",
@@ -5248,13 +4321,11 @@
       "org.bouncycastle:bcutil-jdk18on",
       "org.checkerframework:checker-compat-qual",
       "org.checkerframework:checker-qual",
-      "org.codehaus.mojo:animal-sniffer-annotations",
       "org.conscrypt:conscrypt-openjdk-uber",
       "org.glassfish.jaxb:jaxb-runtime",
       "org.glassfish.jaxb:txw2",
       "org.hamcrest:hamcrest",
       "org.hamcrest:hamcrest-core",
-      "org.jdom:jdom2",
       "org.jetbrains.kotlin:kotlin-reflect",
       "org.jetbrains.kotlin:kotlin-stdlib",
       "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
@@ -5287,7 +4358,6 @@
       "org.robolectric:utils",
       "org.robolectric:utils-reflector",
       "org.slf4j:slf4j-api",
-      "org.tensorflow:tensorflow-lite-metadata",
       "org.xerial:sqlite-jdbc",
       "org.yaml:snakeyaml"
     ]
@@ -5352,33 +4422,6 @@
     "com.google.jimfs:jimfs": {
       "java.nio.file.spi.FileSystemProvider": [
         "com.google.common.jimfs.SystemJimfsFileSystemProvider"
-      ]
-    },
-    "io.grpc:grpc-core": {
-      "io.grpc.LoadBalancerProvider": [
-        "io.grpc.internal.PickFirstLoadBalancerProvider",
-        "io.grpc.util.OutlierDetectionLoadBalancerProvider",
-        "io.grpc.util.SecretRoundRobinLoadBalancerProvider$Provider"
-      ],
-      "io.grpc.NameResolverProvider": [
-        "io.grpc.internal.DnsNameResolverProvider"
-      ]
-    },
-    "io.grpc:grpc-netty": {
-      "io.grpc.ManagedChannelProvider": [
-        "io.grpc.netty.NettyChannelProvider",
-        "io.grpc.netty.UdsNettyChannelProvider"
-      ],
-      "io.grpc.NameResolverProvider": [
-        "io.grpc.netty.UdsNameResolverProvider"
-      ],
-      "io.grpc.ServerProvider": [
-        "io.grpc.netty.NettyServerProvider"
-      ]
-    },
-    "io.netty:netty-common": {
-      "reactor.blockhound.integration.BlockHoundIntegration": [
-        "io.netty.util.internal.Hidden$NettyBlockHoundIntegration"
       ]
     },
     "net.sf.kxml:kxml2": {

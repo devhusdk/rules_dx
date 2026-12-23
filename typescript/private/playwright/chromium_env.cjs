@@ -7,7 +7,7 @@ const path = require("node:path");
 const { PLAYWRIGHT_BROWSERS_PATH: browsers, DX_PLAYWRIGHT_CLOSURE: closure } = process.env;
 
 if (browsers && closure) {
-  const spawn = childProcess.spawn;
+  const { spawn } = childProcess;
   childProcess.spawn = function (command, args, options, ...rest) {
     if (typeof command !== "string" || !command.startsWith(browsers + path.sep)) {
       return spawn.call(this, command, args, options, ...rest);

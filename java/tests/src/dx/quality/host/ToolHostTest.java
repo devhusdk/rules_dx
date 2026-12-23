@@ -1,5 +1,6 @@
 package dx.quality.host;
 
+import dx.quality.worker.JarCopies;
 import dx.quality.worker.Request;
 import dx.quality.worker.Worker;
 import java.io.ByteArrayInputStream;
@@ -88,6 +89,24 @@ public final class ToolHostTest {
         "a run that closes standard output leaves it open for the next",
         reopened.stdout());
 
+    final Path source = Files.writeString(Files.createTempFile("source", ".kt"), "a");
+    final HostedTool unclosed = HostedTool.of("dx.quality.host.FixtureTool.unclosed", List.of(jar));
+    for (final String how :
+        List.of("by name", "by file", "by a class that extends the stream", "by name")) {
+      final Ran reread = run(unclosed, how, source.toString());
+      expect(
+          reread.stdout().equals("falsea"),
+          "a file a run leaves open is closed at its end, and " + how + " is one read",
+          reread.toString());
+    }
+    final HostedTool closed = HostedTool.of("dx.quality.host.FixtureTool.closed", List.of(jar));
+    final Ran closedOnce = run(closed, source.toString());
+    expect(
+        closedOnce.stdout().equals("false"),
+        "a class that extends the stream is closed once, and its file with it",
+        closedOnce.toString());
+    Files.delete(source);
+
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));
     final Ran once = run(leaky, "set");
     final Ran twice = run(leaky, "set");
@@ -106,25 +125,38 @@ public final class ToolHostTest {
                 List.of(
                     "binary=bin/tool",
                     "entry=dx.quality.host.FixtureTool.exit",
+                    "classpath=" + jar,
+                    "binary=bin/located",
+                    "entry=dx.quality.host.FixtureTool.located",
                     "classpath=" + jar),
                 "binary",
                 "entry",
                 "classpath"));
     final String binary = Path.of("bin/tool").toAbsolutePath().toString();
+    final String located = Path.of("bin/located").toAbsolutePath().toString();
+    final String directory = System.getProperty("user.dir");
     final String calls =
-        "{\"argv\":[" + quoted(binary) + ",\"0\",\"\u00e9\"]}\n{\"argv\":[\"other\",\"x\"]}\n";
+        call("elsewhere", binary, "0", "\u00e9")
+            + call("elsewhere", "other", "x")
+            + call("else/where", located);
     final ByteArrayOutputStream answers = new ByteArrayOutputStream();
     ToolHost.serve(
         new ByteArrayInputStream(calls.getBytes(StandardCharsets.UTF_8)),
         answers,
         tools,
+        JarCopies.none(),
         new CompletableFuture<>());
-    final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n";
+    final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n" + "ran 0 10 0\nelse/where";
     final String answered = answers.toString(StandardCharsets.UTF_8);
     expect(
         answered.equals(expected),
-        "a hosted call is answered with its output and any other is handed back",
+        "a hosted call runs in its directory and is answered with its output, any other handed"
+            + " back",
         answered);
+    expect(
+        directory.equals(System.getProperty("user.dir")),
+        "the host's own directory is back after a call",
+        System.getProperty("user.dir"));
 
     final List<String> flags = List.of(args).subList(1, args.length);
     final Ran hung = host(flags, jar, "hang");
@@ -176,9 +208,16 @@ public final class ToolHostTest {
   private static Ran run(final HostedTool tool, final String... args) throws IOException {
     final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    final int code = tool.run(List.of(args), stdout, stderr);
+    final int code = tool.run(List.of(args), "", stdout, stderr);
     return new Ran(
         code, stdout.toString(StandardCharsets.UTF_8), stderr.toString(StandardCharsets.UTF_8));
+  }
+
+  /** A call that asks the host to run {@code argv} in {@code directory}. */
+  private static String call(final String directory, final String... argv) {
+    return Stream.of(argv)
+        .map(ToolHostTest::quoted)
+        .collect(Collectors.joining(",", "{\"argv\":[", "],\"cwd\":" + quoted(directory) + "}\n"));
   }
 
   private static String quoted(final String text) {

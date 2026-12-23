@@ -778,6 +778,22 @@ class TestUpdateArchive:
             self.write_lock(url, {api: served})
         assert not (self.work / "lock.json").exists()
 
+    def test_verify_only_compares_the_lock_as_data(self) -> None:
+        """Check that verify only takes any layout of the lock but no other digest."""
+        served: dict[str, update.Json] = {
+            GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
+        }
+        locked = self.write_lock(GITHUB_URL, served)[0]
+        lock = self.work / "lock.json"
+        compact = json.dumps(json.loads(lock.read_text(encoding="utf-8")))
+        lock.write_text(compact, encoding="utf-8")
+        assert self.write_lock(GITHUB_URL, {}, "--verify-only")[0] == locked
+        digest = ASSET_SHA256.removeprefix("sha256:")
+        assert digest in compact
+        lock.write_text(compact.replace(digest, "0" * 64), encoding="utf-8")
+        with pytest.raises(SystemExit, match="stale or upstream bytes changed"):
+            self.write_lock(GITHUB_URL, {}, "--verify-only")
+
     def test_a_run_killed_while_it_writes_does_not_block_the_next_run(self) -> None:
         """Check that a half-written lock never takes the place of a whole one."""
         served: dict[str, update.Json] = {

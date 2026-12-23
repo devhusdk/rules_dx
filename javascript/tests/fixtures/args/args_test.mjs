@@ -6,7 +6,7 @@ if (args.length !== 2 || args[0] !== "--marker") {
 	process.stderr.write(`want --marker <path>, got ${JSON.stringify(args)}\n`);
 	process.exit(1);
 }
-const rel = args[1];
+const [, rel] = args;
 const roots = [
 	process.cwd(),
 	process.env.RUNFILES_DIR && join(process.env.RUNFILES_DIR, "_main"),

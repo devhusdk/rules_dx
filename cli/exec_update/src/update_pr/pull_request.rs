@@ -21,7 +21,7 @@ use dx_error::ErrorKind;
 use dx_process::root_lock::ROOT_LOCK;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
-use dx_update::patch_fix;
+use dx_update::pins;
 use dx_update::policy::automerge;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
@@ -320,7 +320,7 @@ pub(super) fn apply_updates(
         if applied.is_empty() {
             continue;
         }
-        let Err(unfinished) = finish(root, &applied, patches, step) else {
+        let Err(unfinished) = finish(root, &applied, step) else {
             kept.extend(applied);
             continue;
         };
@@ -352,28 +352,20 @@ pub(super) fn apply_updates(
     })
 }
 
-fn finish(
-    root: &Path,
-    items: &[Item],
-    patches: &PatchDrops,
-    step: &mut Step<'_>,
-) -> Result<(), Unfinished> {
-    refresh(root, items, patches, step).map_err(Unfinished::Refresh)?;
+fn finish(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), Unfinished> {
+    refresh(root, items, step).map_err(Unfinished::Refresh)?;
     step(&["check".to_owned()]).map_err(Unfinished::Check)
 }
 
-fn refresh(
-    root: &Path,
-    items: &[Item],
-    patches: &PatchDrops,
-    step: &mut Step<'_>,
-) -> Result<(), DxError> {
+fn refresh(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
     let mut edits_module = false;
+    let mut bumps_module = false;
     for item in items {
         let ch = &item.candidate;
         match builtin_registry(ch) {
             Some(registry) => {
+                bumps_module |= registry == Registry::Bcr;
                 edits_module |= matches!(registry, Registry::Bcr | Registry::Image);
             }
             None if sets.contains(&ch.set.as_str()) => {}
@@ -386,8 +378,8 @@ fn refresh(
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;
     }
-    if items.iter().any(|item| patches.patched(&item.candidate)) {
-        step(&["run".to_owned(), patch_fix::GENERATED_TARGET.to_owned()])?;
+    if bumps_module && root.join(pins::DATA_FILE).is_file() {
+        step(&["run".to_owned(), pins::GENERATED_TARGET.to_owned()])?;
     }
     Ok(())
 }

@@ -1,4 +1,3 @@
-use dx_host::Os;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -184,19 +183,6 @@ fn required_flag(
     assemble(binary, head, files, cwd_rel)
 }
 
-fn cwd_invocation(
-    binary: &Path,
-    hinted: &[&str],
-    bare: &[&str],
-    files: &[&Path],
-    config_dir_rel: Option<&str>,
-) -> Invocation {
-    match config_dir_rel {
-        Some(dir) => invocation(binary, hinted, files, dir),
-        None => invocation(binary, bare, files, ""),
-    }
-}
-
 #[must_use]
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
@@ -230,119 +216,6 @@ pub fn windows_argv_limit(program: &OsStr) -> Option<usize> {
     } else {
         Some(WINDOWS_COMMAND_LINE_LIMIT)
     }
-}
-
-#[must_use]
-pub fn native_argv_limit(program: &OsStr) -> Option<usize> {
-    argv_limit_for(program, Os::host())
-}
-
-#[must_use]
-pub fn argv_limit_for(program: &OsStr, os: Os) -> Option<usize> {
-    match os {
-        Os::Windows => windows_argv_limit(program),
-        _ => None,
-    }
-}
-
-#[must_use]
-pub fn argv_sizes(arg: &OsStr) -> (usize, usize) {
-    let bytes = arg.as_encoded_bytes().len();
-    let units = arg.to_string_lossy().encode_utf16().count();
-    (bytes, units)
-}
-
-#[must_use]
-pub fn argv_cost(argv: &[OsString]) -> (usize, usize) {
-    let mut bytes = 0usize;
-    let mut units = 0usize;
-    for arg in argv {
-        let (argument_bytes, argument_units) = argv_sizes(arg.as_os_str());
-        bytes += argument_bytes + 1;
-        units += argument_units + 1;
-    }
-    (bytes, units)
-}
-
-#[must_use]
-pub fn plan_batches<'a>(head: &[OsString], files: &[&'a Path]) -> Vec<Vec<&'a Path>> {
-    let budget = head
-        .first()
-        .map_or(ARGV_BATCH_BUDGET, |program| argv_budget(program));
-    plan_batches_with_budget(head, files, budget)
-}
-
-#[must_use]
-pub fn plan_batches_with_budget<'a>(
-    head: &[OsString],
-    files: &[&'a Path],
-    budget: usize,
-) -> Vec<Vec<&'a Path>> {
-    let (head_bytes, head_units) = argv_cost(head);
-    let mut batches: Vec<Vec<&Path>> = Vec::new();
-    let mut current: Vec<&Path> = Vec::new();
-    let mut current_bytes = head_bytes;
-    let mut current_units = head_units;
-    for file in files.iter().copied() {
-        let (file_bytes, file_units) = argv_sizes(file.as_os_str());
-        let fits = current.is_empty()
-            || (current_bytes + file_bytes < budget && current_units + file_units < budget);
-        if !fits {
-            batches.push(core::mem::take(&mut current));
-            current_bytes = head_bytes;
-            current_units = head_units;
-        }
-        current.push(file);
-        current_bytes += file_bytes + 1;
-        current_units += file_units + 1;
-    }
-    if !current.is_empty() || batches.is_empty() {
-        batches.push(current);
-    }
-    batches
-}
-
-pub fn plan_invocation_batches<'a, E>(
-    files: &[&'a Path],
-    build: impl Fn(&[&Path]) -> Result<Invocation, E>,
-) -> Result<Vec<Vec<&'a Path>>, E> {
-    let head = build(&[])?;
-    let budget = head
-        .argv
-        .first()
-        .map_or(ARGV_BATCH_BUDGET, |program| argv_budget(program));
-    plan_invocation_batches_with_budget(files, build, budget)
-}
-
-pub fn plan_invocation_batches_with_budget<'a, E>(
-    files: &[&'a Path],
-    build: impl Fn(&[&Path]) -> Result<Invocation, E>,
-    budget: usize,
-) -> Result<Vec<Vec<&'a Path>>, E> {
-    let (head_bytes, head_units) = argv_cost(&build(&[])?.argv);
-    let mut batches: Vec<Vec<&Path>> = Vec::new();
-    let mut current: Vec<&Path> = Vec::new();
-    let mut current_bytes = head_bytes;
-    let mut current_units = head_units;
-    for file in files.iter().copied() {
-        let (one_bytes, one_units) = argv_cost(&build(&[file])?.argv);
-        let file_bytes = one_bytes.saturating_sub(head_bytes);
-        let file_units = one_units.saturating_sub(head_units);
-        let fits = current.is_empty()
-            || (current_bytes + file_bytes <= budget && current_units + file_units <= budget);
-        if !fits {
-            batches.push(core::mem::take(&mut current));
-            current_bytes = head_bytes;
-            current_units = head_units;
-        }
-        current.push(file);
-        current_bytes += file_bytes;
-        current_units += file_units;
-    }
-    if !current.is_empty() || batches.is_empty() {
-        batches.push(current);
-    }
-    Ok(batches)
 }
 
 #[path = "../commands_tests/mod.rs"]

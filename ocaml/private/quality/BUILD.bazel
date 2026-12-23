@@ -19,7 +19,9 @@ dx_dune_build(
     name = "zanuda",
     srcs = ["@dx_ocaml_tools_duniverse//:srcs"],
     dune = "//ocaml/private/toolchain:dune",
+    tags = ["manual"],
     target = "zanuda/src/main.exe",
+    visibility = ["//visibility:private"],
     workspace = "@dx_ocaml_tools_duniverse//:dune-project",
 )
 
@@ -36,6 +38,11 @@ alias(
         ":zanuda_macos_arm64": ":zanuda",
         "//conditions:default": ":zanuda_unsupported",
     }),
+    tags = ["manual"],
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
 )
 
 config_setting(
@@ -76,7 +83,7 @@ ocaml_cmt_list(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "ocaml.bzl",

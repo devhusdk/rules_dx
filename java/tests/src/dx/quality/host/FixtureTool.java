@@ -1,5 +1,8 @@
 package dx.quality.host;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -14,6 +17,9 @@ public final class FixtureTool {
 
   /** The root logger, held so that the level a run sets on it is the one the next run sees. */
   private static final Logger ROOT = Logger.getLogger("");
+
+  /** The file the last run read, which nothing closes, as ktfmt closes none of its files. */
+  private static final AtomicReference<FileInputStream> UNCLOSED = new AtomicReference<>();
 
   private FixtureTool() {}
 
@@ -37,6 +43,39 @@ public final class FixtureTool {
     }
   }
 
+  /** Prints whether the file the last run read is open, then reads the first byte of its own. */
+  public static void unclosed(final String... args) throws IOException {
+    final FileInputStream last = UNCLOSED.getAndSet(opened(args[0], args[1]));
+    System.out.print(last != null && last.getFD().valid());
+    System.out.print((char) UNCLOSED.get().read());
+  }
+
+  /** Opens and closes the file its argument names through a class that extends the stream. */
+  public static void closed(final String... args) throws IOException {
+    new Extended(args[0]).close();
+  }
+
+  private static FileInputStream opened(final String how, final String name) throws IOException {
+    return switch (how) {
+      case "by name" -> new FileInputStream(name);
+      case "by file" -> new FileInputStream(new File(name));
+      default -> new Extended(name);
+    };
+  }
+
+  private static final class Extended extends FileInputStream {
+    Extended(final String name) throws IOException {
+      super(name);
+    }
+
+    /** Prints whether the file is still open once the stream closed it. */
+    @Override
+    public void close() throws IOException {
+      super.close();
+      System.out.print(getFD().valid());
+    }
+  }
+
   /** Writes its argument to the standard error the first run saw. */
   public static void kept(final String... args) {
     FIRST_ERR.compareAndSet(null, System.err);
@@ -47,6 +86,11 @@ public final class FixtureTool {
   public static void closing(final String... args) {
     System.out.print(args[0]);
     System.out.close();
+  }
+
+  /** Prints the directory it runs in. */
+  public static void located(final String... args) {
+    System.out.print(System.getProperty("user.dir") + String.join(" ", args));
   }
 
   /** Ends the process that called the tool, then never returns. */

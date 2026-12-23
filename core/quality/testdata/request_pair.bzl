@@ -7,13 +7,11 @@ visibility(["//core/quality/testdata/..."])
 
 _UNREAD_SETTING = str(Label(":request_pair_unread"))
 
-def _unread_transition(value):
-    """Returns a transition that sets a setting no fixture reads to value."""
-    return transition(
-        implementation = lambda _settings, _attr: {_UNREAD_SETTING: value},
-        inputs = [],
-        outputs = [_UNREAD_SETTING],
-    )
+_unread_transition = transition(
+    implementation = lambda _settings, _attr: {_UNREAD_SETTING: "moved"},
+    inputs = [],
+    outputs = [_UNREAD_SETTING],
+)
 
 def _side(ctx, which, target):
     """Links the quality results of target under a directory named which and writes a manifest naming them and the configuration they came from."""
@@ -31,7 +29,7 @@ def _side(ctx, which, target):
     return manifest, depset(links + [manifest])
 
 def _request_pair_impl(ctx):
-    first_manifest, first = _side(ctx, "first", ctx.attr.first[0])
+    first_manifest, first = _side(ctx, "first", ctx.attr.first)
     second_manifest, second = _side(ctx, "second", ctx.attr.second[0])
     return [
         DefaultInfo(files = depset(transitive = [first, second])),
@@ -42,8 +40,8 @@ _request_pair = rule(
     implementation = _request_pair_impl,
     doc = "Applies the protobuf lint aspect to one fixture in two configurations.",
     attrs = {
-        "first": attr.label(cfg = _unread_transition("first"), aspects = [real_protobuf_lint_aspect], mandatory = True, doc = "The fixture in the first configuration."),
-        "second": attr.label(cfg = _unread_transition("second"), aspects = [real_protobuf_lint_aspect], mandatory = True, doc = "The fixture in the second configuration."),
+        "first": attr.label(aspects = [real_protobuf_lint_aspect], mandatory = True, doc = "The fixture in the configuration of the test."),
+        "second": attr.label(cfg = _unread_transition, aspects = [real_protobuf_lint_aspect], mandatory = True, doc = "The fixture in the second configuration."),
     },
 )
 

@@ -1,4 +1,6 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
+load("@rules_py//py:defs.bzl", "py_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
@@ -17,6 +19,7 @@ load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
 load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
+load(":stdlib_bytecode_tests.bzl", "precompiled_stdlib_test", "stdlib_bytecode_digest", "written_bytecode_test")
 load(":ty_search_tests.bzl", "ty_search_unit_tests")
 load(":wheel_platform_tests.bzl", "wheel_platform_tests")
 
@@ -61,6 +64,51 @@ python_test(
     main = "warnings_allowed_test.py",
     runner = "plain",
     warnings_as_errors = False,
+)
+
+python_test(
+    name = "stdlib_bytecode_test",
+    size = "small",
+    srcs = ["stdlib_bytecode_test.py"],
+    main = "stdlib_bytecode_test.py",
+    runner = "plain",
+)
+
+py_binary(
+    name = "stdlib_bytecode_digest",
+    srcs = ["stdlib_bytecode_digest.py"],
+    main = "stdlib_bytecode_digest.py",
+)
+
+precompiled_stdlib_test(
+    name = "precompiled_stdlib_test",
+    size = "small",
+    target_under_test = ":stdlib_bytecode_digest",
+)
+
+written_bytecode_test(
+    name = "written_bytecode_test",
+    size = "small",
+    fetched = "@python_x86_64_unknown_linux_gnu//:files",
+    target_under_test = "@dx_used_python//:files",
+)
+
+stdlib_bytecode_digest(
+    name = "stdlib_bytecode_linux_x86_64",
+    interpreter = "@python_x86_64_unknown_linux_gnu//:files",
+)
+
+stdlib_bytecode_digest(
+    name = "stdlib_bytecode_windows_x86_64",
+    interpreter = "@python_x86_64_pc_windows_msvc//:files",
+)
+
+write_source_files(
+    name = "update_stdlib_bytecode",
+    files = {
+        "stdlib_bytecode_linux_x86_64.sha256": ":stdlib_bytecode_linux_x86_64",
+        "stdlib_bytecode_windows_x86_64.sha256": ":stdlib_bytecode_windows_x86_64",
+    },
 )
 
 python_test(
@@ -164,7 +212,7 @@ ide_acquisition_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -174,6 +222,8 @@ real_source_target(
         "sdist_cargo_vendor.bzl",
         "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
+        "stdlib_bytecode_repo.bzl",
+        "stdlib_bytecode_tests.bzl",
         "ty_search_tests.bzl",
         "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",

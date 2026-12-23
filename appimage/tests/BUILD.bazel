@@ -352,21 +352,16 @@ appimage_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "cell_tests.bzl",
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(

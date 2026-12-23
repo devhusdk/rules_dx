@@ -3,11 +3,14 @@
 extern crate alloc;
 
 pub mod action;
+pub mod clippy_fixes;
 pub mod delegated;
 pub mod entry;
 pub mod outcome;
 pub mod session;
 
+#[cfg(test)]
+mod result_tests;
 #[cfg(test)]
 mod tests;
 
@@ -15,7 +18,6 @@ use alloc::borrow::Cow;
 use core::str;
 use quality_adapter::dart_guard::dart_guard;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
-use quality_adapter::json_schema::{Filetype, declared_schema};
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
@@ -153,6 +155,11 @@ use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
 use quality_parsers_scripting::ty::parse_ty;
+use quality_plan_types::cue::{cue_module_root, cue_module_roots};
+use quality_plan_types::{
+    DART_OPTIONS_REL, DART_REPORT_REL, DETEKT_REPORT_REL, KUBECONFORM_DOCS_REL, OCI_LAYOUT_DIR_REL,
+    TOMBI_REPORT_REL,
+};
 use quality_preflight::{
     api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
 };
@@ -161,8 +168,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
-pub const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
     pub code: Option<i32>,
@@ -170,14 +175,9 @@ pub struct Output {
     pub stdout: Vec<u8>,
 }
 
-pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
-pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
-pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
 pub const JET_REPORT_REL: &str = ".dx-jet/report.json";
 pub const JULIALINT_REPORT_REL: &str = ".dx-julialint/report.json";
-pub const KUBECONFORM_DOCS_REL: &str = "dx-kubeconform/docs";
 pub const LUALS_REPORT_REL: &str = ".dx-luals/check.json";
-pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 pub const ZANUDA_REPORT_REL: &str = "dx-zanuda/out.jsonl";
 
 #[derive(Debug, Clone, Copy)]
@@ -451,14 +451,12 @@ pub fn parse_output(
         "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
         "sqlfluff" => {
             for (name, text) in inputs(tool_id, batch)? {
-                if let Ok(sql) = str::from_utf8(text) {
-                    sqlfluff_preflight::check_inline_config(sql).map_err(|err| {
-                        Failure::Execution {
-                            detail: format!("{err} (in {name})"),
-                            tool_id: tool_id.to_owned(),
-                        }
-                    })?;
-                }
+                sqlfluff_preflight::check_inline_config(text).map_err(|err| {
+                    Failure::Execution {
+                        detail: format!("{err} (in {name})"),
+                        tool_id: tool_id.to_owned(),
+                    }
+                })?;
             }
             parse_sqlfluff(&out.stdout, &out.stderr, out.code, names)
         }
@@ -946,13 +944,6 @@ fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Resu
     finding.end = end.map(place).transpose()?;
     finding.message = format!("cell {cell}, line {row}: {}", finding.message);
     Ok(())
-}
-
-#[inline]
-#[must_use]
-pub fn remote_schema(text: &[u8]) -> Option<String> {
-    declared_schema(text, Filetype::Toml)
-        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
 }
 
 fn on_file(mut found: FileFinding, rendered: Option<&str>) -> FileFinding {
@@ -1448,30 +1439,6 @@ fn cue_vet(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
         &batch.cwd.join(&root),
     )
     .map_err(|err| failure(tool_id, err))
-}
-
-#[inline]
-#[must_use]
-pub fn cue_module_roots<'a>(rels: impl Iterator<Item = &'a str>) -> Vec<String> {
-    rels.filter_map(|rel| {
-        if rel == "cue.mod/module.cue" {
-            Some(String::new())
-        } else {
-            rel.strip_suffix("/cue.mod/module.cue").map(str::to_owned)
-        }
-    })
-    .collect()
-}
-
-#[inline]
-#[must_use]
-pub fn cue_module_root(modules: &[String], rel: &str) -> String {
-    let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
-    modules
-        .iter()
-        .filter(|root| root.is_empty() || Path::new(dir).starts_with(root))
-        .max_by_key(|root| root.len())
-        .map_or_else(|| dir.to_owned(), Clone::clone)
 }
 
 fn reports_dependencies(parser: &str) -> bool {
@@ -2165,7 +2132,8 @@ pub fn diagnose(
                 .zip(&staged)
                 .filter(|((rel, _), _)| !covered.contains(rel.as_str()))
                 .filter_map(|((_, text), name)| {
-                    remote_schema(text.as_bytes()).map(|url| taplo_schema_offline(name, &url))
+                    quality_plan_types::json_schema::remote_schema(text.as_bytes())
+                        .map(|url| taplo_schema_offline(name, &url))
                 }),
         );
     }

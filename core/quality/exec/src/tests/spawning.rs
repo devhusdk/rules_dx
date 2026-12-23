@@ -1,0 +1,130 @@
+use super::temp;
+use crate::spawn::{Output, run};
+use core::iter;
+use dx_host::Os;
+use std::env;
+use std::ffi::OsString;
+use std::path::Path;
+
+fn system_root() -> Option<(OsString, OsString)> {
+    (Os::host() == Os::Windows)
+        .then(|| env::var_os("SystemRoot"))
+        .flatten()
+        .map(|value| (OsString::from("SystemRoot"), value))
+}
+
+fn probe(given: &[OsString], cwd: &Path, vars: &[(&str, &str)]) -> Output {
+    let argv: Vec<OsString> = iter::once(dx_testing::process_probe().into_os_string())
+        .chain(given.iter().cloned())
+        .collect();
+    let env: Vec<(OsString, OsString)> = vars
+        .iter()
+        .map(|&(key, value)| (OsString::from(key), OsString::from(value)))
+        .chain(system_root())
+        .collect();
+    run(&argv, cwd, &env, dx_test_wait::time_left()).expect("probe runs")
+}
+
+#[test]
+fn a_tool_sees_only_the_environment_it_is_given() {
+    let root = temp("spawn_env");
+    let out = probe(
+        &[OsString::from("--print-env-all")],
+        &root,
+        &[("DX_GIVEN", "a=b c")],
+    );
+    assert_eq!(out.exit, Ok(0));
+    let text = String::from_utf8(out.stdout).expect("listing is text");
+    let given = |line: &str| line == "DX_GIVEN=a=b c";
+    assert!(text.lines().any(given), "{text}");
+    let added_by_the_host: &[&str] = match Os::host() {
+        Os::Macos => &["__CF_USER_TEXT_ENCODING"],
+        Os::Windows => &["PROCESSOR_ARCHITECTURE", "SystemRoot"],
+        _ => &[],
+    };
+    let coverage = "__LLVM_PROFILE_RT_INIT_ONCE";
+    for line in text.lines().filter(|line| !given(line)) {
+        let (key, _) = line.split_once('=').expect("KEY=VALUE line");
+        assert!(
+            key == coverage || added_by_the_host.contains(&key),
+            "{key} leaked"
+        );
+    }
+}
+
+#[test]
+fn a_tool_gets_its_arguments_unchanged() {
+    let root = temp("spawn_args");
+    let args: Vec<OsString> = [
+        "--print-argv",
+        "--stderr-text=with space",
+        "--stderr-text=quote\"back\\slash'tick`dollar$",
+        "--stderr-text=uni\u{e7}\u{f8}d\u{e9}-\u{5b57}-\u{1f980}",
+        "--stderr-text=",
+        "--stderr-text=--mode",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let out = probe(&args, &root, &[]);
+    assert_eq!(out.exit, Ok(0));
+    let text = String::from_utf8(out.stdout).expect("probe prints text");
+    let seen: Vec<OsString> = text.lines().map(OsString::from).collect();
+    assert_eq!(seen, args);
+}
+
+#[test]
+fn both_streams_and_the_exit_code_are_captured_byte_for_byte() {
+    let root = temp("spawn_streams");
+    let out = probe(
+        &[
+            "--stdout-text=out:",
+            "--stdout-bytes=2",
+            "--stderr-text=err:",
+            "--stderr-bytes=1",
+            "--exit-code=5",
+        ]
+        .map(OsString::from),
+        &root,
+        &[],
+    );
+    assert_eq!(out.exit, Ok(5));
+    assert_eq!(out.stdout, b"out:\0\0");
+    assert_eq!(out.stderr, b"err:\0");
+}
+
+#[test]
+fn output_far_larger_than_a_pipe_is_captured_whole() {
+    let root = temp("spawn_large");
+    let size = 8 * 1024 * 1024 + 1;
+    let out = probe(
+        &[OsString::from(format!("--stdout-bytes={size}"))],
+        &root,
+        &[],
+    );
+    assert_eq!(out.exit, Ok(0));
+    assert_eq!(out.stdout.len(), size);
+    assert!(out.stderr.is_empty(), "{:?}", out.stderr);
+}
+
+#[test]
+fn a_descendant_that_outlives_a_clean_exit_is_ended() {
+    let root = temp("spawn_descendant");
+    let marker = root.join("descendant.finished");
+    let lock = root.join("descendant.alive");
+    let out = probe(
+        &[
+            OsString::from("--exit-code=0"),
+            OsString::from("--spawn-descendant"),
+            OsString::from("--detached-descendant"),
+            OsString::from("--descendant-hold"),
+            OsString::from(format!("--descendant-marker={}", marker.display())),
+            OsString::from(format!("--descendant-alive-lock={}", lock.display())),
+        ],
+        &root,
+        &[],
+    );
+    assert_eq!(out.exit, Ok(0));
+    dx_testing::assert_alive_lock_released(&lock);
+    assert!(!marker.exists(), "the descendant ran to the end");
+}

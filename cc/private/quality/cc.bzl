@@ -1,7 +1,7 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -150,6 +150,8 @@ def _cc_sources(target, ctx):
     hdrs = getattr(ctx.rule.files, "hdrs", None)
     non_arc_srcs = getattr(ctx.rule.files, "non_arc_srcs", None)
     if srcs == None and hdrs == None and non_arc_srcs == None:
+        if hasattr(ctx.rule.files, "rc_files"):
+            return struct(files = windows_resource_files(ctx.rule.files), error = "")
         return struct(files = [], error = "upstream cc target has no readable srcs, hdrs or non_arc_srcs; unsupported ownership is unchecked, not clean")
     files = []
     for group in [srcs, hdrs, non_arc_srcs]:

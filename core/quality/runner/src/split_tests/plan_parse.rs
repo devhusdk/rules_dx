@@ -6,8 +6,8 @@ use super::fixtures::{
 use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
-    CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run, Runfiles,
-    SCRATCH, SCRATCH_JSON, SCRATCH_URL,
+    Capture, CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run,
+    Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
 };
 use serde_json::json;
 use std::fs;
@@ -230,7 +230,8 @@ fn config_tools_without_a_bound_config_have_no_plan() {
         let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
         let output = root.join("plan.json");
         let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-        assert!(!error.is_empty(), "{id}");
+        let unbound = format!("invariant: {id} reached the runner with no bound config");
+        assert!(error.contains(&unbound), "{error}");
         assert!(!output.exists(), "{id}");
         assert!(
             !Path::new(&parse_plan_of(output.to_str().unwrap())).exists(),
@@ -348,6 +349,21 @@ fn split_flags_name_what_is_missing() {
         unlisted,
         r#"invalid request: tool file list "list-0" is not among the request's lists"#
     );
+}
+
+#[test]
+fn a_result_after_the_last_planned_round_is_valid() {
+    for capability in ["format", "lint"] {
+        let fixture = fixture(capability, "a = 1\n");
+        let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
+        let last = Capture {
+            convergence: Convergence::IterationLimit,
+            rounds: planned.max_rounds,
+            ..capture(vec![staged_run(&fixture, 0i32, Vec::new())])
+        };
+        let result = parsed(&fixture, &last).unwrap();
+        assert_eq!(result.completed_rounds, planned.max_rounds, "{capability}");
+    }
 }
 
 #[test]

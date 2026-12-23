@@ -1,16 +1,14 @@
 Upstream: none (rules_dx only: the runtimes pins live in rules_dx's cli/prebuilt/prebuilt.json with the prebuilt tools, and --@rules_dx//config:prebuilt=false builds the runtimes from source too)
-Why: The index is the `llvm_runtimes` entry of `cli/prebuilt/prebuilt.json`, one key, one prebuilt release and one sha256 per platform, and each archive's URL is `dx-llvm-runtimes-<platform>.tar.zst` of that release, so `.github/workflows/prebuilt.yml` builds, uploads and pins the archives with the prebuilt tools. The prebuilt runtimes are taken only while `//config:prebuilt` is `true`, so `--@rules_dx//config:prebuilt=false` builds them from source. Stays rules_dx only: the pins format and the release URL are rules_dx's
+Why: The index is the `llvm_runtimes` tool of `cli/prebuilt/prebuilt.json`, one key, one prebuilt release and one sha256 per platform, and each archive's URLs are the file's `urls` with that release and `dx-llvm-runtimes-<platform>.tar.zst` filled in, so `.github/workflows/prebuilt.yml` builds, uploads and pins the archives with the prebuilt tools. The prebuilt runtimes are taken only while `//config:prebuilt` is `true`, so `--@rules_dx//config:prebuilt=false` builds them from source. Stays rules_dx only: the pins format is rules_dx's
 
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl
 +++ b/extensions/llvm.bzl
-@@ -266,16 +266,28 @@ def _get_prebuilt_runtimes_key(mctx, tag, llvm_version):
+@@ -303,16 +303,29 @@ def _get_prebuilt_runtimes_key(mctx, tag, llvm_version):
      module_version = [module.version for module in mctx.modules if module.name == "llvm"][0]
      return prebuilt_runtimes_key(module_version, llvm_version, [mctx.read(mctx.path(patch)) for patch in tag.patches])
  
 +_PINNED_RUNTIMES = "llvm_runtimes"
-+
-+_PINNED_RUNTIMES_URL = "https://github.com/devhusdk/rules_dx/releases/download/{release}/dx-llvm-runtimes-{platform}.tar.zst"
 +
  def _get_prebuilt_runtimes_index(mctx, tag, key):
 -    index = json.decode(mctx.read(mctx.path(tag.index)))
@@ -18,9 +16,9 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 -        fail("Invalid prebuilt runtimes index '{}': expected top-level dict".format(tag.index))
 -    for platform, archive in index.items():
 +    pins = json.decode(mctx.read(mctx.path(tag.index)))
-+    if type(pins) != "dict":
-+        fail("Invalid prebuilt pins '{}': expected top-level dict".format(tag.index))
-+    entry = pins.get(_PINNED_RUNTIMES)
++    if type(pins) != "dict" or sorted(pins.keys()) != ["tools", "urls"] or type(pins["tools"]) != "dict" or type(pins["urls"]) != "list" or not pins["urls"]:
++        fail("Invalid prebuilt pins '{}': expected keys 'tools', an entry by tool, and 'urls', a non-empty list".format(tag.index))
++    entry = pins["tools"].get(_PINNED_RUNTIMES)
 +    if entry == None:
 +        return {}
 +    if type(entry) != "dict" or sorted(entry.keys()) != ["key", "release", "sha256"] or type(entry["sha256"]) != "dict":
@@ -35,16 +33,28 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +    if entry["key"] != key:
 +        return {}
 +    return {
-+        platform: {"sha256": sha256, "url": _PINNED_RUNTIMES_URL.format(release = entry["release"], platform = platform)}
++        platform: {
++            "sha256": sha256,
++            "urls": [url.format(release = entry["release"], asset = "dx-llvm-runtimes-{}.tar.zst".format(platform)) for url in pins["urls"]],
++        }
 +        for platform, sha256 in entry["sha256"].items()
 +    }
  
  def _create_prebuilt_runtimes_repositories(mctx, llvm_version):
      tag = _get_prebuilt_runtimes_tag(mctx)
+@@ -323,7 +336,7 @@ def _create_prebuilt_runtimes_repositories(mctx, llvm_version):
+     for platform in platforms:
+         http_archive(
+             name = _prebuilt_runtimes_repo_name(platform),
+-            url = index[platform]["url"],
++            urls = index[platform]["urls"],
+             sha256 = index[platform]["sha256"],
+             build_file_content = _prebuilt_runtimes_build_file(platform),
+         )
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel
 +++ b/runtimes/BUILD.bazel
-@@ -66,7 +66,10 @@ bool_flag(
+@@ -92,7 +92,10 @@ bool_flag(
  
  config_setting(
      name = "_prefer_prebuilt_enabled",

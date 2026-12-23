@@ -32,15 +32,15 @@ concurrency:
 
 jobs:
   check:
-    name: &name check (${{ matrix.platform }}${{ matrix.symlinks == 'off' && ', symlinks off' || '' }})
-    if: ${{ github.event.action != 'closed' && !(startsWith(github.head_ref || github.ref_name, 'dx-update/') || (github.head_ref || github.ref_name) == 'locks/refresh') }}
-    concurrency: &concurrency
+    name: check (${{ matrix.platform }}${{ matrix.symlinks == 'off' && ', symlinks off' || '' }})
+    if: ${{ github.event.action != 'closed' }}
+    concurrency:
       group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && github.run_id || github.ref }}-${{ matrix.platform }}-${{ matrix.symlinks }}
-    timeout-minutes: &timeout ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
-    defaults: &defaults
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
+    defaults:
       run:
         shell: bash
-    strategy: &strategy
+    strategy:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
@@ -50,13 +50,13 @@ jobs:
             symlinks: "off"
           - platform: windows_arm64
             symlinks: "off"
-    runs-on: &host ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
-    env: &env
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    env:
       ARTIFACT_SUFFIX: ${{ matrix.platform }}${{ matrix.symlinks == 'off' && '-symlinks-off' || '' }}
     permissions:
       actions: read
-      contents: write
-    steps: &steps
+      contents: read
+    steps:
       - name: Record the job start
         run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -135,16 +135,3 @@ jobs:
       - name: Print disk at the end of the job
         if: ${{ always() }}
         run: df -h
-  check-update:
-    name: *name
-    if: ${{ github.event.action != 'closed' && (startsWith(github.head_ref || github.ref_name, 'dx-update/') || (github.head_ref || github.ref_name) == 'locks/refresh') }}
-    concurrency: *concurrency
-    timeout-minutes: *timeout
-    defaults: *defaults
-    strategy: *strategy
-    runs-on: *host
-    env: *env
-    permissions:
-      actions: read
-      contents: read
-    steps: *steps

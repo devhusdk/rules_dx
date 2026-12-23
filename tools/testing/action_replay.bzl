@@ -3,6 +3,7 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
+load("//core/codegen:schema.bzl", "SchemaCcInfo", "SchemaJavaInfo")
 load("//rust:defs.bzl", "rust_test")
 
 visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
@@ -200,6 +201,8 @@ def full_replay_aspect_requiring(required):
         implementation = _full_replay_aspect_impl,
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
         attr_aspects = _ALL,
+        apply_to_generating_rules = True,
+        required_aspect_providers = [[SchemaCcInfo], [SchemaJavaInfo]],
         requires = required,
     )
 

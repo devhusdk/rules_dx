@@ -140,8 +140,8 @@ func (e *Entries) editedBinary(r *rule.Rule, target string, generated func(attr 
 	return slices.ContainsFunc([]string{"data", "deps"}, func(attr string) bool {
 		list, literal := r.Attr(attr).(*build.ListExpr)
 		return r.Attr(attr) != nil && !literal || literal && slices.ContainsFunc(list.List, func(item build.Expr) bool {
-			value, literal := item.(*build.StringExpr)
-			if !literal || rule.ShouldKeep(item) {
+			value, quoted := item.(*build.StringExpr)
+			if !quoted || rule.ShouldKeep(item) {
 				return true
 			}
 			name, local := e.localName(value.Value)

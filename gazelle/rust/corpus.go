@@ -98,7 +98,7 @@ type corpusPlan struct {
 	errs []common.GenerationError
 }
 
-func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...any) {
 	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -118,7 +118,7 @@ func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateR
 	}
 	return language.GenerateResult{
 		Gen:     plan.gen,
-		Imports: make([]interface{}, len(plan.gen)),
+		Imports: make([]any, len(plan.gen)),
 		Empty:   staleCorpus(args, plan.gen),
 	}, plan.errs
 }
@@ -198,7 +198,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		seen[typ+"\x00"+pkgRel] = true
 		collected[typ] = append(collected[typ], pkgRel)
 	}
-	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
+	walkErr := common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			common.NoteSkipped(languageName, name, err)
 			return nil
@@ -224,15 +224,18 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		if typ == "" || skipCorpusFile(slash) || fixtureOwned[slash] || localSiblings[slash] {
 			return nil
 		}
-		if err := checkRegular(args.Config, name, entry); err != nil {
+		if checkErr := checkRegular(args.Config, name, entry); checkErr != nil {
 			if common.Lists(args.File, corpusKinds(), func(src string) bool { return src == slash }) {
-				common.FailRead(plan.fail, languageName, rel, slash, err)
+				common.FailRead(plan.fail, languageName, rel, slash, checkErr)
 			}
 			return nil
 		}
 		add(typ, slash)
 		return nil
 	})
+	if walkErr != nil {
+		common.NoteSkipped(languageName, rel, walkErr)
+	}
 	if args.File != nil {
 		for _, file := range excludedStarlark(args, plan.fail) {
 			add("starlark", file)
@@ -256,7 +259,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 	}
 	if !seen["starlark\x00BUILD.bazel"] {
 		if _, ok := fixtureOwned["BUILD.bazel"]; !ok {
-			if _, ok := localSiblings["BUILD.bazel"]; !ok {
+			if _, found := localSiblings["BUILD.bazel"]; !found {
 				collected["starlark"] = append(collected["starlark"], "BUILD.bazel")
 				sort.Strings(collected["starlark"])
 			}
@@ -334,7 +337,7 @@ func relativeTo(base, rel string) string {
 func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
 	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
 			ignored[path.Clean(line)] = true
@@ -446,7 +449,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 		if ignored == nil {
 			ignored = bazelIgnored(args.Config.RepoRoot, fail)
 		}
-		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
+		walkErr := common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				common.NoteSkipped(languageName, name, err)
 				return nil
@@ -479,6 +482,9 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 			labels = append(labels, "//"+path.Join(args.Rel, pkg)+":"+target)
 			return nil
 		})
+		if walkErr != nil {
+			common.NoteSkipped(languageName, top, walkErr)
+		}
 	}
 	return labels
 }
@@ -504,7 +510,7 @@ func foreignCorpusFiles(c *config.Config, rel string) map[string]bool {
 
 func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 	index := map[string]map[string]bool{}
-	_ = common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
+	walkErr := common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			common.NoteSkipped(languageName, rel, err)
 			return nil
@@ -554,5 +560,8 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 		}
 		return nil
 	})
+	if walkErr != nil {
+		common.NoteSkipped(languageName, "", walkErr)
+	}
 	return index
 }

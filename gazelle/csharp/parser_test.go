@@ -90,13 +90,13 @@ func TestParsePackage(t *testing.T) {
 	if err != nil || got != "Acme.Demo" {
 		t.Errorf("package = %q, %v; want Acme.Demo", got, err)
 	}
-	if got, err := fixture.ParsedPackage(Parse([]byte("namespace Demo;\n\nclass Demo {}\n"))); err != nil || got != "Demo" {
-		t.Errorf("package file-scoped = %q, %v; want Demo", got, err)
+	if pkg, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace Demo;\n\nclass Demo {}\n"))); parsedErr != nil || pkg != "Demo" {
+		t.Errorf("package file-scoped = %q, %v; want Demo", pkg, parsedErr)
 	}
-	if got, err := fixture.ParsedPackage(Parse([]byte("class Demo {}\n"))); err != nil || got != "" {
-		t.Errorf("package default = %q, %v; want empty", got, err)
+	if pkg, parsedErr := fixture.ParsedPackage(Parse([]byte("class Demo {}\n"))); parsedErr != nil || pkg != "" {
+		t.Errorf("package default = %q, %v; want empty", pkg, parsedErr)
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); err == nil {
+	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); parsedErr == nil {
 		t.Fatal("Parse succeeded on duplicate namespace declarations")
 	}
 }
@@ -118,13 +118,13 @@ func TestParsePackageNestedNamespace(t *testing.T) {
 	if err != nil || got != "A.B" {
 		t.Errorf("package nested = %q, %v; want A.B", got, err)
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A { namespace B {} }\nnamespace C {}\n"))); err == nil {
+	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A { namespace B {} }\nnamespace C {}\n"))); parsedErr == nil {
 		t.Fatal("Parse succeeded on a nested and a sibling namespace")
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n"))); err == nil {
+	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n"))); parsedErr == nil {
 		t.Fatal("Parse succeeded on types in both an outer and a nested namespace")
 	}
-	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n"))); err == nil {
+	if _, parsedErr := fixture.ParsedPackage(Parse([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n"))); parsedErr == nil {
 		t.Fatal("Parse succeeded on an outer enum next to a nested namespace")
 	}
 }
@@ -288,7 +288,7 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 	if got.Package != "Demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"Acme.Widget"}) {
 		t.Errorf("Parse = %+v", got)
 	}
-	if got := Parse([]byte("namespace A {}\nnamespace B {}\n")); got.PackageErr == nil || got.Main {
-		t.Errorf("Parse duplicate namespace = %+v, want a package error", got)
+	if duplicate := Parse([]byte("namespace A {}\nnamespace B {}\n")); duplicate.PackageErr == nil || duplicate.Main {
+		t.Errorf("Parse duplicate namespace = %+v, want a package error", duplicate)
 	}
 }

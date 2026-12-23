@@ -85,7 +85,7 @@ func extractESMRegions(src []byte) [][]byte {
 	doc := mdxParser.Parse(text.NewReader(src))
 	var out [][]byte
 	broken := false
-	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	err := ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
@@ -107,7 +107,7 @@ func extractESMRegions(src []byte) [][]byte {
 		}
 		return ast.WalkContinue, nil
 	})
-	if broken || len(out) == 0 {
+	if err != nil || broken || len(out) == 0 {
 		return nil
 	}
 	return out

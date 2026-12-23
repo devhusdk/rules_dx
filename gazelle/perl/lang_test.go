@@ -42,7 +42,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "sub_test" {
 		t.Errorf("test = %s(%s), want perl_test(sub_test)", test.Kind(), test.Name())
 	}
-	libImports := result.Imports[0].(common.ImportSet).Names
+	libImports := common.MustAs[common.ImportSet](result.Imports[0]).Names
 	if !reflect.DeepEqual(libImports, []string{"Demo::Sub", "Text::CSV", "strict"}) {
 		t.Errorf("library imports = %v", libImports)
 	}
@@ -97,7 +97,7 @@ func TestImportsIndexModuleNames(t *testing.T) {
 
 func resolveImports(t *testing.T, names []string) (*perlLang, *rule.Rule) {
 	t.Helper()
-	lang := NewLanguage().(*perlLang)
+	lang := common.MustAs[*perlLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -130,7 +130,7 @@ func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
 		"t":   {"lib/Foo/Bar.pm": "1;\n", "t": "not a directory\n"},
 	}
 	for blocked, files := range cases {
-		l := NewLanguage().(*perlLang)
+		l := common.MustAs[*perlLang](NewLanguage())
 		l.Before(context.Background())
 		root := t.TempDir()
 		fixture.WriteAll(t, root, files)
@@ -142,7 +142,7 @@ func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
 }
 
 func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
-	l := NewLanguage().(*perlLang)
+	l := common.MustAs[*perlLang](NewLanguage())
 	l.Before(context.Background())
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
@@ -156,7 +156,7 @@ func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
 }
 
 func TestGenerateMissingTestDirectoryIsClean(t *testing.T) {
-	l := NewLanguage().(*perlLang)
+	l := common.MustAs[*perlLang](NewLanguage())
 	l.Before(context.Background())
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"lib/Foo.pm": "1;\n"})
@@ -210,7 +210,7 @@ func TestGenerateFollowsSymlinkedLibDirectoriesOnce(t *testing.T) {
 	lib := filepath.Join(root, "pkg", "lib")
 	linktest.Link(t, filepath.Join("..", "..", "shared", "Acme"), filepath.Join(lib, "Acme"))
 	linktest.Link(t, ".", filepath.Join(lib, "Loop"))
-	l := NewLanguage().(*perlLang)
+	l := common.MustAs[*perlLang](NewLanguage())
 	l.Before(context.Background())
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
 	if l.Failed() {

@@ -58,8 +58,8 @@ func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
 	var lock *cargoLock
 	if content != nil {
 		lock = &cargoLock{}
-		if err := toml.Unmarshal(content, lock); err != nil {
-			return nil, cargoTOMLError(lockPath, err)
+		if unmarshalErr := toml.Unmarshal(content, lock); unmarshalErr != nil {
+			return nil, cargoTOMLError(lockPath, unmarshalErr)
 		}
 	}
 	if l.cargoLocks == nil {

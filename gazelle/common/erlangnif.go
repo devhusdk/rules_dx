@@ -35,7 +35,10 @@ func AppSrcFile(c *config.Config, rel string) string {
 	if !Exists(c, src) {
 		return ""
 	}
-	entries, _ := readDir(c, src)
+	entries, err := readDir(c, src)
+	if err != nil {
+		return ""
+	}
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".app.src") {
 			return path.Join(src, e.Name())

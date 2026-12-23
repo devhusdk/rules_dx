@@ -106,7 +106,7 @@ func TestImportsPublishAppName(t *testing.T) {
 	app.SetAttr("srcs", []string{"src/kv_base.erl", "src/kv_base.hrl"})
 	app.SetAttr("app_name", "kv_base")
 	var got []string
-	for _, spec := range NewLanguage().(*erlangLang).Imports(nil, app, nil) {
+	for _, spec := range common.MustAs[*erlangLang](NewLanguage()).Imports(nil, app, nil) {
 		got = append(got, spec.Imp)
 	}
 	if want := []string{"kv_base", "app:kv_base"}; !slices.Equal(got, want) {

@@ -35,7 +35,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.cs,Helper.cs" {
 		t.Errorf("library srcs = %q, want Demo.cs,Helper.cs", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "Acme.Widget" {
 		t.Errorf("library imports = %+v, want [Acme.Widget]", got.Names)
 	}
@@ -53,7 +53,7 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.cs" {
 		t.Errorf("library srcs = %q, want Demo.cs", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -189,7 +189,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -207,7 +207,7 @@ func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	fixture.Write(t, root, "split/a/A.cs", "namespace Acme.Split;\n\nclass A {}\n")
 	fixture.Write(t, root, "split/b/B.cs", "namespace Acme.Split;\n\nclass B {}\n")
 	setup := func() (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, nil)
 		index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
@@ -306,7 +306,7 @@ func TestGenerateRootPackage(t *testing.T) {
 
 func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	setup := func(directives string) (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, directives).Directives)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -343,7 +343,7 @@ func TestGenerateBOMKeepsUsing(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Fatalf("generated %d import sets, want 1", len(result.Imports))
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "Acme.Shared" {
 		t.Errorf("imports = %+v, want [Acme.Shared]", got.Names)
 	}

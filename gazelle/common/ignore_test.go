@@ -10,7 +10,6 @@ import (
 
 type extendedIgnoreConfig struct {
 	IgnoreConfig
-	extra string
 }
 
 func TestInheritedIgnoresReadsAnyIgnoreSource(t *testing.T) {
@@ -26,7 +25,7 @@ func TestInheritedIgnoresReadsAnyIgnoreSource(t *testing.T) {
 		{"nil source", (*extendedIgnoreConfig)(nil), 0},
 		{"empty config", &IgnoreConfig{}, 0},
 		{"plain config", &IgnoreConfig{Ignores: entries}, 1},
-		{"extended config", &extendedIgnoreConfig{IgnoreConfig: IgnoreConfig{Ignores: entries}}, 1},
+		{"extended config", &extendedIgnoreConfig{Ignores: entries}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

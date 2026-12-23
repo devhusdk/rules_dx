@@ -24,7 +24,7 @@ func npmBelow(c *config.Config, rel string) (bool, error) {
 }
 
 func placeNpmManifest(m externalManifest, rel string) externalManifest {
-	placed := *m.(*npmManifest)
+	placed := *MustAs[*npmManifest](m)
 	placed.dir = rel
 	return &placed
 }

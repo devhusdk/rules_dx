@@ -154,8 +154,8 @@ func CheckMergedDeps(t *testing.T, newLanguage func() language.Language, files m
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := deps(merged), deps(string(bzl.Format(formatted))); got != want {
-		t.Errorf("deps = %s, want %s", got, want)
+	if got, wantDeps := deps(merged), deps(string(bzl.Format(formatted))); got != wantDeps {
+		t.Errorf("deps = %s, want %s", got, wantDeps)
 	}
 	return merged
 }
@@ -338,7 +338,7 @@ func CheckReads(t *testing.T, newLang func() language.Language, file string, set
 		t.Run(tc.name, func(t *testing.T) {
 			args := setup(t)
 			if args.Config.Exts == nil {
-				args.Config.Exts = map[string]interface{}{}
+				args.Config.Exts = map[string]any{}
 			}
 			common.CacheDirs(args.Config)
 			if !common.IsFile(args.Config, file) {
@@ -445,7 +445,7 @@ func CheckUnreadableSource(t *testing.T, newLanguage func() language.Language, k
 			common.Errors.Reset()
 			lang := newLanguage()
 			lang.Imports(&config.Config{RepoRoot: root}, r, f)
-			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			common.MustAs[language.LifecycleManager](lang).AfterResolvingDeps(context.Background())
 			WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
 		})
 	}
@@ -475,11 +475,11 @@ func CheckLockedImports(t *testing.T, lang language.Language, tc LockedImports) 
 	cfg := ResolverConfig(t, f.Directives)
 	cfg.RepoRoot = t.TempDir()
 	Write(t, cfg.RepoRoot, tc.Lock, tc.Content)
-	lang.(language.LifecycleManager).Before(context.Background())
+	common.MustAs[language.LifecycleManager](lang).Before(context.Background())
 	lang.Configure(cfg, "", f)
 	r := rule.NewRule(tc.Kind, "app")
 	lang.Resolve(cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil }), nil, r, tc.Imports, label.New("", "app", "app"))
-	if lang.(common.Reporter).Failed() {
+	if common.MustAs[common.Reporter](lang).Failed() {
 		t.Fatal("a locked import was reported")
 	}
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.Deps {

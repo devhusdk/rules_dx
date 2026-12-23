@@ -46,7 +46,7 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (en
 		}
 	case len(linkopts) > 0:
 		r.SetAttr("linkopts", rule.SelectStringListValue{
-			androidPlatform:        linkopts,
+			androidPlatform: linkopts,
 			anyPlatform:     {},
 		})
 	}

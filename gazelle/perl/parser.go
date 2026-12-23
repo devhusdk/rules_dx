@@ -108,7 +108,7 @@ func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct
 	for _, a := range args {
 		tree.Walk(a, func(c *treesitter.Node) bool {
 			if tree.Type(c) == "string_content" {
-				for _, name := range strings.Fields(tree.Text(c)) {
+				for name := range strings.FieldsSeq(tree.Text(c)) {
 					addModule(set, name)
 				}
 			}
@@ -133,7 +133,7 @@ func isModuleName(name string) bool {
 	if name == "" {
 		return false
 	}
-	for _, part := range strings.Split(name, "::") {
+	for part := range strings.SplitSeq(name, "::") {
 		if part == "" {
 			return false
 		}

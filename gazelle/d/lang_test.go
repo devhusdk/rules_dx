@@ -37,10 +37,10 @@ func generate(t *testing.T, lang language.Language, rel string, files map[string
 	return lang.GenerateRules(args)
 }
 
-func failed(lang language.Language) bool { return lang.(*dLang).Failed() }
+func failed(lang language.Language) bool { return common.MustAs[*dLang](lang).Failed() }
 
 func errorsOf(lang language.Language) string {
-	return strings.Join(lang.(*dLang).Errors(), "\n")
+	return strings.Join(common.MustAs[*dLang](lang).Errors(), "\n")
 }
 
 func TestGenerateSetsImportsRootAndSkipsStdlib(t *testing.T) {
@@ -58,7 +58,7 @@ func TestGenerateSetsImportsRootAndSkipsStdlib(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("imports"), ","); got != "../.." {
 		t.Errorf("imports = %q, want ../..", got)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "app.core.text" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "app.core.text" {
 		t.Errorf("imports = %v", got)
 	}
 }
@@ -134,7 +134,7 @@ func TestGenerateTestFromUnittest(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "pkg_test" || strings.Join(test.AttrStrings("srcs"), ",") != "a.d,b.d,c.d" {
 		t.Errorf("test = %s %s %v", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := result.Imports[1].(common.ImportSet).Names; len(got) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]).Names; len(got) != 0 {
 		t.Errorf("test imports = %v, want none", got)
 	}
 }
@@ -160,10 +160,10 @@ func TestStringImports(t *testing.T) {
 		"dynamic": {"enum t = import(name);\n", "not a string literal"},
 		"binary":  {"enum t = import(\"nope.txt\");\nvoid main() {}\n", "missing from this directory"},
 	} {
-		lang := NewLanguage()
-		generate(t, lang, "pkg", map[string]string{"a.d": tc.src}, "")
-		if !failed(lang) || !strings.Contains(errorsOf(lang), tc.want) {
-			t.Errorf("%s: errors = %q, want %q", name, errorsOf(lang), tc.want)
+		fresh := NewLanguage()
+		generate(t, fresh, "pkg", map[string]string{"a.d": tc.src}, "")
+		if !failed(fresh) || !strings.Contains(errorsOf(fresh), tc.want) {
+			t.Errorf("%s: errors = %q, want %q", name, errorsOf(fresh), tc.want)
 		}
 	}
 }
@@ -209,7 +209,7 @@ func TestImportsIndexExactModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	specs := NewLanguage().(*dLang).Imports(nil, f.Rules[0], f)
+	specs := common.MustAs[*dLang](NewLanguage()).Imports(nil, f.Rules[0], f)
 	var got []string
 	for _, s := range specs {
 		got = append(got, s.Imp)
@@ -251,7 +251,7 @@ func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
 	}
 	indexed := func(want string) {
 		t.Helper()
-		specs := lang.(*dLang).Imports(nil, f.Rules[0], f)
+		specs := common.MustAs[*dLang](lang).Imports(nil, f.Rules[0], f)
 		if len(specs) != 1 || specs[0].Imp != want {
 			t.Errorf("indexed %v, want %s", specs, want)
 		}
@@ -264,7 +264,7 @@ func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
 	write("app.util")
 	gen()
 	write("app.next")
-	lang.(*dLang).Before(context.Background())
+	common.MustAs[*dLang](lang).Before(context.Background())
 	indexed("app.next")
 }
 
@@ -342,17 +342,17 @@ func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(file, []byte("module b;\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(file, []byte("module b;\n"), 0o644); writeErr != nil {
+		t.Fatal(writeErr)
 	}
-	if again, err := srcs.read("a.d"); err != nil || string(again) != string(first) {
-		t.Errorf("second read = %q, %v; want the first read %q", again, err, first)
+	if again, readErr := srcs.read("a.d"); readErr != nil || string(again) != string(first) {
+		t.Errorf("second read = %q, %v; want the first read %q", again, readErr, first)
 	}
 	srcs.analyses[string(first)] = analysis{info: Info{Module: "seen"}}
-	if info, err := srcs.analyze([]byte("module a;\n")); err != nil || info.Module != "seen" {
-		t.Errorf("analyze = %+v, %v; want the analysis already stored for that content", info, err)
+	if info, analyzeErr := srcs.analyze([]byte("module a;\n")); analyzeErr != nil || info.Module != "seen" {
+		t.Errorf("analyze = %+v, %v; want the analysis already stored for that content", info, analyzeErr)
 	}
-	if _, err := srcs.read("missing.d"); err == nil {
+	if _, readErr := srcs.read("missing.d"); readErr == nil {
 		t.Error("read of a missing file succeeded")
 	}
 }

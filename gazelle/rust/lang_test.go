@@ -59,11 +59,11 @@ func TestGenerateSourceOnlyCrate(t *testing.T) {
 	if integration.Kind() != testKind || integration.Name() != "common_test" {
 		t.Errorf("integration test = %s(%s)", integration.Kind(), integration.Name())
 	}
-	libImports := result.Imports[0].(targetImports)
+	libImports := common.MustAs[targetImports](result.Imports[0])
 	if strings.Join(libImports.production, ",") != "local_dep" || strings.Join(libImports.test, ",") != "test_dep" {
 		t.Errorf("library imports = %+v", libImports)
 	}
-	unitImports := result.Imports[1].(targetImports)
+	unitImports := common.MustAs[targetImports](result.Imports[1])
 	if strings.Join(unitImports.production, ",") != "local_dep" || strings.Join(unitImports.test, ",") != "test_dep" {
 		t.Errorf("unit imports = %+v", unitImports)
 	}
@@ -228,7 +228,7 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 			t.Fatal(err)
 		}
 		args.File = file
-		args.Config.Exts = map[string]interface{}{}
+		args.Config.Exts = map[string]any{}
 		l := &rustLang{}
 		l.Configure(args.Config, args.Rel, file)
 		got := map[string][]string{}
@@ -338,7 +338,7 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			l := &rustLang{}
 			l.Configure(args.Config, args.Rel, file)
 			result := l.GenerateRules(withSubdirs(args))
@@ -384,7 +384,7 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
 				"demo/" + tc.root: tc.source,
 			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			var runs []string
 			for range 3 {
 				content := tc.build
@@ -433,7 +433,7 @@ func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
 				"demo/" + tc.root: tc.source,
 			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]interface{}{}
+			args.Config.Exts = map[string]any{}
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
 			if err != nil {
 				t.Fatal(err)
@@ -1180,12 +1180,12 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 		t.Errorf("crate= wrapper got crate_features copied")
 	}
 	f, gen = setup([]string{"std"})
-	if _, err := inheritCrateAttrs(f, gen); err != nil {
-		t.Errorf("equal value rejected: %v", err)
+	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr != nil {
+		t.Errorf("equal value rejected: %v", inheritErr)
 	}
 	f, gen = setup([]string{"alloc"})
-	if _, err := inheritCrateAttrs(f, gen); err == nil || !strings.Contains(err.Error(), "crate_features") {
-		t.Errorf("mismatch error = %v, want a crate_features error", err)
+	if _, inheritErr := inheritCrateAttrs(f, gen); inheritErr == nil || !strings.Contains(inheritErr.Error(), "crate_features") {
+		t.Errorf("mismatch error = %v, want a crate_features error", inheritErr)
 	}
 }
 
@@ -1220,7 +1220,7 @@ func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	if got := libTest.AttrString("coverage_lib"); got != ":app_lib" {
 		t.Errorf("library unit test coverage_lib = %q, want :app_lib", got)
 	}
-	imports := result.Imports[byName[testKind+":app_test"]].(targetImports)
+	imports := common.MustAs[targetImports](result.Imports[byName[testKind+":app_test"]])
 	if strings.Join(imports.production, ",") != "local" || strings.Join(imports.test, ",") != "devlocal" || strings.Join(imports.mirrorPaths, ",") != "devlocal,local" {
 		t.Errorf("library unit test imports = %+v", imports)
 	}
@@ -1245,7 +1245,7 @@ func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	if binTest.Attr("coverage_lib") != nil {
 		t.Errorf("binary unit test coverage_lib = %q, want none", binTest.AttrString("coverage_lib"))
 	}
-	if got := result.Imports[binTestIndex].(targetImports).siblingLib; got != "app_lib" {
+	if got := common.MustAs[targetImports](result.Imports[binTestIndex]).siblingLib; got != "app_lib" {
 		t.Errorf("binary unit test sibling = %q, want app_lib", got)
 	}
 }
@@ -1586,7 +1586,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n")
 	l := &rustLang{}
 	result := fixture.GenerateAndFinish(l, withSubdirs(withBuildFile(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, Exts: map[string]interface{}{languageName: &rustConfig{corpus: true}}},
+		Config:       &config.Config{RepoRoot: root, Exts: map[string]any{languageName: &rustConfig{corpus: true}}},
 		Dir:          filepath.Join(root, "crates/app"),
 		Rel:          "crates/app",
 		RegularFiles: []string{"Cargo.toml"},
@@ -2327,7 +2327,7 @@ func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: tc.corpus}}
+			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: tc.corpus}}
 			l := &rustLang{}
 			if early := l.GenerateRules(args); len(early.Gen) != 0 || len(early.Empty) != 0 {
 				t.Errorf("GenerateRules generated %v and removed %v, want neither", early.Gen, early.Empty)
@@ -2357,7 +2357,7 @@ func TestCorpusReportsAnUnreadableBazelignore(t *testing.T) {
 			t.Fatal(err)
 		}
 		args.File = file
-		args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+		args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 		return args
 	})
 }

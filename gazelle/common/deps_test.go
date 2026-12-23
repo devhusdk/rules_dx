@@ -37,8 +37,10 @@ func TestResolvedDepsMatchWrittenLabels(t *testing.T) {
 		{"constant with a dep", `COMMON`, `COMMON + [":x"]`, `COMMON = ["//e", "//c/d:d"]`, ""},
 		{"constant with every dep", `COMMON`, `COMMON`, `COMMON = ["@//pkg:x"] + ["//c/d"]`, ""},
 		{"constant and list", `COMMON + ["//e"]`, `COMMON + ["//c/d", "//e", ":x"]`, `COMMON = []`, ""},
-		{"constant and select", `COMMON + select({"//:fast": ["x"], "//conditions:default": []})`,
-			`COMMON + select({"//:fast": ["x"], "//conditions:default": []}) + ["//c/d"]`, `COMMON = ["//e"]`, ""},
+		{
+			"constant and select", `COMMON + select({"//:fast": ["x"], "//conditions:default": []})`,
+			`COMMON + select({"//:fast": ["x"], "//conditions:default": []}) + ["//c/d"]`, `COMMON = ["//e"]`, "",
+		},
 		{"constant in parentheses", `(COMMON + ["x"])`, `(COMMON + ["//c/d", "x"])`, `COMMON = ["//e"]`, ""},
 		{"constant label", `[X, "//e"]`, `[X, "//c/d", "//e"]`, `X = ":x"`, ""},
 		{"constant of constants", `ALL`, `ALL + [":x"]`, "BASE = [\"//c/d\"]\nALL = BASE + [\"//e\"]", ""},
@@ -100,7 +102,11 @@ func captureStderr(t *testing.T, run func()) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	original := os.Stderr
 	os.Stderr = file
 	defer func() { os.Stderr = original }()

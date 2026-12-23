@@ -59,8 +59,8 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(testRule.AttrStrings("embed"), ","); got != ":demo" {
 		t.Errorf("test embed = %q, want :demo", got)
 	}
-	if got := importNames(t, result.Imports[1]); len(got) != 0 {
-		t.Errorf("test imports = %+v, want empty (stdlib-only)", got)
+	if testImports := importNames(t, result.Imports[1]); len(testImports) != 0 {
+		t.Errorf("test imports = %+v, want empty (stdlib-only)", testImports)
 	}
 }
 
@@ -990,7 +990,7 @@ func TestGenerateIgnoresTheGoModOfABinary(t *testing.T) {
 		"go.mod":           "module example.com/demo\n",
 		"cmd/demo/main.go": "package main\n\nfunc main() {}\n",
 	}, []string{"main.go"})
-	args.Config.Exts = map[string]interface{}{}
+	args.Config.Exts = map[string]any{}
 	common.CacheDirs(args.Config)
 	if !common.IsFile(args.Config, "go.mod") {
 		t.Fatal("go.mod is not a file")

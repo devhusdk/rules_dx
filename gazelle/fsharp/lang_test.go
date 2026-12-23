@@ -19,7 +19,7 @@ import (
 )
 
 func newLang() *common.SingleLang {
-	l := NewLanguage().(*common.SingleLang)
+	l := common.MustAs[*common.SingleLang](NewLanguage())
 	l.Before(context.Background())
 	return l
 }
@@ -227,14 +227,14 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	if err != nil || strings.Join(ordered, ",") != "Model.fs,App.fs,Root.fs" {
 		t.Errorf("orderSourcesByDependency dotted open = %v, %v; want Model.fs,App.fs,Root.fs", ordered, err)
 	}
-	if _, err := orderedSources(
+	if _, orderedErr := orderedSources(
 		[]string{"A.fs", "B.fs"},
 		map[string][]byte{
 			"A.fs": []byte("module A\n\nlet x = B.y\n"),
 			"B.fs": []byte("module B\n\nlet y = A.x\n"),
 		},
-	); err == nil || !strings.Contains(err.Error(), "first edge A.fs -> B.fs (B)") {
-		t.Errorf("orderSourcesByDependency cycle = %v, want named edge", err)
+	); orderedErr == nil || !strings.Contains(orderedErr.Error(), "first edge A.fs -> B.fs (B)") {
+		t.Errorf("orderSourcesByDependency cycle = %v, want named edge", orderedErr)
 	}
 }
 

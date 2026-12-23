@@ -50,7 +50,7 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
@@ -138,9 +138,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	testNames := make(map[string]string, len(tests))
 	byName := make(map[string]string, len(tests))
 	for _, src := range tests {
-		name, err := TestTargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+		name, testErr := TestTargetName(src)
+		if testErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, testErr)
 			return language.GenerateResult{}
 		}
 		if other, dup := byName[name]; dup {
@@ -151,8 +151,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		testNames[src] = name
 		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 	var result language.GenerateResult

@@ -45,7 +45,7 @@ func generateWithBuild(t *testing.T, lang language.Language, files map[string]st
 	return lang.GenerateRules(args)
 }
 
-func failed(lang language.Language) bool { return lang.(*zigLang).Failed() }
+func failed(lang language.Language) bool { return common.MustAs[*zigLang](lang).Failed() }
 
 func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 	lang := NewLanguage()
@@ -65,7 +65,7 @@ func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "util.zig" {
 		t.Errorf("srcs = %q, want util.zig", got)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "fmt_lib" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "fmt_lib" {
 		t.Errorf("imports = %v, want [fmt_lib]", got)
 	}
 	if lib.Attr("extra_srcs") != nil {
@@ -168,8 +168,8 @@ func TestGenerateKeepsHandWrittenExtraSrcs(t *testing.T) {
 			t.Fatal(err)
 		}
 		merged := fixture.Merge(t, NewLanguage, args, fmt.Sprintf(content, listed))
-		if got, want := build.FormatString(merged.Rules[0].Attr("extra_srcs")), build.FormatString(wanted.Stmt[0].(*build.AssignExpr).RHS); got != want {
-			t.Errorf("extra_srcs = %s merged into %s, want %s", listed, got, want)
+		if got, formatted := build.FormatString(merged.Rules[0].Attr("extra_srcs")), build.FormatString(common.MustAs[*build.AssignExpr](wanted.Stmt[0]).RHS); got != formatted {
+			t.Errorf("extra_srcs = %s merged into %s, want %s", listed, got, formatted)
 		}
 	}
 }
@@ -182,7 +182,7 @@ func TestGenerateSkipsTheCModule(t *testing.T) {
 	if failed(lang) || len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), failed(lang))
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; len(got) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; len(got) != 0 {
 		t.Errorf("imports = %v, want none", got)
 	}
 }
@@ -226,7 +226,7 @@ func TestImportsUseImportNameOrTargetName(t *testing.T) {
 func resolveWith(t *testing.T, libs map[string]*rule.Rule, imports []string) (*rule.Rule, language.Language) {
 	t.Helper()
 	lang := NewLanguage()
-	lang.(*zigLang).Before(context.Background())
+	common.MustAs[*zigLang](lang).Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for pkg, lib := range libs {
@@ -255,7 +255,7 @@ func TestResolveFindsLibraryByImportName(t *testing.T) {
 
 func TestUnresolvedImportFailsGeneration(t *testing.T) {
 	_, lang := resolveWith(t, nil, []string{"missing"})
-	lang.(*zigLang).AfterResolvingDeps(context.Background())
+	common.MustAs[*zigLang](lang).AfterResolvingDeps(context.Background())
 	msg := strings.Join(common.Messages(common.Errors.Take()), "\n")
 	if !strings.Contains(msg, `unresolved import "missing"`) {
 		t.Fatalf("errors = %q, want the unresolved import", msg)

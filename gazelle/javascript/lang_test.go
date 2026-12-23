@@ -248,7 +248,8 @@ func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := javascriptKinds[r.Kind()]; ok {
 			return lang
@@ -795,7 +796,7 @@ func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Errorf("imports = %d, want 1", len(result.Imports))
 	}
-	loads := lang.(*common.SingleLang).Loads()
+	loads := common.MustAs[*common.SingleLang](lang).Loads()
 	found := false
 	for _, l := range loads {
 		if l.Name == "@npm//:defs.bzl" && len(l.Symbols) == 1 && l.Symbols[0] == "npm_link_all_packages" {

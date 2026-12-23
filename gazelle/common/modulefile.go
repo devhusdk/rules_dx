@@ -21,7 +21,7 @@ func loadModule(repoRoot string) moduleData {
 	if !ok {
 		loaded, _ = modules.LoadOrStore(repoRoot, readModule(repoRoot))
 	}
-	m := loaded.(moduleData)
+	m := MustAs[moduleData](loaded)
 	for _, err := range m.errs {
 		Errors.Add(GenerationError{Language: "module", Package: InPackage(""), Message: "module: " + err.Error()})
 	}
@@ -62,11 +62,11 @@ func readModule(repoRoot string) moduleData {
 			if !ok {
 				continue
 			}
-			if fn, ok := call.X.(*build.Ident); ok && fn.Name == "include" {
+			if fn, fnOK := call.X.(*build.Ident); fnOK && fn.Name == "include" {
 				if hasStarStar(call) {
 					continue
 				}
-				if label, ok := includeLabel(call); ok {
+				if label, labelOK := includeLabel(call); labelOK {
 					walk(repoRelative(label))
 				}
 				continue

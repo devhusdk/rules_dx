@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use core::fmt;
+use serde::de::DeserializeOwned;
 
 pub mod cabal;
 mod cabal_fields;
@@ -13,6 +14,7 @@ pub mod hub;
 pub mod opam;
 mod perl;
 pub mod pnpm;
+pub mod pubspec_lock;
 mod scan;
 pub mod stack;
 mod version_range;
@@ -82,6 +84,13 @@ fn is_version(text: &str) -> bool {
 fn json(text: &str) -> Result<serde_json::Value, Error> {
     serde_json::from_str(text).map_err(|error| Error {
         line: Some(error.line()),
+        message: error.to_string(),
+    })
+}
+
+fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    yaml_serde::from_str(checked(text)?).map_err(|error| Error {
+        line: error.location().map(|location| location.line()),
         message: error.to_string(),
     })
 }

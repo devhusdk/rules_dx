@@ -21,6 +21,7 @@ rust_library(
         "src/opam.rs",
         "src/perl.rs",
         "src/pnpm.rs",
+        "src/pubspec_lock.rs",
         "src/scan.rs",
         "src/stack.rs",
         "src/version_range.rs",
@@ -36,12 +37,14 @@ rust_test(
     size = "small",
     crate = ":dx_lockfiles",
     data = [
+        "//dart/private/deps:pubspec.lock",
         "//ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked",
         "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
     ],
     env = {
         "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
         "OPAM_LOCKED_FUZZ": "$(rootpath //ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked)",
+        "PUB_LOCKED": "$(rootpath //dart/private/deps:pubspec.lock)",
     },
     deps = all_crate_deps(
         normal = True,

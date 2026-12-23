@@ -30,6 +30,8 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
+    linkstatic = True,
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [":shapes_cc"],
 )
 
@@ -122,6 +124,7 @@ java_test(
     tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [":shapes_java"],
 )
 
@@ -178,6 +181,7 @@ real_source_target(
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
+    visibility = ["//capnproto/tests/conformance:__pkg__"],
     deps = [
         ":api_rs",
         ":base_rs",

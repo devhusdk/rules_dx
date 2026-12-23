@@ -17,7 +17,7 @@ go_library(
     name = "gofumpt",
     srcs = ["gofumpt.go"],
     embedsrcs = [":lock_registry.json"],
-    importpath = "rules_dx/go/private/tools/gofumpt",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/gofumpt",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
     deps = [
         "@cc_mvdan_gofumpt//format",

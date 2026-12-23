@@ -211,7 +211,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 			if strings.HasPrefix(base, ".") || base == "bazel-bin" || base == "bazel-out" || base == "bazel-testlogs" || base == "node_modules" {
 				return fs.SkipDir
 			}
-			if common.HasBuildFile(args.Config, name) {
+			if common.IsPackage(args.Config, name) {
 				return fs.SkipDir
 			}
 			return nil

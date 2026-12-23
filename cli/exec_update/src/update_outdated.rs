@@ -895,9 +895,16 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(lock_name))
         .cloned()
         .collect();
+    let selections = read_locks(
+        workspace,
+        name,
+        &locks,
+        &mut acc.reads,
+        dx_lockfiles::dub::selections,
+    );
     acc.found.merge(dub::outdated(
         name,
-        &read_texts(workspace, name, &locks, &mut acc.reads),
+        &selections,
         only,
         prereleases,
         dub::DEFAULT_BASE,
@@ -1032,6 +1039,30 @@ fn read_texts(
         }
     }
     texts
+}
+
+fn read_locks<T>(
+    workspace: &Path,
+    set: &str,
+    locks: &[String],
+    reads: &mut Findings,
+    parse: fn(&str) -> Result<T, dx_lockfiles::Error>,
+) -> Vec<T> {
+    let mut parsed = Vec::new();
+    for lock in locks {
+        for text in read_texts(workspace, set, slice::from_ref(lock), reads) {
+            match parse(&text) {
+                Ok(value) => parsed.push(value),
+                Err(error) => reads.fail(
+                    set,
+                    lock,
+                    &DxError::failure(format!("cannot read {lock}: {error}"))
+                        .with_location(Some(Location::new(lock.as_str()).with_line(error.line()))),
+                ),
+            }
+        }
+    }
+    parsed
 }
 
 fn unreadable(path: &str, error: &io::Error) -> DxError {
@@ -2443,6 +2474,69 @@ pub(crate) mod tests {
         let (code, out) = outdated_json(&test);
         assert_eq!(code, dx_error::EXIT_FAILURE, "{out}");
         assert!(out.contains("\"code\":\"update_failed\""), "{out}");
+    }
+
+    #[test]
+    fn a_lock_outdated_cannot_parse_is_named_with_its_line() {
+        let lock = "app/dub.selections.json";
+        let broken = "{\n  \"versions\": [\n";
+        let hub = HUBS
+            .iter()
+            .find(|hub| hub.ecosystem == Ecosystem::Dub)
+            .expect("hub");
+        let test = TestEnv::new("outdated-broken-lock");
+        test.hub_set(hub, &Content::Bytes(b"{}"));
+        dx_test_scratch::write_file(&test.workspace, lock, broken);
+        let (code, out) = outdated_json(&test);
+        assert_eq!(code, dx_error::EXIT_FAILURE, "{out}");
+        let places: Vec<_> = out
+            .lines()
+            .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("event"))
+            .filter(|event| event["event"] == "error")
+            .map(|event| (event["file"].clone(), event["line"].clone()))
+            .collect();
+        assert_eq!(places, [(lock.into(), 3i32.into())], "{out}");
+    }
+
+    #[test]
+    fn a_lookup_names_the_lock_it_cannot_parse() {
+        let lock = "app/dub.selections.json";
+        let broken = "{\n  \"versions\": [\n";
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        dx_test_scratch::write_file(dir.path(), lock, broken);
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem: Ecosystem::Dub,
+                dir: "app".into(),
+                manifests: Vec::new(),
+                locks: vec![lock.to_owned()],
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[target],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let places: Vec<_> = collected
+            .found
+            .errors
+            .into_iter()
+            .map(|error| (error.package, error.location))
+            .collect();
+        assert_eq!(
+            places,
+            [(
+                lock.to_owned(),
+                Some(Location::new(lock).with_line(Some(3)))
+            )]
+        );
     }
 
     #[test]

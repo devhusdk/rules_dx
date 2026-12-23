@@ -105,6 +105,7 @@ members = [
   "javascript/private/quality/launcher",
   "cli/lcov",
   "cli/lock",
+  "cli/lockfiles",
   "tools/testing/lsp",
   "cli/merge",
   "cli/module_bazel",

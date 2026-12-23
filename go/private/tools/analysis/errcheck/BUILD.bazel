@@ -9,7 +9,7 @@ exports_files(
 go_library(
     name = "errcheck",
     srcs = ["errcheck.go"],
-    importpath = "rules_dx/go/private/tools/analysis/errcheck",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/analysis/errcheck",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
     deps = [
         "//go/private/tools/analysis/unit",
@@ -26,10 +26,6 @@ go_test(
         "main_test.go",
     ],
     embed = [":errcheck"],
-    deps = [
-        "//go/private/tools/analysis/unit",
-        "@com_github_kisielk_errcheck//errcheck",
-    ],
 )
 
 module_srcs(name = "module_srcs")

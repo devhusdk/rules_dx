@@ -80,7 +80,7 @@ One `config <tool>: <root file>` line follows for each tool of a detected family
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 
-With `--files`, text adds one `file <path> <owns> <state>` line per file `dx init` writes. `state` is `current`, `stale` (a dx-owned value is out of date), `missing` (an essential file is gone), `absent` (an optional file is gone) or `yours` (a `once` file that exists, which dx never rewrites). [`dx init`](init.md) lists the labels.
+With `--files`, text adds one `file <path> <owns> <state>` line per file `dx init` writes. `state` is `current`, `stale` (a dx-owned value is out of date), `missing` (an essential file is gone), `absent` (an optional file is gone), `unreadable` (dx could not read or parse the file; the `init` check gives the reason) or `yours` (a `once` file that exists, which dx never rewrites). [`dx init`](init.md) lists the labels.
 
 JSON streams `command_started`, one `status` event per check (`name`, `severity`, `detail`, `hint`), where `severity` is `info`, `warning` or `error`, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 

@@ -12,6 +12,7 @@ rust_library(
     crate_name = "dx_exec_deploy",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
@@ -27,12 +28,14 @@ rust_test(
     compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_deploy",
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

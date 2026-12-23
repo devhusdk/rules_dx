@@ -1,3 +1,4 @@
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_error::stdio::counted;
 use dx_exec_core::common::{
     AppExit, Env, Failure, app_exited_line, app_signalled_line, pre_exec, report_failure,
@@ -13,8 +14,7 @@ use dx_plan::resolve::{
     DeployTarget, ResolveError, check_deployable, deploy_label_hint, release_deployments,
     resolve_deploy,
 };
-use std::fs;
-use std::io::{self, Write};
+use std::io::Write;
 use std::path::Path;
 
 const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
@@ -329,12 +329,10 @@ fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
     let checked = if stamp.is_empty() {
         "size unknown, the target names no size stamp".to_owned()
     } else {
-        match fs::read_to_string(workspace.join(stamp)) {
-            Ok(text) => text.trim().to_owned(),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                format!("size unknown, {stamp} is missing")
-            }
-            Err(error) => format!("size unknown, cannot read {stamp}: {error}"),
+        match read_to_string_if_exists(&workspace.join(stamp)) {
+            Ok(Some(text)) => text.trim().to_owned(),
+            Ok(None) => format!("size unknown, {stamp} is missing"),
+            Err(error) => format!("size unknown, {error}"),
         }
     };
     format!("{checked} (size_budget {budget})")
@@ -344,6 +342,7 @@ fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
 mod tests {
     use super::{publish_command, size_line};
     use dx_plan::args::parse;
+    use std::fs;
     use std::path::Path;
 
     #[test]
@@ -369,6 +368,17 @@ mod tests {
         assert_eq!(
             size_line(dir, "missing.stamp", "1MB"),
             "size unknown, missing.stamp is missing (size_budget 1MB)"
+        );
+        let scratch = dx_test_scratch::tempdir("deploy-size-");
+        let stamp = scratch.path().join("size.stamp");
+        fs::create_dir_all(&stamp).expect("a directory as the stamp");
+        let unreadable = fs::read_to_string(&stamp).expect_err("a directory");
+        assert_eq!(
+            size_line(scratch.path(), "size.stamp", "1MB"),
+            format!(
+                "size unknown, cannot read {}: {unreadable} (size_budget 1MB)",
+                stamp.display()
+            )
         );
     }
 }

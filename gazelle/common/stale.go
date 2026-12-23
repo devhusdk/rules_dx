@@ -16,7 +16,7 @@ import (
 func dropOrphans(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, written []*rule.Rule) language.GenerateResult {
 	removed := make(map[string]bool)
 	for _, empty := range result.Empty {
-		if existing := ExistingRule(args.File, empty.Kind(), empty.Name()); existing != nil && !HasKept(existing, kinds[existing.Kind()]) {
+		if existing := ExistingRule(args.File, empty.Kind(), empty.Name()); existing != nil && !survivesEmpty(existing, kinds[existing.Kind()]) {
 			removed[existing.Name()] = true
 		}
 	}
@@ -50,26 +50,34 @@ func RemovedRules(args language.GenerateArgs) []*rule.Rule {
 	var removed []*rule.Rule
 	for _, empty := range args.OtherEmpty {
 		existing := ExistingRule(args.File, empty.Kind(), empty.Name())
-		if existing != nil && !existing.ShouldKeep() && !HasKept(existing, kinds[existing.Kind()]) {
+		if existing != nil && !existing.ShouldKeep() && !survivesEmpty(existing, kinds[existing.Kind()]) {
 			removed = append(removed, existing)
 		}
 	}
 	return removed
 }
 
-func HasKept(r *rule.Rule, info rule.KindInfo) bool {
+func HasKeptAttr(r *rule.Rule) bool {
+	return slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return keepsValue(r, attr) })
+}
+
+func survivesEmpty(r *rule.Rule, info rule.KindInfo) bool {
 	for attr := range info.NonEmptyAttrs {
-		expr := r.Attr(attr)
-		if expr == nil {
-			continue
-		}
-		kept := KeptAttr(r, attr)
-		build.Walk(expr, func(e build.Expr, _ []build.Expr) { kept = kept || rule.ShouldKeep(e) })
-		if kept {
+		if keepsValue(r, attr) {
 			return true
 		}
 	}
 	return false
+}
+
+func keepsValue(r *rule.Rule, attr string) bool {
+	expr := r.Attr(attr)
+	if expr == nil {
+		return false
+	}
+	kept := KeptAttr(r, attr)
+	build.Walk(expr, func(e build.Expr, _ []build.Expr) { kept = kept || rule.ShouldKeep(e) })
+	return kept
 }
 
 func siblings(args language.GenerateArgs, r *rule.Rule) []string {

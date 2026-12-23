@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -111,6 +112,8 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 		"a suite of a constant":       {files: crate, build: "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
 		"a loop over all tests":       {files: crate, build: `[rust_test(name = f, srcs = [f]) for f in glob(["*_test.rs"])]`},
 		"a loop that makes no tests":  {files: crate, build: `[genrule(name = f, srcs = [f], outs = [f + ".txt"]) for f in glob(["*_test.rs"])]`, want: alone},
+		"a check of all files":        {files: crate, build: `license_test(name = "demo", srcs = glob(["**/*"]))`, want: alone},
+		"a loop over checks":          {files: crate, build: `[license_test(name = f, srcs = [f]) for f in glob(["*.rs"])]`, want: alone},
 		"a test that reads the files": {files: crate, build: `sh_test(name = "demo", srcs = ["a.sh"], data = glob(["*.rs"]))`, want: alone},
 	}
 	for name, c := range cases {
@@ -156,6 +159,34 @@ func TestDirectoriesOfAnotherPackageGetNoTests(t *testing.T) {
 			}
 			if len(l.errors) != 0 || !slices.Equal(got, c.want) {
 				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestTestsDirectoryOfAnIgnoredPackageIsNoticed(t *testing.T) {
+	for name, c := range map[string]struct {
+		rel, parent string
+		want        []string
+	}{
+		"an ignored parent": {
+			rel: "demo/tests", parent: "# gazelle:ignore\n",
+			want: []string{"rust: demo/tests: a_test.rs, b_test.rs get no rust_test, because demo/BUILD.bazel has \"# gazelle:ignore\"; add a BUILD file to demo/tests or write the rules in demo\n"},
+		},
+		"the ignored root": {
+			rel: "tests", parent: "# gazelle:ignore\n",
+			want: []string{"rust: tests: a_test.rs, b_test.rs get no rust_test, because BUILD.bazel has \"# gazelle:ignore\"; add a BUILD file to tests or write the rules in the repository root\n"},
+		},
+		"a parent with generated tests": {rel: "demo/tests", parent: "# gazelle:prefix demo\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := path.Join(path.Dir(c.rel), "BUILD.bazel")
+			args := fixture.Args(t, c.rel, map[string]string{build: c.parent, c.rel + "/a_test.rs": "", c.rel + "/b_test.rs": ""}, nil)
+			l := &rustLang{}
+			var got []string
+			notes := stderrOf(t, func() { got = testRoots(l.GenerateRules(withSubdirs(args))) })
+			if len(l.errors) != 0 || len(got) != 0 || !slices.Equal(notes, c.want) {
+				t.Errorf("tests = %v, notes = %q, want %q (errors %v)", got, notes, c.want, l.errors)
 			}
 		})
 	}

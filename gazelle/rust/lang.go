@@ -97,6 +97,7 @@ type rustConfig struct {
 	corpus     bool
 	moduleSrcs bool
 	cratesHub  string
+	mapped     map[label.Label]bool
 }
 
 type targetImports struct {
@@ -116,6 +117,7 @@ type targetImports struct {
 	cargoDeps     cargoDeps
 	inheritedDeps []string
 	writtenDeps   []string
+	declared      map[string]bool
 }
 
 func NewLanguage() language.Language { return &rustLang{} }
@@ -147,14 +149,20 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	corpus := false
 	moduleSrcs := false
 	cratesHub := ""
+	mapped := make(map[label.Label]bool)
 	if raw, ok := c.Exts[languageName]; ok {
 		parent := raw.(*rustConfig)
 		corpus = parent.corpus
 		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
+		maps.Copy(mapped, parent.mapped)
 	}
 	if file != nil {
 		for _, directive := range file.Directives {
+			if dep, ok := resolvedCrate(directive); ok {
+				mapped[common.CanonicalLabel(label.New("", rel, ""), dep)] = true
+				continue
+			}
 			if directive.Key == cratesHubDirective {
 				if !validCratesHub(directive.Value) {
 					l.fail(common.InPackage(rel), "rust: malformed # gazelle:%s %q: want a repository name such as crates", cratesHubDirective, directive.Value)
@@ -183,7 +191,15 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub}
+	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
+}
+
+func resolvedCrate(directive rule.Directive) (string, bool) {
+	fields := strings.Fields(directive.Value)
+	if directive.Key != "resolve" && directive.Key != "resolve_regexp" || len(fields) < 3 || fields[0] != languageName {
+		return "", false
+	}
+	return fields[len(fields)-1], true
 }
 
 func corpusEnabled(c *config.Config) bool {
@@ -418,7 +434,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	if selfContained {
 		return imports
 	}
-	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest}
+	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, declared: imports.declared}
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {

@@ -249,6 +249,9 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     let names = [
         "Cargo.toml",
         "Cargo.lock",
+        "crates/api/Cargo.toml",
+        "crates/support/Cargo.toml",
+        "crates/worker/Cargo.toml",
         "package.json",
         "pnpm-lock.yaml",
         "pyproject.toml",
@@ -258,11 +261,13 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     for name in names {
         let rel = env::var(format!(
             "DX_POLYGLOT_{}",
-            name.replace(['.', '-'], "_").to_uppercase()
+            name.replace(['.', '-', '/'], "_").to_uppercase()
         ))
         .unwrap_or_else(|_| panic!("missing path for {name}"));
         let text = fs::read(resolve_runfiles(&rel)).expect("read fixture");
-        fs::write(root.join(name), &text).expect("stage fixture");
+        let staged = root.join(name);
+        fs::create_dir_all(staged.parent().expect("parent")).expect("fixture dir");
+        fs::write(staged, &text).expect("stage fixture");
         drop(originals.insert(name, text));
     }
     init(&root, &home);

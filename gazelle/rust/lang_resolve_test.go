@@ -101,6 +101,74 @@ func TestResolveKeepsWrittenDepsOfPathRefs(t *testing.T) {
 	}
 }
 
+func TestLostDepsOfCratesWithTheirOwnModules(t *testing.T) {
+	run := "use super::*;\npub fn run() { parser::parse() }\n"
+	mapped := "# gazelle:resolve rust anyhow @crates//:anyhow"
+	for name, c := range map[string]struct {
+		files             map[string]string
+		build, directives string
+		failure           string
+	}{
+		"a library": {
+			files: map[string]string{"src/lib.rs": "mod parser;\nmod run;\n", "src/parser.rs": "", "src/run.rs": run},
+			build: `rust_library(name = "app", crate_root = "src/lib.rs", srcs = ["src/lib.rs"], deps = ["@crates//:anyhow"])`,
+		},
+		"a binary": {
+			files: map[string]string{"src/main.rs": "mod parser;\nmod run;\nfn main() {}\n", "src/parser.rs": "", "src/run.rs": run},
+			build: `rust_binary(name = "app", crate_root = "src/main.rs", srcs = ["src/main.rs"], deps = ["@crates//:anyhow"])`,
+		},
+		"a test": {
+			files: map[string]string{"a_test.rs": "mod parser;\nmod run;\n", "parser.rs": "", "run.rs": run},
+			build: `rust_test(name = "a_test", srcs = ["a_test.rs"], deps = ["@crates//:anyhow"])`,
+		},
+		"a module that a glob of the crate brings in": {
+			files: map[string]string{"src/lib.rs": "mod parts;\nmod run;\n", "src/parts.rs": "pub mod parser {}\n", "src/run.rs": "use crate::parts::*;\npub fn run() { parser::parse() }\n"},
+			build: `rust_library(name = "app", crate_root = "src/lib.rs", srcs = ["src/lib.rs"], deps = ["@crates//:anyhow"])`,
+		},
+		"a dep that is mapped": {
+			files:      map[string]string{"src/lib.rs": "pub fn run() { other::parse() }\n"},
+			build:      `rust_library(name = "app", crate_root = "src/lib.rs", srcs = ["src/lib.rs"], deps = ["@crates//:anyhow"])`,
+			directives: mapped,
+		},
+		"a dep that is not mapped": {
+			files:      map[string]string{"src/lib.rs": "pub fn run() { other::parse() }\n"},
+			build:      `rust_library(name = "app", crate_root = "src/lib.rs", srcs = ["src/lib.rs"], deps = ["@crates//:anyhow", "@crates//:md-5"])`,
+			directives: mapped,
+			failure:    `no import needs dep "@crates//:md-5", but no known crate provides the path root other;`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := make(map[string]string, len(c.files))
+			for file, content := range c.files {
+				files["app/"+file] = content
+			}
+			args := fixture.Args(t, "app", files, nil)
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(c.directives+"\n"+c.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := fixture.ResolverConfig(t, file.Directives)
+			cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
+			args.Config, args.File = cfg, file
+			l := &rustLang{}
+			l.Configure(cfg, "app", file)
+			result := l.GenerateRules(withSubdirs(args))
+			if len(result.Gen) == 0 {
+				t.Fatalf("no rules, errors = %v", l.errors)
+			}
+			for i, r := range result.Gen {
+				l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "app", r.Name()))
+				if got := r.AttrStrings("deps"); len(got) != 0 {
+					t.Errorf("deps of %s = %q, want none", r.Name(), got)
+				}
+			}
+			if c.failure == "" && len(l.errors) != 0 || c.failure != "" && (len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, c.failure)) {
+				t.Errorf("errors = %v, want %q", l.errors, c.failure)
+			}
+		})
+	}
+}
+
 func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")

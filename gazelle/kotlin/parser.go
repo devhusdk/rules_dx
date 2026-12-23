@@ -118,13 +118,18 @@ func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 	return tree.Text(n) == "package"
 }
 
-var notInClassNameRe = regexp.MustCompile(`[^\p{L}\p{Nd}]`)
+func classNameRune(r rune) rune {
+	if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return r
+	}
+	return '_'
+}
 
 func fileClass(stem string) string {
 	if stem == "" {
 		return "_Kt"
 	}
-	name := []rune(notInClassNameRe.ReplaceAllString(stem, "_"))
+	name := []rune(strings.Map(classNameRune, stem))
 	if name[0] != '_' && !unicode.IsLetter(name[0]) {
 		return "_" + string(name) + "Kt"
 	}

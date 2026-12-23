@@ -86,7 +86,7 @@ macro_rules! gen {
 func TestParseUseGroupsAndAliases(t *testing.T) {
 	facts := mustParse(t, "src/lib.rs", `
 use std::{collections::HashMap, fmt::{self, Display}};
-use serde::Serialize as Ser;
+use serde::Serialize as Serial;
 use crate::inner::*;
 use super::sibling::Item;
 `)

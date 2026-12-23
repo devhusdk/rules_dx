@@ -380,10 +380,13 @@ def list_become_methods_late(rule: Dynamic) -> None:
     """
     kind = type(rule)
     checks = kind.field_checks.fget
+
+    def load(checked: Dynamic) -> Sequence[str]:
+        (methods,) = checks(checked).values()
+        return [str(method) for method in methods]
+
     kind.field_checks = property(
-        lambda self: {
-            "become_method": BecomeMethods(lambda: checks(self)["become_method"])
-        }
+        lambda self: {"become_method": BecomeMethods(lambda: load(self))}
     )
 
 

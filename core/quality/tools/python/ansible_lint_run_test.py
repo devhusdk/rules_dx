@@ -1,5 +1,8 @@
 """Tests that run the built ansible-lint tool on playbooks."""
 
+import pathlib
+
+import pytest
 from ansible_lint_runner import PLAYBOOK, TASKS, VIOLATIONS_FOUND, lint
 
 VAULT = """$ANSIBLE_VAULT;1.1;AES256
@@ -8,6 +11,14 @@ VAULT = """$ANSIBLE_VAULT;1.1;AES256
 33363237303961373236383634333962616335356665393930353835633262636262353165623739
 6465313566353030620a653763613037323366653032333462303530633965386130373537353761
 65616438653062336333623630356661636438643262666335306366356261323234
+"""
+RECORD_COMMAND = """import pathlib
+import sys
+
+if "--ansible-shim" in sys.orig_argv:
+    name = sys.orig_argv[sys.orig_argv.index("--ansible-shim") + 1]
+    with pathlib.Path({log!r}).open("a", encoding="utf-8") as log:
+        log.write(name + "\\n")
 """
 VALID_TASKS = {
     "no_tasks": "  post_tasks:",
@@ -86,6 +97,34 @@ class TestAnsibleLintRun:
         assert [finding[:2] for finding in findings] == [
             ("schema[playbook]", "unknown.yml")
         ]
+
+    @pytest.mark.parametrize(
+        ("playbook", "commands"),
+        [
+            (
+                TASKS.format(tasks="    - name: Pause\n      ansible.builtin.pause:"),
+                ["ansible-playbook"],
+            ),
+            (
+                PLAYBOOK.format(method="ansible.builtin.sudo"),
+                ["ansible-doc", "ansible-playbook"],
+            ),
+        ],
+        ids=["no_become_method", "become_method"],
+    )
+    def test_only_needed_commands_start(
+        self, tmp_path: pathlib.Path, playbook: str, commands: list[str]
+    ) -> None:
+        """Each start checks the syntax and lists plugins only for a become method."""
+        log = tmp_path / "commands"
+        (tmp_path / "sitecustomize.py").write_text(
+            RECORD_COMMAND.format(log=str(log)), encoding="utf-8"
+        )
+        assert lint({"site.yml": playbook}, environ={"PYTHONPATH": str(tmp_path)}) == (
+            0,
+            [],
+        )
+        assert sorted(log.read_text(encoding="utf-8").split()) == commands
 
     def test_valid_files_do_not_make_a_rule_raise(self) -> None:
         """Input that Ansible accepts does not end in an internal error."""

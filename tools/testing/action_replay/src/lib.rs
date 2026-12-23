@@ -40,10 +40,16 @@ pub fn list(value: &Value) -> &[Value] {
 
 fn link(source: &Path, dest: &Path) -> io::Result<()> {
     if source.is_dir() {
+        let is_new = !dest.exists();
         fs::create_dir_all(dest)?;
-        for entry in fs::read_dir(source)? {
+        for entry in fs::read_dir(fs::canonicalize(source)?)? {
             let entry = entry?;
-            link(&entry.path(), &dest.join(entry.file_name()))?;
+            let staged = dest.join(entry.file_name());
+            if is_new && entry.file_type()?.is_file() {
+                link_file(&entry.path(), &staged)?;
+            } else {
+                link(&entry.path(), &staged)?;
+            }
         }
         return Ok(());
     }

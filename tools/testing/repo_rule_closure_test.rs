@@ -129,8 +129,12 @@ mod tests {
             &["core/fetch_files.bzl"],
         ),
         (
+            "elixir/private/lock/hex_repo.bzl",
+            &["core/fetch_files.bzl", "elixir/private/hex.bzl"],
+        ),
+        (
             "elixir/private/toolchain/repos.bzl",
-            &["elixir/private/hex.bzl"],
+            &["core/fetch_files.bzl", "elixir/private/hex.bzl"],
         ),
         (
             "erlang/private/toolchain/archives.bzl",

@@ -26,4 +26,4 @@ def build_file(package):
         "",
     ])
 
-composer = lock_extension(build_file, composer_problems)
+composer = lock_extension("composer", build_file, composer_problems)

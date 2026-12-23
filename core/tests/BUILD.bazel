@@ -25,7 +25,7 @@ load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
-load(":lock_hub_tests.bzl", "lock_hub_tests")
+load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_tests")
@@ -93,6 +93,17 @@ pins_tests(name = "pins")
 lock_hub_tests(
     name = "lock_hub",
     size = "small",
+)
+
+duplicate_hub(
+    name = "duplicate_hub",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "duplicate_hub_test",
+    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep',
+    target = ":duplicate_hub",
 )
 
 entry_tests(name = "entry")

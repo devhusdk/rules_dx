@@ -80,7 +80,7 @@ impl<'path> Root<'path> {
     }
 
     fn spellings(self) -> Vec<(String, String)> {
-        let [raw, json, slashes, fwd, fwd_slashes, uri] = self.tokens();
+        let [raw, json, slashes, fwd, fwd_slashes, uri, fwd_uri] = self.tokens();
         let mut plain = vec![self.path.to_owned()];
         let forward = self.path.replace('\\', "/");
         if forward != self.path {
@@ -107,7 +107,7 @@ impl<'path> Root<'path> {
                 plain.push(format!(r"\\?\{letter}{rest}"));
             }
         }
-        let mut out = Vec::with_capacity(plain.len().saturating_mul(4));
+        let mut out = Vec::with_capacity(plain.len().saturating_mul(5));
         let windows = self.path.contains('\\');
         for path in plain {
             let json_form = json_escaped(&path);
@@ -117,16 +117,21 @@ impl<'path> Root<'path> {
             } else {
                 (&raw, &slashes)
             };
-            let uri_form = (!path.contains('\\')).then(|| uri_escaped(&path));
+            let uri_forms = (!path.contains('\\')).then(|| {
+                [
+                    (percent_encoded(&path, uri_safe), uri.clone()),
+                    (percent_encoded(&path, url_safe), fwd_uri.clone()),
+                ]
+            });
             out.push((path, plain_token.clone()));
-            out.extend(uri_form.map(|escaped| (escaped, uri.clone())));
+            out.extend(uri_forms.into_iter().flatten());
             out.push((json_form, json.clone()));
             out.push((slash_form, slash_token.clone()));
         }
         out
     }
 
-    fn tokens(self) -> [String; 6] {
+    fn tokens(self) -> [String; 7] {
         [
             format!("${{{}}}", self.name),
             format!("${{{}_json}}", self.name),
@@ -134,6 +139,7 @@ impl<'path> Root<'path> {
             format!("${{{}_fwd}}", self.name),
             format!("${{{}_fwd_json_slashes}}", self.name),
             format!("${{{}_uri}}", self.name),
+            format!("${{{}_fwd_uri}}", self.name),
         ]
     }
 }
@@ -191,13 +197,7 @@ pub fn file_url(path: &str) -> String {
         .filter(|segment| !segment.is_empty())
     {
         url.push('/');
-        for byte in segment.bytes() {
-            if url_safe(byte) {
-                url.push(char::from(byte));
-            } else {
-                write!(url, "%{byte:02X}").unwrap_or_default();
-            }
-        }
+        url.push_str(&percent_encoded(segment, url_safe));
     }
     if url.len() == "file://".len() {
         url.push('/');
@@ -213,10 +213,14 @@ const fn url_safe(byte: u8) -> bool {
         )
 }
 
-fn uri_escaped(path: &str) -> String {
+const fn uri_safe(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/')
+}
+
+fn percent_encoded(path: &str, safe: fn(u8) -> bool) -> String {
     let mut escaped = String::with_capacity(path.len());
     for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
+        if safe(byte) {
             escaped.push(char::from(byte));
         } else {
             write!(escaped, "%{byte:02X}").unwrap_or_default();
@@ -286,10 +290,15 @@ const fn ends_root(next: u8) -> bool {
 #[must_use]
 pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     roots.iter().fold(bytes.to_vec(), |text, root| {
-        let [raw, json, slashes, fwd, fwd_slashes, uri] = root.tokens();
+        let [raw, json, slashes, fwd, fwd_slashes, uri, fwd_uri] = root.tokens();
         let forward = root.path.replace('\\', "/");
-        let uri_restored = replaced(&text, &uri, &uri_escaped(&forward));
-        let forward_slashed = replaced(&uri_restored, &fwd_slashes, &slash_escaped(&forward));
+        let uri_restored = replaced(&text, &uri, &percent_encoded(&forward, uri_safe));
+        let fwd_uri_restored = replaced(
+            &uri_restored,
+            &fwd_uri,
+            &percent_encoded(&forward, url_safe),
+        );
+        let forward_slashed = replaced(&fwd_uri_restored, &fwd_slashes, &slash_escaped(&forward));
         let slash_restored = replaced(&forward_slashed, &slashes, &slash_escaped(root.path));
         let json_restored = replaced(&slash_restored, &json, &json_escaped(root.path));
         let forward_restored = replaced(&json_restored, &fwd, &forward);

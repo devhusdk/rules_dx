@@ -241,7 +241,7 @@ fn spoken(code: i32, out: Vec<u8>, err: Vec<u8>) -> (i32, String, String) {
 
 pub(crate) fn drift_of(root: &Path) -> Drift {
     let files = init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
-    init_files::drift(root, &files)
+    init_files::drift(root, "", &files)
 }
 
 #[cfg(test)]

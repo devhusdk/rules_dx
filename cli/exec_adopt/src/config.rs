@@ -1,5 +1,5 @@
 use alloc::collections::BTreeSet;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
@@ -14,6 +14,7 @@ use dx_plan::args::Invocation;
 
 use dx_adopt::ownership;
 use dx_atomic_fs::StagedFile;
+use dx_atomic_fs::path_io::{read_dir, read_if_exists};
 use dx_exec_core::common::{check_stdout_write, emit_built, report_dx_error};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -50,29 +51,42 @@ impl Entry {
     }
 }
 
-pub(super) fn root_names(workspace: &Path) -> BTreeSet<String> {
-    fs::read_dir(workspace)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
-                .collect()
-        })
-        .unwrap_or_default()
+pub(super) fn root_names(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
+    let paths = read_dir(workspace)
+        .map_err(io::Error::from)
+        .map_err(|error| DxError::from_io(error.to_string(), &error))?;
+    Ok(paths
+        .iter()
+        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .collect())
 }
 
-fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -> Option<Entry> {
-    let base = dx_generate::base_path(config)?;
+fn entry(
+    workspace: &Path,
+    config: &ToolConfig,
+    root_files: &BTreeSet<String>,
+) -> Result<Option<Entry>, DxError> {
+    let Some(base) = dx_generate::base_path(config) else {
+        return Ok(None);
+    };
     let root = dx_generate::root_file(config, root_files).map(str::to_owned);
-    let edited = root.as_ref().is_some_and(|name| {
-        fs::read_to_string(workspace.join(name))
-            .is_ok_and(|text| ownership::override_base(&text).is_some())
-    });
-    Some(Entry {
+    let text = match root {
+        Some(ref name) => read_if_exists(&workspace.join(name))
+            .map_err(io::Error::from)
+            .map_err(|error| {
+                DxError::from_io(error.to_string(), &error)
+                    .with_location(Some(Location::new(name.as_str())))
+            })?,
+        None => None,
+    };
+    Ok(Some(Entry {
         base,
-        edited,
+        edited: text.is_some_and(|bytes| {
+            ownership::override_base(&String::from_utf8_lossy(&bytes)).is_some()
+        }),
         root,
         tool: config.id,
-    })
+    }))
 }
 
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
@@ -82,21 +96,23 @@ fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
             DxError::failure(error.to_string())
                 .with_location(Some(Location::within(workspace, error.path())))
         })?;
-    let root_files = root_names(workspace);
+    let root_files = root_names(workspace)?;
     let tools = dx_generate::selected_configs(config.as_ref(), &families)?;
     let mut entries: Vec<Entry> = tools
         .into_iter()
-        .filter_map(|tool| entry(workspace, tool, &root_files))
-        .collect();
+        .filter_map(|tool| entry(workspace, tool, &root_files).transpose())
+        .collect::<Result<_, _>>()?;
     entries.sort_by_key(|entry| entry.tool);
     Ok(entries)
 }
 
 fn one(workspace: &Path, tool: &str) -> Result<Entry, DxError> {
+    let root_files = root_names(workspace)?;
     TOOL_CONFIGS
         .iter()
         .filter(|config| config.id == tool)
-        .find_map(|config| entry(workspace, config, &root_names(workspace)))
+        .find_map(|config| entry(workspace, config, &root_files).transpose())
+        .transpose()?
         .ok_or_else(|| {
             DxError::usage(format!(
                 "unknown tool {tool:?}: it has no dx-owned base to list"
@@ -181,7 +197,7 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
             "dx reads no root config file for {tool}, so a copy of its base would have no effect"
         ))
     })?;
-    if let Some(root) = dx_generate::root_file(config, &root_names(workspace)) {
+    if let Some(root) = dx_generate::root_file(config, &root_names(workspace)?) {
         return Err(root_exists(root));
     }
     let text = fs::read_to_string(workspace.join(&base)).map_err(|error| {
@@ -395,6 +411,31 @@ mod tests {
     }
 
     #[test]
+    fn a_root_file_that_cannot_be_read_is_an_error() {
+        let scratch = workspace(&[]);
+        let root = scratch.path().join("ruff.toml");
+        fs::create_dir_all(&root).expect("a directory as the root file");
+        let (code, err) = run_err(scratch.path(), &["config", "ruff"]);
+        assert_eq!(code, 3i32, "{err}");
+        assert!(
+            err.contains(&format!("cannot read {}: ", root.display())),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_workspace_root_that_cannot_be_listed_is_an_error() {
+        let scratch = workspace(&[]);
+        let gone = scratch.path().join("gone");
+        let (code, err) = run_err(&gone, &["config", "ruff"]);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(
+            err.contains(&format!("cannot list {}: ", gone.display())),
+            "{err}"
+        );
+    }
+
+    #[test]
     fn a_tool_lists_the_files_it_reads_in_order() {
         let mut files = FILES.to_vec();
         files.push((".hlint.yaml", "- warn: {name: y}\n"));
@@ -562,7 +603,7 @@ mod tests {
     #[test]
     fn override_refuses_a_tool_without_a_root_file_dx_reads() {
         let scratch = workspace(FILES);
-        let before = root_names(scratch.path());
+        let before = root_names(scratch.path()).expect("names");
         for tool in ["ast_grep", "pydoclint", "tsc"] {
             let (code, message) = run_err(scratch.path(), &["config", "override", tool]);
             assert_eq!(code, 2i32, "{message}");
@@ -571,7 +612,7 @@ mod tests {
                 "{message}"
             );
         }
-        assert_eq!(root_names(scratch.path()), before);
+        assert_eq!(root_names(scratch.path()), Ok(before));
     }
 
     #[test]

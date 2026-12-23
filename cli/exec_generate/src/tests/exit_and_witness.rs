@@ -270,6 +270,51 @@ fn generate_failure_without_witness_stays_incomplete() {
     }
 }
 
+struct WitnessIsADirectory(FakeRunner);
+
+impl dx_process::Runner for WitnessIsADirectory {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.0.free_disk_bytes(path)
+    }
+
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        self.0.pinned_tool(var)
+    }
+
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        if let Some(pair) = env.iter().find(|pair| pair.0 == GENERATE_ENV_INTENDED) {
+            fs::create_dir_all(cwd.join(pair.1))?;
+        }
+        self.0.run(argv, cwd, env)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.0.vars()
+    }
+}
+
+#[test]
+fn generate_names_a_witness_it_cannot_read() {
+    let harness = Harness::new("generate-witness-dir");
+    let runner = WitnessIsADirectory(harness.runner());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = harness.run_streams(&invocation(&["generate"]), &runner, &mut out, &mut err);
+    let text = String::from_utf8(err).expect("stderr");
+    assert_eq!(code, 1i32, "{text}");
+    assert!(
+        matches!(
+            stderr_diagnostics(&text)[..],
+            [("invalid_result", message)] if message.starts_with("cannot read ")
+        ),
+        "{text}"
+    );
+}
+
 #[test]
 fn generate_success_without_witness_fails_closed_in_text() {
     let harness = Harness::new("generate-no-witness");

@@ -19,12 +19,8 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
     [
-        "action_replay_test.rs",
-        "bench_output_test.rs",
         "cc_windows_facts_test.rs",
         "clang_diagnostics_test.rs",
-        "format_test.rs",
-        "gazelle_compile_test.rs",
         "java_diagnostics_test.rs",
         "kotlin_diagnostics_test.rs",
         "node_diagnostics_test.rs",
@@ -35,13 +31,32 @@ exports_files(
     visibility = VIS_TOOLS_PUBLIC,
 )
 
-exports_files(
-    [
-        "binary_exit_test.rs",
-        "subcommand_test.rs",
-    ],
-    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-)
+[
+    rust_library(
+        name = name + "_crate",
+        testonly = True,
+        srcs = [name + ".rs"],
+        visibility = visibility,
+    )
+    for name, visibility in [
+        ("action_replay_test", VIS_TOOLS_PUBLIC),
+        ("bench_output_test", VIS_TOOLS_PUBLIC),
+        (
+            "binary_exit_test",
+            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+        ),
+        ("format_test", VIS_TOOLS_PUBLIC),
+        ("gazelle_compile_test", VIS_TOOLS_PUBLIC),
+        (
+            "hello_output_test",
+            ["//visibility:public"],
+        ),
+        (
+            "subcommand_test",
+            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+        ),
+    ]
+]
 
 rust_library(
     name = "dx_testing",
@@ -601,7 +616,6 @@ rust_test(
 
 exports_files(
     [
-        "hello_output_test.rs",
         "runfiles_present_test.rs",
     ],
     visibility = ["//visibility:public"],

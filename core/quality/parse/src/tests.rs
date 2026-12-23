@@ -1,8 +1,8 @@
 use crate::clippy_fixes::ClippyFixes;
 use crate::delegated;
 use crate::{
-    Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
-    ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed, without_scratch_root,
+    Batch, Failed, Failure, Output, clamp_to_text, diagnose, parse_output, replayed,
+    without_scratch_root,
 };
 use core::slice;
 use dx_host::Os;
@@ -12,7 +12,10 @@ use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
 use quality_finding::common::{FileFinding, ParseError, unplaced};
 use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
-use quality_plan_types::{DART_REPORT_REL, TOMBI_REPORT_REL};
+use quality_plan_types::{
+    DART_REPORT_REL, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, TOMBI_REPORT_REL,
+    ZANUDA_REPORT_REL,
+};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;

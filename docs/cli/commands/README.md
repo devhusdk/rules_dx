@@ -248,9 +248,30 @@ once its server has idled for 2 minutes:
 - Repository contents cache, the unpacked downloads: 80 GB
   (`--repo_contents_cache_gc_max_size`), and under `--config=ci` also 60 days
   unused. When `dx` runs Bazel, the limit is a quarter of the size of the
-  filesystem that holds the cache, at least 1 GiB. A size you set in a bazelrc
-  or on the command line wins. The files take about 3% more on disk than the
-  limit. On a network filesystem, `dx` leaves the 80 GB limit in place.
+  filesystem that holds the cache if that is less, at least 1 GiB. A size you
+  set in a bazelrc or on the command line wins. The files take about 3% more on
+  disk than the limit. On a network filesystem, `dx` leaves the 80 GB limit in
+  place.
+- Free disk space: when a command ends and the disk of the repository contents
+  cache has less than 20 GB free, Bazel deletes the least recently used entries
+  until it has, without waiting for the server to idle
+  (`--repo_contents_cache_gc_min_free_space`). It keeps entries that a running
+  command uses or that were used in the last two hours. A program that keeps
+  running after its command, such as a dev server started with `bazel run`, does
+  not count as a use: when the disk is low, it can lose files such as its
+  interpreter two to three hours after the last command that used them. When
+  `dx` runs Bazel, the limit is a twentieth of the size of the filesystem if
+  that is less, at least 1 GiB. A value you set in a bazelrc or on the command
+  line wins.
+
+  Plain `bazel` keeps the 20 GB limit on a disk of any size. If the disk rarely
+  has that much free, every command deletes the entries that were not used
+  recently, and later commands download them again. Set a lower limit in
+  `user.bazelrc`, or `0` to turn the check off:
+
+  ```sh
+  echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
+  ```
 
 ## Environment
 

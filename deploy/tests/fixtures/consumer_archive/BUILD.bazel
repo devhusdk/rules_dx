@@ -6,7 +6,7 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//deploy/private:archive.bzl", "consumer_archive")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//deploy/private:resources.bzl", "resources")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(
     default_testonly = True,
@@ -55,9 +55,21 @@ consumer_archive(
     resources = [":consumer_res"],
 )
 
+[
+    rust_library(
+        name = name + "_crate",
+        testonly = True,
+        srcs = [name + ".rs"],
+    )
+    for name in [
+        "verify",
+        "zip_verify",
+    ]
+]
+
 rust_test(
     name = "consumer_release_verify",
-    srcs = ["verify.rs"],
+    crate = ":verify_crate",
     data = [
         ":consumer_release_archive",
         ":consumer_release_checksum",
@@ -89,7 +101,7 @@ consumer_archive(
 
 rust_test(
     name = "consumer_release_zip_verify",
-    srcs = ["zip_verify.rs"],
+    crate = ":zip_verify_crate",
     crate_name = "consumer_release_zip_verify",
     data = [
         ":consumer_release_zip_archive",
@@ -122,7 +134,7 @@ consumer_archive(
 
 rust_test(
     name = "consumer_runtime_release_verify",
-    srcs = ["zip_verify.rs"],
+    crate = ":zip_verify_crate",
     crate_name = "consumer_runtime_release_verify",
     data = [
         ":consumer_runtime_release",
@@ -210,7 +222,7 @@ consumer_archive(
 
 rust_test(
     name = "consumer_native_runtime_release_verify",
-    srcs = ["zip_verify.rs"],
+    crate = ":zip_verify_crate",
     crate_name = "consumer_native_runtime_release_verify",
     data = [
         ":consumer_native_runtime_release_archive",
@@ -268,7 +280,7 @@ consumer_archive(
 
 rust_test(
     name = "external_release_verify",
-    srcs = ["verify.rs"],
+    crate = ":verify_crate",
     data = [
         ":external_release_archive",
         ":external_release_checksum",

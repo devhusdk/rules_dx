@@ -5,7 +5,7 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load(":adapter_tests.bzl", "adapter_case")
 load(":starlark_platforms.bzl", "starlark_platforms")
@@ -243,8 +243,7 @@ android_check(
     rust_test(
         name = name,
         size = "small",
-        srcs = ["inspect_aab_test.rs"],
-        crate_root = "inspect_aab_test.rs",
+        crate = ":inspect_aab_test_crate",
         data = [
             aab,
             "//android/private/packaging:bundletool",
@@ -271,15 +270,21 @@ android_check(
     ]
 ]
 
+rust_library(
+    name = "sign_test_crate",
+    testonly = True,
+    srcs = [
+        "sign_refusal_support.rs",
+        "sign_support.rs",
+        "sign_test.rs",
+    ],
+    crate_root = "sign_test.rs",
+)
+
 [
     rust_test(
         name = name,
-        srcs = [
-            "sign_refusal_support.rs",
-            "sign_support.rs",
-            "sign_test.rs",
-        ],
-        crate_root = "sign_test.rs",
+        crate = ":sign_test_crate",
         data = [
             signer,
             unsigned,
@@ -380,8 +385,7 @@ android_sign(
     rust_test(
         name = name,
         size = "small",
-        srcs = ["inspect_apk_test.rs"],
-        crate_root = "inspect_apk_test.rs",
+        crate = ":inspect_apk_test_crate",
         data = [
             apk,
             "@dx_android_sdk//:aapt",
@@ -415,11 +419,24 @@ android_sign(
 ]
 
 [
+    rust_library(
+        name = name + "_crate",
+        testonly = True,
+        srcs = [name + ".rs"],
+    )
+    for name in [
+        "adapter_test",
+        "checker_test",
+        "inspect_aab_test",
+        "inspect_apk_test",
+    ]
+]
+
+[
     rust_test(
         name = case.name,
         size = "small",
-        srcs = ["adapter_test.rs"],
-        crate_root = "adapter_test.rs",
+        crate = ":adapter_test_crate",
         data = case.data,
         env = case.env,
         deps = [
@@ -503,8 +520,7 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
     rust_test(
         name = name,
         size = "small",
-        srcs = ["checker_test.rs"],
-        crate_root = "checker_test.rs",
+        crate = ":checker_test_crate",
         data = data + [
             "//android/private/packaging:bundletool",
             "//cli/runtime:dx_runtime",

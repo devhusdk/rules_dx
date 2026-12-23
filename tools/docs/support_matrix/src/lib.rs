@@ -165,8 +165,6 @@ pub struct Facts {
     #[serde(default)]
     pub bench: BTreeMap<String, String>,
     #[serde(default)]
-    pub compiler_blockers: BTreeMap<String, BTreeMap<String, String>>,
-    #[serde(default)]
     pub conformance: Conformance,
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,

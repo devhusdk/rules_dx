@@ -123,6 +123,9 @@ fn detection_prefers_the_ci_file_the_repo_has() {
     let url = "https://gitlab.com/acme/app.git";
     let _remote = dx_test_git::git_ok(root, root, &["remote", "add", "origin", url]);
     assert_eq!(CiProvider::detect(root), CiProvider::Gitlab);
+    let below = root.join("below");
+    fs::create_dir_all(&below).expect("below");
+    assert_eq!(CiProvider::detect(&below), CiProvider::Gitlab);
     dx_testing::write(&root.join(".github/workflows/ci.yml"), "");
     assert_eq!(CiProvider::detect(root), CiProvider::Github);
     fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
@@ -201,8 +204,11 @@ fn dx_update_workflow_is_generic() {
 
 #[test]
 fn default_branch_prefers_origin_then_config_then_main() {
-    let pick = pick_default_branch;
+    let pick = |origin: Option<String>, configured: Option<String>| {
+        pick_default_branch(origin, || configured)
+    };
     assert_eq!(pick(Some("trunk".into()), Some("dev".into())), "trunk");
+    assert_eq!(pick(Some("a b".into()), Some("dev".into())), "dev");
     assert_eq!(pick(None, Some("dev".into())), "dev");
     assert_eq!(pick(None, None), "main");
     assert_eq!(pick(Some("a b".into()), Some(String::new())), "main");

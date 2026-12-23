@@ -1,4 +1,3 @@
-use crate::lifecycle::SCHEMA_MAJOR;
 use std::io::Error;
 use std::io::ErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -49,8 +48,6 @@ pub enum OutputError {
     UnknownOutputMode { value: String },
     #[error("unregistered event {event:?}")]
     UnregisteredEvent { event: String },
-    #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
-    UnsupportedSchema { major: u64, minor: u64 },
 }
 
 impl OutputError {
@@ -80,7 +77,6 @@ impl OutputError {
             | Self::UnexpectedReason { .. }
             | Self::NotAnEvent
             | Self::UnregisteredEvent { .. }
-            | Self::UnsupportedSchema { .. }
             | Self::BadCorrelation { .. } => false,
         }
     }

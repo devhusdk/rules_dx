@@ -18,11 +18,11 @@ load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
+load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
-load(":edition.bzl", "RUST_EDITION")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -485,8 +485,6 @@ _FUZZ_RUSTC_FLAGS = [
 
 _FUZZ_WINDOWS_RUSTC_FLAGS = [
     "-Clink-arg=/SUBSYSTEM:CONSOLE",
-    "-Zunstable-options",
-    "--extern=force:dx_fuzz_panic",
 ]
 
 FUZZ_COMPATIBLE_WITH = select({
@@ -512,7 +510,6 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
                 str(Label("//rust/private:fuzz_asan_runtime_windows")),
                 str(Label("//rust/private:fuzz_asan_runtime_thunk_windows")),
                 str(Label("//rust/private:fuzz_libfuzzer")),
-                str(Label("//rust/private/tools/fuzz_panic:dx_fuzz_panic")),
             ],
         ),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(_FUZZ_WINDOWS_RUSTC_FLAGS, []) + (rustc_flags or []),

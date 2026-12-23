@@ -10,6 +10,8 @@ load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
 
 lang_platform_setting(name = "dart")
 
+lang_platform_setting(name = "erlang")
+
 lang_platform_setting(name = "flutter")
 
 lang_platform_setting(name = "julia")

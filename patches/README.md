@@ -27,9 +27,9 @@ Give the package of a module you patch for the first time `exports_files(glob(["
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 
-When the upstream fix is in a release rules_dx uses, delete the patch file and its label. `dx update --pr` does this when it bumps the module, and `dx check` warns about a patch whose fix is in the version you bump to.
+When the upstream fix is in a release rules_dx uses, delete the patch file and its label. `dx update --pr` does this when it bumps the module, and `dx check` warns about a patch whose fix is in the version you bump to. `bazel run //patches:upstream`, with a GitHub token in `GH_TOKEN`, prints each patch that needs a change.
 
-Some upstream fixes are carried as rules_dx code instead of a patch, such as extra toolchain args. Mark such a carry with a `# Upstream: owner/repo#N` comment line in its `BUILD.bazel` or `.bzl` file, above the code to delete. `bazel run //patches:upstream`, with a GitHub token in `GH_TOKEN`, reads these lines like patch headers and prints each one that needs a change. When the fix is in a release, bump the module and delete the carry and its marker.
+A fix that belongs upstream is always a patch here, never rules_dx code. Only code that doesn't belong upstream goes in rules_dx itself.
 
 ## rules_rs and rules_rust
 

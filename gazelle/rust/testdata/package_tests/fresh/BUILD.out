@@ -1,0 +1,14 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "solo_test",
+    size = "small",
+    srcs = [
+        "helper/deep_test.rs",
+        "helper/mod.rs",
+        "solo_test.rs",
+    ],
+    crate_name = "solo_test",
+    crate_root = "solo_test.rs",
+    deps = ["//lib:helpers"],
+)

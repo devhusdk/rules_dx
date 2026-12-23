@@ -9,6 +9,7 @@ rust_test(
     name = "selene_smoke_test",
     size = "small",
     srcs = ["selene_smoke_test.rs"],
+    crate_root = "selene_smoke_test.rs",
     data = [
         "//lua/private/quality:lua54.yml",
         "//lua/private/quality:selene.toml",
@@ -37,6 +38,7 @@ rust_test(
     name = "lua_license_test",
     size = "small",
     srcs = ["lua_license_test.rs"],
+    crate_root = "lua_license_test.rs",
     data = [
         ":lua_h",
         "//lua/private:lua_LICENSE.txt",

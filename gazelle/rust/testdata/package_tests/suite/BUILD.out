@@ -1,0 +1,25 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_test_suite")
+
+LOOPED = glob(["loop_*_test.rs"])
+
+rust_test_suite(
+    name = "suite",
+    srcs = glob(["suite_*_test.rs"]),
+)
+
+[
+    rust_test(
+        name = src.removesuffix(".rs"),
+        srcs = [src],
+    )
+    for src in LOOPED
+]
+
+rust_test(
+    name = "free_test",
+    size = "small",
+    srcs = ["free_test.rs"],
+    crate_name = "free_test",
+    crate_root = "free_test.rs",
+)

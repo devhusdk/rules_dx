@@ -3,6 +3,7 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing::CommandExt as _;
     use std::collections::BTreeSet;
+    use std::path::PathBuf;
     use std::process::{Command, Output};
 
     const PINS: &str = "cli/prebuilt/prebuilt.json";
@@ -56,10 +57,14 @@ cp "assets/${9##*/}" "$8"
 
     const CREATE: &str = "api repos/owner/repo/releases --include --method POST ";
 
-    struct Workspace(TempDir);
+    struct Workspace(TempDir, PathBuf);
 
     impl Workspace {
         fn new() -> Self {
+            Self::of(&registry(), dx_testing::env_file("DX_FEW_ASSETS_RELEASE"))
+        }
+
+        fn of(registry: &str, release: PathBuf) -> Self {
             let dir = tempdir("prebuilt-release");
             for (path, text) in [
                 (PINS, NO_PINS),
@@ -72,7 +77,7 @@ cp "assets/${9##*/}" "$8"
             dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
             dx_testing::shell_script(&dir.path().join("bin/curl"), CURL);
             write_file(dir.path(), "downloads", "");
-            for asset in registry().lines().filter_map(|line| line.split(' ').nth(2)) {
+            for asset in registry.lines().filter_map(|line| line.split(' ').nth(2)) {
                 for (suffix, text) in [
                     ("", asset),
                     (".SOURCE", "repo rules_dx\n"),
@@ -84,11 +89,11 @@ cp "assets/${9##*/}" "$8"
                     }
                 }
             }
-            Self(dir)
+            Self(dir, release)
         }
 
         fn run(&self, args: &[&str]) -> Output {
-            Command::new(dx_testing::env_file("DX_PREBUILT_RELEASE"))
+            Command::new(&self.1)
                 .args(args)
                 .current_dir(self.0.path())
                 .env_remove("BUILD_WORKSPACE_DIRECTORY")
@@ -223,7 +228,7 @@ cp "assets/${9##*/}" "$8"
             ])
         }
 
-        fn held(&self) -> Vec<std::path::PathBuf> {
+        fn held(&self) -> Vec<PathBuf> {
             std::fs::read_dir(self.0.path().join("held"))
                 .expect("list")
                 .map(|entry| entry.expect("an entry").path())
@@ -258,7 +263,7 @@ cp "assets/${9##*/}" "$8"
     }
 
     fn registry() -> String {
-        dx_testing::read(&dx_testing::env_file("DX_PREBUILT_REGISTRY"))
+        dx_testing::read(&dx_testing::env_file("DX_FEW_ASSETS_REGISTRY"))
     }
 
     #[test]
@@ -293,6 +298,22 @@ cp "assets/${9##*/}" "$8"
         dx_testing::assert_success(&workspace.pin());
         assert_eq!(workspace.calls(CREATE), created);
         assert_eq!(show(), pushed);
+    }
+
+    #[test]
+    fn every_registered_asset_fits_in_a_plan_that_check_accepts() {
+        let registry = dx_testing::read(&dx_testing::env_file("DX_PREBUILT_REGISTRY"));
+        let workspace = Workspace::of(&registry, dx_testing::env_file("DX_PREBUILT_RELEASE"));
+        workspace.plan();
+        let sums = workspace.read("checked");
+        let listed: BTreeSet<&str> = sums
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .map(|(_, name)| name)
+            .collect();
+        for asset in registry.lines().filter_map(|line| line.split(' ').nth(2)) {
+            assert!(listed.contains(asset), "{asset}");
+        }
     }
 
     #[test]

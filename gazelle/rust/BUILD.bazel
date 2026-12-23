@@ -38,6 +38,7 @@ go_library(
         "lang_resolve.go",
         "layout.go",
         "naming.go",
+        "package_tests.go",
         "parser.go",
         "tsnode.go",
     ],
@@ -106,6 +107,7 @@ go_test(
         "layout_test.go",
         "links_test.go",
         "naming_test.go",
+        "package_tests_test.go",
         "parser_test.go",
     ],
     data = ["//core/modules:versions.bzl"],
@@ -120,7 +122,10 @@ go_test(
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = glob(["testdata/**/*.md"]),
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/package_tests/checks/defs.bzl",
+    ],
     tags = ["corpus"],
     toml_srcs = glob(["**/*.toml"]),
     visibility = ["//tools/ci:__pkg__"],

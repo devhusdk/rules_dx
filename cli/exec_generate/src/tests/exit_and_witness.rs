@@ -90,9 +90,11 @@ fn generate_apply_declares_the_rule_sets_build_files_load() {
 
 const TS_BUILD: &str = "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n";
 
-struct GazelleWrites<'a> {
-    inner: FakeRunner,
-    workspace: &'a Path,
+pub(super) struct GazelleWrites<'a> {
+    pub(super) file: &'a str,
+    pub(super) inner: FakeRunner,
+    pub(super) text: &'a str,
+    pub(super) workspace: &'a Path,
 }
 
 impl dx_process::Runner for GazelleWrites<'_> {
@@ -111,7 +113,7 @@ impl dx_process::Runner for GazelleWrites<'_> {
         env: &[(&str, &str)],
     ) -> io::Result<dx_process::ChildStatus> {
         if env.iter().any(|pair| pair.0 == GENERATE_ENV_INTENDED) {
-            dx_testing::write(&self.workspace.join("web/BUILD.bazel"), TS_BUILD);
+            dx_testing::write(&self.workspace.join(self.file), self.text);
         }
         self.inner.run(argv, cwd, env)
     }
@@ -137,7 +139,9 @@ fn generate_apply_declares_the_rule_sets_of_the_build_files_gazelle_writes() {
     ));
     let inv = invocation(&["generate", "--apply"]);
     let runner = GazelleWrites {
+        file: "web/BUILD.bazel",
         inner: harness.runner(),
+        text: TS_BUILD,
         workspace: &harness.workspace,
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());

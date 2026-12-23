@@ -38,6 +38,8 @@ pub enum SyncError {
     Load(#[from] LoadProblem),
     #[error(transparent)]
     Module(#[from] PathIoError),
+    #[error("{}: dx keeps no files here, but an outdated dx on your PATH may still write some; install the current dx, move out what you need, then delete it", path.display())]
+    NotDxState { path: PathBuf },
 }
 
 impl SyncError {
@@ -46,7 +48,9 @@ impl SyncError {
     pub fn in_workspace(self, root: &Path) -> DxError {
         let place = match self {
             Self::Generate(problem) => return problem.into(),
-            Self::Io { ref path, .. } => Location::within(root, path),
+            Self::Io { ref path, .. } | Self::NotDxState { ref path } => {
+                Location::within(root, path)
+            }
             Self::Load(problem) => return problem.into(),
             Self::Module(ref error) => Location::within(root, error.path()),
         };
@@ -236,14 +240,13 @@ fn write_files(
     files: &BTreeMap<String, Vec<u8>>,
     report: &mut SyncReport,
 ) -> Result<(), SyncError> {
+    refuse_old_state(root)?;
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
         for path in paths {
             let under = format!("{path}/");
-            if files.contains_key(path)
-                || files.keys().any(|rendered| rendered.starts_with(&under))
-                || Path::new(path).starts_with(state::KEPT_DIR)
+            if files.contains_key(path) || files.keys().any(|rendered| rendered.starts_with(&under))
             {
                 continue;
             }
@@ -311,6 +314,24 @@ fn is_absent(error: &io::Error) -> bool {
     )
 }
 
+fn refuse_old_state(root: &Path) -> Result<(), SyncError> {
+    let path = root.join(state::KEPT_DIR);
+    let is_dir = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata.is_dir(),
+        Err(error) if is_absent(&error) => return Ok(()),
+        Err(error) => return Err(io_error(&path)(error)),
+    };
+    if is_dir
+        && fs::read_dir(&path)
+            .map_err(io_error(&path))?
+            .next()
+            .is_none()
+    {
+        return Ok(());
+    }
+    Err(SyncError::NotDxState { path })
+}
+
 fn remove_stale(
     dir: &Path,
     rel: &str,
@@ -339,10 +360,6 @@ fn remove_stale(
     let mut empty = true;
     for (name, path) in entries {
         let child = format!("{rel}/{name}");
-        if child == state::KEPT_DIR {
-            empty = false;
-            continue;
-        }
         let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,

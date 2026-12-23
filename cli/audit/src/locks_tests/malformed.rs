@@ -76,8 +76,8 @@ fn a_merge_conflict_marker_between_two_packages_fails_closed() {
         (
             "cpanfile snapshot",
             parse_cpanfile_snapshot,
-            "DISTRIBUTIONS\n  Try-Tiny-0.31\n    provides:\n",
-            "  Moo-2.005005\n    provides:\n",
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/Try-Tiny-0.31.tar.gz\n",
+            "  Moo-2.005005\n    pathname: H/Moo-2.005005.tar.gz\n",
         ),
         (
             "gemfile lock",

@@ -121,6 +121,7 @@ exclude = ["//third_party/..."]
 | `scope` | table | empty | What dx leaves out. |
 | `large_files` | table | empty | Files the large-file check skips. |
 | `check` | table | empty | Extra checks for `dx check`. |
+| `generate` | table | empty | Targets that refresh your own generated files. See below. |
 | `git` | table | empty | The base branch of the commit subject check, the released patch check and `min_changed_lines`. See below. |
 | `coverage` | table | empty | Coverage minimums. See below. |
 | `cache` | table | empty | The remote cache every build uses. See below. |
@@ -163,6 +164,12 @@ A tool that does not run on your platform is still a valid choice.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `commits` | string | off | `"conventional"` makes `dx check` report each commit subject since the merge base that is not a conventional commit. See [Check](check.md). |
+
+### dx.toml `[generate]`
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `targets` | array of strings | `[]` | Labels of the targets `dx generate --apply` runs after it wrote the `BUILD` files, in this order. See [Your own generated files](generate.md#your-own-generated-files). |
 
 ### dx.toml `[git]`
 

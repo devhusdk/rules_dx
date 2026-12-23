@@ -87,6 +87,36 @@ fn requirements_become_distribution_deps() {
 }
 
 #[test]
+fn every_release_name_carton_writes_is_locked() {
+    for (release, name, version) in [
+        ("Moo-Role-2.0-TRIAL", "Moo-Role", "2.0-TRIAL"),
+        ("Unicode-Transliterate.0.3", "Unicode-Transliterate", "0.3"),
+        ("Business-BR-CNJ-Format", "Business-BR-CNJ-Format", "undef"),
+    ] {
+        let snapshot = format!(
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  {release}\n    pathname: A/{release}.tar.gz\n"
+        );
+        let found = packages("", &snapshot).expect(release);
+        assert_eq!(found[0].name, name);
+        assert_eq!(found[0].version, version);
+        assert_eq!(found[0].archives[0].strip_prefix, release);
+    }
+}
+
+#[test]
+fn a_snapshot_without_distributions_is_locked() {
+    let hub = dx_families::hub("cpan").expect("cpan is registered");
+    let dir = dx_lock_testing::dir_with(&[
+        (&hub.manifest, "requires 'perl', '5.036';\n"),
+        (
+            hub.state.as_deref().expect("state"),
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+        ),
+    ]);
+    assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
+}
+
+#[test]
 fn a_module_outside_the_snapshot_is_refused() {
     for manifest in [
         "requires 'perl', '5.036';\nrequires 'Moo';\n",
@@ -115,36 +145,16 @@ fn a_broken_cpanfile_is_named() {
 
 #[test]
 fn a_snapshot_that_cannot_be_locked_says_why() {
-    const FORMAT: &str = "# carton snapshot format: version 1.0\n";
     const PINNED: &str = "DISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n";
     for (snapshot, want) in [
         (
             PINNED.to_owned(),
             "is not a carton snapshot of format version 1.0",
         ),
-        (format!("{FORMAT}DISTRIBUTIONS\n"), "pins no distribution"),
         (
-            format!("{FORMAT}MODULES\n"),
-            "\"MODULES\" is not DISTRIBUTIONS",
-        ),
-        (
-            format!("{FORMAT}DISTRIBUTIONS\n    pathname: A/A-1.tar.gz\n"),
-            "\"pathname: A/A-1.tar.gz\" is outside a distribution",
-        ),
-        (
-            format!("{FORMAT}DISTRIBUTIONS\n      A 1\n"),
-            "\"A 1\" is outside a distribution",
-        ),
-        (
-            format!("{FORMAT}DISTRIBUTIONS\n  A-1\n"),
-            "A-1 has no pathname",
-        ),
-        (
-            format!("{FORMAT}DISTRIBUTIONS\n  A\n    pathname: A/A.tar.gz\n"),
-            "A has no version",
-        ),
-        (
-            format!("{FORMAT}{PINNED}  A-2\n    pathname: A/A-2.tar.gz\n"),
+            format!(
+                "# carton snapshot format: version 1.0\n{PINNED}  A-2\n    pathname: A/A-2.tar.gz\n"
+            ),
             "A is pinned twice",
         ),
     ] {

@@ -10,7 +10,7 @@ load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 
@@ -207,6 +207,48 @@ quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
     config_settings = _WORKSPACE,
+)
+
+_STEP_BINARIES = {
+    "parse": Label("//core/quality/parse:quality_parse"),
+    "plan": Label("//core/quality/plan:quality_plan"),
+    "upstream-only": Label("//core/quality/runner:quality_runner"),
+}
+
+def _pipeline_owned(file):
+    """Returns whether file comes from a package of a quality action's code: any under //cli or //core/quality that is not tool configuration or a fixture."""
+    if not file.owner or file.owner.workspace_name:
+        return False
+    package = file.owner.package + "/"
+    return package.startswith(("cli/", "core/quality/")) and not package.startswith(("core/quality/configs/", "core/quality/testdata/"))
+
+def _step(action):
+    """Names the step an action is when it launches no tool, or returns None."""
+    if action.mnemonic == "DxQualityPlan":
+        return "plan"
+    if action.mnemonic == "DxQualityParse":
+        return "parse"
+    if action.mnemonic.startswith("DxRealQuality") and not [name for name in _basenames(action.inputs) if name.endswith("-plan.json")]:
+        return "upstream-only"
+    return None
+
+def _step_key_impl(env, target):
+    """Checks a plan, parse or upstream-only action keys on its own binary and no other code of the pipeline; crate_allowlist_test checks what each binary links."""
+    steps = {}
+    for action in target.actions:
+        step = _step(action)
+        if step:
+            steps.setdefault(step, []).append(action)
+    asserts.equals(env, sorted(_STEP_BINARIES), sorted(steps), "the target runs every step")
+    for (step, actions) in steps.items():
+        for action in actions:
+            owners = {str(f.owner): None for f in action.inputs.to_list() if _pipeline_owned(f)}
+            asserts.equals(env, [str(_STEP_BINARIES[step])], sorted(owners), "the %s action keys on other code than its binary" % step)
+
+quality_step_key_test = target_test(
+    _step_key_impl,
+    extra_target_under_test_aspects = [real_rust_format_aspect, real_rust_typecheck_aspect],
+    config_settings = _DEFAULT,
 )
 
 def _runner_only_impl(env, target):

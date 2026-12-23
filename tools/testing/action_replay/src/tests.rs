@@ -1,6 +1,6 @@
 use super::{
     Outputs, config_stripped, different, is_path_mapped, keep_pair, link_input, run_each,
-    same_output, staged_outputs,
+    same_output, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
@@ -139,6 +139,35 @@ fn every_worker_runs_a_job_and_no_other_thread_does() {
         .into_iter()
         .collect();
     assert_eq!(threads.len(), 2);
+}
+
+#[test]
+fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
+    let scratch = dx_test_scratch::tempdir("replay-zip");
+    let tree = "bazel-out/cfg/bin/pkg/gen";
+    for file in ["b/B.java", "b-c.java", "A.java"] {
+        dx_testing::write(&scratch.path().join(tree).join(file), file);
+    }
+    let argv = |program: &str| {
+        [program, "c", "out.srcjar", tree]
+            .map(str::to_owned)
+            .to_vec()
+    };
+    assert_eq!(
+        zip_entries(scratch.path(), argv("external/bazel_tools/zipper")).unwrap(),
+        [
+            "external/bazel_tools/zipper".to_owned(),
+            "c".to_owned(),
+            "out.srcjar".to_owned(),
+            format!("A.java={tree}/A.java"),
+            format!("b-c.java={tree}/b-c.java"),
+            format!("b/B.java={tree}/b/B.java"),
+        ]
+    );
+    assert_eq!(
+        zip_entries(scratch.path(), argv("external/other/tool")).unwrap(),
+        argv("external/other/tool")
+    );
 }
 
 #[cfg(unix)]

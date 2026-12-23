@@ -7,6 +7,7 @@ load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "avro_library_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -55,6 +56,27 @@ avro_cc_library(
     name = "point_cc",
     namespace = "dx_avro",
     deps = [":point"],
+)
+
+path_mapped_actions_test(
+    name = "cc_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "AvroCpp",
+        "AvroUnion",
+    ],
+    target_under_test = ":point_cc",
+)
+
+path_mapped_actions_test(
+    name = "java_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "AvroJava",
+        "AvroJavaSrcjar",
+        "AvroUnion",
+    ],
+    target_under_test = ":shapes_java",
 )
 
 codegen_shard_argv_test(

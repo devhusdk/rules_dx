@@ -191,7 +191,7 @@ fn scratch_never_reaches_through_a_linked_directory() {
     fs::create_dir_all(&outside).expect("outside dir");
     fs::write(outside.join("kept"), "kept").expect("outside file");
     let scratch = Scratch::create(&root).expect("scratch");
-    fs::create_dir(scratch.root().join("sub")).expect("sub");
+    fs::create_dir_all(scratch.root().join("sub")).expect("sub");
     for link in ["evil", "sub/evil"] {
         dx_os_sys_core::fs::link_dir(&outside, &scratch.root().join(link)).expect("link");
         for name in ["pwned", "kept", "made/pwned"] {

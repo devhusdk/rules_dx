@@ -2,8 +2,7 @@ use crate::clippy_fixes::ClippyFixes;
 use crate::delegated;
 use crate::{
     Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
-    TOMBI_REPORT_REL, ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed,
-    without_scratch_root,
+    ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed, without_scratch_root,
 };
 use core::slice;
 use dx_host::Os;
@@ -13,6 +12,7 @@ use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
 use quality_finding::common::{FileFinding, ParseError, unplaced};
 use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
+use quality_plan_types::{DART_REPORT_REL, TOMBI_REPORT_REL};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -733,12 +733,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
     let written = Run {
         files: BTreeMap::from([(
             String::from_utf8(
-                staged.recorded(
-                    scratch_file(crate::DART_REPORT_REL)
-                        .to_str()
-                        .unwrap()
-                        .as_bytes(),
-                ),
+                staged.recorded(scratch_file(DART_REPORT_REL).to_str().unwrap().as_bytes()),
             )
             .unwrap(),
             report,
@@ -769,7 +764,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
             "{typecheck}: {typed:?}"
         );
     }
-    fs::remove_file(scratch_file(crate::DART_REPORT_REL)).unwrap();
+    fs::remove_file(scratch_file(DART_REPORT_REL)).unwrap();
     assert!(matches!(
         messages("dart_summaries_lint", &printed),
         Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("no diagnostics file")

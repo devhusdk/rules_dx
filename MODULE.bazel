@@ -177,6 +177,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:path_mapping_tools.patch",
     "//patches/llvm:toolchain_reset.patch",
     "//patches/llvm:mingw_import_libraries_configuration.patch",
+    "//patches/llvm:mingw_import_libraries_batched.patch",
     "//patches/llvm:consumer_path_mapping.patch",
     "//patches/llvm:prebuilt_runtimes_index_root.patch",
     "//patches/llvm:runtime_platform.patch",

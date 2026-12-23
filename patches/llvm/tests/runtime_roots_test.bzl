@@ -1,4 +1,4 @@
-"""Tests that runtimes built for two platforms of one name or of other runtime constraints get an output root each, and that runtimes of one runtime platform and import libraries share one."""
+"""Tests that runtimes built for two platforms of one name or of other runtime constraints get an output root each, that runtimes of one runtime platform and import libraries share one, and that few targets make the import libraries."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
@@ -41,3 +41,11 @@ def _shared_roots_test_impl(env, target):
     asserts.equals(env, [roots[0]] * len(roots), roots, "runtimes are built once per consumer")
 
 shared_roots_test = target_test(_shared_roots_test_impl)
+
+def _batched_libraries_test_impl(env, target):
+    libraries = target[DefaultInfo].files.to_list()
+    makers = {library.owner: None for library in libraries}
+    asserts.true(env, len(libraries) > 1000, "only {} import libraries".format(len(libraries)))
+    asserts.true(env, len(makers) < 20, "{} targets make {} import libraries".format(len(makers), len(libraries)))
+
+batched_libraries_test = target_test(_batched_libraries_test_impl)

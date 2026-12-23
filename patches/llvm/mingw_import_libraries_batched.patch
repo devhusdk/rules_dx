@@ -1,0 +1,179 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: One action builds a group of MinGW import libraries, so 10 actions make the 1,334 libraries for x86_64. Each library had an `llvm-dlltool` action of its own, which took milliseconds to run and was scheduled and looked up in the cache like any other
+
+diff --git a/runtimes/mingw/BUILD.bazel b/runtimes/mingw/BUILD.bazel
+--- a/runtimes/mingw/BUILD.bazel
++++ b/runtimes/mingw/BUILD.bazel
+@@ -518,7 +518,7 @@
+     name = "import_libs",
+     srcs = ["import_libs.bzl"],
+     visibility = ["//visibility:public"],
+-    deps = ["@bazel_lib//lib:run_binary"],
++    deps = ["@bazel_skylib//lib:shell"],
+ )
+ 
+ bzl_library(
+diff --git a/runtimes/mingw/import_libs.bzl b/runtimes/mingw/import_libs.bzl
+--- a/runtimes/mingw/import_libs.bzl
++++ b/runtimes/mingw/import_libs.bzl
+@@ -1,4 +1,22 @@
+-load("@bazel_lib//lib:run_binary.bzl", "run_binary")
++load("@bazel_skylib//lib:shell.bzl", "shell")
++
++# How many actions build the import libraries of one directory. Each library
++# takes only milliseconds, so an action per library costs more to schedule and
++# to look up in a cache than to run. This keeps a small machine's cores busy.
++_BATCHES = 4
++
++# Other targets add objects to these libraries in their own configuration. Each
++# has an action of its own, so that they don't build a whole batch again there.
++_MERGED_LIBRARIES = [
++    "api-ms-win-core-synch-l1-2-0",
++    "kernel32",
++    "ucrtbase",
++    "ucrtbased",
++    "ws2_32",
++]
++
++# All of these go into libucrt.a, so they share an action.
++_UCRT_API_SET_PREFIX = "api-ms-win-crt-"
+ 
+ def _generate_def_impl(ctx):
+     # The templates have `@N` decorations which are only relevant to i386
+@@ -110,40 +128,109 @@
+ 
+     return mappings
+ 
++def _import_libraries_impl(ctx):
++    tool = ctx.executable._tool
++    windows = tool.extension == "exe"
++
++    # llvm-dlltool makes one library per call, so a script calls it for each.
++    commands = []
++    for src, out in zip(ctx.files.srcs, ctx.outputs.outs):
++        # The def.in files are still decorated with stdcall @N suffixes. `--kill-at`
++        # should strip them, but it doesn't work for 64-bit libraries.
++        # TODO(zbarsky): Fix llvm-dlltool upstream.
++        args = ["-m", ctx.attr.machine, "-d", src.path, "-l", out.path]
++        if windows:
++            words = [tool.path.replace("/", "\\")] + args
++            commands.append(" ".join(["\"{}\"".format(word) for word in words]) + " || exit /b 1")
++        else:
++            commands.append(" ".join([shell.quote(word) for word in [tool.path] + args]))
++
++    if windows:
++        script = ctx.actions.declare_file(ctx.label.name + ".bat")
++        content = "\r\n".join(["@echo off"] + commands + [""])
++    else:
++        script = ctx.actions.declare_file(ctx.label.name + ".sh")
++        content = "\n".join(["#!/bin/sh", "set -e"] + commands + [""])
++    ctx.actions.write(script, content, is_executable = True)
++
++    ctx.actions.run(
++        outputs = ctx.outputs.outs,
++        inputs = ctx.files.srcs,
++        executable = script,
++        tools = [ctx.attr._tool[DefaultInfo].files_to_run],
++        mnemonic = "MingwImportLibraries",
++        use_default_shell_env = True,
++        progress_message = "Generating {} MinGW import libraries %{{label}}".format(len(ctx.outputs.outs)),
++    )
++
++_import_libraries = rule(
++    doc = "Builds one import library for each module definition file, all in one action.",
++    implementation = _import_libraries_impl,
++    attrs = {
++        "machine": attr.string(mandatory = True),
++        "outs": attr.output_list(mandatory = True),
++        "srcs": attr.label_list(
++            allow_files = [".def"],
++            mandatory = True,
++        ),
++        "_tool": attr.label(
++            allow_files = True,
++            cfg = "exec",
++            default = "@llvm//tools:llvm-dlltool",
++            executable = True,
++        ),
++    },
++)
++
+ def mingw_import_libraries(name, directory):
++    """Declares `import_lib_<name>` for each module definition in a directory.
++
++    Args:
++      name: the name of a filegroup with all import libraries that no other
++        target adds objects to.
++      directory: the directory with the `.def` and `.def.in` files.
++    """
+     defs = _collect_definitions(directory)
+-    import_targets = []
+ 
+-    for lib_name, src in defs.items():
+-        target = "import_lib_" + lib_name
+-        run_binary(
+-            name = target,
+-            srcs = [src],
+-            outs = ["lib{}.a".format(lib_name)],
+-            tool = "@llvm//tools:llvm-dlltool",
+-            args = select({
+-                "@platforms//cpu:x86_64": ["-m", "i386:x86-64"],
+-                "@platforms//cpu:aarch64": ["-m", "arm64"],
+-            }) + [
+-                # The mingw def.in files are still decorated with stdcall @N suffixes;
+-                # strip them for 64-bit import libs so the symbols match Rust/LLVM output.
+-                # TODO(zbarsky): This doesn't actually work; fix llvm-dlltool upstream.
+-                #"--kill-at",
+-                "-d",
+-                "$(location %s)" % src,
+-                "-l",
+-                "$@",
+-            ],
++    # From the name of the target to the names of its libraries.
++    groups = {}
++    batched = 0
++    for lib_name in defs:
++        if lib_name in _MERGED_LIBRARIES:
++            group = lib_name
++        elif lib_name.startswith(_UCRT_API_SET_PREFIX):
++            group = "ucrt"
++        else:
++            group = str(batched % _BATCHES)
++            batched += 1
++        groups.setdefault(group, []).append(lib_name)
++
++    for group, lib_names in groups.items():
++        _import_libraries(
++            name = "{}_{}".format(name, group),
++            srcs = [defs[lib_name] for lib_name in lib_names],
++            outs = ["lib{}.a".format(lib_name) for lib_name in lib_names],
++            machine = select({
++                "@platforms//cpu:x86_64": "i386:x86-64",
++                "@platforms//cpu:aarch64": "arm64",
++            }),
++        )
++
++    for lib_name in defs:
++        native.filegroup(
++            name = "import_lib_" + lib_name,
++            srcs = ["lib{}.a".format(lib_name)],
+         )
+ 
++    native.filegroup(
++        name = name,
+         # ucrtbase / ucrtbased are merged with extra objects elsewhere; keep
+         # the generated targets available for direct deps, but do not expose
+         # them via the directory filegroup to avoid shadowing the merged libs.
+         # libws2_32 is merged with additional objects similarly.
+-        if lib_name not in ["ucrtbase", "ucrtbased", "ws2_32", "kernel32"]:
+-            import_targets.append(target)
+-
+-    native.filegroup(
+-        name = name,
+-        srcs = import_targets,
++        srcs = [
++            "lib{}.a".format(lib_name)
++            for lib_name in defs
++            if lib_name not in ["ucrtbase", "ucrtbased", "ws2_32", "kernel32"]
++        ],
+     )

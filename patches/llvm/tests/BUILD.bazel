@@ -46,7 +46,7 @@ load(
 )
 load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
-load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
+load(":runtime_roots_test.bzl", "batched_libraries_test", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test")
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
@@ -200,6 +200,13 @@ shared_roots_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":mingw_import_libraries",
+)
+
+batched_libraries_test(
+    name = "mingw_import_libraries_batched_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":mingw_import_libraries_llvm_platform",
 )
 
 glibc_include_order_test(

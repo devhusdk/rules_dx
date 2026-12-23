@@ -6,9 +6,10 @@ use crate::{
     parse_d_manifest, parse_dotnet_manifest, parse_elixir_manifest, parse_erlang_manifest,
     parse_fortran_manifest, parse_haskell_lock, parse_haskell_manifest, parse_julia_lock,
     parse_julia_manifest, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_lua_manifest,
-    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paren_lock, parse_perl_lock,
-    parse_perl_manifest, parse_php_lock, parse_php_manifest, parse_powershell_manifest,
-    parse_ruby_manifest, parse_swift_lock, parse_swift_manifest, parse_zig_manifest,
+    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paket_lock, parse_paren_lock,
+    parse_perl_lock, parse_perl_manifest, parse_php_lock, parse_php_manifest,
+    parse_powershell_manifest, parse_ruby_manifest, parse_swift_lock, parse_swift_manifest,
+    parse_zig_manifest,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
@@ -120,9 +121,23 @@ fn dotnet_manifest_and_lock() {
     assert_eq!(deps["foo"].category, "prod");
     assert_eq!(deps["bar"].category, "dev");
     let lock = dir.path().join("paket.lock");
-    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo (1.0.0)\n");
-    let pkgs = parse_paren_lock(&lock).expect("parse");
-    assert_eq!(pkgs["foo"], "1.0.0");
+    dx_testing::write(
+        &lock,
+        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\n",
+    );
+    let pkgs = parse_paket_lock(&lock).expect("parse");
+    assert_eq!(
+        pkgs,
+        BTreeMap::from([
+            ("foo".to_owned(), "1.0.0".to_owned()),
+            ("lib".to_owned(), "abc".to_owned())
+        ])
+    );
+    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo\n");
+    assert!(matches!(
+        parse_paket_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -382,7 +397,7 @@ fn paren_lock_skips_non_package_lines() {
     let lock = dir.path().join("x.lock");
     fs::write(
         &lock,
-        "NUGET\n  remote: https://example.invalid\n    Foo.Bar (1.2.3 )\n      Dep.Only (>= 1.0)\n",
+        "GEM\n  remote: https://example.invalid\n    Foo.Bar (1.2.3 )\n      Dep.Only (>= 1.0)\n",
     )
     .expect("write");
     let pkgs = parse_paren_lock(&lock).expect("parse");

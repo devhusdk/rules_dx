@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use dx_lockfiles::paket::{self, Entry};
 use regex::Regex;
 use std::path::Path;
 
@@ -55,4 +56,19 @@ pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
         );
     }
     Ok(deps)
+}
+
+#[inline]
+pub fn parse_paket_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(paket::entries(&text)
+        .map_err(DepcheckError::LockFile)?
+        .into_iter()
+        .filter_map(|(_, entry)| match entry {
+            Entry::Git(name, version) | Entry::Package(name, version) => {
+                Some((name.to_lowercase(), version.to_owned()))
+            }
+            Entry::Dependency(_) | Entry::Files(_) | Entry::Group(_) | Entry::Remote(_) => None,
+        })
+        .collect())
 }

@@ -175,6 +175,7 @@ TOOLS = {
     "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
     "odoc": _tool("odoc", "@rules_dx//tools/docs/ocaml:odoc_source", platforms = _OCAML, fallbacks = {}, prebuilt = True),
     "zanuda": _tool("zanuda", "@rules_dx//ocaml/private/quality:zanuda_source", platforms = _OCAML, fallbacks = {}, prebuilt = True),
+    "ldc2": _tool("ldc2", "@rules_dx//d/private/toolchain:ldc2_source", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
     "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}, prebuilt = True),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 

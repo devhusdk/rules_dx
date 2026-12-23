@@ -1,0 +1,137 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm-project//:vars.bzl", "LLVM_VERSION", "LLVM_VERSION_MAJOR")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_d//d:defs.bzl", "d_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+_DMD_VERSION = "2.113.0"
+
+write_file(
+    name = "version_cc",
+    out = "driver/ldc-version.cpp",
+    content = [
+        '#include "driver/ldc-version.h"',
+        "namespace ldc {",
+        'const char *const ldc_version = "{version}";',
+        'const char *const dmd_version = "v%s";' % _DMD_VERSION,
+        'const char *const llvm_version = "%s";' % LLVM_VERSION,
+        'const char *const llvm_version_base = "%s";' % LLVM_VERSION,
+        'const char *const built_with_Dcompiler_version = "LDC - the LLVM D compiler ({version})";',
+        "}",
+        "",
+    ],
+)
+
+write_file(
+    name = "version_d",
+    out = "driver/ldc_version.d",
+    content = [
+        "module driver.ldc_version;",
+        "enum LLVM_VERSION_MAJOR = %s;" % LLVM_VERSION_MAJOR,
+        "",
+    ],
+)
+
+cc_library(
+    name = "driver",
+    srcs = glob(
+        [
+            "driver/*.cpp",
+            "driver/*.h",
+            "gen/**/*.cpp",
+            "gen/**/*.h",
+            "ir/*.cpp",
+            "ir/*.h",
+            "dmd/**/*.h",
+        ],
+        exclude = [
+            "driver/ldmd.cpp",
+            "driver/response.cpp",
+        ],
+    ) + [":version_cc"],
+    copts = [
+        "-fno-exceptions",
+        "-fno-rtti",
+        "-w",
+    ],
+    includes = [
+        ".",
+        "dmd",
+    ],
+    local_defines = [
+        "DMDV2",
+        "IN_LLVM",
+        "LDC_POSIX",
+        "NDEBUG",
+        "LDC_HOST_LDMD=1",
+        "LDC_HOST_FE_VER=%s" % "".join(_DMD_VERSION.split(".")[:2]),
+        'LDC_INSTALL_PREFIX=\\"/nonexistent\\"',
+        'LDC_LIBDIR_SUFFIX=\\"\\"',
+    ],
+    deps = [
+        "@llvm-project//llvm:%s" % library
+        for library in [
+            "AllTargetsAsmParsers",
+            "AllTargetsCodeGens",
+            "AllTargetsDisassemblers",
+            "Analysis",
+            "AsmParser",
+            "BinaryFormat",
+            "BitReader",
+            "BitWriter",
+            "CodeGen",
+            "Core",
+            "Demangle",
+            "IPO",
+            "IRReader",
+            "InstCombine",
+            "Instrumentation",
+            "LTO",
+            "LibDriver",
+            "Linker",
+            "MC",
+            "MCParser",
+            "ObjCARC",
+            "Object",
+            "Option",
+            "Passes",
+            "ProfileData",
+            "Scalar",
+            "Support",
+            "Symbolize",
+            "Target",
+            "TargetParser",
+            "TransformUtils",
+            "Vectorize",
+            "WindowsDriver",
+        ]
+    ],
+    alwayslink = True,
+)
+
+filegroup(
+    name = "resources",
+    srcs = glob(["dmd/res/*"]),
+)
+
+d_binary(
+    name = "ldc2",
+    srcs = glob(
+        [
+            "dmd/**/*.d",
+            "driver/*.d",
+            "gen/*.d",
+        ],
+        exclude = ["dmd/root/man.d"],
+    ) + [":version_d"],
+    dopts = [
+        "-wi",
+        "-linkonce-templates",
+    ],
+    linkopts = ["-ldl"],
+    string_imports = ["dmd/res"],
+    string_srcs = [":resources"],
+    versions = ["IN_LLVM"],
+    deps = [":driver"],
+)

@@ -2,6 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
+load("//core:hub.bzl", "render_select")
 load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch")
 
 visibility(["//d/tests"])
@@ -46,7 +47,45 @@ DMD_LAUNCHER = """dx_ldmd2(
     data = [":compiler_files"],
 )"""
 
-LDC_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
+PATCHED_DMD = """
+copy_file(
+    name = "patched_ldc2",
+    src = "{patched_ldc}",
+    out = "patched/{ldc}",
+    is_executable = True,
+)
+
+copy_file(
+    name = "patched_ldmd2",
+    src = "{compiler}",
+    out = "patched/{compiler}",
+    is_executable = True,
+)
+
+_CONFIG = glob(["etc/ldc2.conf/**"])
+
+[
+    copy_file(
+        name = "patched_" + path,
+        src = path,
+        out = "patched/" + path,
+    )
+    for path in _CONFIG
+]
+
+dx_ldmd2(
+    name = "patched_dmd",
+    closure_marker = {closure_marker},
+    compiler = "patched/{compiler}",
+    data = [
+        ":compiler_files",
+        ":patched_ldc2",
+    ] + ["patched/" + path for path in _CONFIG],
+)
+"""
+
+LDC_BUILD = """load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("@rules_d//d:toolchain.bzl", "d_toolchain")
 load("@rules_dx//d/private/toolchain:ldmd2.bzl", "dx_ldmd2")
 
@@ -94,7 +133,7 @@ filegroup(
 d_toolchain(
     name = "toolchain",
     compiler_flags = {compiler_flags},
-    d_compiler = ":dmd",
+    d_compiler = {d_compiler},
     druntime = ":druntime",
     dub_tool = ":dub",
     libphobos = ":libphobos",
@@ -167,10 +206,20 @@ def ldc_build(cell):
         )
     else:
         dmd = DMD_FILEGROUP.format(compiler = cell.compiler)
+    d_compiler = repr(":dmd")
+    if cell.runtime:
+        dmd += "\n" + PATCHED_DMD.format(
+            closure_marker = repr(CLOSURE_MARKER),
+            compiler = cell.compiler,
+            ldc = cell.ldc,
+            patched_ldc = Label("@dx_prebuilt//:ldc2"),
+        )
+        d_compiler = render_select([(str(Label(":patched_ldc_on")), ":patched_dmd")], ":dmd")
     return LDC_BUILD.format(
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
         compiler = cell.compiler,
         compiler_flags = repr(cell.compiler_flags + IMPORT_FLAGS),
+        d_compiler = d_compiler,
         data_globs = "".join(['        "' + glob + '",\n' for glob in cell.data_globs]),
         druntime = cell.druntime,
         dub = cell.dub,

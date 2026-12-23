@@ -1,7 +1,9 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//cc:defs.bzl", "cc_library")
 load("//core:cells.bzl", "cell_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":ldc_source.bzl", "ldc_source")
 load(":pins.bzl", "LDC_CELLS")
 
 package(default_visibility = ["//visibility:public"])
@@ -13,11 +15,29 @@ cell_settings(
     cells = LDC_CELLS,
 )
 
+bool_flag(
+    name = "patched_ldc",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "patched_ldc_on",
+    flag_values = {":patched_ldc": "true"},
+)
+
+ldc_source(
+    name = "ldc2_source",
+    src = "@dx_d_ldc//:ldc2",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "archives.bzl",
+        "ldc_source.bzl",
         "ldmd2.bzl",
         "pins.bzl",
         "repos.bzl",

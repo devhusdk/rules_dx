@@ -1,0 +1,45 @@
+Upstream: held (ldc-developers/ldc)
+Why: LDC writes all modules of a command with one TargetMachine. LLVM (issue 252121) keeps the addresses of the `llvm.used` globals of each module in it and never clears them, so a later global at a reused address gets `SHF_GNU_RETAIN` and its own section, and the archive differs from run to run. The patch gives each module its own TargetMachine.
+--- a/driver/toobj.cpp
++++ b/driver/toobj.cpp
+@@ -31,6 +31,7 @@
+ #include "llvm/Support/Program.h"
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/ToolOutputFile.h"
++#include "llvm/MC/TargetRegistry.h"
+ #include "llvm/Target/TargetMachine.h"
+ #include "llvm/Analysis/TargetLibraryInfo.h"
+ #include "llvm/Analysis/TargetTransformInfo.h"
+@@ -86,19 +87,29 @@
+   // FIXME: Introduce new command line switch default-data-layout to
+   // override the module data layout
+ 
++  // The object file lowering of a TargetMachine remembers the llvm.used globals
++  // of every module by address, and a global of a later module can have the
++  // address of a freed one. Emit each module with its own TargetMachine.
++  const std::unique_ptr<TargetMachine> moduleTarget(
++      Target.getTarget().createTargetMachine(
++          Target.getTargetTriple(), Target.getTargetCPU(),
++          Target.getTargetFeatureString(), Target.Options,
++          Target.getRelocationModel(), Target.getCodeModel(),
++          Target.getOptLevel()));
++
+   // Create a PassManager to hold and optimize the collection of passes we are
+   // about to build.
+   legacy::PassManager Passes;
+ 
+   // Add internal analysis passes from the target machine.
+-  Passes.add(
+-      createTargetTransformInfoWrapperPass(Target.getTargetIRAnalysis()));
++  Passes.add(createTargetTransformInfoWrapperPass(
++      moduleTarget->getTargetIRAnalysis()));
+ 
+   // Add an appropriate TargetLibraryInfo pass for the module's triple.
+   auto tlii = createTLII(m);
+   Passes.add(new llvm::TargetLibraryInfoWrapperPass(*tlii));
+ 
+-  if (Target.addPassesToEmitFile(
++  if (moduleTarget->addPassesToEmitFile(
+           Passes,
+           out.os(), // Output file
+           nullptr,  // DWO output file

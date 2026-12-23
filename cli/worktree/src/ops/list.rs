@@ -54,7 +54,7 @@ pub(super) fn prunable_slots(
             host,
             &records.readable,
             &SurplusLimit {
-                keep: 0,
+                keep: &[],
                 low_disk: false,
                 total: records
                     .readable

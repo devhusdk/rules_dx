@@ -339,6 +339,64 @@ fn add_recovers_a_deleted_slot_that_git_still_holds_locked() {
 }
 
 #[test]
+fn add_leaves_a_free_slot_it_could_not_reuse_to_the_next_add() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let edited = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let note = edited.path.join("n.txt");
+    fs::write(&note, "n\n").expect("write");
+    let _released = ops::release(&pool, &host, &me, &edited.path, true).expect("release");
+    host.max_slots.store(1, Ordering::SeqCst);
+    host.live(11);
+    let bypass = Who {
+        bypass: true,
+        ..who("s2", 11)
+    };
+    *host.on_alive_check.lock().expect("hook") = Some((
+        11,
+        Box::new(move |_| fs::remove_file(note).expect("remove the note")),
+    ));
+    let added = ops::add(&pool, &host, &bypass, &create("feature/b")).expect("b");
+    assert!(
+        host.on_alive_check.lock().expect("hook").is_none(),
+        "the note went away during the add"
+    );
+    assert_ne!(added.slot, edited.slot);
+    assert!(edited.path.exists());
+    let next = ops::add(&pool, &host, &bypass, &create("feature/c")).expect("c");
+    assert_eq!(next.slot, edited.slot);
+}
+
+#[test]
+fn the_surplus_is_the_longest_unused_slots_without_work() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let added = ["feature/a", "feature/b", "feature/c", "feature/d"]
+        .map(|branch| ops::add(&pool, &host, &me, &create(branch)).expect("add"));
+    let [edited, second, third, _newest] = &added;
+    for slot in &added {
+        host.advance(10);
+        let _released = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    }
+    fs::write(edited.path.join("n.txt"), "n\n").expect("write");
+    host.max_slots.store(2, Ordering::SeqCst);
+    let listing = ops::list(&pool, &host, true).expect("list");
+    let surplus: Vec<Option<u32>> = listing
+        .rows
+        .iter()
+        .filter(|row| row.prunable)
+        .map(|row| row.slot)
+        .collect();
+    assert_eq!(surplus, [Some(second.slot), Some(third.slot)]);
+}
+
+#[test]
 fn a_zero_limit_turns_surplus_deletion_off() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

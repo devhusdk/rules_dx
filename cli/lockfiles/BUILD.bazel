@@ -18,6 +18,7 @@ rust_library(
         "src/cpanfile_snapshot.rs",
         "src/dub.rs",
         "src/hub.rs",
+        "src/julia.rs",
         "src/lib.rs",
         "src/opam.rs",
         "src/perl.rs",
@@ -44,6 +45,8 @@ rust_test(
     crate = ":dx_lockfiles",
     data = [
         "//dart/private/deps:pubspec.lock",
+        "//julia/private/tools:Manifest.toml",
+        "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
         "//ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked",
         "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
         "//python/tests/fixtures/hello:uv.lock",
@@ -51,6 +54,8 @@ rust_test(
     ],
     env = {
         "CARGO_LOCKED": "$(rootpath //rust/tests/fixtures/hello:Cargo.lock)",
+        "JULIA_MANIFEST": "$(rootpath //julia/tests/fixtures/julia_app/third_party:Manifest.toml)",
+        "JULIA_TOOLS_MANIFEST": "$(rootpath //julia/private/tools:Manifest.toml)",
         "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
         "OPAM_LOCKED_FUZZ": "$(rootpath //ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked)",
         "PUB_LOCKED": "$(rootpath //dart/private/deps:pubspec.lock)",

@@ -1,4 +1,5 @@
 use dx_error::DxError;
+use dx_lockfiles::julia::{Package, Project, Release};
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
@@ -9,18 +10,25 @@ pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistrie
 #[inline]
 pub fn outdated(
     set: &str,
-    projects: &[String],
-    manifests: &[String],
+    projects: &[Project],
+    manifests: &[Vec<Package>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let direct = direct_deps(projects);
     let declared = manifests
         .iter()
-        .flat_map(|text| locked_versions(text))
-        .filter(|entry| direct.contains(&entry.0));
+        .flatten()
+        .filter(|package| {
+            projects
+                .iter()
+                .any(|project| project.deps.contains_key(&package.name))
+        })
+        .filter_map(|package| match package.release {
+            Release::Version(ref version) => Some((package.name.clone(), strip_build(version))),
+            Release::Git | Release::Path | Release::Stdlib => None,
+        });
     compare_declared(set, declared, only, release_cmp, |name| {
         let first = name.chars().next().unwrap_or('_');
         let url = format!("{base}/{first}/{name}/Versions.toml");
@@ -34,40 +42,6 @@ pub fn outdated(
             version: latest,
         }))
     })
-}
-
-fn direct_deps(projects: &[String]) -> Vec<String> {
-    let mut names = Vec::new();
-    for text in projects {
-        let Ok(doc) = text.parse::<toml_edit::DocumentMut>() else {
-            continue;
-        };
-        if let Some(deps) = doc.get("deps").and_then(Item::as_table_like) {
-            names.extend(deps.iter().map(|(name, _)| name.to_owned()));
-        }
-    }
-    names
-}
-
-fn locked_versions(manifest: &str) -> Vec<(String, String)> {
-    let Ok(doc) = manifest.parse::<toml_edit::DocumentMut>() else {
-        return Vec::new();
-    };
-    let Some(deps) = doc.get("deps").and_then(Item::as_table_like) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for (name, entries) in deps.iter() {
-        let Some(tables) = entries.as_array_of_tables() else {
-            continue;
-        };
-        for entry in tables {
-            if let Some(version) = entry.get("version").and_then(Item::as_str) {
-                out.push((name.to_owned(), strip_build(version)));
-            }
-        }
-    }
-    out
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
@@ -96,6 +70,7 @@ mod tests {
     use super::*;
     use crate::discover::Candidate;
     use crate::discover::LookupError;
+    use dx_lockfiles::julia;
 
     const PROJECT: &str = "name = \"app\"\n\n[deps]\nOrderedCollections = \"bac558e1\"\nPreferences = \"21216c6a\"\nJSON = \"682c06a0\"\nDates = \"ade2ca70\"\n";
     const MANIFEST: &str = r#"manifest_format = "2.0"
@@ -137,8 +112,8 @@ version = "0.1.0"
     fn run(only: &[String], prereleases: bool) -> Findings {
         outdated(
             "julia",
-            &[PROJECT.to_owned()],
-            &[MANIFEST.to_owned()],
+            &[julia::project(PROJECT).expect("project")],
+            &[julia::packages(MANIFEST).expect("manifest")],
             only,
             prereleases,
             DEFAULT_BASE,
@@ -171,8 +146,8 @@ version = "0.1.0"
     fn a_failed_lookup_is_an_error_not_a_candidate() {
         let found = outdated(
             "julia",
-            &[PROJECT.to_owned()],
-            &[MANIFEST.to_owned()],
+            &[julia::project(PROJECT).expect("project")],
+            &[julia::packages(MANIFEST).expect("manifest")],
             &["JSON".to_owned()],
             false,
             DEFAULT_BASE,

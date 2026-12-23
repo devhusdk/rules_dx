@@ -255,7 +255,12 @@ fn a_name_bound_twice_or_to_a_non_list_stays_an_identifier() {
 
 #[test]
 fn local_rules_dx_reads_back_as_the_checkout_path() {
-    for checkout in ["/src/rules_dx", "C:\\src\\rules_dx", "/a\"b\\c"] {
+    for checkout in [
+        "/src/rules_dx",
+        "C:\\src\\rules_dx",
+        "/a\"b\\c",
+        "/src/e\u{301}x",
+    ] {
         let module = parse(&local_rules_dx(Path::new(checkout)));
         let paths: Vec<_> = module
             .calls_named("local_path_override")

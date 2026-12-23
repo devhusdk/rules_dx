@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+use dx_module_bazel::local_rules_dx;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, format_duration, run_checked};
 use dx_process_core::lifecycle::{Descendants, ProcessTree};
 use serde::{Deserialize, Serialize};
@@ -490,13 +491,9 @@ impl Runner {
         let module = workspace.repo().join("MODULE.bazel");
         let text = fs::read_to_string(&module)
             .map_err(|error| format!("read {}: {error}", module.display()))?;
-        let checkout = self.rules_dx.display().to_string();
         write(
             &module,
-            format!(
-                "{text}\nlocal_path_override(module_name = \"rules_dx\", path = {checkout:?})\n"
-            )
-            .as_bytes(),
+            format!("{text}\n{}", local_rules_dx(&self.rules_dx)).as_bytes(),
         )
     }
 

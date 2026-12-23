@@ -54,7 +54,28 @@ pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, Adop
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::avro_cpp::plan_avro_cpp;
+    use crate::module_pin::plan_rules_dx_version;
+    use crate::source_tree::SourceTree;
+    use crate::version::read_module_dependency;
     use std::fs::{create_dir_all, write};
+
+    type Reader = fn(&Path, &str) -> Option<AdoptError>;
+
+    const READERS: [(&str, Reader); 4] = [
+        ("included_modules", |root, text| {
+            included_modules(root, text).err()
+        }),
+        ("plan_avro_cpp", |root, _| {
+            plan_avro_cpp(&SourceTree::changing(root)).err()
+        }),
+        ("plan_rules_dx_version", |root, _| {
+            plan_rules_dx_version(root, "0.0.2").err()
+        }),
+        ("read_module_dependency", |root, _| {
+            read_module_dependency(root).err()
+        }),
+    ];
 
     #[test]
     fn a_faulty_include_is_refused_and_a_failing_disk_is_a_read_error() {
@@ -62,33 +83,69 @@ mod tests {
         let root = scratch.path();
         create_dir_all(root.join("dir.MODULE.bazel")).expect("dir");
         write(root.join("good.MODULE.bazel"), "bazel_dep(name = \"a\")\n").expect("good");
+        write(root.join("more.MODULE.bazel"), "bazel_dep(name = \"b\")\n").expect("more");
         write(root.join("latin1.MODULE.bazel"), b"# caf\xe9\n").expect("latin1");
         write(root.join("open.MODULE.bazel"), "bazel_dep(\n").expect("open");
-        for (label, unreadable, want) in [
+        write(
+            root.join("BUILD.bazel"),
+            "avro_cc_library(name = \"events\")\n",
+        )
+        .expect("build");
+        let module = |label: &str| {
+            format!(
+                "bazel_dep(name = \"rules_dx\", version = \"0.0.1\")\ninclude(\"//:good.MODULE.bazel\")\ninclude(\"{label}\")\n"
+            )
+        };
+        for (label, unreadable, at, want) in [
             (
                 "//:gone.MODULE.bazel",
                 false,
+                Some("gone.MODULE.bazel"),
                 "cannot read included //:gone.MODULE.bazel: ",
             ),
             (
                 "//:latin1.MODULE.bazel",
                 false,
+                Some("latin1.MODULE.bazel"),
                 "cannot read included //:latin1.MODULE.bazel: ",
             ),
-            ("//../x:y.MODULE.bazel", false, "leaves the workspace"),
-            ("//:open.MODULE.bazel", false, "MODULE.bazel: "),
-            ("//:dir.MODULE.bazel", true, "dir.MODULE.bazel"),
+            ("//../x:y.MODULE.bazel", false, None, "leaves the workspace"),
+            ("//:open.MODULE.bazel", false, None, "MODULE.bazel"),
+            (
+                "//:dir.MODULE.bazel",
+                true,
+                Some("dir.MODULE.bazel"),
+                "dir.MODULE.bazel",
+            ),
         ] {
-            let text = format!("include(\"//:good.MODULE.bazel\")\ninclude(\"{label}\")\n");
-            let error = included_modules(root, &text).expect_err(label);
-            assert_eq!(
-                matches!(error, AdoptError::ReadFile { .. }),
-                unreadable,
-                "{label}: {error}"
-            );
-            assert!(error.to_string().contains(want), "{label}: {error}");
+            let text = module(label);
+            write(root.join(MODULE_BAZEL), &text).expect("module");
+            for (reader, read) in READERS {
+                let error = read(root, &text).expect(reader);
+                let failed_disk = match error {
+                    AdoptError::LoadModuleFile { ref detail } => detail.kind() == ErrorKind::Infra,
+                    AdoptError::ReadFile { .. } => true,
+                    _ => false,
+                };
+                assert_eq!(failed_disk, unreadable, "{reader} {label}: {error}");
+                assert!(
+                    error.to_string().contains(want),
+                    "{reader} {label}: {error}"
+                );
+                if let Some(at) = at {
+                    assert_eq!(
+                        error.location(),
+                        Some(Location::new(at)),
+                        "{reader} {label}"
+                    );
+                }
+            }
         }
-        let loaded = included_modules(root, "include(\"//:good.MODULE.bazel\")\n").expect("loads");
-        assert_eq!(loaded.len(), 2);
+        let text = module("//:more.MODULE.bazel");
+        write(root.join(MODULE_BAZEL), &text).expect("module");
+        assert_eq!(included_modules(root, &text).expect("loads").len(), 3);
+        for (reader, read) in READERS {
+            assert_eq!(read(root, &text), None, "{reader}");
+        }
     }
 }

@@ -13,6 +13,7 @@ say() { printf 'HTTP/2.0 %s\r\nContent-Type: application/json\r\n%s\r\n' "$1" "$
 case "$*" in
   *"$(cat refused)"*) say '500 Oops' ''; echo refused >&2; exit 1 ;;
 esac
+[ "$1" != attestation ] || exit 0
 if [ -f limited ]; then
   case "$*" in
     *"$(cat limited)"*) rm limited; say '403 Forbidden' "$(printf 'Retry-After: 1\r\n.')" | tr -d .; echo limited >&2; exit 1 ;;
@@ -45,6 +46,10 @@ case "$2 $* " in
 esac
 "#;
 
+    const CURL: &str = r#"echo "$*" >> downloads
+cp "assets/${9##*/}" "$8"
+"#;
+
     const CREATE: &str = "api repos/owner/repo/releases --include --method POST ";
 
     struct Workspace(TempDir);
@@ -61,6 +66,8 @@ esac
             }
             std::fs::create_dir_all(dir.path().join("held")).expect("create");
             dx_testing::shell_script(&dir.path().join("bin/gh"), GH);
+            dx_testing::shell_script(&dir.path().join("bin/curl"), CURL);
+            write_file(dir.path(), "downloads", "");
             for asset in registry().lines().filter_map(|line| line.split(' ').nth(2)) {
                 for (suffix, text) in [
                     ("", asset),
@@ -525,6 +532,81 @@ esac
             workspace.calls(""),
             workspace.calls("api repos/owner/repo/releases --paginate ")
         );
+    }
+
+    #[test]
+    fn every_changed_pin_and_no_other_must_be_public_and_attested_by_the_workflow_of_main() {
+        let workspace = Workspace::new();
+        workspace.pin_here();
+        let attested = |base: &str| {
+            workspace.run(&[
+                "attested",
+                "--dir",
+                "branch",
+                "--base",
+                base,
+                "--repo",
+                "owner/source",
+                "--out",
+                "fetched",
+            ])
+        };
+        let signed = || workspace.calls("attestation ");
+        dx_testing::assert_success(&attested("HEAD"));
+        assert_eq!(signed(), Vec::<String>::new());
+        assert_eq!(workspace.read("downloads"), "");
+
+        let pins = workspace.read(&format!("branch/{PINS}"));
+        let mut before: serde_json::Value = serde_json::from_str(&pins).expect("pins are JSON");
+        let _pin = before["tools"]
+            .as_object_mut()
+            .expect("tools are an object")
+            .remove("deadnix")
+            .expect("a pin");
+        for text in [before.to_string(), pins] {
+            write_file(workspace.0.path(), &format!("branch/{PINS}"), &text);
+            let _done = workspace.git(&["-C", "branch", "commit", "--quiet", "-a", "-m", "pins"]);
+        }
+        let assets: Vec<String> = registry()
+            .lines()
+            .filter_map(|line| line.strip_prefix("deadnix ")?.split(' ').nth(1))
+            .map(str::to_owned)
+            .collect();
+        dx_testing::assert_success(&attested("HEAD^1"));
+        assert_eq!(signed().len(), assets.len());
+        let checks = " --repo owner/source --signer-workflow owner/source/.github/workflows/prebuilt.yml --source-ref refs/heads/main --deny-self-hosted-runners ";
+        assert!(signed().iter().all(|call| call.ends_with(checks)));
+        let downloads = workspace.read("downloads");
+        assert_eq!(downloads.lines().count(), assets.len());
+        for asset in &assets {
+            let download = format!("/{asset}");
+            assert!(
+                downloads.lines().any(|line| {
+                    line.contains(
+                        " https://github.com/owner/repo/releases/download/prebuilt-deadnix-",
+                    ) && line.ends_with(&download)
+                }),
+                "{asset}"
+            );
+        }
+
+        let first = assets.first().expect("an asset");
+        let refused = |reason: &str| {
+            let done = attested("HEAD^1");
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            let of_first = format!("/{first}: {reason}");
+            assert!(stderr.contains(&of_first), "{stderr}");
+        };
+        write_file(
+            workspace.0.path(),
+            "refused",
+            &format!("verify fetched/{first} "),
+        );
+        refused("");
+        write_file(workspace.0.path(), "refused", "nothing is refused");
+        write_file(workspace.0.path(), &format!("assets/{first}"), "other");
+        refused(&format!("{PINS} pins sha256 "));
     }
 
     #[test]

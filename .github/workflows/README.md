@@ -6,6 +6,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | --- | --- | --- |
 | `ci.yml` | pull request, merge queue, push to `main`, dispatch, called by `nightly.yml` | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. A pull request from a fork reads the remote cache and does not write it. The token of every check job can only read. |
 | `prebuilt.yml` | dispatch on `main` with a `branch` | Builds the prebuilt tools of the branch on every host, publishes them in `devhusdk/rules_dx_prebuilts` and pushes the pins to the branch. `docs/design/tool-prebuilts.md` describes the steps. |
+| `prebuilt-pins.yml` | pull request that changes `cli/prebuilt/prebuilt.json` | Downloads every changed pin without a login and verifies that `prebuilt.yml` on `main` attested it. |
 | `nightly.yml` | 02:41 UTC, dispatch | Calls `ci.yml` and the check-only `reusable-docs.yml`. A failure opens the issue `nightly CI failed` or comments on it; the next pass closes it. |
 | `audit.yml` | 03:17 UTC, dispatch | Issue upkeep, and the daily `dx-update.yml` dispatch. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Runs a scope on chosen hosts and posts `evidence/<platform>/...` commit statuses. |

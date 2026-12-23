@@ -168,9 +168,36 @@ jobs:
           path: ${{ runner.temp }}/dx-plan
           if-no-files-found: error
 
+  attest:
+    name: attest
+    needs: [resolve, gather]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      id-token: write
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/dx-plan
+      - name: Attest that this workflow run built the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/dx-plan/sha256sums.txt
+      - name: Attest the branch and the commit that the files were built from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/dx-plan/sha256sums.txt
+          predicate-type: https://github.com/${{ github.repository }}/prebuilt-source/v1
+          predicate: '{"branch": ${{ toJSON(inputs.branch) }}, "commit": ${{ toJSON(needs.resolve.outputs.commit) }}}'
+
   publish:
     name: publish
-    needs: [resolve, gather]
+    needs: [resolve, gather, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: update-app

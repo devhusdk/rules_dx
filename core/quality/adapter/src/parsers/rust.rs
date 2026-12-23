@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name};
+use super::common::{FileFinding, ParseError, checked_source, code_name, external_source, finding};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
@@ -71,12 +71,17 @@ fn eof_aware(line: u64, column: u64, source_line: Option<&str>) -> TextPosition 
     TextPosition { line, column }
 }
 
-fn placed<'input>(files: &[&'input str], name: &str) -> Option<&'input str> {
-    let wanted = dx_path_core::posix_str(name);
-    files
-        .iter()
-        .copied()
-        .find(|file| dx_path_core::posix_str(file) == wanted)
+fn placed<'span, 'input>(
+    files: &[&'input str],
+    spans: &'span [ClippySpan],
+) -> Option<(&'span ClippySpan, &'input str)> {
+    let on = |primary: bool| {
+        spans
+            .iter()
+            .filter(move |span| span.is_primary || !primary)
+            .find_map(|span| checked_source(files, &span.file_name).map(|file| (span, file)))
+    };
+    on(true).or_else(|| on(false))
 }
 
 fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseError> {
@@ -106,25 +111,62 @@ pub fn parse_rustc(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = parse_rust_diagnostics("rustc", stderr, code, files)?;
-    findings.retain(|found| {
-        !found.finding.rule_id.starts_with("clippy::")
-            && found.finding.rule_id != super::rust_unused_deps::RULE_ID
-    });
+    findings.retain(|found| read_by_rustc(&found.finding.rule_id));
     Ok(findings)
 }
 
-fn parse_rust_diagnostics(
+fn read_by_rustc(rule_id: &str) -> bool {
+    !rule_id.starts_with("clippy::") && rule_id != super::rust_unused_deps::RULE_ID
+}
+
+#[inline]
+pub fn parse_unplaced(
     tool: &'static str,
     stderr: &[u8],
-    code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    let mut found = Vec::new();
+    for diagnostic in diagnostics(tool, stderr)? {
+        let rule_id = diagnostic.code.map_or_else(String::new, |rule| rule.code);
+        let skipped = if tool == "rustc" {
+            !read_by_rustc(&rule_id)
+        } else {
+            rule_id == super::rust_unused_deps::RULE_ID
+        };
+        if skipped || placed(files, &diagnostic.spans).is_some() {
+            continue;
+        }
+        let own = || {
+            diagnostic
+                .spans
+                .iter()
+                .filter(|span| !external_source(&span.file_name))
+        };
+        let (Some(span), Ok(severity)) = (
+            own().find(|span| span.is_primary).or_else(|| own().next()),
+            clippy_level(tool, &diagnostic.level),
+        ) else {
+            continue;
+        };
+        found.push(finding(
+            tool,
+            &span.file_name,
+            rule_id,
+            diagnostic.message,
+            severity,
+            span.start(),
+            ColumnEncoding::Scalars,
+        ));
+    }
+    Ok(found)
+}
+
+fn diagnostics(tool: &'static str, stderr: &[u8]) -> Result<Vec<ClippyMessage>, ParseError> {
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
     })?;
-    let mut findings = Vec::new();
-    let mut skipped: Vec<String> = Vec::new();
+    let mut found = Vec::new();
     for line in stderr_text.lines() {
         if line.trim().is_empty() {
             continue;
@@ -141,30 +183,33 @@ fn parse_rust_diagnostics(
         {
             continue;
         }
-        let diagnostic: ClippyMessage =
+        found.push(
             serde_json::from_value(value).map_err(|err| ParseError::Shape {
                 tool,
                 detail: format!("malformed diagnostic: {err}"),
-            })?;
-        let Some((span, checked)) = diagnostic
-            .spans
-            .iter()
-            .filter_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
-            .find(|pair| pair.0.is_primary)
-            .or_else(|| {
-                diagnostic
-                    .spans
-                    .iter()
-                    .find_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
-            })
-        else {
+            })?,
+        );
+    }
+    Ok(found)
+}
+
+fn parse_rust_diagnostics(
+    tool: &'static str,
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+) -> Result<Vec<FileFinding>, ParseError> {
+    let mut findings = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    for diagnostic in diagnostics(tool, stderr)? {
+        let Some((span, checked)) = placed(files, &diagnostic.spans) else {
             skipped.push(diagnostic.message);
             continue;
         };
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
         collect_suggestions(tool, &children, checked, &mut suggestions)?;
-        let related = collect_related(&diagnostic.spans, &children);
+        let related = collect_related(&diagnostic.spans, &children, files);
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -202,34 +247,40 @@ fn lenient_children(children: &[serde_json::Value]) -> Vec<ClippyMessage> {
         .collect()
 }
 
-fn related_location(span: &ClippySpan) -> RelatedLocation {
+fn related_location(span: &ClippySpan, files: &[&str]) -> RelatedLocation {
     RelatedLocation {
-        file: span.file_name.clone(),
+        file: checked_source(files, &span.file_name)
+            .unwrap_or(&span.file_name)
+            .to_owned(),
         start: span.start(),
         end: Some(span.end()),
     }
 }
 
-fn collect_related(spans: &[ClippySpan], children: &[ClippyMessage]) -> Vec<Related> {
+fn collect_related(
+    spans: &[ClippySpan],
+    children: &[ClippyMessage],
+    files: &[&str],
+) -> Vec<Related> {
     let mut out = Vec::new();
-    push_labels(spans, &mut out);
-    push_children(children, &mut out);
+    push_labels(spans, files, &mut out);
+    push_children(children, files, &mut out);
     out.truncate(MAX_RELATED);
     out
 }
 
-fn push_labels(spans: &[ClippySpan], out: &mut Vec<Related>) {
+fn push_labels(spans: &[ClippySpan], files: &[&str], out: &mut Vec<Related>) {
     for span in spans {
         let Some(label) = span.label.as_deref().filter(|label| !label.is_empty()) else {
             continue;
         };
         let mut item = Related::new("label", label);
-        item.location = Some(related_location(span));
+        item.location = Some(related_location(span, files));
         out.push(item);
     }
 }
 
-fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
+fn push_children(children: &[ClippyMessage], files: &[&str], out: &mut Vec<Related>) {
     for child in children {
         if child.level == "note" || child.level == "help" {
             let span = child
@@ -238,7 +289,7 @@ fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
                 .find(|span| span.is_primary)
                 .or_else(|| child.spans.first());
             let mut item = Related::new(&child.level, &child.message);
-            item.location = span.map(related_location);
+            item.location = span.map(|at| related_location(at, files));
             if let Some(span) = span {
                 item.replacement.clone_from(&span.suggested_replacement);
                 if span.suggested_replacement.is_some() {
@@ -249,7 +300,7 @@ fn push_children(children: &[ClippyMessage], out: &mut Vec<Related>) {
                 out.push(item);
             }
         }
-        push_children(&lenient_children(&child.children), out);
+        push_children(&lenient_children(&child.children), files, out);
     }
 }
 
@@ -273,7 +324,7 @@ fn collect_suggestions(
                 span.suggested_replacement.as_ref(),
                 span.suggestion_applicability.as_ref(),
             ) && let Some(applicability) = fix_applicability(applicability)
-                && dx_path_core::posix_str(&span.file_name) == dx_path_core::posix_str(file)
+                && checked_source(&[file], &span.file_name).is_some()
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {

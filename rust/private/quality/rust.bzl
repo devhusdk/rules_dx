@@ -143,8 +143,12 @@ def harness_sources(target, capability, direct_sources):
         harness = target[_rust_common.crate_info]
     if harness == None:
         return None
+    inherited = harness.srcs.to_list()
+    for provider in [DxClippyInfo, DxRustcInfo]:
+        if provider in target:
+            inherited = inherited + target[provider].sources
     return struct(
-        sources = merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust"),
+        sources = merge_inherited_sources(direct_sources, inherited, "rust"),
         tool = _HARNESS_TOOLS[capability],
     )
 

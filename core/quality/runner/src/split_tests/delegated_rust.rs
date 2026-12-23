@@ -68,7 +68,11 @@ fn lines(messages: &[Value]) -> String {
 }
 
 fn len_zero(applicability: &str) -> String {
-    let at = || span(CLIPPY.file, [8, 20], [1, 9], [1, 21]);
+    len_zero_in(CLIPPY.file, applicability)
+}
+
+fn len_zero_in(file: &str, applicability: &str) -> String {
+    let at = || span(file, [8, 20], [1, 9], [1, 21]);
     let help = message(
         "help",
         None,
@@ -120,6 +124,70 @@ fn clippy_reports_the_upstream_finding() {
     assert_eq!(finding.path, "src/main.rs");
     assert_eq!((finding.start_byte, finding.end_byte), (Some(8), Some(20)));
     assert!(!finding.fixable);
+}
+
+#[test]
+fn clippy_places_and_fixes_a_finding_in_a_linked_source() {
+    let log = len_zero_in(
+        "bazel-out/k8-fastbuild/bin/src/main.rs",
+        "MachineApplicable",
+    );
+    let result = reported(delegated(&CLIPPY, LEN_ZERO, &log));
+    assert_eq!(result.initial_diagnostics.len(), 1);
+    assert_eq!(result.initial_diagnostics[0].path, "src/main.rs");
+    let related = &result.initial_diagnostics[0].related;
+    assert_eq!(related.len(), 1);
+    assert_eq!(related[0].path, "src/main.rs");
+
+    let made = delegated(&CLIPPY, LEN_ZERO, &log);
+    let fixed = upstream_only_result(&made.1, &made.2);
+    assert!(fixed.initial_diagnostics[0].fixable);
+    assert_eq!(fixed.terminal_diagnostics, Vec::<Diagnostic>::new());
+}
+
+#[test]
+fn a_finding_in_no_checked_file_keeps_its_raw_path_and_an_external_one_is_ignored() {
+    let log = |file: &str, code: &str| {
+        message(
+            "warning",
+            Some(code),
+            "odd",
+            &[span(file, [0, 1], [2, 5], [2, 6])],
+            &[],
+        )
+    };
+    let generated = "bazel-out/k8-fastbuild/bin/src/generated.rs";
+    let text = lines(&[
+        log(generated, "clippy::len_zero"),
+        log(generated, "unused_variables"),
+        log(generated, "unused_crate_dependencies"),
+        log("external/dep/lib.rs", "unused_variables"),
+        log("/rustc/abc/library/core/src/x.rs", "unused_variables"),
+        message("warning", None, "2 warnings emitted", &[], &[]),
+    ]);
+    for (tool, rules) in [
+        (&CLIPPY, vec!["clippy::len_zero", "unused_variables"]),
+        (&RUSTC, vec!["unused_variables"]),
+    ] {
+        let result = reported(delegated(tool, LEN_ZERO, &text));
+        let shown: Vec<(&str, &str, &str)> = result
+            .initial_diagnostics
+            .iter()
+            .map(|found| {
+                (
+                    found.path.as_str(),
+                    found.rule_id.as_str(),
+                    found.message.as_str(),
+                )
+            })
+            .collect();
+        let line = format!("{generated}:2:5: odd");
+        let want: Vec<(&str, &str, &str)> = rules
+            .into_iter()
+            .map(|rule| ("", rule, line.as_str()))
+            .collect();
+        assert_eq!(shown, want, "{}", tool.id);
+    }
 }
 
 #[test]

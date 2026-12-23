@@ -1267,7 +1267,9 @@ the program it starts needs, and names the missing file:
 Pick a base that has these files, or link the binary statically.
 ```
 
-Libraries the program opens by name while it runs are not checked.
+The build also fails when that program is built for another architecture than
+the image. Libraries the program opens by name
+while it runs are not checked.
 
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer

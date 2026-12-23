@@ -1,10 +1,11 @@
-use crate::{oci_layout_layers, oci_visit_layer};
+use crate::{OciLayout, oci_visit_layer};
 use alloc::collections::BTreeMap;
 use core::error;
 use core::fmt::{self, Display};
 use core::iter;
 use dx_archive::{Entry, EntryKind};
 use dx_binfmt::ElfLinkage;
+use dx_host_env::Arch;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read};
@@ -93,12 +94,13 @@ impl<'args> ImageBases<'args> {
     fn choose(&self) -> Result<&'args Path, ImageBaseError> {
         let mut unfit = Vec::new();
         for &(name, layout) in &self.bases {
-            let layers = oci_layout_layers(layout).map_err(|source| ImageBaseError::Layer {
+            let base = OciLayout::read(layout).map_err(|source| ImageBaseError::Layer {
                 path: layout.to_path_buf(),
                 source,
             })?;
             let mut root = Rootfs::default();
-            for layer in layers
+            for layer in base
+                .layers
                 .iter()
                 .map(PathBuf::as_path)
                 .chain(self.layers.iter().copied())
@@ -108,7 +110,7 @@ impl<'args> ImageBases<'args> {
                     source,
                 })?;
             }
-            let problems = root.start_problems(self.program);
+            let problems = root.start_problems(self.program, &base.architecture);
             if problems.is_empty() {
                 return Ok(layout);
             }
@@ -339,13 +341,21 @@ impl Rootfs {
         );
     }
 
-    fn start_problems(&self, program: &str) -> Vec<String> {
+    fn start_problems(&self, program: &str, architecture: &str) -> Vec<String> {
         let mut current = program;
         for _ in 0..=SCRIPT_DEPTH {
             match self.find(current) {
                 None => return vec![format!("{current} is not in the image")],
                 Some(Content::Script(interpreter)) => current = interpreter,
-                Some(Content::Elf(Ok(linkage))) => return self.link_problems(current, linkage),
+                Some(Content::Elf(Ok(linkage))) => {
+                    let machine = linkage.machine.as_str();
+                    if Arch::parse(machine).map(Arch::oci) == Some(architecture) {
+                        return self.link_problems(current, linkage);
+                    }
+                    return vec![format!(
+                        "{current} is a program for {machine}, but the image is for {architecture}"
+                    )];
+                }
                 Some(Content::Elf(Err(error))) => {
                     return vec![format!("{current} is not a valid ELF program: {error}")];
                 }
@@ -395,12 +405,15 @@ impl Rootfs {
     }
 }
 
-fn expand(paths: &str, origin: &str) -> Vec<String> {
-    let origin = format!("/{}", origin.trim_start_matches('/'));
+fn expand(paths: &str, object: &Loaded<'_>) -> Vec<String> {
+    let lib = multiarch_lib(&object.linkage.machine);
+    let origin = format!("/{}", object.origin.trim_start_matches('/'));
     paths
         .split(':')
         .map(|dir| {
-            dir.replace("${ORIGIN}", &origin)
+            dir.replace("${LIB}", &lib)
+                .replace("$LIB", &lib)
+                .replace("${ORIGIN}", &origin)
                 .replace("$ORIGIN", &origin)
         })
         .collect()
@@ -417,6 +430,10 @@ fn join(dir: &str, name: &str) -> String {
     } else {
         format!("{dir}/{name}")
     }
+}
+
+fn multiarch_lib(machine: &str) -> String {
+    format!("lib/{machine}-linux-gnu")
 }
 
 fn read_content(body: &mut dyn Read) -> io::Result<Content> {
@@ -448,19 +465,19 @@ fn search_paths(objects: &[Loaded<'_>], needing: usize, name: &str) -> Vec<Strin
     };
     let mut dirs = Vec::new();
     if let Some(runpath) = object.linkage.runpath.as_deref() {
-        dirs.extend(expand(runpath, &object.origin));
+        dirs.extend(expand(runpath, object));
     } else {
         let chain = iter::successors(Some(object), |loaded| objects.get(loaded.loader?));
         for loaded in chain.filter(|loaded| loaded.linkage.runpath.is_none()) {
             if let Some(rpath) = loaded.linkage.rpath.as_deref() {
-                dirs.extend(expand(rpath, &loaded.origin));
+                dirs.extend(expand(rpath, loaded));
             }
         }
     }
-    let multiarch = format!("{}-linux-gnu", object.linkage.machine);
+    let lib = multiarch_lib(&object.linkage.machine);
     dirs.extend([
-        format!("/lib/{multiarch}"),
-        format!("/usr/lib/{multiarch}"),
+        format!("/{lib}"),
+        format!("/usr/{lib}"),
         "/lib".to_owned(),
         "/usr/lib".to_owned(),
     ]);
@@ -611,7 +628,7 @@ mod tests {
             fs::write(&path, layer(items)).expect("layer");
             root.apply(&path).expect("apply");
         }
-        root.start_problems(start)
+        root.start_problems(start, "amd64")
     }
 
     #[test]
@@ -645,11 +662,17 @@ mod tests {
 
     #[test]
     fn an_interpreter_for_another_machine_does_not_count() {
-        let app = elf_file(elf::EM_AARCH64, Some(LOADER), &[]);
+        let layers = [vec![
+            Bytes("app/hello", program(&[])),
+            Bytes(
+                "lib64/ld-linux-x86-64.so.2",
+                elf_file(elf::EM_AARCH64, None, &[]),
+            ),
+        ]];
         assert_eq!(
-            problems(&[glibc(), vec![Bytes("app/hello", app)]], "/app/hello"),
+            problems(&layers, "/app/hello"),
             [
-                "the aarch64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image"
+                "the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image"
             ]
         );
     }
@@ -691,6 +714,31 @@ mod tests {
                 ],
             ];
             assert_eq!(problems(&layers, "/app/hello").is_empty(), found, "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_search_path_may_name_the_multiarch_folder() {
+        for (tag, dir) in [
+            (elf::DT_RPATH, "/opt/demo/$LIB"),
+            (elf::DT_RUNPATH, "$ORIGIN/../opt/demo/${LIB}"),
+        ] {
+            let app = program(&[(elf::DT_NEEDED, "libdemo.so"), (tag, dir)]);
+            let layers = [
+                glibc(),
+                vec![
+                    Bytes("app/hello", app),
+                    Bytes(
+                        "opt/demo/lib/x86_64-linux-gnu/libdemo.so",
+                        library(&[]),
+                    ),
+                ],
+            ];
+            assert_eq!(
+                problems(&layers, "/app/hello"),
+                Vec::<String>::new(),
+                "{dir}"
+            );
         }
     }
 
@@ -842,13 +890,13 @@ mod tests {
         path.display().to_string()
     }
 
-    fn layout(dir: &Path, name: &str, items: &[Item<'_>]) -> PathBuf {
+    fn layout(dir: &Path, name: &str, platform: &str, items: &[Item<'_>]) -> PathBuf {
         let tar = dir.join(format!("{name}-layer.tar"));
         fs::write(&tar, layer(items)).expect("layer");
         let image = dir.join(format!("{name}.tar"));
-        let _id = archive_image(&[&tar], "linux/amd64", &["/x"], &image).expect("image");
+        let _id = archive_image(&[&tar], platform, &["/x"], &image).expect("image");
         let out = dir.join(name);
-        archive_oci_layout(&image, "linux/amd64", "demo:1", &out).expect("layout");
+        archive_oci_layout(&image, platform, "demo:1", &out).expect("layout");
         out
     }
 
@@ -856,8 +904,8 @@ mod tests {
     fn the_first_base_the_program_starts_on_is_copied() {
         let scratch = dx_test_scratch::tempdir("image-base-choose");
         let dir = scratch.path();
-        let empty = layout(dir, "static", &[Bytes("etc/passwd", Vec::new())]);
-        let cc = layout(dir, "cc", &glibc());
+        let empty = layout(dir, "static", "linux/amd64", &[Bytes("etc/passwd", Vec::new())]);
+        let cc = layout(dir, "cc", "linux/amd64", &glibc());
         for (name, app, chosen) in [
             ("fixed", elf_file(elf::EM_X86_64, None, &[]), &empty),
             ("dynamic", program(&[(elf::DT_NEEDED, "libc.so.6")]), &cc),
@@ -887,7 +935,7 @@ mod tests {
             let index = |layout: &Path| fs::read(layout.join("index.json")).expect("index");
             assert_eq!(index(&out), index(chosen), "{name}");
             assert_eq!(
-                oci_layout_layers(&out).expect("copied layers").len(),
+                OciLayout::read(&out).expect("copied layout").layers.len(),
                 1,
                 "{name}"
             );
@@ -898,7 +946,7 @@ mod tests {
     fn a_base_that_does_not_fit_writes_no_stamp_and_is_explained() {
         let scratch = dx_test_scratch::tempdir("image-base-unfit");
         let dir = scratch.path();
-        let empty = layout(dir, "static", &[Bytes("etc/passwd", Vec::new())]);
+        let empty = layout(dir, "static", "linux/amd64", &[Bytes("etc/passwd", Vec::new())]);
         let tar = dir.join("app.tar");
         fs::write(&tar, layer(&[Bytes("app/hello", program(&[]))])).expect("app layer");
         let args = [
@@ -920,6 +968,50 @@ mod tests {
              Pick a base that has these files, or link the binary statically."
         );
         assert!(!stamp.exists());
+    }
+
+    #[test]
+    fn a_program_for_another_architecture_than_the_image_is_refused() {
+        let scratch = dx_test_scratch::tempdir("image-base-architecture");
+        let dir = scratch.path();
+        for (machine, name) in [(elf::EM_X86_64, "x86_64"), (elf::EM_AARCH64, "aarch64")] {
+            let tar = dir.join(format!("{name}.tar"));
+            let app = elf_file(machine, None, &[]);
+            fs::write(&tar, layer(&[Bytes("app/hello", app)])).expect("app layer");
+            for (architecture, fits) in [("amd64", "x86_64"), ("arm64", "aarch64")] {
+                let base = layout(
+                    dir,
+                    &format!("{name}-{architecture}"),
+                    &format!("linux/{architecture}"),
+                    &[Bytes("etc/passwd", Vec::new())],
+                );
+                let args = [
+                    "//pkg:image",
+                    "/app/hello",
+                    "--base",
+                    &format!("static={}", text(&base)),
+                    "--layer",
+                    &text(&tar),
+                ]
+                .map(str::to_owned);
+                let bases = ImageBases::parse(&args).expect("arguments");
+                let found = match bases.choose() {
+                    Ok(_) => Vec::new(),
+                    Err(ImageBaseError::Unfit { bases: unfit, .. }) => {
+                        unfit.into_iter().flat_map(|tried| tried.problems).collect()
+                    }
+                    Err(error) => panic!("{name} on {architecture}: {error}"),
+                };
+                let wanted = if name == fits {
+                    Vec::new()
+                } else {
+                    vec![format!(
+                        "/app/hello is a program for {name}, but the image is for {architecture}"
+                    )]
+                };
+                assert_eq!(found, wanted, "{name} on {architecture}");
+            }
+        }
     }
 
     #[test]

@@ -56,7 +56,7 @@ pub(crate) use luarocks::luarocks_main;
 pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
 pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
-pub(crate) use oci::{OciTarget, archive_oci_layout, oci_layout_layers, oci_main, oci_visit_layer};
+pub(crate) use oci::{OciLayout, OciTarget, archive_oci_layout, oci_main, oci_visit_layer};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
 pub(crate) use opam::opam_main;

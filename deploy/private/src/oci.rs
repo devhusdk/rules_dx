@@ -187,6 +187,37 @@ struct OciPlan {
     layers: Vec<String>,
 }
 
+pub(crate) struct OciLayout {
+    pub(crate) architecture: String,
+    pub(crate) layers: Vec<PathBuf>,
+}
+
+impl OciLayout {
+    pub(crate) fn read(layout: &Path) -> io::Result<Self> {
+        let plan = oci_plan(OciSource::Dir(layout), None)?;
+        let member = |name: &str| {
+            oci_dir_member(layout, name)
+                .ok_or_else(|| oci_invalid(format!("image member '{name}' escapes the layout")))
+        };
+        let config: serde_json::Value = serde_json::from_slice(&fs::read(member(&plan.config)?)?)
+            .map_err(|error| oci_invalid(format!("malformed image config: {error}")))?;
+        let architecture = config
+            .get("architecture")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| oci_invalid("malformed image config: missing architecture"))?
+            .to_owned();
+        let layers = plan
+            .layers
+            .iter()
+            .map(|layer| member(layer))
+            .collect::<io::Result<_>>()?;
+        Ok(Self {
+            architecture,
+            layers,
+        })
+    }
+}
+
 pub(crate) struct OciTarget<'src> {
     pub(crate) platform: &'src str,
     pub(crate) registry: &'src str,
@@ -932,17 +963,6 @@ fn oci_read_archive(
     let source = OciSource::new(image);
     let plan = oci_plan(source, target)?;
     oci_read_plan(source, &plan, blobs)
-}
-
-pub(crate) fn oci_layout_layers(layout: &Path) -> io::Result<Vec<PathBuf>> {
-    let plan = oci_plan(OciSource::Dir(layout), None)?;
-    plan.layers
-        .iter()
-        .map(|layer| {
-            oci_dir_member(layout, layer)
-                .ok_or_else(|| oci_invalid(format!("image layer '{layer}' escapes the layout")))
-        })
-        .collect()
 }
 
 pub(crate) fn oci_visit_layer(

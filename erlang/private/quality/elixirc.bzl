@@ -3,13 +3,15 @@
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
-load("//core/quality:sources.bzl", "language_helper_admits")
+load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:erl_libs.bzl", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
 load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
+
+ELIXIRC_KINDS = ["elixir_bytecode"]
 
 _TOOLCHAIN = Label("//elixir:toolchain_type")
 
@@ -45,7 +47,7 @@ def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_l
 
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind != "elixir_bytecode":
+    if ctx.rule.kind not in ELIXIRC_KINDS:
         infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         return merged_logs(ElixircInfo, infos)
 
@@ -93,7 +95,7 @@ elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam"],
-    propagation_predicate = language_helper_admits("beam"),
+    propagation_predicate = quality_helper_admits("beam"),
     attrs = {
         "_capture": attr.label(
             default = "@dx_prebuilt//dx:capture",

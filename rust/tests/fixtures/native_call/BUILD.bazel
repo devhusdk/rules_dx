@@ -19,6 +19,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    ["build_script_tests.bzl"],
+    visibility = ["//tools/testing:__pkg__"],
+)
+
 bool_flag(
     name = "offset_100",
     build_setting_default = False,

@@ -4,10 +4,10 @@ load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
-load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
-load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
+load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
+load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "credo": {
@@ -49,6 +49,7 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_erlang_typecheck": {
+        "replayed_kinds": ERLC_KINDS + ELIXIRC_KINDS,
         "requires": [erlc_aspect, elixirc_aspect],
     },
 }

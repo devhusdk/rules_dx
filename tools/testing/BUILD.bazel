@@ -267,6 +267,21 @@ testing_rust_test(
 )
 
 testing_rust_test(
+    name = "quality_carriers_test",
+    size = "small",
+    data = [
+        "//rust/tests/fixtures/native_call:build_script_tests.bzl",
+        "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
+    deps = [
+        ":dx_starlark_source",
+        ":dx_testing",
+        "@dx_crates//starlark_syntax",
+    ],
+)
+
+testing_rust_test(
     name = "repo_watch_test",
     size = "small",
     data = ["//tools/testing/consumer:guard_module_srcs"],

@@ -47,7 +47,7 @@ fn sample() -> BTreeMap<String, Value> {
 }
 
 fn no_core() -> Value {
-    serde_json::json!({"attr_aspects": {}, "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
+    serde_json::json!({"attr_aspects": {}, "carriers": [], "languages_without_defs": [], "inert": {"kinds": [], "rule_files": []}, "quality": [], "docs": []})
 }
 
 fn without(mut value: Value, keys: &[&str]) -> Value {
@@ -88,7 +88,7 @@ fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
         {"bzl": "core/quality:families/core.bzl",
          "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
     ], "docs": [], "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
-        "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]}});
+        "carriers": ["//core/x:rule.bzl"], "languages_without_defs": ["py"], "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]}});
     assert_eq!(
         quality_members_bzl(&sample(), &core).unwrap(),
         format!(
@@ -110,8 +110,22 @@ fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
              \"rule_files\": [\n        \
              \"@bazel_lib//lib:transitions.bzl\",\n    \
              ],\n\
-             }}\n"
+             }}\n\n\
+             QUALITY_CARRIERS = [\n    \
+             \"//bare/private:defs.bzl\",\n    \
+             \"//core/x:rule.bzl\",\n\
+             ]\n"
         )
+    );
+}
+
+#[test]
+fn a_language_without_defs_must_have_a_manifest() {
+    let mut core = no_core();
+    core["languages_without_defs"] = serde_json::json!(["gone"]);
+    assert_eq!(
+        quality_members_bzl(&sample(), &core).unwrap_err(),
+        "core_aspects languages_without_defs: no lang.json names gone"
     );
 }
 
@@ -163,7 +177,8 @@ fn quality_members_list_a_family_override_beside_the_language_name() {
              \"qt\": {{\"bzl\": \"@rules_dx//cc/private/quality:cc.bzl\", \"capabilities\": [\"lint\"]}},\n\
              }}\n\n\
              QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
-             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n"
+             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n\n\
+             QUALITY_CARRIERS = [\n    \"//qt/private:defs.bzl\",\n]\n"
         )
     );
 }
@@ -186,7 +201,8 @@ fn quality_members_count_only_shard_aspects_as_capabilities() {
              \"sdk\": {{\"bzl\": \"@rules_dx//sdk/private/quality:sdk.bzl\", \"capabilities\": [\"lint\"]}},\n\
              }}\n\n\
              QUALITY_ATTR_ASPECTS = {{\n}}\n\n\
-             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n"
+             QUALITY_INERT = {{\n    \"kinds\": [\n    ],\n    \"rule_files\": [\n    ],\n}}\n\n\
+             QUALITY_CARRIERS = [\n    \"//sdk/private:defs.bzl\",\n]\n"
         )
     );
 }

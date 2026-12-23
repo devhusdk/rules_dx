@@ -466,24 +466,27 @@ impl Engine<'_> {
         let roots = spawned.roots(root, exec_root);
         let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
-        let stdout = fixed(&spawned.out.stdout);
+        let ordered = |bytes: &[u8]| {
+            let bytes = fixed(bytes);
+            if command.sort_json {
+                sorted_json(&bytes)
+            } else {
+                bytes
+            }
+        };
         Ok(Run {
             batch: origin.batch.to_vec(),
             code: spawned.out.exit.as_ref().ok().copied(),
             files: files
                 .into_iter()
-                .map(|(path, bytes)| (path, fixed(&bytes)))
+                .map(|(path, bytes)| (path, ordered(&bytes)))
                 .collect(),
             optional,
             recheck: origin.recheck,
             stage: u64::try_from(origin.stage).unwrap_or(u64::MAX),
             stderr: fixed(&spawned.out.stderr),
             step: u64::try_from(step).unwrap_or(u64::MAX),
-            stdout: if command.sort_json {
-                sorted_json(&stdout)
-            } else {
-                stdout
-            },
+            stdout: ordered(&spawned.out.stdout),
             args: spawned.args,
         })
     }

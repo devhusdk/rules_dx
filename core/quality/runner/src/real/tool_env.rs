@@ -41,6 +41,13 @@ const SYSTEM32_PATH: Op = Op::WindowsSet("PATH", Value::System32);
 const ROWS: &[Row] = &[
     Row {
         ops: &[
+            Op::Set("SOURCE_DATE_EPOCH", Value::Text("315532800")),
+            Op::Set("TZ", Value::Text("UTC")),
+        ],
+        tool: "asciidoctor",
+    },
+    Row {
+        ops: &[
             Op::Set("HOME", Value::ScratchDir(BICEP_HOME_REL)),
             Op::Set("USERPROFILE", Value::ScratchDir(BICEP_HOME_REL)),
             Op::Set(
@@ -385,17 +392,22 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    tool_id == "lychee"
+    matches!(tool_id, "luals" | "lychee")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
+        "cfn_lint" => &[r#"Id": "*-*-*-*-*""#],
         "checkmake" => &["#/#/# #:#:# ", "Running rule '*'..."],
         "container_structure_test" => &[r#"time="*""#],
+        "csharpier" => &["files in #ms."],
         "dart" => &["in #.# seconds"],
+        "dialyzer" => &["done in #m#.#s"],
         "lychee" => &[r#""secs": #"#, r#""nanos": #"#],
         "redocly" => &["validated in #ms"],
+        "sqlfluff" => &[r#""timings": {*}"#],
+        "terraform" => &[r#""@timestamp":"*""#],
         "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
         _ => &[],
     };

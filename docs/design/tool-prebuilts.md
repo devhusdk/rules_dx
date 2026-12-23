@@ -130,6 +130,7 @@ Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | win
 nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
 deadnix | GPL-3.0 | source only | rel | rel | rel | rel
 selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
+taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
 odoc | ISC | source only | rel | rel | rel | no
@@ -140,6 +141,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
+- taplo: the upstream binaries exit before they write their last log lines, so findings are lost. `patches/taplo-common` flushes each line, so every host is release-built. Gate it on `//core/quality/tools/taplo/tests:findings_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.

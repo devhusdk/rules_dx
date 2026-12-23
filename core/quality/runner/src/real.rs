@@ -321,6 +321,7 @@ mod tests {
     mod crash_runs;
     mod finding_runs;
     mod planned_paths;
+    mod steady_output;
 
     use super::{REAL_TOOLS, resolves_launcher, tool_env};
     use alloc::collections::{BTreeMap, BTreeSet};

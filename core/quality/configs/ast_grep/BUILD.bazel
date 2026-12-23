@@ -63,7 +63,9 @@ module_srcs(name = "module_srcs")
 
 rust_test(
     name = "rules_test",
+    size = "small",
     srcs = ["rules_test.rs"],
+    crate_root = "rules_test.rs",
     data = [
         "config.yml",
         "@dx_tools//:ast_grep",

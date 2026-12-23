@@ -7,6 +7,27 @@ load(":windows_exec_copy_tests.bzl", "windows_exec_copy_tests")
 
 windows_exec_copy_tests(name = "windows_exec_copy")
 
+rust_test(
+    name = "windows_exec_copy_layers_test",
+    size = "small",
+    srcs = ["windows_exec_copy_layers_test.rs"],
+    crate_root = "windows_exec_copy_layers_test.rs",
+    data = [
+        ":windows_exec_copy_base",
+        ":windows_exec_copy_repeated",
+        ":windows_exec_copy_unchanged",
+    ],
+    env = {
+        "BASE_IMAGE": "$(rootpath :windows_exec_copy_base)",
+        "REPEATED_IMAGE": "$(rootpath :windows_exec_copy_repeated)",
+        "UNCHANGED_IMAGE": "$(rootpath :windows_exec_copy_unchanged)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 oci_image(
     name = "scratch_image",
     architecture = "arm64",
@@ -24,6 +45,7 @@ rust_test(
     name = "scratch_image_test",
     size = "small",
     srcs = ["scratch_image_test.rs"],
+    crate_root = "scratch_image_test.rs",
     data = [":scratch_image"],
     env = {"SCRATCH_IMAGE": "$(rootpath :scratch_image)"},
     deps = [

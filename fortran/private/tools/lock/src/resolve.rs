@@ -94,7 +94,9 @@ impl Resolver for Fpm<'_> {
             }
             let _previous: Option<(Dependency, String)> =
                 chosen.insert(dependency.name.clone(), (dependency.clone(), by));
-            let (package, deps) = match kept(old, &dependency) {
+            let (package, deps) = match old.and_then(|lock| {
+                lock.locked(&dependency.name, &dependency.reference, &dependency.url)
+            }) {
                 Some(package) => {
                     let locked: Option<Vec<Dependency>> =
                         package.deps.iter().map(|dep| from_lock(old, dep)).collect();
@@ -213,16 +215,6 @@ pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String
     let manifest_text =
         manifest.ok_or_else(|| Error::new(format!("the archive has no {manifest_name}")))?;
     Ok((top_dir, manifest_text))
-}
-
-fn kept<'lock>(old: Option<&'lock Lock>, dependency: &Dependency) -> Option<&'lock Package> {
-    old?.packages.iter().find(|package| {
-        (&package.name, &package.version) == (&dependency.name, &dependency.reference)
-            && matches!(
-                package.archives.as_slice(),
-                [archive] if archive.urls == [dependency.url.clone()] && !archive.sha256.is_empty()
-            )
-    })
 }
 
 fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {

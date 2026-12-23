@@ -340,12 +340,8 @@ fn nested_dependencies(
 }
 
 fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> {
-    old.packages.iter().find(|package| {
-        package.name == dependency.name
-            && package.version == dependency.hash
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [dependency.url.as_str()])
-            && package.extra.contains_key("zig_main")
-    })
+    old.locked(&dependency.name, &dependency.hash, &dependency.url)
+        .filter(|package| package.extra.contains_key("zig_main"))
 }
 
 #[inline]

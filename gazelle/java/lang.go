@@ -14,13 +14,15 @@ const LibraryKind = "java_library"
 
 const TestKind = "java_test"
 
+const BinaryKind = "java_binary"
+
 var SupportedExts = []string{".java"}
 
 func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "java_binary",
+		MainRule:       BinaryKind,
 		DefsPackage:    "java:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
@@ -39,6 +41,7 @@ func NewLanguage() language.Language {
 			IsImplicit: IsTestImplicit,
 		},
 		TestClass: true,
+		Binary:    true,
 	})
 }
 

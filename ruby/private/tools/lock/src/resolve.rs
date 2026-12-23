@@ -132,13 +132,15 @@ impl fmt::Debug for Ruby<'_> {
 impl<'download> Ruby<'download> {
     fn describe(&self, name: &str, found: &Indexed, old: Option<&Lock>) -> Result<Package, Error> {
         let url = gem_url(name, &found.text);
-        if let Some(package) = old.and_then(|lock| {
-            lock.packages.iter().find(|package| {
-                package.name == name
-                    && package.version == found.text
-                    && matches!(package.archives.as_slice(), [archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
+        if let Some(package) = old
+            .and_then(|lock| lock.locked(name, &found.text, &url))
+            .filter(|package| {
+                package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.sha256 == found.sha256)
             })
-        }) {
+        {
             return Ok(Package {
                 extra: gem_deps(found),
                 ..package.clone()

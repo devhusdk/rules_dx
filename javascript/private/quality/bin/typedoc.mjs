@@ -1,5 +1,7 @@
+import fs from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { isAbsolute, relative } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
+import { basename, isAbsolute, relative } from "node:path";
 import { inspect } from "node:util";
 import * as td from "typedoc";
 
@@ -50,6 +52,19 @@ class FilteredTSConfigReader {
     }
     return result;
   }
+}
+
+// Why: TypeDoc takes a name and a README from any package.json above the sources, and without a sandbox those are files of other targets. TypeScript keeps the original function, since it reads package.json to resolve modules.
+function hidePackageJson() {
+  const { readFileSync } = fs;
+  fs.readFileSync = (file, ...rest) => {
+    if (basename(String(file)) === "package.json") {
+      throw new Error(`TypeDoc may not read ${file}`);
+    }
+    return readFileSync(file, ...rest);
+  };
+  syncBuiltinESMExports();
+  fs.readFileSync = readFileSync;
 }
 
 function relativeSymbolPaths(json, cwd) {
@@ -116,6 +131,7 @@ async function run(app) {
 
 async function main() {
   let app;
+  hidePackageJson();
   try {
     app = await td.Application.bootstrap({}, [
       new td.ArgumentsReader(0),

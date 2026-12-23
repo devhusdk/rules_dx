@@ -34,6 +34,16 @@ mod tests {
     }
 
     #[test]
+    fn the_rule_takes_nothing_from_a_package_json_or_its_readme() {
+        let stock = read("DX_HOSTILE_CONTROL_BASE");
+        let docs = read("DX_HOSTILE_TYPEDOC");
+        for text in ["DX_SENTINEL_README", "\"packageName\": \"hostile\""] {
+            assert!(stock.contains(text), "control lacks {text}");
+            assert!(!docs.contains(text), "the docs hold {text}");
+        }
+    }
+
+    #[test]
     fn the_rule_ignores_consumer_output_options() {
         let json = dx_testing::env_file("DX_HOSTILE_TYPEDOC");
         let dir = json.parent().expect("output directory");

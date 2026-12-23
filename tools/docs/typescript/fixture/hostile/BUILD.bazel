@@ -9,6 +9,7 @@ _SRCS = glob([
     "plugins/*.mjs",
     "src/*.ts",
 ]) + [
+    "README.md",
     "package.json",
     "tsconfig.base.json",
     "tsconfig.plain.json",
@@ -57,6 +58,7 @@ typescript_doc_shard(
 
 real_source_target(
     name = "corpus_sources",
+    markdown_srcs = ["README.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

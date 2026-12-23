@@ -189,10 +189,10 @@ full_replay_aspect = aspect(
 )
 
 def replay_aspect_requiring(required):
-    """Returns a full_replay_aspect that also collects the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
+    """Returns an aspect that collects the actions action_replay_test sees and the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
     return aspect(
         implementation = _requiring_aspect_impl,
-        doc = "Collects the actions of a target and of everything behind its attributes with those of another aspect.",
+        doc = "Collects the actions of a target and its deps with those of another aspect.",
         attr_aspects = _EDGES,
         requires = [required],
     )

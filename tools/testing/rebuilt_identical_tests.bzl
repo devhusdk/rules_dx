@@ -83,7 +83,7 @@ def _reader_impl(ctx):
         arguments = [ctx.actions.args().add("fixed").add("file").add(out)],
         executable = ctx.executable._tool,
         inputs = inputs,
-        mnemonic = "RebuiltIdenticalToy",
+        mnemonic = "RebuiltIdenticalReader",
         outputs = [out],
     )
     return [DefaultInfo(files = depset([out]))] + [dep[AspectReplayInfo] for dep in ctx.attr.passed_on]
@@ -185,6 +185,9 @@ def rebuilt_identical_behaviour_test(name):
     tests = {toy: {"targets": [target]} for toy, target in toys.items()} | {
         "external_given": {"given_toolchains": ["cc"], "targets": [toys["external_given"]]},
         "listed_tool": {"targets": [toys["hidden_tool"]], "tools": [":rebuilt_identical_toy"]},
+        "unstable_intermediate": {"targets": [toys["compile_data"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
+        "unstable_missing": {"targets": [toys["fixed"]], "unstable_mnemonics": ["Missing"]},
+        "unstable_output": {"targets": [toys["random"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
     }
     env = {}
     data = []

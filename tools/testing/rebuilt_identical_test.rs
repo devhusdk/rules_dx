@@ -22,10 +22,7 @@ mod tests {
         ("ASPECT_INPUT", &[UNSEEN, "_no_action.note of "]),
         ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
         ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
-        (
-            "EXTERNAL_INTERMEDIATE",
-            &["defs.note (", REPLAY],
-        ),
+        ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
         (
             "HIDDEN_TOOL",
             &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
@@ -43,6 +40,17 @@ mod tests {
         ("TOOL_OUTPUT", &["both builds use one output of "]),
         ("TREE", &["_tree_random/sub/file (", REPLAY]),
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
+        (
+            "UNSTABLE_MISSING",
+            &["no action has the unstable mnemonic Missing"],
+        ),
+        (
+            "UNSTABLE_OUTPUT",
+            &[
+                "the unstable RebuiltIdenticalToy of ",
+                " writes a default output: ",
+            ],
+        ),
     ];
 
     const REBUILD: &str = "in the first build and the second build of";
@@ -73,6 +81,7 @@ mod tests {
             "LISTED_TOOL",
             "MODE",
             "TWO_STABLE_CONFIGURATIONS",
+            "UNSTABLE_INTERMEDIATE",
         ] {
             assert_eq!(run(toy), (true, String::new()), "{toy}");
         }

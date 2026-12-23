@@ -71,8 +71,12 @@ def rewritten_source(ctx, module, src):
     return out
 
 def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False):
-    """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with."""
+    """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with, which the launcher finds next to itself."""
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    env = toolchain.module_compile_env if native else struct(fixed = toolchain.compiler_env, mapped = [])
+    launcher_args = ctx.actions.args()
+    for value in env.mapped:
+        launcher_args.add(value.file, format = value.format)
     args = ctx.actions.args()
     args.add_all(options)
     args.add_all(sigs, before_each = "-I", expand_directories = False, map_each = _include_dir, uniquify = True)
@@ -84,14 +88,14 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
     args.add("-o", outputs[0])
     ctx.actions.run(
         executable = toolchain.compiler,
-        arguments = [args],
+        arguments = [launcher_args, args],
         inputs = depset([src] + ([cmi] if cmi else []), transitive = [sigs, toolchain.compile_stdlib]),
         outputs = outputs,
         tools = depset(transitive = [toolchain.compiler_files] + ([toolchain.native_files] if native else [])),
-        env = toolchain.cc_link_env_vars if native else toolchain.compiler_env,
+        env = env.fixed,
         mnemonic = mnemonic,
         progress_message = "Compiling OCaml %{output}",
-        execution_requirements = {} if native else PATH_MAPPED,
+        execution_requirements = PATH_MAPPED,
         toolchain = TOOLCHAIN_TYPE,
     )
 

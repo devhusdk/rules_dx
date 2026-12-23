@@ -1,12 +1,10 @@
 use super::{
-    Outputs, config_stripped, different, keep_pair, link, link_input, program_command, run_each,
-    same_output, stage_input, staged_outputs,
+    Outputs, config_stripped, different, keep_pair, link_input, run_each, same_output,
+    staged_outputs,
 };
 use dx_os_sys_core::fs::is_link;
-use dx_process_core::capture::run_checked;
 use serde_json::json;
 use std::fs;
-use std::path::Path;
 
 #[test]
 fn a_path_mapped_output_matches_its_unmapped_replay() {
@@ -65,38 +63,6 @@ fn a_source_directory_is_one_link_beside_the_inputs_inside_it() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn only_a_workspace_source_is_a_copy() {
-    let scratch = dx_test_scratch::tempdir("replay-stage");
-    let root = scratch.path().join("root");
-    for (exec_path, linked) in [
-        ("pkg/a.txt", false),
-        ("external/repo/a.txt", true),
-        ("bazel-out/cfg/bin/a.txt", true),
-    ] {
-        let source = scratch.path().join("source").join(exec_path);
-        dx_testing::write(&source, exec_path);
-        let dest = root.join(exec_path);
-        stage_input(exec_path, &source, &dest).unwrap();
-        assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
-        assert_eq!(is_link(&dest), linked, "{exec_path}");
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn a_staged_program_runs_under_the_path_bazel_gives_it() {
-    let scratch = dx_test_scratch::tempdir("replay-program");
-    let root = scratch.path();
-    let program = "external/tool/bin/sh";
-    link(Path::new("/bin/sh"), &root.join(program)).unwrap();
-    let mut command = program_command(root, program);
-    let _command = command.current_dir(root).args(["-c", "echo \"$0\""]);
-    let output = run_checked(&mut command, dx_test_wait::time_left()).unwrap();
-    assert_eq!(output.stdout_text().trim(), program);
-}
-
 #[test]
 fn a_tree_differs_in_each_file_that_is_changed_missing_or_extra() {
     let scratch = dx_test_scratch::tempdir("replay-tree");
@@ -147,4 +113,43 @@ fn every_job_runs_once_and_answers_in_order() {
     let squares: Vec<usize> = (0..100).map(|job| job * job).collect();
     assert_eq!(run_each(100, |job| job * job), squares);
     assert_eq!(run_each(0, |job| job), Vec::<usize>::new());
+}
+
+#[cfg(unix)]
+mod unix {
+    use crate::{link, program_command, stage_input};
+    use dx_os_sys_core::fs::is_link;
+    use dx_process_core::capture::run_checked;
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn only_a_workspace_source_is_a_copy() {
+        let scratch = dx_test_scratch::tempdir("replay-stage");
+        let root = scratch.path().join("root");
+        for (exec_path, linked) in [
+            ("pkg/a.txt", false),
+            ("external/repo/a.txt", true),
+            ("bazel-out/cfg/bin/a.txt", true),
+        ] {
+            let source = scratch.path().join("source").join(exec_path);
+            dx_testing::write(&source, exec_path);
+            let dest = root.join(exec_path);
+            stage_input(exec_path, &source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
+            assert_eq!(is_link(&dest), linked, "{exec_path}");
+        }
+    }
+
+    #[test]
+    fn a_staged_program_runs_under_the_path_bazel_gives_it() {
+        let scratch = dx_test_scratch::tempdir("replay-program");
+        let root = scratch.path();
+        let program = "external/tool/bin/sh";
+        link(Path::new("/bin/sh"), &root.join(program)).unwrap();
+        let mut command = program_command(root, program);
+        let _command = command.current_dir(root).args(["-c", "echo \"$0\""]);
+        let output = run_checked(&mut command, dx_test_wait::time_left()).unwrap();
+        assert_eq!(output.stdout_text().trim(), program);
+    }
 }

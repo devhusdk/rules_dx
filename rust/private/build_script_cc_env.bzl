@@ -183,7 +183,7 @@ def _build_script_cc_env_impl(ctx):
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
         "DX_BS_MSVC_LIB": _pwd_tool(msvc_lib.path) if msvc else "",
     }
-    cc_tools = {}
+    cc_tools = {"DX_BS_MSVC_LIB": struct(file = msvc_lib, prefix = "${pwd}/")} if msvc else {}
     for name in _TOOL_ACTIONS:
         for prefix, tools in [("DX_BS_HOST_", host_tools), ("DX_BS_TARGET_", target_tools)]:
             variables[prefix + name] = tools[name].path
@@ -196,7 +196,7 @@ def _build_script_cc_env_impl(ctx):
 
 build_script_cc_env = rule(
     implementation = _build_script_cc_env_impl,
-    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`. Its `ToolchainInfo.build_script_cc_tools` lets the patched `cargo_build_script` pass a `build_script_env` value that is exactly one of the cc tool variables as a path mapped runner argument.",
+    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`. Its `ToolchainInfo.build_script_cc_tools` lets the patched `cargo_build_script` pass a `build_script_env` value that is exactly one of the cc tool variables or `$(DX_BS_MSVC_LIB)` as a path mapped runner argument.",
     attrs = {
         "clang_cl": attr.label(
             doc = "The exec clang-cl, set when the target is Windows.",

@@ -92,6 +92,19 @@ def _mode_opts(features):
             return _MODE_OPTS[mode]
     return _MODE_OPTS["fastbuild"]
 
+def _compile_env(cc, env):
+    """Returns env for a path mapped compile: the values Bazel can map, which start with a generated tool, and the others without PATH, which the launcher sets."""
+    generated = {f.path: f for f in cc.all_files.to_list() if not f.is_source}
+    mapped = []
+    fixed = {}
+    for name, value in env.items():
+        path, space, flags = value.partition(" ")
+        if path in generated:
+            mapped.append(struct(file = generated[path], format = "--env=" + name + "=%s" + space + flags))
+        elif name != "PATH":
+            fixed[name] = value
+    return struct(fixed = fixed, mapped = mapped)
+
 def _native_fields(ctx, cc, features, mode, compiler_env):
     tool = lambda action: cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
     link_line = cc_common.get_memory_inefficient_command_line(
@@ -117,6 +130,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     return {
         "cc_link_env_vars": env,
         "cc_link_opts": [opt for opt in link_line if opt not in _DROPPED_LINK_OPTS] + [mode.link],
+        "module_compile_env": _compile_env(cc, env),
         "module_compile_opts": mode.native,
         "native_files": depset(drivers, transitive = [cc.all_files]),
         "target": "sys",
@@ -143,6 +157,7 @@ def _dx_ocaml_toolchain_impl(ctx):
         "compiler_files": depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.runtime_libs),
         "dllibs": ctx.files.dllibs,
         "link_stdlib": depset(ctx.files.link_stdlib),
+        "module_compile_env": struct(fixed = compiler_env, mapped = []),
         "module_compile_opts": [],
         "native_files": depset(),
         "ocamllex": ctx.file.ocamllex,

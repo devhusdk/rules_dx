@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
+load("//core:platform_key.bzl", "except_on")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -163,9 +164,9 @@ path_mapping_doc_test_exec_test = target_test(
 )
 
 def path_mapping_doc_test_exec_pair_test(name, doc_test, size = "small"):
-    """Fails when doc_test runs rustdoc differently in the exec configuration."""
+    """Fails when doc_test runs rustdoc differently in the exec configuration. On Windows it does, because tools link the static CRT."""
     _exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
-    path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size)
+    path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size, target_compatible_with = except_on(["@platforms//os:windows"]))
 
 def path_mapping_exec_pair_test(name, crate, size = "small"):
     """Fails when crate compiles differently as an exec tool."""

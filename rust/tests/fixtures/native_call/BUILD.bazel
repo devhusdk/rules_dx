@@ -74,6 +74,10 @@ rust_build_script(
     name = "native_cc_build_script",
     srcs = ["cc_build.rs"],
     aliases = aliases(),
+    build_script_env = {
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+    },
     crate_name = "native_cc_build_script",
     crate_root = "cc_build.rs",
     data = [
@@ -104,7 +108,10 @@ rust_library(
 rebuilt_identical_test(
     name = "native_cc_build_script_rebuilt_identical_test",
     size = "small",
-    given_toolchains = ["cc", "rust"],
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
     targets = [":native_cc_build_script"],
 )
@@ -117,7 +124,10 @@ build_script_flag_files(
 rebuilt_identical_test(
     name = "native_cc_flag_files_rebuilt_identical_test",
     size = "small",
-    given_toolchains = ["cc", "rust"],
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
     targets = [":native_cc_flag_files"],
 )
 

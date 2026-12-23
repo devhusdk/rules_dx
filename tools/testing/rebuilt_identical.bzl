@@ -32,12 +32,13 @@ _split = transition(
 _MAX_DEPTH = 10000
 
 _TOOLCHAINS = {
-    "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name],
+    "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
     "coreutils": ["@@+dx_pins+dx_coreutils__"],
     "julia": ["@@//julia/private/runtime:"],
     "ocaml": ["@@+ocaml+dx_ocaml_toolchains__"],
     "prost": ["@@rules_rs++crate+rrprd__"],
     "rust": ["@@rules_rs++toolchains+dx_rust_toolchains//"],
+    "zig": ["@@+zig_sdk+zig_"],
 }
 
 def _name(file):
@@ -157,17 +158,29 @@ def _pairs(first, second):
     problems += ["only the second build has %s %s: %s" % identity for identity in others if identity not in found]
     return pairs, problems
 
-def _compared_actions(variants, tools, given):
-    """Returns the manifest entries of the actions of both variants, the files they need and the problems that leave a file without a second build."""
+def _unstable_problems(pairs, files, unstable):
+    """Returns the problems with the mnemonics in unstable: one without an action hides nothing, and one that writes a default output hides a difference in the result."""
+    default = {f.path: True for f in files}
+    found = {action.mnemonic: True for action, _ in pairs}
+    return ["no action has the unstable mnemonic " + mnemonic for mnemonic in unstable if mnemonic not in found] + [
+        "the unstable %s of %s writes a default output: %s" % (action.mnemonic, action.label, _name(f))
+        for action, _ in pairs
+        if action.mnemonic in unstable
+        for f in action.outputs
+        if f.path in default
+    ]
+
+def _compared_actions(variants, tools, given, unstable):
+    """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build."""
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
     problems = _file_problems(first, second, given)
     pairs, unpaired = _pairs(first, second)
-    problems += unpaired
+    problems += unpaired + _unstable_problems(pairs, first.files, unstable)
     builds = []
     staged = []
     for action, other in pairs:
-        if action.outputs[0].path == other.outputs[0].path:
+        if action.mnemonic in unstable or action.outputs[0].path == other.outputs[0].path:
             continue
         record = json.decode(action.record)
         other_record = json.decode(other.record)
@@ -198,7 +211,7 @@ def _compared_files(label, variants):
 
 def _impl(ctx):
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_files(ctx.label, variants) if ctx.attr.in_exec else _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]))
+    compared = _compared_files(ctx.label, variants) if ctx.attr.in_exec else _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
@@ -236,6 +249,7 @@ rebuilt_identical_test = rule(
             doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
         ),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
+        "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",
             executable = True,

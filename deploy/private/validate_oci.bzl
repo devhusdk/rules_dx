@@ -1,7 +1,7 @@
 """Validators for the oci deploy rule."""
 
-load("//core:platform_key.bzl", "arch_name")
 load("//core:packaging.bzl", "only_chars")
+load("//core:platform_key.bzl", "arch_name")
 load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS")
 
 visibility("private")

@@ -1,7 +1,7 @@
 """Validators for the packagist deploy rule."""
 
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core:packaging.bzl", "only_chars")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":validate.bzl", "ALNUM")
 
 visibility("private")

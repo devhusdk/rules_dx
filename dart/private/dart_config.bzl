@@ -1,7 +1,7 @@
 """The dart_config rule and the provider the Dart quality aspects read from it."""
 
-load("//core/quality:native_config.bzl", "NATIVE_CONFIG_ATTRS", "native_config_impl")
 load("@rules_dart//dart:providers.bzl", "DartInfo")
+load("//core/quality:native_config.bzl", "NATIVE_CONFIG_ATTRS", "native_config_impl")
 
 visibility(["//core/quality/testdata", "//dart/private/quality"])
 

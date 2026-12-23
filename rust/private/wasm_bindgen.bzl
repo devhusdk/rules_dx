@@ -8,9 +8,9 @@ load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_cov
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
-load("//core/modules:versions.bzl", "RUST_EDITION")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
 visibility(["//rust", "//rust/tests/fixtures/wasm_bindgen"])

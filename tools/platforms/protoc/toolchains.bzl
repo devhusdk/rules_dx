@@ -1,7 +1,7 @@
 """The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, ungated as protobuf registered it."""
 
-load("//core/private:toolchain_target.bzl", "toolchain_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/private:toolchain_target.bzl", "toolchain_target")
 
 visibility(["//core/private"])
 

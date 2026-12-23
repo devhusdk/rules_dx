@@ -84,7 +84,7 @@ function main()
     upstream === nothing && error("not in runfiles: $(config["upstream"])")
     process = run(ignorestatus(`$upstream $ARGS`))
     records = lcov_records(config["workspace"], config["source"])
-    LCOV.writefile(ENV["COVERAGE_OUTPUT_FILE"], records)
+    LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
     exit(process.exitcode)
 end
 

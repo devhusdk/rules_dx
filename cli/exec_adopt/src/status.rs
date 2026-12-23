@@ -871,6 +871,7 @@ mod tests {
         fs::create_dir_all(root.join(".codex")).expect("dir");
         fs::write(root.join(".codex/hooks.json"), "{}\n").expect("codex");
         let lacks = setup::workspace_missing(root)
+            .expect("hooks")
             .into_iter()
             .find(|entry| entry.0 == CODEX.path)
             .map(|entry| entry.1.join("; "))

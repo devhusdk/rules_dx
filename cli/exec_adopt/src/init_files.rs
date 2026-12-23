@@ -492,7 +492,10 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
 pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
     let preset = dx_adopt::preset_drift(root);
-    let hooks = setup::workspace_missing(root);
+    let hooks = setup::workspace_missing(root).unwrap_or_else(|error| {
+        drift.other.push(error.to_string());
+        Vec::new()
+    });
     drift.other.extend(preset.other);
     for file in files {
         let path = file.path.as_str();

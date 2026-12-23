@@ -1,6 +1,6 @@
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_merge::jsonc;
 use dx_process_core::{WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV};
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -241,19 +241,21 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
         .collect()
 }
 
-#[must_use]
 #[inline]
-pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
-    HOOK_FILES
-        .into_iter()
-        .filter_map(|file| {
-            let Ok(existing) = fs::read_to_string(workspace.join(file.path)) else {
-                return None;
-            };
-            let missing = missing_entries(file, &existing);
-            (!missing.is_empty()).then_some((file.path, missing))
-        })
-        .collect()
+pub fn workspace_missing(
+    workspace: &Path,
+) -> Result<Vec<(&'static str, Vec<String>)>, PathIoError> {
+    let mut found = Vec::new();
+    for file in HOOK_FILES {
+        let Some(existing) = path_io::read_to_string_if_exists(&workspace.join(file.path))? else {
+            continue;
+        };
+        let missing = missing_entries(file, &existing);
+        if !missing.is_empty() {
+            found.push((file.path, missing));
+        }
+    }
+    Ok(found)
 }
 
 #[inline]
@@ -307,7 +309,7 @@ fn create_settings(path: &Path, file: &HookFile) -> io::Result<bool> {
 }
 
 fn read(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path)
+    Ok(path_io::read_to_string(path)?)
 }
 
 fn sync(
@@ -362,6 +364,7 @@ fn sync(
 mod tests {
     use super::*;
     use dx_test_scratch::tempdir;
+    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
@@ -417,7 +420,7 @@ mod tests {
             assert!(missing_entries(file, &text).is_empty(), "{}", file.path);
         }
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).expect("hooks"),
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -429,7 +432,7 @@ mod tests {
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!dir.path().join(CLAUDE.path).exists());
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).expect("hooks"),
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -640,7 +643,7 @@ mod tests {
     fn no_file_is_reported_when_absent() {
         let dir = tempdir("dx-worktree-setup-absent-");
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).expect("hooks"),
             Vec::<(&str, Vec<String>)>::new()
         );
     }

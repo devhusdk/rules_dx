@@ -1,11 +1,13 @@
 use crate::ops::{self, State, Warning};
-use crate::pool::Pool;
+use crate::pool::{self, Pool};
+use crate::{bazelisk, git, setup, written};
 use core::sync::atomic::Ordering;
+use core::time::Duration;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_path::state;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::*;
 
@@ -216,4 +218,75 @@ fn other_files_beside_the_records_are_not_taken_for_records() {
     }
     let listing = ops::list(&pool, &host, false).expect("list");
     assert!(listing.warnings.is_empty(), "{:?}", listing.warnings);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_an_error_naming_it_and_not_an_absent_file() {
+    type Read = fn(&Fixture, &Path) -> (PathBuf, Box<dyn Fn() -> Option<String>>);
+    let cases: [(&str, Read); 5] = [
+        ("pool marker", |fixture, _slot| {
+            let (main, cache) = (fixture.pool().main, fixture.cache.clone());
+            let marker = state::dx_dir(&fixture.pool().base).join("repo");
+            let open = move || {
+                Pool::open(&main, &cache)
+                    .err()
+                    .map(|error| error.to_string())
+            };
+            (marker, Box::new(open))
+        }),
+        ("lease record", |fixture, slot| {
+            let dir = slot.to_path_buf();
+            let hold = move || {
+                pool::hold_busy(&dir, Duration::ZERO)?
+                    .err()
+                    .map(|error| error.to_string())
+            };
+            (fixture.pool().record_path(1), Box::new(hold))
+        }),
+        ("list of copies", |_fixture, slot| {
+            let dir = slot.to_path_buf();
+            let copies = git::admin_dir(slot).expect("admin").join("dx-copies");
+            let remember = move || {
+                written::remember(&dir, &[(".env", "a".repeat(64))])
+                    .err()
+                    .map(|error| error.to_string())
+            };
+            (copies, Box::new(remember))
+        }),
+        ("hooks file", |_fixture, slot| {
+            let dir = slot.to_path_buf();
+            let missing = move || {
+                setup::workspace_missing(&dir)
+                    .err()
+                    .map(|error| error.to_string())
+            };
+            (slot.join(setup::SETTINGS), Box::new(missing))
+        }),
+        ("Bazelisk download", |fixture, _slot| {
+            let home = fixture.cache.join("bazelisk");
+            let named = home.join("downloads/metadata/bazelbuild/bazel-9.0.0-linux-x86_64");
+            let unpinned = move || {
+                bazelisk::unpinned(&home, &[], 0)
+                    .err()
+                    .map(|error| error.to_string())
+            };
+            (named, Box::new(unpinned))
+        }),
+    ];
+    for (name, read) in cases {
+        let fixture = Fixture::new();
+        let host = FakeHost::new();
+        let added =
+            ops::add(&fixture.pool(), &host, &who("s1", 10), &create("feature/a")).expect("add");
+        let (file, failure) = read(&fixture, &added.path);
+        assert_eq!(failure(), None, "{name}");
+        dx_atomic_fs::discard_file(&file);
+        fs::create_dir_all(&file).expect("a directory in its place");
+        let message = failure().expect(name);
+        assert!(
+            message.contains(&file.display().to_string()),
+            "{name}: {message}"
+        );
+        assert!(file.is_dir(), "{name}");
+    }
 }

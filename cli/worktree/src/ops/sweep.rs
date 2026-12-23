@@ -6,7 +6,7 @@ use crate::host::{
 use crate::pool::Pool;
 use core::hash::Hash;
 use dx_atomic_fs::lease::try_lock_file;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{self, PathIoError, if_exists};
 use dx_error::notice::NoticeCode;
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -286,8 +286,8 @@ fn installs_in(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Installs {
     found
 }
 
-fn root_label(install: &Path) -> io::Result<Option<RootLabel>> {
-    let text = if_exists(fs::read_to_string(install.join(LABEL_FILE)))?.unwrap_or_default();
+fn root_label(install: &Path) -> Result<Option<RootLabel>, PathIoError> {
+    let text = path_io::read_to_string_if_exists(&install.join(LABEL_FILE))?.unwrap_or_default();
     let label = text.trim();
     Ok(install
         .parent()

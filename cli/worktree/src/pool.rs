@@ -3,7 +3,7 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::{self, PathIoError, if_exists};
 use dx_error::code::ErrorCode;
 #[cfg(unix)]
 use dx_process_core::procs;
@@ -288,8 +288,7 @@ impl Pool {
             };
             let base = cache_base.join(&candidate);
             let marker = state::dx_dir(&base).join("repo");
-            let claimed = fs::read(&marker).ok();
-            match claimed {
+            match path_io::read_if_exists(&marker)? {
                 Some(bytes) if marker_matches(&bytes, &main) => {
                     return Ok(Self {
                         base,
@@ -302,7 +301,7 @@ impl Pool {
                     fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::from)?;
                     let ours = claim_marker(&marker, &marker_bytes(&main))
                         .map_err(WorktreeError::from)?
-                        || fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
+                        || marker_matches(&path_io::read(&marker)?, &main);
                     if ours {
                         return Ok(Self {
                             base,
@@ -372,7 +371,7 @@ impl Pool {
     pub fn open_slot(path: &Path) -> Option<Self> {
         let resolved = host::resolved(path);
         resolved.ancestors().skip(1).find_map(|base| {
-            let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
+            let main = marker_path(&path_io::read(&state::dx_dir(base).join("repo")).ok()?)?;
             main.is_dir().then(|| Self {
                 base: base.to_path_buf(),
                 lock_wait: POOL_LOCK_WAIT,
@@ -402,7 +401,7 @@ impl Pool {
 
     fn sibling(&self, base: PathBuf) -> Result<Option<Self>, PathBuf> {
         let marker = state::dx_dir(&base).join("repo");
-        let Ok(read) = if_exists(fs::read(&marker)) else {
+        let Ok(read) = path_io::read_if_exists(&marker) else {
             return Err(marker);
         };
         let Some(bytes) = read else {
@@ -462,14 +461,13 @@ impl Pool {
         Ok(records)
     }
 
-    fn unreadable(&self, slot: u32, error: &io::Error) -> WorktreeError {
+    fn unreadable(&self, slot: u32, error: &PathIoError) -> WorktreeError {
         let path = self.slot_path(slot);
         let shown = path.display();
         WorktreeError::refused(
             ErrorCode::RecordUnreadable,
             &format!(
-                "the lease record of slot {slot}, {}, cannot be read ({error}), so dx counts the slot as in use; repair that file, or save what you need from {shown} and run `dx worktree release --force {shown}`",
-                self.record_path(slot).display()
+                "the lease record of slot {slot} is unusable ({error}), so dx counts the slot as in use; repair that file, or save what you need from {shown} and run `dx worktree release --force {shown}`",
             ),
         )
     }
@@ -481,7 +479,7 @@ impl Pool {
     }
 
     pub(crate) fn record_path(&self, slot: u32) -> PathBuf {
-        self.meta_dir().join(format!("{slot}.json"))
+        record_file(&self.base, slot)
     }
 
     #[must_use]
@@ -730,12 +728,16 @@ fn toplevel(dir: &Path) -> Option<PathBuf> {
 fn pool_marker(dir: &Path) -> Option<PathBuf> {
     let (slot, _) = lease_for_workspace(&host::resolved(dir))?;
     let marker = state::dx_dir(slot.parent()?).join("repo");
-    marker_path(&fs::read(marker).ok()?)
+    marker_path(&path_io::read(&marker).ok()?)
 }
 
 fn slot_number(name: &str) -> Option<u32> {
     let slot = name.parse::<u32>().ok()?;
     (slot.to_string() == name).then_some(slot)
+}
+
+fn record_file(base: &Path, slot: u32) -> PathBuf {
+    state::dx_dir(base).join(format!("{slot}.json"))
 }
 
 fn busy_file(base: &Path, slot: u32) -> PathBuf {
@@ -747,7 +749,7 @@ fn used_file(base: &Path, slot: u32) -> PathBuf {
 }
 
 fn used_at(base: &Path, slot: u32) -> u64 {
-    fs::read_to_string(used_file(base, slot))
+    path_io::read_to_string(&used_file(base, slot))
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0)
@@ -766,28 +768,56 @@ fn system_now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn read_record(base: &Path, slot: u32) -> io::Result<Record> {
-    let bytes = fs::read(state::dx_dir(base).join(format!("{slot}.json")))?;
-    let record: Record = serde_json::from_slice(&bytes)?;
-    if record.slot != slot {
-        return Err(io::Error::new(
-            ErrorKind::InvalidData,
-            format!("it is the record of slot {}", record.slot),
-        ));
-    }
-    Ok(record)
+fn read_record(base: &Path, slot: u32) -> Result<Record, PathIoError> {
+    record_if_exists(base, slot)?.ok_or_else(|| PathIoError::Read {
+        path: record_file(base, slot),
+        source: ErrorKind::NotFound.into(),
+    })
+}
+
+fn record_if_exists(base: &Path, slot: u32) -> Result<Option<Record>, PathIoError> {
+    let path = record_file(base, slot);
+    let Some(bytes) = path_io::read_if_exists(&path)? else {
+        return Ok(None);
+    };
+    let checked = serde_json::from_slice(&bytes)
+        .map_err(io::Error::from)
+        .and_then(|record: Record| {
+            if record.slot == slot {
+                Ok(record)
+            } else {
+                Err(io::Error::new(
+                    ErrorKind::InvalidData,
+                    format!("it is the record of slot {}", record.slot),
+                ))
+            }
+        });
+    checked
+        .map(Some)
+        .map_err(|source| PathIoError::Read { path, source })
 }
 
 // Why: whoever holds the lock exclusively may free the slot, so a record read before the lock can be out of date.
 fn lock_then_read(base: &Path, slot: u32, wait: Duration) -> io::Result<(File, Option<Record>)> {
     let file = lease::acquire_shared_at(&busy_file(base, slot), wait)?.into_file();
-    Ok((file, read_record(base, slot).ok()))
+    Ok((file, record_if_exists(base, slot)?))
 }
 
 #[must_use]
 #[inline]
 pub fn hold_busy(workspace: &Path, wait: Duration) -> Option<Result<BusyHold, dx_error::DxError>> {
-    let (dir, record) = lease_for_workspace(workspace)?;
+    let (dir, record) = match find_lease(workspace) {
+        Ok(found) => found?,
+        Err(unread) => {
+            let error = io::Error::from(unread);
+            return Some(Err(dx_error::DxError::from_io(
+                format!(
+                    "{error}, so dx cannot tell who holds this slot; repair that file, or run dx worktree release --force"
+                ),
+                &error,
+            )));
+        }
+    };
     let base = dir.parent()?;
     Some(hold_busy_at(base, &record, wait, system_now))
 }
@@ -828,7 +858,7 @@ fn busy_error(error: &io::Error, slot: u32) -> dx_error::DxError {
             "slot {slot} is being switched by dx worktree; run the command again"
         ))
     } else {
-        dx_error::DxError::from_io(format!("cannot lock slot {slot}: {error}"), error)
+        dx_error::DxError::from_io(format!("cannot use slot {slot}: {error}"), error)
     }
 }
 
@@ -843,21 +873,24 @@ pub(crate) fn in_main_checkout(dir: &Path) -> bool {
 #[must_use]
 #[inline]
 pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
-    let mut current = Some(workspace);
-    while let Some(dir) = current {
-        let parent = dir.parent()?;
-        let slot = dir
+    find_lease(workspace).ok().flatten()
+}
+
+pub(crate) fn find_lease(workspace: &Path) -> Result<Option<(PathBuf, Record)>, PathIoError> {
+    let mut current = workspace;
+    while let Some(parent) = current.parent() {
+        let slot = current
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(slot_number);
         if let Some(number) = slot
-            && let Ok(found) = read_record(parent, number)
+            && let Some(found) = record_if_exists(parent, number)?
         {
-            return Some((dir.to_path_buf(), found));
+            return Ok(Some((current.to_path_buf(), found)));
         }
-        current = Some(parent);
+        current = parent;
     }
-    None
+    Ok(None)
 }
 
 fn marker_bytes(main: &Path) -> Vec<u8> {

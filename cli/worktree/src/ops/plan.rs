@@ -10,11 +10,11 @@ use crate::host::{
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
 use dx_atomic_fs::lease::try_lock_file;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::{DirEntry, File};
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
@@ -386,7 +386,7 @@ pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
     if !pins.complete() {
         return Vec::new();
     }
-    bazelisk::unpinned(&tool.home, &pins.known, host.now())
+    bazelisk::unpinned(&tool.home, &pins.known, host.now()).unwrap_or_default()
 }
 
 #[derive(Debug, Default)]
@@ -555,7 +555,7 @@ pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
 }
 
 fn source_checkout(dir: &Path) -> Option<PathBuf> {
-    if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
+    path_io::read_to_string_if_exists(&dir.join(SOURCE_CHECKOUT_FILE))
         .ok()
         .map(|path| path.map(PathBuf::from).unwrap_or_default())
 }
@@ -900,10 +900,8 @@ fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
 
 // Why: a Bazel server halts once this file no longer holds its process ID, so each running server has one.
 fn named_server(base: &OutputBase) -> Option<String> {
-    match fs::read_to_string(base.dir.join("server").join("server.pid.txt")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
-        read => Some(read.unwrap_or_default()),
-    }
+    path_io::read_to_string_if_exists(&base.dir.join("server").join("server.pid.txt"))
+        .unwrap_or_else(|_unread| Some(String::new()))
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {

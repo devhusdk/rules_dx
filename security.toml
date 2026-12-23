@@ -125,15 +125,7 @@ advisory = "GHSA-3g3m-2fjr-6pw4"
 package = "glob"
 set = "dx_npm"
 versions = "=10.5.0"
-reason = "Pinned to an older major by build and lint tool dependencies; the fix is glob 14.0.2, a newer major they do not accept. Not shipped."
-expires = "2027-01-28"
-
-[[exception]]
-advisory = "GHSA-3g3m-2fjr-6pw4"
-package = "glob"
-set = "dx_npm"
-versions = "=13.0.6"
-reason = "Pinned to an older major by build and lint tool dependencies; the fix is glob 14.0.2, a newer major they do not accept. Not shipped."
+reason = "Pinned to an older major by build and lint tool dependencies; the fix is glob 13.0.7, a newer major they do not accept. Not shipped."
 expires = "2027-01-28"
 
 [[exception]]
@@ -151,6 +143,158 @@ set = "dx_npm"
 versions = "=10.2.6"
 reason = "Pinned to an older major by build and lint tool dependencies; the fix is minimatch 11.0.1, a newer major they do not accept. Not shipped."
 expires = "2027-01-28"
+
+[[exception]]
+advisory = "GHSA-qxr8-q827-836c"
+package = "glob"
+set = "dx_npm"
+versions = "=13.0.7"
+reason = "Jest needs glob 13; the fix is glob 14.0.6. The ignore patterns come from the checked repository itself. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-c859-jr93-m5j4"
+package = "minimatch"
+set = "dx_npm"
+versions = "9.0.9 || 10.2.6"
+reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-3g3m-2fjr-6pw4"
+package = "glob"
+set = "dx_js_node_app"
+versions = "=10.5.0"
+reason = "Build and test tools need glob 10; the fix is glob 13.0.7. Only affects callers that cancel a search with an AbortSignal. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-qxr8-q827-836c"
+package = "glob"
+set = "dx_js_node_app"
+versions = "=13.0.7"
+reason = "Jest needs glob 13; the fix is glob 14.0.6. The ignore patterns come from the checked repository itself. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-g3hv-75wg-m249"
+package = "minimatch"
+set = "dx_js_node_app"
+versions = "9.0.9 || 10.2.6"
+reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.1. The patterns come from the checked repository itself. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-c859-jr93-m5j4"
+package = "minimatch"
+set = "dx_js_node_app"
+versions = "9.0.9 || 10.2.6"
+reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-3g3m-2fjr-6pw4"
+package = "glob"
+set = "dx_npm_tools"
+versions = "=10.5.0"
+reason = "Build and test tools need glob 10; the fix is glob 13.0.7. Only affects callers that cancel a search with an AbortSignal. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-g3hv-75wg-m249"
+package = "minimatch"
+set = "dx_npm_tools"
+versions = "9.0.9 || 10.2.6"
+reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.1. The patterns come from the checked repository itself. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-c859-jr93-m5j4"
+package = "minimatch"
+set = "dx_npm_tools"
+versions = "9.0.9 || 10.2.6"
+reason = "Build and test tools need minimatch 9 and 10; the fix is minimatch 11.0.8. Only affects matching escaped file names, and the names come from the checked repository. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-2xp8-p559-r942"
+package = "css-what"
+set = "dx_npm"
+versions = "6.2.2 || 7.0.0"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs css-what 8. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-4x64-245j-54h4"
+package = "css-what"
+set = "dx_npm"
+versions = "6.2.2 || 7.0.0"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs css-what 8. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-9j36-46c5-8qff"
+package = "css-what"
+set = "dx_npm"
+versions = "6.2.2 || 7.0.0"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs css-what 8. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-42h4-gpjh-8xhf"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-5pwf-qwq7-cwxj"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-67qx-9g9r-35qr"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-f3vc-4w2g-4762"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-pvqx-4ghw-x6gp"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-qx47-vpjg-465w"
+package = "domutils"
+set = "dx_npm"
+versions = "=3.2.2"
+reason = "Pulled by css-select 5 and 6 through svgo and node-html-parser; the fix needs domutils 4. They read only this repository's own pages at build time."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "GHSA-wp8c-jm64-5g84"
+package = "parse5"
+set = "dx_npm"
+versions = "=7.3.0"
+reason = "Pulled by jsdom 26 through jest-environment-jsdom; the fix needs parse5 8.1.1. It reads only the HTML of this repository's own tests."
+expires = "2027-06-01"
 
 [[exception]]
 advisory = "RUSTSEC-2021-0139"

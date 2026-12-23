@@ -469,7 +469,7 @@ fn write_plan(dir: &Path) -> Built {
 }
 
 fn read_plan(dir: &Path) -> Result<Built, String> {
-    planned(dir, &dir.join("assets")).map(|(built, _)| built)
+    planned(dir, &dir.join("assets"), &dir.join("assets")).map(|(built, _)| built)
 }
 
 fn replace(path: &Path, from: &str, to: &str) {
@@ -540,17 +540,25 @@ fn a_plan_without_the_sources_or_licences_of_a_file_is_refused() {
 
 #[cfg(unix)]
 #[test]
-fn a_plan_whose_file_is_a_link_is_refused() {
-    let dir = tempdir("release-plan-link");
-    let _built = write_plan(dir.path());
-    let file = dir.path().join("assets/dx-deadnix-linux-x86_64");
-    let elsewhere = dir.path().join("elsewhere");
-    std::fs::rename(&file, &elsewhere).expect("rename");
-    std::os::unix::fs::symlink(&elsewhere, &file).expect("symlink");
-    assert_eq!(
-        read_plan(dir.path()).expect_err("a link"),
-        "not a file but a link: dx-deadnix-linux-x86_64"
-    );
+fn a_plan_whose_file_is_a_link_in_either_build_is_refused() {
+    for build in ["assets", "second"] {
+        let dir = tempdir("release-plan-link");
+        let _built = write_plan(dir.path());
+        let _second = built_from(&dir.path().join("second"));
+        let file = dir.path().join(build).join("dx-deadnix-linux-x86_64");
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::rename(&file, &elsewhere).expect("rename");
+        std::os::unix::fs::symlink(&elsewhere, &file).expect("symlink");
+        assert_eq!(
+            planned(
+                dir.path(),
+                &dir.path().join("assets"),
+                &dir.path().join("second")
+            )
+            .expect_err("a link"),
+            "not a file but a link: dx-deadnix-linux-x86_64"
+        );
+    }
 }
 
 #[test]
@@ -582,6 +590,9 @@ fn a_plan_names_only_plain_assets_and_tools_once() {
     }
     for tool in ["", "A", "a-b", "../a", "a b"] {
         bad.push(format!("{{{}}}", entry("dx-a-1", "k", "r", tool)));
+    }
+    for key in ["", "a b", "a\\n", "../a"] {
+        bad.push(format!("{{{}}}", entry("dx-a-1", key, "r", "a")));
     }
     for plan in bad {
         drop(parse_plan(&plan).expect_err(&plan));

@@ -128,6 +128,8 @@ esac
                 "publish",
                 "--assets",
                 "assets",
+                "--second",
+                "second",
                 "--plan",
                 "plan",
                 "--repo",
@@ -170,8 +172,8 @@ esac
 
         fn pin(&self) -> Output {
             self.run(&[
-                "pin", "--assets", "assets", "--plan", "plan", "--dir", "branch", "--branch",
-                "topic",
+                "pin", "--assets", "assets", "--second", "second", "--plan", "plan", "--dir",
+                "branch", "--branch", "topic",
             ])
         }
 
@@ -335,10 +337,41 @@ esac
             .find_map(|line| line.split(' ').nth(2))
             .expect("an asset")
             .to_owned();
-        write_file(workspace.0.path(), &format!("assets/{asset}"), "tampered");
+        for build in ["assets", "second"] {
+            write_file(workspace.0.path(), &format!("{build}/{asset}"), "tampered");
+        }
         dx_testing::assert_exit_code(&workspace.publish(), 1);
         assert_eq!(workspace.read("calls"), "");
         assert_eq!(workspace.read(PINS), NO_PINS);
+    }
+
+    #[test]
+    fn a_plan_that_hides_a_differing_second_build_reaches_neither_github_nor_the_branch() {
+        let line = registry().lines().next().expect("an asset").to_owned();
+        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        write_file(
+            workspace.0.path(),
+            &format!("second/{asset}"),
+            "other bytes",
+        );
+        for done in [workspace.publish(), workspace.pin()] {
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(
+                stderr.contains(&format!("{tool} {platform}: {asset}: the first build")),
+                "{stderr}"
+            );
+        }
+        assert_eq!(workspace.read("calls"), "");
+        assert_eq!(
+            workspace.git(&["-C", "origin.git", "show", &format!("topic:{PINS}")]),
+            NO_PINS
+        );
     }
 
     #[test]

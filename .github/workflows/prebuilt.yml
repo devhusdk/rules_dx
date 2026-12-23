@@ -200,6 +200,11 @@ jobs:
           path: ${{ runner.temp }}/dx-prebuilt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: prebuilt-second-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dx-prebuilt-second
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: plan
           path: ${{ runner.temp }}/dx-plan
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -210,12 +215,12 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ needs.resolve.outputs.prebuilts }}
           permission-contents: write
-      - name: Check the files against the plan and publish the releases that are missing
+      - name: Compare both builds again, check the files against the plan and publish the releases that are missing
         env:
           COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
           PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --plan "$RUNNER_TEMP/dx-plan" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
+        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: branch
         with:
@@ -230,4 +235,4 @@ jobs:
       - name: Push the pins to the branch
         env:
           BRANCH: ${{ inputs.branch }}
-        run: '"$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH"'
+        run: '"$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH"'

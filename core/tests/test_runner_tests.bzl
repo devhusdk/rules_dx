@@ -60,7 +60,7 @@ def _launched_check(env, target):
     asserts.equals(env, env.ctx.workspace_name + "/" + binary, target[RunEnvironmentInfo].environment["DX_TEST_BINARY"])
     asserts.equals(env, {"resources:cpu:2": "", "resources:fake_device:1": ""}, target[testing.ExecutionInfo].requirements)
 
-_launched_test = platform_target_test(_launched_check, config_settings = _FAKE_RUNNER)
+_launched_test = platform_target_test(_launched_check, config_settings = _FAKE_RUNNER | {"//command_line_option:collect_code_coverage": False})
 
 _shard_failure_test = failure_test_rule(_FAKE_RUNNER)
 

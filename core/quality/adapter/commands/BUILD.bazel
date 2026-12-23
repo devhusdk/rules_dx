@@ -65,12 +65,16 @@ rust_test(
     coverage_lib = ":quality_commands",
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",
+    data = ["//python/private/ide:python_tool"],
+    env = {"DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/generate:dx_tool_configs",
         "//cli/path_core:dx_path_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/host:dx_host",
         "//tools/testing:dx_testing",

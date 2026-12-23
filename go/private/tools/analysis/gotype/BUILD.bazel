@@ -9,16 +9,16 @@ exports_files(
 go_library(
     name = "gotype",
     srcs = ["gotype.go"],
-    importpath = "rules_dx/go/private/tools/analysis/gotype",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/analysis/gotype",
     visibility = ["//go/private/tools/analysis:__subpackages__"],
     deps = ["//go/private/tools/analysis/unit"],
 )
 
 go_test(
     name = "gotype_test",
+    size = "small",
     srcs = ["gotype_test.go"],
     embed = [":gotype"],
-    deps = ["//go/private/tools/analysis/unit"],
 )
 
 module_srcs(name = "module_srcs")

@@ -76,15 +76,9 @@ go_test(
     ],
     embed = [":python"],
     deps = [
-        "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/merger",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -104,9 +98,18 @@ real_source_target(
         "testdata/ruff_pyproject/README.md",
         "testdata/source_only/README.md",
         "testdata/src_layout/README.md",
+        "testdata/default_visibility/README.md",
+        "testdata/pytest_coverage/README.md",
+        "testdata/runfiles_import/README.md",
+        "testdata/underscore_private/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/pyproject_no_ruff/pyproject.toml",
+        "testdata/ruff_init_owned/ruff.toml",
+        "testdata/ruff_pyproject/pyproject.toml",
+    ],
 )
 
 module_srcs(name = "module_srcs")

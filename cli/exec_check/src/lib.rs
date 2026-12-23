@@ -22,6 +22,7 @@ use dx_exec_core::failure::{Failure, error_event_of, report_problems};
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
+use dx_exec_workflow::FinishedTests;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PhaseWall, command_finished, command_started,
     error_event, nest_phase_event, notice_event, quality_started, read_event, report_event,
@@ -768,42 +769,28 @@ fn test_phases(request: &UmbrellaRequest) -> Vec<(Command, &Invocation)> {
     .collect()
 }
 
-fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        tree,
-        pid,
-        nonce,
-        out,
-        err,
-        ci,
-        audit_today,
-        actions,
-        proc_root,
-        edit_commit_json,
-    } = env;
-    let (code, complete, host) = dx_exec_workflow::execute_workflow_phase(
-        test,
-        Env {
-            workspace,
-            runner,
-            query_runner,
-            temp_dir,
-            tree,
-            pid,
-            nonce,
-            out,
-            err,
-            ci,
-            audit_today,
-            actions,
-            proc_root,
-            edit_commit_json,
-        },
-    );
+fn execute_test_phase(
+    phase: Command,
+    test: &Invocation,
+    env: Env<'_>,
+    shared: &mut UmbrellaChecks,
+) -> PhaseRun {
+    let joined = (phase == Command::Test)
+        .then(|| shared.take_tests())
+        .flatten();
+    let (code, complete, host) = match joined {
+        Some(tests) => dx_exec_workflow::report_finished_tests(
+            test,
+            env,
+            FinishedTests {
+                bep: tests.events.path(),
+                code: tests.code,
+                started: tests.started,
+                stopped: tests.stopped,
+            },
+        ),
+        None => dx_exec_workflow::execute_workflow_phase(test, env),
+    };
     PhaseRun {
         code,
         kind: test_phase_kind(code, complete, host),
@@ -1229,7 +1216,7 @@ fn execute_phase(
         .into_iter()
         .find(|&(planned, _)| planned == phase)
     {
-        execute_test_phase(test, phase_env)
+        execute_test_phase(phase, test, phase_env, shared)
     } else {
         match request.phase_quality_request(phase, phase_reports) {
             Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, Some(shared)),

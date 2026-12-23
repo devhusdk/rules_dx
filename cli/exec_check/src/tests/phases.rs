@@ -11,6 +11,7 @@ use dx_cli_testing::test_result_full_line;
 use dx_cli_testing::write_bep_artifact;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
+use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_plan::args::BuildMode;
 use dx_plan::args::Command;
 use dx_plan::plan::BAZEL_SETTINGS;
@@ -128,11 +129,20 @@ fn phase_results_complete_follows_kind() {
 }
 
 fn run_test_phase(harness: &Harness) -> (i32, PhaseKind) {
+    let request = umbrella_invocation(harness, &["check", "--output=text"])
+        .umbrella_request()
+        .expect("umbrella request");
+    let mut checks = UmbrellaChecks::verifying(&request, &[]);
     let inv = umbrella_invocation(harness, &["test", "--output=text"]);
     let runner = harness.runner();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let run = execute_test_phase(&inv, harness.env(&runner, &mut out, &mut err));
+    let run = execute_test_phase(
+        Command::Test,
+        &inv,
+        harness.env(&runner, &mut out, &mut err),
+        &mut checks,
+    );
     assert_eq!(run.effects, PhaseEffects::default());
     (run.code, run.kind)
 }

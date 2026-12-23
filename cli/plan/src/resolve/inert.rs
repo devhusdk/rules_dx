@@ -14,6 +14,8 @@ const LABEL: &str = "inert targets";
 
 const TEST_SUITE: &str = "test_suite";
 
+const TEST_CLASS_SUFFIX: &str = "_test";
+
 const FLAGS: [&str; 7] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
@@ -29,9 +31,20 @@ const FLAGS: [&str; 7] = [
 pub struct Inert {
     rules: BTreeSet<String>,
     suites: BTreeMap<String, Vec<String>>,
+    tests: BTreeSet<String>,
 }
 
 impl Inert {
+    #[must_use]
+    #[inline]
+    pub fn without_tests(&self) -> Self {
+        Self {
+            rules: self.rules.difference(&self.tests).cloned().collect(),
+            suites: BTreeMap::new(),
+            tests: BTreeSet::new(),
+        }
+    }
+
     pub(crate) fn contains(&self, name: &str) -> bool {
         self.rules.contains(name)
     }
@@ -50,6 +63,9 @@ impl Inert {
             drop(self.suites.insert(name.to_owned(), tests));
         } else if is_inert(class, class_key, dx_families::core_inert(), rules_dx_root) {
             let _inert = self.rules.insert(name.to_owned());
+            if class.ends_with(TEST_CLASS_SUFFIX) {
+                let _test = self.tests.insert(name.to_owned());
+            }
         }
     }
 }

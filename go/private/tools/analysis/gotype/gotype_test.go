@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 )
 
 func write(t *testing.T, dir, name, body string) string {

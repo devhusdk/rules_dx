@@ -28,7 +28,7 @@ pub use metrics::{
     ActionSummary, BuildTotals, MnemonicTime, RunMetrics, collect_action_summary, collect_bes_url,
     collect_build_totals, collect_bytes_received, collect_run_metrics,
 };
-pub use outputs::{OutputAccount, OutputEvents, read_output_events};
+pub use outputs::{OutputAccount, OutputEvents, TestTally, read_output_events};
 pub use test_outputs::{
     TestEventScan, TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord, UnbuiltTest,
     collect_test_events, configured_test, finished_test,
@@ -55,6 +55,7 @@ pub struct CollectorConfig {
 pub struct Foreign {
     pub aspects: BTreeSet<String>,
     pub labels: BTreeSet<String>,
+    pub unbuilt_tests: BTreeSet<String>,
 }
 
 impl Foreign {
@@ -62,9 +63,18 @@ impl Foreign {
     #[inline]
     pub fn covers(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
         aspect.is_some_and(|name| self.aspects.contains(aspect_key(name)))
-            || label
-                .and_then(target_key)
-                .is_some_and(|key| self.labels.contains(&key))
+            || label.and_then(target_key).is_some_and(|key| {
+                self.labels.contains(&key)
+                    || (aspect.is_none() && self.unbuilt_tests.contains(&key))
+            })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn covers_target(&self, label: Option<&str>) -> bool {
+        label
+            .and_then(target_key)
+            .is_some_and(|key| self.labels.contains(&key))
     }
 }
 

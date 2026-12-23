@@ -5,11 +5,11 @@ use std::path::Path;
 use super::proto::build_event::Payload;
 use super::proto::build_event_id::Id;
 use super::proto::file::File as FileKind;
-use super::proto::{NamedSetOfFiles, OutputGroup, TargetComplete};
+use super::proto::{BuildEvent, NamedSetOfFiles, OutputGroup, TargetComplete};
 use super::{
     ArtifactReader, BepError, CollectedArtifact, CollectorConfig, EventGap, EventLedger, Events,
-    TargetOutput, file_uri_to_path, is_bytestream_uri, is_path_segment, is_plain_relative,
-    local_path_for_bep_file,
+    TargetOutput, configured_test, file_uri_to_path, finished_test, is_bytestream_uri,
+    is_path_segment, is_plain_relative, local_path_for_bep_file, target_key,
 };
 
 const GAP_KINDS: &[&str] = &["targetConfigured", "targetCompleted"];
@@ -67,9 +67,52 @@ pub struct OutputEvents {
     gaps: Vec<EventGap>,
     sets: BTreeMap<String, RawSet>,
     tail: Option<(u64, String)>,
+    test_labels: BTreeSet<String>,
+    tests: TestTally,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TestTally {
+    pub aborted: usize,
+    pub failed: usize,
+    pub finished: usize,
+}
+
+impl TestTally {
+    fn observe(&mut self, event: &BuildEvent) {
+        let Some((_, passed)) = finished_test(event) else {
+            return;
+        };
+        if matches!(event.payload, Some(Payload::Aborted(_))) {
+            self.aborted = self.aborted.saturating_add(1);
+        } else {
+            self.finished = self.finished.saturating_add(1);
+            self.failed = self.failed.saturating_add(usize::from(!passed));
+        }
+    }
 }
 
 impl OutputEvents {
+    #[inline]
+    #[must_use]
+    pub const fn tests(&self) -> TestTally {
+        self.tests
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn unbuilt_tests(&self) -> BTreeSet<String> {
+        self.completions
+            .iter()
+            .filter(|completion| {
+                !completion.success
+                    && completion.aspect.is_none()
+                    && self.test_labels.contains(&completion.label)
+            })
+            .filter_map(|completion| target_key(&completion.label))
+            .collect()
+    }
+
     #[inline]
     pub fn account(
         &self,
@@ -175,6 +218,10 @@ where
 {
     while let Some((number, event)) = stream.next_event()? {
         ledger.observe(&event);
+        if let Some(label) = configured_test(&event) {
+            let _new_test = events.test_labels.insert(label.to_owned());
+        }
+        events.tests.observe(&event);
         let event_id = event.id.and_then(|wrapper| wrapper.id);
         match (event_id, event.payload) {
             (Some(Id::NamedSet(set)), payload) => {
@@ -471,7 +518,7 @@ mod tests {
         };
         let foreign = crate::Foreign {
             aspects: ["q:f.bzl%real_lint_aspect".to_owned()].into(),
-            labels: BTreeSet::new(),
+            ..crate::Foreign::default()
         };
         let account = read_output_events(events(&stream))
             .account(&config().without(foreign), &artifacts, None)
@@ -507,8 +554,8 @@ mod tests {
             files: HashMap::new(),
         };
         let foreign = crate::Foreign {
-            aspects: BTreeSet::new(),
             labels: ["//a:x".to_owned()].into(),
+            ..crate::Foreign::default()
         };
         let account = read_output_events(events(&stream))
             .account(&config().without(foreign), &artifacts, None)
@@ -524,9 +571,70 @@ mod tests {
     }
 
     #[test]
+    fn a_test_that_does_not_build_is_foreign_only_without_an_aspect() {
+        let configured = |label: &str, size: &str| {
+            serde_json::json!({
+                "id": {"targetConfigured": {"label": label}},
+                "configured": {"targetKind": "rule", "testSize": size},
+            })
+            .to_string()
+        };
+        let stream = [
+            configured("//a:t", "SMALL"),
+            configured("//a:lib", "UNKNOWN"),
+            completed("//a:t", false, ""),
+            completed("//a:lib", false, ""),
+            r#"{"id": {"targetCompleted": {"label": "//a:t", "aspect": "//q:f.bzl%lint"}}, "completed": {}}"#.to_owned(),
+            r#"{"id": {"buildFinished": {}}, "lastMessage": true}"#.to_owned(),
+        ]
+        .join("\n");
+        let read = read_output_events(events(&stream));
+        assert_eq!(read.unbuilt_tests(), ["//a:t".to_owned()].into());
+        let foreign = crate::Foreign {
+            unbuilt_tests: read.unbuilt_tests(),
+            ..crate::Foreign::default()
+        };
+        assert!(!foreign.covers_target(Some("//a:t")));
+        let artifacts = FakeArtifacts {
+            files: HashMap::new(),
+        };
+        let account = read
+            .account(&config().without(foreign), &artifacts, None)
+            .expect("account");
+        let left: Vec<(&str, Option<&str>)> = account
+            .targets
+            .iter()
+            .map(|target| (target.label.as_str(), target.aspect.as_deref()))
+            .collect();
+        assert_eq!(left, [("//a:lib", None), ("//a:t", Some("//q:f.bzl%lint"))]);
+    }
+
+    #[test]
+    fn tests_count_as_finished_only_with_a_result() {
+        let summary = |label: &str, body: &str| {
+            format!(r#"{{"id": {{"testSummary": {{"label": "{label}"}}}}, {body}}}"#)
+        };
+        let stream = [
+            summary("//a:ok", r#""testSummary": {"overallStatus": "PASSED"}"#),
+            summary("//a:flaky", r#""testSummary": {"overallStatus": "FLAKY"}"#),
+            summary("//a:bad", r#""testSummary": {"overallStatus": "FAILED"}"#),
+            summary("//a:cut", r#""aborted": {"reason": "USER_INTERRUPTED"}"#),
+        ]
+        .join("\n");
+        assert_eq!(
+            read_output_events(events(&stream)).tests(),
+            TestTally {
+                aborted: 1,
+                failed: 1,
+                finished: 3,
+            }
+        );
+    }
+
+    #[test]
     fn target_keys_name_main_repo_targets_only() {
-        assert_eq!(crate::target_key("//a/b").as_deref(), Some("//a/b:b"));
-        assert_eq!(crate::target_key("@@//a:x").as_deref(), Some("//a:x"));
+        assert_eq!(target_key("//a/b").as_deref(), Some("//a/b:b"));
+        assert_eq!(target_key("@@//a:x").as_deref(), Some("//a:x"));
         for pattern in [
             "//a/...",
             "//a:all",
@@ -535,7 +643,7 @@ mod tests {
             "@@rules_dx+//a:x",
             ":x",
         ] {
-            assert_eq!(crate::target_key(pattern), None, "{pattern}");
+            assert_eq!(target_key(pattern), None, "{pattern}");
         }
     }
 
@@ -1347,8 +1455,8 @@ mod tests {
         assert_eq!(links.targets, Vec::<TargetOutput>::new());
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
-            aspects: BTreeSet::new(),
             labels: ["//a:x".to_owned(), "//b:y".to_owned()].into(),
+            ..crate::Foreign::default()
         };
         let none = account(&config().without(foreign));
         assert!(none.targets.is_empty() && none.no_work.is_empty() && none.gaps.is_empty());

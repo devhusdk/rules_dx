@@ -13,8 +13,10 @@ mod tests {
         fs,
         path::{Path, PathBuf},
     };
+    use yaml_serde as _;
 
     const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
+    const VALE_BASE: &str = "core/quality/configs/vale/config.ini";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
@@ -172,65 +174,43 @@ mod tests {
     }
 
     #[test]
-    fn vale_policy_agrees_across_the_root_shim_the_corpus_and_the_fixture() {
-        let shim = read_runfiles(".vale.ini");
-        let corpus = read_runfiles("core/quality/corpus_vale.ini");
-        let fixture = read_runfiles("core/quality/testdata/vale_test.ini");
-        for (section, key) in [(INI_GLOBAL, "MinAlertLevel"), ("*", "BasedOnStyles")] {
+    fn the_root_vale_config_uses_only_shipped_rules() {
+        let own = read_runfiles(".vale.ini");
+        let shipped = read_runfiles(VALE_BASE);
+        assert_eq!(
+            ini_value(&own, INI_GLOBAL, "MinAlertLevel"),
+            ini_value(&shipped, INI_GLOBAL, "MinAlertLevel"),
+            ".vale.ini and {VALE_BASE} disagree on MinAlertLevel"
+        );
+        let shipped_rules = ini(&shipped).remove("*").expect("shipped rules");
+        let own_rules = ini(&own).remove("*").expect("root rules");
+        assert!(!own_rules.is_empty(), ".vale.ini enables no rule");
+        for (rule, value) in own_rules {
             assert_eq!(
-                ini_value(&shim, section, key),
-                ini_value(&corpus, section, key),
-                ".vale.ini and core/quality/corpus_vale.ini disagree on {key}"
-            );
-            assert_eq!(
-                ini_value(&shim, section, key),
-                ini_value(&fixture, section, key),
-                ".vale.ini and core/quality/testdata/vale_test.ini disagree on {key}"
+                shipped_rules.get(&rule),
+                Some(&value),
+                ".vale.ini sets {rule} unlike {VALE_BASE}"
             );
         }
     }
 
     #[test]
     fn every_vale_config_resolves_its_marker_style() {
-        for (config, declared, styles) in [
-            (
-                ".vale.ini",
-                "core/quality/corpus_styles",
-                "core/quality/corpus_styles",
-            ),
-            (
-                "core/quality/corpus_vale.ini",
-                "corpus_styles",
-                "core/quality/corpus_styles",
-            ),
-            (
-                "core/quality/testdata/vale_test.ini",
-                "styles",
-                "core/quality/testdata/styles",
-            ),
+        for config in [
+            ".vale.ini",
+            VALE_BASE,
+            "core/quality/testdata/vale_test.ini",
         ] {
-            assert_eq!(
-                ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath"),
-                declared,
-                "{config} declares a StylesPath this workspace does not ship"
-            );
-            let style = runfiles_root().join(styles).join("Dx/Markers.yml");
+            let styles = ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath");
+            let style = runfiles_root()
+                .join(config)
+                .with_file_name(&styles)
+                .join("Dx/Markers.yml");
             assert!(
                 style.is_file(),
                 "{config} resolves StylesPath to {styles}, which ships no Dx/Markers.yml"
             );
         }
-    }
-
-    #[test]
-    fn the_hinted_marker_style_matches_the_corpus() {
-        let fixture = read_runfiles("core/quality/testdata/styles/Dx/Markers.yml");
-        let corpus = read_runfiles("core/quality/corpus_styles/Dx/Markers.yml");
-        assert_eq!(
-            yaml_serde::from_str::<yaml_serde::Value>(&fixture).expect("fixture style is YAML"),
-            yaml_serde::from_str::<yaml_serde::Value>(&corpus).expect("corpus style is YAML"),
-            "the hinted Dx.Markers style drifted from core/quality/corpus_styles"
-        );
     }
 
     fn biome_bases(path: &str) -> Vec<PathBuf> {

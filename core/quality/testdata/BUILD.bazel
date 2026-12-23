@@ -1,7 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_py//py:defs.bzl", upstream_py_binary = "py_binary")
@@ -107,12 +106,6 @@ exports_files(
         "//core/quality:__subpackages__",
         "//tools/ci:__pkg__",
     ],
-)
-
-copy_file(
-    name = "vale_profile",
-    src = "//core/quality/configs/vale:config.ini",
-    out = "vale_profile/.vale.ini",
 )
 
 genrule(

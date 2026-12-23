@@ -58,6 +58,8 @@ func (t *Tree) FirstChild(n *Node, kind string) *Node {
 	return nil
 }
 
+func (t *Tree) Field(n *Node, name string) *Node { return n.ChildByFieldName(name, t.lang) }
+
 func Walk(n *Node, fn func(*Node) bool) {
 	if n == nil || !fn(n) {
 		return

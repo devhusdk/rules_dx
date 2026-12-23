@@ -961,6 +961,9 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			raw = append(raw, root)
 		}
 	}
+	for _, err := range spec.checkSplit(mains, parsedSources, binaries) {
+		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
+	}
 	if rep.Failed() {
 		return dirLibrary{}, false
 	}

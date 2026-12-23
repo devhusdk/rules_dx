@@ -28,6 +28,7 @@ type ClassLangSpec struct {
 	Tests          *TestSpec
 	TestClass      bool
 	Binary         bool
+	Binaries       *BinarySpec
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -61,7 +62,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		}
 		tests = &t
 	}
-	var binaries *BinarySpec
+	binaries := s.Binaries
 	if s.Binary {
 		binaries = &BinarySpec{MainClass: true}
 	}
@@ -112,6 +113,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			NonEmptyAttrs:  map[string]bool{"main_class": true},
 			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
 		}
+		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.Binaries != nil {
+		spec.Kinds[s.MainRule] = LibraryKindInfo()
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
 	}
 	if s.ClassIDs {

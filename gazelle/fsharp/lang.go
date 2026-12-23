@@ -19,6 +19,8 @@ var SupportedExts = []string{".fs", ".fsi"}
 
 const LibraryKind = "fsharp_library"
 
+const BinaryKind = "fsharp_binary"
+
 const TestKind = "fsharp_test"
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
@@ -27,7 +29,8 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "fsharp_binary",
+		MainRule:       BinaryKind,
+		Binaries:       &common.BinarySpec{Split: checkSplit},
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
@@ -163,15 +166,7 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 	}
 	for _, n := range nodes {
 		for _, src := range n.files {
-			content, ok := contents[src]
-			if !ok {
-				continue
-			}
-			pkg := facts[src].pkg()
-			names := ParseReferencedNames(content, pkg)
-			for _, path := range facts[src].localOpens() {
-				names = append(names, localOpenKeys(path, pkg)...)
-			}
+			names := facts[src].names(facts[src].pkg())
 			sort.Strings(names)
 			for _, name := range names {
 				dep, ok := owner[name]

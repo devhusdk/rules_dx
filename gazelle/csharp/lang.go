@@ -14,6 +14,8 @@ var SupportedExts = []string{".cs"}
 
 const unresolvedHint = "add a local library that declares the namespace or a # gazelle:resolve mapping on the full namespace"
 
+const BinaryKind = "csharp_binary"
+
 const TestKind = "csharp_test"
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
@@ -22,7 +24,8 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "csharp_binary",
+		MainRule:       BinaryKind,
+		Binaries:       &common.BinarySpec{Split: checkSplit},
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,

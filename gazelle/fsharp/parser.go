@@ -20,6 +20,7 @@ type sourceFacts struct {
 	decl    topDecl
 	hasDecl bool
 	opens   []string
+	content []byte
 }
 
 func blankOpenTypeArgs(content, masked []byte) []byte {
@@ -80,7 +81,7 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), blankOpenTypeArgs(content, masked))
 	defer tree.Release()
 	decl, ok := treeTopDecl(tree, masked)
-	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
+	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked), content: content}
 	return common.ParsedSource{
 		Package: facts.pkg(),
 		Main:    treeDefinesMain(tree),
@@ -313,7 +314,8 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 			return false
 		}
 		if tree.Type(n) == "attribute" {
-			found = strings.TrimSpace(tree.Dotted(n)) == "EntryPoint"
+			name := strings.TrimSpace(tree.Dotted(n))
+			found = strings.TrimSuffix(name[strings.LastIndex(name, ".")+1:], "Attribute") == "EntryPoint"
 			return false
 		}
 		return true

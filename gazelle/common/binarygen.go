@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ type BinarySpec struct {
 	MainClass bool
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
+	Split     func(main string, sources map[string]ParsedSource) error
 }
 
 type ExistingBinary struct {
@@ -107,6 +109,26 @@ func (b generatedBinaries) named(name string) bool {
 	return false
 }
 
+func (spec SingleDirSpec) checkSplit(mains []mainSource, library map[string]ParsedSource, generated generatedBinaries) []error {
+	if spec.Binaries == nil || spec.Binaries.Split == nil {
+		return nil
+	}
+	sources := maps.Clone(library)
+	for _, main := range mains {
+		sources[main.src] = main.parsed
+	}
+	var errs []error
+	for _, main := range mains {
+		if generated[main.src].Rule != nil {
+			continue
+		}
+		if err := spec.Binaries.Split(main.src, sources); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
+}
+
 func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src string, mains []mainSource, generated generatedBinaries) (string, error) {
 	reused := make(map[string]bool)
 	for old, existing := range generated {
@@ -121,6 +143,9 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 	stem := stemOf(src)
 	claimants := []string{path.Join(args.Rel, src)}
 	for _, name := range []string{stem, BinaryName(stem)} {
+		if name == "" {
+			continue
+		}
 		at := slices.IndexFunc(rules, func(r *rule.Rule) bool { return r.Name() == name && !reused[name] })
 		if name != libName && at < 0 {
 			return name, nil

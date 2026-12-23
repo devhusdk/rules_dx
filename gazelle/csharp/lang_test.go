@@ -74,22 +74,67 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.cs", "Main.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.cs": "namespace Demo;\n\nclass Demo {}\n",
-		"pkg/demo/Main.cs": "namespace Demo;\n\nclass Main {\n  static void Main(string[] args) {}\n}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: Main.cs defines main;")
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const main = "using Demo;\n\nHelper.Run();\n"
+	const helper = "namespace Demo;\n\npublic static class Helper {\n  public static void Run() {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Program.cs": main, "Helper.cs": helper}, Want: map[string]string{"demo.srcs": `["Helper.cs"]`, "Program": BinaryKind, "Program.srcs": `["Program.cs"]`, "Program.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"Program.cs": "class Program {\n  private static async Task Main(string[] args) => await Task.Yield();\n}\n"}, Want: map[string]string{"Program": BinaryKind, "Program.srcs": `["Program.cs"]`}},
+		fixture.Step{Write: map[string]string{"Tool.cs": "class Program {\n  static void Main() {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Helper.cs"]`, "Program": BinaryKind, "Tool.srcs": `["Tool.cs"]`}},
+		fixture.Step{Remove: []string{"Program.cs", "Tool.cs"}, Want: map[string]string{"demo": LibraryKind, "Program": "", "Tool": ""}},
+	)
 }
 
-func TestGenerateTopLevelStatementsFail(t *testing.T) {
-	regular := []string{"Demo.cs", "Program.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.cs":    "namespace Demo;\n\nclass Demo {}\n",
-		"pkg/demo/Program.cs": "using System;\n\nConsole.WriteLine(\"hi\");\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: Program.cs defines main;")
+func TestGenerateMainInFileWithoutStem(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{".cs": "return 0;\n"}, Want: map[string]string{"_bin.srcs": `[".cs"]`}},
+		fixture.Step{Remove: []string{".cs"}, Want: map[string]string{"_bin": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	const build = "csharp_binary(\n    name = \"cli\",\n    srcs = [\n        \"Options.cs\",\n        \"Program.cs\",\n    ],\n    out = \"cli\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"Options.cs": "class Options {}\n", "Program.cs": "new Options();\n", "Demo.cs": "class Demo {}\n"}, Want: map[string]string{"cli": BinaryKind, "demo.srcs": `["Demo.cs"]`, "Program": ""}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
+	}
+}
+
+func TestGenerateMainRefusesBrokenSplit(t *testing.T) {
+	const program = "namespace Demo;\n\nclass Program {\n  static void Main() { Helper.Run(); }\n}\n"
+	for _, tc := range []struct{ name, main, other, want string }{
+		{"internal type", program, "namespace Demo;\nstatic class Helper {}\n", "Program.cs defines main and gets its own csharp_binary, which cannot use the internal type Helper of Other.cs; make Helper public,"},
+		{"internal type by full name", "Acme.Demo.Helper.Run();\n", "namespace Acme.Demo;\ninternal static class Helper {}\n", "cannot use the internal type Helper of Other.cs"},
+		{"internal type argument", "var all = new System.Collections.Generic.List<Item>();\n", "record Item(int X);\n", "cannot use the internal type Item of Other.cs"},
+		{"type of the main", "class Options {}\nclass Program {\n  static void Main() {}\n}\n", "public class Other {\n  Options options;\n}\n", "Other.cs uses its type Options; move Options to a file without a main,"},
+		{"program of statements", "return 0;\n", "public class Other {\n  object log = typeof(Program);\n}\n", "Other.cs uses its type Program;"},
+		{"partial type", "partial class Program {\n  static void Main() {}\n}\n", "partial class Program {\n  void Run() {}\n}\n", "Other.cs holds another part of its type Program; put Program in one file,"},
+		{"global using of the library", "return 0;\n", "global using System;\n", "the global using in Other.cs cannot reach both the binary and the library;"},
+		{"global using of the main", "global using System;\nreturn 0;\n", "public class Other {}\n", "the global using in Program.cs cannot reach both the binary and the library;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := fixture.Refuse(t, NewLanguage(), map[string]string{"pkg/demo/Program.cs": tc.main, "pkg/demo/Other.cs": tc.other}, []string{"Other.cs", "Program.cs"})
+			fixture.WantRefusal(t, got, tc.want)
+		})
+	}
+}
+
+func TestGenerateMainAcceptsSplit(t *testing.T) {
+	const main = "class Program {\n  static void Main() { Run(); }\n  static void Run() { var x = this.Helper; }\n}\n"
+	for name, other := range map[string]string{
+		"unused internal type":      "class Hidden {}\n",
+		"member with a type name":   "class Helper {}\n",
+		"own type of the same name": "class Other {\n  class Program {}\n}\n",
+		"file-local type":           "file class Program {}\npublic class Other {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"Program.cs": main, "Other.cs": other}, Want: map[string]string{"demo.srcs": `["Other.cs"]`, "Program.deps": `[":demo"]`}},
+			)
+		})
+	}
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {

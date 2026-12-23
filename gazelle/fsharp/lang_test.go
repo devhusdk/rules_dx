@@ -282,15 +282,24 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.fs", "Main.fs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.fs": "namespace Demo\n\ntype Demo = class end\n",
-		"pkg/demo/Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "fsharp: pkg/demo: Main.fs defines main;")
-	if strings.Contains(got, "duplicate") {
-		t.Errorf("refusal = %q, want no duplicate-declaration error", got)
+func TestGenerateMainFollowsSources(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Demo.fs": "namespace Demo\n\ntype Demo = class end\n", "Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n"}, Want: map[string]string{"demo.srcs": `["Demo.fs"]`, "Main": BinaryKind, "Main.srcs": `["Main.fs"]`, "Main.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"Main.fs": "module Other.Main\n\n[<EntryPointAttribute>]\nlet private run _ = 0\n"}, Want: map[string]string{"demo.srcs": `["Demo.fs"]`, "Main": BinaryKind}},
+		fixture.Step{Remove: []string{"Main.fs"}, Want: map[string]string{"demo": LibraryKind, "Main": ""}},
+	)
+}
+
+func TestGenerateMainRefusesInternalNames(t *testing.T) {
+	for _, tc := range []struct{ name, main, other, want string }{
+		{"module", "module Program\n\n[<EntryPoint>]\nlet main _ = Helper.run ()\n", "module internal Helper\n\nlet run () = 0\n", "Program.fs defines main and gets its own fsharp_binary, which cannot use the internal Helper of Other.fs; make Helper public,"},
+		{"opened module", "module Program\n\nopen Acme.Helper\n\n[<EntryPoint>]\nlet main _ = run ()\n", "module internal Acme.Helper\n\nlet run () = 0\n", "cannot use the internal Helper of Other.fs"},
+		{"type", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item.Zero\n", "namespace Acme\n\ntype internal Item() =\n  static member Zero = 0\n", "cannot use the internal Item of Other.fs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := fixture.Refuse(t, NewLanguage(), map[string]string{"pkg/demo/Program.fs": tc.main, "pkg/demo/Other.fs": tc.other}, []string{"Other.fs", "Program.fs"})
+			fixture.WantRefusal(t, got, tc.want)
+		})
 	}
 }
 

@@ -19,6 +19,7 @@ go_library(
         "doc.go",
         "lang.go",
         "parser.go",
+        "split.go",
         "stdlib.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/csharp",
@@ -58,6 +59,7 @@ go_test(
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = [
+        "testdata/binaries/README.md",
         "testdata/entries/README.md",
         "testdata/keep_handwritten_library/README.md",
         "testdata/merge/README.md",

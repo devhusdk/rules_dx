@@ -1,4 +1,4 @@
-use super::fixtures::scratch_path;
+use super::fixtures::{scratch_path, slashed};
 use super::shard::{CLEAN, Out, Planned, SKIPPED, Shard, Texts, commands, env_value, exit, staged};
 use super::tool_case::found_in;
 use quality_exec::schema::{EXECROOT, SCRATCH};
@@ -106,7 +106,7 @@ fn terraform_initializes_offline_and_then_validates() {
                 command
                     .make_files
                     .iter()
-                    .any(|file| file.0 == config && file.1.is_empty()),
+                    .any(|file| slashed(&file.0) == config && file.1.is_empty()),
                 "{command:?}"
             );
         }
@@ -439,7 +439,7 @@ fn trivy_image_config_reports_the_image_on_the_build_file() {
     let ignored = &command
         .make_files
         .iter()
-        .find(|file| file.0.replace('\\', "/").ends_with(&args[at + 1]))
+        .find(|file| slashed(&file.0).ends_with(&args[at + 1]))
         .unwrap()
         .1;
     assert!(ignored.lines().any(|line| line == "DS-0026"), "{ignored}");

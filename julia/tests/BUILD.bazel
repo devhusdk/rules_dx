@@ -29,6 +29,8 @@ _LAZY = artifact_selects(_BRANCHES, True)
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
+_WINDOWS = ["@platforms//os:windows"]
+
 _SOURCE_EXEC = ["@platforms//os:linux"]
 
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
@@ -285,6 +287,26 @@ julia_precompile_cpu_target_test(
     target = "@dx_julia_tools//:JuliaSyntax",
 )
 
+julia_depots(
+    name = "syntax_depot",
+    testonly = True,
+    library = "@dx_julia_tools//:JuliaSyntax",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
+)
+
+rust_test(
+    name = "link_time_test",
+    size = "small",
+    srcs = ["link_time_test.rs"],
+    data = [":syntax_depot"],
+    env = {"DX_DEPOT": "$(rlocationpath :syntax_depot)"},
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
+)
+
 rebuilt_identical_test(
     name = "sysimage_identical_test",
     size = "small",
@@ -303,7 +325,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

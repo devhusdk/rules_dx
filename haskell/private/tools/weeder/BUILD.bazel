@@ -12,14 +12,9 @@ _PROJECT = [
 exports_files(_PROJECT + ["cabal.lock.json"])
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 

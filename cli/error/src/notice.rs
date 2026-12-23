@@ -39,6 +39,7 @@ notice_codes! {
     CoverageEmpty = "coverage_empty",
     CoverageSources = "coverage_sources",
     DiskLow = "disk_low",
+    FilesUnchecked = "files_unchecked",
     FindingsTruncated = "findings_truncated",
     HolderGone = "holder_gone",
     HolderRenewed = "holder_renewed",

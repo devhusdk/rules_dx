@@ -42,7 +42,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 		}
 		return []string{prefix}
 	}
-	listing := "\nreal_source_target(\n    name = \"corpus_toml\",\n    toml_srcs = [\"data/x.toml\"],\n)\n"
+	listing := "\nreal_source_target(\n    name = \"corpus_sources\",\n    toml_srcs = [\"data/x.toml\"],\n)\n"
 	for _, tc := range []struct {
 		name, rules string
 		file        string
@@ -99,9 +99,9 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 					t.Errorf("messages = %q, want %q", check.got, check.want)
 				}
 			}
-			want := map[string][]string{"corpus_starlark": {"//fixtures/a:BUILD.bazel", "//fixtures/a:defs.bzl", "BUILD.bazel"}}
+			want := map[string][]string{"corpus_sources": {"//fixtures/a:BUILD.bazel", "//fixtures/a:defs.bzl", "BUILD.bazel"}}
 			if tc.markdown != nil {
-				want["corpus_markdown"] = tc.markdown
+				want["corpus_sources"] = append(want["corpus_sources"], tc.markdown...)
 			}
 			if tc.errors == nil && !maps.EqualFunc(listed, want, slices.Equal) {
 				t.Errorf("rules = %v, want %v", listed, want)

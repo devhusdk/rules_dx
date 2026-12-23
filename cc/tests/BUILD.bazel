@@ -810,7 +810,7 @@ msvc_unavailable_tests(name = "msvc_unavailable")
 msvc_unsupported_tests(name = "msvc_unsupported")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -831,12 +831,6 @@ real_source_target(
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

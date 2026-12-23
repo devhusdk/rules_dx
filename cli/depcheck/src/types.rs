@@ -22,14 +22,6 @@ pub enum DepcheckError {
     LockJson(#[source] serde_json::Error),
     #[error("unreadable lock: {0}")]
     LockParse(String),
-    #[error("unreadable lock: {0}")]
-    LockRegex(#[source] regex::Error),
-    #[error("unreadable lock: {source}")]
-    LockToml {
-        line: Option<usize>,
-        #[source]
-        source: TomlError,
-    },
     #[error("unreadable manifest: {0}")]
     ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
@@ -106,7 +98,7 @@ impl DepcheckError {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
             Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
-            Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
+            Self::ManifestToml { line, .. } => line,
             _ => None,
         }
     }
@@ -116,20 +108,8 @@ impl DepcheckError {
     pub const fn is_in_lock(&self) -> bool {
         matches!(
             *self,
-            Self::LockFile(_)
-                | Self::LockIo(_)
-                | Self::LockJson(_)
-                | Self::LockParse(_)
-                | Self::LockRegex(_)
-                | Self::LockToml { .. }
+            Self::LockFile(_) | Self::LockIo(_) | Self::LockJson(_) | Self::LockParse(_)
         )
-    }
-
-    pub(crate) fn lock_toml(text: &str) -> impl Fn(TomlError) -> Self {
-        move |source| Self::LockToml {
-            line: toml_line(text, &source),
-            source,
-        }
     }
 
     pub(crate) fn manifest_toml(text: &str) -> impl Fn(TomlError) -> Self {
@@ -159,10 +139,8 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
             | DepcheckError::ManifestVersion(_)
-            | DepcheckError::LockToml { .. }
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
-            | DepcheckError::LockRegex(_)
             | DepcheckError::LockParse(_)
             | DepcheckError::SourcesRegex(_)
             | DepcheckError::JvmEntry

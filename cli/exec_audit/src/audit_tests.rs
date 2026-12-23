@@ -215,6 +215,30 @@ fn a_malformed_paket_lock_is_named_with_its_line() {
 }
 
 #[test]
+fn a_malformed_julia_manifest_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Julia,
+        locks: vec!["app/Manifest.toml".to_owned()],
+        manifests: Vec::new(),
+        name: "app_julia".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Manifest.toml".to_owned(),
+        "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.0.0\"\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("could not parse app/Manifest.toml: invalid lock: A has no uuid on line 2")
+    );
+}
+
+#[test]
 fn a_malformed_opam_locked_file_is_named_with_its_line() {
     let set = ResolvedSet {
         dir: String::new(),
@@ -237,6 +261,30 @@ fn a_malformed_opam_locked_file_is_named_with_its_line() {
         Some(
             "could not parse app/app.opam.locked: invalid opam.locked: has an unexpected } on line 2"
         )
+    );
+}
+
+#[test]
+fn a_malformed_package_resolved_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::SwiftPm,
+        locks: vec!["app/Package.resolved".to_owned()],
+        manifests: Vec::new(),
+        name: "app_swift".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Package.resolved".to_owned(),
+        "{\n  \"pins\": [\n    {\"identity\": \"a\"}\n  ],\n  \"version\": 3\n}\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("could not parse app/Package.resolved: invalid lock: missing field `kind` on line 3")
     );
 }
 

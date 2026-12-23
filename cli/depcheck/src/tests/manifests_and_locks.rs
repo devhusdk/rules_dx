@@ -221,20 +221,26 @@ fn haskell_manifest_reads_components_and_ranges() {
 }
 
 #[test]
-fn julia_lock_reads_both_manifest_formats() {
+fn julia_lock_maps_each_name_to_its_first_version_or_stdlib() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let v2 = dir.path().join("v2.toml");
+    let lock = dir.path().join("Manifest.toml");
     dx_testing::write(
-        &v2,
-        "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.2.3\"\n[[deps.Dates]]\nuuid = \"x\"\n",
+        &lock,
+        "manifest_format = \"2.0\"\n[[deps.A]]\nuuid = \"u1\"\npath = \"A\"\n[[deps.A]]\nuuid = \"u2\"\nversion = \"1.2.3\"\n[[deps.A]]\nuuid = \"u3\"\nversion = \"2.0.0\"\n[[deps.Dates]]\nuuid = \"u4\"\n",
     );
-    let v1 = dir.path().join("v1.toml");
-    dx_testing::write(&v1, "[[A]]\nversion = \"1.2.3\"\n");
-    for lock in [&v2, &v1] {
-        let versions = parse_julia_lock(lock).expect("parse");
-        assert_eq!(versions["A"], "1.2.3");
-    }
-    assert_eq!(parse_julia_lock(&v2).expect("parse")["Dates"], "stdlib");
+    let versions = parse_julia_lock(&lock).expect("parse");
+    assert_eq!(
+        versions.into_iter().collect::<Vec<_>>(),
+        [
+            ("A".to_owned(), "1.2.3".to_owned()),
+            ("Dates".to_owned(), "stdlib".to_owned())
+        ]
+    );
+    dx_testing::write(&lock, "[[A]]\nversion = \"1.2.3\"\n");
+    assert!(matches!(
+        parse_julia_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -251,6 +257,11 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
     assert_eq!(deps["A"].category, "prod");
     assert!(deps["W"].optional);
     assert_eq!(deps["Test"].category, "dev");
+    dx_testing::write(&project, "[deps]\nA = 1\n");
+    assert!(matches!(
+        parse_julia_manifest(&project),
+        Err(crate::DepcheckError::ManifestFile(_))
+    ));
 }
 
 #[test]
@@ -514,17 +525,35 @@ fn ruby_manifest_covers_gem_spec() {
 }
 
 #[test]
-fn swift_lock_reads_every_resolved_format() {
+fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let v1 = dir.path().join("v1.resolved");
-    dx_testing::write(
-        &v1,
-        r#"{"object":{"pins":[{"package":"Foo","repositoryURL":"https://github.com/a/Foo.git","state":{"branch":null,"revision":"abc","version":"1.0.0"}}]},"version":1}"#,
+    let lock_path = dir.path().join("Package.resolved");
+    let text = r#"{"pins":[
+        {"identity":"Tagged","kind":"remoteSourceControl","location":"https://github.com/a/tagged","state":{"revision":"r1","version":"1.0.0"}},
+        {"identity":"branched","kind":"remoteSourceControl","location":"https://github.com/a/branched","state":{"branch":"main","revision":"r2"}},
+        {"identity":"fixed","kind":"localSourceControl","location":"/src/fixed","state":{"revision":"r3"}},
+        {"identity":"mona.linkedlist","kind":"registry","location":"","state":{"version":"2.0.0"}}
+    ],"version":3}"#;
+    dx_testing::write(&lock_path, text);
+    let lock = parse_swift_lock(&lock_path).expect("lock");
+    assert_eq!(
+        lock.into_iter().collect::<Vec<_>>(),
+        [
+            ("branched", "main"),
+            ("fixed", "r3"),
+            ("mona.linkedlist", "2.0.0"),
+            ("tagged", "1.0.0"),
+        ]
+        .map(|(name, version)| (name.to_owned(), version.to_owned()))
     );
-    assert_eq!(parse_swift_lock(&v1).expect("v1")["foo"], "1.0.0");
-    let lock_path = testdata_root().join("swift/mixed/Package.resolved");
-    let lock = parse_swift_lock(&lock_path).expect("v2");
-    assert_eq!(lock["swift-argument-parser"], "1.2.3");
+    for (from, to, line) in [
+        ("\"kind\":\"localSourceControl\",", "", 4),
+        ("\"version\":3", "\"version\":1", 6),
+    ] {
+        dx_testing::write(&lock_path, text.replace(from, to));
+        let error = parse_swift_lock(&lock_path).expect_err(from);
+        assert_eq!(error.line(), Some(line), "{error}");
+    }
 }
 
 #[test]

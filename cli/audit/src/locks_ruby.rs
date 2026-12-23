@@ -1,3 +1,4 @@
+use crate::locks::sort_unique;
 use crate::vuln::{LockedPackage, split_gem_lock_version};
 use dx_error::DxError;
 use dx_lockfiles::gemfile_lock;
@@ -19,12 +20,6 @@ pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             }
         })
         .collect();
-    out.sort_by(|left, right| {
-        (&left.name, &left.version, &left.platform).cmp(&(
-            &right.name,
-            &right.version,
-            &right.platform,
-        ))
-    });
+    sort_unique(&mut out);
     Ok(out)
 }

@@ -220,11 +220,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         assert!(
             matches!(
                 malformed,
-                Some(
-                    DepcheckError::LockFile(_)
-                        | DepcheckError::LockJson(_)
-                        | DepcheckError::LockToml { .. }
-                )
+                Some(DepcheckError::LockFile(_) | DepcheckError::LockJson(_))
             ),
             "{name}: {malformed:?}"
         );

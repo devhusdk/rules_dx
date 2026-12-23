@@ -152,12 +152,13 @@ pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
 
 #[inline]
 pub fn sort_unique(out: &mut Vec<LockedPackage>) {
-    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool) {
+    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool, Option<&str>) {
         (
             &package.name,
             &package.version,
             package.is_git,
             package.is_private,
+            package.platform.as_deref(),
         )
     }
     out.sort_by(|left, right| identity(left).cmp(&identity(right)));

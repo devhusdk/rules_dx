@@ -262,7 +262,7 @@ fn an_ansible_set_locks_in_one_json_file() {
 fn julia_layout_needs_both_locks_to_name_the_same_versions() {
     let scratch = dx_test_scratch::tempdir("dx-julia-layout-");
     let dir = scratch.path().to_path_buf();
-    let manifest = "manifest_format = \"2.1\"\n[[deps.Glob]]\ngit-tree-sha1 = \"4df9f7e06108728ebf00a0a11edee4b29a482bb2\"\nversion = \"1.3.1\"\n[[deps.Dates]]\nuuid = \"x\"\nversion = \"1.11.0\"\n";
+    let manifest = "manifest_format = \"2.1\"\n[[deps.Glob]]\nuuid = \"y\"\ngit-tree-sha1 = \"4df9f7e06108728ebf00a0a11edee4b29a482bb2\"\nversion = \"1.3.1\"\n[[deps.Dates]]\nuuid = \"x\"\nversion = \"1.11.0\"\n";
     fs::write(dir.join("Manifest.toml"), manifest).expect("write");
     fs::write(
         dir.join("Manifest.bazel.json"),

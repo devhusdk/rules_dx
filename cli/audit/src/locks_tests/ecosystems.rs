@@ -444,7 +444,7 @@ fn pubspec_lock_lists_hosted_packages() {
 
 #[test]
 fn julia_manifest_lists_packages_and_skips_stdlibs() {
-    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nversion = \"0.2.0\"\n[[deps.Foo]]\nversion = \"0.1.0\"\n";
+    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000001\"\nversion = \"0.2.0\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000002\"\nversion = \"0.1.0\"\n";
     let packages = parse_julia_manifest(text).expect("parses");
     let found: Vec<(&str, &str)> = packages
         .iter()
@@ -455,22 +455,6 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
         [("Foo", "0.1.0"), ("Foo", "0.2.0"), ("HTTP", "1.10.4")]
     );
     assert!(packages.iter().all(|package| package.set == "julia"));
-}
-
-#[test]
-fn julia_manifest_format_one_is_refused() {
-    let error = parse_julia_manifest("[[HTTP]]\nversion = \"1.10.4\"\n").unwrap_err();
-    assert!(error.message().contains("format 1.0"), "{error}");
-}
-
-#[test]
-fn julia_manifest_formats_of_version_two_are_read() {
-    for (format, read) in [("2.0", true), ("2.1", true), ("3.0", false)] {
-        let text = format!(
-            "manifest_format = \"{format}\"\n[[deps.HTTP]]\nregistries = \"General\"\nversion = \"1.10.4\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n"
-        );
-        assert_eq!(parse_julia_manifest(&text).is_ok(), read, "{format}");
-    }
 }
 
 #[test]

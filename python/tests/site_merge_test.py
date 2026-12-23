@@ -1,3 +1,5 @@
+"""Imports a package that two wheels share."""
+
 import cssbeautifier
 import jsbeautifier
 

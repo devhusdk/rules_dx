@@ -1,0 +1,216 @@
+Upstream: held (aspect-build/rules_py)
+Why: A native sdist build embeds machine paths, so the same inputs give a different wheel on each host: `assert` in the interpreter's headers and debug info name files by the absolute path of the execroot, the unpacked sdist or the interpreter, which can be a symlink into the repository contents cache. `build_helper.py` passes `-ffile-prefix-map` for each of them to GCC, clang and clang-cl. A macOS extension is linked with `-Wl,-S`, because the debug map holds the path and time of each object
+diff --git a/uv/private/pep517_whl/tests/build_helper_test.py b/uv/private/pep517_whl/tests/build_helper_test.py
+index 70e7001..7191329 100644
+--- a/uv/private/pep517_whl/tests/build_helper_test.py
++++ b/uv/private/pep517_whl/tests/build_helper_test.py
+@@ -491,13 +491,13 @@ class CrossCompilerWrapperTest(unittest.TestCase):
+         with tempfile.TemporaryDirectory() as tmp:
+             wrapper = self._wrapper(tmp, is_darwin=True)
+             argv = _run_wrapper(wrapper, ["-bundle", "a.o"])
+-            self.assertEqual(["-bundle", "a.o", "-Wl,-undefined,dynamic_lookup"], argv)
++            self.assertEqual(["-bundle", "a.o", "-Wl,-undefined,dynamic_lookup", "-Wl,-S"], argv)
+ 
+     def test_darwin_target_respects_existing_dynamic_lookup(self) -> None:
+         with tempfile.TemporaryDirectory() as tmp:
+             wrapper = self._wrapper(tmp, is_darwin=True)
+             argv = _run_wrapper(wrapper, ["-bundle", "-undefined", "dynamic_lookup", "a.o"])
+-            self.assertEqual(["-bundle", "-undefined", "dynamic_lookup", "a.o"], argv)
++            self.assertEqual(["-bundle", "-undefined", "dynamic_lookup", "a.o", "-Wl,-S"], argv)
+ 
+     def test_probe_invocations_are_left_alone(self) -> None:
+         with tempfile.TemporaryDirectory() as tmp:
+@@ -1049,6 +1049,47 @@ class ClangClCompilerEnvTest(unittest.TestCase):
+         )
+ 
+ 
++class PrefixMapFlagsTest(unittest.TestCase):
++    def test_a_linked_interpreter_is_mapped_at_both_paths(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = path.realpath(tmp)
++            real = path.join(tmp, "real")
++            makedirs(real)
++            link = path.join(tmp, "link")
++            try:
++                os.symlink(real, link, target_is_directory=True)
++            except OSError:
++                self.skipTest("symlinks are not available")
++            flags = build_helper._prefix_map_flags("/execroot", "/execroot/out.tmp/w", link)
++        self.assertEqual(
++            [
++                "-ffile-prefix-map=/execroot=.",
++                "-ffile-prefix-map=/execroot/out.tmp/w=.",
++                "-ffile-prefix-map={}=python".format(link),
++                "-ffile-prefix-map={}=python".format(real),
++            ],
++            flags,
++        )
++
++    @unittest.skipIf(os.name == "nt", "the compiler wrapper is a script")
++    def test_compilers_get_the_flags(self) -> None:
++        flag = "-ffile-prefix-map=/execroot=."
++        for toolchain_flags in (False, True):
++            with self.subTest(toolchain_flags=toolchain_flags), tempfile.TemporaryDirectory() as tmp:
++                compiler = _make_executable(tmp, "clang", '#!/bin/sh\nprintf \'%s\\n\' "$@"\n')
++                with mock.patch.dict(os.environ, {"CC": compiler, "CXX": compiler}):
++                    env = build_helper._compiler_env(tmp, toolchain_flags=toolchain_flags, prefix_map_flags=[flag])
++                for key in ("CC", "CXX"):
++                    self.assertIn(flag, _run_wrapper(env[key], ["-c", "x.c"]))
++
++    def test_clang_cl_gets_the_flags(self) -> None:
++        with tempfile.TemporaryDirectory() as tmp:
++            env = {"CC": path.join(tmp, "clang-cl.exe")}
++            flags = {"cflags": [], "cxxflags": [], "ldshared_flags": []}
++            build_helper._clang_cl_env(env, tmp, flags, ["-ffile-prefix-map=C:/execroot=."])
++        self.assertEqual("/clang:-ffile-prefix-map=C:/execroot=.", env["CL"])
++
++
+ @unittest.skipIf(os.name == "nt", "the rustc wrapper is a script")
+ class RemapRustPathsTest(unittest.TestCase):
+     def _echo_rustc(self, tmp: str) -> str:
+diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
+index 0076a24..e721c06 100644
+--- a/uv/private/pep517_whl/tools/build_helper.py
++++ b/uv/private/pep517_whl/tools/build_helper.py
+@@ -9,7 +9,7 @@ Mostly exists to allow debugging.
+ from __future__ import annotations
+ 
+ from argparse import ArgumentParser
+-from collections.abc import Callable, Mapping
++from collections.abc import Callable, Mapping, Sequence
+ import atexit
+ import base64
+ import csv
+@@ -55,7 +55,7 @@ filtered_args = [arg for arg in sys.argv[1:] if arg != "{debug_flag}"]
+ sysroot = {sysroot!r}
+ if sysroot and "-isysroot" not in filtered_args:
+     filtered_args = ["-isysroot", sysroot] + filtered_args
+-os.execv("{compiler_path}", ["{compiler_path}"] + filtered_args)
++os.execv("{compiler_path}", ["{compiler_path}"] + {prefix_map_flags!r} + filtered_args)
+ """
+ 
+ 
+@@ -129,6 +129,7 @@ def _make_compiler_wrapper(
+     name: str,
+     compiler_path: str,
+     sysroot: str | None = None,
++    prefix_map_flags: Sequence[str] = (),
+ ) -> str:
+     wrapper = path.join(tmpdir, ".rules_py_compilers", name)
+     makedirs(path.dirname(wrapper), exist_ok=True)
+@@ -137,6 +138,7 @@ def _make_compiler_wrapper(
+             debug_flag=_DEBUG_FLAG,
+             compiler_path=compiler_path,
+             sysroot=sysroot,
++            prefix_map_flags=list(prefix_map_flags),
+         ))
+     chmod(wrapper, 0o755)
+     return wrapper
+@@ -375,6 +377,9 @@ if is_darwin and is_link and is_shared:
+     # unless the backend already passed it.
+     if "dynamic_lookup" not in filtered and "-Wl,-undefined,dynamic_lookup" not in filtered:
+         filtered.append("-Wl,-undefined,dynamic_lookup")
++    # The debug map names each object by its path and modification time, and
++    # the objects are gone once the wheel is built.
++    filtered.append("-Wl,-S")
+ elif is_link and exe_link_flags:
+     # LLVM-style toolchain (see the "-nostdlib++" detection in
+     # _compiler_env): clang only reaches its crt objects and runtime
+@@ -720,7 +725,12 @@ def _load_clang_cl_flags(flags_path: str, execroot_marker: str | None) -> dict[s
+     }
+ 
+ 
+-def _clang_cl_env(env: dict[str, str], tmpdir: str, flags: dict[str, list[str]]) -> None:
++def _clang_cl_env(
++    env: dict[str, str],
++    tmpdir: str,
++    flags: dict[str, list[str]],
++    prefix_map_flags: Sequence[str] = (),
++) -> None:
+     """Point setuptools' MSVC compiler at the clang-cl toolchain.
+ 
+     setuptools gets the toolchain's tools through a generated sitecustomize,
+@@ -750,7 +760,9 @@ def _clang_cl_env(env: dict[str, str], tmpdir: str, flags: dict[str, list[str]])
+         if flag == "/clang:-isystem":
+             libcxx_includes += [flag, cxx_flags[i + 1]]
+     compile_flags = [flag for flag in flags["cflags"] if flag != "-fPIC"] + libcxx_includes
+-    env["CL"] = list2cmdline([_clang_cl_path_flag(flag) for flag in compile_flags])
++    env["CL"] = list2cmdline(
++        [_clang_cl_path_flag(flag) for flag in compile_flags] + ["/clang:" + flag for flag in prefix_map_flags]
++    )
+ 
+     link_flags = []
+     ldshared = flags["ldshared_flags"]
+@@ -822,6 +834,18 @@ def _short_interpreter(
+     return base_executable
+ 
+ 
++def _prefix_map_flags(execroot: str, worktree: str, interpreter: str) -> list[str]:
++    """Flags that map the machine's directories out of the paths a C compiler embeds.
++
++    __FILE__ and debug info name headers and sources by absolute path. The
++    interpreter's headers can lie inside the execroot or, through a symlink,
++    outside it. The most specific directory comes last, which GCC and newer
++    clang releases prefer; older clang releases take the longest match.
++    """
++    directories = [(execroot, "."), (worktree, "."), (interpreter, "python"), (path.realpath(interpreter), "python")]
++    return ["-ffile-prefix-map={}={}".format(*entry) for entry in dict.fromkeys(directories)]
++
++
+ def _compiler_env(
+     tmpdir: str,
+     execroot_marker: str | None = None,
+@@ -831,6 +855,7 @@ def _compiler_env(
+     msvc: bool = False,
+     toolchain_flags: bool = False,
+     clang_cl_flags: str | None = None,
++    prefix_map_flags: Sequence[str] = (),
+ ) -> dict[str, str]:
+     env = dict(os.environ)
+     if execroot_marker:
+@@ -880,7 +905,7 @@ def _compiler_env(
+     if os.name == "nt":
+         sys.executable = _short_interpreter(env, tmpdir, sys.executable, sys._base_executable, sys.prefix, sys.path)
+     if clang_cl_flags:
+-        _clang_cl_env(env, tmpdir, _load_clang_cl_flags(clang_cl_flags, execroot_marker))
++        _clang_cl_env(env, tmpdir, _load_clang_cl_flags(clang_cl_flags, execroot_marker), prefix_map_flags)
+         msvc = True
+     if msvc:
+         # setuptools finds cl.exe through PATH, INCLUDE and LIB from the
+@@ -925,7 +950,7 @@ def _compiler_env(
+             for key in ("CFLAGS", "CXXFLAGS"):
+                 env[key] = (include_flag + " " + env.get(key, "")).strip()
+ 
+-        wrapper_flags = _get_wrapper_flags(env.get("CFLAGS", ""))
++        wrapper_flags = _get_wrapper_flags(env.get("CFLAGS", "")) + list(prefix_map_flags)
+         # A native build targets the exec host's own OS.
+         is_darwin_target = target_os == "darwin" if cross else _platform.system() == "Darwin"
+ 
+@@ -955,8 +980,8 @@ def _compiler_env(
+         cc = _make_cross_compiler_wrapper(tmpdir, "cc", cc_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags)
+         cxx = _make_cross_compiler_wrapper(tmpdir, "c++", cxx_path, wrapper_flags, is_darwin=is_darwin_target, static_runtime_archives=static_runtime, exe_link_flags=exe_link_flags)
+     else:
+-        cc = _make_compiler_wrapper(tmpdir, "cc", cc_path, sysroot)
+-        cxx = _make_compiler_wrapper(tmpdir, "c++", cxx_path, sysroot)
++        cc = _make_compiler_wrapper(tmpdir, "cc", cc_path, sysroot, prefix_map_flags)
++        cxx = _make_compiler_wrapper(tmpdir, "c++", cxx_path, sysroot, prefix_map_flags)
+ 
+     env.setdefault("CC", cc)
+     env.setdefault("CXX", cxx)
+@@ -1009,7 +1034,7 @@ def _compiler_env(
+     # a system mpicc exists, wrapped to keep the debug-flag stripping.
+     mpicc_path = shutil.which("mpicc", path=env["PATH"])
+     if mpicc_path:
+-        env.setdefault("MPICC", _make_compiler_wrapper(tmpdir, "mpicc", mpicc_path, sysroot))
++        env.setdefault("MPICC", _make_compiler_wrapper(tmpdir, "mpicc", mpicc_path, sysroot, prefix_map_flags))
+     # $AR consumers (meson, distutils, CMake) all invoke it with ar-style
+     # args, but the llvm toolchain's cpp_link_static_library tool on a darwin
+     # exec host is llvm-libtool-darwin, which only accepts libtool-style
+@@ -1900,6 +1925,7 @@ def main() -> None:
+         msvc=opts.msvc,
+         toolchain_flags=opts.toolchain_flags,
+         clang_cl_flags=opts.clang_cl_flags,
++        prefix_map_flags=_prefix_map_flags(os.getcwd(), t, sys.base_prefix),
+     )
+     if short_root:
+         _shorten_bin_dirs(build_env, short_root)

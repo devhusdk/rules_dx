@@ -243,6 +243,7 @@ real_source_target(
         "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
+        "grpc_stubs.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

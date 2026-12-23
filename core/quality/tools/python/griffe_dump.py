@@ -157,7 +157,7 @@ def stage(
             )
             raise StageError(msg)
         originals[rel] = path
-        lines.append(f"{root}/{rel}\t{_repo_relative_path(short_path)}\t{generated}\n")
+        lines.append(f"{rel}\t{_repo_relative_path(short_path)}\t{generated}\n")
     if not originals:
         msg = (
             f"python_doc_shard {target.label}: library {target.library} "
@@ -281,20 +281,29 @@ def dump(root: str, package: str, docstyle: str) -> str:
         "module": module,
     }
     text = json.dumps(document, cls=_encoder(), full=True, sort_keys=True)
-    prefix = str(pathlib.Path.cwd()).rstrip(os.sep) + os.sep
-    return json.dumps(_relativize(json.loads(text), prefix), sort_keys=True)
+    return json.dumps(_relativize(json.loads(text), _prefixes(root)), sort_keys=True)
 
 
-def _relativize(value: object, prefix: str) -> object:
-    """Return value with every path under the working directory made relative and POSIX."""
+def _prefixes(root: str) -> tuple[str, ...]:
+    """Return the absolute and the working-directory-relative spelling of the root."""
+    absolute = pathlib.Path(root).absolute()
+    spellings = [absolute]
+    if absolute.is_relative_to(pathlib.Path.cwd()):
+        spellings.append(absolute.relative_to(pathlib.Path.cwd()))
+    return tuple(f"{path}{os.sep}" for path in spellings)
+
+
+def _relativize(value: object, prefixes: tuple[str, ...]) -> object:
+    """Return value with every path under one of the prefixes made relative and POSIX."""
     if isinstance(value, str):
-        if value.startswith(prefix):
-            return pathlib.PurePath(value.removeprefix(prefix)).as_posix()
+        for prefix in prefixes:
+            if value.startswith(prefix):
+                return pathlib.PurePath(value.removeprefix(prefix)).as_posix()
         return value
     if isinstance(value, list):
-        return [_relativize(item, prefix) for item in value]
+        return [_relativize(item, prefixes) for item in value]
     if isinstance(value, dict):
-        return {key: _relativize(item, prefix) for key, item in value.items()}
+        return {key: _relativize(item, prefixes) for key, item in value.items()}
     return value
 
 

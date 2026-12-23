@@ -111,13 +111,26 @@ grpc_stubs(
 
 platform_settings(
     name = "platform_settings",
-    names = ["windows_arm64"],
+    names = [
+        "linux_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ],
 )
 
 filegroup(
     name = "bytecode",
     srcs = [":conformance"],
     output_group = "pyc",
+)
+
+filegroup(
+    name = "rust_sdist",
+    srcs = select({
+        ":linux_x86_64": ["//python/tests:rust_sdist_test"],
+        ":windows_x86_64": ["//python/tests:rust_sdist_test"],
+        "//conditions:default": [],
+    }),
 )
 
 filegroup(
@@ -150,12 +163,16 @@ dx_conformance_suite(
             ":windows_arm64": [],
             "//conditions:default": ["PySdistNativeBuild"],
         }),
-        "given_toolchains": ["cc"],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
         "targets": [
             ":bytecode",
             ":grpc_stubs",
             ":lock_hello",
             ":native_sdist",
+            ":rust_sdist",
             "//python/tests/sdist_native:docopt_test",
             "//python/tests:site_merge_test",
             "//tools/docs/python/fixture:npylib_docs",

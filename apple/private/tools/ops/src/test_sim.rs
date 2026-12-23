@@ -1,7 +1,7 @@
 use dx_error::exit_byte;
 use dx_error::tool::{Failure, Outcome, usage};
 
-use crate::simctl::{device, list};
+use crate::simctl::{device, list, runtime_id};
 use crate::util::Env;
 use crate::xcode::Tools;
 
@@ -56,10 +56,7 @@ pub fn create(
             "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset",
         ));
     }
-    let runtime = format!(
-        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
-        os.replace('.', "-")
-    );
+    let runtime = runtime_id(&os);
     let runtimes = list(tools, &["runtimes", "available"], "runtimes")?;
     if !runtimes
         .lines()

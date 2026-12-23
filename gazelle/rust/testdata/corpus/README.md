@@ -1,3 +1,3 @@
 # Corpus Enabled
 
-Verifies that `# gazelle:dx_rust_corpus true` generates corpus targets, inherited by sub-packages.
+Verifies that `# gazelle:dx_rust_corpus true` generates one corpus target per package, inherited by sub-packages.

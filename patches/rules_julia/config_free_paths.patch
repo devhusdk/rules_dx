@@ -1,0 +1,397 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -17,17 +17,14 @@
+     config = require_flag(flags, "--config")
+     manifest = require_flag(flags, "--manifest")
+     depot_flag = require_flag(flags, "--depot")
+-    depot = stable_path(depot_flag)
+     package = require_flag(flags, "--package")
+ 
+     includes, depots, _ = read_config(config)
+ 
+-    # The cache stores the path of every file it was built from, so the tree
+-    # is installed next to the depot, at a path that is the same in every build.
+-    tree = stable_path(depot_flag * ".tree")
+-    rm(tree; force = true, recursive = true)
+-    mkpath(tree)
+-    install_tree(manifest, tree)
++    # The cache stores the path of every file it was built from, so the packages
++    # are installed at a path that is the same in every build: next to the depot.
++    tree = install_beside(manifest, depot_flag)
++    depot = stable_path(basename(depot_flag))
+ 
+     # Julia writes new caches to the first depot. The tree and dependency
+     # depots follow, then the bundled depots for stdlib caches.
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -106,6 +106,27 @@
+ end
+ 
+ """
++    install_beside(manifest, output) -> String
++
++Install the tree of `manifest` at `<output>.tree`, make the directory of `output`
++the working directory and return the `stable_path` of the tree.
++
++Bazel names the configuration in the path of an output directory
++(`bazel-out/<configuration>/bin`), so a path from the execution root differs
++between two configurations that build the same files. A path from the directory
++of the output does not. Relative paths from the command line have to be resolved
++before this call.
++"""
++function install_beside(manifest::String, output::String)
++    tree = output * ".tree"
++    rm(tree; force = true, recursive = true)
++    mkpath(tree)
++    install_tree(manifest, tree)
++    cd(dirname(output))
++    return stable_path(basename(tree))
++end
++
++"""
+     fixed_slug!(compiled)
+ 
+ Rename the cache files under `compiled` (`<depot>/compiled`) so that their names
+@@ -190,14 +211,18 @@
+ collects_by_allocation() =
+     !isempty(COLLECTOR_FLAGS) && Base.JLOptions().heap_target_increment != 0
+ 
+-# The directory the process is re-run from. Julia sees paths under it and
+-# images store some of them, so it is named after the command line: the same in
+-# every build of an action, and different for actions that run at the same time.
+-# It lies in the temporary directory, so that directory is part of what the
+-# image stores and has to be the same in every build too.
++# The directory the process is re-run from. The drivers keep paths under it out
++# of what they write, but a package can store `Sys.BINDIR` while it precompiles.
++# So it is named after the command line: the same in every build of an action,
++# and different for actions that run at the same time.
+ launcher_path(key::UInt64) =
+     joinpath(tempdir(), "rules_julia_" * string(key; base = 16, pad = 16))
+ 
++# A command line without the configurations that Bazel names in output paths
++# (`bazel-out/<configuration>/bin`).
++without_configuration(args::Vector{String}) =
++    [replace(arg, r"bazel-out/[^/]+/" => "bazel-out/") for arg in args]
++
+ # The process id a launcher directory was made by, or `nothing`.
+ function launcher_owner(launcher::String)
+     try
+@@ -222,7 +247,7 @@
+ 
+ A directory left by a killed run is replaced. One in use, by the same action
+ in another build that shares the temporary directory, leaves this run a random
+-name of the same length, and an image that differs from the other build's.
++name of the same length, so the heap has the same layout.
+ """
+ function make_launcher(args::Vector{String}, root::String, cwd::String)
+     launcher = launcher_path(hash(join(args, '\0')))
+@@ -274,6 +299,43 @@
+ end
+ 
+ """
++    number_configurations(args, launcher) -> Vector{String}
++
++Return the command line `args` for a run in `<launcher>/cwd`, with a number in
++place of each entry of `bazel-out`, which are the configurations of Bazel
++(`bazel-out/<number>/bin`) and plain files such as `bazel-out/stable-status.txt`,
++also in the file that `--manifest` names.
++
++The names of two configurations can differ in length, and a string of another
++length moves the objects that are allocated after it.
++"""
++function number_configurations(args::Vector{String}, launcher::String)
++    out = joinpath(launcher, "cwd", "bazel-out")
++    islink(out) || return args
++    target = readlink(out)
++    rm(out)
++    mkdir(out)
++    names = String[]
++    function number(path)
++        name = basename(path)
++        if name ∉ names
++            push!(names, name)
++            symlink(joinpath(target, name), joinpath(out, string(length(names); pad = 4)))
++        end
++        return "bazel-out/" * string(findfirst(==(name), names); pad = 4)
++    end
++    numbered(text) = replace(text, r"bazel-out/[^/\n]+" => number)
++    args = numbered.(args)
++    i = findfirst(==("--manifest"), args)
++    if i !== nothing
++        manifest = joinpath(launcher, "manifest")
++        write(manifest, numbered(read(joinpath(launcher, "cwd", args[i+1]), String)))
++        args[i+1] = joinpath("..", "manifest")
++    end
++    return args
++end
++
++"""
+     fixed_heap_addresses!()
+ 
+ On Linux, re-run the current process with address space randomization off,
+@@ -287,7 +349,10 @@
+ lengths. The installation path and the working directory are among those
+ strings and lie in Bazel's output base, so the run is from `make_launcher`.
+ Child processes, such as the one `Base.require` starts to precompile a
+-package, inherit all three.
++package, inherit the address space and the installation, but not the working
++directory: the drivers first change to the directory of the output
++(`install_beside`). A package that stores `pwd()` while it precompiles
++therefore stores the path of the sandbox.
+ 
+ The collector picks its next heap target from allocation and collection rates
+ it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
+@@ -318,8 +383,11 @@
+     # element is the empty string after the final one.
+     argv = String.(split(read("/proc/self/cmdline", String), '\0'))
+     pop!(argv)
+-    args = argv[2:end]
++    # Images store the path of the driver, which is relative to the launcher.
++    args = [arg == PROGRAM_FILE ? stable_path(arg) : arg for arg in argv[2:end]]
+     argv = [argv[1]; COLLECTOR_FLAGS; args]
++    # The launcher is named after `args`.
++    args = without_configuration(args)
+     launcher = try
+         make_launcher(args, dirname(Sys.BINDIR), pwd())
+     catch err
+@@ -339,7 +407,8 @@
+     end
+     status = try
+         julia = joinpath(launcher, "julia", "bin", "julia")
+-        cmd = Cmd(Cmd([julia; argv[2:end]]); dir = joinpath(launcher, "cwd"))
++        args = number_configurations(argv[2:end], launcher)
++        cmd = Cmd(Cmd([julia; args]); dir = joinpath(launcher, "cwd"))
+         process = run(ignorestatus(cmd))
+         process.termsignal == 0 ? process.exitcode : 128 + process.termsignal
+     finally
+--- a/julia/private/sysimage.jl
++++ b/julia/private/sysimage.jl
+@@ -56,6 +56,27 @@
+     end
+ end
+ 
++"""
++    link_installation!(link)
++
++Make `link` a symbolic link to the Julia installation, and let `Sys.BINDIR` and
++`Sys.STDLIB` name the installation by it.
++
++The image stores the source and cache paths of the standard library packages it
++holds. The installation lies in the launcher, and two builds that share a
++temporary directory get launchers with different names. Julia sets both
++variables again when it starts from the image.
++"""
++function link_installation!(link::String)
++    root = dirname(Sys.BINDIR)
++    rm(link; force = true)
++    symlink(root, link)
++    stdlib = joinpath(link, relpath(Sys.STDLIB, root))
++    Core.eval(Sys, :(BINDIR = $(joinpath(link, "bin"))))
++    Core.eval(Sys, :(STDLIB = $stdlib))
++    return
++end
++
+ function main()
+     fixed_heap_addresses!()
+     flags = parse_flags(
+@@ -73,11 +94,12 @@
+ 
+     # The image stores the file of every method it holds, so the packages are
+     # installed at a path that is the same in every build: next to the output.
+-    # Julia makes `--output-o` absolute against the real working directory.
+-    tree = stable_path(relpath(unsafe_string(Base.JLOptions().outputo)) * ".tree")
+-    rm(tree; force = true, recursive = true)
+-    mkpath(tree)
+-    install_tree(manifest, tree)
++    # Julia makes `--output-o` absolute at startup, so it still names the same
++    # file after the change of directory.
++    output = unsafe_string(Base.JLOptions().outputo)
++    tree = install_beside(manifest, output)
++
++    Sys.islinux() && link_installation!(stable_path(basename(output) * ".julia"))
+ 
+     empty!(DEPOT_PATH)
+     configure_depots!(tree, depots)
+@@ -121,6 +143,7 @@
+ 
+ # Clear build-time state so none of it is baked into the image. Julia
+ # re-initializes all of this at startup.
++empty!(PRECOMPILE_STATEMENTS)
+ empty!(Core.ARGS)
+ empty!(Base.ARGS)
+ empty!(LOAD_PATH)
+--- a/julia/private/tests/precompile/precompile_paths_test.jl
++++ b/julia/private/tests/precompile/precompile_paths_test.jl
+@@ -1,7 +1,7 @@
+ """
+ Tests that precompiling a package gives the same output wherever the action
+ runs: the cache file names and the paths Julia sees do not depend on the
+-sandbox directory.
++sandbox directory or on the Bazel configuration.
+ """
+ 
+ using Runfiles: rlocation
+@@ -11,14 +11,16 @@
+ 
+ const DRIVER = rlocation(ENV["RULES_JULIA_PRECOMPILE"])
+ 
+-# Run the driver in `<root>/exec`, as an action does in its sandbox, and list the
+-# cache entries it writes to the depot (`compiled/<version>/<package>/<entry>`).
+-function precompile_in(root::String)
++# Run the driver in `<root>/exec`, as an action of `configuration` does in its
++# sandbox, and list the cache entries it writes to the depot
++# (`compiled/<version>/<package>/<entry>`).
++function precompile_in(root::String, configuration::String)
+     exec = mkpath(joinpath(root, "exec"))
++    out = "bazel-out/$configuration/bin"
+     mkpath(joinpath(exec, "src"))
+     # Bazel makes an action's output directory before it runs, and the driver
+     # re-runs from a mirror of the working directory as it is then.
+-    mkpath(joinpath(exec, "out"))
++    mkpath(joinpath(exec, out))
+     write(
+         joinpath(exec, "Project.toml"),
+         "name = \"stablepkg\"\nuuid = \"2d1c8e7a-6a39-4b73-9f0e-0d6f5d4d9a11\"\n",
+@@ -33,7 +35,7 @@
+     julia = Base.julia_cmd().exec[1]
+     cmd = Cmd(
+         `$julia --startup-file=no --compiled-modules=yes --pkgimages=yes $DRIVER
+-        --config config.toml --manifest manifest.txt --depot out/stablepkg.depot
++        --config config.toml --manifest manifest.txt --depot $out/stablepkg.depot
+         --package stablepkg`;
+         dir = exec,
+     )
+@@ -46,9 +48,12 @@
+     )
+     @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+ 
+-    depot = joinpath(exec, "out", "stablepkg.depot")
++    depot = joinpath(exec, out, "stablepkg.depot")
+     entries = String[]
+     for (dir, _, files) in walkdir(depot), file in files
++        if Sys.islinux()
++            @test !occursin(configuration, read(joinpath(dir, file), String))
++        end
+         parts = splitpath(relpath(joinpath(dir, file), depot))
+         push!(entries, joinpath(parts[1:min(4, length(parts))]...))
+     end
+@@ -60,9 +65,9 @@
+         dir_a = mktempdir(prefix = "rules_julia_a_")
+         dir_b = mktempdir(prefix = "rules_julia_b_")
+         try
+-            files = precompile_in(dir_a)
++            files = precompile_in(dir_a, "k8-fastbuild-ST-0a1b2c3d4e5f")
+             @test length(files) >= 2
+-            @test files == precompile_in(dir_b)
++            @test files == precompile_in(dir_b, "k8-fastbuild-ST-5f4e3d2c1b0a")
+             @test all(contains("_rules."), files)
+         finally
+             rm(dir_a; force = true, recursive = true)
+@@ -79,6 +84,37 @@
+         end
+     end
+ 
++    @testset "without_configuration" begin
++        args = ["--output-o=bazel-out/k8-fastbuild-ST-0a1b2c3d4e5f/bin/a.o", "src/a.jl"]
++        @test without_configuration(args) == ["--output-o=bazel-out/bin/a.o", "src/a.jl"]
++    end
++
++    @testset "number_configurations" begin
++        numbered(configuration) = mktempdir() do root
++            file = "bazel-out/$configuration/bin/a.jl"
++            mkpath(joinpath(root, "exec", dirname(file)))
++            write(joinpath(root, "exec", file), "a")
++            write(joinpath(root, "exec", "bazel-out", "status.txt"), "b")
++            write(
++                joinpath(root, "exec", "in"),
++                "status.txt bazel-out/status.txt\na.jl $file\n",
++            )
++            mkpath(joinpath(root, "cwd"))
++            symlink(joinpath(root, "exec", "in"), joinpath(root, "cwd", "in"))
++            symlink(joinpath(root, "exec", "bazel-out"), joinpath(root, "cwd", "bazel-out"))
++            args = number_configurations(["--out=$file", "--manifest", "in"], root)
++            manifest = read(joinpath(root, "cwd", args[3]), String)
++            lines = split.(split(manifest, '\n'; keepempty = false))
++            @test first.(lines) == ["status.txt", "a.jl"]
++            contents = [read(joinpath(root, "cwd", line[2]), String) for line in lines]
++            @test contents == ["b", "a"]
++            return args, manifest
++        end
++        if Sys.islinux()
++            @test numbered("k8-fastbuild") == numbered("k8-fastbuild-ST-0a1b2c3d4e5f")
++        end
++    end
++
+     @testset "fixed_slug!" begin
+         mktempdir() do compiled
+             entry = mkpath(joinpath(compiled, "v1.13", "Pkg"))
+--- a/julia/private/tests/sysimage/sysimage_paths_test.jl
++++ b/julia/private/tests/sysimage/sysimage_paths_test.jl
+@@ -1,6 +1,7 @@
+ """
+-Tests that the system image driver stores no path of the directory it runs in,
+-so building the same image elsewhere does not change the paths in it.
++Tests that the system image driver stores no path of the directory it runs in and
++no name of the Bazel configuration, so building the same image elsewhere does not
++change the paths in it.
+ """
+ 
+ using Runfiles: rlocation
+@@ -12,10 +13,12 @@
+     root = realpath(mktempdir(prefix = "rules_julia_sysimage_test_"))
+     try
+         exec = mkpath(joinpath(root, "exec"))
++        configuration = "k8-fastbuild-ST-0a1b2c3d4e5f"
++        out = "bazel-out/$configuration/bin"
+         mkpath(joinpath(exec, "src"))
+         # Bazel makes an action's output directory before it runs, and the
+         # driver re-runs from a mirror of the working directory as it is then.
+-        mkpath(joinpath(exec, "out"))
++        mkpath(joinpath(exec, out))
+         write(joinpath(exec, "src", "pathpkg.jl"), "module pathpkg\nanswer() = 42\nend\n")
+         write(joinpath(exec, "manifest.txt"), "_main/pkg/src/pathpkg.jl src/pathpkg.jl\n")
+         write(
+@@ -23,13 +26,20 @@
+             "includes = [\"_main/pkg/src\"]\ndepots = []\n",
+         )
+ 
++        # A statements file that a rule generates lies in the output directory.
++        write(
++            joinpath(exec, out, "statements.jl"),
++            "precompile(Tuple{typeof(sin), Float64})\n",
++        )
++
+         julia = Base.julia_cmd().exec[1]
+         sysimage = unsafe_string(Base.JLOptions().image_file)
+         cmd = Cmd(
+             `$julia --startup-file=no --history-file=no --threads=1
+             --sysimage=$sysimage
+-            --output-o=out/image.sysimage.a $DRIVER --config config.toml
+-            --manifest manifest.txt --package pathpkg`;
++            --output-o=$out/image.sysimage.a $DRIVER --config config.toml
++            --manifest manifest.txt --package pathpkg
++            --precompile-statements $out/statements.jl`;
+             dir = exec,
+         )
+         cmd = addenv(
+@@ -40,14 +50,16 @@
+         )
+         @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+ 
+-        archive = joinpath(exec, "out", "image.sysimage.a")
++        archive = joinpath(exec, out, "image.sysimage.a")
+         @test isfile(archive)
+ 
+         if Sys.islinux()
+-            @test isdir(joinpath(exec, "out", "image.sysimage.a.tree"))
++            @test isdir(joinpath(exec, out, "image.sysimage.a.tree"))
+             image = read(archive, String)
+             @test !occursin(root, image)
+-            @test occursin("/proc/self/cwd/out/image.sysimage.a.tree", image)
++            @test !occursin(configuration, image)
++            @test !occursin(joinpath(tempdir(), "rules_julia_"), image)
++            @test occursin("/proc/self/cwd/image.sysimage.a.tree", image)
+         end
+     finally
+         rm(root; force = true, recursive = true)

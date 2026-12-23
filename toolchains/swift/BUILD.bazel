@@ -24,8 +24,8 @@ toolchain(
     target_settings = [
         "@rules_dx//config:toolchains_on",
     ],
-    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_aarch64_aarch64",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_linux_arm64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )
 
 toolchain(
@@ -35,8 +35,8 @@ toolchain(
     target_settings = [
         "@rules_dx//config:toolchains_on",
     ],
-    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_x86_64_x86_64",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_linux_x86_64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )
 
 toolchain(
@@ -47,7 +47,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
     ],
     toolchain = "@dx_swift_windows_aarch64//:swift_toolchain_exec",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )
 
 toolchain(
@@ -58,7 +58,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
     ],
     toolchain = "@dx_swift_windows_x86_64//:swift_toolchain_exec",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )
 
 toolchain(
@@ -68,8 +68,8 @@ toolchain(
     target_settings = [
         "@rules_dx//config:toolchains_on",
     ],
-    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_aarch64_x86_64",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_linux_arm64_to_linux_x86_64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )
 
 toolchain(
@@ -79,6 +79,28 @@ toolchain(
     target_settings = [
         "@rules_dx//config:toolchains_on",
     ],
-    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_x86_64_aarch64",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_linux_x86_64_to_linux_arm64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
+)
+
+toolchain(
+    name = "r97_macos_arm64_to_linux_arm64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("linux_arm64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+    ],
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_macos_arm64_to_linux_arm64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
+)
+
+toolchain(
+    name = "r97_macos_arm64_to_linux_x86_64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_settings = [
+        "@rules_dx//config:toolchains_on",
+    ],
+    toolchain = "@dx_swift_toolchain_impl//:swift_toolchain_macos_arm64_to_linux_x86_64",
+    toolchain_type = "@rules_dx//swift/private/toolchain:toolchain_type",
 )

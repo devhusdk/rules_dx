@@ -1,3 +1,5 @@
 import clsx from "clsx";
 
-console.log(clsx("hello", { lock: true }));
+declare const process: { stdout: { write: (text: string) => void } };
+
+process.stdout.write(`${clsx("hello", { lock: true })}\n`);

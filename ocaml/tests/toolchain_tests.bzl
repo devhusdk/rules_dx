@@ -1,36 +1,27 @@
 """OCaml toolchain pin and acquisition tests."""
 
-load("//core:toolchain.bzl", "hub_checks")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
-load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
+load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "dist_repository_name", "dune_package_build", "hub_build", "toolchains_build")
+load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
 
 visibility("private")
 
-def _constraints(toolchains, cell_target, toolchain_type):
-    """Returns the compatibility attributes of the linux_x86_64 toolchain of cell_target with the type."""
-    toolchain = "@" + dist_repository_name("linux_x86_64") + "//:" + cell_target
-    found = [call.kwargs for call in toolchains if call.kwargs.get("toolchain") == toolchain and call.kwargs.get("toolchain_type") == str(Label(toolchain_type))]
-    if len(found) != 1:
-        return "{} toolchains of {} for {}".format(len(found), toolchain_type, toolchain)
-    return {key: value for key, value in found[0].items() if key.endswith("_compatible_with")}
-
 def _checks():
-    toolchains = [call for call in build_targets(toolchains_build()).values() if call.kind == "toolchain"]
+    registered = LANGS["ocaml"]["toolchains"]
     hub = build_targets(hub_build())
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
-    return hub_checks(toolchains_build(), str(Label("//ocaml:toolchain_type")), 2 * len([e for c in OCAML_CELLS.values() for e in c.emitters]) + len(OCAML_CELLS), ["@rules_ocaml"]) + [
+    return [
+        expect_equal("every cell has a registered toolchain", {platform: ["sys", "vm"] for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
-        expect_equal("the profile toolchain shares the emitter constraints", _constraints(toolchains, "sys_profile", "//ocaml:profile_toolchain_type"), _constraints(toolchains, "sys", "//ocaml:toolchain_type")),
-        expect_equal("the exec toolchain needs only an OCaml exec cell", _constraints(toolchains, "vm", EXEC_TOOLCHAIN_TYPE), {"exec_compatible_with": ["@platforms//os:linux", "@platforms//cpu:x86_64"]}),
         expect_equal("stdlib_cmis falls back to the empty none filegroup", [hub["stdlib_cmis"].kwargs["actual"].args[0]["//conditions:default"], hub["none"].kind, hub["none"].kwargs.get("srcs", [])], [":none", "filegroup", []]),
         expect_equal("the hub holds no toolchain", [name for name, call in hub.items() if call.kind == "toolchain"], []),
         expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd", "zstd-static"]),
@@ -90,6 +81,19 @@ def _checks():
                 "PATH": "bin/tc_cc",
             },
         ),
+        expect_equal(
+            "macOS asks a linker that knows the flag for a reproducible output",
+            native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, reproducible = True),
+            {
+                "CONDA_OCAML_AR": "x/libtool",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
+                "CONDA_OCAML_CC": "clang",
+                "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -Wl,-reproducible",
+                "CONDA_OCAML_MKEXE": "ld-clang -Wl,-reproducible",
+                "DX_OCAML_LIBTOOL": "x/libtool",
+                "PATH": "bin/tc_cc",
+            },
+        ),
         expect_equal("conda stem", conda_stem("https://x/linux-64/zstd-1.5.7-h_7.conda"), "zstd-1.5.7-h_7"),
         expect_equal("root files keep a dot prefix", relative_prefix("ld.conf"), "."),
         expect_equal("nested files climb to the root", relative_prefix("lib/ocaml/ld.conf"), "../.."),
@@ -118,7 +122,6 @@ def _checks():
         expect_equal("crowbar default", [str(pick_annotation("crowbar", {}).build_file), pick_annotation("crowbar", {}).strip_prefix], [str(Label("//ocaml/private:crowbar.BUILD.bazel")), ""]),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "", strip_prefix = "")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
-        expect_equal("toolchain fields gain extras", toolchain_fields(struct(a = 1), {"b": 2}), {"a": 1, "b": 2}),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

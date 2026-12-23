@@ -1,6 +1,6 @@
 """Quality taxonomy: every family with its file classes."""
 
-load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 
 visibility("private")
 
@@ -12,7 +12,7 @@ CORE_TAXONOMY = {
 LANG_JSON_FAMILIES = {
     row["quality"].get("family", lang): row["quality"]["classes"]
     for lang, row in LANGS.items()
-    if "classes" in row.get("quality", {})
+    if row.get("quality", {}).get("classes")
 }
 
 _ROWS = CORE_TAXONOMY | LANG_JSON_FAMILIES

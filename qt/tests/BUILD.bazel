@@ -14,6 +14,7 @@ load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load(":cell_tests.bzl", "qt_cell_tests")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
 
@@ -41,7 +42,7 @@ cc_binary(
         ["-fPIC"],
     ),
     data = ["@dx_qt//:qml_imports"],
-    # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without (cl.exe then misses QCoreApplication).
+    # Why: the Qt cells export external include paths, and without this feature cl.exe does not find QCoreApplication.
     features = ["external_include_paths"],
     linkstatic = False,
     local_defines = ['DX_QT_PINNED_VERSION=\\"' + QT_VERSION + '\\"'],
@@ -226,7 +227,10 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
-    ],
+    ] + on_os(
+        [],
+        macos = ["//tools/testing:dx_testing_artifacts"],
+    ),
 )
 
 rust_test(
@@ -523,6 +527,8 @@ qt_metadata_tests(
 
 qt_rules_tests(name = "rules_test")
 
+qt_cell_tests(name = "cell_tests")
+
 rust_test(
     name = "tool_dylibs_test",
     size = "small",
@@ -537,7 +543,7 @@ rust_test(
         "@dx_qt//:uic",
     ],
     target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = ["//tools/testing:dx_testing_artifacts"],
 )
 
 starlark_test(
@@ -550,13 +556,16 @@ starlark_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "cell_tests.bzl",
         "rules_tests.bzl",
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
@@ -602,7 +611,10 @@ qt_cc_test(
             "@platforms//os:" + os,
             "@platforms//cpu:" + cpu,
         ],
-        deps = (["//cli/os_sys_core:dx_os_sys_core"] if os == "macos" else []) + [
+        deps = ([
+            "//apple/private/tools/ops",
+            "//cli/os_sys_core:dx_os_sys_core",
+        ] if os == "macos" else []) + [
             "//cli/test_scratch:dx_test_scratch",
             "//deploy/private:dx_deploy_tools",
             "//tools/testing:dx_testing",
@@ -616,13 +628,6 @@ qt_cc_test(
         ("windows_arm64", "windows", "arm64", "", "Qt6Core.dll"),
     ]
 ]
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(
     name = "module_srcs",

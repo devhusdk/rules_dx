@@ -1,5 +1,6 @@
 use crate::backend::{BackendError, UV_BIN_VAR};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 
 #[test]
 fn backend_error_names_its_code_once() {
@@ -10,17 +11,17 @@ fn backend_error_names_its_code_once() {
                 set: set(),
                 reason: "why",
             },
-            "unsupported",
+            ErrorCode::UpdateSetUnsupported,
             "unsupported selective update for go: why",
         ),
         (
             BackendError::OfflineRequired { set: set() },
-            "offline_required",
+            ErrorCode::OfflineRequired,
             "offline_required: cannot update go without network (re-run without --offline once connected)",
         ),
         (
             BackendError::FrozenLocked { set: set() },
-            "frozen_locked",
+            ErrorCode::FrozenLocked,
             "frozen_locked: cannot change go resolution while frozen (re-run without --frozen to allow resolver changes)",
         ),
         (
@@ -28,7 +29,7 @@ fn backend_error_names_its_code_once() {
                 set: set(),
                 path: "p".to_owned(),
             },
-            "invalid_path",
+            ErrorCode::InvalidPath,
             "invalid_path: cannot update go: p is not valid UTF-8",
         ),
         (
@@ -36,7 +37,7 @@ fn backend_error_names_its_code_once() {
                 set: set(),
                 tool: "opam",
             },
-            "no_cache_dir",
+            ErrorCode::NoCacheDir,
             "no_cache_dir: cannot run opam for go: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory",
         ),
         (
@@ -47,22 +48,22 @@ fn backend_error_names_its_code_once() {
                 what: "uv",
                 detail: None,
             },
-            "backend_unavailable",
+            ErrorCode::BackendUnavailable,
             "backend_unavailable: cannot run uv for go: set DX_UV_BIN to the absolute path of uv; PATH is never searched",
         ),
         (
             BackendError::Hubs {
-                detail: "dx.toml: bad".to_owned(),
+                detail: DxError::failure("dx.toml: bad"),
             },
-            "setup_hubs",
+            ErrorCode::SetupHubs,
             "dx.toml: bad",
         ),
     ];
-    let got: Vec<(&str, String)> = cases
+    let got: Vec<(ErrorCode, String)> = cases
         .iter()
         .map(|(error, _, _)| (error.code(), error.coded()))
         .collect();
-    let want: Vec<(&str, String)> = cases
+    let want: Vec<(ErrorCode, String)> = cases
         .iter()
         .map(|&(_, code, coded)| (code, coded.to_owned()))
         .collect();

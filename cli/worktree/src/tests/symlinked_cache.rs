@@ -1,6 +1,8 @@
 use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops;
+use dx_error::code::ErrorCode;
+use dx_path::state;
 use std::fs;
 
 use super::*;
@@ -27,7 +29,7 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
     host.live(10);
     let (cache, _, path) = cache_fixture(&fixture, &host, &pool);
     fs::remove_dir_all(&cache).expect("remove");
-    fs::create_dir_all(path.join(".dx").join("plain")).expect("plain");
+    fs::create_dir_all(state::local_dir(&path).join("plain")).expect("plain");
     let real = fixture.cache.join("elsewhere");
     fs::create_dir_all(&real).expect("real");
     fs::write(
@@ -35,9 +37,32 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     )
     .expect("tag");
-    dx_os_sys_core::fs::link_dir(&real, &path.join(".dx").join("link")).expect("link");
+    dx_os_sys_core::fs::link_dir(&real, &state::local_dir(&path).join("link")).expect("link");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert!(plan.caches.is_empty(), "{:?}", plan.caches);
+}
+
+#[test]
+fn prune_deletes_nothing_through_a_cache_dir_linked_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let (cache, _, path) = cache_fixture(&fixture, &host, &pool);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(plan.caches.len(), 1);
+    let shared = fixture.cache.join("shared");
+    fs::rename(path.join(state::CACHE_DIR), &shared).expect("move");
+    dx_os_sys_core::fs::link_dir(&shared, &path.join(state::CACHE_DIR)).expect("link");
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let reasons: Vec<&str> = applied
+        .skipped_caches
+        .iter()
+        .map(|item| item.reason)
+        .collect();
+    assert_eq!(reasons, ["busy"]);
+    assert!(cache.exists(), "the shared directory keeps its entries");
 }
 
 #[test]
@@ -46,7 +71,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
-    let kept = roots.join("aaa");
+    let kept = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&kept).expect("kept");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
@@ -79,7 +104,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
         ops::prune_apply(&pool, &host, &later_plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!first.path.exists());
     assert!(!real.exists());
-    assert!(!kept.exists(), "the slot's output base goes with it");
+    assert!(emptied(&kept), "the slot's output base goes with it");
 }
 
 #[test]
@@ -89,7 +114,7 @@ fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("aaa");
+    let base = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),
@@ -118,7 +143,7 @@ fn a_symlinked_cache_gives_the_same_session_its_branch_back() {
     assert!(again.reused);
     assert_eq!(again.path, added.path);
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(refused.message.contains("slot 1"), "{}", refused.message);
     host.advance(ops::STOP_GRACE_SECS);
     host.alive.lock().expect("alive").clear();

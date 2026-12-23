@@ -1,0 +1,43 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+load("@rules_scala//scala:scala_import.bzl", "scala_import")
+
+# gazelle:ignore
+
+package(default_visibility = ["//:__subpackages__"])
+
+java_library(
+    name = "answer",
+    srcs = ["Answer.java"],
+)
+
+java_binary(
+    name = "bundle",
+    deploy_manifest_lines = ["Class-Path: missing.jar"],
+    main_class = "manifest_class_path.Answer",
+    runtime_deps = [":answer"],
+)
+
+scala_import(
+    name = "imported",
+    jars = [":bundle_deploy.jar"],
+)
+
+java_library(
+    name = "caller",
+    srcs = ["Caller.java"],
+    deps = [":imported"],
+)
+
+build_test(
+    name = "manifest_class_path_build_test",
+    targets = [":caller"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

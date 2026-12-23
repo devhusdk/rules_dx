@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -102,4 +103,8 @@ func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
 	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Foo.hs"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("srcs = %v, want %v", got, want)
 	}
+}
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "Greet.hs")
 }

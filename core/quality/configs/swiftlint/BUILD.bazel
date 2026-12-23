@@ -1,0 +1,43 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(
+    glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+dx_tool_config(
+    name = "config",
+    src = "config.yml",
+    tool = "swiftlint",
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_yaml",
+    tags = ["corpus"],
+    yaml_srcs = [
+        "config.yml",
+    ],
+)
+
+module_srcs(name = "module_srcs")

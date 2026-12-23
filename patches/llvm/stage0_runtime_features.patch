@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#925
+Why: Stage0 runtime objects reset the same features as the bootstrap transition, so they share one configuration: `//cli/process/...` configures about 71k targets on Linux instead of 84k (upstream: hermeticbuild/hermetic-llvm#925; drop when an llvm release has it).
 diff --git a/tests/stage0_features/BUILD.bazel b/tests/stage0_features/BUILD.bazel
 new file mode 100644
 index 0000000..be73377
@@ -83,30 +84,31 @@ index 0000000..6ab777b
 +    },
 +)
 diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
-index c8f011f..44e081c 100644
+index e68bbb5..bf72634 100644
 --- a/toolchain/runtimes/BUILD.bazel
 +++ b/toolchain/runtimes/BUILD.bazel
-@@ -335,6 +335,7 @@ bzl_library(
-     srcs = ["cc_stage0_object.bzl"],
+@@ -332,6 +332,7 @@ bzl_library(
      visibility = ["//visibility:public"],
      deps = [
+         ":fdo",
 +        "@llvm//toolchain/runtimes:with_cfg_runtimes_common",
          "@rules_cc//cc:action_names_bzl",
          "@rules_cc//cc:find_cc_toolchain_bzl",
          "@rules_cc//cc/common",
 diff --git a/toolchain/runtimes/cc_stage0_object.bzl b/toolchain/runtimes/cc_stage0_object.bzl
-index 8dff70f..64f0265 100644
+index b6ff691..eca8191 100644
 --- a/toolchain/runtimes/cc_stage0_object.bzl
 +++ b/toolchain/runtimes/cc_stage0_object.bzl
-@@ -1,10 +1,18 @@
+@@ -1,11 +1,19 @@
 +load("@llvm//toolchain/runtimes:with_cfg_runtimes_common.bzl", "RUNTIME_RESET_FEATURES")
  load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
  load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
  load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load(":fdo.bzl", "FDO_RESETS")
  
 -#TODO(cerisier): use a single shared transition
 -bootstrap_transition = transition(
--    implementation = lambda settings, attr: {
+-    implementation = lambda settings, attr: FDO_RESETS | {
 +def _bootstrap_transition_impl(settings, _attr):
 +    features = settings["//command_line_option:features"]
 +
@@ -115,15 +117,15 @@ index 8dff70f..64f0265 100644
 +    if features[-len(RUNTIME_RESET_FEATURES):] != RUNTIME_RESET_FEATURES:
 +        features = features + RUNTIME_RESET_FEATURES
 +
-+    return {
++    return FDO_RESETS | {
 +        "//command_line_option:features": features,
          # we are compiling runtimes without any kind of other dependencies
          "//toolchain:runtime_stage": "stage0",
          # Stage0 objects (crtbegin/crtend) are linked into every binary and
-@@ -49,9 +57,13 @@ bootstrap_transition = transition(
+@@ -48,9 +56,13 @@ bootstrap_transition = transition(
+         "//config:host_lsan": False,
          "//config:host_xray": False,
          "//config:host_fuzzer": False,
-         "//config:host_profile": False,
 -    },
 -    inputs = [],
 +    }
@@ -131,16 +133,19 @@ index 8dff70f..64f0265 100644
 +bootstrap_transition = transition(
 +    implementation = _bootstrap_transition_impl,
 +    inputs = ["//command_line_option:features"],
-     outputs = [
+     outputs = FDO_RESETS.keys() + [
 +        "//command_line_option:features",
          "//toolchain:runtime_stage",
          "//command_line_option:copt",
          "//command_line_option:cxxopt",
 diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-index 14fa262..bad7bb1 100644
+index 75b76d3..ae28b77 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -1,3 +1,13 @@
+@@ -5,6 +5,16 @@ load(":fdo.bzl", "FDO_OPTIONS")
+ # runtimes. The caller still decides whether to enable any of them.
+ CXX_STDLIB_INHERITED_SANITIZERS = ["asan", "msan"]
+ 
 +# Release policy is expressed through compiler-personality features rather
 +# than user compile options. Reset it at the same runtime boundary as the
 +# user options: each runtime owns its exception, RTTI, and frame-pointer
@@ -151,12 +156,12 @@ index 14fa262..bad7bb1 100644
 +    "-omit_frame_pointer",
 +]
 +
- def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", sanitizers = False, inherit_asan = False, inherit_msan = False):
+ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static", inherit_sanitizers = []):
      # The problem is that compiler-rt and start libs can only be compiled with
      # a specific set of flags and compilation mode. It is not safe to let the user
-@@ -12,15 +22,7 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static",
-     builder.set("host_conlyopt", [])
-     builder.set("host_linkopt", [])
+@@ -22,15 +32,7 @@ def configure_builder_for_runtimes(builder, runtime_stage, linkmode = "static",
+     for option in FDO_OPTIONS:
+         builder.set(option, None)
  
 -    # Release policy is expressed through compiler-personality features rather
 -    # than user compile options. Reset it at the same runtime boundary as the
@@ -169,5 +174,5 @@ index 14fa262..bad7bb1 100644
 -    ])
 +    builder.extend("features", RUNTIME_RESET_FEATURES)
  
-     # We are compiling runtimes without any kind of other dependencies.
-     builder.set(
+     # Even when reached from the private symbolizer, ordinary runtimes
+     # are built with exception and RTTI support.

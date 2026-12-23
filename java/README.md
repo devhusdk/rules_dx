@@ -47,9 +47,10 @@ from the host. Windows on Arm runs the x86_64 plugin.
 | Lint | `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. Without one, it reports unused
-private methods, fields, locals, parameters and assignments as info. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
+ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
+and assignments as info. See the
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 
@@ -71,8 +72,10 @@ overrides the shipped setting for that check.
 `-Xlint:all,-processing,-serial -parameters -Werror`. Error Prone runs with
 these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `InterruptedExceptionSwallowed`, `ReturnValueIgnored`, `CheckReturnValue`,
-`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable` and
-`UnusedMethod`.
+`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable`,
+`UnusedMethod`, `MissingOverride`, `MissingCasesInEnumSwitch`,
+`StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
+`FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
 those checks as warnings. To do it for the whole repository, add this line to
@@ -80,6 +83,52 @@ those checks as warnings. To do it for the whole repository, add this line to
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false
+```
+
+## JDK
+
+Builds, tests and `java_binary` programs run on Eclipse Temurin 25. Windows on
+Arm uses Azul Zulu 25, because Temurin has no build for it.
+
+### Add a root certificate
+
+Temurin trusts the root certificates of Mozilla's list. It leaves out some old
+ones, such as `DigiCert Global Root CA`. If a program fails with
+`unable to find valid certification path`, add the missing root to a copy of a
+JDK's trust store:
+
+```bash
+cp "$JAVA_HOME/lib/security/cacerts" truststore.p12
+keytool -importcert -alias my-root -file my-root.pem -keystore truststore.p12 -storepass changeit
+```
+
+Then point the program at the copy:
+
+```python
+load("@rules_dx//java:defs.bzl", "java_binary")
+
+java_binary(
+    name = "app",
+    srcs = ["App.java"],
+    data = ["truststore.p12"],
+    jvm_flags = [
+        "-Djavax.net.ssl.trustStore=$(rootpath truststore.p12)",
+        "-Djavax.net.ssl.trustStorePassword=changeit",
+    ],
+)
+```
+
+The path works with `bazel run` and in tests. If you start the program from
+another directory, set an absolute path.
+
+### Use another JDK
+
+Add one of these lines to `.bazelrc`. The first downloads Azul Zulu 21, the
+second takes the JDK in `JAVA_HOME`:
+
+```text
+build --java_runtime_version=remotejdk_21
+build --java_runtime_version=local_jdk
 ```
 
 ## Bench and fuzz

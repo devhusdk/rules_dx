@@ -102,7 +102,7 @@ def prebuilt_runtimes_parity(name, platform, compilation_mode = "opt", force_pic
     _archive_tree(
         name = name + "_archive",
         archive = "@llvm//prebuilt/runtimes:" + platform,
-        **kwargs
+        **kwargs,
     )
     _source_tree(
         name = name + "_source",
@@ -111,5 +111,5 @@ def prebuilt_runtimes_parity(name, platform, compilation_mode = "opt", force_pic
         files = {entry.source: entry.path for entry in prebuilt_runtimes_entries(platform)},
         force_pic = force_pic,
         platform = "@llvm//platforms:" + platform.removesuffix("_static_crt"),
-        **kwargs
+        **kwargs,
     )

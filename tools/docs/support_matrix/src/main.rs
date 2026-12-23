@@ -1,5 +1,3 @@
-use core::error;
-use core::fmt;
 use serde as _;
 use serde_json as _;
 use std::env;
@@ -14,45 +12,14 @@ use support_matrix::{Source as _, SupportMatrixError, generate};
 
 const FACTS: &str = "tools/docs/support_matrix/facts.json";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum UpdateError {
-    Io(PathIoError),
-    Matrix(SupportMatrixError),
+    #[error(transparent)]
+    Io(#[from] PathIoError),
+    #[error(transparent)]
+    Matrix(#[from] SupportMatrixError),
+    #[error("usage: support_matrix --matrix OUT (got {0:?})")]
     Usage(String),
-}
-
-impl fmt::Display for UpdateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Matrix(ref source) => source.fmt(f),
-            Self::Io(ref source) => source.fmt(f),
-            Self::Usage(ref got) => {
-                write!(f, "usage: support_matrix --matrix OUT (got {got:?})")
-            }
-        }
-    }
-}
-
-impl error::Error for UpdateError {
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Matrix(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::Usage(_) => None,
-        }
-    }
-}
-
-impl From<SupportMatrixError> for UpdateError {
-    fn from(source: SupportMatrixError) -> Self {
-        Self::Matrix(source)
-    }
-}
-
-impl From<PathIoError> for UpdateError {
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
 }
 
 fn write(workspace: &Path, path: &str, text: &str) -> Result<(), PathIoError> {

@@ -16,6 +16,16 @@ _TOOL = Label("//php/private:tool.php")
 _COMPOSER = Label("@php_composer//:composer.phar")
 
 _PHPUNIT = Label("@php_phpunit//:phpunit.phar")
+_PHPUNIT_FLAGS = [
+    "--fail-on-empty-test-suite",
+    "--fail-on-deprecation",
+    "--fail-on-notice",
+    "--fail-on-risky",
+    "--fail-on-warning",
+    "--disallow-test-output",
+    "--do-not-cache-test-index",
+    "--do-not-record-test-run-history",
+]
 
 def autoloader_suffix(label):
     """Returns the Composer autoloader suffix for one label: letters, digits and underscores only."""
@@ -201,7 +211,8 @@ def _php_test_impl(ctx):
         tokens += [lit("--configuration"), rf(runfiles_path(ctx.workspace_name, ctx.file.config.short_path))]
     else:
         tokens.append(lit("--no-configuration"))
-    tokens += [lit("--fail-on-empty-test-suite"), lit("--do-not-cache-test-index"), lit("--do-not-cache-result"), env_flag("--log-junit", "XML_OUTPUT_FILE")]
+    tokens += [lit(flag) for flag in _PHPUNIT_FLAGS]
+    tokens.append(env_flag("--log-junit", "XML_OUTPUT_FILE"))
     tokens += [rf(root + "/" + external_path(f.short_path)) for f in srcs]
     launcher, base = _write_launcher(ctx, tokens)
     extra = [phpunit] + ([ctx.file.config] if ctx.file.config else [])
@@ -248,7 +259,7 @@ php_binary = rule(
 
 php_test = rule(
     implementation = _php_test_impl,
-    doc = "Runs PHPUnit test files on the pinned PHP and PHPUnit; an empty suite fails.",
+    doc = "Runs PHPUnit test files on the pinned PHP and PHPUnit. An empty suite, a risky test, test output and any PHP deprecation, notice or warning fail it.",
     attrs = _RUN_ATTRS | {
         "config": attr.label(allow_single_file = [".xml", ".dist"], doc = "A phpunit.xml; without it PHPUnit runs with --no-configuration."),
         "srcs": attr.label_list(mandatory = True, allow_files = PHP_SOURCE_EXTS, doc = "PHPUnit test files PHPUnit runs."),

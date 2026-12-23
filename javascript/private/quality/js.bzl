@@ -1,15 +1,13 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
 visibility(["//avro/tests/conformance", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "eslint": {
-        "config": real_config_flag("//config:config_eslint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -17,8 +15,6 @@ TOOLS = {
         "shard": "eslint",
     },
     "gplint": {
-        "config": real_config_flag("//config:config_gplint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -26,18 +22,13 @@ TOOLS = {
         "shard": "gplint",
     },
     "graphql_eslint": {
-        "config": real_config_flag("//config:config_graphql_eslint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
         "resources": "heavy",
         "shard": "graphql_eslint",
-        "split_typecheck": True,
     },
     "prettier": {
-        "config": real_config_flag("//config:config_prettier"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -45,8 +36,6 @@ TOOLS = {
         "shard": "prettier",
     },
     "redocly": {
-        "config": real_config_flag("//config:config_redocly"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -54,8 +43,6 @@ TOOLS = {
         "shard": "redocly",
     },
     "remark": {
-        "config": real_config_flag("//config:config_remark"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -63,8 +50,6 @@ TOOLS = {
         "shard": "remark",
     },
     "stylelint": {
-        "config": real_config_flag("//config:config_stylelint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -72,61 +57,49 @@ TOOLS = {
         "shard": "stylelint",
     },
     "tsc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "js",
-        "split_typecheck": True,
     },
 }
 
 SHARD_SPECS = {
     "real_js_eslint_lint": {
         "capability": "lint",
-        "doc": "Additive ESLint lint aspect.",
         "requires": [tsc_aspect],
         "shard": "eslint",
     },
     "real_js_gplint_lint": {
         "capability": "lint",
-        "doc": "Additive gplint Gherkin lint aspect.",
         "shard": "gplint",
     },
     "real_js_graphql_eslint_lint": {
         "capability": "lint",
-        "doc": "Additive graphql-eslint lint aspect.",
         "shard": "graphql_eslint",
     },
     "real_js_graphql_eslint_typecheck": {
         "capability": "typecheck",
-        "doc": "Additive graphql-eslint schema typecheck aspect.",
         "shard": "graphql_eslint",
     },
     "real_js_prettier_format": {
         "capability": "format",
-        "doc": "Additive Prettier format aspect.",
         "shard": "prettier",
     },
     "real_js_redocly_lint": {
         "capability": "lint",
-        "doc": "Additive Redocly lint aspect.",
         "shard": "redocly",
     },
     "real_js_remark_format": {
         "capability": "format",
-        "doc": "Additive remark MDX format aspect.",
         "shard": "remark",
     },
     "real_js_stylelint_lint": {
         "capability": "lint",
-        "doc": "Additive Stylelint lint aspect.",
         "shard": "stylelint",
     },
     "real_js_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive TypeScript typecheck family aspect (delegated tsc over typescript_library and js_library).",
         "requires": [tsc_aspect],
-        "shard": "js",
     },
 }
 

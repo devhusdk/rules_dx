@@ -141,12 +141,13 @@ dx_conformance_suite(
 rebuilt_identical_test(
     name = "escript_identical_test",
     size = "small",
-    target = ":hello_upstream",
+    given_toolchains = ["coreutils"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":hello_upstream"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

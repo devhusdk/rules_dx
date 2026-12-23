@@ -1,0 +1,108 @@
+load("@dx_crates//dx_exec_workflow:data.bzl", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_exec_workflow",
+    srcs = [
+        "src/lib.rs",
+        "src/profile_report.rs",
+        "src/run.rs",
+        "src/test_filter.rs",
+    ],
+    compile_data = ["//cli:clippy.toml"],
+    crate_name = "dx_exec_workflow",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
+        "//cli/codegen:dx_codegen",
+        "//cli/digest:dx_digest",
+        "//cli/dx_config",
+        "//cli/error:dx_error",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/exec_deploy:dx_exec_deploy",
+        "//cli/exec_reports:dx_exec_reports",
+        "//cli/exec_test_reports:dx_exec_test_reports",
+        "//cli/output:dx_output",
+        "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+    ],
+)
+
+rust_test(
+    name = "dx_exec_workflow_test",
+    size = "small",
+    srcs = [
+        "src/filter_tests.rs",
+        "src/lib.rs",
+        "src/lifecycle_tests.rs",
+        "src/options_tests.rs",
+        "src/profile_report.rs",
+        "src/profile_tests.rs",
+        "src/results_tests.rs",
+        "src/run.rs",
+        "src/test_filter.rs",
+        "src/test_support.rs",
+    ],
+    compile_data = [
+        "//cli:clippy.toml",
+        "src/testdata/bazel_build_metrics.json",
+        "src/testdata/bazel_profile.json",
+    ],
+    coverage_lib = ":dx_exec_workflow",
+    crate_name = "dx_exec_workflow",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli:dx_cli_testing",
+        "//cli/codegen:dx_codegen",
+        "//cli/digest:dx_digest",
+        "//cli/dx_config",
+        "//cli/error:dx_error",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/exec_deploy:dx_exec_deploy",
+        "//cli/exec_reports:dx_exec_reports",
+        "//cli/exec_test_reports:dx_exec_test_reports",
+        "//cli/output:dx_output",
+        "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+filegroup(
+    name = "rust_srcs",
+    srcs = glob(["src/**/*.rs"]),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

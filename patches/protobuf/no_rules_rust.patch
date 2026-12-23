@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_rs owns rules_rust, and nothing loads the protobuf Rust rules)
+Why: protobuf no longer depends on rules_rust or uses its `rust` and `crate` extensions, so BCR rules_rust leaves the module graph and its `@rust_toolchains//:all` registration no longer makes every build fetch rules_rust. Stays rules_dx only: rules_rs provides rules_rust, and nothing loads the protobuf Rust rules
 
 --- a/MODULE.bazel
 +++ b/MODULE.bazel

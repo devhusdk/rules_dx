@@ -106,6 +106,7 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 | `0` | Success. |
 | `1` | Operational failure. |
 | `2` | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
+| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | The build failed. |
 | The launcher's code | The launcher exited nonzero. |
 | `128`+N | Signal N stopped the launcher or dx. |

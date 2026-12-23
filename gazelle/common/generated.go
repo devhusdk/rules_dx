@@ -1,69 +1,216 @@
 package common
 
 import (
+	"iter"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "main", "crate_root"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src"}
 
-func ruleSources(r *rule.Rule) []string {
+func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
 	for _, attr := range sourceAttrs {
-		expr := r.Attr(attr)
-		if expr == nil {
-			continue
-		}
-		build.Walk(expr, func(x build.Expr, _ []build.Expr) {
-			if s, ok := x.(*build.StringExpr); ok {
-				out = append(out, s.Value)
-			}
-		})
+		out = append(out, ExprSources(file, r.Attr(attr))...)
 	}
 	return out
 }
 
-func ConsumesGenerated(file *rule.File, r *rule.Rule) bool {
-	if file == nil {
-		return false
-	}
-	produced := make(map[string]bool)
-	for _, sibling := range file.Rules {
-		if sibling == r {
-			continue
-		}
-		produced[":"+sibling.Name()] = true
-		for _, attr := range []string{"out", "outs"} {
-			if expr := sibling.Attr(attr); expr != nil {
-				build.Walk(expr, func(x build.Expr, _ []build.Expr) {
-					if s, ok := x.(*build.StringExpr); ok {
-						produced[strings.TrimPrefix(s.Value, ":")] = true
-					}
-				})
-			}
+func LocalSource(pkg, src string) (string, bool) {
+	for _, prefix := range []string{":", "//" + pkg + ":"} {
+		if name, ok := strings.CutPrefix(src, prefix); ok {
+			return name, true
 		}
 	}
-	for _, src := range ruleSources(r) {
-		if produced[src] {
-			return true
-		}
-	}
-	return false
+	return src, !strings.HasPrefix(src, "//") && !strings.HasPrefix(src, "@")
 }
 
-func GenruleOutputs(file *rule.File) map[string]bool {
-	outs := make(map[string]bool)
-	if file == nil {
-		return outs
+func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
+	pkg := ""
+	if file != nil {
+		pkg = file.Pkg
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == "genrule" {
-			for _, out := range r.AttrStrings("outs") {
-				outs[out] = true
+	var out []string
+	for _, src := range ExprSources(file, r.Attr(attr)) {
+		if name, ok := LocalSource(pkg, src); ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		_, managed := kinds[r.Kind()]
+		return managed && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+			return slices.ContainsFunc(LocalSources(file, r, attr), match)
+		})
+	})
+}
+
+func sourceOnDisk(dir, src string) bool {
+	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
+	return err == nil
+}
+
+func BrokenSourceLinks(args language.GenerateArgs, r *rule.Rule) []string {
+	var broken []string
+	for _, src := range ruleSources(args.File, r) {
+		name, local := LocalSource(args.Rel, src)
+		_, err := os.Lstat(filepath.Join(args.Dir, filepath.FromSlash(name)))
+		if local && err == nil && !sourceOnDisk(args.Dir, name) && !slices.Contains(broken, name) {
+			broken = append(broken, name)
+		}
+	}
+	return broken
+}
+
+func HasSourceOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
+	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+		name, local := LocalSource(args.Rel, src)
+		return local && sourceOnDisk(args.Dir, name)
+	})
+}
+
+func OwnsByName(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		if libName != "" && r.Name() == libName {
+			return true
+		}
+		return len(ruleSources(args.File, r)) > 0 && !HasSourceOnDisk(args, r)
+	}
+}
+
+func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string {
+	entries := NewEntries(args, nil)
+	var files []string
+	for _, src := range ExprSources(args.File, r.Attr(attr)) {
+		if kind := entries.classify(src); kind != GeneratedEntry && kind != LabelEntry {
+			name, _ := entries.localName(src)
+			files = append(files, name)
+		}
+	}
+	return files
+}
+
+func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, isEntry func(name string) bool) bool {
+	if r == nil {
+		return false
+	}
+	main := r.Attr("main")
+	if _, literal := main.(*build.StringExpr); main != nil && !literal {
+		return true
+	}
+	srcs := ExprSources(args.File, main)
+	if len(srcs) == 0 {
+		srcs = ExprSources(args.File, r.Attr("srcs"))
+	}
+	if len(srcs) != 1 {
+		return false
+	}
+	name, _ := LocalSource(args.Rel, srcs[0])
+	own := strings.Contains(name, "/") || !isEntry(name)
+	entries := NewEntries(args, kinds)
+	if entries.Gone(srcs[0]) {
+		target, generated := strings.CutSuffix(r.Name(), BinaryName(""))
+		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target))
+	}
+	return own || entries.classify(srcs[0]) != FileEntry
+}
+
+var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
+
+func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
+	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
+	}) {
+		return true
+	}
+	if r.Attr("srcs") != nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{"data", "deps"}, func(attr string) bool {
+		list, literal := r.Attr(attr).(*build.ListExpr)
+		return r.Attr(attr) != nil && !literal || literal && slices.ContainsFunc(list.List, func(item build.Expr) bool {
+			value, literal := item.(*build.StringExpr)
+			if !literal || rule.ShouldKeep(item) {
+				return true
+			}
+			name, local := e.localName(value.Value)
+			return !local || name != target && !e.withoutSources(name)
+		})
+	})
+}
+
+func (e *Entries) withoutSources(name string) bool {
+	r := e.rules[name]
+	if r == nil {
+		return e.Gone(name)
+	}
+	_, managed := e.kinds[r.Kind()]
+	return managed && OwnsByName(e.args, "")(r)
+}
+
+func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
+	entries := NewEntries(args, nil)
+	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }
+}
+
+func consumesUndeclared(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+			return entries.classify(src) == MissingEntry && !entries.Gone(src)
+		})
+	}
+}
+
+func regenerated(file *rule.File, gen []*rule.Rule) iter.Seq2[*rule.Rule, *rule.Rule] {
+	return func(yield func(r, old *rule.Rule) bool) {
+		if file == nil {
+			return
+		}
+		existing := make(map[string]*rule.Rule, len(file.Rules))
+		for _, r := range file.Rules {
+			existing[r.Kind()+"\x00"+r.Name()] = r
+		}
+		for _, r := range gen {
+			if old := existing[r.Kind()+"\x00"+r.Name()]; old != nil && !yield(r, old) {
+				return
 			}
 		}
 	}
-	return outs
+}
+
+func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	if args.File == nil || len(gen) == 0 {
+		return
+	}
+	entries := NewEntries(args, kinds)
+	for r, old := range regenerated(args.File, gen) {
+		for _, attr := range []string{"srcs", "hdrs"} {
+			list, ok := r.Attr(attr).(*build.ListExpr)
+			if !ok {
+				continue
+			}
+			listed := make(map[string]bool, len(list.List))
+			for _, src := range r.AttrStrings(attr) {
+				name, _ := LocalSource(args.Rel, src)
+				listed[name] = true
+			}
+			for _, src := range ExprSources(args.File, old.Attr(attr)) {
+				if name, _ := LocalSource(args.Rel, src); !listed[name] && entries.generated(src) {
+					listed[name] = true
+					list.List = append(list.List, &build.StringExpr{Value: src})
+				}
+			}
+		}
+	}
 }

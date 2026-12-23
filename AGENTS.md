@@ -27,7 +27,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
-- Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no network, host tools, wall-clock asserts or sleeps.
+- Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no host tools, wall-clock asserts or sleeps. No test uses the network, except the two kinds in `docs/design/tests.md`.
 - Never hide a failure with a longer timeout, a retry, `flaky`, or a skip. Fix it.
 - Goldens only for user-facing message text. One table-driven test, not near-copies. Shared helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
 - Refresh a golden with `bazel test --test_env=UPDATE_EXPECT=1 <target>`, then review the diff. `dx_testing::update_expect` is the only switch.

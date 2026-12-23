@@ -4,9 +4,11 @@ mod fixes;
 mod hosted;
 mod notebook;
 mod plan_capture;
+mod results;
 mod runfiles;
 mod scratch_tree;
 mod semanticdb;
+mod spawning;
 mod staged_inputs;
 mod staging_and_timeouts;
 mod steps;
@@ -14,11 +16,11 @@ mod tokens;
 
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step,
+    Capture, CleanReport, Command, FILES, Fix, Plan, Report, Results, Runfiles, SCRATCH, Stage,
+    Step,
 };
 use alloc::collections::BTreeMap;
 use core::iter;
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::env;
 use std::fs;
@@ -96,14 +98,21 @@ fn running(argv: Vec<String>) -> Command {
     }
 }
 
+fn results() -> Results {
+    Results {
+        codes: vec![0, 1, 2],
+        phrases: Vec::new(),
+        report: Report::None,
+    }
+}
+
 fn step(command: Command) -> Step {
     Step {
         files: None,
         command,
         if_ok: false,
-        optional: false,
         rendered: None,
-        result_codes: Vec::new(),
+        results: results(),
         stdout_to: None,
     }
 }
@@ -112,6 +121,7 @@ fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
     Stage {
         checks: vec![step(command("check"))],
         check_budget: None,
+        config: None,
         files: files.iter().map(|&file| file.to_owned()).collect(),
         fix,
         per_file_on_failure: false,
@@ -133,6 +143,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         match_newlines: false,
         outputs_only: false,
         quiet_stderr: false,
+        results: results(),
     }
 }
 
@@ -156,7 +167,7 @@ fn run_plan(root: &Path, plan: &Plan) -> Capture {
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
     let capture =
-        { execute(plan, root, &scratch, Duration::from_secs(60), None).expect("execute") };
+        { execute(plan, root, &scratch, dx_test_wait::time_left(), None).expect("execute") };
     assert_eq!(
         fs::read_dir(&scratch).expect("scratch parent").count(),
         0,

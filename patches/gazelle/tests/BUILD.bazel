@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":exec_go_tools_tests.bzl", "exec_go_tools_test")
+
+exec_go_tools_test(
+    name = "exec_go_tools_test",
+    size = "small",
+    target_under_test = "@dx_gazelle//:gazelle",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "exec_go_tools_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

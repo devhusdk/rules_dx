@@ -4,7 +4,9 @@ mod sync_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_config::config;
+use dx_error::{DxError, Location};
 use dx_path::state;
 use std::fs;
 use std::io;
@@ -13,11 +15,9 @@ use std::path::{Path, PathBuf};
 use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
-use crate::{GenerateError, Inputs, RootBuild, bases_dir, references, render};
+use crate::{GenerateError, Inputs, ShippedConfigs, bases_dir, references, render};
 
-const KEPT: [&str; 1] = ["local"];
-
-pub(crate) const DX_BUILD: &str = ".dx/BUILD.bazel";
+type Detect<'run> = dyn FnMut() -> Result<BTreeSet<String>, PathIoError> + 'run;
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -36,6 +36,22 @@ pub enum SyncError {
     Io { path: PathBuf, source: io::Error },
     #[error("{0}")]
     Load(#[from] LoadProblem),
+    #[error(transparent)]
+    Module(#[from] PathIoError),
+}
+
+impl SyncError {
+    #[inline]
+    #[must_use]
+    pub fn in_workspace(self, root: &Path) -> DxError {
+        let place = match self {
+            Self::Generate(problem) => return problem.into(),
+            Self::Io { ref path, .. } => Location::within(root, path),
+            Self::Load(problem) => return problem.into(),
+            Self::Module(ref error) => Location::within(root, error.path()),
+        };
+        DxError::failure(self.to_string()).with_location(Some(place))
+    }
 }
 
 struct Stale<'input> {
@@ -52,11 +68,8 @@ impl Stale<'_> {
 struct Snapshot {
     config: Option<Vec<u8>>,
     dx_refs: BTreeMap<String, Vec<String>>,
-    files: BTreeSet<String>,
     repo: String,
-    root_build: Option<RootBuild>,
     root_files: BTreeSet<String>,
-    root_texts: BTreeMap<String, String>,
 }
 
 struct Tree<'input> {
@@ -76,27 +89,12 @@ impl Tree<'_> {
         }
     }
 
-    fn text(&self, name: &str) -> io::Result<Option<String>> {
-        match fs::read_to_string(self.root.join(name)) {
-            Ok(text) => Ok(Some(text)),
-            Err(error) if is_absent(&error) => Ok(self.planned.get(name).cloned()),
-            Err(error) => Err(error),
-        }
-    }
-
-    fn read_text(&self, name: &str) -> Result<Option<String>, SyncError> {
-        match self.text(name) {
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(None),
-            read => read.map_err(io_error(&self.root.join(name))),
-        }
-    }
-
-    fn repo(&self) -> String {
+    fn repo(&self) -> Result<String, SyncError> {
         match self.planned.get("MODULE.bazel") {
             Some(text) if !self.root.join("MODULE.bazel").exists() => {
-                dx_module_bazel::rules_dx_repo_of(text)
+                Ok(dx_module_bazel::rules_dx_repo_of(text))
             }
-            _ => dx_module_bazel::rules_dx_repo(self.root),
+            _ => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
         }
     }
 
@@ -127,34 +125,6 @@ impl Snapshot {
         let root = tree.root;
         let config = tree.read("dx.toml")?;
         let root_files = tree.names()?;
-        let mut root_build = None;
-        for name in ["BUILD.bazel", "BUILD"] {
-            if root_files.contains(name)
-                && let Some(text) = tree.text(name).map_err(io_error(&root.join(name)))?
-            {
-                root_build = Some(RootBuild {
-                    name: name.to_owned(),
-                    text,
-                });
-                break;
-            }
-        }
-        let mut root_texts = BTreeMap::new();
-        let mut targets = BTreeSet::new();
-        for tool in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
-            let Some(name) = tool
-                .files
-                .iter()
-                .filter(|name| tool.suffixes.iter().any(|suffix| name.ends_with(suffix)))
-                .find(|name| root_files.contains(**name))
-            else {
-                continue;
-            };
-            if let Some(text) = tree.read_text(name)? {
-                targets.extend(references::targets(tool, &text));
-                let _unused3 = root_texts.insert((*name).to_owned(), text);
-            }
-        }
         let mut dx_refs = BTreeMap::new();
         for name in TOOL_CONFIGS
             .iter()
@@ -164,13 +134,12 @@ impl Snapshot {
             if dx_refs.contains_key(*name) || !root.join(name).is_file() {
                 continue;
             }
-            let paths = match root_texts.get(*name) {
-                Some(text) => references::dx_paths(text),
-                None => match tree.read_text(name)? {
-                    Some(text) => references::dx_paths(&text),
-                    None => continue,
-                },
+            let path = root.join(name);
+            let text = match fs::read_to_string(&path) {
+                Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+                read => read.map_err(io_error(&path))?,
             };
+            let paths = references::dx_paths(&text);
             if !paths.is_empty() {
                 let _unused4 = dx_refs.insert((*name).to_owned(), paths);
             }
@@ -178,11 +147,8 @@ impl Snapshot {
         Ok(Self {
             config,
             dx_refs,
-            files: reference_files(root, &targets),
-            repo: tree.repo(),
+            repo: tree.repo()?,
             root_files,
-            root_build,
-            root_texts,
         })
     }
 }
@@ -195,36 +161,55 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 #[inline]
 pub fn sync(
     root: &Path,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
 ) -> Result<SyncReport, SyncError> {
+    let mut report = SyncReport::default();
+    drop(sync_files(root, configs, detect, &mut report)?);
+    Ok(report)
+}
+
+#[inline]
+pub fn sync_files(
+    root: &Path,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
+    report: &mut SyncReport,
+) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
-    render_and_write(root, &Snapshot::take(root)?, detect)
+    let snapshot = Snapshot::take(root)?;
+    let files = plan_from(root, &snapshot, configs, detect)?;
+    write_files(root, &snapshot, &files, report)?;
+    Ok(files)
 }
 
 #[inline]
 pub fn plan(
     root: &Path,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    plan_from(root, &Snapshot::take(root)?, detect)
+    plan_from(root, &Snapshot::take(root)?, configs, detect)
 }
 
 #[inline]
 pub fn plan_with(
     root: &Path,
     planned: &BTreeMap<String, String>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
-    plan_from(root, &Snapshot::take_with(&tree)?, detect)
+    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect)
 }
 
 fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let config = match &snapshot.config {
         None => None,
@@ -239,26 +224,18 @@ fn plan_from(
     let inputs = Inputs {
         config,
         repo: snapshot.repo.clone(),
-        families: detect(),
-        root_texts: snapshot.root_texts.clone(),
-        files: snapshot.files.clone(),
+        families: detect()?,
         root_files: snapshot.root_files.clone(),
-        root_build: snapshot.root_build.as_ref().map(|build| RootBuild {
-            name: build.name.clone(),
-            text: build.text.clone(),
-        }),
     };
-    Ok(render(&inputs)?)
+    Ok(render(&inputs, configs)?)
 }
 
-fn render_and_write(
+fn write_files(
     root: &Path,
     snapshot: &Snapshot,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
-) -> Result<SyncReport, SyncError> {
-    let files = plan_from(root, snapshot, detect)?;
-
-    let mut report = SyncReport::default();
+    files: &BTreeMap<String, Vec<u8>>,
+    report: &mut SyncReport,
+) -> Result<(), SyncError> {
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -266,7 +243,7 @@ fn render_and_write(
             let under = format!("{path}/");
             if files.contains_key(path)
                 || files.keys().any(|rendered| rendered.starts_with(&under))
-                || user_owned(path)
+                || Path::new(path).starts_with(state::KEPT_DIR)
             {
                 continue;
             }
@@ -291,19 +268,17 @@ fn render_and_write(
             ));
         }
     }
-    if state::dx_dir(root).is_dir() {
-        let stale = Stale {
-            keep: &keep,
-            kept_dirs: &kept_dirs,
-        };
-        for rel in [state::DX_DIR, &bases_dir()] {
-            let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
-        }
+    let stale = Stale {
+        keep: &keep,
+        kept_dirs: &kept_dirs,
+    };
+    for rel in [state::DX_DIR, &bases_dir()] {
+        let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
     }
     let mut pending = Vec::new();
-    for (rel, bytes) in &files {
+    for (rel, bytes) in files {
         let path = root.join(rel);
-        if fs::read(&path).is_ok_and(|old| old == *bytes) {
+        if dx_atomic_fs::holds(&path, bytes) {
             continue;
         }
         if let Some(parent) = path.parent() {
@@ -315,18 +290,14 @@ fn render_and_write(
         .iter()
         .map(|(path, bytes, _)| (path.as_path(), *bytes))
         .collect();
-    dx_atomic_fs::write_atomic_all(&batch)
-        .map_err(|(path, source)| SyncError::Io { path, source })?;
-    report
-        .written
-        .extend(pending.iter().map(|&(_, _, rel)| rel.clone()));
-    Ok(report)
-}
-
-fn user_owned(path: &str) -> bool {
-    let rest = path.strip_prefix(".dx/").unwrap_or(path);
-    let top = rest.split('/').next().unwrap_or(rest);
-    KEPT.contains(&top)
+    let outcome = dx_atomic_fs::write_atomic_all(&batch);
+    report.written.extend(
+        pending
+            .iter()
+            .filter(|(path, bytes, _)| outcome.is_ok() || dx_atomic_fs::holds(path, bytes))
+            .map(|&(_, _, rel)| rel.clone()),
+    );
+    outcome.map_err(|(path, source)| SyncError::Io { path, source })
 }
 
 fn is_not_found(error: &io::Error) -> bool {
@@ -367,11 +338,11 @@ fn remove_stale(
     entries.sort();
     let mut empty = true;
     for (name, path) in entries {
-        if top && KEPT.contains(&name.as_str()) {
+        let child = format!("{rel}/{name}");
+        if child == state::KEPT_DIR {
             empty = false;
             continue;
         }
-        let child = format!("{rel}/{name}");
         let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,
@@ -409,51 +380,4 @@ fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
                 .map_err(io_error(root))
         })
         .collect()
-}
-
-fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut files = BTreeSet::new();
-    for target in targets {
-        let walker = ignore::WalkBuilder::new(root.join(target))
-            .hidden(false)
-            .git_ignore(true)
-            .git_exclude(true)
-            .require_git(false)
-            .parents(true)
-            .filter_entry(|entry| {
-                let name = entry.file_name().to_string_lossy();
-                !(name == ".git"
-                    || name == ".dx"
-                    || name == "node_modules"
-                    || name.starts_with("bazel-"))
-            })
-            .build();
-        for entry in walker.flatten() {
-            if entry.file_type().is_some_and(|kind| kind.is_dir()) {
-                continue;
-            }
-            let Ok(rel) = entry.path().strip_prefix(root) else {
-                continue;
-            };
-            let rel: Vec<String> = rel
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            let _unused5 = files.insert(rel.join("/"));
-        }
-        if Path::new(target).starts_with(state::DX_DIR) {
-            let _unused7 = files.insert(DX_BUILD.to_owned());
-        }
-        let mut dir = target.as_str();
-        while let Some((parent, _)) = dir.rsplit_once('/') {
-            for build in ["BUILD.bazel", "BUILD"] {
-                let rel = format!("{parent}/{build}");
-                if root.join(&rel).is_file() {
-                    let _unused6 = files.insert(rel);
-                }
-            }
-            dir = parent;
-        }
-    }
-    files
 }

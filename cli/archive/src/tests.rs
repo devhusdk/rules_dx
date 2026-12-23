@@ -183,36 +183,6 @@ fn unsafe_names_are_refused() {
 }
 
 #[test]
-fn windows_reserved_names_are_refused_everywhere() {
-    for name in [
-        "bin/CON.exe",
-        "NUL",
-        "aux.txt",
-        "COM1",
-        "lpt9.log",
-        "CONOUT$",
-    ] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "uses a Windows device name"))
-        );
-    }
-    for name in ["tool.", "tool ", "a/b."] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "must not end a segment with '.' or ' '"))
-        );
-    }
-}
-
-#[test]
-fn names_that_only_look_like_reserved_ones_are_accepted() {
-    for name in ["console.exe", "bin/tool", "com10", "tool.v2"] {
-        assert_eq!(member_name_error(name), None, "{name} must be accepted");
-    }
-}
-
-#[test]
 fn duplicates_are_refused_case_insensitively() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");
@@ -584,6 +554,42 @@ fn caps_are_enforced() {
 }
 
 #[test]
+fn a_compressed_tar_is_capped_on_everything_it_unpacks_to() {
+    let dir = dx_test_scratch::tempdir("dx-archive-");
+    let limits = Limits {
+        max_entries: 4,
+        max_total_bytes: 1024,
+        ..Limits::default()
+    };
+    let filler = vec![b'a'; 1 << 16];
+    let small = plain_tar(&[("x", b"x", 0o644)]);
+    let long_name = raw_tar(&[
+        ("long", tar::EntryType::GNULongName, "", &filler),
+        ("x", tar::EntryType::Regular, "", b"x"),
+    ]);
+    let skipped_member = plain_tar(&[("big", &filler, 0o644)]);
+    let after_the_end = [small.as_slice(), &vec![0; 1 << 16]].concat();
+    let read = |case: &str, tar: &[u8]| {
+        let archive = dir.path().join(format!("{case}.tar.gz"));
+        write_gz(&archive, tar);
+        let file = File::open(&archive).expect("open");
+        let visited = visit(file, Format::TarGz, limits, |_, _, _| Ok(()));
+        let dest = dir.path().join(case);
+        let extracted = extract_matching(&archive, Format::TarGz, &dest, limits, |_| false);
+        [visited, extracted.map(drop)].map(|result| result.map_err(|error| error.to_string()))
+    };
+    assert_eq!(read("small", &small), [Ok(()), Ok(())]);
+    for (case, tar) in [
+        ("long_name", long_name),
+        ("skipped_member", skipped_member),
+        ("after_the_end", after_the_end),
+    ] {
+        let refused = || Err("archive unpacks to more than 5120 bytes".to_owned());
+        assert_eq!(read(case, &tar), [refused(), refused()], "{case}");
+    }
+}
+
+#[test]
 fn magic_must_match_the_format() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dx.zip");
@@ -695,26 +701,63 @@ fn pinned_long_name() -> String {
 }
 
 #[test]
-fn writers_keep_release_archive_digests() {
+fn writers_keep_release_archive_contents() {
     let long = pinned_long_name();
-    for (format, digest) in [
-        (
-            Format::TarGz,
-            "9bb4f7acd2ab2a5ef51a01cd9bb05ac99e70e06606057068d6d8fbcf7cb79fa3",
-        ),
-        (
-            Format::Zip,
-            "e8852d59fca6e9956e3447451ce1f9b5bc9b096b57986ade1937a8d5691c2660",
-        ),
-    ] {
-        let bytes = written(format, |add| {
-            for &(name, data, mode) in PINNED {
+    let members: Vec<RawMember<'_>> = PINNED
+        .iter()
+        .copied()
+        .chain([(long.as_str(), b"deep\n".as_slice(), 0o600)])
+        .collect();
+    let write = |format| {
+        written(format, |add| {
+            for &(name, data, mode) in &members {
                 add(name, data, mode);
             }
-            add(&long, b"deep\n", 0o600);
-        });
-        assert_eq!(dx_digest::sha256_hex(&bytes), digest, "{format:?}");
+        })
+    };
+
+    let tar = write(Format::Tar);
+    assert_eq!(
+        dx_digest::sha256_hex(&tar),
+        "2a72c4c1cef75dbb5fb4f4783865493b4b9d6061f7200a0276e3d917d9672ce8"
+    );
+    let tar_gz = write(Format::TarGz);
+    assert_eq!(gunzip(tar_gz.as_slice(), 1 << 20).expect("gunzip"), tar);
+    assert_eq!(write(Format::TarGz), tar_gz);
+
+    let zipped = write(Format::Zip);
+    assert_eq!(write(Format::Zip), zipped);
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(zipped)).expect("open zip");
+    assert_eq!(archive.len(), members.len());
+    for (index, &(name, data, mode)) in members.iter().enumerate() {
+        let mut entry = archive.by_index(index).expect("entry");
+        assert_eq!(entry.name().expect("name"), name);
+        assert_eq!(entry.unix_mode(), Some(0o100_000 | mode), "{name}");
+        let mut content = Vec::new();
+        let _read = entry.read_to_end(&mut content).expect("read");
+        assert_eq!(content, data, "{name}");
     }
+}
+
+#[test]
+fn every_host_compresses_to_the_same_bytes() {
+    let text: Vec<u8> = (0..50_000_u32)
+        .flat_map(|line| {
+            let modulus = if line < 20_000 { 4_093 } else { 65_521 };
+            format!("{}\n", line.wrapping_mul(line) % modulus).into_bytes()
+        })
+        .collect();
+    let digests = [Format::TarGz, Format::Zip].map(|format| {
+        let bytes = written(format, |add| add("data.txt", &text, 0o644));
+        dx_digest::sha256_hex(&bytes)
+    });
+    assert_eq!(
+        digests,
+        [
+            "dc3fed164ccac23d5b415fdaea20b6b6e3b70d766e63df3634214b1fd7ede591",
+            "f97540c519e12756783d4d408ed667d6c03469fa94e333fc2b9e31c6fd05aab0",
+        ]
+    );
 }
 
 #[test]
@@ -1045,6 +1088,37 @@ fn visit_entries_refuses_a_cut_gzip_trailer() {
     drop(visit_modes(Format::TarGz, &whole).expect("whole"));
     let cut = whole.get(..whole.len() - 4).expect("cut");
     drop(visit_modes(Format::TarGz, cut).expect_err("cut"));
+}
+
+#[test]
+fn a_cut_archive_never_gives_a_short_member() {
+    const SPACED: &[RawMember<'_>] = &[
+        ("dir a/\u{3b3}.txt", &[b'x'; 700], 0o644),
+        ("tool", b"tool data", 0o755),
+    ];
+    let whole: Vec<(String, Vec<u8>)> = SPACED
+        .iter()
+        .map(|&(name, data, _)| (name.to_owned(), data.to_vec()))
+        .collect();
+    for format in [Format::Tar, Format::TarGz, Format::Zip] {
+        let bytes = written(format, |add| {
+            for &(name, data, mode) in SPACED {
+                add(name, data, mode);
+            }
+        });
+        assert_eq!(
+            visit_all(format, &bytes, Limits::default()).expect("whole"),
+            whole,
+            "{format:?}"
+        );
+        for end in 0..bytes.len() {
+            let Ok(seen) = visit_all(format, &bytes[..end], Limits::default()) else {
+                continue;
+            };
+            assert_eq!(format, Format::Tar, "accepted {end} of {}", bytes.len());
+            assert!(whole.starts_with(&seen), "{end} of {}", bytes.len());
+        }
+    }
 }
 
 #[test]

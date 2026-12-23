@@ -11,7 +11,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Harness
 
-- `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size and the environment.
+- `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size, the timeout and the environment.
 - One test target starts one server. Its cases share the server and run on one thread.
 - Cases that need the same consumer use `shared_case`, so a target writes and generates that consumer once.
 - Bazel is `//tools/testing:nested_bazel_bin`, the binary pinned by sha256 for the `.bazelversion` release. The harness starts it from runfiles through `//tools/testing:nested_bazel_shim`, never through bazelisk or `PATH`.
@@ -32,7 +32,12 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - setup-bazel, `dx test` and `dx coverage` create the root and make it writable in the sandbox. Plain `bazel` needs `test --sandbox_writable_path=/var/tmp/dx-nested` in your user rc. Without it, a test warns and uses private caches.
 - Servers share the install base, disk cache, repository cache and repo contents cache in the root.
 - The root holds 32 GB, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
-- Each part is collected least recently used first and keeps what a running command or test uses. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay.
+- Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, because its server stops before Bazel collects them. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay. They collect the disk cache and what a dead server left behind.
+- One test at a time collects, at most once in 5 minutes. It holds a lock on `.collected`, whose modification time is the start of the last collection. Other ending tests skip it.
+- A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, so that the test stays within its timeout. It first empties the trash that a killed test or Bazel left. Trash it cannot delete does not count. A cache can stay over its share until later collections.
+- It keeps entries used within 3 hours and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
+- It holds Bazel's lock while it moves a few repositories at a time to Bazel's trash. A stopped Bazel can hold that lock, so it waits at most 10 seconds in total.
+- Commands hold the lock of the downloads until they end, so the collection does not take it. It deletes only the file of a download, and a command that misses it downloads it again.
 - In CI the root starts empty in every job. No GitHub cache holds it.
 
 ## Remote cache
@@ -42,7 +47,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - `remote.bazelrc` is no input of the test. A read-only cache cannot change a result, so CI and local runs share test cache keys.
 - The credential helper reads the key from a file next to it. No key reaches the rc, the test environment, the logs or the build events.
 - With a remote cache the server starts with `--experimental_remote_repo_contents_cache`, so it takes the external repositories that the outer CI builds uploaded.
-- An `--incompatible_*` flag that changes Starlark semantics goes in the preset, not in the root `.bazelrc`. It is part of the repo contents cache key, which must be the same in the outer and the nested Bazel.
+- The repo contents cache key must be the same in the outer and the nested Bazel, or the nested server fetches every repository again. The key holds each flag that changes Starlark semantics and each `--repo_env` value that the repository rule declares. An `--incompatible_*` flag that changes Starlark semantics therefore goes in the preset, not in the root `.bazelrc`, and a nested command passes no such flag, `--nocheck_bzl_visibility` included.
 
 ## Logs
 
@@ -60,13 +65,12 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The tag and network rules of `docs/design/tests.md` apply.
 - `dx test` skips the `network-consumer` tag unless `--test_tag_filters=` is empty. CI sets that on every run, so pull requests run the nested tests.
-- `nested_bazel_test(heap_mb = ...)` gives one test a larger heap and raises its memory tag by the same amount.
 - A nested test is `size = "large"` with `timeout = "moderate"`.
 - A nested test that runs past 60 seconds cold is split or converted.
 
 ## End-to-end tests
 
-- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds and be `enormous`.
+- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
 - Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
 - The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
-- One of them analyses the source `@rules_dx//cli/cli:dx` with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.
+- `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

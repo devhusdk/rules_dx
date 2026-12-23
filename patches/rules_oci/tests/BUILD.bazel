@@ -1,7 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//deploy:defs.bzl", "oci_image_quality")
-load("@rules_oci//oci:defs.bzl", "oci_image")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
 load("//rust:defs.bzl", "rust_test")
+load(":script_command_tests.bzl", "windows_script_command_test")
 load(":windows_exec_copy_tests.bzl", "windows_exec_copy_tests")
 
 windows_exec_copy_tests(name = "windows_exec_copy")
@@ -12,6 +13,11 @@ oci_image(
     os = "linux",
     user = "65532",
     variant = "v8",
+)
+
+oci_image_index(
+    name = "scratch_index",
+    images = [":scratch_image"],
 )
 
 rust_test(
@@ -26,11 +32,26 @@ rust_test(
     ],
 )
 
+windows_script_command_test(
+    name = "windows_script_command_test",
+    size = "small",
+    mnemonic = "OCIImage",
+    target_under_test = ":scratch_image",
+)
+
+windows_script_command_test(
+    name = "windows_index_script_command_test",
+    size = "small",
+    mnemonic = "OCIIndex",
+    target_under_test = ":scratch_index",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "script_command_tests.bzl",
         "windows_exec_copy_tests.bzl",
     ],
     tags = ["corpus"],

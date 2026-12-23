@@ -54,7 +54,7 @@ TOOLS = [
         adapters = {"lint": ["go"]},
         concerns = {"lint": "vet"},
         config = config(suffixes = [".json"], ships_config = True),
-        severity = severity(default = "warning"),
+        severity = severity(default = "warning", categories = {"insecuretls": "error"}),
         support = [
             row(
                 capability = "lint",

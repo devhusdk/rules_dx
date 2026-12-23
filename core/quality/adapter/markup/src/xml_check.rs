@@ -1,5 +1,5 @@
-use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 use quality_xml_check::{RULES, XmlFinding};
 
 const TOOL: &str = "xml_check";
@@ -37,21 +37,18 @@ pub fn parse_xml_check(
             ));
         }
         let checked = known(TOOL, files, &parsed.path)?;
-        let (start, end) = point(parsed.line, parsed.column);
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: parsed.rule,
-                message: parsed.message,
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            checked,
+            parsed.rule,
+            parsed.message,
+            ToolSeverity::Error,
+            TextPosition {
+                line: parsed.line,
+                column: parsed.column,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     Ok(findings)
 }
@@ -59,7 +56,6 @@ pub fn parse_xml_check(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_finding::TextPosition;
 
     const FILES: [&str; 3] = ["/s/xml/a.xml", "/s/xml/b.xml", "C:\\s\\xml\\c.xml"];
 

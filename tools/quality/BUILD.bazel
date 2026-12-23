@@ -12,11 +12,12 @@ write_file(
     name = "tools_registry",
     out = "tools_registry.bzl.out",
     content = tools_registry_bzl().splitlines() + [""],
+    newline = "unix",
     visibility = ["//core/quality:__pkg__"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "family_tools.bzl",

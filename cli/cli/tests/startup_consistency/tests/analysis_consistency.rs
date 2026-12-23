@@ -8,13 +8,17 @@ mod tests {
     use std::path::Path;
 
     use dx_plan::args::parser::OFFLINE_OPTION;
-    use dx_plan::args::{Command, WorkflowVerb};
-    use dx_plan::plan::{plan_build, plan_generate, plan_workflow};
+    use dx_plan::args::{BuildMode, Command, WorkflowVerb};
+    use dx_plan::plan::{
+        Selection, plan_build, plan_docs, plan_generate, plan_managed_with_roots, plan_run_targets,
+        plan_shared_build, plan_workflow,
+    };
     use dx_plan::resolve::{
         QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph, fetch_options,
         repository_options, run_label_query_file,
     };
     use dx_process::Scope;
+    use dx_process::rc::{self, BazelRcPolicy};
 
     const USER: [&str; 8] = [
         "--lockfile_mode=error",
@@ -160,6 +164,67 @@ mod tests {
         phases.extend(query_phases());
         for (phase, argv) in phases {
             assert_eq!(analysis_set(&argv), expected, "{phase}: {argv:?}");
+        }
+    }
+
+    #[test]
+    fn every_command_of_the_loop_builds_in_the_same_mode() {
+        let rc = "build:dx_build_dev --copt=-g\n";
+        rc::configure(BazelRcPolicy::from_env(
+            &|_name| None,
+            Path::new("/w"),
+            &|path| (path == Path::new("/w/.bazelrc")).then(|| rc.to_owned()),
+        ));
+        let (scope, options, bep) = (resolved(), user(), "/tmp/bep.json");
+        let workflow = |verb| {
+            plan_workflow(
+                verb,
+                &scope,
+                &options,
+                Some(bep),
+                Some(BuildMode::Dev),
+                &startup(),
+            )
+        };
+        let plans = [
+            ("build", workflow(WorkflowVerb::Build)),
+            ("test", workflow(WorkflowVerb::Test)),
+            (
+                "run",
+                plan_run_targets(&scope.targets, &options, &[], BuildMode::Dev, &startup()),
+            ),
+            (
+                "generate",
+                plan_generate(&scope, &options, false, &startup(), None),
+            ),
+            (
+                "lint",
+                plan_build(Command::Lint, &scope, &options, bep, &startup()),
+            ),
+            (
+                "check",
+                plan_shared_build(
+                    &[Command::Format, Command::Lint, Command::Typecheck],
+                    &scope,
+                    &options,
+                    bep,
+                    &startup(),
+                    Selection::default(),
+                ),
+            ),
+            ("docs", plan_docs(&scope, &options, bep, &startup(), None)),
+            (
+                "sync",
+                plan_managed_with_roots(Command::Sync, &scope.targets, &options, bep, &startup()),
+            ),
+        ];
+        for (command, plan) in plans {
+            let argv = plan.expect(command).argv;
+            let modes: Vec<&String> = argv
+                .iter()
+                .filter(|arg| arg.starts_with("--config=dx_build_"))
+                .collect();
+            assert_eq!(modes, ["--config=dx_build_dev"], "{command}: {argv:?}");
         }
     }
 }

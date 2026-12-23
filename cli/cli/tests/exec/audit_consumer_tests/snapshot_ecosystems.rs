@@ -1,12 +1,13 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of, named,
-    run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    manifest_of, named, run_with,
 };
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{Ecosystem, STACK_LOCK};
 use dx_adopt::lock_hubs;
 use dx_audit::advisory_fetch;
+use std::fs;
 
 const PUB_ADVISORY: &str = r#"[{
         "id": "GHSA-pub-0001",
@@ -445,6 +446,45 @@ fn cabal_module() -> String {
     format!(
         "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:{v0}\")\n"
     )
+}
+
+#[test]
+fn consumer_cabal_set_with_a_broken_lock_fails_and_is_never_clean() {
+    let freeze = Ecosystem::Cabal.lockfile();
+    let cases: [(&str, &[u8], String); 2] = [
+        (
+            STACK_LOCK,
+            b"packages: []\n\xff\n",
+            format!("could not read hs/{STACK_LOCK}: "),
+        ),
+        (
+            freeze,
+            b"constraints: any.base ==4.20.2.0,\n<<<<<<< HEAD\n             any.safe ==0.3.21\n=======\n             any.safe ==0.3.22\n>>>>>>> branch\n",
+            format!("could not parse hs/{freeze}: "),
+        ),
+    ];
+    for (name, bytes, reason) in cases {
+        let harness = consumer_harness("cabal-broken", &cabal_module(), false);
+        harness.write_source(
+            &format!("hs/{freeze}"),
+            "constraints: any.base ==4.20.2.0\n",
+        );
+        harness.write_source(
+            &format!("hs/{}", named(Ecosystem::Cabal, "lock.json")),
+            "{\"packages\":[{\"name\":\"base\",\"version\":\"4.20.2.0\"}]}\n",
+        );
+        fs::write(harness.workspace.join("hs").join(name), bytes).expect(name);
+        write_advisory(&harness, "hackage", HACKAGE_ADVISORY);
+        let (code, out, err) = run_with(
+            &["security", "--output=json", "hackage"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_ne!(code, 0i32, "{name}: {out}{err}");
+        let (error_code, message) = error_event(&out);
+        assert_eq!(error_code, "audit_failed", "{name}: {out}");
+        assert!(message.contains(&reason), "{name}: {message}");
+    }
 }
 
 #[test]

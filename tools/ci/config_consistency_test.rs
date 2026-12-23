@@ -4,11 +4,15 @@ extern crate alloc;
 mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
-    use dx_path::state::{DX_DIR, PRESET};
+    use dx_path::state::{CACHE_DIR, DX_DIR, LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
+    use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
-    use std::path::Path;
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
 
     const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
@@ -243,10 +247,28 @@ mod tests {
         );
     }
 
+    fn biome_bases(path: &str) -> Vec<PathBuf> {
+        let file = runfiles_root().join(path);
+        json_strings(&json(path), "/extends")
+            .iter()
+            .map(|base| {
+                file.with_file_name(base)
+                    .canonicalize()
+                    .unwrap_or_else(|error| panic!("{path} extends {base}: {error}"))
+            })
+            .collect()
+    }
+
     #[test]
     fn biome_policy_matches_the_hinted_fixture() {
+        const FIXTURE: &str = "core/quality/testdata/biome_cfg/biome.json";
         let workspace = json("biome.json");
-        let fixture = json("core/quality/testdata/biome_cfg/biome.json");
+        let fixture = json(FIXTURE);
+        assert_eq!(
+            biome_bases("biome.json"),
+            biome_bases(FIXTURE),
+            "biome.json and the hinted fixture extend different configs"
+        );
         for key in ["linter", "formatter"] {
             assert_eq!(
                 workspace.get(key),
@@ -298,26 +320,26 @@ mod tests {
 
     #[test]
     fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
-        let dir = DX_DIR;
         let gitignore = read_runfiles(".gitignore");
         let bazelignore = read_runfiles(".bazelignore");
         let biome = read_runfiles("biome.json");
-        let local = format!("{dir}/local");
         assert!(
-            ignored_dir(&gitignore, &local),
-            ".gitignore never ignores {local}/"
+            ignored_dir(&gitignore, LOCAL_DIR),
+            ".gitignore never ignores {LOCAL_DIR}/"
         );
         assert!(
             bazelignore
                 .lines()
                 .map(str::trim)
-                .any(|line| line == local || line.starts_with(&format!("{local}/"))),
-            ".bazelignore never ignores {local}/"
+                .any(|line| !line.is_empty() && Path::new(LOCAL_DIR).starts_with(line)),
+            ".bazelignore never ignores {LOCAL_DIR}/"
         );
-        assert!(
-            biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
-            "biome.json files.includes never force-ignores {dir}"
-        );
+        for dir in [DX_DIR, CACHE_DIR] {
+            assert!(
+                biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
+                "biome.json files.includes never force-ignores {dir}"
+            );
+        }
     }
 
     #[test]
@@ -457,6 +479,36 @@ mod tests {
         );
     }
 
+    fn settings<'text>(tool: &ToolConfig, text: &'text str) -> Vec<&'text str> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| {
+                !line.is_empty() && (tool.comment.is_empty() || !line.starts_with(tool.comment))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn root_configs_differ_from_the_shipped_ones() {
+        let root = runfiles_root();
+        let mut compared = 0_usize;
+        for tool in TOOL_CONFIGS.iter().filter(|tool| !tool.shipped.is_empty()) {
+            for file in tool.files {
+                let Ok(text) = fs::read_to_string(root.join(file)) else {
+                    continue;
+                };
+                compared = compared.saturating_add(1);
+                assert_ne!(
+                    settings(tool, &text),
+                    settings(tool, tool.shipped),
+                    "{file} repeats the config rules_dx ships for {}; delete it",
+                    tool.id
+                );
+            }
+        }
+        assert_ne!(compared, 0, "no root config found in {}", root.display());
+    }
+
     #[test]
     fn the_cli_clippy_config_extends_the_workspace_one() {
         let workspace = toml_table(&read_runfiles("clippy.toml"));
@@ -480,7 +532,7 @@ mod tests {
     }
 
     fn preset_text() -> String {
-        dx_preset::render_with("rules_dx", Some(true))
+        dx_preset::render("rules_dx")
     }
 
     fn workflow_bazel_configs(text: &str) -> Vec<String> {

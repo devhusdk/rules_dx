@@ -4,15 +4,9 @@ load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
-package(default_visibility = [
-    "//android:__subpackages__",
-    "@rules_dx//tools/testing/hermetic:__pkg__",
-])
+package(default_visibility = ["//android:__subpackages__"])
 
-_VISIBILITY = [
-    "//android/tests/fixtures/adopt_android:__subpackages__",
-    "@rules_dx//tools/testing/hermetic:__pkg__",
-]
+_VISIBILITY = ["//android/tests/fixtures/adopt_android:__subpackages__"]
 
 rust_static_library(
     name = "core",
@@ -22,17 +16,6 @@ rust_static_library(
     crate_root = "src/lib.rs",
     tags = ["no-lint"],
     visibility = _VISIBILITY,
-)
-
-exports_files(
-    [
-        "jni_bridge.cc",
-        "src/lib.rs",
-        "summary.cc",
-        "summary.h",
-        "summary_test.cc",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
 )
 
 rust_test(
@@ -65,7 +48,7 @@ cc_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

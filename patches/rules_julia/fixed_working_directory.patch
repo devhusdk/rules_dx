@@ -1,0 +1,126 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -53,8 +53,9 @@
+ 
+     # The cache stores the path of every file it was built from, so the packages
+     # are installed at a path that is the same in every build: next to the depot.
+-    tree = install_beside(manifest, depot_flag)
+-    depot = stable_path(basename(depot_flag))
++    output = abspath(depot_flag)
++    tree = install_beside(manifest, output)
++    depot = stable_path(basename(output))
+ 
+     # Julia writes new caches to the first depot. The tree and dependency
+     # depots follow, then the bundled depots for stdlib caches.
+@@ -112,6 +113,13 @@
+         "A package listed here that has no `julia_library` of its own is a " *
+         "second root module in this library's `srcs`; move it to its own target.",
+     )
++
++    # A depot in the launcher goes away with it.
++    mkpath(output)
++    samefile(depot, output) && return
++    for name in readdir(depot)
++        mv(joinpath(depot, name), joinpath(output, name))
++    end
+ end
+ 
+ main()
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -108,21 +108,25 @@
+ """
+     install_beside(manifest, output) -> String
+ 
+-Install the tree of `manifest` at `<output>.tree`, make the directory of `output`
+-the working directory and return the `stable_path` of the tree.
++Change to the directory where the outputs are made, install the tree of
++`manifest` there as `<name of output>.tree` and return its `stable_path`.
+ 
+-Bazel names the configuration in the path of an output directory
+-(`bazel-out/<configuration>/bin`), so a path from the execution root differs
+-between two configurations that build the same files. A path from the directory
+-of the output does not. Relative paths from the command line have to be resolved
+-before this call.
++That directory is `out` in the launcher. A package can ask for the real path of
++the working directory while it precompiles, and in the directory of `output` that
++path names the sandbox and the Bazel configuration. It would then differ between
++builds, and a path of another length moves the objects that are allocated after
++it. A process that was not re-run from a launcher uses the directory of `output`.
++
++Relative paths from the command line have to be resolved before this call.
+ """
+ function install_beside(manifest::String, output::String)
+-    tree = output * ".tree"
++    launcher = dirname(dirname(Sys.BINDIR))
++    dir = launcher_owner(launcher) === nothing ? dirname(output) : joinpath(launcher, "out")
++    tree = joinpath(dir, basename(output) * ".tree")
+     rm(tree; force = true, recursive = true)
+     mkpath(tree)
+     install_tree(manifest, tree)
+-    cd(dirname(output))
++    cd(dir)
+     return stable_path(basename(tree))
+ end
+ 
+@@ -312,10 +316,9 @@
+ lengths. The installation path and the working directory are among those
+ strings and lie in Bazel's output base, so the run is from `make_launcher`.
+ Child processes, such as the one `Base.require` starts to precompile a
+-package, inherit the address space and the installation, but not the working
+-directory: the drivers first change to the directory of the output
+-(`install_beside`). A package that stores `pwd()` while it precompiles
+-therefore stores the path of the sandbox.
++package, inherit the address space and the installation. Their working directory
++is another one in the launcher, which the drivers change to first
++(`install_beside`).
+ 
+ The collector picks its next heap target from allocation and collection rates
+ it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
+--- a/julia/private/sysimage.jl
++++ b/julia/private/sysimage.jl
+@@ -93,7 +93,7 @@
+     includes, depots, _ = read_config(config)
+ 
+     # The image stores the file of every method it holds, so the packages are
+-    # installed at a path that is the same in every build: next to the output.
++    # installed at a path that is the same in every build.
+     # Julia makes `--output-o` absolute at startup, so it still names the same
+     # file after the change of directory.
+     output = unsafe_string(Base.JLOptions().outputo)
+--- a/julia/private/tests/precompile/precompile_paths_test.jl
++++ b/julia/private/tests/precompile/precompile_paths_test.jl
+@@ -25,7 +25,10 @@
+         joinpath(exec, "Project.toml"),
+         "name = \"stablepkg\"\nuuid = \"2d1c8e7a-6a39-4b73-9f0e-0d6f5d4d9a11\"\n",
+     )
+-    write(joinpath(exec, "src", "stablepkg.jl"), "module stablepkg\nanswer() = 42\nend\n")
++    write(
++        joinpath(exec, "src", "stablepkg.jl"),
++        "module stablepkg\nconst SEEN = [pwd(), realpath(@__DIR__)]\nend\n",
++    )
+     write(
+         joinpath(exec, "manifest.txt"),
+         "_main/pkg/Project.toml Project.toml\n_main/pkg/src/stablepkg.jl src/stablepkg.jl\n",
+@@ -52,7 +55,9 @@
+     entries = String[]
+     for (dir, _, files) in walkdir(depot), file in files
+         if Sys.islinux()
+-            @test !occursin(configuration, read(joinpath(dir, file), String))
++            cache = read(joinpath(dir, file), String)
++            @test !occursin(configuration, cache)
++            @test !occursin(realpath(root), cache)
+         end
+         parts = splitpath(relpath(joinpath(dir, file), depot))
+         push!(entries, joinpath(parts[1:min(4, length(parts))]...))
+--- a/julia/private/tests/sysimage/sysimage_paths_test.jl
++++ b/julia/private/tests/sysimage/sysimage_paths_test.jl
+@@ -54,7 +54,6 @@
+         @test isfile(archive)
+ 
+         if Sys.islinux()
+-            @test isdir(joinpath(exec, out, "image.sysimage.a.tree"))
+             image = read(archive, String)
+             @test !occursin(root, image)
+             @test !occursin(configuration, image)

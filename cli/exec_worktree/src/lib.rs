@@ -3,6 +3,7 @@ extern crate alloc;
 use std::env;
 use std::path::Path;
 
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::Env;
 use dx_plan::args::Invocation;
 use dx_worktree::WorktreeError;
@@ -70,7 +71,7 @@ pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
     let verb = words.first().copied().unwrap_or("list");
     if let Some(flag) = misplaced_flag(requested, verb) {
         let error = WorktreeError::usage(
-            "invalid_arguments",
+            ErrorCode::InvalidArguments,
             &format!("option {flag:?} is not supported by dx worktree {verb}"),
         );
         return fail(requested, out, err, &error);
@@ -93,7 +94,7 @@ pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
         ["path", branch] => path(invocation, workspace, branch, out),
         ["prune"] => prune(invocation, workspace, &host, out),
         _ => Err(Failed::Error(WorktreeError::usage(
-            "invalid_arguments",
+            ErrorCode::InvalidArguments,
             "want one of: add, release, list, path, prune, hook",
         ))),
     };

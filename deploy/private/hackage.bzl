@@ -1,71 +1,27 @@
 """Local-first Hackage publisher for dx deploy."""
 
-load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
-load(":validate_hackage.bzl", "hackage_name_error", "hackage_sdist_error", "hackage_version_error")
+load(":single_file.bzl", "single_file_deploy")
+load(":validate_hackage.bzl", "hackage_name_error", "hackage_version_error")
 
 visibility("private")
 
-def _hackage_config_impl(ctx):
-    """Writes the deploy config for one Hackage deployment."""
-    sdist_files = ctx.attr.sdist[DefaultInfo].files.to_list()
-    if len(sdist_files) != 1:
-        fail("hackage_deploy " + str(ctx.label) + ": sdist " +
-             str(ctx.attr.sdist.label) + " provides " +
-             str(len(sdist_files)) + " files, want exactly one .tar.gz")
-    sdist_file = sdist_files[0]
-    sdist_error = hackage_sdist_error(sdist_file.basename)
-    if sdist_error != "":
-        fail(sdist_error + " (in " + str(ctx.label) + ")")
-
-    return deploy_config(
-        ctx,
-        "hackage",
-        {
-            "deploy_name": ctx.attr.deploy_name,
-            "package": ctx.attr.package,
-            "sdist_rloc": rlocation_path(ctx, sdist_file),
-            "version": ctx.attr.version,
-        },
-        ctx.runfiles(files = [sdist_file]),
-    )
-
-_hackage_config = rule(
-    implementation = _hackage_config_impl,
-    doc = "Writes the deploy config for one Hackage deployment.",
-    attrs = {
-        "deploy_name": attr.string(doc = "Deploy target name.", mandatory = True),
-        "package": attr.string(doc = "Package name the deploy config pins."),
-        "sdist": attr.label(
-            doc = "Single source distribution (.tar.gz) that is uploaded.",
-            allow_single_file = True,
-            mandatory = True,
-        ),
-        "version": attr.string(doc = "Package version the deploy config pins."),
-    },
-)
-
 def hackage_deploy(name, sdist, package = "", version = "", build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Uploads one cabal sdist after checking its .cabal name and version."""
-    attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
-    pkg, version = deploy_identity(name, package, version, hackage_name_error, hackage_version_error)
-
-    config_target = name + "_config"
-    _hackage_config(
-        name = config_target,
-        deploy_name = name,
-        package = pkg,
-        sdist = sdist,
-        version = version,
-        **attrs
-    )
-
-    deployment(
+    single_file_deploy(
         name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
         build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [sdist]) | attrs)
+        file = sdist,
+        kind = "hackage",
+        name_error = hackage_name_error,
+        package = package,
+        role = "sdist",
+        sbom = sbom,
+        size_budget = size_budget,
+        suffix = ".tar.gz",
+        tags = tags,
+        target_compatible_with = target_compatible_with,
+        testonly = testonly,
+        version = version,
+        version_error = hackage_version_error,
+        visibility = visibility,
     )

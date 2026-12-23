@@ -12,7 +12,7 @@ mod tests {
   print *, total
 end program main
 ";
-    const REJECTED: [(&str, &str, &str); 3] = [
+    const REJECTED: [(&str, &str, &str); 5] = [
         (
             "implicit_typing",
             "No explicit type declared for 'total'",
@@ -42,13 +42,47 @@ end program main
 end program main
 ",
         ),
+        (
+            "dangling_target",
+            "[-Wnon-target-passed-to-target]",
+            "module dangling
+  implicit none (type, external)
+  private
+  public :: pass
+contains
+  subroutine keep(kept)
+    integer, target, intent(in) :: kept
+    print *, kept
+  end subroutine keep
+  subroutine pass(plain)
+    integer, intent(in) :: plain
+    call keep(plain)
+  end subroutine pass
+end module dangling
+",
+        ),
+        (
+            "c_logical",
+            "[-Wlogical-vs-c-bool]",
+            "module c_logical
+  implicit none (type, external)
+  private
+  public :: show
+contains
+  subroutine show(flag) bind(c)
+    logical, intent(in) :: flag
+    print *, flag
+  end subroutine show
+end module c_logical
+",
+        ),
     ];
 
     fn check(name: &str, source: &str, copts: &[&str]) -> (bool, String) {
         let scratch = dx_test_scratch::tempdir(name);
         let file = scratch.path().join(format!("{name}.f90"));
         fs::write(&file, source).expect("write the source");
-        let output = Command::new(dx_testing::env_file("DX_FLANG"))
+        let output = Command::new(dx_testing::env_rlocation("DX_FLANG"))
             .arg("-fsyntax-only")
             .args(copts)
             .arg(&file)

@@ -1,4 +1,5 @@
 Upstream: KDAB/cxx-qt#1530
+Why: Lets the code a `#[cxx_qt::bridge]` expands to pass `dx lint`: the hidden signal helpers use call-site spans, and the Box-returning constructor functions allow `clippy::unnecessary_box_returns` on the shim CXX wraps them in (KDAB/cxx-qt#1530). It is applied to the `dx_crates` that `qt_rust_library` builds against, so consumers get it too. Remove it once a cxx-qt-gen release carries the fix.
 --- a/src/generator/naming/signals.rs
 +++ b/src/generator/naming/signals.rs
 @@ -3,6 +3,7 @@

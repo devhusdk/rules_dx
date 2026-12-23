@@ -1,3 +1,3 @@
 import clsx from "clsx";
 
-console.log(clsx("hello", { lock: true }));
+process.stdout.write(`${clsx("hello", { lock: true })}\n`);

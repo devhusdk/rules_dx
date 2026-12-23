@@ -2,6 +2,7 @@ package fsharp
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,13 +46,53 @@ func NewLanguage() language.Language {
 		MakeRule: func(name string, sources []string, _ []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
 			r.SetSortedAttrs([]string{"deps"})
-			r.SetAttr("srcs", rule.UnsortedStrings(sources))
+			r.SetAttr("srcs", newCompileOrder(sources))
 			if comments := r.AttrComments("srcs"); comments != nil {
 				comments.Before = append(comments.Before, bzl.Comment{Token: "# do not sort: F# compile order, dependencies first"})
 			}
 			return r
 		},
 	})
+}
+
+type compileOrder struct {
+	list    *bzl.ListExpr
+	ordered int
+}
+
+func newCompileOrder(sources []string) compileOrder {
+	return compileOrder{list: rule.ExprFromValue(sources).(*bzl.ListExpr), ordered: len(sources)}
+}
+
+func (o compileOrder) BzlExpr() bzl.Expr { return o.list }
+
+func (o compileOrder) Merge(other bzl.Expr) bzl.Expr {
+	old, ok := other.(*bzl.ListExpr)
+	if !ok {
+		return o.list
+	}
+	generated := make(map[string]int, len(o.list.List))
+	for i, src := range o.list.List {
+		generated[src.(*bzl.StringExpr).Value] = i
+	}
+	merged := slices.Clone(o.list.List[:o.ordered])
+	next := 0
+	for _, src := range old.List {
+		i, listed := 0, false
+		if s, ok := src.(*bzl.StringExpr); ok {
+			i, listed = generated[s.Value]
+		}
+		if listed && i < o.ordered {
+			if at := slices.Index(merged, o.list.List[i]); at >= 0 {
+				merged[at] = src
+				next = at + 1
+			}
+		} else if listed || rule.ShouldKeep(src) {
+			merged = slices.Insert(merged, next, src)
+			next++
+		}
+	}
+	return &bzl.ListExpr{List: merged, ForceMultiLine: o.list.ForceMultiLine || old.ForceMultiLine}
 }
 
 type sourceNode struct {

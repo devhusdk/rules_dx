@@ -8,7 +8,8 @@ use std::path::Path;
 
 const SKIPPED_DIRS: [&str; 2] = ["fixtures", "testdata"];
 
-pub(crate) fn parse(path: &str, text: &str) -> starlark_syntax::Result<AstModule> {
+#[inline]
+pub fn parse(path: &str, text: &str) -> starlark_syntax::Result<AstModule> {
     let dialect = Dialect {
         enable_keyword_only_arguments: true,
         ..Dialect::Standard
@@ -16,26 +17,33 @@ pub(crate) fn parse(path: &str, text: &str) -> starlark_syntax::Result<AstModule
     AstModule::parse(path, text.to_owned(), &dialect)
 }
 
-pub(crate) fn statements(stmt: &AstStmt) -> Vec<&AstStmt> {
+#[must_use]
+#[inline]
+pub fn statements(stmt: &AstStmt) -> Vec<&AstStmt> {
     if let StmtP::Statements(ref items) = stmt.node {
         return items.iter().collect();
     }
     vec![stmt]
 }
 
-pub(crate) fn visit_exprs<'ast>(expr: &'ast AstExpr, visit: &mut impl FnMut(&'ast AstExpr)) {
+#[inline]
+pub fn visit_exprs<'ast>(expr: &'ast AstExpr, visit: &mut impl FnMut(&'ast AstExpr)) {
     visit(expr);
     expr.visit_expr(|child| visit_exprs(child, visit));
 }
 
-pub(crate) fn string_literal(expr: &AstExpr) -> Option<&str> {
+#[must_use]
+#[inline]
+pub fn string_literal(expr: &AstExpr) -> Option<&str> {
     let ExprP::Literal(AstLiteral::String(ref value)) = expr.node else {
         return None;
     };
     Some(value.node.as_str())
 }
 
-pub(crate) fn resolve_load(label: &str, file: &str) -> Option<String> {
+#[must_use]
+#[inline]
+pub fn resolve_load(label: &str, file: &str) -> Option<String> {
     let (package, name) = label
         .strip_prefix(':')
         .map(|name| (file.rsplit_once('/').map_or("", |pair| pair.0), name))
@@ -52,7 +60,9 @@ pub(crate) fn resolve_load(label: &str, file: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn bzl_files(root: &Path) -> BTreeMap<String, String> {
+#[must_use]
+#[inline]
+pub fn bzl_files(root: &Path) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     collect(root, "", &mut files);
     files

@@ -624,6 +624,8 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         .expect("manifest");
     let sources =
         [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel)).expect("read the source"));
+    fs::create_dir_all(driver.dir.join("home")).expect("mkdir");
+    fs::write(driver.dir.join("home/stale.rb"), "").expect("write a stale file");
     let (code, stderr) = driver
         .run(
             &yard_lib().expect("yard lib"),
@@ -646,10 +648,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         })
         .collect();
     written.sort();
-    assert_eq!(
-        written,
-        ["context.tsv", "deps.tsv", "home", "out.json", "own.tsv"]
-    );
+    assert_eq!(written, ["context.tsv", "deps.tsv", "out.json", "own.tsv"]);
     assert_eq!(
         [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel)).expect("read the source")),
         sources

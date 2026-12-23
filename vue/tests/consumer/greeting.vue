@@ -2,6 +2,6 @@
   <div class="greeting">{{ message }}</div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 const message = "hello";
 </script>

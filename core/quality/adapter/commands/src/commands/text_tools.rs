@@ -17,9 +17,9 @@ const TYPOS_FIX_ARGS: &[&str] = &[
 
 const AST_GREP_CHECK_ARGS: &[&str] = &["--format", "sarif", "--"];
 
-pub(super) const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["outputs"];
+pub(super) const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["quality_notebook", "outputs"];
 
-pub(super) const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["outputs", "--fix"];
+pub(super) const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["quality_notebook", "outputs", "--fix"];
 
 #[must_use]
 pub fn ast_grep_check(binary: &Path, files: &[&Path], rules: &Path) -> Invocation {

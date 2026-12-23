@@ -38,6 +38,7 @@ exports_files([
         toolchains = ["@rules_java//toolchains:current_java_runtime"],
         deps = [
             "//tools/testing:dx_testing",
+            "//tools/testing:dx_testing_artifacts",
         ],
     )
     for name, apk, app_id, lib, abis, min_sdk, label, board, notes in [
@@ -84,6 +85,7 @@ rust_test(
     ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/testing:dx_testing",
     ],

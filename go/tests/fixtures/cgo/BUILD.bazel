@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
-load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
+load("//core:platform_key.bzl", "on_os", "on_windows", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
@@ -40,6 +40,11 @@ bool_flag(
 config_setting(
     name = "unsupported_probe_on",
     flag_values = {":unsupported_probe": "true"},
+)
+
+platform(
+    name = "wasip1",
+    constraint_values = platform_constraints("wasip1_wasm32"),
 )
 
 go_library(
@@ -153,7 +158,7 @@ cc_toolchain_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

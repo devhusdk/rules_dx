@@ -1,0 +1,42 @@
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//helm:defs.bzl", "helm_library")
+load("//kubernetes:defs.bzl", "kubernetes_schemas")
+
+kubernetes_schemas(
+    name = "schemas",
+    kubernetes_version = "1.31.0",
+    schemas = ["//core/quality/testdata/kubernetes_schemas:configmap-v1.json"],
+)
+
+pkg_tar(
+    name = "dep",
+    srcs = [
+        "dep/Chart.yaml",
+        "dep/templates/configmap.yaml",
+    ],
+    out = "charts/dep-0.1.0.tgz",
+    extension = "tgz",
+    strip_prefix = ".",
+    tags = ["manual"],
+)
+
+helm_library(
+    name = "dirty",
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    aspect_hints = [":schemas"],
+    subcharts = [":dep"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

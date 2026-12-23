@@ -1,4 +1,3 @@
-/* Package govet provides the govet analyzer set. */
 package govet
 
 import (
@@ -111,11 +110,14 @@ var analyzers = append([]*analysis.Analyzer{
 	unusedresult.Analyzer,
 	unusedwrite.Analyzer,
 	waitgroup.Analyzer,
+	unit.LintDirective,
 	bodyclose.Analyzer,
 	errorlint.NewAnalyzer(),
 	exhaustive.Analyzer,
+	exitdefer,
 	gofix.Analyzer,
 	inline.Analyzer,
+	insecuretls,
 	noctx.Analyzer,
 	shadow.Analyzer,
 	analyzer.NewDeferOnlyAnalyzer(),

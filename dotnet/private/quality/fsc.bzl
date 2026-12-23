@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -34,14 +34,21 @@ def _targetprofile(tfm):
         return "--targetprofile:netcore"
     return "--targetprofile:mscorlib"
 
+_WARNON = [
+    "1182",
+    "3390",
+    "3559",
+    "3560",
+    "3582",
+]
+
 def fsc_warnon_args(nowarn, compiler_options):
-    """Returns the warnings dx turns on beyond the real build: FS1182, unused values. A target that silences 1182 itself through nowarn or compiler_options keeps it off."""
-    if "1182" in nowarn or "FS1182" in nowarn:
-        return []
-    for option in compiler_options:
-        if "1182" in option:
-            return []
-    return ["--warnon:1182"]
+    """Returns flags for the off-by-default warnings dx turns on: unused value, malformed XML doc comment, type inferred as obj, copy-and-update of every field, function shadowing a union case. A code the target names in nowarn or compiler_options is left to the target."""
+    return [
+        "--warnon:" + code
+        for code in _WARNON
+        if code not in nowarn and "FS" + code not in nowarn and not any([code in option for option in compiler_options])
+    ]
 
 def _fsc_impl(target, ctx):
     attrs = ctx.rule.attr
@@ -126,7 +133,7 @@ def _fsc_impl(target, ctx):
         inputs = inputs,
         outputs = [log, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
         toolchain = _TOOLCHAIN,
     )
     return [FscInfo(logs = [log], statuses = [status], tfms = [tfm])]

@@ -1,7 +1,7 @@
 use super::step;
 use alloc::collections::BTreeMap;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_path_resolve::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
@@ -36,52 +36,25 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        remove_tree(&self.0);
+        if let Err(error) = dx_tool_sys::fs::remove_tree(&self.0) {
+            tracing::info!(%error, "scratch left behind");
+        }
     }
 }
 
 pub(super) struct ToolRun {
     pub launched: io::Result<dx_process::ChildStatus>,
-    pub wrote: Option<Vec<String>>,
+    pub wrote: Option<String>,
 }
 
 pub(super) struct StagedError {
-    pub(super) message: String,
-    pub(super) code: Option<&'static str>,
+    pub(super) code: Option<ErrorCode>,
+    pub(super) error: DxError,
 }
 
 pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
 
 pub(super) type Differing = (String, Vec<u8>);
-
-fn open_up(dir: &Path) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(meta) = fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if meta.is_dir() {
-            dx_os_sys::fs::make_writable(&path);
-            open_up(&path);
-        }
-    }
-}
-
-fn remove_tree(dir: &Path) {
-    if fs::remove_dir_all(dir).is_ok() {
-        return;
-    }
-    if let Ok(meta) = fs::metadata(dir)
-        && let Err(error) = fs::set_permissions(dir, meta.permissions())
-    {
-        tracing::info!(%error, path = %dir.display(), "cannot reset permissions");
-    }
-    open_up(dir);
-    dx_atomic_fs::discard_dir(dir);
-}
 
 pub(super) fn file_name(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
@@ -94,53 +67,41 @@ pub(super) fn run_staged_core(
     verb: &str,
     launch: &mut LaunchTool<'_>,
 ) -> Result<Vec<Differing>, StagedError> {
-    macro_rules! fail {
-        ($($arg:tt)*) => {
-            return Err(StagedError {
-                message: format!("failed to {verb} {name}: {}", format!($($arg)*)),
-                code: None,
-            })
-        };
-    }
-
-    let scratch = match Scratch::create(name) {
-        Ok(scratch) => scratch,
-        Err(error) => fail!("cannot create scratch directory: {error}"),
+    let failed = |error: DxError| StagedError {
+        code: None,
+        error: error.reworded(format!("failed to {verb} {name}: {}", error.message())),
     };
-    let staged_inputs = match stage_inputs(run, workspace, &scratch.0) {
-        Ok(staged) => staged,
-        Err(error) => fail!("{error}"),
-    };
-    let argv = match run.argv(&scratch.0) {
-        Ok(argv) => argv,
-        Err(error) => fail!("{}", error.coded()),
-    };
+    let scratch = Scratch::create(name).map_err(|error| {
+        failed(DxError::from_io(
+            format!("cannot create scratch directory: {error}"),
+            &error,
+        ))
+    })?;
+    let staged_inputs = stage_inputs(run, workspace, &scratch.0).map_err(failed)?;
+    let argv = run
+        .argv(&scratch.0)
+        .map_err(|error| failed(DxError::failure(error.coded())))?;
     let ran = launch(&argv, &run.env(&scratch.0));
     if let Some(wrote) = ran.wrote {
         return Err(StagedError {
-            message: format!(
-                "failed to {verb} {name}: {} (restored); {} must only write into its scratch output folder",
-                wrote.join(", "),
+            code: Some(ErrorCode::CheckWrote),
+            error: DxError::failure(format!(
+                "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
-            ),
-            code: Some(ErrorCode::CheckWrote.name()),
+            )),
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {
-        fail!("{}", failure.text);
+        return Err(failed(DxError::new(failure.kind, failure.text)));
     }
-    let mut generated = match read_generated(&scratch.0) {
-        Ok(generated) => generated,
-        Err(error) => fail!("{error}"),
-    };
+    let mut generated = read_generated(&scratch.0).map_err(failed)?;
     let declared: BTreeMap<&str, &String> = run
         .outputs
         .iter()
         .map(|rel| (file_name(rel), rel))
         .collect();
-    if let Err(error) = check_generated(run, &declared, &staged_inputs, &mut generated) {
-        fail!("{error}");
-    }
+    check_generated(run, &declared, &staged_inputs, &mut generated)
+        .map_err(|error| failed(DxError::failure(error)))?;
     Ok(differing_locks(workspace, &declared, &generated))
 }
 
@@ -148,7 +109,7 @@ fn stage_inputs(
     run: &StagedRun,
     workspace: &Path,
     scratch: &Path,
-) -> Result<BTreeMap<String, Vec<u8>>, String> {
+) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let inputs_dir = run.inputs_dir(scratch);
     let mut staged_inputs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for rel in &run.inputs {
@@ -160,23 +121,32 @@ fn stage_inputs(
                 Ok(())
             });
         if let Err(error) = copied {
-            return Err(format!("cannot stage {rel}: {error}"));
+            return Err(
+                DxError::from_io(format!("cannot stage {rel}: {error}"), &error)
+                    .with_location(Some(Location::new(rel.as_str()))),
+            );
         }
     }
     Ok(staged_inputs)
 }
 
-fn read_generated(scratch: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+fn read_generated(scratch: &Path) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let mut generated: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let entries = fs::read_dir(scratch.join("out"))
-        .map_err(|error| format!("cannot read generated files: {error}"))?;
+    let entries = fs::read_dir(scratch.join("out")).map_err(|error| {
+        DxError::from_io(format!("cannot read generated files: {error}"), &error)
+    })?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         match fs::read(entry.path()) {
             Ok(bytes) => {
                 let _unused4 = generated.insert(name, bytes);
             }
-            Err(error) => return Err(format!("cannot read generated {name}: {error}")),
+            Err(error) => {
+                return Err(DxError::from_io(
+                    format!("cannot read generated {name}: {error}"),
+                    &error,
+                ));
+            }
         }
     }
     Ok(generated)
@@ -255,6 +225,11 @@ fn differing_locks(
     differing
 }
 
+fn unwritten(rel: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("cannot write {rel}: {error}"), error)
+        .with_location(Some(Location::new(rel)))
+}
+
 pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Result<(), DxError> {
     let mut targets = Vec::with_capacity(differing.len());
     for (rel, bytes) in differing {
@@ -265,18 +240,12 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
                 match workspace::resolve_target_in_workspace(workspace, parent) {
                     Ok(parent_path) => parent_path.join(name),
                     Err(error_next) => {
-                        return Err(DxError::from_io(
-                            format!("cannot write {rel}: {error_next}"),
-                            &error_next,
-                        ));
+                        return Err(unwritten(&rel, &error_next));
                     }
                 }
             }
             Err(error) => {
-                return Err(DxError::from_io(
-                    format!("cannot write {rel}: {error}"),
-                    &error,
-                ));
+                return Err(unwritten(&rel, &error));
             }
         };
         targets.push((path, bytes, rel));
@@ -290,18 +259,51 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
             .iter()
             .find(|(path, _, _)| *path == failed)
             .map_or_else(|| failed.display().to_string(), |(_, _, rel)| rel.clone());
-        DxError::from_io(format!("cannot write {rel}: {error}"), &error)
+        unwritten(&rel, &error)
     })
 }
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::fs;
+    use super::*;
+    use dx_process::ChildStatus;
+    use dx_update::backend::StagedTool;
+
+    const LOCK: &str = "app/go.sum";
+
+    fn repository() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-staged-");
+        for (rel, text) in [("app/go.mod", "module app\n"), (LOCK, "old\n")] {
+            dx_testing::write(&dir.path().join(rel), text);
+        }
+        dir
+    }
+
+    fn go_run() -> StagedRun {
+        StagedRun {
+            argv_head: vec!["/pinned/go".to_owned()],
+            env: Vec::new(),
+            inputs: vec!["app/go.mod".to_owned(), LOCK.to_owned()],
+            outputs: vec![LOCK.to_owned()],
+            refresh: Vec::new(),
+            tool: StagedTool::GoModDownload,
+        }
+    }
+
+    fn message(error: &StagedError) -> &str {
+        error.error.message()
+    }
+
+    fn files(root: &Path) -> Vec<Option<String>> {
+        ["app/go.mod", LOCK]
+            .iter()
+            .map(|rel| fs::read_to_string(root.join(rel)).ok())
+            .collect()
+    }
+
     #[cfg(unix)]
     #[test]
     fn scratch_dir_is_private_with_a_random_name() {
-        use super::Scratch;
         use std::os::unix::fs::PermissionsExt as _;
         let first = Scratch::create("go").expect("scratch");
         let second = Scratch::create("go").expect("scratch");
@@ -318,5 +320,136 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         assert!(name.starts_with("dx-staged-go-"), "{name}");
+    }
+
+    #[test]
+    fn a_staged_run_accepts_only_its_declared_locks_and_leaves_the_workspace_alone() {
+        type Tool = fn(&Path) -> (io::Result<ChildStatus>, Option<String>);
+        const DONE: (io::Result<ChildStatus>, Option<String>) = (Ok(ChildStatus::exited(0)), None);
+        let cases: [(Tool, Result<&[&str], &str>); 8] = [
+            (|_| DONE, Ok(&[])),
+            (
+                |out| {
+                    fs::write(out.join("go.sum"), "new\n").expect("lock");
+                    DONE
+                },
+                Ok(&[LOCK]),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.mod"), "module other\n").expect("manifest");
+                    DONE
+                },
+                Err("go changed go.mod; dx writes only declared locks"),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.work"), "extra\n").expect("extra");
+                    DONE
+                },
+                Err(
+                    "go generated files not declared in locks: go.work; list them in the set's locks",
+                ),
+            ),
+            (
+                |out| {
+                    fs::remove_file(out.join("go.sum")).expect("remove");
+                    DONE
+                },
+                Err("go did not generate declared locks: app/go.sum"),
+            ),
+            (
+                |out| {
+                    fs::write(out.join("go.sum"), "half\n").expect("lock");
+                    (Ok(ChildStatus::exited(3)), None)
+                },
+                Err("go exited 3"),
+            ),
+            (
+                |_| (Err(io::Error::other("boom")), None),
+                Err("failed to launch go: boom"),
+            ),
+            (
+                |_| {
+                    (
+                        Ok(ChildStatus::exited(0)),
+                        Some("app/go.sum (restored)".to_owned()),
+                    )
+                },
+                Err("app/go.sum (restored); go must only write into its scratch output folder"),
+            ),
+        ];
+        for (tool, want) in cases {
+            let dir = repository();
+            let before = files(dir.path());
+            let mut scratch = PathBuf::new();
+            let mut wrote_outside = false;
+            let got = run_staged_core(&go_run(), dir.path(), "go", "refresh", &mut |argv, _| {
+                let at = argv.iter().position(|arg| arg == "-C").expect("-C");
+                scratch = PathBuf::from(&argv[at + 1]);
+                let (launched, wrote) = tool(&scratch);
+                wrote_outside = wrote.is_some();
+                ToolRun { launched, wrote }
+            });
+            match (got, want) {
+                (Ok(differing), Ok(rels)) => {
+                    let found: Vec<&str> = differing.iter().map(|(rel, _)| rel.as_str()).collect();
+                    assert_eq!(found, rels);
+                    assert!(differing.iter().all(|(_, bytes)| bytes == b"new\n"));
+                }
+                (Err(error), Err(text)) => {
+                    assert_eq!(message(&error), format!("failed to refresh go: {text}"));
+                    assert_eq!(
+                        error.code,
+                        wrote_outside.then_some(ErrorCode::CheckWrote),
+                        "{text}"
+                    );
+                }
+                (Ok(differing), Err(text)) => panic!("{text}: accepted {differing:?}"),
+                (Err(error), Ok(_)) => panic!("{}", message(&error)),
+            }
+            assert_eq!(files(dir.path()), before, "{want:?}");
+            assert!(!scratch.exists(), "{want:?}: {} is left", scratch.display());
+        }
+    }
+
+    #[test]
+    fn a_missing_input_stops_a_staged_run_before_the_tool_starts() {
+        let dir = repository();
+        fs::remove_file(dir.path().join("app/go.mod")).expect("remove");
+        let error = run_staged_core(&go_run(), dir.path(), "go", "refresh", &mut |_, _| {
+            panic!("the tool started")
+        })
+        .expect_err("no manifest");
+        assert!(
+            message(&error).starts_with("failed to refresh go: cannot stage app/go.mod: "),
+            "{}",
+            message(&error)
+        );
+        assert_eq!(error.error.location(), Some(&Location::new("app/go.mod")));
+    }
+
+    #[test]
+    fn outputs_are_written_together_and_never_outside_the_workspace() {
+        let output = |rel: &str| (rel.to_owned(), b"new\n".to_vec());
+        let dir = repository();
+        write_outputs(dir.path(), vec![output(LOCK), output("app/go.work.sum")]).expect("written");
+        for rel in [LOCK, "app/go.work.sum"] {
+            assert_eq!(
+                fs::read_to_string(dir.path().join(rel)).expect(rel),
+                "new\n"
+            );
+        }
+        let refused = repository();
+        let before = files(refused.path());
+        let error = write_outputs(refused.path(), vec![output(LOCK), output("../go.sum")])
+            .expect_err("outside the workspace");
+        assert!(
+            error.message().starts_with("cannot write ../go.sum: "),
+            "{error}"
+        );
+        assert_eq!(error.location(), Some(&Location::new("../go.sum")));
+        assert_eq!(files(refused.path()), before);
+        assert!(!refused.path().with_file_name("go.sum").exists());
     }
 }

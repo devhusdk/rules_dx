@@ -10,9 +10,16 @@ use crate::exception::{
 };
 use alloc::collections::BTreeMap;
 
+fn version_syntax(set: &str) -> &str {
+    dx_ecosystems::Ecosystem::parse(set)
+        .and_then(dx_ecosystems::Ecosystem::advisory_family)
+        .filter(|family| is_version_family(family))
+        .unwrap_or(set)
+}
+
 #[must_use]
 pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
-    match set {
+    match version_syntax(set) {
         "cargo" => cargo_assess(scope, version),
         "npm" => npm_assess(scope, version),
         "go" => go_assess(scope, version),
@@ -64,7 +71,10 @@ fn literal_assess(scope: &str, version: &str) -> VersionScope {
 #[inline]
 pub fn exact_scope(set: &str, version: &str) -> String {
     let version_trimmed = version.trim();
-    match set {
+    if version_trimmed.is_empty() {
+        return "*".to_owned();
+    }
+    match version_syntax(set) {
         "nuget" | "maven" => version_trimmed.to_owned(),
         "cargo" | "go" => format!(
             "={}",

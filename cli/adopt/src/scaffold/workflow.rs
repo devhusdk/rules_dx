@@ -1,5 +1,6 @@
 use super::with_header;
 use crate::Ownership;
+use crate::source_tree::outside_repository;
 use dx_process_core::capture;
 use std::path::Path;
 
@@ -9,7 +10,7 @@ pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
 pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
-pub const CONSUMER_WORKFLOW_PIN: &str = "f0d63740d7adaa2818a04b6ed1c365034b8017cb";
+pub const CONSUMER_WORKFLOW_PIN: &str = "48d2f34fc3783e9ce7c521cf5a83a4124d013bda";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
 
@@ -38,11 +39,9 @@ impl CiProvider {
         if root.join(".github/workflows/ci.yml").exists() {
             return Self::Github;
         }
-        let gitlab_remote = capture::run_checked(
-            capture::git(root).args(["remote", "get-url", "origin"]),
-            capture::DEFAULT_TIMEOUT,
-        )
-        .is_ok_and(|out| remote_is_gitlab(out.stdout_text().trim()));
+        let gitlab_remote = !outside_repository(root)
+            && git_line(root, &["remote", "get-url", "origin"])
+                .is_some_and(|url| remote_is_gitlab(&url));
         if gitlab_remote {
             Self::Gitlab
         } else {
@@ -69,28 +68,41 @@ pub(super) fn remote_is_gitlab(url: &str) -> bool {
     host.to_ascii_lowercase().contains("gitlab")
 }
 
+fn git_line(root: &Path, args: &[&str]) -> Option<String> {
+    let out = capture::run_checked(capture::git(root).args(args), capture::DEFAULT_TIMEOUT).ok()?;
+    Some(out.stdout_text().trim().to_owned())
+}
+
+fn origin_branch(root: &Path) -> Option<String> {
+    let head = git_line(
+        root,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )?;
+    let name = head.strip_prefix("origin/")?;
+    let remote_ref = format!("refs/remotes/origin/{name}");
+    let _commit = git_line(root, &["rev-parse", "--verify", "--quiet", &remote_ref])?;
+    Some(name.to_owned())
+}
+
 #[must_use]
 #[inline]
 pub(crate) fn detect_default_branch(root: &Path) -> String {
-    let git = |args: &[&str]| -> Option<String> {
-        let out =
-            capture::run_checked(capture::git(root).args(args), capture::DEFAULT_TIMEOUT).ok()?;
-        Some(out.stdout_text().trim().to_owned())
+    let origin = if outside_repository(root) {
+        None
+    } else {
+        origin_branch(root)
     };
-    let from_origin = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
-        .and_then(|name| name.strip_prefix("origin/").map(str::to_owned))
-        .filter(|name| {
-            let remote_ref = format!("refs/remotes/origin/{name}");
-            git(&["rev-parse", "--verify", "--quiet", &remote_ref]).is_some()
-        });
-    pick_default_branch(from_origin, git(&["config", "init.defaultBranch"]))
+    pick_default_branch(origin, || git_line(root, &["config", "init.defaultBranch"]))
 }
 
-pub(super) fn pick_default_branch(origin: Option<String>, configured: Option<String>) -> String {
-    [origin, configured]
-        .into_iter()
-        .flatten()
-        .find(|name| is_plain_branch(name))
+pub(super) fn pick_default_branch(
+    origin: Option<String>,
+    configured: impl FnOnce() -> Option<String>,
+) -> String {
+    let plain = |name: &String| is_plain_branch(name);
+    origin
+        .filter(plain)
+        .or_else(|| configured().filter(plain))
         .unwrap_or_else(|| DEFAULT_BRANCH_FALLBACK.to_owned())
 }
 

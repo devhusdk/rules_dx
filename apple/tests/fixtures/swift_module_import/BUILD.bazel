@@ -1,0 +1,33 @@
+# gazelle:ignore
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("//swift:defs.bzl", "swift_library")
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+swift_library(
+    name = "greeting",
+    srcs = ["Greeting.swift"],
+    features = ["swift.propagate_generated_module_map"],
+    generates_header = True,
+    module_name = "Greeting",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+objc_library(
+    name = "greeting_length",
+    srcs = ["greeting_length.m"],
+    enable_modules = True,
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":greeting"],
+)
+
+build_test(
+    name = "objc_imports_swift_module_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:macos"],
+    targets = [":greeting_length"],
+)

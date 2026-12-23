@@ -3,6 +3,7 @@
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use lzma_rust2::XzReader;
 use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +12,6 @@ use std::fs;
 use std::io;
 use std::io::Cursor;
 use std::io::Read;
-use std::io::Write;
 use std::path::Path;
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
@@ -22,7 +22,7 @@ const LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_total_bytes: 64 << 20i32,
 };
 
-const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
+const XZ_MEMORY_KIB: u32 = 128 << 10i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Dependency {
@@ -155,29 +155,6 @@ impl Members {
             let _unused4 = self.names.insert(name.to_owned());
             Ok(())
         }
-    }
-}
-
-struct CappedTar {
-    bytes: Vec<u8>,
-    exceeded: bool,
-}
-
-impl Write for CappedTar {
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
-        if total > XZ_TAR_LIMIT {
-            self.exceeded = true;
-            return Err(io::Error::other(format!(
-                "xz stream exceeds {XZ_TAR_LIMIT} bytes"
-            )));
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
     }
 }
 
@@ -411,42 +388,6 @@ fn archive_kind(url: &str) -> Option<Kind> {
     }
 }
 
-// Why: lzma_rs decodes a whole block before it writes any of it, so CappedTar
-// alone stops a bomb only after the bomb is in memory. The headers of the LZMA2
-// chunks state how much each one unpacks to.
-fn declared_xz_size(bytes: &[u8]) -> u64 {
-    let byte = |at: usize| bytes.get(at).copied().unwrap_or(0);
-    let size = |at: usize| u16::from_be_bytes([byte(at), byte(at + 1)]);
-    let check = match byte(7) {
-        1 => 4,
-        4 => 8,
-        10 => 32,
-        _ => 0,
-    };
-    let mut total = 0;
-    let mut at = 12;
-    while byte(at) != 0 {
-        at += (usize::from(byte(at)) + 1) * 4;
-        loop {
-            let control = byte(at);
-            match control {
-                0 => break,
-                1 | 2 => {
-                    total += u64::from(size(at + 1)) + 1;
-                    at += 4 + usize::from(size(at + 1));
-                }
-                0x80.. => {
-                    total += (u64::from(control & 0x1F) << 16i32) + u64::from(size(at + 1)) + 1;
-                    at += 6 + usize::from(control >= 0xC0) + usize::from(size(at + 3));
-                }
-                _ => return total,
-            }
-        }
-        at = (at + 1).next_multiple_of(4) + check;
-    }
-    total
-}
-
 fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, String> {
     let mut members = Members {
         files: BTreeMap::new(),
@@ -463,26 +404,14 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
         Kind::Zip => {
             dx_archive::visit(cursor, dx_archive::Format::Zip, LIMITS, members.add(wanted))
         }
-        Kind::TarXz => {
-            if declared_xz_size(bytes) > XZ_TAR_LIMIT {
-                return Err(format!("xz stream exceeds {XZ_TAR_LIMIT} bytes"));
-            }
-            let mut tar = CappedTar {
-                bytes: Vec::new(),
-                exceeded: false,
-            };
-            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(|error| {
-                if tar.exceeded {
-                    format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
-                } else {
-                    error.to_string()
-                }
-            })?;
-            dx_archive::visit_tar(tar.bytes.as_slice(), LIMITS, members.add(wanted))
-        }
+        Kind::TarXz => dx_archive::visit_decoded_tar(
+            XzReader::new_mem_limit(bytes, true, XZ_MEMORY_KIB),
+            LIMITS,
+            members.add(wanted),
+        ),
         Kind::TarZst => {
             let decoder = StreamingDecoder::new(bytes).map_err(|error| error.to_string())?;
-            dx_archive::visit_tar(decoder, LIMITS, members.add(wanted))
+            dx_archive::visit_decoded_tar(decoder, LIMITS, members.add(wanted))
         }
     }
     .map_err(|error| error.to_string())?;

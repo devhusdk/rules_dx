@@ -70,10 +70,13 @@ The default policy selects these tools for the `fortran` family:
   files.
 
 Fortran targets build with `-fimplicit-none -fimplicit-none-ext -std=f2018
--Werror`, so implicit typing, implicit external procedures, nonstandard
-extensions and warnings fail the build. Locked fpm packages build without
-them. Set `warnings_as_errors = False` on one target to drop these flags, or
-turn them off for the whole build in `.bazelrc`:
+-pedantic -Werror`, so implicit typing, implicit external procedures,
+nonstandard extensions and warnings fail the build. `-pedantic` turns on every
+usage warning Flang has. Flang names the warning in each message, and
+`copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
+warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
+Locked fpm packages build without these flags. Set `warnings_as_errors = False`
+on one target to drop them, or turn them off for the whole build in `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

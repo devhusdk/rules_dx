@@ -37,20 +37,31 @@ BeforeAll {
         "Ledger/Public/Remove-LedgerEntry.ps1",
         "Ledger/Public/Test-LedgerBalance.ps1"
     )
+    $script:AcceptedFiles = @(
+        "Scoped/Scoped.psm1",
+        "bad/DynamicExport.psm1",
+        "bad/UndefinedExport.psm1",
+        "bad/EmptyExport.psm1",
+        "bad/CaseDuplicate.psm1",
+        "bad/UsingModule.psm1",
+        "bad/NamedBlocks.ps1"
+    )
+
+    function Get-AcceptedFile([string]$Rel) {
+        $run = $script:Runs.accepted
+        $run.ExitCode | Should -Be 0 -Because $run.Stderr
+        $found = @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files | Where-Object { $_.rel -ceq "fixture/$Rel" })
+        $found.Count | Should -Be 1
+        $found[0]
+    }
 
     $env:TEST_TMPDIR = $script:Work
     $started = [ordered]@{
-        ledger    = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "ledger"
-        second    = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "second"
-        scoped    = Start-Extract @("Scoped/Scoped.psm1") "" "scoped"
-        parse     = Start-Extract @("bad/ParseError.psm1") "" "parse"
-        dynamic   = Start-Extract @("bad/DynamicExport.psm1") "" "dynamic"
-        undefined = Start-Extract @("bad/UndefinedExport.psm1") "" "undefined"
-        empty     = Start-Extract @("bad/EmptyExport.psm1") "" "empty"
-        case      = Start-Extract @("bad/CaseDuplicate.psm1") "" "case"
-        binary    = Start-Extract @("bad/Binary.psm1") "bad/Binary.psd1" "binary"
-        using     = Start-Extract @("bad/UsingModule.psm1") "" "using"
-        named     = Start-Extract @("bad/NamedBlocks.ps1") "" "named"
+        ledger   = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "ledger"
+        second   = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "second"
+        accepted = Start-Extract $script:AcceptedFiles "" "accepted"
+        parse    = Start-Extract @("bad/ParseError.psm1") "" "parse"
+        binary   = Start-Extract @("bad/Binary.psm1") "bad/Binary.psd1" "binary"
     }
     $script:Runs = @{}
     foreach ($key in $started.Keys) { $script:Runs[$key] = Complete-Extract $started[$key] }
@@ -83,9 +94,7 @@ Describe "extract.ps1" {
     }
 
     It "strips the scope qualifier from function names" {
-        $run = $script:Runs.scoped
-        $run.ExitCode | Should -Be 0
-        $functions = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions
+        $functions = (Get-AcceptedFile "Scoped/Scoped.psm1").functions
         @($functions.name) | Should -Be @("Get-ScopedValue", "Get-ScopedSecret", "Set-ScopedGlobal")
         @($functions.scope) | Should -Be @("script", "private", "global")
     }
@@ -98,28 +107,23 @@ Describe "extract.ps1" {
     }
 
     It "records a dynamic export as dynamic" {
-        $run = $script:Runs.dynamic
-        $run.ExitCode | Should -Be 0
-        (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports.kind | Should -Be "dynamic"
+        (Get-AcceptedFile "bad/DynamicExport.psm1").exports.kind | Should -Be "dynamic"
     }
 
     It "records literal exports as written" {
-        $run = $script:Runs.undefined
-        $exports = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports
+        $exports = (Get-AcceptedFile "bad/UndefinedExport.psm1").exports
         $exports.kind | Should -Be "literal"
         @($exports.functions) | Should -Be @("Get-Thing", "Get-Missing")
     }
 
     It "records an empty export list" {
-        $run = $script:Runs.empty
-        $exports = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports
+        $exports = (Get-AcceptedFile "bad/EmptyExport.psm1").exports
         $exports.kind | Should -Be "literal"
         @($exports.functions).Count | Should -Be 0
     }
 
     It "records both case variants of a function" {
-        $run = $script:Runs.case
-        @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions.name) | Should -Be @("Get-Thing", "Get-THING")
+        @((Get-AcceptedFile "bad/CaseDuplicate.psm1").functions.name) | Should -Be @("Get-Thing", "Get-THING")
     }
 
     It "reads a binary RootModule without loading it" {
@@ -129,15 +133,11 @@ Describe "extract.ps1" {
     }
 
     It "tolerates a using module statement whose module is absent" {
-        $run = $script:Runs.using
-        $run.ExitCode | Should -Be 0
-        @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].unresolved_uses) | Should -Be @("using module NotInstalledAnywhere")
+        @((Get-AcceptedFile "bad/UsingModule.psm1").unresolved_uses) | Should -Be @("using module NotInstalledAnywhere")
     }
 
     It "accepts a file made only of named blocks" {
-        $run = $script:Runs.named
-        $run.ExitCode | Should -Be 0
-        @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions).Count | Should -Be 0
+        @((Get-AcceptedFile "bad/NamedBlocks.ps1").functions).Count | Should -Be 0
     }
 
     It "never imports, dot-sources or invokes code" {

@@ -88,8 +88,8 @@ bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 - A script that does not parse is reported and never rewritten.
 - Lint only checks; it never rewrites.
 
-The [quality commands page](../docs/cli/commands/quality.md) covers the
-config rules.
+[Quality tools](../docs/cli/commands/quality-tools.md#powershell) covers the
+extra rules.
 
 ## Coverage
 

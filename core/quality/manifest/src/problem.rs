@@ -6,11 +6,32 @@ pub struct Problem {
     pub rule: &'static str,
 }
 
+impl Problem {
+    #[must_use]
+    pub const fn on_file(rule: &'static str, message: String) -> Self {
+        Self {
+            column: 0,
+            line: 0,
+            message,
+            rule,
+        }
+    }
+
+    #[must_use]
+    pub fn shown_in(&self, file: &str) -> String {
+        if self.line == 0 {
+            file.to_owned()
+        } else {
+            format!("{file}:{}:{}", self.line, self.column)
+        }
+    }
+}
+
 #[must_use]
 pub fn syntax(rule: &'static str, line: usize, col: usize, detail: &str) -> Problem {
     Problem {
         column: col as u64 + 1,
-        line: line.max(1) as u64,
+        line: line as u64,
         message: format!("not valid YAML or JSON: {detail}"),
         rule,
     }

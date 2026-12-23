@@ -68,6 +68,7 @@ rust_test(
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",
         "//tools/testing:dx_testing",
@@ -80,11 +81,13 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
@@ -92,13 +95,6 @@ exports_files(
         "Cargo.toml",
     ],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

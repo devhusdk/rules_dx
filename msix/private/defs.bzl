@@ -199,7 +199,7 @@ def msix_package(name, platforms = [], target_compatible_with = None, **kwargs):
         name = name,
         platforms = [str(label) for label in platform_labels(platforms)],
         target_compatible_with = WINDOWS_ONLY + (target_compatible_with or []),
-        **kwargs
+        **kwargs,
     )
 
 def msix_sign(name, package, target_compatible_with = None, **kwargs):
@@ -219,5 +219,5 @@ def msix_sign(name, package, target_compatible_with = None, **kwargs):
         env = env,
         deps = [Label("@rules_powershell//powershell/runfiles")] + deps,
         target_compatible_with = WINDOWS_ONLY + (target_compatible_with or []),
-        **kwargs
+        **kwargs,
     )

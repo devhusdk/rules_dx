@@ -1,0 +1,78 @@
+load("@dx_crates//dx_exec_notices:data.bzl", "all_crate_deps")
+load("//core:platform_key.bzl", "on_windows")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_exec_notices",
+    srcs = [
+        "src/first_run.rs",
+        "src/lib.rs",
+        "src/remote_cache.rs",
+    ],
+    compile_data = ["//cli:clippy.toml"],
+    crate_name = "dx_exec_notices",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/dx_config",
+        "//cli/error:dx_error",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/host_env:dx_host_env",
+        "//cli/output:dx_output",
+        "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/worktree:dx_worktree",
+    ],
+)
+
+rust_test(
+    name = "dx_exec_notices_test",
+    size = "small",
+    compile_data = ["//cli:clippy.toml"],
+    crate = ":dx_exec_notices",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/cli:dx_cli_testing",
+        "//cli/dx_config",
+        "//cli/error:dx_error",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/host_env:dx_host_env",
+        "//cli/output:dx_output",
+        "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/worktree:dx_worktree",
+    ] + on_windows(
+        [],
+        ["//cli/test_scratch:dx_test_scratch"],
+    ),
+)
+
+filegroup(
+    name = "rust_srcs",
+    srcs = glob(["src/**/*.rs"]),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

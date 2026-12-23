@@ -5,6 +5,7 @@ mod tests {
     use support_matrix::{
         CONSUMER_LABELS_PATH, ROW_LABELS_PATH, Source, SupportMatrixError, generate,
     };
+    use thiserror as _;
     use yaml_serde as _;
 
     #[test]
@@ -28,8 +29,8 @@ mod tests {
                     return Ok(text);
                 }
                 Ok(text.replace(
-                    "//tools/testing/hermetic:appimage",
-                    "//tools/testing/hermetic:not_queried",
+                    "//tools/testing/consumer:android_consumer_test",
+                    "//tools/testing/consumer:not_queried",
                 ))
             }
         }
@@ -39,7 +40,7 @@ mod tests {
             .expect("facts");
         let error = generate(&facts, &Renamed(&source)).expect_err("an unqueried row test");
         assert!(
-            matches!(&error, SupportMatrixError::UnqueriedLabel { label, .. } if label == "//tools/testing/hermetic:not_queried"),
+            matches!(&error, SupportMatrixError::UnqueriedLabel { label, .. } if label == "//tools/testing/consumer:not_queried"),
             "{error}"
         );
         assert!(

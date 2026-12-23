@@ -1,9 +1,9 @@
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, BTreeSet};
-use std::collections::{HashMap, HashSet};
+use alloc::collections::BTreeMap;
 
 use dx_bep::TargetOutput;
+use dx_bep::shards::{self, BindError};
 use dx_digest::blake3 as digest;
 use env_shard::{Error, decode_validated};
 use serde::Serialize;
@@ -13,10 +13,6 @@ pub const ENV_ASPECT: &str = "core/env/private:plan.bzl%dx_env_plan_aspect";
 pub const OUTPUT_GROUP: &str = "dx_env_plans";
 
 pub const SHARD_SUFFIX: &str = ".dxenv.pb";
-
-type Bound<'rec> = [(&'rec EnvRecord, &'rec EnvEntry)];
-
-type Claim<'src> = (&'src str, &'src str, &'src str, &'src str, &'src str);
 
 type MergeIndex<'src> =
     BTreeMap<(&'src str, &'src str), BTreeMap<(&'src str, &'src str, &'src str), &'src EnvEntry>>;
@@ -103,36 +99,29 @@ pub fn repository_target(repo: &str) -> String {
 
 #[inline]
 pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectError> {
-    let mut records = Vec::new();
-    for output in outputs {
-        for artifact in &output.artifacts {
-            if !dx_bep::is_shard_artifact(&artifact.exec_path, SHARD_SUFFIX) {
-                continue;
+    let decoded =
+        shards::decode_shards(outputs, SHARD_SUFFIX, decode_validated).map_err(|invalid| {
+            CollectError::Shard {
+                error: invalid.error,
+                path: invalid.path,
             }
-            let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {
-                error,
-                path: artifact.exec_path.display().to_string(),
-            })?;
-            records.push(EnvRecord {
-                entries: shard
-                    .entries
-                    .into_iter()
-                    .map(|entry| EnvEntry {
-                        exec_path: entry.exec_path,
-                        key: entry.key,
-                        value: entry.value,
-                    })
-                    .collect(),
-                integration: shard.integration,
-                producer: shard.producer,
-            });
-        }
-    }
-    Ok(records)
-}
-
-fn backing_artifact_paths(outputs: &[TargetOutput]) -> Result<Vec<String>, CollectError> {
-    Ok(dx_bep::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?)
+        })?;
+    Ok(decoded
+        .into_iter()
+        .map(|shard| EnvRecord {
+            entries: shard
+                .entries
+                .into_iter()
+                .map(|entry| EnvEntry {
+                    exec_path: entry.exec_path,
+                    key: entry.key,
+                    value: entry.value,
+                })
+                .collect(),
+            integration: shard.integration,
+            producer: shard.producer,
+        })
+        .collect())
 }
 
 fn bound_entries(records: &[EnvRecord]) -> Vec<(&EnvRecord, &EnvEntry)> {
@@ -143,52 +132,19 @@ fn bound_entries(records: &[EnvRecord]) -> Vec<(&EnvRecord, &EnvEntry)> {
         .collect()
 }
 
-fn bind_artifacts<'path>(
-    bound: &Bound<'_>,
-    backing_paths: &'path [String],
-) -> Result<Vec<&'path str>, CollectError> {
-    let mut by_suffix: HashMap<&str, Vec<&str>> = HashMap::new();
-    for path in backing_paths {
-        let mut rest = path.as_str();
-        loop {
-            by_suffix.entry(rest).or_default().push(path.as_str());
-            match rest.split_once('/') {
-                Some((_, tail)) => rest = tail,
-                None => break,
-            }
-        }
+fn bind_error(error: BindError<'_, (&EnvRecord, &EnvEntry)>) -> CollectError {
+    match error {
+        BindError::Ambiguous { artifacts, entry } => CollectError::AmbiguousArtifact {
+            artifacts,
+            exec_path: entry.1.exec_path.clone(),
+        },
+        BindError::Missing { entry } => CollectError::MissingArtifact {
+            exec_path: entry.1.exec_path.clone(),
+            key: entry.1.key.clone(),
+            producer: entry.0.producer.clone(),
+        },
+        BindError::Unreported { path } => CollectError::UnreportedArtifact { path },
     }
-    let mut resolved: Vec<&str> = Vec::with_capacity(bound.len());
-    for pair in bound {
-        let (record, entry) = (pair.0, pair.1);
-        let matches = by_suffix
-            .get(entry.exec_path.as_str())
-            .map_or(&[][..], Vec::as_slice);
-        match *matches {
-            [] => {
-                return Err(CollectError::MissingArtifact {
-                    exec_path: entry.exec_path.clone(),
-                    key: entry.key.clone(),
-                    producer: record.producer.clone(),
-                });
-            }
-            [only] => resolved.push(only),
-            _ => {
-                return Err(CollectError::AmbiguousArtifact {
-                    artifacts: matches.iter().map(|path| (*path).to_owned()).collect(),
-                    exec_path: entry.exec_path.clone(),
-                });
-            }
-        }
-    }
-    let claimed: HashSet<&str> = resolved.iter().copied().collect();
-    if let Some(path) = backing_paths
-        .iter()
-        .find(|path| !claimed.contains(path.as_str()))
-    {
-        return Err(CollectError::UnreportedArtifact { path: path.clone() });
-    }
-    Ok(resolved)
 }
 
 #[must_use]
@@ -222,33 +178,22 @@ pub fn merge_records(records: &[EnvRecord]) -> Vec<EnvRecord> {
 #[must_use]
 #[inline]
 pub fn conflict_error(records: &[EnvRecord]) -> String {
-    let mut by_key: BTreeMap<&str, BTreeSet<Claim<'_>>> = BTreeMap::new();
-    for record in records {
-        for entry in &record.entries {
-            let _new = by_key.entry(entry.key.as_str()).or_default().insert((
-                record.producer.as_str(),
-                record.integration.as_str(),
+    let claims = records.iter().flat_map(|record| {
+        record.entries.iter().map(move |entry| {
+            (
                 entry.key.as_str(),
-                entry.value.as_str(),
-                entry.exec_path.as_str(),
-            ));
-        }
-    }
-    let mut conflicts = Vec::new();
-    for (key, claims) in &by_key {
-        if claims.len() > 1 {
-            let claimants: Vec<&str> = claims.iter().map(|claim| claim.0).collect();
-            conflicts.push(format!(
-                "identity key '{key}' claimed by {}",
-                claimants.join(", ")
-            ));
-        }
-    }
-    if conflicts.is_empty() {
-        String::new()
-    } else {
-        format!("env plan conflict: {}", conflicts.join("; "))
-    }
+                record.producer.as_str(),
+                (
+                    record.integration.as_str(),
+                    entry.value.as_str(),
+                    entry.exec_path.as_str(),
+                ),
+            )
+        })
+    });
+    shards::claim_conflicts("identity key", claims).map_or_else(String::new, |conflicts| {
+        format!("env plan conflict: {conflicts}")
+    })
 }
 
 #[inline]
@@ -303,8 +248,9 @@ fn plan_projection(
     outputs: &[TargetOutput],
 ) -> Result<Vec<ProjectionEntry>, CollectError> {
     let bound = bound_entries(records);
-    let backing_paths = backing_artifact_paths(outputs)?;
-    let resolved = bind_artifacts(&bound, &backing_paths)?;
+    let backing_paths = shards::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
+    let resolved = shards::bind_artifacts(&bound, |pair| pair.1.exec_path.as_str(), &backing_paths)
+        .map_err(bind_error)?;
     let mut projection: Vec<ProjectionEntry> = bound
         .iter()
         .zip(&resolved)

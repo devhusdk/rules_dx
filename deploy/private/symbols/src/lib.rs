@@ -1,13 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-extern crate alloc;
-
 mod cli;
 pub mod entry;
 
-use alloc::fmt;
 pub use cli::CliError;
-use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use object::{
     Architecture, BinaryFormat, Endianness, Object as _, U16Bytes, U32Bytes, pod::from_bytes,
@@ -16,74 +12,70 @@ use std::path::{Path, PathBuf, StripPrefixError};
 
 const MSF_MAGIC: &[u8] = b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum SymbolsError {
-    AgeMismatch {
-        binary: u32,
-        pdb: u32,
-    },
+    #[error("age mismatch: binary {binary} pdb {pdb} (stale PDB?)")]
+    AgeMismatch { binary: u32, pdb: u32 },
+    #[error("arch mismatch: binary {binary} {other} {debug}")]
     ArchMismatch {
         binary: String,
         debug: String,
         other: &'static str,
     },
-    BadHeader {
-        what: &'static str,
-    },
-    BuildIdMismatch {
-        binary: String,
-        debug: String,
-    },
+    #[error("{what} is corrupt")]
+    BadHeader { what: &'static str },
+    #[error("build-id mismatch: binary {binary} debug file {debug}")]
+    BuildIdMismatch { binary: String, debug: String },
+    #[error("{what} is corrupt: {source}")]
     Corrupt {
         source: object::Error,
         what: &'static str,
     },
+    #[error("{}: cannot read dSYM: {source}", .bundle.display())]
     DsymUnreadable {
         bundle: PathBuf,
         source: PathIoError,
     },
-    DwarfCount {
-        bundle: PathBuf,
-        found: usize,
-    },
+    #[error("{}: want one DWARF file, found {found}", .bundle.display())]
+    DwarfCount { bundle: PathBuf, found: usize },
+    #[error("{} is not inside {}", .dwarf.display(), .bundle.display())]
     DwarfOutsideBundle {
         bundle: PathBuf,
         dwarf: PathBuf,
         source: StripPrefixError,
     },
-    GuidMismatch {
-        binary: String,
-        pdb: String,
-    },
-    Io(PathIoError),
-    MachineMismatch {
-        binary: u16,
-        pdb: u16,
-    },
-    NoBuildId {
-        what: &'static str,
-    },
+    #[error("guid mismatch: binary {binary} pdb {pdb} (stale or wrong PDB?)")]
+    GuidMismatch { binary: String, pdb: String },
+    #[error(transparent)]
+    Io(#[from] PathIoError),
+    #[error("arch mismatch: binary machine {binary:#x} pdb machine {pdb:#x}")]
+    MachineMismatch { binary: u16, pdb: u16 },
+    #[error("{what} has no build-id")]
+    NoBuildId { what: &'static str },
+    #[error("binary has no CodeView record")]
     NoCodeView,
+    #[error("pdb has no DBI stream")]
     NoDbiStream,
+    #[error("pdb has no info stream")]
     NoInfoStream,
+    #[error("pdb has no file name")]
     NoPdbName,
-    NoUuid {
-        what: &'static str,
-    },
+    #[error("{what} has no LC_UUID")]
+    NoUuid { what: &'static str },
+    #[error("pdb is truncated or corrupt")]
     PdbCorrupt,
-    Truncated {
-        what: &'static str,
-    },
+    #[error("{what} is truncated")]
+    Truncated { what: &'static str },
+    #[error("{what} is not a readable {format} file: {source}")]
     Unreadable {
         format: &'static str,
         source: object::Error,
         what: &'static str,
     },
-    UuidMismatch {
-        binary: String,
-        dsym: String,
-    },
+    #[error("uuid mismatch: binary {binary} dSYM {dsym} (stale dSYM?)")]
+    UuidMismatch { binary: String, dsym: String },
+    #[error("{what} is not {} {format} file", article(.format))]
     WrongFormat {
         format: &'static str,
         what: &'static str,
@@ -132,120 +124,6 @@ struct Elf {
     arch: Architecture,
     build_id: Vec<u8>,
     machine: u16,
-}
-
-impl fmt::Display for SymbolsError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::AgeMismatch { binary, pdb } => {
-                write!(f, "age mismatch: binary {binary} pdb {pdb} (stale PDB?)")
-            }
-            Self::ArchMismatch {
-                ref binary,
-                ref debug,
-                other,
-            } => write!(f, "arch mismatch: binary {binary} {other} {debug}"),
-            Self::BadHeader { what } => write!(f, "{what} is corrupt"),
-            Self::BuildIdMismatch {
-                ref binary,
-                ref debug,
-            } => {
-                write!(f, "build-id mismatch: binary {binary} debug file {debug}")
-            }
-            Self::Corrupt { ref source, what } => write!(f, "{what} is corrupt: {source}"),
-            Self::DsymUnreadable {
-                ref bundle,
-                ref source,
-            } => {
-                write!(f, "{}: cannot read dSYM: {source}", bundle.display())
-            }
-            Self::DwarfCount { ref bundle, found } => write!(
-                f,
-                "{}: want one DWARF file, found {found}",
-                bundle.display()
-            ),
-            Self::DwarfOutsideBundle {
-                ref bundle,
-                ref dwarf,
-                ..
-            } => {
-                write!(f, "{} is not inside {}", dwarf.display(), bundle.display())
-            }
-            Self::GuidMismatch {
-                ref binary,
-                ref pdb,
-            } => write!(
-                f,
-                "guid mismatch: binary {binary} pdb {pdb} (stale or wrong PDB?)"
-            ),
-            Self::Io(ref error) => error.fmt(f),
-            Self::MachineMismatch { binary, pdb } => write!(
-                f,
-                "arch mismatch: binary machine {binary:#x} pdb machine {pdb:#x}"
-            ),
-            Self::NoBuildId { what } => write!(f, "{what} has no build-id"),
-            Self::NoCodeView => f.write_str("binary has no CodeView record"),
-            Self::NoDbiStream => f.write_str("pdb has no DBI stream"),
-            Self::NoInfoStream => f.write_str("pdb has no info stream"),
-            Self::NoPdbName => f.write_str("pdb has no file name"),
-            Self::NoUuid { what } => write!(f, "{what} has no LC_UUID"),
-            Self::PdbCorrupt => f.write_str("pdb is truncated or corrupt"),
-            Self::Truncated { what } => write!(f, "{what} is truncated"),
-            Self::Unreadable {
-                format,
-                ref source,
-                what,
-            } => write!(f, "{what} is not a readable {format} file: {source}"),
-            Self::UuidMismatch {
-                ref binary,
-                ref dsym,
-            } => {
-                write!(
-                    f,
-                    "uuid mismatch: binary {binary} dSYM {dsym} (stale dSYM?)"
-                )
-            }
-            Self::WrongFormat { format, what } => {
-                write!(f, "{what} is not {} {format} file", article(format))
-            }
-        }
-    }
-}
-
-impl Error for SymbolsError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Corrupt { ref source, .. } | Self::Unreadable { ref source, .. } => Some(source),
-            Self::DsymUnreadable { ref source, .. } | Self::Io(ref source) => Some(source),
-            Self::DwarfOutsideBundle { ref source, .. } => Some(source),
-            Self::AgeMismatch { .. }
-            | Self::ArchMismatch { .. }
-            | Self::BadHeader { .. }
-            | Self::BuildIdMismatch { .. }
-            | Self::DwarfCount { .. }
-            | Self::GuidMismatch { .. }
-            | Self::MachineMismatch { .. }
-            | Self::NoBuildId { .. }
-            | Self::NoCodeView
-            | Self::NoDbiStream
-            | Self::NoInfoStream
-            | Self::NoPdbName
-            | Self::NoUuid { .. }
-            | Self::PdbCorrupt
-            | Self::Truncated { .. }
-            | Self::UuidMismatch { .. }
-            | Self::WrongFormat { .. } => None,
-        }
-    }
-}
-
-impl From<PathIoError> for SymbolsError {
-    #[inline]
-    fn from(error: PathIoError) -> Self {
-        Self::Io(error)
-    }
 }
 
 fn article(format: &str) -> &'static str {

@@ -83,22 +83,6 @@ def _checks():
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("target hub with an exec toolchain type", pins_hub("t", ["linux_x86_64"], "//t:type", "target", exec_toolchain_type = "//t:exec_type"), """toolchain(
-    name = "t__linux_x86_64",
-    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-toolchain(
-    name = "t__linux_x86_64_exec",
-    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:exec_type",
-    visibility = ["//visibility:public"],
-)
-"""),
         expect_equal("os constraints follow the cell platform", pins_hub("t", ["windows_x86_64", "linux_x86_64"], "//t:type", "both", os_constraints = {"windows": ["//abi:msvc"]}), """toolchain(
     name = "t__linux_x86_64",
     exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
@@ -135,24 +119,6 @@ alias(
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("variants with a companion type", pins_hub("t", ["macos_arm64"], "//t:type", "both", variants = {"v": struct(exec_compatible_with = ["//e:v"], target_compatible_with = ["//x:v"])}, companion_types = {"profile": "//t:profile"}), """toolchain(
-    name = "t__macos_arm64_v",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
-    toolchain = "@t__macos_arm64//:v",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-toolchain(
-    name = "t__macos_arm64_v_profile",
-    exec_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//e:v"],
-    target_compatible_with = ["@platforms//os:osx", "@platforms//cpu:aarch64", "//x:v"],
-    toolchain = "@t__macos_arm64//:v_profile",
-    toolchain_type = "//t:profile",
-    visibility = ["//visibility:public"],
-)
-"""),
         expect_equal("cells sharing one repository", pins_hub("t", ["linux_x86_64", "macos_arm64"], "//t:type", repository = "shared"), """toolchain(
     name = "t__linux_x86_64",
     exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
@@ -174,7 +140,6 @@ toolchain(
             ["linux_arm64_to_linux_x86_64"],
             "//t:type",
             "both",
-            target = "impl",
             target_settings = ["//t:on"],
             cell_constraints = {"linux_arm64_to_linux_x86_64": struct(exec_compatible_with = ["//c:arm64"], target_compatible_with = ["//c:x86_64"])},
         ), """toolchain(
@@ -182,7 +147,7 @@ toolchain(
     exec_compatible_with = ["//c:arm64"],
     target_compatible_with = ["//c:x86_64"],
     target_settings = ["//t:on"],
-    toolchain = "@t__linux_arm64_to_linux_x86_64//:impl",
+    toolchain = "@t__linux_arm64_to_linux_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
 )

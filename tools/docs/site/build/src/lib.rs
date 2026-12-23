@@ -4,8 +4,6 @@ extern crate alloc;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt;
 use core::time::Duration;
 use std::env;
 use std::fs;
@@ -36,210 +34,72 @@ pub struct Options {
     pub summary: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ArgsError {
+    #[error("--api-tree and --api-summary go together")]
     ApiPair,
+    #[error("{flag} needs a value")]
     MissingValue { flag: String },
+    #[error("{flag} is required")]
     Required { flag: String },
+    #[error("unknown argument '{flag}'")]
     Unknown { flag: String },
 }
 
-impl fmt::Display for ArgsError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { ref flag } => write!(f, "{flag} is required"),
-            Self::ApiPair => f.write_str("--api-tree and --api-summary go together"),
-        }
-    }
-}
-
-impl Error for ArgsError {}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum BuildError {
-    Alias {
-        target: PathBuf,
-        source: io::Error,
-    },
-    BadSegment {
-        route: String,
-    },
-    DuplicateRoute {
-        route: String,
-    },
-    EmptyApiTree {
-        tree: PathBuf,
-    },
-    EmptyManifest {
-        path: String,
-    },
+    #[error("docs_site: cannot alias '{}': {source}", .target.display())]
+    Alias { target: PathBuf, source: io::Error },
+    #[error("docs_site: route '{route}' has an empty or relative segment")]
+    BadSegment { route: String },
+    #[error("docs_site: route '{route}' is declared twice")]
+    DuplicateRoute { route: String },
+    #[error("docs_site: API tree '{}' holds no page", .tree.display())]
+    EmptyApiTree { tree: PathBuf },
+    #[error("docs_site: page manifest '{path}' holds no page")]
+    EmptyManifest { path: String },
+    #[error("docs_site: a source route is empty")]
     EmptyRoute,
-    Io(PathIoError),
-    ManifestLine {
-        line: String,
-    },
-    ManifestPath {
-        route: String,
-    },
-    MdbookExit {
-        code: Option<i32>,
-        mdbook: String,
-    },
-    MdbookReported {
-        line: String,
-    },
-    NoRenderedIndex {
-        index: PathBuf,
-        route: String,
-    },
-    NoSource {
-        route: String,
-    },
-    NotClean {
-        route: String,
-    },
-    NotMarkdown {
-        route: String,
-    },
+    #[error("docs_site: {0}")]
+    Io(#[from] PathIoError),
+    #[error("docs_site: page line needs a route and a path: {line}")]
+    ManifestLine { line: String },
+    #[error("docs_site: page line for route '{route}' names no path")]
+    ManifestPath { route: String },
+    #[error("mdbook {mdbook} {}", exit_text(*.code))]
+    MdbookExit { code: Option<i32>, mdbook: String },
+    #[error("mdbook reported {line}")]
+    MdbookReported { line: String },
+    #[error("docs_site: mdbook rendered no '{}' for route '{route}'", .index.display())]
+    NoRenderedIndex { index: PathBuf, route: String },
+    #[error("docs_site: route '{route}' names no source page")]
+    NoSource { route: String },
+    #[error("docs_site: route '{route}' is not a relative clean path")]
+    NotClean { route: String },
+    #[error("docs_site: route '{route}' is not a Markdown page")]
+    NotMarkdown { route: String },
+    #[error("docs_site: '{}' is outside the API tree: {source}", .path.display())]
     OutsideApiTree {
         path: PathBuf,
         source: StripPrefixError,
     },
-    RunMdbook {
-        mdbook: String,
-        source: RunError,
-    },
+    #[error("cannot run mdbook '{mdbook}': {source}")]
+    RunMdbook { mdbook: String, source: RunError },
+    #[error("docs_site: cannot stage '{}' as '{}': {source}", .from.display(), .to.display())]
     Stage {
         from: PathBuf,
         to: PathBuf,
         source: io::Error,
     },
-    Staging(io::Error),
+    #[error("docs_site: cannot create a staging directory: {0}")]
+    Staging(#[source] io::Error),
 }
 
-impl fmt::Display for BuildError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyRoute => f.write_str("docs_site: a source route is empty"),
-            Self::NotMarkdown { ref route } => {
-                write!(f, "docs_site: route '{route}' is not a Markdown page")
-            }
-            Self::NotClean { ref route } => {
-                write!(f, "docs_site: route '{route}' is not a relative clean path")
-            }
-            Self::BadSegment { ref route } => write!(
-                f,
-                "docs_site: route '{route}' has an empty or relative segment"
-            ),
-            Self::NoSource { ref route } => {
-                write!(f, "docs_site: route '{route}' names no source page")
-            }
-            Self::DuplicateRoute { ref route } => {
-                write!(f, "docs_site: route '{route}' is declared twice")
-            }
-            Self::ManifestLine { ref line } => {
-                write!(f, "docs_site: page line needs a route and a path: {line}")
-            }
-            Self::ManifestPath { ref route } => {
-                write!(f, "docs_site: page line for route '{route}' names no path")
-            }
-            Self::EmptyManifest { ref path } => {
-                write!(f, "docs_site: page manifest '{path}' holds no page")
-            }
-            Self::Io(ref error) => write!(f, "docs_site: {error}"),
-            Self::OutsideApiTree {
-                ref path,
-                ref source,
-            } => write!(
-                f,
-                "docs_site: '{}' is outside the API tree: {source}",
-                path.display()
-            ),
-            Self::EmptyApiTree { ref tree } => {
-                write!(f, "docs_site: API tree '{}' holds no page", tree.display())
-            }
-            Self::Staging(ref error) => {
-                write!(f, "docs_site: cannot create a staging directory: {error}")
-            }
-            Self::Stage {
-                ref from,
-                ref to,
-                ref source,
-            } => write!(
-                f,
-                "docs_site: cannot stage '{}' as '{}': {source}",
-                from.display(),
-                to.display()
-            ),
-            Self::RunMdbook {
-                ref mdbook,
-                ref source,
-            } => {
-                write!(f, "cannot run mdbook '{mdbook}': {source}")
-            }
-            Self::MdbookReported { ref line } => write!(f, "mdbook reported {line}"),
-            Self::MdbookExit { ref mdbook, code } => match code {
-                Some(code) => write!(f, "mdbook {mdbook} exited with code {code}"),
-                None => write!(f, "mdbook {mdbook} was killed by a signal"),
-            },
-            Self::NoRenderedIndex {
-                ref index,
-                ref route,
-            } => write!(
-                f,
-                "docs_site: mdbook rendered no '{}' for route '{route}'",
-                index.display()
-            ),
-            Self::Alias {
-                ref target,
-                ref source,
-            } => {
-                write!(
-                    f,
-                    "docs_site: cannot alias '{}': {source}",
-                    target.display()
-                )
-            }
-        }
-    }
-}
-
-impl Error for BuildError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::OutsideApiTree { ref source, .. } => Some(source),
-            Self::RunMdbook { ref source, .. } => Some(source),
-            Self::Staging(ref source)
-            | Self::Stage { ref source, .. }
-            | Self::Alias { ref source, .. } => Some(source),
-            Self::EmptyRoute
-            | Self::NotMarkdown { .. }
-            | Self::NotClean { .. }
-            | Self::BadSegment { .. }
-            | Self::NoSource { .. }
-            | Self::DuplicateRoute { .. }
-            | Self::ManifestLine { .. }
-            | Self::ManifestPath { .. }
-            | Self::EmptyManifest { .. }
-            | Self::EmptyApiTree { .. }
-            | Self::MdbookReported { .. }
-            | Self::MdbookExit { .. }
-            | Self::NoRenderedIndex { .. } => None,
-        }
-    }
-}
-
-impl From<PathIoError> for BuildError {
-    #[inline]
-    fn from(error: PathIoError) -> Self {
-        Self::Io(error)
-    }
+fn exit_text(code: Option<i32>) -> String {
+    code.map_or_else(
+        || "was killed by a signal".to_owned(),
+        |value| format!("exited with code {value}"),
+    )
 }
 
 #[must_use]

@@ -5,18 +5,10 @@ load("//tools/testing:test_macros.bzl", "CLANG_FORMAT_ARGS", "dx_format_test")
 
 package(default_visibility = ["//cc/tests/fixtures/cpp_app:__subpackages__"])
 
-exports_files(
-    [
-        "VERSION",
-        "bad_menu.csv",
-        "group.h",
-        "menu.cc",
-        "menu.csv",
-        "menu.h",
-        "menu_test.cc",
-    ],
-    visibility = ["//visibility:public"],
-)
+exports_files([
+    "bad_menu.csv",
+    "menu.csv",
+])
 
 genrule(
     name = "build_config_h",
@@ -64,12 +56,12 @@ dx_format_test(
         "menu_test.cc",
     ],
     args = CLANG_FORMAT_ARGS,
-    config = "//:.clang-format",
+    config = "//core/quality/configs/clang_format:config.clang-format",
     tool = "@llvm//tools:clang-format",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

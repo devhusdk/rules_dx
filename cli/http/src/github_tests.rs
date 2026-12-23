@@ -78,3 +78,30 @@ fn a_failing_git_remote_lookup_reports_what_git_said() {
     assert!(text.contains("No such remote 'origin'"), "{text}");
     assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
 }
+
+#[test]
+fn the_repository_comes_from_the_origin_remote_and_is_asked_once() {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let git = dx_testing::sidecar_tool(dir.path(), "git@github.com:owner/repo.git\n", "", 0);
+    let github = GitHub::new(DEFAULT_API, None, dir.path(), &git);
+    for path in ["/pulls", "/issues"] {
+        assert_eq!(
+            github.repo_url(path),
+            Ok(format!("https://api.github.com/repos/owner/repo{path}"))
+        );
+    }
+    assert_eq!(
+        dx_testing::read(&git.with_extension("args")),
+        "remote\nget-url\norigin\n"
+    );
+}
+
+#[test]
+fn an_origin_that_names_no_repository_asks_for_the_variable() {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let git = dx_testing::sidecar_tool(dir.path(), "elsewhere\n", "", 0);
+    let error = GitHub::new(DEFAULT_API, None, dir.path(), &git)
+        .repo()
+        .expect_err("no owner");
+    assert!(error.to_string().contains("GITHUB_REPOSITORY"), "{error}");
+}

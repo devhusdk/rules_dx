@@ -1,17 +1,35 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":binary_check.bzl", "fake_binary_check")
+
+fake_binary_check(
+    name = "fake_binary_check",
+    visibility = ["//:__subpackages__"],
+)
+
+toolchain(
+    name = "fake_binary_check_toolchain",
+    toolchain = ":fake_binary_check",
+    toolchain_type = "//core/exec:binary_check_toolchain_type",
+    visibility = ["//:__subpackages__"],
+)
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "binary_check.bzl",
         "build_text.bzl",
+        "config_subject.bzl",
+        "configured_srcs.bzl",
         "defs.bzl",
         "gate_test.bzl",
         "host_placeholder.bzl",
+        "no_coverage_build_scripts.bzl",
         "providers.bzl",
         "sdk_selection.bzl",
         "source_free_subject.bzl",
+        "test_configs.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

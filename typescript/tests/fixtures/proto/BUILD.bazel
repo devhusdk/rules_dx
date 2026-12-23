@@ -1,7 +1,11 @@
 # gazelle:ignore
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_test")
+load("//typescript:defs.bzl", "typescript_test")
 load("//typescript:proto.bzl", "typescript_proto_library")
+load(":commonjs_srcs.bzl", "commonjs_srcs")
 load(":proto_args_tests.bzl", "proto_args_tests")
 
 package(
@@ -22,7 +26,6 @@ proto_library(
 typescript_proto_library(
     name = "user_proto_ts",
     proto = ":user_proto",
-    tsconfig = "tsconfig.json",
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
@@ -35,7 +38,6 @@ proto_library(
 typescript_proto_library(
     name = "order_proto_ts",
     proto = ":order_proto",
-    tsconfig = "tsconfig.json",
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
@@ -48,7 +50,6 @@ proto_library(
 typescript_proto_library(
     name = "item_proto_ts",
     proto = ":item_proto",
-    tsconfig = "tsconfig.json",
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
@@ -56,25 +57,104 @@ proto_library(
     name = "event_proto",
     srcs = ["fixture/v1/event.proto"],
     strip_import_prefix = "/typescript/tests/fixtures/proto",
-    deps = ["@protobuf//:timestamp_proto"],
+    deps = [
+        ":user_proto",
+        "@protobuf//:timestamp_proto",
+    ],
 )
 
 typescript_proto_library(
     name = "event_proto_ts",
     proto = ":event_proto",
-    tsconfig = "tsconfig.json",
     deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
+typescript_test(
+    name = "event_test",
+    size = "small",
+    srcs = ["event_test.ts"],
+    declaration = True,
+    main = "event_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = "tsconfig.json",
+    deps = [
+        ":event_proto_ts",
+        "//:node_modules/@bufbuild/protobuf",
+        "//:node_modules/@types/node",
+    ],
+)
+
+write_file(
+    name = "commonjs_package_json",
+    out = "package.json",
+    content = ['{"type": "commonjs"}'],
+    tags = ["manual"],
+)
+
+commonjs_srcs(
+    name = "event_proto_commonjs",
+    srcs = [
+        ":commonjs_package_json",
+        ":event_proto_ts",
+    ],
+)
+
+javascript_test(
+    name = "commonjs_test",
+    size = "small",
+    srcs = ["commonjs_test.cjs"],
+    data = [":event_proto_commonjs"],
+    main = "commonjs_test.cjs",
+    runner = "node",
+)
+
+proto_library(
+    name = "build_proto",
+    srcs = ["fixture/v1/build.proto"],
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
+    deps = ["@bazel_build_event_stream//:build_event_stream_proto"],
+)
+
+typescript_proto_library(
+    name = "build_proto_ts",
+    proto = ":build_proto",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
+)
+
+typescript_test(
+    name = "external_proto_test",
+    size = "small",
+    srcs = ["external_proto_test.ts"],
+    declaration = True,
+    main = "external_proto_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = "tsconfig.json",
+    deps = [
+        ":build_proto_ts",
+        "//:node_modules/@bufbuild/protobuf",
+        "//:node_modules/@types/node",
+    ],
+)
+
+proto_library(
+    name = "account_proto",
+    srcs = ["fixture/v1/account.proto"],
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
+    deps = ["//gazelle/protobuf/tests/roundtrip/api/v1:v1_proto"],
+)
+
 proto_args_tests(
-    name = "proto_args_test",
-    target = ":event_proto_ts_srcs",
+    name = "proto_args_tests",
+    proto = ":event_proto",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "commonjs_srcs.bzl",
         "proto_args_tests.bzl",
     ],
     tags = ["corpus"],

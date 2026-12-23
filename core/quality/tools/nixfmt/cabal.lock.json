@@ -3,7 +3,7 @@
   "inputs": {
     "cabal.project": "c9a25fd737a8871fc248cdf4838be728bd6feda66973e540e3204bb7db18543f",
     "cabal.project.freeze": "5a8b679baf6770f75c67237eacb6936af8bb6d2c681dd362f127594e3764909c",
-    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0"
+    "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc"
   },
   "packages": [
     {
@@ -28,6 +28,11 @@
           "ansi-terminal-types",
           "base",
           "colour"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -58,6 +63,11 @@
         "cabal_deps": [
           "base",
           "colour"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -92,6 +102,11 @@
           "hashable",
           "text"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 0,
           "sha256": "9dfd3171fc7698cf8d931727d3af3a7b389135b583e46b5adac1f9d2026fff61"
@@ -123,6 +138,11 @@
           "template-haskell",
           "transformers"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 0,
           "sha256": "0d1a33c3978fbcdda4f2543e62ac3ed8ad36152e141cdeebeece7e08d6529d63"
@@ -149,6 +169,11 @@
         ],
         "cabal_deps": [
           "base"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -180,6 +205,11 @@
           "directory",
           "filepath",
           "template-haskell"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -214,6 +244,11 @@
           "os-string",
           "text"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 0,
           "sha256": "140fc5adad166f7b527567cbd26ff481e8da4a66bdfc84be3ddf28dbeb66f275"
@@ -241,6 +276,11 @@
         "cabal_deps": [
           "array",
           "base"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -282,6 +322,11 @@
           "scientific",
           "text",
           "transformers"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -334,6 +379,11 @@
           "text",
           "transformers",
           "unix"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ]
       },
       "name": "nixfmt",
@@ -366,6 +416,11 @@
           "text",
           "transformers"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 1,
           "sha256": "4c1dcbdbf2498f7cdd88826e876403db7f8d81931962060ec4c3a57a186c6cc3"
@@ -392,6 +447,11 @@
         ],
         "cabal_deps": [
           "base"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -432,6 +492,11 @@
           "text",
           "transformers"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 0,
           "sha256": "0955c00b754088bbc8eeb72dbe3ec31d6d6818d020c539f7213e791987e7e0d0"
@@ -459,6 +524,11 @@
         "cabal_deps": [
           "base",
           "text"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,
@@ -493,6 +563,11 @@
           "prettyprinter",
           "text"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 0,
           "sha256": "5184ba6002a650de3307547347eaba19bdc9b82eb68e943f406818caa215ce4f"
@@ -523,6 +598,11 @@
           "template-haskell",
           "transformers"
         ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
         "cabal_revision": {
           "number": 1,
           "sha256": "756b222c715bc6ef5ba81fa69cdbaa20c5c53beb6f16f174b8bacc93a6d239f0"
@@ -552,6 +632,11 @@
           "deepseq",
           "exceptions",
           "transformers"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 1,
@@ -592,6 +677,11 @@
           "primitive",
           "template-haskell",
           "text"
+        ],
+        "cabal_platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
         ],
         "cabal_revision": {
           "number": 0,

@@ -1,0 +1,17 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -663,7 +663,12 @@
+         julia_flags = ["--compiled-modules=yes", "--pkgimages=yes"] + _codegen_flags(ctx, toolchain_info),
+         # Package images otherwise target the build host's CPU, which a
+         # machine with a different CPU (e.g. a remote executor) rejects.
+-        env = {"JULIA_CPU_TARGET": toolchain_info.cpu_target},
++        env = {
++            "JULIA_CPU_TARGET": toolchain_info.cpu_target,
++            # An image is split into one object per compile thread, and Julia
++            # takes their number from the CPUs of the host.
++            "JULIA_IMAGE_THREADS": "1",
++        },
+     )
+ 
+     return depot

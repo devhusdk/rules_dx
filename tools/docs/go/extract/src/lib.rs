@@ -1,5 +1,3 @@
-use core::error::Error;
-use core::fmt;
 use documentation_ir::tool;
 use std::path::Path;
 
@@ -14,85 +12,34 @@ const SCHEMA: u64 = 1;
 const KEY_CONFIG: &str = "go.config";
 const KEY_EXCLUDED: &str = "go.excluded";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum GoExtractError {
+    #[error("{at} has an empty name")]
     EmptyName { at: String },
+    #[error("Go doc JSON has an invalid importpath '{importpath}'")]
     InvalidImportpath { importpath: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("Go doc JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("Go doc JSON lists no exported symbols")]
     NoSymbols,
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} '{name}' has a receiver that does not match its kind")]
     ReceiverMismatch { at: String, name: String },
+    #[error("{at} has unknown kind '{kind}'")]
     UnknownKind { at: String, kind: String },
+    #[error("{at} has unknown type_kind '{type_kind}'")]
     UnknownTypeKind { at: String, type_kind: String },
+    #[error("Go doc JSON schema {found} is not supported, expected {SCHEMA}")]
     UnsupportedSchema { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for GoExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyName { ref at } => write!(f, "{at} has an empty name"),
-            Self::InvalidImportpath { ref importpath } => {
-                write!(f, "Go doc JSON has an invalid importpath '{importpath}'")
-            }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "Go doc JSON is malformed: {error}"),
-            Self::NoSymbols => f.write_str("Go doc JSON lists no exported symbols"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::ReceiverMismatch { ref at, ref name } => write!(
-                f,
-                "{at} '{name}' has a receiver that does not match its kind"
-            ),
-            Self::UnknownKind { ref at, ref kind } => {
-                write!(f, "{at} has unknown kind '{kind}'")
-            }
-            Self::UnknownTypeKind {
-                ref at,
-                ref type_kind,
-            } => {
-                write!(f, "{at} has unknown type_kind '{type_kind}'")
-            }
-            Self::UnsupportedSchema { found } => write!(
-                f,
-                "Go doc JSON schema {found} is not supported, expected {SCHEMA}"
-            ),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for GoExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::NotObject { .. }
-            | Self::UnsupportedSchema { .. }
-            | Self::InvalidImportpath { .. }
-            | Self::NoSymbols
-            | Self::UnknownKind { .. }
-            | Self::UnknownTypeKind { .. }
-            | Self::EmptyName { .. }
-            | Self::ReceiverMismatch { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for GoExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,7 +1,9 @@
 """The PHP that loads PCOV and the descriptor dx-runtime's php_coverage helper reads under coverage."""
 
 load("//core:cells.bzl", "cell_setting")
+load("//core:platform.bzl", "PLATFORM_LABELS", "platform_transition")
 load("//core:platform_key.bzl", "except_on", "only_on")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
@@ -63,6 +65,19 @@ php_pcov_runtime = rule(
     toolchains = [TOOLCHAIN_TYPE],
 )
 
+def _emulated_php_pcov_runtime_impl(ctx):
+    return [ctx.attr.runtime[0][PhpPcovInfo]]
+
+_emulated_php_pcov_runtime = rule(
+    implementation = _emulated_php_pcov_runtime_impl,
+    doc = "The PCOV runtime of another platform, which the target platform runs under emulation.",
+    attrs = {
+        "platform": attr.label(mandatory = True, doc = "The platform the runtime is built for."),
+        "runtime": attr.label(mandatory = True, cfg = platform_transition, providers = [PhpPcovInfo], doc = "The php_pcov_runtime of that platform."),
+    },
+    provides = [PhpPcovInfo],
+)
+
 def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
     """Declares `name`: the PCOV runtime of the target cell under coverage, an empty filegroup otherwise; each `<name>_<cell>` runs only on its cell and `<name>_static` on the other PHP cells."""
     visibility = ["//:__subpackages__"]
@@ -77,6 +92,16 @@ def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
             interpreter = repo + "//:php.exe",
             libraries = [repo + "//:php8.dll", Label("//cc/private/toolchain:msvc_vcruntime")],
             pcov = repo + "//:php_pcov.dll",
+            target_compatible_with = only_on([setting]),
+            visibility = visibility,
+        )
+        cases[setting] = ":" + name + "_" + cell
+    for cell, emulated in sorted(EMULATED_BY.items()):
+        setting = cell_setting("//php/private/toolchain", cell)
+        _emulated_php_pcov_runtime(
+            name = name + "_" + cell,
+            platform = PLATFORM_LABELS[emulated],
+            runtime = ":" + name + "_" + emulated,
             target_compatible_with = only_on([setting]),
             visibility = visibility,
         )

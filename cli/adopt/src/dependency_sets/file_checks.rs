@@ -10,10 +10,12 @@ use super::npm::check_npm_layout;
 use super::types::{DependencySetsError, ResolvedSet};
 use super::uv::check_uv_settings;
 use crate::lock_hubs::root_match;
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
+use dx_error::{ErrorKind as Fault, line_at};
 use dx_path_resolve::workspace;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -35,7 +37,9 @@ pub fn check_files(
     };
     for path in &set.manifests {
         let (dir, name) = path.rsplit_once('/').unwrap_or((".", path.as_str()));
-        let found = root_match(&workspace.join(dir), name).map(|file| in_dir(dir, &file));
+        let found = root_match(&workspace.join(dir), name)
+            .map_err(read_failed(path))?
+            .map(|file| in_dir(dir, &file));
         let _output_3 = resolve_existing(
             workspace,
             found.as_deref().unwrap_or(path),
@@ -48,6 +52,7 @@ pub fn check_files(
             let _output_2 = resolve_existing(workspace, path, &missing, &outside)?;
         } else {
             match workspace::resolve_target_in_workspace(workspace, path) {
+                Ok(resolved) if resolved.is_dir() => return Err(directory(path)),
                 Ok(_) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) if error.kind() == ErrorKind::InvalidInput => {
@@ -72,7 +77,11 @@ fn resolve_existing(
     outside: &dyn Fn(&str) -> DependencySetsError,
 ) -> Result<PathBuf, DependencySetsError> {
     match workspace::resolve_in_workspace(workspace, path) {
-        Ok(resolved) if resolved.is_file() => Ok(resolved),
+        Ok(resolved) if resolved.is_dir() => Err(directory(path)),
+        Ok(resolved) if resolved.is_file() => {
+            let _opened = fs::File::open(&resolved).map_err(read_failed(path))?;
+            Ok(resolved)
+        }
         Ok(_) => Err(missing(path)),
         Err(error) if error.kind() == ErrorKind::NotFound => Err(missing(path)),
         Err(error) if error.kind() == ErrorKind::InvalidInput => Err(outside(path)),
@@ -83,12 +92,57 @@ fn resolve_existing(
     }
 }
 
-pub(super) fn uv_workspace_root(path: &Path) -> bool {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+fn directory(rel: &str) -> DependencySetsError {
+    read_failed(rel)(ErrorKind::IsADirectory.into())
+}
+
+pub(super) fn read_or(
+    rel: &str,
+    other: impl Fn(&io::Error) -> DependencySetsError,
+) -> impl Fn(io::Error) -> DependencySetsError {
+    move |error| {
+        if Fault::of_io(&error) == Fault::Infra {
+            read_failed(rel)(error)
+        } else {
+            other(&error)
+        }
+    }
+}
+
+pub(super) fn read_failed(rel: &str) -> impl Fn(io::Error) -> DependencySetsError {
+    move |error| {
+        let (detail, rel) = (error.to_string(), rel.to_owned());
+        if error.kind() == ErrorKind::InvalidData {
+            DependencySetsError::NotUtf8 { detail, rel }
+        } else {
+            DependencySetsError::Read { detail, rel }
+        }
+    }
+}
+
+pub(super) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, DependencySetsError> {
+    toml::from_str(text).map_err(|error| DependencySetsError::InvalidToml {
+        detail: error.to_string().trim_end().to_owned(),
+        line: error.span().map(|span| line_at(text, span.start)),
+        rel: rel.to_owned(),
+    })
+}
+
+pub(super) fn optional_toml(
+    rel: &str,
+    read: io::Result<String>,
+) -> Result<Option<toml::Table>, DependencySetsError> {
+    if_exists(read)
+        .map_err(read_failed(rel))?
+        .map(|text| toml_table(rel, &text))
+        .transpose()
+}
+
+pub(super) fn uv_workspace_root(workspace: &Path, rel: &str) -> Result<bool, DependencySetsError> {
+    let parsed = optional_toml(rel, fs::read_to_string(workspace.join(rel)))?;
+    Ok(parsed
         .and_then(|table| table.get("tool")?.get("uv")?.get("workspace").map(|_| ()))
-        .is_some()
+        .is_some())
 }
 
 pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {
@@ -103,23 +157,6 @@ pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {
         };
     }
     out
-}
-
-pub(super) fn opam_lock_inputs(dir: &str, lock_text: &str) -> (Vec<String>, Vec<String>) {
-    let json: serde_json::Value = serde_json::from_str(lock_text).unwrap_or_default();
-    let names: Vec<&str> = json
-        .get("inputs")
-        .and_then(serde_json::Value::as_object)
-        .map(|inputs| inputs.keys().map(String::as_str).collect())
-        .unwrap_or_default();
-    let pick = |suffix: &str| {
-        names
-            .iter()
-            .filter(|name| name.ends_with(suffix))
-            .map(|name| in_dir(dir, name))
-            .collect()
-    };
-    (pick(".opam"), pick(".opam.locked"))
 }
 
 pub(super) fn in_dir(dir: &str, file: &str) -> String {

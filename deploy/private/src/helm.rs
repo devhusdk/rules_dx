@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, exit_text,
-    pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
+    pages_redact, resolve_version, scrubbed_command,
 };
 use crate::stage::copy_verified;
 use core::error;
@@ -199,20 +199,11 @@ fn helm_credentials(
     if !OwnerGate::requested(var) {
         return Ok(None);
     }
-    if let Some(error) = placeholder_refusal("helm_chart_deploy", version) {
-        drop(writeln!(io::stderr(), "{error}"));
-        return Err(1);
-    }
-    match HELM_GATE.authorize(var) {
-        Ok(secrets) => Ok(Some((
-            secrets.get("OCI_API_USER").to_owned(),
-            secrets.get("OCI_API_TOKEN").to_owned(),
-        ))),
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            Err(1)
-        }
-    }
+    let secrets = HELM_GATE.live_secrets(var, Some(version)).ok_or(1)?;
+    Ok(Some((
+        secrets.get("OCI_API_USER").to_owned(),
+        secrets.get("OCI_API_TOKEN").to_owned(),
+    )))
 }
 
 fn helm_push(
@@ -374,6 +365,8 @@ pub(crate) fn helm_main(env: &Env, launch: &HelmLaunch<'_>, argv: &[String]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::test_support::{logging_script, script_calls};
     use crate::test_support::{scratch_dir, stub_tool};
 
     const CHART: &str = "apiVersion: v2\nname: demo\nversion: \"1.2.3\" # release\n";
@@ -486,6 +479,51 @@ mod tests {
         assert!(!fx.dir.path().join("out/demo-helm-home").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_helm_step_stops_the_steps_after_it() {
+        let live = [
+            ("DX_DEPLOY_LIVE", "1"),
+            ("HELM_PUBLISH_APPROVED", "1"),
+            ("OCI_API_USER", "bot"),
+            ("OCI_API_TOKEN", "s3cret"),
+        ];
+        let package = "[ \"$1\" = package ] && touch \"$4/demo-1.2.3.tgz\"; true";
+        for (name, body, steps, code) in [
+            ("lint", "false", 1, 1),
+            ("package", "[ \"$1\" != package ]", 2, 1),
+            ("no package written", "true", 2, 1),
+            ("login", "[ \"$1\" != registry ]", 3, 1),
+            ("push", "[ \"$1\" != push ]", 4, 1),
+            ("none", "true", 4, 0),
+        ] {
+            let fx = fixture(CHART);
+            let helm = fx.dir.path().join("helm.sh");
+            let written = if name == "no package written" {
+                "true"
+            } else {
+                package
+            };
+            logging_script(&helm, &format!("cat > /dev/null\n{written}\n{body}"));
+            assert_eq!(run(&fx, &helm, "1.2.3", &live), code, "{name}");
+            let out = fx.dir.path().join("out");
+            let expected = [
+                format!("lint {}", out.join("demo-chart").display()),
+                format!(
+                    "package {} --destination {}",
+                    out.join("demo-chart").display(),
+                    out.join("demo-package").display()
+                ),
+                "registry login registry.invalid --username bot --password-stdin".to_owned(),
+                format!(
+                    "push {} oci://registry.invalid/charts/team",
+                    out.join("demo-package/demo-1.2.3.tgz").display()
+                ),
+            ];
+            assert_eq!(script_calls(&helm), expected[..steps], "{name}");
+        }
+    }
+
     #[test]
     fn live_push_refuses_a_placeholder_version() {
         let fx = fixture("name: demo\nversion: 0.0.0\n");
@@ -513,8 +551,13 @@ mod tests {
     #[test]
     fn chart_paths_cannot_escape() {
         let mut fx = fixture(CHART);
-        fx.files[0].path = "../Chart.yaml".to_owned();
+        fx.files.push(HelmFile {
+            path: "../escaped.yaml".to_owned(),
+            rloc: "Chart.yaml".to_owned(),
+        });
         let helm = fake_helm(fx.dir.path(), 0);
         assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
+        assert_eq!(calls(&fx), "");
+        assert!(!fx.dir.path().join("out/escaped.yaml").exists());
     }
 }

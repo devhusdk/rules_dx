@@ -84,5 +84,5 @@ def haskell_mingw_tests(name):
     """Declares tests that the mingw transition sets ghc_mingw on Windows targets only."""
     _mingw_flag(name = name + "_flag", tags = ["manual"])
     _mingw_probe(name = name + "_subject", dep = ":" + name + "_flag", ghc_mingw = ghc_mingw_on_windows(), tags = ["manual"])
-    _mingw_linux_test(name = name + "_linux", target_under_test = ":" + name + "_subject", want = False)
-    _mingw_windows_test(name = name + "_windows", target_under_test = ":" + name + "_subject", want = True)
+    _mingw_linux_test(name = name + "_linux", size = "small", target_under_test = ":" + name + "_subject", want = False)
+    _mingw_windows_test(name = name + "_windows", size = "small", target_under_test = ":" + name + "_subject", want = True)

@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { strict as assert } from "node:assert";
+import assert from "node:assert/strict";
 import { hello } from "./hello.js";
 
 test("greets by name", () => {

@@ -99,47 +99,32 @@ mod tests {
         root_only_override_error(&text).expect("no overridden dep");
     }
 }
-use alloc::fmt;
 
 use crate::candidate::{call_end, string_fields};
 
 const ROOT_ONLY_OVERRIDES: [&str; 2] = ["local_path_override", "git_override"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ModuleError {
+    #[error("release: MODULE.bazel overrides {}; depend on a released version first", override_list(.overrides))]
     RootOnlyOverride {
         overrides: Vec<(String, &'static str)>,
     },
-    VersionMismatch {
-        have: String,
-        want: String,
-    },
+    #[error(
+        "release: MODULE.bazel module() version is {have:?}, want {want:?}; land the version bump first"
+    )]
+    VersionMismatch { have: String, want: String },
 }
-
-impl fmt::Display for ModuleError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::VersionMismatch { ref have, ref want } => write!(
-                f,
-                "release: MODULE.bazel module() version is {have:?}, want {want:?}; land the version bump first"
-            ),
-            Self::RootOnlyOverride { ref overrides } => write!(
-                f,
-                "release: MODULE.bazel overrides {}; depend on a released version first",
-                overrides
-                    .iter()
-                    .map(|(module, function)| format!("bazel_dep {module} with {function}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ModuleError {}
 
 type Call = Vec<(String, String)>;
+
+fn override_list(overrides: &[(String, &'static str)]) -> String {
+    overrides
+        .iter()
+        .map(|(module, function)| format!("bazel_dep {module} with {function}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 fn calls(text: &str, function: &str) -> Vec<Call> {
     let mut found = Vec::new();

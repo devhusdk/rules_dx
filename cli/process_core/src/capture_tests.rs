@@ -1,5 +1,7 @@
 use super::*;
 use alloc::collections::BTreeMap;
+use dx_test_wait::time_left;
+use std::fs;
 
 fn probe(flags: &[&str]) -> Command {
     let mut command = Command::new(dx_testing::process_probe());
@@ -12,7 +14,7 @@ fn captures_both_streams_and_the_exit_code() {
     let _fork = dx_testing::forking();
     let captured = run_captured(
         &mut probe(&["--stdout-text=out", "--stderr-text=err", "--exit-code=3"]),
-        Duration::from_secs(30),
+        time_left(),
     )
     .expect("runs");
     assert_eq!(captured.code, Some(3i32));
@@ -26,7 +28,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     let _fork = dx_testing::forking();
     let error = run_checked(
         &mut probe(&["--stderr-text=  boom\n", "--exit-code=2"]),
-        Duration::from_secs(30),
+        time_left(),
     )
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
@@ -37,23 +39,37 @@ fn checked_run_reports_stderr_of_a_failure() {
 #[test]
 fn a_failure_without_stderr_names_the_exit_code() {
     let _fork = dx_testing::forking();
-    let error = run_checked(&mut probe(&["--exit-code=4"]), Duration::from_secs(30))
-        .expect_err("non-zero exit fails");
+    let error =
+        run_checked(&mut probe(&["--exit-code=4"]), time_left()).expect_err("non-zero exit fails");
     assert!(error.to_string().ends_with("failed with exit 4"), "{error}");
 }
 
 #[test]
 fn checked_run_returns_output_of_a_success() {
     let _fork = dx_testing::forking();
-    let captured = run_checked(&mut probe(&["--stdout-text=ok"]), Duration::from_secs(30))
-        .expect("zero exit passes");
+    let captured =
+        run_checked(&mut probe(&["--stdout-text=ok"]), time_left()).expect("zero exit passes");
     assert_eq!(captured.stdout_text(), "ok");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_killed_child_keeps_its_signal_and_is_no_success() {
+    let _fork = dx_testing::forking();
+    let captured = run_captured(&mut probe(&["--raise-signal=9"]), time_left()).expect("runs");
+    assert_eq!((captured.code, captured.signal), (None, Some(9i32)));
+    assert_eq!(captured.shell_code(), 137i32);
+    let error = captured.into_success().expect_err("a killed child failed");
+    assert!(
+        error.to_string().ends_with("failed with a signal"),
+        "{error}"
+    );
 }
 
 #[test]
 fn a_sleeping_child_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
-    let error = run_captured(&mut probe(&["--sleep-ms=60000"]), Duration::from_millis(50))
+    let error = run_captured(&mut probe(&["--hold"]), Duration::from_millis(50))
         .expect_err("a sleeping child must time out");
     assert!(
         matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
@@ -92,7 +108,7 @@ fn a_spawn_error_names_what_is_missing() {
             ),
         ),
     ] {
-        let error = run_captured(&mut command, Duration::from_secs(5)).expect_err("cannot spawn");
+        let error = run_captured(&mut command, time_left()).expect_err("cannot spawn");
         assert!(
             matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
             "{error}"
@@ -124,25 +140,33 @@ fn plain_git_leaves_the_environment_alone() {
 }
 
 #[test]
-fn git_runs_in_the_given_directory() {
+fn git_runs_the_chosen_program_in_the_given_directory() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-process-git-");
-    let mut command = git(scratch.path());
-    let _: &mut Command = command.args(["init", "-q"]);
-    let _: &mut Command = dx_test_git::isolate_git(&mut command, scratch.path());
-    let _unused: Captured = run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
-    assert!(scratch.path().join(".git").is_dir());
+    let program = dx_testing::process_probe();
+    let mut command = git_with(&program, scratch.path());
+    let _: &mut Command = command.args(["--print-cwd", "--print-exe"]);
+    let ran = run_checked(&mut command, time_left()).expect("the probe is no git");
+    let lines: Vec<_> = ran
+        .stdout_text()
+        .lines()
+        .map(|line| fs::canonicalize(line).expect("path"))
+        .collect();
+    assert_eq!(
+        lines,
+        [scratch.path(), program.as_path()].map(|path| fs::canonicalize(path).expect("path"))
+    );
 }
 
 #[test]
 fn input_reaches_stdin_of_the_child() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-process-input-");
-    let mut init = git(scratch.path());
+    let mut init = git_with(dx_test_git::git_program(), scratch.path());
     let _: &mut Command = init.args(["init", "-q"]);
     let _: &mut Command = dx_test_git::isolate_git(&mut init, scratch.path());
     let _unused: Captured = run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
-    let mut hash = git(scratch.path());
+    let mut hash = git_with(dx_test_git::git_program(), scratch.path());
     let _: &mut Command = hash.args(["hash-object", "--stdin"]);
     let _: &mut Command = dx_test_git::isolate_git(&mut hash, scratch.path());
     let captured = run_captured_with_input(&mut hash, Some(b"hello\n"), DEFAULT_TIMEOUT)
@@ -159,7 +183,7 @@ fn input_reaches_stdin_of_the_child() {
 fn a_foreground_child_still_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
     let error = run_captured_with(
-        &mut probe(&["--sleep-ms=60000"]),
+        &mut probe(&["--hold"]),
         None,
         Duration::from_millis(50),
         RunOptions::default().with_foreground(),
@@ -174,19 +198,8 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
 #[test]
 fn captured_output_is_unbounded() {
     let _fork = dx_testing::forking();
-    let captured = run_captured(
-        &mut probe(&["--stdout-bytes=70000"]),
-        Duration::from_secs(60),
-    )
-    .expect("runs");
+    let captured = run_captured(&mut probe(&["--stdout-bytes=70000"]), time_left()).expect("runs");
     assert_eq!(captured.stdout.len(), 70_000);
-}
-
-#[test]
-fn git_runs_the_program_it_is_given_in_the_given_directory() {
-    let command = git_with(Path::new("/portable/cmd/git.exe"), Path::new("/work"));
-    assert_eq!(command.get_program(), "/portable/cmd/git.exe");
-    assert_eq!(command.get_current_dir(), Some(Path::new("/work")));
 }
 
 #[test]

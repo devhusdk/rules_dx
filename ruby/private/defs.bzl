@@ -54,6 +54,24 @@ def ruby_coverage_lib_dirs(short_paths):
         dirs.append(found[0][:-len("/" + gem.entry)])
     return dirs
 
+def _ruby_test_rubyopt(ctx, environment, preload = []):
+    """Returns RUBYOPT with strict warnings required by path, so that a test with its own RUBYLIB finds it, then preload, then the options in environment."""
+    strict = ctx.file._ruby_strict_warnings.short_path
+    options = ["-r" + (strict if strict.startswith("../") else "./" + strict)] + preload
+    if environment.get("RUBYOPT"):
+        options.append(environment["RUBYOPT"])
+    return " ".join(options)
+
+def _ruby_test_strict_runfiles(ctx):
+    return ctx.runfiles(files = [ctx.file._ruby_strict_warnings])
+
+def _ruby_test_strict_environment(ctx, upstream):
+    """Preloads strict warnings outside coverage; _ruby_test_coverage sets the environment under coverage."""
+    if ctx.configuration.coverage_enabled:
+        return []
+    environment = dx_forwarded_run_environment(upstream).environment
+    return [dx_forwarded_run_environment(upstream, {"RUBYOPT": _ruby_test_rubyopt(ctx, environment)})]
+
 def _ruby_test_coverage(ctx, upstream):
     """Puts the pinned SimpleCov gems and the coverage path mapper on the load path of the test and its child Rubies."""
     gems = ctx.files._ruby_coverage_gems
@@ -63,7 +81,7 @@ def _ruby_test_coverage(ctx, upstream):
     dirs = ruby_coverage_lib_dirs([f.short_path for f in gems]) + [mapper.short_path.rpartition("/")[0]]
     if upstream_env.get("RUBYLIB"):
         dirs.append(upstream_env["RUBYLIB"])
-    rubyopt = " ".join(["-r" + mapper.basename.removesuffix(".rb")] + ([upstream_env["RUBYOPT"]] if upstream_env.get("RUBYOPT") else []))
+    rubyopt = _ruby_test_rubyopt(ctx, upstream_env, ["-r" + mapper.basename.removesuffix(".rb")])
     return struct(
         instrumented = coverage_common.instrumented_files_info(
             ctx,
@@ -82,10 +100,13 @@ _ruby_forward_test = dx_executable_forward_rule(
         extra_attrs = dx_lcov_merger_attr() | {
             "_ruby_coverage_gems": attr.label(default = Label("//ruby/private/coverage:gems")),
             "_ruby_coverage_paths": attr.label(default = Label("//ruby/private:rules_dx_coverage_paths.rb"), allow_single_file = True),
+            "_ruby_strict_warnings": attr.label(default = Label("//ruby/private:rules_dx_strict_warnings.rb"), allow_single_file = True),
             "_windows_os": windows_os_attr(),
         },
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
         coverage_providers = _ruby_test_coverage,
+        coverage_runfiles = _ruby_test_strict_runfiles,
+        extra_providers = _ruby_test_strict_environment,
     ),
 )
 
@@ -120,5 +141,5 @@ def ruby_bench(name, *, srcs = None, main = None, data = None, env = None, tags 
             DX_BENCH_SCRIPT = "$(rlocationpath %s)" % main,
         ),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )

@@ -2,25 +2,22 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
     "//php:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
+exports_files(["php.bzl"])
+
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/quality.md",
     ],
     markdown_srcs = ["//php:README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "php.bzl",
+        "php_tools.bzl",
         "//php:BUILD.bazel",
         "//php:defs.bzl",
         "//php:extensions.bzl",

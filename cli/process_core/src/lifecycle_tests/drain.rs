@@ -91,7 +91,7 @@ fn waiting_with_nothing_pending_returns() {
 fn a_missing_pipe_drains_to_nothing() {
     let rx = drain_pipe(None::<io::Empty>, 16, Arc::default());
     assert!(matches!(
-        collect(&rx, Instant::now() + Duration::from_secs(10)),
+        collect(&rx, Instant::now() + dx_test_wait::time_left()),
         Drain::Ready(buf) if buf.is_empty()
     ));
 }
@@ -100,7 +100,7 @@ fn a_missing_pipe_drains_to_nothing() {
 fn a_drain_retries_interrupts_and_keeps_what_it_read_after_an_error() {
     let rx = drain_pipe(Some(FlakyPipe { reads: 0 }), 16, Arc::default());
     assert!(matches!(
-        collect(&rx, Instant::now() + Duration::from_secs(10)),
+        collect(&rx, Instant::now() + dx_test_wait::time_left()),
         Drain::Ready(buf) if buf == b"ok"
     ));
 }

@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: Every package of the module defaults to a `package_metadata` with a `license` of its `LICENSE.txt`, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for hermeticbuild/rules_rust)
 diff -ruN a/BUILD.bazel b/BUILD.bazel
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

@@ -4,13 +4,15 @@ extern crate alloc;
 mod tests;
 use crate::AdoptError;
 use crate::module_pin;
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
 use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
 use core::fmt::Write as _;
 use core::mem;
 use core::ops::Range;
+use dx_atomic_fs::path_io::if_exists;
+use dx_error::DxError;
 use dx_merge::block;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
@@ -68,6 +70,8 @@ const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
 
 const LLVM_RUNTIMES_INDEX: &str = "//cli/prebuilt:prebuilt.json";
 
+const LLVM_PROJECT_REPO: &str = "llvm-project";
+
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
     pub edits: Vec<ModuleEdit>,
@@ -82,9 +86,13 @@ enum Decision<'src> {
 }
 
 fn refuse(detail: impl Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: MODULE_FILE.to_owned(),
-        detail: detail.to_string(),
     }
 }
 
@@ -107,9 +115,17 @@ pub fn without_include(text: &str) -> String {
 }
 
 #[inline]
-pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
-    module_pin::write_edits_or_create(root, &plan.edits)?;
-    let mut wrote: Vec<String> = plan.edits.iter().map(|edit| edit.path.clone()).collect();
+pub fn apply(root: &Path, plan: &UserPatches, wrote: &mut Vec<String>) -> Result<(), AdoptError> {
+    let outcome = module_pin::write_edits_or_create(root, &plan.edits);
+    wrote.extend(
+        plan.edits
+            .iter()
+            .filter(|edit| {
+                outcome.is_ok() || dx_atomic_fs::holds(&root.join(&edit.path), edit.new.as_bytes())
+            })
+            .map(|edit| edit.path.clone()),
+    );
+    outcome?;
     for path in &plan.removals {
         fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
             path: path.clone(),
@@ -117,17 +133,29 @@ pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError>
         })?;
         wrote.push(format!("removed:{path}"));
     }
-    Ok(wrote)
+    Ok(())
+}
+
+fn is_dev(call: &Call) -> bool {
+    matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
+}
+
+fn include_text(dev: bool) -> String {
+    let flag = if dev { ", dev_dependency = True" } else { "" };
+    format!("include(\"{INCLUDE_LABEL}\"{flag})")
+}
+
+fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
+    file.calls_named("include")
+        .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
 }
 
 fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
-    file.calls_named("include")
-        .filter(|call| first_str(call, 0, "label") == Some(INCLUDE_LABEL))
+    our_includes(file)
         .map(|call| {
             let start = text
                 .get(..call.span.start)
-                .and_then(|before| before.rfind('\n'))
-                .unwrap_or(0);
+                .map_or(0, |before| before.trim_end().len());
             start..call.span.end
         })
         .collect()
@@ -138,7 +166,7 @@ pub fn plan_with<'src>(
     root: &Path,
     modules: impl IntoIterator<Item = &'src Module>,
 ) -> Result<UserPatches, AdoptError> {
-    let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(UserPatches::default());
     };
     let mut files = load_modules(root, &text)?.into_iter();
@@ -269,8 +297,23 @@ pub fn plan_with<'src>(
         edits.extend(present.into_iter().map(|range| (range, String::new())));
     } else if present.is_empty() {
         let eol = block::eol(&text);
-        let at = rules_dx.span.end;
-        edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
+        let mut below = text.get(rules_dx.span.end..).unwrap_or_default().lines();
+        let at = rules_dx.span.end + below.next().map_or(0, str::len);
+        let gap = if below.next().is_none_or(|line| line.trim().is_empty()) {
+            ""
+        } else {
+            eol
+        };
+        edits.push((
+            at..at,
+            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx))),
+        ));
+    } else {
+        edits.extend(
+            our_includes(&file)
+                .filter(|call| is_dev(call) != is_dev(rules_dx))
+                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx)))),
+        );
     }
     let mut out = text.clone();
     edits.sort_by_key(|entry| {
@@ -283,8 +326,9 @@ pub fn plan_with<'src>(
     let _output = ModuleFile::parse(&out).map_err(refuse)?;
     let mut wanted = BTreeSet::new();
     let mut want = |path: String, content: &str, plan_2: &mut UserPatches| {
-        plan_2.edits.extend(file_edit(root, path.clone(), content));
+        plan_2.edits.extend(file_edit(root, path.clone(), content)?);
         let _inserted = wanted.insert(path);
+        Ok::<_, AdoptError>(())
     };
     if !patched.is_empty() {
         let names: Vec<String> = patched
@@ -301,23 +345,23 @@ pub fn plan_with<'src>(
             "{BUILD_HEADER}exports_files({})\n",
             string_list(&names_next, 0)
         );
-        want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan);
-        want(format!("{DIR}/BUILD.bazel"), &build, &mut plan);
+        want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan)?;
+        want(format!("{DIR}/BUILD.bazel"), &build, &mut plan)?;
         for module in &patched {
             for patch in module.patches {
                 want(
                     format!("{DIR}/{}", file_name(module, patch.file)),
                     &consumer_text(patch.text),
                     &mut plan,
-                );
+                )?;
             }
         }
     }
     if !body.is_empty() {
         let include = format!("{HEADER}{}\n", body.trim_end());
-        want(format!("{DIR}/{INCLUDE_FILE}"), &include, &mut plan);
+        want(format!("{DIR}/{INCLUDE_FILE}"), &include, &mut plan)?;
     }
-    plan.removals = stale_files(root, &wanted);
+    plan.removals = stale_files(root, &wanted)?;
     if out != text {
         plan.edits.push(ModuleEdit {
             path: MODULE_FILE.to_owned(),
@@ -368,7 +412,7 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
     dx_module_bazel::load_with_includes(text, &read_include)
-        .map_err(|error| error.into_error(refuse))
+        .map_err(|error| error.into_error(refuse_at))
 }
 
 fn rules_dx_dep(file: &ModuleFile) -> Option<&Call> {
@@ -382,27 +426,28 @@ fn rules_dx_dep(file: &ModuleFile) -> Option<&Call> {
         .find(|call| call.str("name") == Some("rules_dx"))
 }
 
-fn file_edit(root: &Path, path: String, want: &str) -> Option<ModuleEdit> {
-    let old = fs::read_to_string(root.join(&path)).unwrap_or_default();
-    (old != want).then(|| ModuleEdit {
+fn file_edit(root: &Path, path: String, want: &str) -> Result<Option<ModuleEdit>, AdoptError> {
+    let old = read_if_exists(root, &path)?.unwrap_or_default();
+    Ok((old != want).then(|| ModuleEdit {
         path,
         old,
         new: want.to_owned(),
-    })
+    }))
 }
 
-fn stale_files(root: &Path, wanted: &BTreeSet<String>) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(root.join(DIR)) else {
-        return Vec::new();
+fn stale_files(root: &Path, wanted: &BTreeSet<String>) -> Result<Vec<String>, AdoptError> {
+    let Some(listed) = if_exists(fs::read_dir(root.join(DIR))).map_err(read_error(DIR))? else {
+        return Ok(Vec::new());
     };
+    let entries: Vec<fs::DirEntry> = listed.collect::<Result<_, _>>().map_err(read_error(DIR))?;
     let mut stale: Vec<String> = entries
-        .flatten()
+        .into_iter()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .map(|entry| format!("{DIR}/{}", entry.file_name().to_string_lossy()))
         .filter(|path| !wanted.contains(path))
         .collect();
     stale.sort();
-    stale
+    Ok(stale)
 }
 
 fn file_name(module: &Module, patch: &str) -> String {
@@ -505,7 +550,7 @@ fn decide<'src>(
     Decision::Merge(call, args)
 }
 
-fn string_list(items: &[&str], indent: usize) -> String {
+pub(crate) fn string_list(items: &[&str], indent: usize) -> String {
     match items {
         [] => "[]".to_owned(),
         [one] => format!("[\"{one}\"]"),
@@ -566,9 +611,13 @@ fn dependency<'src>(all: &[&'src Call], module: &'src str) -> (Option<&'src Call
     (dep, repo)
 }
 
-fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
-    let bindings: Vec<&str> = all
-        .iter()
+fn other_bindings<'src>(
+    all: &[&'src Call],
+    bzl: &str,
+    extension: &str,
+    ours: &str,
+) -> Vec<&'src str> {
+    all.iter()
         .filter(|call| call.name == "use_extension")
         .filter(|call| {
             first_str(call, 0, "extension_bzl_file") == Some(bzl)
@@ -576,7 +625,11 @@ fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> b
         })
         .filter_map(|call| call.binding.as_deref())
         .filter(|binding| *binding != ours)
-        .collect();
+        .collect()
+}
+
+fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
+    let bindings = other_bindings(all, bzl, extension, ours);
     all.iter().any(|call| {
         bindings
             .iter()
@@ -613,6 +666,11 @@ fn llvm_runtimes_text(
         "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
     )
     .unwrap_or_default();
+    // Why: the extension asks the root module for this repository, so `bazel mod tidy` would add
+    // the import to this file and the next `dx check` would report the file as changed.
+    if other_bindings(&all, &bzl, LLVM_MODULE, LLVM_BINDING).is_empty() {
+        writeln!(text, "use_repo({LLVM_BINDING}, \"{LLVM_PROJECT_REPO}\")").unwrap_or_default();
+    }
     text
 }
 

@@ -118,12 +118,6 @@ pub fn parse_dart_analyze(
             });
         };
         let start = &diagnostic.location.range.start;
-        if start.line < 1 || start.column < 1 {
-            return Err(shape(format!(
-                "bad position {}:{} in {file}",
-                start.line, start.column
-            )));
-        }
         if lint != (view == DartAnalyzeView::Lint) {
             continue;
         }

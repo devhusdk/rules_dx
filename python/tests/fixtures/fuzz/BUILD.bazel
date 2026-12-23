@@ -31,18 +31,12 @@ dx_fuzz_run_test(
 
 dx_runner_attr_test(
     name = "parse_fuzz_attrs",
-    expected = {
-        "tags": ["dx-fuzz"],
-        "target_compatible_with": [
-            "@@platforms//os:linux",
-            "@@platforms//cpu:x86_64",
-        ],
-    },
+    expected = {"tags": ["dx-fuzz"]},
     runner = "parse_fuzz",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

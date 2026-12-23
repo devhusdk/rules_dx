@@ -12,7 +12,7 @@ load(":cabal_cc_flags_tests.bzl", "haskell_cabal_cc_flags_tests", "haskell_cabal
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
 load(":resolution_tests.bzl", "haskell_mingw_tests", "haskell_resolution_tests")
-load(":toolchain_tests.bzl", "ghc_pkg_inputs_test", "haskell_metadata_tests")
+load(":toolchain_tests.bzl", "cabal_tool_inputs_test", "ghc_libdir_inputs_tests", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
 haskell_metadata_tests(
     name = "metadata",
@@ -177,16 +177,29 @@ haskell_cabal_setup_cc_tests(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
+ghc_libdir_inputs_tests(
+    name = "ghc_libdir_inputs",
+    library = "@haskell_exe_hackage//:hspec-discover",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+cabal_tool_inputs_test(
+    name = "cabal_tool_inputs_test",
+    library = "@haskell_exe_hackage//:hspec-discover",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
 test_suite(
     name = "fixture_tests",
     tests = [
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
+        "//haskell/tests/fixtures/runtime:char_bits_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

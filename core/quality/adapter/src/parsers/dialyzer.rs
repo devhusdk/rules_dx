@@ -1,8 +1,23 @@
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, expect_harmless, finding};
 
 const TOOL: &str = "dialyzer";
+
+const HARMLESS: &[&str] = &[
+    "Proceeding with analysis...",
+    "done (passed successfully)",
+    "done (warnings were emitted)",
+    "done in ",
+];
+
+#[derive(Clone, Copy)]
+enum Block {
+    Dependency,
+    None,
+    Owned,
+    Unknown(&'static str),
+}
 
 #[inline]
 pub fn parse_dialyzer(
@@ -20,54 +35,68 @@ pub fn parse_dialyzer(
     let mut owned: Vec<&str> = files.to_vec();
     owned.sort_unstable();
     let mut findings: Vec<FileFinding> = Vec::new();
-    let mut unknown: Option<&'static str> = None;
-    let mut open = false;
+    let mut block = Block::None;
+    let mut warned = false;
     for line in out.lines().map(str::trim_end) {
-        if line.trim().is_empty() {
-            open = false;
+        if line.is_empty() {
+            block = Block::None;
             continue;
         }
         if !line.starts_with(' ') {
-            unknown = match line {
-                "Unknown functions:" => Some("unknown_function"),
-                "Unknown types:" => Some("unknown_type"),
-                _ => None,
+            block = match line {
+                "Unknown functions:" => Block::Unknown("function"),
+                "Unknown types:" => Block::Unknown("type"),
+                _ => Block::None,
             };
-            open = false;
-            if unknown.is_none()
-                && let Some((file, row, column, message)) = header(line)
-                && let Some(owned_file) = resolve(&owned, file)
-            {
-                open = true;
+            if matches!(block, Block::Unknown(_)) {
+                continue;
+            }
+            let Some((file, row, column, message)) = header(line) else {
+                expect_harmless(TOOL, line, HARMLESS)?;
+                continue;
+            };
+            warned = true;
+            block = Block::Dependency;
+            if let Some(owned_file) = resolve(&owned, file) {
+                block = Block::Owned;
                 findings.push(located_finding(owned_file, row, column, message));
             }
             continue;
         }
-        if let Some(rule) = unknown {
-            if let Some((name, file, row, column)) = reference(line.trim())
-                && let Some(owned_file) = resolve(&owned, file)
-            {
-                let what = if rule == "unknown_type" {
-                    "type"
-                } else {
-                    "function"
-                };
-                findings.push(finding(
-                    TOOL,
-                    owned_file,
-                    rule.to_owned(),
-                    format!("Unknown {what} {name}"),
-                    ToolSeverity::Warning,
-                    TextPosition { line: row, column },
-                    ColumnEncoding::Scalars,
-                ));
+        match block {
+            Block::Dependency => {}
+            Block::None => expect_harmless(TOOL, line, HARMLESS)?,
+            Block::Owned => {
+                if let Some(last) = findings.last_mut() {
+                    last.finding.message.push(' ');
+                    last.finding.message.push_str(line.trim());
+                }
             }
-            continue;
+            Block::Unknown(what) => {
+                let Some((name, file, row, column)) = reference(line.trim()) else {
+                    expect_harmless(TOOL, line, HARMLESS)?;
+                    continue;
+                };
+                warned = true;
+                if let Some(owned_file) = resolve(&owned, file) {
+                    findings.push(finding(
+                        TOOL,
+                        owned_file,
+                        format!("unknown_{what}"),
+                        format!("Unknown {what} {name}"),
+                        ToolSeverity::Warning,
+                        TextPosition { line: row, column },
+                        ColumnEncoding::Scalars,
+                    ));
+                }
+            }
         }
-        if open && let Some(last) = findings.last_mut() {
-            last.finding.message.push(' ');
-            last.finding.message.push_str(line.trim());
-        }
+    }
+    if code == Some(2i32) && !warned {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("exit 2 without a warning: {}", failure(out)),
+        ));
     }
     findings.sort_by(|left, right| {
         (
@@ -122,31 +151,27 @@ fn failure(out: &str) -> String {
 }
 
 fn header(line: &str) -> Option<(&str, u64, u64, &str)> {
-    let (file, rest) = line.split_once(':')?;
-    if file.is_empty() || file.contains(char::is_whitespace) {
-        return None;
-    }
-    let (row_text, after_row) = rest.split_once(':')?;
-    let row: u64 = row_text.parse().ok()?;
-    if let Some((column_text, message)) = after_row.split_once(": ")
-        && let Ok(column) = column_text.parse::<u64>()
-    {
-        return Some((file, row, column.max(1), message.trim()));
-    }
-    let message = after_row.strip_prefix(' ')?;
-    Some((file, row, 1, message.trim()))
+    let (place, message) = line.split_once(": ")?;
+    let (file, row, column) = trailing_number(place).map(|_| placed(place))?;
+    Some((file, row, column, message.trim()))
 }
 
 fn reference(line: &str) -> Option<(&str, &str, u64, u64)> {
     let (name, inside) = line.split_once(" (")?;
-    let place = inside.strip_suffix(')')?;
-    let mut parts = place.rsplitn(3, ':');
-    let last = parts.next()?.parse::<u64>().ok()?;
-    let middle = parts.next()?;
-    match parts.next() {
-        Some(file) => Some((name, file, middle.parse().ok()?, last.max(1))),
-        None => Some((name, middle, last, 1)),
-    }
+    let (file, row, column) = placed(inside.strip_suffix(')')?);
+    Some((name, file, row, column))
+}
+
+fn placed(place: &str) -> (&str, u64, u64) {
+    let Some((before, last)) = trailing_number(place) else {
+        return (place, 0, 0);
+    };
+    trailing_number(before).map_or((before, last, 0), |(file, row)| (file, row, last))
+}
+
+fn trailing_number(place: &str) -> Option<(&str, u64)> {
+    let (before, last) = place.rsplit_once(':')?;
+    Some((before, last.parse().ok()?))
 }
 
 fn located_finding(file: &str, row: u64, column: u64, message: &str) -> FileFinding {
@@ -233,8 +258,98 @@ mod tests {
         let out = "a.erl:7: The call lists:map(1,2) breaks the contract (fun(),[any()]) -> [any()]\na.erl:8:3: Expression produces a value of type x, but this value is unmatched\n";
         let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "call");
-        assert_eq!(found[0].finding.start.column, 1);
+        assert_eq!(found[0].finding.start, TextPosition { line: 7, column: 0 });
         assert_eq!(found[1].finding.rule_id, "unmatched_return");
+    }
+
+    #[test]
+    fn dialyzer_names_the_rule_after_the_kind_of_warning() {
+        for (message, rule) in [
+            ("Function f/0 has no local return", "no_return"),
+            (
+                "Fun application with arguments (1) will never return since it differs in the 1st argument from the success typing arguments: (atom())",
+                "no_return",
+            ),
+            ("The call a:f(1) breaks the contract (atom()) -> ok", "call"),
+            (
+                "The call a:f(1) does not have an opaque term of type a:t() as 1st argument",
+                "call",
+            ),
+            (
+                "Invalid type specification for function a:f/1. The success typing is a:f(1) -> ok",
+                "invalid_contract",
+            ),
+            (
+                "The contract a:f(1) -> ok cannot be right because the inferred return is error",
+                "invalid_contract",
+            ),
+            ("The pattern 2 can never match the type 1", "pattern_match"),
+            (
+                "The pattern _ can never be matched since previous clauses cover it",
+                "pattern_match",
+            ),
+            ("No clause will ever match the type 1", "pattern_match"),
+            (
+                "Expression produces a value of type x, but this value is unmatched",
+                "unmatched_return",
+            ),
+            ("Guard test is_atom(X::1) can never succeed", "dialyzer"),
+        ] {
+            let out = format!("a.erl:7:3: {message}\n");
+            let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
+            assert_eq!(found[0].finding.rule_id, rule, "{message}");
+            assert_eq!(found[0].finding.message, message);
+            assert_eq!(
+                found[0].finding.severity,
+                ToolSeverity::Warning,
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn dialyzer_places_every_location_form() {
+        for (line, position) in [
+            ("a.erl:7:3: Function f/0 has no local return", (7, 3)),
+            ("a.erl:7: Function f/0 has no local return", (7, 0)),
+            ("a.erl:0: Function f/0 has no local return", (0, 0)),
+            (
+                "C:/b/execroot/a.erl:7:3: Function f/0 has no local return",
+                (7, 3),
+            ),
+            ("Unknown functions:\n  foo:bar/1 (a.erl:7:3)", (7, 3)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl:7)", (7, 0)),
+            ("Unknown functions:\n  foo:bar/1 (a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl)", (0, 0)),
+            ("Unknown types:\n  foo:t/0 (C:/b/execroot/a.erl:7)", (7, 0)),
+        ] {
+            let out = format!(
+                "  Proceeding with analysis... done in 0m0.08s\n\n{line}\ndone (warnings were emitted)\n"
+            );
+            let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
+            let places: Vec<(&str, u64, u64)> = found
+                .iter()
+                .map(|entry| {
+                    let start = entry.finding.start;
+                    (entry.file.as_str(), start.line, start.column)
+                })
+                .collect();
+            assert_eq!(places, [("a.erl", position.0, position.1)], "{line}");
+        }
+    }
+
+    #[test]
+    fn dialyzer_fails_on_a_line_it_does_not_know() {
+        for line in [
+            "a.erl: Function f/0 has no local return",
+            "Unknown behaviours:",
+            "  Something else",
+            "Unknown functions:\n  foo:bar/1",
+        ] {
+            let out = format!("  Proceeding with analysis...\n{line}\n done in 0m0.08s\n");
+            let result = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]);
+            assert!(result.err().is_some(), "{line}");
+        }
     }
 
     #[test]
@@ -242,6 +357,26 @@ mod tests {
         let out = "  Proceeding with analysis...\n done in 0m0.03s\ndone (passed successfully)\n";
         let actual = parse_dialyzer(out.as_bytes(), Some(0i32), &["a.erl"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn dialyzer_exit_two_needs_a_warning_somewhere() {
+        const RAN: &str = "  Proceeding with analysis... done in 0m0.08s\n";
+        for (warnings, understood) in [
+            ("", false),
+            ("Unknown functions:\n", false),
+            ("dep.erl:9:1: Function x/0 has no local return\n", true),
+            ("Unknown functions:\n  lists:nope/0 (dep.erl:2:3)\n", true),
+        ] {
+            let out = format!("{RAN}{warnings}done (warnings were emitted)\n");
+            let result = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]);
+            assert_eq!(
+                result.ok().map(|found| found.len()),
+                understood.then_some(0),
+                "{warnings}"
+            );
+        }
+        assert!(parse_dialyzer(b"", Some(2i32), &["a.erl"]).err().is_some());
     }
 
     #[test]

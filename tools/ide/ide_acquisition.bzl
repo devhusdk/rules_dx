@@ -28,5 +28,5 @@ def ide_acquisition_test(name, binary, expected, version_args = None, binary_two
         env = env,
         size = size,
         timeout = timeout,
-        **kwargs
+        **kwargs,
     )

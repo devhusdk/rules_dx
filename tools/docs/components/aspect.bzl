@@ -3,7 +3,7 @@
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_config", "component_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 
 visibility(["//core/quality/testdata"])
@@ -46,7 +46,7 @@ def _component_shard(js, tsconfigs, ctx, language, srcs):
         env = {"JS_BINARY__CHDIR": package, "JS_BINARY__PATCH_NODE_FS": "1"},
         resource_set = _mem_2g,
     )
-    return component_shard_action(ctx, ctx.executable._component_extract, stem, meta, language, ctx.label.name, package, component_config(language, tsconfig, entry_points))
+    return component_shard_action(ctx, ctx.executable._component_extract, stem, meta, language, docs_package(ctx), package, component_config(language, tsconfig, entry_points))
 
 def _mem_2g(_os, _inputs):
     return {"memory": 2048}

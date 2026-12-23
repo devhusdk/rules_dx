@@ -32,6 +32,20 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "asciidoctor",
+        adapters = {"lint": ["asciidoc"]},
+        config = config(kind = "none", ships_config = True),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["asciidoc"],
+                family = "asciidoc",
+                fix = "check_only",
+                transport = "single",
+            ),
+        ],
+    ),
+    tool(
         id = "ast_grep",
         adapters = {"lint": sorted([c for family in _AST_GREP_FAMILIES for c in TAXONOMY[family]])},
         concerns = {"lint": "suppression"},
@@ -466,7 +480,7 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
-        adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},
+        adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
         support = [
@@ -481,6 +495,13 @@ TOOLS = [
                 capability = "lint",
                 classes = ["cloudformation"],
                 family = "cloudformation",
+                fix = "check_only",
+                transport = "single",
+            ),
+            row(
+                capability = "lint",
+                classes = ["dockerfile"],
+                family = "dockerfile",
                 fix = "check_only",
                 transport = "single",
             ),

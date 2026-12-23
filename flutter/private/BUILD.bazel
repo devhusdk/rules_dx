@@ -2,16 +2,14 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//flutter:__subpackages__",
-    "//tools/ci:__pkg__",
     "//tools/testing/nested:__pkg__",
 ])
 
 exports_files(["defs.bzl"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

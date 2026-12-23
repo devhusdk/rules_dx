@@ -1,4 +1,5 @@
 use crate::api_compat::ApiCheckError;
+use crate::run::Refusal;
 use core::error::Error;
 use core::fmt;
 use core::str::Utf8Error;
@@ -22,10 +23,9 @@ pub(crate) enum MavenError {
     PomRoot(String),
     PomText(quick_xml::Error),
     PomUtf8(Utf8Error),
-    PomVersion(String),
     PomXml(quick_xml::Error),
     ReadPom(PathIoError),
-    Refused(String),
+    Refused(Refusal),
     Signature(PgpError),
     SignatureMismatch,
     SigningKey(PgpError),
@@ -46,7 +46,7 @@ pub(crate) enum MavenError {
 impl MavenError {
     pub(super) fn tool_message(&self) -> String {
         match *self {
-            Self::PomVersion(_) | Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
+            Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
             Self::PomUtf8(_)
             | Self::PomXml(_)
             | Self::PomText(_)
@@ -89,7 +89,7 @@ impl fmt::Display for MavenError {
             Self::PomRoot(ref root) => write!(f, "pom root is <{root}>, want <project>"),
             Self::PomNoProject => f.write_str("pom has no <project> element"),
             Self::ReadPom(ref source) => write!(f, "{source}"),
-            Self::PomVersion(ref message) | Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(ref source) => write!(f, "{source}"),
             Self::SigningKey(ref source) => write!(
                 f,
                 "MAVEN_GPG_KEY is not an armored OpenPGP secret key ({source}); refusing"
@@ -133,6 +133,7 @@ impl Error for MavenError {
             Self::PomUtf8(ref source) => Some(source),
             Self::PomXml(ref source) | Self::PomText(ref source) => Some(source),
             Self::ReadPom(ref source) => Some(source),
+            Self::Refused(ref source) => Some(source),
             Self::SigningKey(ref source)
             | Self::Passphrase(ref source)
             | Self::Signature(ref source) => Some(source),
@@ -147,9 +148,7 @@ impl Error for MavenError {
             Self::PomEntity(_)
             | Self::PomRoot(_)
             | Self::PomNoProject
-            | Self::PomVersion(_)
             | Self::SignatureMismatch
-            | Self::Refused(_)
             | Self::Snapshot
             | Self::PassphraseWithoutKey
             | Self::Unsigned

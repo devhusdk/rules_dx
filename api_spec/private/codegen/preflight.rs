@@ -38,7 +38,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 fn problems(root: &str, docs: &BTreeMap<String, String>) -> Vec<String> {
     let Some(text) = docs.get(root) else {
         return vec![format!(
-            "{root}:1:1 dx/api-spec-unresolved-ref the root is not among the staged documents"
+            "{root} dx/api-spec-unresolved-ref the root is not among the staged documents"
         )];
     };
     let mut found = Vec::new();
@@ -48,10 +48,12 @@ fn problems(root: &str, docs: &BTreeMap<String, String>) -> Vec<String> {
     found.extend(check_root(root, docs));
     let mut lines: Vec<String> = found
         .into_iter()
-        .map(|path_value| {
+        .map(|problem| {
             format!(
-                "{root}:{}:{} {} {}",
-                path_value.line, path_value.column, path_value.rule, path_value.message
+                "{} {} {}",
+                problem.shown_in(root),
+                problem.rule,
+                problem.message
             )
         })
         .collect();

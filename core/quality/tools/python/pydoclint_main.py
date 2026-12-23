@@ -7,4 +7,13 @@ sys.path.insert(0, str(Path(__file__).absolute().parent))
 
 from tool_bootstrap import import_tool
 
-sys.exit(import_tool("pydoclint.main", "main")())
+NO_PATH = r"(?!)"
+
+
+def main() -> None:
+    """Run pydoclint without its built-in exclude, which skips paths such as `.github/`."""
+    import_tool("pydoclint.main", "main")(default_map={"exclude": NO_PATH})
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,4 @@
-use core::error::Error;
-use core::fmt::{self, Display};
+use core::fmt::Display;
 use core::mem;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -8,30 +7,20 @@ pub use dx_atomic_fs::path_io::{self, PathIoError};
 
 use crate::proto::DocIr;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum FlagError {
+    #[error("{flag} must not be empty")]
     Empty { flag: String },
+    #[error("{flag} needs a value")]
     MissingValue { flag: String },
+    #[error("{flag} given more than once")]
     Repeated { flag: String },
+    #[error("{flag} is required")]
     Required { flag: String },
+    #[error("unknown argument '{flag}'")]
     Unknown { flag: String },
 }
-
-impl Display for FlagError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
-            Self::Empty { ref flag } => write!(f, "{flag} must not be empty"),
-            Self::Required { ref flag } => write!(f, "{flag} is required"),
-            Self::Repeated { ref flag } => write!(f, "{flag} given more than once"),
-        }
-    }
-}
-
-impl Error for FlagError {}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShardOptions {
@@ -92,46 +81,20 @@ pub struct Source {
     pub rel: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("bad srcs manifest line '{line}'")]
 #[non_exhaustive]
 pub struct SourcesError {
     pub line: String,
 }
 
-impl Display for SourcesError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "bad srcs manifest line '{}'", self.line)
-    }
-}
-
-impl Error for SourcesError {}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum WriteShardError {
+    #[error("cannot encode IR: {0:?}")]
     Encode(crate::Error),
+    #[error(transparent)]
     Write(PathIoError),
-}
-
-impl Display for WriteShardError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Encode(ref error) => write!(f, "cannot encode IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for WriteShardError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Encode(_) => None,
-            Self::Write(ref error) => Some(error),
-        }
-    }
 }
 
 #[inline]

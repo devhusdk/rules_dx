@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4623, hermeticbuild/rules_rust#189
+Why: `rust_binary`, `rust_test`, `rust_shared_library` and `rust_cdylib_library` add their new `crt_static_features` attribute to `--features` when `extra_rustc_flag` or `extra_rustc_flags` (`extra_exec_rustc_flag` or `extra_exec_rustc_flags` in exec), followed by the target's `rustc_flags`, sets `-Ctarget-feature=+crt-static`; flags on the `rust_toolchain` are not read. Unset, it is `-dynamic_link_msvcrt` and `static_link_msvcrt` on a Windows target platform, so an MSVC link gets the static CRT libraries that rustc asks for, such as `libcmt.lib`, and empty elsewhere, so other platforms get no new configuration (upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615; drop when a rules_rs release has it)
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
 @@ -14,6 +14,7 @@

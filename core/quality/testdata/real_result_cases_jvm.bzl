@@ -114,6 +114,7 @@ JVM_CASES = [
     split_case("ktfmt", "format", "kotlin", "clean", "//kotlin/tests/conformance:conformance", "kotlin/tests/conformance/Greet.kt", "file is not formatted", config = "default"),
     split_case("ktfmt", "format", "kotlin", "unformatted", "//kotlin/tests/conformance:format_dirty", "kotlin/tests/conformance/FormatDirty.kt", "file is not formatted", config = "default"),
     split_case("pmd", "lint", "java", "dirty", "//java/tests/conformance:lint_dirty", "java/tests/conformance/LintDirty.java", "CommentRequired"),
+    split_case("spotbugs", "lint", "java", "android_clean", "//android/tests/fixtures/android_library:java_app", "android/tests/fixtures/android_library/app/com/example/dxapp/App.java", "analysis was incomplete", config = "workspace"),
     split_case("scalafix", "lint", "scala", "clean", "//core/quality/tests/testdata/scalafix_aux:core", "core/quality/tests/testdata/scalafix_aux/Core.scala", "Patch"),
     split_case("scalafix", "lint", "scala", "dirty", "//core/quality/tests/testdata/scalafix_aux:unused_lib", "core/quality/tests/testdata/scalafix_aux/Unused.scala", "Patch"),
     split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/Greet.scala", "file is not formatted", config = "default"),

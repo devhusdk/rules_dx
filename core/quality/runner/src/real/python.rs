@@ -1,14 +1,7 @@
 use quality_commands::commands;
-use quality_finding::common::FileFinding;
-use quality_parsers_scripting::ty::parse_ty;
 
-use super::check::{CheckCall, ToolDef};
-use super::explicit_steps::ty_search_dirs;
 use super::split::SplitCheck;
-use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parse_child,
-    parse_read, parsed, reanchor,
-};
+use super::{Invocation, Path, RealBackend, RealTool, RunnerError, execution};
 
 const PARSED: &[&str] = &["notebook_outputs", "pydoclint", "ruff"];
 
@@ -18,80 +11,6 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
         _ => PARSED.iter().copied().find(|id| *id == tool_id),
     }
 }
-
-pub(super) const TOOLS: &[ToolDef] = &[
-    ToolDef {
-        id: "ruff",
-        run: |backend, call| {
-            let tool = call.tool;
-            let format = call.capability == "format";
-            let parser = if format { "ruff_format" } else { "ruff" };
-            RealBackend::check_notebooks(call.tool_id, &call.staged.pairs)?;
-            backend.check_files(
-                call.tool_id,
-                tool,
-                &call.staged.scratch,
-                &call.staged.pairs,
-                |files| {
-                    Ok(ruff_check_invocation(
-                        tool,
-                        format,
-                        files,
-                        call.config,
-                        None,
-                    ))
-                },
-                |out, names| parse_read(call, parser, out, names),
-            )
-        },
-    },
-    ToolDef {
-        id: "notebook_outputs",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            RealBackend::check_notebooks(tool_id, &call.staged.pairs)?;
-            backend.check_files(
-                tool_id,
-                tool,
-                scratch,
-                &call.staged.pairs,
-                |files| Ok(commands::notebook_outputs_check(&tool.binary, files)),
-                |out, names| {
-                    parse_child(
-                        tool_id,
-                        "notebook_outputs",
-                        out.clone(),
-                        names,
-                        scratch.root(),
-                    )
-                },
-            )
-        },
-    },
-    ToolDef {
-        id: "ty",
-        run: run_ty,
-    },
-    ToolDef {
-        id: "pydoclint",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            backend.check_files(
-                tool_id,
-                tool,
-                scratch,
-                pairs,
-                |files| Ok(commands::pydoclint_check(&tool.binary, files, call.config)),
-                |out, names| parse_child(tool_id, "pydoclint", out.clone(), names, scratch.root()),
-            )
-        },
-    },
-];
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
@@ -159,33 +78,6 @@ pub(super) fn notebook_text(
     }
 }
 
-impl RealBackend {
-    pub(super) fn check_notebooks(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<(), RunnerError> {
-        Self::read_notebooks(tool_id, pairs).map(drop)
-    }
-
-    pub(super) fn read_notebooks(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        let mut notebooks = Vec::new();
-        for pair in pairs {
-            let (workspace, absolute) = (&pair.0, &pair.1);
-            if !is_notebook(absolute) {
-                continue;
-            }
-            let bytes = std::fs::read(absolute)
-                .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
-            let text = notebook_text(tool_id, workspace, bytes)?;
-            notebooks.push((absolute.to_string_lossy().into_owned(), text));
-        }
-        Ok(notebooks)
-    }
-}
-
 pub(super) fn ruff_check_invocation(
     tool: &RealTool,
     format: bool,
@@ -199,111 +91,4 @@ pub(super) fn ruff_check_invocation(
     } else {
         commands::ruff_check(&tool.binary, files, config, dirs, &cwd_rel)
     }
-}
-
-fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    use std::fs;
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
-    let resolve_pairs = &call.staged.resolve_pairs;
-    let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
-    let mut scripts: Vec<(String, String, quality_notebook::PythonScript)> = Vec::new();
-    let mut checked_pairs: Vec<(String, PathBuf)> = Vec::new();
-    for pair in pairs {
-        let (workspace, absolute) = (&pair.0, &pair.1);
-        if !is_notebook(absolute) {
-            checked_pairs.push((workspace.clone(), absolute.clone()));
-            continue;
-        }
-        let key = absolute.to_string_lossy().into_owned();
-        let text = notebooks
-            .iter()
-            .find(|known| known.0 == key)
-            .map(|known| known.1.as_str())
-            .unwrap_or_default();
-        let script = quality_notebook::Notebook::parse(text)
-            .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?
-            .python_script()
-            .ok_or_else(|| execution(tool_id, format!("{workspace}: unreadable cell source")))?;
-        let mut script_name = absolute.clone().into_os_string();
-        script_name.push(".py");
-        let script_path = PathBuf::from(script_name);
-        fs::write(&script_path, &script.source)
-            .map_err(|err| execution(tool_id, format!("{workspace}: write cell script: {err}")))?;
-        checked_pairs.push((format!("{workspace}.py"), script_path));
-        scripts.push((workspace.clone(), text.to_owned(), script));
-    }
-    let ty_refs: Vec<&Path> = checked_pairs
-        .iter()
-        .map(|known| known.1.as_path())
-        .collect();
-    let checked_paths: Vec<PathBuf> = checked_pairs.iter().map(|known| known.1.clone()).collect();
-    let resolved_paths: Vec<PathBuf> = resolve_pairs.iter().map(|known| known.1.clone()).collect();
-    let dirs = ty_search_dirs(&checked_paths, &resolved_paths, &tool.search_paths);
-    let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
-    let invocation = commands::ty_check(&tool.binary, &ty_refs, &dir_refs, call.config);
-    let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let workspaces: Vec<&str> = checked_pairs
-        .iter()
-        .chain(resolve_pairs.iter())
-        .map(|known| known.0.as_str())
-        .collect();
-    let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
-    let checked: alloc::collections::BTreeSet<&str> =
-        checked_pairs.iter().map(|known| known.0.as_str()).collect();
-    findings.retain(|found| checked.contains(found.file.as_str()));
-    for found in &mut findings {
-        let notebook = found
-            .file
-            .strip_suffix(".py")
-            .and_then(|name| scripts.iter().find(|known| known.0 == name));
-        if let Some(known) = notebook {
-            place_notebook_finding(tool_id, pairs, &known.0, &known.1, &known.2, found)?;
-            continue;
-        }
-        let absolute = reanchor(tool_id, &checked_pairs, &found.file)?;
-        found.file = absolute.to_string_lossy().into_owned();
-    }
-    Ok(findings)
-}
-
-fn place_notebook_finding(
-    tool_id: &str,
-    pairs: &[(String, PathBuf)],
-    workspace: &str,
-    text: &str,
-    script: &quality_notebook::PythonScript,
-    found: &mut FileFinding,
-) -> Result<(), RunnerError> {
-    let parsed_nb = quality_notebook::Notebook::parse(text)
-        .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
-    let unplaced = || RunnerError::UnplaceableFinding {
-        tool_id: tool_id.to_owned(),
-        detail: format!("{workspace}: finding outside a code cell"),
-    };
-    let start = found.finding.start;
-    let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
-    let place = |position: quality_finding::TextPosition| {
-        let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
-        let (target_row, target_column) = if end_cell == cell {
-            (end_row, position.column)
-        } else {
-            (u64::MAX / 2, 1)
-        };
-        parsed_nb
-            .locate(cell, target_row, target_column)
-            .map(|(line, column)| quality_finding::TextPosition { line, column })
-            .ok_or_else(unplaced)
-    };
-    found.finding.start = place(start)?;
-    if let Some(end) = found.finding.end {
-        found.finding.end = Some(place(end)?);
-    }
-    found.finding.message = format!("cell {cell}, line {row}: {}", found.finding.message);
-    found.file = reanchor(tool_id, pairs, workspace)?
-        .to_string_lossy()
-        .into_owned();
-    Ok(())
 }

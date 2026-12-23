@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
-load("//dotnet/private:wrapper.bzl", "dotnet_with_defaults")
+load("//dotnet/private:wrapper.bzl", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load("//rust:defs.bzl", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 
@@ -54,6 +54,39 @@ starlark_test(
                 "treat_warnings_as_errors": False,
             },
         ),
+        expect_equal(
+            "one tfm adds no fan-out edge",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": ["net10.0"]},
+            ),
+            {},
+        ),
+        expect_equal(
+            "tfm matrix fans out over the upstream",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ]},
+            ),
+            {
+                "dx_target_frameworks": [
+                    "net8.0",
+                    "net10.0",
+                ],
+                "dx_tfm_variants": ":lib_upstream",
+            },
+        ),
+        expect_equal(
+            "non-list tfm adds no fan-out edge",
+            dotnet_tfm_forward_kwargs(
+                "lib",
+                {"target_frameworks": "net8.0"},
+            ),
+            {},
+        ),
     ],
     mode = "unit",
 )
@@ -77,7 +110,7 @@ starlark_test(
 ]
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

@@ -1,7 +1,7 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -32,16 +32,9 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
+language_generation_test(
     name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
+    size = "medium",
 )
 
 java_import(
@@ -108,6 +101,7 @@ rust_test(
 
 go_test(
     name = "kotlin_test",
+    size = "small",
     srcs = [
         "api_test.go",
         "lang_test.go",
@@ -138,7 +132,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/android_bridge/README.md",
         "testdata/android_keep/README.md",
@@ -150,11 +144,6 @@ real_source_target(
         "testdata/merge/README.md",
         "testdata/source_only/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

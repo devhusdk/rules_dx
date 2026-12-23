@@ -55,7 +55,9 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - dx also keeps using the tools of every language an earlier check in the same worktree used, so later commands do not fetch or analyze them again. `dx clean` empties that set.
 - The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it.
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
-- A file selects the targets that use it. dx reports every finding of those targets, also in their other files, and `--apply` writes those fixes. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
+- A file selects the targets in its own package that use it, and the tests and other targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports every finding of all these targets, also in their other files, and `--apply` writes those fixes.
+- When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
+- A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
 - A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, list it in `.bazelignore`.
 
 Read [Scope defaults](scope-defaults.md) for details.
@@ -68,13 +70,14 @@ Read [Scope defaults](scope-defaults.md) for details.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
 - A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
+- When something stops Bazel during the build that `format`, `lint` and `typecheck` share, such as the [`DX_STOP_AT`](README.md) time, each of them still reports what the build finished and fails. The `test` and `coverage` phases are skipped.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`, and builds only what they need. The `coverage` phase builds every other target. No test runs in both phases.
-- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
+- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
-- The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
+- The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](test.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
 - A failed run ends with a `dx: phases:` line on stderr.
 
@@ -109,7 +112,7 @@ To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everythi
 allow = ["assets/video.mp4", "testdata/big/"]
 ```
 
-A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `2` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `3` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
 
 ## Output
 
@@ -117,23 +120,23 @@ Text prints one line per finding, such as `src/lib.rs:12:5: warning: indexing ma
 
 Text also prints `N file(s) need changes. Apply them with: dx check --apply ...` when a phase finds changes. It ends with two lines on stderr. The first is the process summary, such as `dx: 1234 processes: 500 disk cache hit, 300 remote cache hit, 400 linux-sandbox, 34 worker.`. It lists the kinds in Bazel's order: disk cache hit, remote cache hit, internal, then the rest alphabetically. The total is the one Bazel reports. The kind counts can add up to more. The second is `dx: <total> actions, <executed> executed, <cached> cached (<local> local, <disk> disk, <remote> remote)`. `<remote>` counts remote cache hits. `<executed>` counts processes Bazel ran, locally or remotely.
 
-Each phase also prints one line on stderr when it ends, such as `dx: phase test: 2m14s, 1234 processes: 1100 remote cache hit, 134 linux-sandbox`. It gives the phase's wall time (`12.3s`, `2m14s` or `1h02m03s`) and the process summary of the builds that phase ran. The phases are `generate`, `format`, `lint`, `typecheck` and the test phases, plus `rerun/generate` after `--apply`. Without `--apply`, format, lint and typecheck share one Bazel build. It prints as its own `build` line, such as `dx: phase build: 9m30s, 1234 processes: ...`, before the phase that started it. That line covers the build and the scope queries of the phases that join it. The format, lint and typecheck lines show only their own work. The process part is left out when the phase ran no build.
+Each phase also prints one line on stderr when it ends, such as `dx: phase test: 2m14s, 1234 processes: 1100 remote cache hit, 134 linux-sandbox`. It gives the phase's wall time (`12.3s`, `2m14s` or `1h02m03s`) and the process summary of the builds that phase ran. The phases are `generate`, `format`, `lint`, `typecheck` and the test phases, plus `rerun/generate` after `--apply`. Without `--apply`, format, lint and typecheck share one Bazel build. It prints as its own `build` line, such as `dx: phase build: 9m30s, 1234 processes: ...`, before the phase that started it, also when the build is cancelled. That line covers the build and the scope queries of the phases that join it. The format, lint and typecheck lines show only their own work. The process part is left out when the phase ran no build.
 
 When Bazel streams build events (`--bes_backend` and `--bes_results_url` are set), dx prints `dx: BES results: <url>` once, after the first build that reports it. The URL is `--bes_results_url` followed by the invocation id. dx never prints `--bes_header` values or a URL that holds credentials.
 
 While a Bazel query runs that dx reads the output of, dx prints `dx: bazel query: still running, 1m00s` on stderr once a minute.
 
-`--quiet` hides the process summary, the action line, every phase line, the BES results line and the query heartbeat.
+`--quiet` hides the findings summaries, the process summary, the action line, every phase line, the BES results line and the query heartbeat.
 
-JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "wall_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. JSON streams events while the command runs.
+JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "wall_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `configured_targets`, the number of targets and aspects the build configured without those Bazel had cached, `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. JSON streams events while the command runs.
 
 ## Reports
 
 `--report sarif=<dest>` writes one SARIF file with the `lint` and `typecheck` findings. Results carry `partialFingerprints`, `ruleIndex` and `fixes`. A phase that ran but left no readable SARIF is a `collection_failed` error and marks the report incomplete.
 
-`--report lcov=<dest>` and `--report sources=<dest>` write the reports of the `coverage` phase, as in [`dx coverage`](build-test-coverage.md). Without a `coverage` phase, they are not written.
+`--report lcov=<dest>` and `--report sources=<dest>` write the reports of the `coverage` phase, as in [`dx coverage`](coverage.md#reports). Without a `coverage` phase, they are not written.
 
-`--report results=<dest>` writes the `results` report of the `test` phase, as in [`dx test`](build-test-coverage.md#reports). The `coverage` phase writes its own file next to it, named with `.coverage` before the extension. A phase that runs no tests writes no file.
+`--report results=<dest>` writes the `results` report of the `test` phase, as in [`dx test`](test.md#results-report). The `coverage` phase writes its own file next to it, named with `.coverage` before the extension. A phase that runs no tests writes no file.
 
 ## Exit codes
 
@@ -141,7 +144,8 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | --- | --- |
 | `0` | Success. |
 | `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
-| `2` | Usage or scope error, or `git` failed in the build output check. |
+| `2` | Usage or scope error. |
+| `3` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:

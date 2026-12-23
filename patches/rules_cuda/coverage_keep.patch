@@ -1,6 +1,6 @@
 Upstream: bazel-contrib/rules_cuda#546, bazel-contrib/rules_cuda#547
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
-index 2b93b69..6877b91 100644
+index 2b93b69..3f8b351 100644
 --- a/cuda/private/actions/compile.bzl
 +++ b/cuda/private/actions/compile.bzl
 @@ -12,6 +12,7 @@ def compile(
@@ -20,10 +20,10 @@ index 2b93b69..6877b91 100644
          _prefix: DON'T USE IT! Prefix of the output dir. Exposed for device link to redirect the output.
  
      Returns:
-@@ -101,11 +104,23 @@ def compile(
+@@ -100,12 +103,24 @@ def compile(
+         env = cuda_helper.get_environment_variables(cuda_feature_config, ACTION_NAMES.cuda_compile, var)
  
          args = actions.args()
--        args.add_all(cmd)
 +        outputs = [obj_file]
 +        keep_dir = None
 +        if keep_dirs != None and cuda_toolchain.toolchain_identifier == "nvcc" and ctx.coverage_instrumented():
@@ -31,7 +31,7 @@ index 2b93b69..6877b91 100644
 +            # --keep already names them after the source, so the host object stays reproducible.
 +            cmd = [arg for arg in cmd if arg != "--objdir-as-tempdir"]
 +            keep_dir = actions.declare_directory("{}/{}/{}.keep".format(_prefix, ctx.attr.name, filename))
-+        args.add_all(cmd)
+         args.add_all(cmd)
 +        if keep_dir:
 +            args.add("--keep")
 +            args.add("--keep-dir", keep_dir.path)
@@ -47,10 +47,10 @@ index 2b93b69..6877b91 100644
              env = env,
              mnemonic = "CudaCompile",
 diff --git a/cuda/private/rules/cuda_library.bzl b/cuda/private/rules/cuda_library.bzl
-index fa117da..5d31406 100644
+index 45c000a..e26d06e 100644
 --- a/cuda/private/rules/cuda_library.bzl
 +++ b/cuda/private/rules/cuda_library.bzl
-@@ -64,10 +64,11 @@ def _cuda_library_impl(ctx):
+@@ -64,10 +64,12 @@ def _cuda_library_impl(ctx):
      dlink_rdc_pic_objects = depset(transitive = [dep[CudaInfo].dlink_rdc_pic_objects for dep in attr.deps if CudaInfo in dep])
  
      # direct outputs
@@ -59,14 +59,23 @@ index fa117da..5d31406 100644
 -    rdc_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = True)) if use_rdc else depset([])
 -    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True)) if use_rdc else depset([])
 +    keep_dirs = []
++    pic_keep_dirs = []
 +    objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = False, keep_dirs = keep_dirs)) if not use_rdc else depset([])
-+    pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = False, keep_dirs = keep_dirs)) if not use_rdc else depset([])
++    pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = False, keep_dirs = pic_keep_dirs)) if not use_rdc else depset([])
 +    rdc_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = True, keep_dirs = keep_dirs)) if use_rdc else depset([])
-+    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True, keep_dirs = keep_dirs)) if use_rdc else depset([])
++    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True, keep_dirs = pic_keep_dirs)) if use_rdc else depset([])
  
      # if rdc is enabled for this `cuda_library`, then we need to do a pass of device link further.
      rdc_dlink_inputs = None
-@@ -174,6 +175,12 @@ def _cuda_library_impl(ctx):
+@@ -152,6 +154,7 @@ def _cuda_library_impl(ctx):
+     # rules_cc creates the non-PIC archive only when executables link non-PIC code, and links it whenever it exists.
+     # Build only the archive executables link by default; a shared library still gets the PIC one through CcInfo.
+     default_libs = libs or pic_libs
++    default_keep_dirs = keep_dirs if libs else pic_keep_dirs
+ 
+     cc_info = cc_common.merge_cc_infos(
+         direct_cc_infos = [CcInfo(compilation_context = compilation_ctx, linking_context = linking_ctx)],
+@@ -178,6 +181,12 @@ def _cuda_library_impl(ctx):
              dlink_rdc_objects = rdc_dlink_inputs,
              dlink_rdc_pic_objects = rdc_pic_dlink_inputs,
          ),
@@ -74,12 +83,12 @@ index fa117da..5d31406 100644
 +            ctx,
 +            source_attributes = ["srcs", "hdrs"],
 +            dependency_attributes = ["deps"],
-+            metadata_files = keep_dirs,
++            metadata_files = default_keep_dirs,
 +        ),
      ]
  
  cuda_library = rule(
-@@ -210,5 +217,5 @@ cuda_library = rule(
+@@ -214,5 +223,5 @@ cuda_library = rule(
      },
      fragments = ["cpp"],
      toolchains = use_cpp_toolchain() + use_cuda_toolchain(),
@@ -87,26 +96,27 @@ index fa117da..5d31406 100644
 +    provides = [DefaultInfo, OutputGroupInfo, CcInfo, CudaInfo, InstrumentedFilesInfo],
  )
 diff --git a/cuda/private/rules/cuda_objects.bzl b/cuda/private/rules/cuda_objects.bzl
-index 582b101..83efb18 100644
+index e3222f5..80fb9de 100644
 --- a/cuda/private/rules/cuda_objects.bzl
 +++ b/cuda/private/rules/cuda_objects.bzl
-@@ -31,11 +31,12 @@ def _cuda_objects_impl(ctx):
+@@ -50,11 +50,13 @@ def _cuda_objects_impl(ctx):
      archive_rdc_pic_objects = depset(transitive = [dep[CudaInfo].rdc_pic_objects for dep in attr.deps if CudaInfo in dep] +
                                                    [dep[CudaInfo].archive_rdc_pic_objects for dep in attr.deps if CudaInfo in dep])
  
 -    # direct outputs
 +    # direct outputs; the rdc compiles keep their files for coverage
 +    keep_dirs = []
++    pic_keep_dirs = []
      objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = False))
      pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = False))
 -    rdc_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = True))
 -    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True))
 +    rdc_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = True, keep_dirs = keep_dirs))
-+    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True, keep_dirs = keep_dirs))
++    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True, keep_dirs = pic_keep_dirs))
+     use_pic = _use_pic_for_binaries(ctx, cc_toolchain)
  
      compilation_ctx = cc_common.create_compilation_context(
-         headers = common.headers,
-@@ -86,6 +87,12 @@ def _cuda_objects_impl(ctx):
+@@ -101,6 +103,12 @@ def _cuda_objects_impl(ctx):
              archive_rdc_objects = archive_rdc_objects,
              archive_rdc_pic_objects = archive_rdc_pic_objects,
          ),
@@ -114,12 +124,12 @@ index 582b101..83efb18 100644
 +            ctx,
 +            source_attributes = ["srcs", "hdrs"],
 +            dependency_attributes = ["deps"],
-+            metadata_files = keep_dirs,
++            metadata_files = pic_keep_dirs if use_pic else keep_dirs,
 +        ),
      ]
  
  cuda_objects = rule(
-@@ -115,5 +122,5 @@ code and device link time optimization source files.""",
+@@ -130,5 +138,5 @@ code and device link time optimization source files.""",
      },
      fragments = ["cpp"],
      toolchains = use_cpp_toolchain() + use_cuda_toolchain(),
@@ -177,10 +187,10 @@ index 0000000..6cd1352
 +)
 diff --git a/tests/coverage/coverage_test.bzl b/tests/coverage/coverage_test.bzl
 new file mode 100644
-index 0000000..c10aae7
+index 0000000..225a0ce
 --- /dev/null
 +++ b/tests/coverage/coverage_test.bzl
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,99 @@
 +"""Analysis tests for coverage support in cuda_library and cuda_objects."""
 +
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -209,6 +219,20 @@ index 0000000..c10aae7
 +    asserts.false(env, "--keep" in action.argv, "unexpected --keep in {}".format(action.argv))
 +    asserts.equals(env, [], _keep_outputs(action))
 +
++def _linked_keep_dirs(env, target, actions):
++    """Returns the keep dirs of the compiles whose objects are, or are archived into, the default outputs."""
++    defaults = {f.path: True for f in target[DefaultInfo].files.to_list()}
++    linked = dict(defaults)
++    for action in analysistest.target_actions(env):
++        if any([f.path in defaults for f in action.outputs.to_list()]):
++            linked.update({f.path: True for f in action.inputs.to_list()})
++    keep_dirs = []
++    for action in actions:
++        if any([f.path in linked for f in action.outputs.to_list()]):
++            keep_dirs.extend(_keep_outputs(action))
++    asserts.equals(env, 1, len(keep_dirs), "expected the keep dir of one linked compile, got {}".format(keep_dirs))
++    return keep_dirs
++
 +def _assert_instrumented_files(env, target, keep_dirs):
 +    info = target[InstrumentedFilesInfo]
 +    asserts.equals(
@@ -226,11 +250,10 @@ index 0000000..c10aae7
 +    env = analysistest.begin(ctx)
 +    actions = _compile_actions(env)
 +    asserts.true(env, len(actions) > 0, "no CudaCompile actions")
-+    keep_dirs = []
 +    for action in actions:
 +        _assert_keeps(env, action)
-+        keep_dirs.extend(_keep_outputs(action))
-+    _assert_instrumented_files(env, analysistest.target_under_test(env), keep_dirs)
++    target = analysistest.target_under_test(env)
++    _assert_instrumented_files(env, target, _linked_keep_dirs(env, target, actions))
 +    return analysistest.end(env)
 +
 +coverage_library_test = analysistest.make(
@@ -244,14 +267,13 @@ index 0000000..c10aae7
 +    rdc_count = len([a for a in actions if "-rdc=true" in a.argv])
 +    asserts.true(env, rdc_count > 0, "no rdc CudaCompile actions")
 +    asserts.true(env, rdc_count < len(actions), "no non-rdc CudaCompile actions")
-+    keep_dirs = []
 +    for action in actions:
 +        if "-rdc=true" in action.argv:
 +            _assert_keeps(env, action)
-+            keep_dirs.extend(_keep_outputs(action))
 +        else:
 +            _assert_not_keeps(env, action)
-+    _assert_instrumented_files(env, analysistest.target_under_test(env), keep_dirs)
++    target = analysistest.target_under_test(env)
++    _assert_instrumented_files(env, target, _linked_keep_dirs(env, target, actions))
 +    return analysistest.end(env)
 +
 +coverage_objects_test = analysistest.make(

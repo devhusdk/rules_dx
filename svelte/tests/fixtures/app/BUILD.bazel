@@ -1,3 +1,4 @@
+load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
@@ -8,6 +9,18 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+_DEPS = [
+    ":node_modules/svelte-shared-fixture",
+    "//:node_modules/clsx",
+    "//svelte/tests/fixtures/shared",
+]
+
+npm_link_package(
+    name = "node_modules/svelte-shared-fixture",
+    src = "//svelte/tests/fixtures/shared",
+    package = "svelte-shared-fixture",
+)
+
 dx_web_app(
     size = "small",
     srcs = glob(["src/**"]) + ["index.html"],
@@ -15,7 +28,7 @@ dx_web_app(
     client_test = True,
     config = "vite.config.mjs",
     library = svelte_library,
-    library_deps = ["//:node_modules/clsx"],
+    library_deps = _DEPS,
     library_srcs = glob([
         "src/**/*.svelte",
         "src/**/*.d.ts",
@@ -31,11 +44,11 @@ dx_web_app(
             "//:node_modules/svelte",
         ],
     },
-    deps = ["//:node_modules/clsx"],
+    deps = _DEPS,
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

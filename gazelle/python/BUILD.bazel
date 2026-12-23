@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//python:defs.bzl", "python_binary", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -33,7 +33,6 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
-        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/python",
         "@com_github_pelletier_go_toml_v2//:go-toml",
@@ -45,31 +44,7 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-filegroup(
-    name = "dx_generate_fixpoint_testdata",
-    srcs = glob(["testdata/dx_generate_*/**"]),
-    visibility = ["//cli/generate:__pkg__"],
-)
-
-exports_files(
-    [
-        "testdata/dx_generate_existing_exports/WORKSPACE",
-        "testdata/dx_generate_output/WORKSPACE",
-    ],
-    visibility = ["//cli/generate:__pkg__"],
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 python_binary(
     name = "stdlib_dump",
@@ -92,6 +67,7 @@ python_test(
 
 go_test(
     name = "python_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",
@@ -113,13 +89,12 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
-        "testdata/dx_generate_existing_exports/README.md",
-        "testdata/dx_generate_output/README.md",
         "testdata/entries/README.md",
         "testdata/glob_attr/README.md",
         "testdata/keep_handwritten_library/README.md",
+        "testdata/plain_runner/README.md",
         "testdata/platform_call_merge/README.md",
         "testdata/platform_call_stable/README.md",
         "testdata/proto_import/README.md",
@@ -130,11 +105,6 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/src_layout/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

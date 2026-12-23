@@ -1,7 +1,9 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
+use dx_atomic_fs::path_io::if_exists;
 use serde_json::Value;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -42,24 +44,27 @@ pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), Strin
     Ok(())
 }
 
-pub(crate) fn gcda_files(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn gcda_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
-    collect_gcda(dir, &mut found);
+    collect_gcda(dir, &mut found)?;
     found.sort();
-    found
+    Ok(found)
 }
 
-fn collect_gcda(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
+fn collect_gcda(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    let cannot_list = |error: io::Error| format!("cannot list {}: {error}", dir.display());
+    let Some(entries) = if_exists(fs::read_dir(dir)).map_err(cannot_list)? else {
+        return Ok(());
     };
-    for path in entries.flatten().map(|entry| entry.path()) {
+    for entry in entries {
+        let path = entry.map_err(cannot_list)?.path();
         if path.is_dir() {
-            collect_gcda(&path, found);
+            collect_gcda(&path, found)?;
         } else if path.extension().is_some_and(|ext| ext == "gcda") {
             found.push(path);
         }
     }
+    Ok(())
 }
 
 pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
@@ -259,10 +264,23 @@ mod tests {
             fs::write(root.join(file), "").unwrap();
         }
         assert_eq!(
-            gcda_files(root),
+            gcda_files(root).unwrap(),
             ["a/x.gcda", "b/deep/z.gcda", "b/y.gcda", "w.gcda"].map(|file| root.join(file))
         );
-        assert_eq!(gcda_files(&root.join("absent")), Vec::<PathBuf>::new());
+        assert_eq!(
+            gcda_files(&root.join("absent")).unwrap(),
+            Vec::<PathBuf>::new()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_it_cannot_list_is_an_error() {
+        let scratch = dx_test_scratch::tempdir("dx-collect-unlisted-");
+        let looped = scratch.path().join("coverage");
+        std::os::unix::fs::symlink("coverage", &looped).unwrap();
+        let error = gcda_files(&looped).unwrap_err();
+        assert!(error.contains(&looped.display().to_string()), "{error}");
     }
 
     #[test]

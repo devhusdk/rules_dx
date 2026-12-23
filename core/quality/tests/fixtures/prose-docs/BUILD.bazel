@@ -6,13 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    glob(["*"]) + ["styles/House/Todo.yml"],
-    visibility = [
-        "//tools/testing/hermetic:__pkg__",
-    ],
-)
-
 dx_generated_policy(
     name = "policy",
     defaults = False,
@@ -102,13 +95,8 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

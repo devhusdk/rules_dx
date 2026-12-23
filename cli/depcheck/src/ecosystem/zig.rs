@@ -1,13 +1,12 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 #[inline]
 pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let text = strip_comments(&raw);
     let entry_re =
         Regex::new(r#"\.(?:@"([^"]+)"|(\w+))\s*=\s*\.\{"#).map_err(DepcheckError::ManifestRegex)?;

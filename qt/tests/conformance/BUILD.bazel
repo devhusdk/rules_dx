@@ -81,6 +81,8 @@ dx_conformance_suite(
     failing_test = ":fail_subject_test",
     lang = "qt",
     not_applicable = {
+        "coverage_test:windows_arm64": "Qt on Windows builds with MSVC, which has no coverage",
+        "coverage_test:windows_x86_64": "Qt on Windows builds with MSVC, which has no coverage",
         "lock_test": "qt has no package manager",
     },
     passing_test = ":pass_subject_test",
@@ -103,7 +105,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

@@ -5,7 +5,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 alias(
     name = "pester",
-    actual = "@psgallery//Pester",
+    actual = "@dx_psgallery//Pester",
 )
 
 alias(
@@ -14,7 +14,7 @@ alias(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

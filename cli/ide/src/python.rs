@@ -1,3 +1,4 @@
+use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
@@ -41,12 +42,12 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
 }
 
 fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
+    let labels = locked_labels(&ctx.workspace.join(lock_name()))?;
     let target = ctx.dir.join(SITE_PACKAGES);
     dx_atomic_fs::discard_dir(&target);
     fs::create_dir_all(&target).map_err(|error| {
         DxError::from_io(format!("creating {}: {error}", target.display()), &error)
     })?;
-    let labels = locked_labels(&ctx.workspace.join(lock_name()));
     if labels.is_empty() {
         return Ok(());
     }
@@ -63,10 +64,10 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     Ok(())
 }
 
-fn locked_labels(lock: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(lock) else {
-        return Vec::new();
-    };
+fn locked_labels(lock: &Path) -> Result<Vec<String>, DxError> {
+    let text = if_exists(fs::read_to_string(lock))
+        .map_err(|error| DxError::from_io(format!("reading {}: {error}", lock.display()), &error))?
+        .unwrap_or_default();
     let mut names = Vec::new();
     let mut name: Option<String> = None;
     for line in text.lines().chain(["[[package]]"]) {
@@ -87,10 +88,10 @@ fn locked_labels(lock: &Path) -> Vec<String> {
     names.sort();
     names.dedup();
     let hub = hub_name();
-    names
+    Ok(names
         .into_iter()
         .map(|package| format!("@{hub}//{package}"))
-        .collect()
+        .collect())
 }
 
 fn normalize(name: &str) -> String {
@@ -136,12 +137,23 @@ mod tests {
         .expect("lock");
         let hub = hub_name();
         assert_eq!(
-            locked_labels(&lock),
+            locked_labels(&lock).expect("labels"),
             [
                 format!("@{hub}//requests"),
                 format!("@{hub}//typing_extensions")
             ]
         );
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_lock_it_cannot_read_is_an_error_and_an_absent_one_is_not() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-lock-");
+        let lock = scratch.path().join(lock_name());
+        assert_eq!(locked_labels(&lock).expect("absent"), Vec::<String>::new());
+        fs::write(&lock, b"[[package]]\nname = \"\xff\"\n").expect("lock");
+        let message = locked_labels(&lock).unwrap_err().message().to_owned();
+        assert!(message.contains(lock_name()), "{message}");
         scratch.close().expect("cleanup");
     }
 }

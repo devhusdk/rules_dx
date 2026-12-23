@@ -163,7 +163,7 @@ fn number_field(value: &Value, name: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Finding, findings, targets};
+    use super::{Finding, findings, measure, targets};
 
     const LEN_ZERO: &str = r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"pkg/other.rs","line_start":1,"column_start":1,"is_primary":false},{"file_name":"pkg/lib.rs","line_start":5,"column_start":5,"is_primary":true}],"children":[],"rendered":"warning: length comparison to zero\n"}"#;
 
@@ -212,12 +212,33 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_entry_without_a_host() {
-        assert!(targets("=a").is_err());
-    }
-
-    #[test]
-    fn rejects_a_line_that_is_not_json() {
-        let _error1 = findings("warning: not json").expect_err("expected an error");
+    fn a_malformed_input_says_what_is_wrong() {
+        for (case, error, wanted) in [
+            (
+                "an entry without files",
+                targets("linux_x86_64").err(),
+                "\"linux_x86_64\" is not host=files",
+            ),
+            (
+                "an entry without a host",
+                targets("linux_x86_64=a =b").err(),
+                "the host is not one of the HOST_PLATFORMS",
+            ),
+            (
+                "a host without files",
+                measure(&[]).err(),
+                "DX_CLIPPY_LINTED names no diagnostics file",
+            ),
+            (
+                "a line that is not JSON",
+                findings("warning: not json").err(),
+                "unparsable line: ",
+            ),
+        ] {
+            assert!(
+                error.as_ref().is_some_and(|text| text.starts_with(wanted)),
+                "{case}: {error:?}"
+            );
+        }
     }
 }

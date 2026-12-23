@@ -1,24 +1,27 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
-use crate::{Marked, run_build};
+use crate::{Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
-    resolve_failed, server_died,
+    BAZEL_INTERRUPTED, BazelEnd, BuildReadout, Env, PhaseKind, emit_built, own_account,
+    read_output_events, resolve_failed, server_died, stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
-use dx_output::{ActionCounts, MnemonicCpu};
+use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
     plan_shared_build,
 };
 use dx_plan::resolve::{
-    QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
+    QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
 };
+use dx_process_core::{interrupted, lifecycle::deadline_passed};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,35 +35,108 @@ pub struct SharedChecks {
     timing: Option<BuildTiming>,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Notified {
+    pub(crate) bound_configs: bool,
+    pub(crate) unchecked: bool,
+    pub(crate) unread: BTreeSet<String>,
+}
+
+impl Notified {
+    pub(crate) fn warn_unread(
+        &mut self,
+        output: OutputMode,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        unread: &BTreeMap<String, String>,
+    ) -> Result<(), i32> {
+        for (path, reason) in unread {
+            if !self.unread.insert(path.clone()) {
+                continue;
+            }
+            let message = format!(
+                "skipped {path}, which git does not track: {reason}; make it readable or delete it"
+            );
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {message}\n", NoticeCode::UnreadableFile.name()),
+            );
+            if output == OutputMode::Json {
+                emit_built(
+                    out,
+                    notice_event(&NoticeEvent {
+                        path: Some(path.clone()),
+                        ..NoticeEvent::warning(NoticeCode::UnreadableFile, message)
+                    }),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct UmbrellaChecks {
-    notified: bool,
-    shared: Option<SharedChecks>,
+    notified: Notified,
+    shared: SharedChecks,
 }
 
 impl UmbrellaChecks {
     #[inline]
     #[must_use]
+    pub fn holds_stopped(&self, command: Command) -> bool {
+        self.shared.holds_stopped(command)
+    }
+
+    #[inline]
+    #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
-            notified: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            notified: Notified::default(),
+            shared: SharedChecks::new(joined_phases(request)),
         }
     }
 
     #[inline]
     pub fn replan(&mut self, request: &UmbrellaRequest) {
-        self.shared = (!request.applies()).then(|| SharedChecks::new(request));
+        self.shared = SharedChecks::new(joined_phases(request));
     }
 
     #[inline]
-    pub fn take_timing(&mut self) -> Option<BuildTiming> {
-        self.shared.as_mut().and_then(SharedChecks::take_timing)
+    pub fn sources_changed(&mut self) {
+        self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (Option<&mut SharedChecks>, &mut bool) {
-        (self.shared.as_mut(), &mut self.notified)
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified) {
+        (&mut self.shared, &mut self.notified)
     }
+
+    #[inline]
+    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.shared.take_timing()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
+        Self {
+            notified: Notified::default(),
+            shared: SharedChecks::new(
+                phases
+                    .iter()
+                    .filter_map(|phase| request.verify_quality_request(*phase).ok())
+                    .collect(),
+            ),
+        }
+    }
+}
+
+fn joined_phases(request: &UmbrellaRequest) -> Vec<QualityRequest> {
+    QUALITY_COMMANDS
+        .into_iter()
+        .filter(|phase| !request.applies() || *phase != Command::Format)
+        .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
+        .collect()
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -68,7 +144,9 @@ const TOP_MNEMONICS: usize = 5;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildTiming {
     pub actions: Option<ActionCounts>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
+    pub finished: bool,
     pub mnemonics: Vec<MnemonicCpu>,
     pub wall: Duration,
 }
@@ -84,6 +162,16 @@ pub(crate) struct ScopeMemo {
 }
 
 impl ScopeMemo {
+    fn ahead_of(pending: &[QualityRequest]) -> Self {
+        Self {
+            ahead: pending
+                .iter()
+                .map(|request| request.targets.clone())
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn marks(
         &mut self,
         targets: &[String],
@@ -133,7 +221,7 @@ impl ScopeMemo {
         if let Some(known) = self.resolved.get(&key) {
             return Ok(known.clone());
         }
-        let found = resolve(targets, workspace, runner, startup)?;
+        let found = resolve_for_check(targets, workspace, runner, startup)?;
         drop(self.resolved.insert(key, found.clone()));
         Ok(found)
     }
@@ -148,6 +236,7 @@ struct SharedBuild {
     failing: Option<BTreeSet<Failing>>,
     failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
+    stopped: bool,
     unread: usize,
 }
 
@@ -159,6 +248,7 @@ struct Member {
 }
 
 type Failing = (Option<String>, Option<String>);
+type SharedRun = (Result<SharedBuild, i32>, BuildReadout);
 
 pub(crate) struct SharedRead {
     pub actions: Option<ActionCounts>,
@@ -167,6 +257,7 @@ pub(crate) struct SharedRead {
     pub events: Option<Rc<dx_bep::OutputEvents>>,
     pub failures: Option<Rc<dx_bep::BuildFailures>>,
     pub foreign: Foreign,
+    pub stopped: bool,
 }
 
 impl SharedChecks {
@@ -189,27 +280,35 @@ impl SharedChecks {
         }
     }
 
+    fn holds_stopped(&self, command: Command) -> bool {
+        self.plans(command)
+            && self.build.as_ref().is_some_and(|build| {
+                build.stopped && build.members.iter().any(|member| member.command == command)
+            })
+    }
+
     pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
         &mut self.memo
     }
 
-    fn new(request: &UmbrellaRequest) -> Self {
-        let pending: Vec<QualityRequest> = QUALITY_COMMANDS
-            .into_iter()
-            .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
-            .collect();
+    fn new(pending: Vec<QualityRequest>) -> Self {
         Self {
             build: None,
-            memo: ScopeMemo {
-                ahead: pending
-                    .iter()
-                    .map(|pending| pending.targets.clone())
-                    .collect(),
-                ..ScopeMemo::default()
-            },
+            memo: ScopeMemo::ahead_of(&pending),
             pending,
             timing: None,
         }
+    }
+
+    fn plans(&self, command: Command) -> bool {
+        self.pending
+            .iter()
+            .any(|pending| pending.command == command)
+    }
+
+    fn restart(&mut self) {
+        self.discard();
+        self.memo = ScopeMemo::ahead_of(&self.pending);
     }
 
     const fn take_timing(&mut self) -> Option<BuildTiming> {
@@ -224,6 +323,9 @@ impl SharedChecks {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
+        if !self.plans(raw.command) {
+            return Ok(None);
+        }
         self.forget(raw.command);
         let mut actions = None;
         let joins = self
@@ -255,30 +357,32 @@ impl SharedChecks {
             let ran = SharedBuild::run(&members, request, env, kind, memo);
             let ran_actions = env.actions.take_phase();
             env.actions.restore_phase(prior);
-            match ran? {
-                Some((build, readout)) => {
-                    let totals = readout.totals.unwrap_or_default();
-                    self.timing = Some(BuildTiming {
-                        actions: ran_actions,
-                        critical_path_ms: totals.critical_path_ms,
-                        mnemonics: totals
-                            .mnemonics
-                            .into_iter()
-                            .filter(|row| row.cpu_ms > 0)
-                            .take(TOP_MNEMONICS)
-                            .map(|row| MnemonicCpu {
-                                cpu_ms: row.cpu_ms,
-                                executed: row.executed,
-                                mnemonic: row.mnemonic,
-                            })
-                            .collect(),
-                        wall: started.elapsed(),
-                    });
-                    self.build = Some(build);
-                    actions = readout.counts;
-                }
-                None => return Ok(None),
-            }
+            let Some((build, readout)) = ran? else {
+                return Ok(None);
+            };
+            let totals = readout.totals.unwrap_or_default();
+            self.timing = Some(BuildTiming {
+                actions: ran_actions,
+                configured_targets: totals.configured_targets,
+                critical_path_ms: totals.critical_path_ms,
+                finished: build
+                    .as_ref()
+                    .is_ok_and(|done| !done.stopped && done.code != BAZEL_INTERRUPTED),
+                mnemonics: totals
+                    .mnemonics
+                    .into_iter()
+                    .filter(|row| row.cpu_ms > 0)
+                    .take(TOP_MNEMONICS)
+                    .map(|row| MnemonicCpu {
+                        cpu_ms: row.cpu_ms,
+                        executed: row.executed,
+                        mnemonic: row.mnemonic,
+                    })
+                    .collect(),
+                wall: started.elapsed(),
+            });
+            self.build = Some(build?);
+            actions = readout.counts;
         }
         Ok(self.build.as_ref().map(|build| SharedRead {
             bep: build.bep.clone(),
@@ -287,6 +391,7 @@ impl SharedChecks {
             foreign: build.foreign(request.command),
             code: build.phase_code(request.command),
             actions,
+            stopped: build.stopped,
         }))
     }
 }
@@ -345,7 +450,7 @@ impl SharedBuild {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
-    ) -> Result<Option<(Self, BuildReadout)>, i32> {
+    ) -> Result<Option<SharedRun>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
@@ -390,12 +495,33 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (code, readout) = run_build(request, env, kind, &plan.argv, &bep)?;
+        let (ran, readout) = launch_build(request, env, &plan.argv, &bep);
         let events = read_output_events(&bep).ok().map(Rc::new);
-        let failing = failing_targets(events.as_deref(), code, env);
+        let cancelled = interrupted().is_some() && !deadline_passed();
+        let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some() && !cancelled;
+        let code = if stopped {
+            stopped_bazel().exit
+        } else {
+            match finished_build(ran, request, env, kind, &bep) {
+                Ok(code) => code,
+                Err(exit) => return Ok(Some((Err(exit), readout))),
+            }
+        };
+        let failing = if stopped {
+            None
+        } else {
+            failing_targets(events.as_deref(), code, env)
+        };
         let failures = (code != 0i32)
             .then(|| read_build_failures(&bep))
             .flatten()
+            .map(|found| {
+                if stopped {
+                    found.without_cancelled()
+                } else {
+                    found
+                }
+            })
             .map(Rc::new);
         let resolved_members = members
             .iter()
@@ -417,9 +543,10 @@ impl SharedBuild {
             code,
             failing,
             failures,
+            stopped,
             unread: commands.len(),
         };
-        Ok(Some((build, readout)))
+        Ok(Some((Ok(build), readout)))
     }
 
     fn serves(&self, request: &QualityRequest, resolved: &ResolvedScope) -> bool {

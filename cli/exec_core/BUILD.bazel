@@ -15,7 +15,6 @@ rust_library(
         "src/failure.rs",
         "src/guidance.rs",
         "src/lib.rs",
-        "src/notice_codes.rs",
     ],
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_core",
@@ -27,6 +26,7 @@ rust_library(
         "//cli/bep:dx_bep",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -48,7 +48,6 @@ rust_test(
         "src/failure.rs",
         "src/guidance.rs",
         "src/lib.rs",
-        "src/notice_codes.rs",
     ],
     compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_core",
@@ -65,6 +64,7 @@ rust_test(
         "//cli/bep/testing:dx_bep_testing",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -82,11 +82,13 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
@@ -94,13 +96,6 @@ exports_files(
         "Cargo.toml",
     ],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

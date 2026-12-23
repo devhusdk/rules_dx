@@ -18,21 +18,24 @@ kt_kotlinc_options(
 
 warnings_as_errors_test(
     name = "warnings_as_errors_test",
+    size = "small",
     target_under_test = ":custom_opts_kotlinc_opts",
 )
 
 flag_off_test(
     name = "flag_off_test",
+    size = "small",
     target_under_test = "@rules_dx//kotlin/private:warnings_as_errors",
 )
 
 default_warnings_as_errors_test(
     name = "default_warnings_as_errors_test",
+    size = "small",
     target_under_test = "@rules_dx//kotlin/private:warnings_as_errors",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

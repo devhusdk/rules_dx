@@ -1,7 +1,7 @@
 """Analysis tests that the Zig target toolchain resolved for a platform and ABI does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 visibility("private")
@@ -21,7 +21,7 @@ _resolved = rule(
 
 _forward = rule(
     doc = "Forwards the resolved toolchains built for an exec and target platform.",
-    **resolution_forward_args(ResolvedInfo)
+    **resolution_forward_args(ResolvedInfo),
 )
 
 def _test_impl(ctx):
@@ -40,6 +40,8 @@ _CASES = [
     ("linux_arm64", "musl", "aarch64-linux-musl"),
     ("macos_arm64", "", "aarch64-macos-none"),
     ("macos_arm64", "none", "aarch64-macos-none"),
+    ("wasip1_wasm32", "", "wasm32-wasi"),
+    ("web_wasm32", "", "wasm32-freestanding"),
     ("windows_x86_64", "", "x86_64-windows-gnu"),
     ("windows_x86_64", "gnu", "x86_64-windows-gnu"),
     ("windows_x86_64", "none", "x86_64-windows-none"),
@@ -51,8 +53,8 @@ def zig_resolution_tests(name, size):
     for platform, abi, want in _CASES:
         case = "{}_{}".format(platform, abi or "default")
         label = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else "")
-        if abi:
-            native.platform(name = "{}_{}_platform".format(name, case), constraint_values = PLATFORMS[platform]["constraints"] + ["//zig:abi_" + abi])
+        if abi or platform not in HOST_PLATFORMS:
+            native.platform(name = "{}_{}_platform".format(name, case), constraint_values = PLATFORMS[platform]["constraints"] + (["//zig:abi_" + abi] if abi else []))
             label = ":{}_{}_platform".format(name, case)
         cases.append({"name": case, "subject": {"platform": label}, "test": {"want": want}})
     resolution_suite(name, _resolved, _forward, _test, cases, size)

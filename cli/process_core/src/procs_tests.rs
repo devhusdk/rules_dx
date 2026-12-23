@@ -1,13 +1,15 @@
 use crate::procs::*;
-use core::time::Duration;
 #[cfg(unix)]
 use dx_os_sys::process::await_exit_unreaped;
+#[cfg(unix)]
+use std::process::Child;
 use std::process::{self, Command, ExitStatus};
 
 #[test]
 fn this_process_is_alive_and_a_reaped_child_is_not() {
     let _fork = dx_testing::forking();
     assert!(pid_alive(process::id()));
+    assert!(!hidden(process::id()), "it can read itself");
     let mut child = Command::new(dx_testing::process_probe())
         .spawn()
         .expect("spawn");
@@ -19,6 +21,13 @@ fn this_process_is_alive_and_a_reaped_child_is_not() {
 #[test]
 fn a_pid_that_does_not_exist_is_not_alive() {
     assert!(!pid_alive(u32::MAX - 7));
+    assert!(!hidden(u32::MAX - 7));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_process_of_another_user_is_hidden() {
+    assert_eq!(hidden(1), dx_os_sys::process::effective_user_id() != 0);
 }
 
 #[cfg(windows)]
@@ -30,7 +39,7 @@ fn an_exited_child_with_an_open_handle_is_not_alive() {
         .spawn()
         .expect("spawn");
     let pid = child.id();
-    dx_test_wait::pid_gone(pid, Duration::from_secs(30)).unwrap();
+    dx_test_wait::pid_gone(pid, dx_test_wait::time_left()).unwrap();
     assert!(!pid_alive(pid));
     let _: ExitStatus = child.wait().expect("wait");
 }
@@ -74,19 +83,30 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
         .expect("spawn");
     let pid = child.id();
     let stdout = child.stdout.take().expect("stdout");
-    let ready = dx_test_wait::within("cmd running", Duration::from_secs(30), move || {
+    let ready = dx_test_wait::within("cmd running", dx_test_wait::time_left(), move || {
         let mut line = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line).map(|_| line)
     })
     .unwrap()
     .expect("read cmd output");
     assert!(ready.starts_with("ready"), "{ready:?}");
-    let found = command_lines().into_iter().find(|info| info.pid == pid);
+    let found = command_lines()
+        .expect("process list")
+        .into_iter()
+        .find(|info| info.pid == pid);
     child.kill().expect("kill");
     let _: ExitStatus = child.wait().expect("wait");
     let info = found.expect("child listed");
     assert!(info.command_line.contains("dx-procs-marker"));
     assert!(info.rss_bytes > 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_failed_process_list_is_not_an_empty_one() {
+    let denied = std::io::ErrorKind::PermissionDenied;
+    let error = command_lines_of(Err(denied.into())).expect_err("no process list");
+    assert_eq!(error.kind(), denied);
 }
 
 #[test]
@@ -131,20 +151,23 @@ fn the_command_line_table_has_this_process() {
 }
 
 #[cfg(unix)]
-#[test]
-fn an_unreaped_child_is_a_zombie() {
-    let _fork = dx_testing::forking();
-    let mut child = Command::new(dx_testing::process_probe())
-        .spawn()
-        .expect("spawn");
-    let pid = child.id();
-    let raw = i32::try_from(pid).expect("pid fits");
-    dx_test_wait::within("the child exiting", Duration::from_secs(30), move || {
+pub(crate) fn zombie_child(command: &mut Command) -> Child {
+    let child = command.spawn().expect("spawn");
+    let raw = child.id().cast_signed();
+    dx_test_wait::within("the child exiting", dx_test_wait::time_left(), move || {
         await_exit_unreaped(raw)
     })
     .unwrap()
     .expect("waitid");
-    assert!(zombie(pid), "no zombie");
+    child
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreaped_child_is_a_zombie() {
+    let _fork = dx_testing::forking();
+    let mut child = zombie_child(&mut Command::new(dx_testing::process_probe()));
+    assert!(zombie(child.id()), "no zombie");
     assert!(!zombie(process::id()));
     let _: ExitStatus = child.wait().expect("wait");
 }
@@ -153,14 +176,13 @@ fn an_unreaped_child_is_a_zombie() {
 #[test]
 fn a_child_names_this_process_as_its_parent() {
     let _fork = dx_testing::forking();
-    let mut child = Command::new(dx_testing::process_probe())
-        .arg("--sleep-ms=60000")
-        .spawn()
-        .expect("spawn");
-    let found = parent_and_name(child.id());
-    drop(child.kill());
-    let _: ExitStatus = child.wait().expect("wait");
-    let (parent, name) = found.expect("the child is listed");
+    let child = dx_test_scratch::KillOnDrop::new(
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .spawn()
+            .expect("spawn"),
+    );
+    let (parent, name) = parent_and_name(child.id()).expect("the child is listed");
     assert_eq!(parent, process::id());
     assert!(name.chars().next().is_some());
 }

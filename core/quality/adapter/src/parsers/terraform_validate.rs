@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use super::common::{FileFinding, ParseError, as_text, code_name, known_lexical};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, json_position, known_lexical,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "terraform";
@@ -18,20 +20,6 @@ fn text_of(value: &serde_json::Value, key: &str) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
-}
-
-fn position(value: Option<&serde_json::Value>) -> TextPosition {
-    let number = |key: &str| {
-        value
-            .and_then(|pos| pos.get(key))
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(1)
-            .max(1)
-    };
-    TextPosition {
-        line: number("line"),
-        column: number("column"),
-    }
 }
 
 fn diagnostic(
@@ -67,11 +55,8 @@ fn diagnostic(
         .ok_or_else(|| ParseError::shape(TOOL, "range without filename"))?;
     let joined = dir.join(name);
     let file = known_lexical(TOOL, known, &joined.to_string_lossy())?;
-    let start = position(range.get("start"));
-    let end = range
-        .get("end")
-        .map(|end| position(Some(end)))
-        .filter(|end| (end.line, end.column) > (start.line, start.column));
+    let start = range.get("start").map_or(TextPosition::FILE, json_position);
+    let end = range.get("end").map(json_position);
     Ok(Diagnostic::Located(FileFinding {
         file: file.to_owned(),
         finding: Finding {
@@ -216,7 +201,21 @@ pub fn parse_terraform_validate(
                     format!("validate failed outside any file: {}", clip(&text)),
                 ));
             }
-            Diagnostic::Unlocated { error: false, .. } => {}
+            Diagnostic::Unlocated { error: false, text } => {
+                let file = known
+                    .iter()
+                    .find(|file| Path::new(file).parent() == Some(dir))
+                    .ok_or_else(|| ParseError::shape(TOOL, clip(&text)))?;
+                findings.push(finding(
+                    TOOL,
+                    file,
+                    "validate".to_owned(),
+                    text,
+                    ToolSeverity::Warning,
+                    TextPosition::FILE,
+                    ColumnEncoding::Scalars,
+                ));
+            }
         }
     }
     if errors != error_count {
@@ -329,10 +328,17 @@ mod tests {
     }
 
     #[test]
-    fn rangeless_warning_is_dropped() {
+    fn rangeless_warning_is_shown_on_a_file_of_its_module() {
         let out = validate_json(true, 0, &diag("warning", "Deprecated", None));
-        let found = parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN).unwrap();
-        assert!(found.is_empty(), "{found:?}");
+        for (module, file) in [("/s", "/s/main.tf"), ("/s/child", "/s/child/main.tf")] {
+            let found =
+                parse_terraform_validate(out.as_bytes(), Some(0i32), Path::new(module), KNOWN)
+                    .unwrap();
+            assert_eq!(found.len(), 1, "{module}");
+            assert_eq!(found[0].file, file);
+            assert_eq!(found[0].finding.message, "Deprecated: more");
+            assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
+        }
     }
 
     #[test]

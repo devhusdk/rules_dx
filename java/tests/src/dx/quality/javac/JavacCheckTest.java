@@ -32,13 +32,11 @@ public final class JavacCheckTest {
         () -> sourceTarget(dir),
         () -> srcjar(dir),
         () -> sorted(dir),
-        () -> JavacErrorProneCases.errorProne(dir),
-        () -> JavacErrorProneCases.errorProneLibraryCheck(dir),
-        () -> JavacErrorProneCases.errorProneConsumerFlags(dir),
-        () -> JavacErrorProneCases.errorProneMockitoFinals(dir),
-        () -> JavacErrorProneCases.errorProneDataflowCheck(dir),
-        JavacErrorProneCases::errorProneConfigAccountsForEveryCheck,
-        () -> JavacErrorProneCases.errorProneBeforeConsumerProcessors(dir));
+        () -> JavacErrorProneCases.errorProneAcceptsCleanCode(dir),
+        () -> JavacErrorProneCases.errorProneFindings(dir),
+        () -> JavacInputsCases.inputsAreReleased(dir),
+        () -> JavacErrorProneCases.errorProneConsumerOff(dir),
+        JavacErrorProneCases::errorProneConfigAccountsForEveryCheck);
     CheckTestSupport.ok();
   }
 

@@ -1,12 +1,14 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//go:defs.bzl", "go_binary")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
+load(":protoc_flag_tests.bzl", "protoc_flag_tests")
 
 package(
     default_testonly = True,
@@ -14,7 +16,10 @@ package(
 )
 
 exports_files(
-    ["package_tests.bzl"],
+    [
+        "package_tests.bzl",
+        "protoc_flag_tests.bzl",
+    ],
     visibility = ["//:__subpackages__"],
 )
 
@@ -114,6 +119,12 @@ python_grpc_library(
 
 proto_package_tests(name = "other_package_tests")
 
+protoc_flag_tests(
+    name = "protoc_flag_test",
+    exec_tool_srcs = ":echo_py_grpc_srcs",
+    target_srcs = ":greeter_py_grpc_srcs",
+)
+
 dep_group_reset_test(
     name = "grpc_srcs_dep_group_reset_test",
     file = "greeter_pb2_grpc.py",
@@ -124,6 +135,12 @@ dep_group_reset_test(
     name = "edition_defaults_dep_group_reset_test",
     file = "python_edition_defaults.py",
     target = "@protobuf//:protobuf_python",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    tags = ["corpus"],
+    toml_srcs = ["pyproject.toml"],
 )
 
 module_srcs(

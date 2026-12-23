@@ -1,6 +1,6 @@
 """Shared repository rule that writes rendered files into a repository that downloads nothing."""
 
-visibility(["//android/...", "//ansible/...", "//appimage/...", "//apple/...", "//bicep/...", "//cc/...", "//cli/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//gazelle/...", "//haskell/...", "//java/...", "//julia/...", "//msix/...", "//ocaml/...", "//php/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//swift/...", "//terraform/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//ansible/...", "//appimage/...", "//apple/...", "//bicep/...", "//cc/...", "//cli/...", "//core/...", "//cuda/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//gazelle/...", "//haskell/...", "//java/...", "//julia/...", "//msix/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//swift/...", "//terraform/...", "//tools/...", "//typescript/..."])
 
 def _write_files(rctx):
     rctx.file("REPO.bazel", "")

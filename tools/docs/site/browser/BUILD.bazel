@@ -54,6 +54,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )
@@ -61,19 +62,13 @@ rust_test(
 repos_tests(name = "repos_test")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
-        "archives.bzl",
         "repos.bzl",
         "repos_tests.bzl",
         "extensions.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

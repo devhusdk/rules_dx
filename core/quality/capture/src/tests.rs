@@ -21,7 +21,8 @@ fn parse_reads_every_option_and_the_command() {
         "e",
         "--status",
         "s",
-        "--ignore-exit",
+        "--finding-exit",
+        "1",
         "--expand-bazel",
         "--relativize",
         "--",
@@ -36,7 +37,7 @@ fn parse_reads_every_option_and_the_command() {
             command: strings(&["tool", "--stdout", "x"]),
             expand_bazel: true,
             fail: None,
-            ignore_exit: true,
+            finding_exit: Some(1i32),
             relativize: true,
             status: Some(PathBuf::from("s")),
             stderr: Some(PathBuf::from("e")),
@@ -66,6 +67,10 @@ fn parse_rejects_bad_arguments() {
     assert_eq!(
         parse(strings(&["--fail", "m", "--", "tool"])),
         Err("--fail takes no program".to_owned())
+    );
+    assert_eq!(
+        parse(strings(&["--finding-exit", "one", "--", "tool"])),
+        Err("--finding-exit needs an exit code, not one".to_owned())
     );
 }
 
@@ -162,12 +167,11 @@ fn one_file_for_both_streams_holds_both() {
             "boom".to_owned(),
             "x".to_owned(),
         ],
-        ignore_exit: true,
         stderr: Some(log.clone()),
         stdout: Some(log.clone()),
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0i32));
+    assert_eq!(run(&request, &NO_XCODE), Ok(1i32));
     assert_eq!(lines(&log), vec!["ARG:x", "boom"]);
 }
 
@@ -193,7 +197,7 @@ fn separate_files_split_the_streams() {
 }
 
 #[test]
-fn exit_code_passes_through_without_status_or_ignore_exit() {
+fn exit_code_passes_through_without_a_status_file() {
     let request = Request {
         command: vec![fake_tool(), "4".to_owned(), String::new()],
         ..Request::default()
@@ -213,7 +217,6 @@ fn expanded_arguments_reach_the_program() {
             "-I__BAZEL_EXECUTION_ROOT__/inc".to_owned(),
         ],
         expand_bazel: true,
-        ignore_exit: true,
         stderr: Some(log.clone()),
         stdout: Some(log.clone()),
         ..Request::default()
@@ -234,7 +237,6 @@ fn unexpandable_placeholder_does_not_run_the_program() {
             "__BAZEL_XCODE_SDKROOT__".to_owned(),
         ],
         expand_bazel: true,
-        ignore_exit: true,
         stderr: Some(log.clone()),
         stdout: Some(log.clone()),
         ..Request::default()
@@ -284,7 +286,6 @@ fn relativized_log(name: &str, root: &str, tool_args: &[&str]) -> Vec<u8> {
     command.extend(tool_args.iter().map(|arg| arg.replace("ROOT", root)));
     let request = Request {
         command,
-        ignore_exit: true,
         relativize: true,
         stderr: Some(log.clone()),
         stdout: Some(log.clone()),
@@ -295,7 +296,7 @@ fn relativized_log(name: &str, root: &str, tool_args: &[&str]) -> Vec<u8> {
         execution_root: root,
         sdkroot: None,
     };
-    assert_eq!(run(&request, &values), Ok(0i32));
+    assert_eq!(run(&request, &values), Ok(1i32));
     fs::read(&log).unwrap()
 }
 
@@ -344,4 +345,65 @@ fn windows_spells_program_paths_with_backslashes_and_others_keep_them() {
     assert_eq!(program("bin/tool", Os::Windows), "bin\\tool");
     assert_eq!(program("bin/tool", Os::Linux), "bin/tool");
     assert_eq!(program("bin/tool", Os::Macos), "bin/tool");
+}
+
+#[test]
+fn only_an_exit_that_comes_with_a_finding_counts_as_a_result() {
+    let deadstore = "ROOT/find.c:1:20: warning: Although the value stored to 'a' is used in the enclosing expression, the value is never actually read from 'a' [clang-analyzer-deadcode.DeadStores]\n    1 | int f(int a) { if (a = 1) return 1; return 0; }\n      |                    ^   ~";
+    for (code, output, want) in [
+        (0i32, "", 0i32),
+        (0, deadstore, 0),
+        (1, deadstore, 0),
+        (
+            1,
+            "ROOT/broken.c:1:8: error: expected ')' [clang-diagnostic-error]\n1 error generated.\nError while processing ROOT/broken.c.\nFound compiler error(s).",
+            0,
+        ),
+        (
+            1,
+            "C:\\w\\find.c:1:22: error: using the result of an assignment as a condition without parentheses [clang-diagnostic-parentheses,-warnings-as-errors]\r\n1 warning treated as error",
+            0,
+        ),
+        (
+            1,
+            "error: argument unused during compilation: '-L/x' [clang-diagnostic-unused-command-line-argument,-warnings-as-errors]\n1 warning generated.\n1 warning treated as error",
+            0,
+        ),
+        (2, deadstore, 2),
+        (139, deadstore, 139),
+        (1, "", 1),
+        (1, "clang-tidy: unknown argument '--nope'", 1),
+        (1, "Error: no checks enabled.", 1),
+        (
+            1,
+            "error: unknown argument: '-fnope' [clang-diagnostic-error]\n1 error generated.\nError while processing ROOT/clean.c.\nFound compiler error(s).",
+            1,
+        ),
+        (
+            1,
+            "error: no input files [clang-diagnostic-error]\nerror: no such file or directory: 'ROOT/missing.c' [clang-diagnostic-error]",
+            1,
+        ),
+        (
+            1,
+            "ROOT/.clang-tidy:1:10: error: Could not find closing ]!\nChecks: [a\n         ^\nError: invalid configuration specified.",
+            1,
+        ),
+        (
+            1,
+            "Error: can't read config-file 'none': No such file or directory",
+            1,
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("capture-finding");
+        let log = dir.path().join("t.log");
+        let request = Request {
+            command: vec![fake_tool(), code.to_string(), output.to_owned()],
+            finding_exit: Some(1i32),
+            stderr: Some(log.clone()),
+            stdout: Some(log),
+            ..Request::default()
+        };
+        assert_eq!(run(&request, &NO_XCODE), Ok(want), "{code}: {output}");
+    }
 }

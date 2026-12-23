@@ -4,7 +4,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_generated_sources")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//rust/private:edition.bzl", "RUST_EDITION")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
@@ -14,26 +14,18 @@ visibility(["//core/quality", "//core/quality/testdata", "//rust/tests", "//tool
 
 TOOLS = {
     "clippy": {
-        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
-        "shard": "rust",
         "toolchain_file": "clippy_driver",
     },
     "rustc": {
-        "engine": "split",
         "kind": "toolchain",
         "resources": "heavy",
-        "shard": "rust",
-        "split_typecheck": True,
         "toolchain_file": "rustc",
     },
     "rustfmt": {
-        "config": real_config_flag("//config:config_rustfmt"),
-        "engine": "split",
         "kind": "toolchain",
         "resources": "tiny",
-        "shard": "rust",
         "toolchain_file": "rustfmt",
     },
 }
@@ -42,23 +34,16 @@ _SHARD_TOOLCHAINS = rust_toolchain_toolchains(mandatory = False)
 
 SHARD_SPECS = {
     "real_rust_format": {
-        "capability": "format",
-        "doc": "Additive Rust format family aspect (toolchain rustfmt).",
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_lint": {
-        "capability": "lint",
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "requires": [dx_rustc_aspect],
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
 }
@@ -123,12 +108,31 @@ def _crate_deps_files(target, ctx, tool):
     ctx.actions.write(out, line + "\n")
     return [out]
 
+def _linked_sources_files(target, ctx, tool):
+    """Writes the checked-in inputs of a crate that rules_rust compiles through links in bin, which tells them from generated files."""
+    if _rust_common.crate_info in target:
+        crate = target[_rust_common.crate_info]
+    elif _rust_common.test_crate_info in target:
+        crate = target[_rust_common.test_crate_info].crate
+    else:
+        return []
+    if all([f.is_source for f in crate.srcs.to_list() + crate.compile_data.to_list()]):
+        return []
+    declared = target[DxClippyInfo].sources if DxClippyInfo in target else []
+    data = [f for dep in crate.compile_data_targets.to_list() for f in dep[DefaultInfo].files.to_list()]
+    paths = {f.short_path: True for f in declared + data if f.is_source and f.owner.repo_name == ""}
+    if not paths:
+        return []
+    out = ctx.actions.declare_file(ctx.label.name + "." + tool + ".dx_linked_sources.json")
+    ctx.actions.write(out, json.encode({"$message_type": "dx_linked_sources", "paths": sorted(paths)}) + "\n")
+    return [out]
+
 def _clippy_hook(target, ctx, _resolved, _capability, what, shared):
     if not shared.has_toolchain:
         fail(what + ": clippy needs the Rust family aspect")
     diagnostics = []
     if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
-        diagnostics = target[DxClippyInfo].diagnostics + _crate_deps_files(target, ctx, "clippy")
+        diagnostics = target[DxClippyInfo].diagnostics + _crate_deps_files(target, ctx, "clippy") + _linked_sources_files(target, ctx, "clippy")
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
@@ -137,7 +141,7 @@ def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
     diagnostics = []
     if DxRustcInfo in target and target[DxRustcInfo].diagnostics:
         info = target[DxRustcInfo]
-        diagnostics = info.diagnostics + ([] if info.from_clippy else _crate_deps_files(target, ctx, "rustc"))
+        diagnostics = info.diagnostics + ([] if info.from_clippy else _crate_deps_files(target, ctx, "rustc")) + _linked_sources_files(target, ctx, "rustc")
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rust_sources(target, ctx):
@@ -158,8 +162,12 @@ def harness_sources(target, capability, direct_sources):
         harness = target[_rust_common.crate_info]
     if harness == None:
         return None
+    inherited = harness.srcs.to_list()
+    for provider in [DxClippyInfo, DxRustcInfo]:
+        if provider in target:
+            inherited = inherited + target[provider].sources
     return struct(
-        sources = merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust"),
+        sources = merge_inherited_sources(direct_sources, inherited, "rust"),
         tool = _HARNESS_TOOLS[capability],
     )
 
@@ -185,6 +193,7 @@ TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, files = [
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "rust",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

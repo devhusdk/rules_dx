@@ -5,8 +5,6 @@ use crate::api_compat::{
 use crate::archive::archive_extract;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
 use crate::stage::tempfile_stage_dir;
-use core::error::Error;
-use core::fmt;
 use dx_ecosystems::Ecosystem;
 use dx_path_resolve::lookup;
 use dx_process_core::capture;
@@ -28,94 +26,31 @@ const GO_CHILD_ENV_EXTRA: &[&str] = &[
     "GOROOT",
 ];
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum GoApiError {
+    #[error("{source}")]
     ApiCheck {
+        #[from]
         source: ApiCheckError,
     },
-    Apidiff {
-        source: RunError,
-    },
+    #[error("github_deploy: apidiff: {source}")]
+    Apidiff { source: RunError },
+    #[error("github_deploy: apidiff failed in {} with {exit}\n{output}", .dir.display())]
     ApidiffFailed {
         dir: PathBuf,
         exit: String,
         output: String,
     },
-    Extract {
-        url: String,
-        source: io::Error,
-    },
-    Git {
-        source: RunError,
-    },
-    NoModuleLine {
-        module: String,
-    },
-    ProxyMissing {
-        url: String,
-    },
-    Work {
-        source: io::Error,
-    },
-}
-
-impl fmt::Display for GoApiError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Apidiff { ref source } => write!(f, "github_deploy: apidiff: {source}"),
-            Self::ApidiffFailed {
-                ref dir,
-                ref exit,
-                ref output,
-            } => write!(
-                f,
-                "github_deploy: apidiff failed in {} with {exit}\n{output}",
-                dir.display()
-            ),
-            Self::Git { ref source } => write!(f, "{source}"),
-            Self::Work { ref source } => write!(f, "github_deploy: api compat: {source}"),
-            Self::NoModuleLine { ref module } => write!(
-                f,
-                "github_deploy: no module line in {module}/{}",
-                manifest_name()
-            ),
-            Self::ApiCheck { ref source } => write!(f, "{source}"),
-            Self::ProxyMissing { ref url } => write!(f, "{url} not found"),
-            Self::Extract {
-                ref url,
-                ref source,
-            } => write!(f, "{url}: {source}"),
-        }
-    }
-}
-
-impl Error for GoApiError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Apidiff { ref source } | Self::Git { ref source } => Some(source),
-            Self::Work { ref source } => Some(source),
-            Self::Extract {
-                ref source,
-                url: ref _url,
-            } => Some(source),
-            Self::ApiCheck { ref source } => Some(source),
-            Self::ApidiffFailed {
-                dir: ref _dir,
-                exit: ref _exit,
-                output: ref _output,
-            } => None,
-            Self::NoModuleLine {
-                module: ref _module,
-            } => None,
-            Self::ProxyMissing { url: ref _url } => None,
-        }
-    }
-}
-
-impl From<ApiCheckError> for GoApiError {
-    fn from(source: ApiCheckError) -> Self {
-        Self::ApiCheck { source }
-    }
+    #[error("{url}: {source}")]
+    Extract { url: String, source: io::Error },
+    #[error("{source}")]
+    Git { source: RunError },
+    #[error("github_deploy: no module line in {module}/{}", manifest_name())]
+    NoModuleLine { module: String },
+    #[error("{url} not found")]
+    ProxyMissing { url: String },
+    #[error("github_deploy: api compat: {source}")]
+    Work { source: io::Error },
 }
 
 pub(crate) fn incompatible_changes(output: &str) -> Vec<String> {

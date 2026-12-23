@@ -1,9 +1,9 @@
 # gazelle:exclude tests
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -13,14 +13,22 @@ rust_library(
     crate_name = "capture",
     crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = ["//cli/path_core:dx_path_core"],
+    deps = ["//core/quality/host:dx_host"],
 )
 
-subcommand_binary(
+rust_binary(
     name = "capture",
-    args_as = "os",
-    entry = "capture::run_process",
-    lib = ":capture_lib",
+    srcs = ["src/main.rs"],
+    crate_name = "capture",
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":capture_lib"],
+)
+
+subcommand_test(
+    name = "capture_subcommand_test",
+    binary = ":capture",
+    subcommand = "capture",
 )
 
 rust_binary(
@@ -43,8 +51,8 @@ rust_test(
     data = [":fake_tool"],
     env = {"FAKE_TOOL": "$(rlocationpath :fake_tool)"},
     deps = [
-        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/host:dx_host",
         "//tools/testing:dx_testing",
     ],
 )
@@ -52,47 +60,15 @@ rust_test(
 crate_allowlist_test(
     name = "crate_allowlist_test",
     allowed = [
-        "bytes",
         "capture",
-        "displaydoc",
-        "dx_path_core",
-        "form_urlencoded",
-        "icu_collections",
-        "icu_locale_core",
-        "icu_normalizer",
-        "icu_normalizer_data",
-        "icu_properties",
-        "icu_properties_data",
-        "icu_provider",
-        "idna",
-        "idna_adapter",
-        "litemap",
-        "percent_encoding",
-        "potential_utf",
-        "prost",
-        "prost_derive",
-        "smallvec",
-        "stable_deref_trait",
-        "thiserror",
-        "thiserror_impl",
-        "tinystr",
-        "url",
-        "utf8_iter",
-        "writeable",
-        "yoke",
-        "yoke_derive",
-        "zerofrom",
-        "zerofrom_derive",
-        "zerotrie",
-        "zerovec",
-        "zerovec_derive",
+        "dx_host",
     ],
     required = ["capture"],
     target_under_test = ":capture",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

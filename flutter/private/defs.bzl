@@ -7,12 +7,12 @@ load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_applica
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers")
+load("//apple/private/ios:defs.bzl", "ios_app_transition")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:defs.bzl", "DART_QUALITY_TOOLS", "DART_SOURCE_SPECS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
@@ -117,13 +117,13 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
         visibility = visibility,
         upstream_kwargs = dict(kwargs, main = main),
         quality_srcs = dx_entry_quality_srcs(main, srcs),
-        **kwargs
+        **kwargs,
     )
 
 def flutter_web_app(name, *, application, visibility = None, **kwargs):
     """Thin wrapper over flutter_web_app, the web bundle of a flutter_application."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), **kwargs)
+    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
 
 def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
@@ -143,7 +143,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         application = application,
         application_id = application_id,
         visibility = ["//visibility:private"],
-        **dict(app_kwargs, tags = tags + ["manual"])
+        **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )
     _flutter_android_build(
         name = name,
@@ -151,46 +151,33 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),
-        target_compatible_with = app_kwargs.get("target_compatible_with"),
         visibility = visibility,
+        **dx_platform_kwargs(app_kwargs),
     )
 
-_IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
-
-_COMPILATION_MODE = "//command_line_option:compilation_mode"
-
-def _ios_simulator_impl(_settings, _attr):
-    return XCODE_CC | {
-        _COMPILATION_MODE: "dbg",
-        _IOS_MULTI_CPUS: ["sim_arm64"],
-    }
-
-_ios_simulator_transition = transition(
-    implementation = _ios_simulator_impl,
-    inputs = [],
-    outputs = [CC_COMPILER, _COMPILATION_MODE, _IOS_MULTI_CPUS],
-)
-
 def _flutter_ios_simulator_app_impl(ctx):
-    return simulator_app_providers(ctx, ctx.attr.bundle[0])
+    return simulator_app_providers(ctx, ctx.attr.bundle)
 
 _flutter_ios_simulator_app = rule(
     implementation = _flutter_ios_simulator_app_impl,
-    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever cell flags are set.",
+    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set.",
+    cfg = ios_app_transition({"//command_line_option:compilation_mode": "dbg"}),
     attrs = {
         "bundle": attr.label(
             doc = "The upstream Flutter iOS application.",
-            cfg = _ios_simulator_transition,
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
-    },
+    } | {name: PLATFORMS_ATTRS[name] for name in ["platforms", "platforms_move_to"]},
     executable = True,
 )
 
 def flutter_ios_app(name, application, bundle_id, **kwargs):
     """Thin wrapper over flutter_ios_app."""
     visibility = kwargs.pop("visibility", None)
+    if kwargs.get("platforms"):
+        _declare_invalid(name, "flutter_ios_app: takes no platforms, it builds for ios_sim_arm64", kwargs, visibility)
+        return
     tags = kwargs.get("tags") or []
     testonly = kwargs.get("testonly", False)
     _flutter_ios_app(
@@ -198,13 +185,13 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         application = application,
         bundle_id = bundle_id,
         visibility = ["//visibility:private"],
-        **dx_language_kwargs(dict(kwargs, tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST)
+        **dx_language_kwargs(dict(dx_without_platform_kwargs(kwargs), tags = tags + ["manual"]), compatible_with = FLUTTER_COMPATIBLE_WITH + APPLE_BUILD_HOST),
     )
     _flutter_ios_simulator_app(
         name = name,
         bundle = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
-        target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
+        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
     )

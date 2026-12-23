@@ -1,9 +1,7 @@
 package python
 
 import (
-	"os"
 	"path"
-	"path/filepath"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -25,41 +23,38 @@ type ruffState struct {
 	rel       string
 	file      string
 	initOwned bool
+	err       error
 }
 
 func (s *ruffState) label() string { return "//" + s.rel + ":" + ruffName }
 
-func ruffFile(c *config.Config, rel string) string {
+func ruffFile(c *config.Config, rel string) (string, error) {
 	for _, name := range []string{".ruff.toml", "ruff.toml"} {
 		if common.Exists(c, path.Join(rel, name)) {
-			return name
+			return name, nil
 		}
 	}
 	manifest := path.Join(rel, uvManifestFile)
 	if !common.IsFile(c, manifest) {
-		return ""
-	}
-	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(manifest)))
-	if err != nil {
-		return ""
+		return "", nil
 	}
 	var raw struct {
 		Tool map[string]any `toml:"tool"`
 	}
-	if toml.Unmarshal(common.StripBOM(content), &raw) != nil {
-		return ""
+	err := common.ReadManifest(c.RepoRoot, manifest, func(content []byte) error { return toml.Unmarshal(content, &raw) })
+	if err != nil {
+		return uvManifestFile, err
 	}
 	if _, ok := raw.Tool["ruff"]; ok {
-		return uvManifestFile
+		return uvManifestFile, nil
 	}
-	return ""
+	return "", nil
 }
 
 func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	common.ConfigureOwnedConfigs(c, rel)
-	if file := ruffFile(c, rel); file != "" {
-		state := &ruffState{rel: rel, file: file}
-		state.initOwned = rel == "" && common.OwnsRootConfig(c, ruffTool, file)
+	if file, err := ruffFile(c, rel); file != "" {
+		state := &ruffState{rel: rel, file: file, err: err}
+		state.initOwned = rel == "" && file != uvManifestFile && common.BindsRootConfigs(c)
 		c.Exts[ruffExt] = state
 	}
 }
@@ -107,16 +102,4 @@ func withRuffHint(c *config.Config, existing *rule.Rule, state *ruffState, rel s
 		}
 	}
 	return append(hints, label)
-}
-
-func existingRule(file *rule.File, kind, name string) *rule.Rule {
-	if file == nil {
-		return nil
-	}
-	for _, r := range file.Rules {
-		if r.Name() == name && r.Kind() == kind {
-			return r
-		}
-	}
-	return nil
 }

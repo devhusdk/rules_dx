@@ -8,7 +8,7 @@ The `offline_bundle` macro builds the bundle on a connected machine. A macro is 
 bazel build //:offline_demo
 dx security
 bazel run @rules_dx//deploy:bootstrap_offline -- --bundle bazel-bin/offline_demo
-bazel run @rules_dx//deploy:bootstrap_offline -- --bundle DIR --advisory .dx/local/advisory/2026-01-01 --install-dir ~/bin --workspace .
+bazel run @rules_dx//deploy:bootstrap_offline -- --bundle DIR --advisory .cache/dx/advisory/2026-01-01 --install-dir ~/bin --workspace .
 ```
 
 ## Macro
@@ -42,11 +42,11 @@ Read the bundle from `bazel-bin/<pkg>/<name>/`:
 
 The bundle holds no advisory data. To carry it to the offline host:
 
-1. On a connected machine, run `dx security` or `dx license` in the workspace. They download the current data into `.dx/local/advisory/<YYYY-MM-DD>/`. See [Advisory Data](audit-update.md#advisory-data).
+1. On a connected machine, run `dx security` in the workspace. It downloads the current data into `.cache/dx/advisory/<YYYY-MM-DD>/`. See [Advisory Data](audit.md#advisory-data).
 2. Copy that day directory to the offline host next to the bundle.
 3. Pass it with `--advisory`.
 
-On the offline host, `dx security --offline` and `dx license --offline` use the newest day on disk.
+On the offline host, `dx security --offline` uses the newest day on disk.
 
 ## `bootstrap_offline`
 
@@ -57,9 +57,9 @@ bootstrap_offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace
 | Flag | What it does |
 | --- | --- |
 | `--bundle DIR` | Bundle tree. Required. |
-| `--advisory DIR` | A fetched `.dx/local/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace. |
+| `--advisory DIR` | A fetched `.cache/dx/advisory/<YYYY-MM-DD>` directory. Copied whole to the same path under the workspace. |
 | `--install-dir DIR` | Where `bazel` (`bazel.exe` on Windows) is installed. Default `$HOME/.local/bin`, or `%USERPROFILE%\.local\bin`. Required when neither variable is set. |
-| `--workspace DIR` | Workspace that receives `.dx/local/advisory`. Default the current directory. |
+| `--workspace DIR` | Workspace that receives `.cache/dx/advisory`. Default the current directory. |
 | `-h`, `--help` | Prints the usage line and exits `0`. |
 
 It checks `bazelisk/SHA256SUMS`, installs the launcher for the host, and copies the `--advisory` day when given.

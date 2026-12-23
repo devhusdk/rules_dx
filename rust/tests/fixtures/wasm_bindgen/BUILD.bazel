@@ -7,6 +7,7 @@ load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen", "rust_wasm_bindgen_toolchain")
 load("//core:failure_test.bzl", "failure_test")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//typescript:defs.bzl", "typescript_library")
 load(":js_parity.bzl", "synthetic_bindgen", "wasm_js_parity_subject", "wasm_js_parity_tests")
 load(":raw_transition.bzl", "raw_wasm_proxy")
@@ -122,6 +123,13 @@ rust_wasm_bindgen(
     target = "nodejs",
     visibility = ["//visibility:public"],
     wasm_file = ":wasm_hello_web_wasm_input",
+)
+
+path_mapped_actions_test(
+    name = "wasm_hello_nodejs_path_mapping_test",
+    size = "small",
+    mnemonics = ["RustWasmBindgen"],
+    target_under_test = ":wasm_hello_nodejs",
 )
 
 javascript_library(
@@ -351,7 +359,7 @@ wasm_js_parity_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

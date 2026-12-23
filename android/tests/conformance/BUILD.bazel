@@ -1,31 +1,30 @@
-load("//android:defs.bzl", "android_java_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//java:defs.bzl", "java_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-load("//tools/testing/conformance:quality.bzl", "java_format_subject")
-load(":subjects.bzl", "android_lint_subject")
+load("//tools/testing/conformance:quality.bzl", "java_format_subject", "java_lint_subject")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-android_java_library(
+java_library(
     name = "conformance",
     srcs = ["com/example/dxconformance/Clean.java"],
-    custom_package = "com.example.dxconformance",
+    platforms = ["android"],
 )
 
-android_java_library(
+java_library(
     name = "lint_dirty",
     srcs = ["LintDirty.java"],
-    custom_package = "com.example.dxconformance",
+    platforms = ["android"],
     tags = ["manual"],
 )
 
-android_java_library(
+java_library(
     name = "format_dirty",
     srcs = ["FormatDirty.java"],
-    custom_package = "com.example.dxconformance",
+    platforms = ["android"],
     tags = ["manual"],
 )
 
@@ -54,19 +53,16 @@ dx_conformance_suite(
         "format_source": "FormatDirty.java",
         "format_subject": java_format_subject,
         "lint_dirty": ":lint_dirty",
-        "lint_line": 4,
-        "lint_rule": "UnusedPrivateMethod",
+        "lint_line": 3,
+        "lint_rule": "CommentRequired",
         "lint_source": "LintDirty.java",
-        "lint_subject": android_lint_subject,
+        "lint_subject": java_lint_subject,
     },
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "subjects.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

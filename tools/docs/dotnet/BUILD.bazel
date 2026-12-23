@@ -11,6 +11,7 @@ exports_files(
         "extract_test.rs",
         "fsharp_extract_test.rs",
         "pinned_driver.sh",
+        "runfiles_only_driver.sh",
     ],
     visibility = VIS_TOOLS,
 )
@@ -22,10 +23,12 @@ rust_test(
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [
+        "//tools/docs/dotnet/fixture/csharp:aliases_docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_extra_docs",
     ],
     env = {
+        "DX_FIXTURE_ALIASES_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:aliases_docs)",
         "DX_FIXTURE_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_extra_docs)",
         "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_docs)",
     },
@@ -60,18 +63,14 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",
         "defs.bzl",
         "shard.bzl",
+        "testing.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
@@ -88,6 +87,7 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "pinned_driver.sh",
+        "runfiles_only_driver.sh",
     ],
     tags = [
         "corpus",

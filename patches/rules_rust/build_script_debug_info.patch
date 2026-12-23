@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#126, bazelbuild/rules_rust#4482
+Why: A build script's `DEBUG` follows the compilation mode's rustc `debuginfo`, as Cargo sets it, so in fastbuild cc-rs builds C objects without debug info; their absolute object paths (the macOS N_OSO entry of a canonicalized rlib, the Windows CodeView object name) no longer reach the binary
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index c5db455..73e12ae 100644
 --- a/cargo/private/cargo_build_script.bzl

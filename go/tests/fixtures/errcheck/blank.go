@@ -1,4 +1,3 @@
-/* Package errcheck is an errcheck fixture. */
 package errcheck
 
 import "os"

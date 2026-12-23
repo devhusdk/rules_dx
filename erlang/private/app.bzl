@@ -210,7 +210,7 @@ def _app(
             values = erlc_opts,
             testonly = test or testonly,
             visibility = ["//visibility:private"],
-            **common
+            **common,
         )
         erlang_bytecode(
             name = bytecode,
@@ -221,7 +221,7 @@ def _app(
             dest = "test" if test else "ebin",
             deps = build_deps + deps,
             testonly = test or testonly,
-            **common
+            **common,
         )
         beam_files = [":" + bytecode]
 
@@ -246,7 +246,7 @@ def _app(
                 deps = deps + runtime_deps,
                 out = app_path,
                 testonly = testonly,
-                **common
+                **common,
             )
         app = ":app_file"
 
@@ -277,7 +277,7 @@ def _app(
         deps = deps + runtime_deps,
         testonly = test or testonly,
         visibility = ["//visibility:public"],
-        **common
+        **common,
     )
 
 def erlang_app(name = "erlang_app", **kwargs):

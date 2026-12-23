@@ -37,18 +37,31 @@ def _subpackage_srcs():
     ]
 
 def module_srcs_glob():
-    """Returns the package's files minus MODULE_SRCS_EXCLUDE, keeping the BUILD file and every .bzl file it can load."""
+    """Returns the package's files minus MODULE_SRCS_EXCLUDE, keeping the BUILD file, every .bzl file it can load and patches named like tests."""
     starlark = native.glob(["BUILD.bazel", "**/*.bzl"], allow_empty = True)
     if _in_test_dir():
         return starlark
     return starlark + native.glob(
         ["**"],
-        exclude = MODULE_SRCS_EXCLUDE + ["BUILD.bazel", "**/*.bzl"],
+        exclude = MODULE_SRCS_EXCLUDE + ["BUILD.bazel", "**/*.bzl", "**/*.patch"],
+        allow_empty = True,
+    ) + native.glob(
+        ["**/*.patch"],
+        exclude = ["**/{}/**".format(name) for name in _TEST_DIRS],
         allow_empty = True,
     )
 
+def wildcard_shadow_error(package, rule):
+    """Returns why rule, the package's target named all or None, breaks the package's :all wildcard, or an empty string."""
+    if not rule:
+        return ""
+    return "//{0}:all is a {1} named all, so building or testing //{0}:all skips every other target of the package; rename it".format(package, rule["kind"])
+
 def module_srcs(name, srcs = None):
-    """Declares the files a nested consumer reads from this package: srcs, module_srcs_glob() by default, plus the module_srcs of every direct subpackage outside tests and fixtures."""
+    """Declares the files a nested consumer reads from this package: srcs, module_srcs_glob() by default, plus the module_srcs of every direct subpackage outside tests and fixtures; fails when a target declared before it hides the package's :all wildcard."""
+    error = wildcard_shadow_error(native.package_name(), native.existing_rule("all"))
+    if error:
+        fail(error)
     native.filegroup(
         name = name,
         srcs = (module_srcs_glob() if srcs == None else srcs) + _subpackage_srcs(),

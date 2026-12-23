@@ -1,4 +1,5 @@
 Upstream: Metalnem/libfuzzer-dotnet#32
+Why: Marks the shared memory segment for removal once the .NET child has attached, so a crash or timeout does not leak it.
 --- a/libfuzzer-dotnet.cc
 +++ b/libfuzzer-dotnet.cc
 @@ -202,6 +202,8 @@

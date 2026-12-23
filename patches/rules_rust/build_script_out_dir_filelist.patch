@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#125, bazelbuild/rules_rust#4541
+Why: The build script runner deletes `*.filelist` files from `OUT_DIR`, as it does `*.d` and `*.pc`: cc-rs writes one beside each archive it builds for an Apple target, listing its objects by absolute sandbox path, so the `out_dir` digest changed with the sandbox the script ran in (the archive itself is unchanged) (hermeticbuild/rules_rust#125; drop when a rules_rs release has it)
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
 index 8d1980d..c745245 100644
 --- a/cargo/private/cargo_build_script_runner/bin.rs

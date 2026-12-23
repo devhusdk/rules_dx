@@ -87,7 +87,7 @@ func requireCall(tree *treesitter.Tree, n *treesitter.Node) (name, spec string, 
 		return "", "", false
 	}
 	name = tree.Text(kids[0])
-	if name != "require" && name != "require_relative" {
+	if name != "require" && name != "require_relative" && name != "autoload" {
 		return "", "", false
 	}
 	var args *treesitter.Node
@@ -96,7 +96,7 @@ func requireCall(tree *treesitter.Tree, n *treesitter.Node) (name, spec string, 
 			args = c
 		}
 	}
-	if args == nil {
+	if args == nil || name == "autoload" && tree.FirstChild(args, "simple_symbol") == nil {
 		return "", "", false
 	}
 	for _, a := range args.Children() {
@@ -136,6 +136,8 @@ func normalizeImport(req string) string {
 	return strings.TrimSuffix(req, ".so")
 }
 
+var programNames = map[string]bool{"$0": true, "$PROGRAM_NAME": true}
+
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
@@ -149,8 +151,8 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 		for _, c := range n.Children() {
 			parts = append(parts, tree.Text(c))
 		}
-		found = len(parts) == 3 && parts[0] == "__FILE__" && parts[1] == "==" &&
-			(parts[2] == "$0" || parts[2] == "$PROGRAM_NAME")
+		found = len(parts) == 3 && parts[1] == "==" &&
+			(parts[0] == "__FILE__" && programNames[parts[2]] || programNames[parts[0]] && parts[2] == "__FILE__")
 		return !found
 	})
 	return found

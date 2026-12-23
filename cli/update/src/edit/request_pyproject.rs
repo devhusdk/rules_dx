@@ -78,10 +78,9 @@ pub(crate) fn plan_pyproject_toml(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref parsed) = *version else {
-        return Err(unsupported("expected exact semver"));
-    };
-    let exact = parsed.to_string();
+    let exact = version
+        .exact()
+        .ok_or_else(|| unsupported("expected an exact version"))?;
     let mut doc: DocumentMut = content
         .parse()
         .map_err(|error| unsupported(format!("manifest is not valid TOML: {error}")))?;

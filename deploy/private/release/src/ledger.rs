@@ -205,14 +205,26 @@ mod tests {
     }
 
     #[test]
-    fn ledger_renders_sorted_kebab_case_json() {
+    fn the_ledger_is_sorted_by_operation_and_names_states_in_kebab_case() {
         let text = render_ledger(&[
             OpRecord::new("z", "s", OpState::NotAuthorized, "d"),
             OpRecord::new("a", "s", OpState::Executed, "d"),
         ]);
-        assert!(text.contains("\"schema\": \"release-ledger/v1\""));
-        assert!(text.contains("not-authorized"));
-        assert!(text.find("\"a\"").unwrap() < text.find("\"z\"").unwrap());
+        let value: serde_json::Value = serde_json::from_str(&text).expect("ledger");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "schema": "release-ledger/v1",
+                "records": [
+                    {"operation": "a", "subject": "s", "state": "executed", "detail": "d"},
+                    {"operation": "z", "subject": "s", "state": "not-authorized", "detail": "d"},
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn a_release_that_is_not_json_is_an_error() {
         let error = parse_release_assets("not json").unwrap_err();
         assert!(matches!(error, LedgerError::ReleaseJson(_)));
         assert!(
@@ -223,7 +235,6 @@ mod tests {
     }
 }
 use alloc::collections::BTreeMap;
-use alloc::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -260,35 +271,14 @@ impl OpRecord {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LedgerError {
+    #[error("{stderr}")]
     GhFailed { stderr: String },
-    GhRun(dx_process_core::capture::RunError),
-    ReleaseJson(serde_json::Error),
-}
-
-impl fmt::Display for LedgerError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ReleaseJson(ref source) => {
-                write!(f, "release: cannot parse release JSON: {source}")
-            }
-            Self::GhRun(ref source) => write!(f, "cannot run gh: {source}"),
-            Self::GhFailed { ref stderr } => f.write_str(stderr),
-        }
-    }
-}
-
-impl core::error::Error for LedgerError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::ReleaseJson(ref source) => Some(source),
-            Self::GhRun(ref source) => Some(source),
-            Self::GhFailed { .. } => None,
-        }
-    }
+    #[error("cannot run gh: {0}")]
+    GhRun(#[source] dx_process_core::capture::RunError),
+    #[error("release: cannot parse release JSON: {0}")]
+    ReleaseJson(#[source] serde_json::Error),
 }
 
 #[derive(Debug, PartialEq, Eq)]

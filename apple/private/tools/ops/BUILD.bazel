@@ -19,6 +19,7 @@ rust_library(
         "src/run_macos.rs",
         "src/signing.rs",
         "src/simctl.rs",
+        "src/spawn.rs",
         "src/swift.rs",
         "src/test_sim.rs",
         "src/util.rs",
@@ -33,7 +34,8 @@ rust_library(
         "//cli/cli:__pkg__",
         "//cli/runtime:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
-        "//tools/testing:__pkg__",
+        "//qt/tests:__pkg__",
+        "//tools/testing/action_replay:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",
@@ -42,6 +44,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/host_env:dx_host_env",
         "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
@@ -174,6 +177,38 @@ rust_test(
 )
 
 rust_test(
+    name = "simulator_enter_test",
+    size = "small",
+    srcs = ["simulator_enter_test.rs"],
+    crate_root = "simulator_enter_test.rs",
+    data = [
+        "//apple/private/tools/simulator_enter",
+        "//tools/testing/process_probe",
+    ],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_SIMULATOR_ENTER": "$(rootpath //apple/private/tools/simulator_enter)",
+    },
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "spawn_test",
+    size = "small",
+    srcs = ["spawn_test.rs"],
+    crate_root = "spawn_test.rs",
+    deps = [
+        ":fake",
+        ":ops",
+        "//cli/error:dx_error",
+    ],
+)
+
+rust_test(
     name = "swift_test",
     size = "small",
     srcs = ["swift_test.rs"],
@@ -208,7 +243,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

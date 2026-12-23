@@ -9,6 +9,8 @@ exports_files([
     "dokka/maven_install.json",
     "libs.versions.toml",
     "maven_install.json",
+    "pmd/libs.versions.toml",
+    "pmd/maven_install.json",
     "rules_android_maven_install.json",
     "scala3_test/libs.versions.toml",
     "scala3_test/maven_install.json",
@@ -17,19 +19,15 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = [
         "dokka/libs.versions.toml",
         "libs.versions.toml",
+        "pmd/libs.versions.toml",
         "scala3_test/libs.versions.toml",
         "scalafix/libs.versions.toml",
     ],
@@ -42,6 +40,13 @@ dx_lock_check(
     dir = "dokka",
     ecosystem = "maven",
     set = "dx_dokka",
+)
+
+dx_lock_check(
+    name = "dx_pmd_lock_check",
+    dir = "pmd",
+    ecosystem = "maven",
+    set = "dx_pmd",
 )
 
 dx_lock_check(

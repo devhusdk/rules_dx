@@ -15,6 +15,14 @@ DxConfigInfo = provider(
     },
 )
 
+def coverage_subject_settings():
+    """Returns the settings of a `bazel coverage` run, which coverage tests share so their subjects share configurations."""
+    return {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
+    }
+
 def fake_file(**fields):
     """Builds a stand-in File with the given fields for BUILD files."""
     return struct(**fields)
@@ -419,7 +427,7 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def load_tests(*check_functions):
@@ -430,7 +438,7 @@ def load_tests(*check_functions):
             name = name,
             mode = "load",
             checks = [check for function in check_functions for check in function()],
-            **kwargs
+            **kwargs,
         )
 
     return tests
@@ -450,7 +458,7 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def target_test(check, **kwargs):

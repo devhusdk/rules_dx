@@ -1,0 +1,128 @@
+use dx_adopt::StatusCheck;
+use dx_exec_reports::skipped_targets::{skip_reason_on, skip_subjects, unsupported_on};
+use dx_output::FamilyToolsEvent;
+use dx_unsupported::{TOOLS, Tool};
+
+fn unsupported(name: String, detail: String, hint: String) -> StatusCheck {
+    StatusCheck {
+        detail,
+        hint,
+        name,
+        status: "ok".to_owned(),
+    }
+}
+
+fn run_it_on(platforms: &[&str]) -> String {
+    format!("run it on {}", platforms.join(", "))
+}
+
+fn is_selected(tool: &Tool, selected: &[FamilyToolsEvent]) -> bool {
+    selected.iter().any(|entry| {
+        entry.family == tool.family && entry.tools.iter().any(|name| name == tool.name)
+    })
+}
+
+pub(crate) fn unsupported_checks(host: &str, selected: &[FamilyToolsEvent]) -> Vec<StatusCheck> {
+    let subjects = skip_subjects().filter_map(|subject| {
+        let hint = if subject.platforms.is_empty() {
+            "this depends on the build, not on the platform".to_owned()
+        } else {
+            run_it_on(subject.platforms)
+        };
+        Some(unsupported(
+            format!("unsupported.{}", subject.name),
+            skip_reason_on(subject, host)?,
+            hint,
+        ))
+    });
+    let tools = TOOLS
+        .iter()
+        .filter(|tool| is_selected(tool, selected))
+        .filter_map(|tool| {
+            Some(unsupported(
+                format!("unsupported.{}.{}", tool.family, tool.name),
+                unsupported_on(tool.name, tool.reasons, host)?,
+                run_it_on(tool.platforms),
+            ))
+        });
+    subjects.chain(tools).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_named<'found>(
+        checks: &'found [StatusCheck],
+        name: &str,
+    ) -> Option<&'found StatusCheck> {
+        checks.iter().find(|check| check.name == name)
+    }
+
+    #[test]
+    fn everything_a_target_can_be_skipped_for_says_why_only_on_its_host() {
+        for subject in skip_subjects() {
+            let name = format!("unsupported.{}", subject.name);
+            for &(host, reason) in subject.reasons {
+                let checks = unsupported_checks(host, &[]);
+                let found = check_named(&checks, &name).expect("gap");
+                assert_eq!(found.status, "ok");
+                assert!(found.detail.ends_with(reason), "{}", found.detail);
+                assert_eq!(
+                    found.detail.contains(host),
+                    !subject.platforms.is_empty(),
+                    "{}",
+                    found.detail
+                );
+                for platform in subject.platforms {
+                    assert!(found.hint.contains(platform), "{}", found.hint);
+                }
+            }
+            for host in subject.platforms {
+                assert_eq!(check_named(&unsupported_checks(host, &[]), &name), None);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tool_gap_shows_only_when_its_family_selects_the_tool() {
+        for tool in TOOLS {
+            let name = format!("unsupported.{}.{}", tool.family, tool.name);
+            let selected = |family: &str| {
+                [FamilyToolsEvent {
+                    family: family.to_owned(),
+                    capability: tool.capability.to_owned(),
+                    tools: vec![tool.name.to_owned()],
+                }]
+            };
+            for &(host, reason) in tool.reasons {
+                let checks = unsupported_checks(host, &selected(tool.family));
+                let found = check_named(&checks, &name).expect("gap");
+                assert!(found.detail.ends_with(reason), "{}", found.detail);
+                assert_eq!(
+                    check_named(&unsupported_checks(host, &selected("other")), &name),
+                    None
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dx_toml_can_select_every_tool_with_a_gap() {
+        for tool in TOOLS {
+            let text = format!(
+                "[families.{}]\n{} = [\"{}\"]\n",
+                tool.family, tool.capability, tool.name
+            );
+            let config = dx_config::config::parse(&text).expect("config");
+            let selection = dx_config::effective(Some(&config)).expect("selection");
+            let family = selection.families.get(tool.family).expect("family");
+            let selected = match tool.capability {
+                "lint" => &family.lint,
+                "format" => &family.format,
+                _ => &family.typecheck,
+            };
+            assert_eq!(*selected, [tool.name]);
+        }
+    }
+}

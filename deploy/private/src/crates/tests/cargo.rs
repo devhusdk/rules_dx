@@ -7,6 +7,7 @@ use crate::crates::cargo::{
 use crate::crates::manifest_name;
 use crate::crates::vendor::crates_package_paths;
 use crate::test_support::{scratch_dir, stub_tool};
+use std::fs;
 use std::path::Path;
 
 #[test]
@@ -121,4 +122,71 @@ fn package_check_fails_with_cargo_message() {
         &mapped,
     )
     .expect("expected success");
+}
+
+#[test]
+fn crates_publish_staged_hands_cargo_the_staged_manifest_and_the_token_by_env() {
+    let scratch = scratch_dir();
+    let dir = scratch.path();
+    let files = nested_crate(&dir.join("in/pkg"));
+    let staging = dir.join("staging");
+    let cargo = stub_tool(dir, "record-0");
+    crates_publish_staged(
+        &Cargo {
+            env: &Env::default(),
+            program: &cargo,
+            toolchain: &[],
+        },
+        &files,
+        &staging,
+        "crates_demo",
+        "0.0.0",
+        "s3cret",
+    )
+    .expect("published");
+    let manifest = staging.join(manifest_name());
+    let args = fs::read_to_string(dir.join("args.txt")).expect("args");
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "publish",
+            "--manifest-path",
+            manifest.to_string_lossy().as_ref()
+        ]
+    );
+    for (source, rel) in crates_package_paths(&files).expect("paths") {
+        assert_eq!(
+            fs::read(staging.join(&rel)).expect("staged"),
+            fs::read(&source).expect("source"),
+            "{rel}"
+        );
+    }
+    let vars = fs::read_to_string(dir.join("env.txt")).expect("env");
+    assert!(
+        vars.lines()
+            .any(|line| line == "CARGO_REGISTRY_TOKEN=s3cret")
+    );
+}
+
+#[test]
+fn crates_publish_staged_never_runs_cargo_for_another_crate_or_version() {
+    for (name, version) in [("crates_demo", "0.0.1"), ("other", "0.0.0")] {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let cargo = stub_tool(dir, "record-0");
+        let _error = crates_publish_staged(
+            &Cargo {
+                env: &Env::default(),
+                program: &cargo,
+                toolchain: &[],
+            },
+            &nested_crate(&dir.join("in/pkg")),
+            &dir.join("staging"),
+            name,
+            version,
+            "s3cret",
+        )
+        .expect_err("refused");
+        assert!(!dir.join("args.txt").exists(), "{name} {version}");
+    }
 }

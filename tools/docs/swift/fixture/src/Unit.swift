@@ -1,5 +1,5 @@
 /// A length unit.
-public enum Unit {
+public enum Unit: Sendable {
   /// Millimetres.
   case millimetre
   /// Centimetres.

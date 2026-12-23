@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#143
+Why: `rust_prost_library` writes its hollow `_meta.rlib` into the `_meta/` subdirectory, as `rust_library` does, instead of next to the full rlib. rustc accepts any `lib<crate>-<hash>*.rlib` in a `-Ldependency` directory, and on Windows, where actions are not sandboxed, a binary that links a prost crate can pick the hollow rlib and fail with undefined symbols
 --- a/extensions/prost/private/prost.bzl
 +++ b/extensions/prost/private/prost.bzl
 @@ -24,6 +24,7 @@ load(

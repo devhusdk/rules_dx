@@ -49,21 +49,13 @@ pub fn parse_typos(
         let missing = |what: &str| ParseError::shape(TOOL, format!("typo record without {what}"));
         let path = record.path.ok_or_else(|| missing("path"))?;
         let typo = record.typo.ok_or_else(|| missing("typo"))?;
-        let (position, name_typo) = match record.line_num {
-            None => (TextPosition { line: 1, column: 1 }, true),
-            Some(0) => return Err(missing("line")),
-            Some(line_num) => {
-                let offset = record.byte_offset.ok_or_else(|| missing("offset"))?;
-                (
-                    TextPosition {
-                        line: line_num,
-                        column: offset + 1,
-                    },
-                    false,
-                )
-            }
+        let position =
+            TextPosition::reported(record.line_num, record.byte_offset.map(|offset| offset + 1));
+        let prefix = if record.line_num.is_none() {
+            "file name: "
+        } else {
+            ""
         };
-        let prefix = if name_typo { "file name: " } else { "" };
         let corrections = record.corrections.unwrap_or_default();
         let message = if corrections.is_empty() {
             format!("{prefix}`{typo}` is a typo")
@@ -99,6 +91,8 @@ fn quoted(corrections: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use quality_finding::Place;
+
     use super::*;
 
     const DIRTY: &str = concat!(
@@ -156,16 +150,10 @@ mod tests {
                 .is_some()
         );
         assert!(parse_typos(&[0xff], Some(2i32), &["a.txt"]).err().is_some());
-        let zero = DIRTY.replace("\"line_num\":2", "\"line_num\":0");
-        assert!(
-            parse_typos(zero.as_bytes(), Some(2i32), &["a.txt"])
-                .err()
-                .is_some()
-        );
     }
 
     #[test]
-    fn typos_reports_file_name_typo_at_first_line() {
+    fn typos_reports_a_file_name_typo_on_the_file() {
         let found =
             parse_typos(NAME_TYPO.as_bytes(), Some(2i32), &["docs/recieve.md"]).expect("parsed");
         assert_eq!(found.len(), 1);
@@ -174,8 +162,7 @@ mod tests {
             found[0].finding.message,
             "file name: `receive` should be `receive`"
         );
-        assert_eq!(found[0].finding.start.line, 1);
-        assert_eq!(found[0].finding.start.column, 1);
+        assert_eq!(found[0].finding.place(), Place::File);
     }
 
     #[test]

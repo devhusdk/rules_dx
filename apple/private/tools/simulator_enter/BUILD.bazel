@@ -1,0 +1,22 @@
+# gazelle:ignore
+load("//cc:defs.bzl", "cc_binary")
+load("//core:platform_key.bzl", "except_on")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//apple:__subpackages__"])
+
+cc_binary(
+    name = "simulator_enter",
+    srcs = ["simulator_enter.c"],
+    linkshared = True,
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

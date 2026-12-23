@@ -31,7 +31,7 @@ pub fn walk(root: &Path, links: bool, skipped: &[&str]) -> Vec<String> {
             ) {
                 (true, _) => {
                     if name != ".git"
-                        && name != state::DX_DIR
+                        && !state::is_dx_dir(&entry.path())
                         && !name.starts_with("bazel-")
                         && !skipped.contains(&name.as_str())
                     {

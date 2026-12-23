@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -8,7 +7,7 @@ use super::normalize_lower;
 
 #[inline]
 pub fn parse_go_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let file = dx_gomod::parse_mod(&text).map_err(DepcheckError::ManifestParse)?;
     let mut deps = BTreeMap::new();
     for requirement in file.require {
@@ -36,7 +35,7 @@ pub fn parse_go_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
 
 #[inline]
 pub fn parse_go_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut pkgs = BTreeMap::new();
     for (module, version) in dx_gomod::parse_sum(&text).map_err(DepcheckError::LockParse)? {
         let _previous = pkgs.entry(normalize_lower(&module)).or_insert(version);

@@ -5,18 +5,11 @@ The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.ht
 
 ## Setup
 
-Add this to your root `MODULE.bazel`. It accepts the Android SDK license
-and makes `rules_android` build with the pinned SDK:
+Add this to your root `MODULE.bazel`. It accepts the Android SDK license:
 
 ```python
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["android-sdk-license"])
-
-android = use_extension("@rules_dx//android:extensions.bzl", "android")
-use_repo(android, "dx_android_sdk", "dx_androidsdk")
-
-android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
-override_repo(android_sdk_repository, androidsdk = "dx_androidsdk")
 ```
 
 Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
@@ -37,6 +30,7 @@ build --tool_java_language_version=17
 To change the defaults, add one `android.configure` tag:
 
 ```python
+android = use_extension("@rules_dx//android:extensions.bzl", "android")
 android.configure(
     api_level = 33,
     extra_packages = ["platform-tools"],
@@ -52,7 +46,11 @@ android.configure(
 
 The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
 `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
-your own rules. `adb` and `emulator` are empty until you list their package.
+your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
+`adb` and `emulator` are empty until you list their package. `ndk` is the
+`source.properties` file of the NDK. The unpacked NDK holds what C and C++
+builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
+other tools.
 
 Only the tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
@@ -60,6 +58,28 @@ plus the `extra_packages` your dependencies ask for.
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
 Google ships no SDK for Linux arm64, so Bazel skips the Android targets
 there, and no emulator for Windows arm64.
+
+To build with the SDK in `ANDROID_HOME` instead, declare it as a toolchain
+in your root `BUILD.bazel`. It needs build-tools 35.0.0 or newer:
+
+```python
+toolchain(
+    name = "android_sdk",
+    toolchain = "@androidsdk//:sdk",
+    toolchain_type = "@rules_android//toolchains/android_sdk:toolchain_type",
+)
+```
+
+Then register it in your root `MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_android", version = "0.8.2")
+
+android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
+use_repo(android_sdk_repository, "androidsdk")
+
+register_toolchains("//:android_sdk")
+```
 
 `rules_android` resolves its Maven dependencies from the
 `rules_android_maven` install. rules_dx locks its own copy. Add your own
@@ -118,10 +138,44 @@ The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and
 [App Bundles](#app-bundles).
 
-`android_java_library` and `android_kotlin_library` from
-`@rules_dx//android:defs.bzl` are rules_android `android_library` and
-rules_kotlin `kt_android_library`. `dx generate` writes them for Java and
-Kotlin sources that import the Android SDK.
+### Java and Kotlin libraries
+
+Set `platforms = ["android"]` on a `java_library` or `kotlin_library` to
+compile it against the Android SDK. `dx generate` sets it for sources that
+import `android.*`. `android_resources` turns a manifest and resource files
+into the `R` class:
+
+```python
+load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+android_resources(
+    name = "resources",
+    custom_package = "com.example.app",
+    manifest = "AndroidManifest.xml",
+    resource_files = glob(["res/**"]),
+)
+
+java_library(
+    name = "app",
+    srcs = ["App.java"],
+    platforms = ["android"],
+    deps = [":resources"],
+)
+
+android_apk(
+    name = "app_apk",
+    activity = "com.example.app.App",
+    app_id = "com.example.app",
+    deps = [
+        ":app",
+        ":resources",
+    ],
+)
+```
+
+List the resources in `deps` of the APK too: a Java or Kotlin library does
+not pass them on.
 
 ### Run on a device
 

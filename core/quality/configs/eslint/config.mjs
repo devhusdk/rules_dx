@@ -1,12 +1,17 @@
-import react from "@eslint-react/eslint-plugin";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import astro from "eslint-plugin-astro";
-import * as mdx from "eslint-plugin-mdx";
-import reactHooks from "eslint-plugin-react-hooks";
 import svelte from "eslint-plugin-svelte";
 import vue from "eslint-plugin-vue";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const require = createRequire(import.meta.url);
+const loadOnFirstUse = (name) =>
+	require(fileURLToPath(import.meta.resolve(name)));
+
+const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
@@ -206,7 +211,29 @@ const typescript = {
 	"@typescript-eslint/strict-boolean-expressions": "error",
 	"@typescript-eslint/explicit-function-return-type": "error",
 	"@typescript-eslint/explicit-module-boundary-types": "error",
-	"@typescript-eslint/naming-convention": "error",
+	"@typescript-eslint/naming-convention": [
+		"error",
+		{
+			selector: "default",
+			format: ["camelCase"],
+			leadingUnderscore: "allow",
+			trailingUnderscore: "allow",
+		},
+		{
+			selector: ["import", "parameter"],
+			format: ["camelCase", "PascalCase"],
+			leadingUnderscore: "allow",
+			trailingUnderscore: "allow",
+		},
+		{
+			selector: ["variable", "function"],
+			format: ["camelCase", "PascalCase", "UPPER_CASE"],
+			leadingUnderscore: "allow",
+			trailingUnderscore: "allow",
+		},
+		{ selector: ["typeLike", "enumMember"], format: ["PascalCase"] },
+		{ selector: ["objectLiteralProperty", "typeProperty"], format: null },
+	],
 	"@typescript-eslint/prefer-readonly": "error",
 	"@typescript-eslint/prefer-nullish-coalescing": "error",
 	"@typescript-eslint/array-type": "error",
@@ -263,7 +290,18 @@ const typescript = {
 	"@typescript-eslint/no-explicit-any": "error",
 	"@typescript-eslint/no-extra-non-null-assertion": "error",
 	"@typescript-eslint/no-extraneous-class": "error",
-	"@typescript-eslint/no-floating-promises": "error",
+	"@typescript-eslint/no-floating-promises": [
+		"error",
+		{
+			allowForKnownSafeCalls: [
+				{
+					from: "package",
+					name: ["describe", "it", "suite", "test"],
+					package: "node:test",
+				},
+			],
+		},
+	],
 	"@typescript-eslint/no-for-in-array": "error",
 	"@typescript-eslint/no-generated-empty-object-type": "error",
 	"no-implied-eval": "off",
@@ -400,14 +438,22 @@ const mdxFiles = ["**/*.mdx"];
 
 const mdxRules = [
 	{
-		...mdx.flat,
 		files: mdxFiles,
-		languageOptions: {
-			...mdx.flat.languageOptions,
-			parserOptions: {
-				...mdx.flat.languageOptions.parserOptions,
-				ignoreRemarkConfig: true,
-			},
+		get plugins() {
+			return mdxPreset().plugins;
+		},
+		get processor() {
+			return mdxPreset().processor;
+		},
+		get languageOptions() {
+			const { languageOptions } = mdxPreset();
+			return {
+				...languageOptions,
+				parserOptions: {
+					...languageOptions.parserOptions,
+					ignoreRemarkConfig: true,
+				},
+			};
 		},
 		rules: { "no-unused-expressions": "error" },
 	},
@@ -425,7 +471,10 @@ const reactFiles = ["**/*.jsx", "**/*.tsx"];
 const reactRules = [
 	{
 		files: reactFiles,
-		plugins: { "@eslint-react": react },
+		get plugins() {
+			const { default: react } = loadOnFirstUse("@eslint-react/eslint-plugin");
+			return { "@eslint-react": react };
+		},
 		languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
 		rules: {
 			"@eslint-react/dom-no-dangerously-set-innerhtml": "error",
@@ -484,7 +533,9 @@ const reactRules = [
 	},
 	{
 		files: reactFiles,
-		plugins: { "react-hooks": reactHooks },
+		get plugins() {
+			return { "react-hooks": loadOnFirstUse("eslint-plugin-react-hooks") };
+		},
 		rules: {
 			"react-hooks/config": "error",
 			"react-hooks/error-boundaries": "error",
@@ -723,6 +774,7 @@ const vueStrict = [
 	{
 		files: ["**/*.vue"],
 		rules: {
+			"vue/block-lang": ["error", { script: { lang: "ts" } }],
 			"vue/match-component-import-name": "error",
 			"vue/max-props": "error",
 			"vue/max-template-depth": "error",

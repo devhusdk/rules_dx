@@ -1,0 +1,57 @@
+Upstream: held (aspect-build/rules_ts)
+Why: `ts_project` hands its attributes to the options validator in a JSON file instead of a JSON argument, because the validator starts through a `.bat` launcher on Windows and Bazel refuses to pass quotes to a batch file
+--- a/ts/private/ts_project_options_validator.cjs
++++ b/ts/private/ts_project_options_validator.cjs
+@@ -135,10 +135,10 @@
+         output = _a[1],
+         target = _a[2],
+         packageDir = _a[3],
+-        attrsStr = _a[4]
+-    // The Bazel ts_project attributes were json-encoded
+-    // (on Windows the quotes seem to be quoted wrong, so replace backslash with quotes :shrug:)
+-    var attrs = JSON.parse(attrsStr.replace(/\\/g, '"'))
++        attrsPath = _a[4]
++    // The Bazel ts_project attributes, json-encoded. They come in a file because Bazel refuses
++    // to pass quotes to a batch file, which is what starts this program on Windows.
++    var attrs = JSON.parse(require('fs').readFileSync(attrsPath, 'utf-8'))
+     // The resolved config, in `tsc --showConfig` shape. The checks below read this
+     // JSON only, so they run identically whether it was resolved in-process or by
+     // the native compiler CLI.
+--- a/ts/private/ts_validate_options.bzl
++++ b/ts/private/ts_validate_options.bzl
+@@ -12,8 +12,8 @@
+     # Bazel validation actions must still produce an output file.
+     marker = ctx.actions.declare_file("%s_params.validation" % ctx.label.name)
+ 
+-    arguments = ctx.actions.args()
+-    config = struct(
++    options = ctx.actions.declare_file("%s_params.validation.json" % ctx.label.name)
++    ctx.actions.write(options, json.encode(struct(
+         allow_js = ctx.attr.allow_js,
+         declaration = ctx.attr.declaration,
+         declaration_dir = ctx.attr.declaration_dir,
+@@ -29,19 +29,21 @@
+         ts_build_info_file = ctx.attr.ts_build_info_file,
+         isolated_typecheck = ctx.attr.isolated_typecheck,
+         root_dir = ctx.attr.root_dir,
+-    )
++    )))
++
++    arguments = ctx.actions.args()
+     arguments.add_all([
+         to_output_relative_path(tsconfig),
+         to_output_relative_path(marker),
+         str(ctx.label),
+         _lib.join(ctx.label.workspace_root, ctx.label.package),
+-        json.encode(config),
++        to_output_relative_path(options),
+     ])
+ 
+     _lib.run_binary_action(
+         ctx,
+         executable = ctx.executable.validator,
+-        inputs = tsconfig_deps,
++        inputs = depset([options], transitive = [tsconfig_deps]),
+         outputs = [marker],
+         arguments = [arguments],
+         mnemonic = "TsValidateOptions",

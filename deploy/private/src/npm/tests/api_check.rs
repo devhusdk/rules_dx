@@ -2,13 +2,16 @@ use crate::api_compat::{Baseline, Outcome, highest_below};
 use crate::archive::archive_tree;
 use crate::http;
 use crate::npm::api_check::{api_breaking, npm_api_check, npm_published};
-use crate::npm::error::{NpmApiCheck, NpmApiSettings};
+use crate::npm::error::NpmApiCheck;
 use crate::npm::manifest_name;
-use crate::npm::npm_deploy_main_checked;
-use crate::npm::pack::{NpmPack, npm_create_pack};
-use crate::stage::tempfile_stage_dir;
-use crate::test_support::{closed_origin, fake_env, scratch_dir, static_registry, stub_tool};
-use dx_process_core::capture;
+use crate::test_support::{closed_origin, fake_env, scratch_dir};
+#[cfg(unix)]
+use crate::{
+    npm::error::NpmApiSettings,
+    npm::npm_deploy_main_checked,
+    npm::pack::{NpmPack, npm_create_pack},
+    test_support::{live_env, logging_script, script_calls, static_registry, stub_tool},
+};
 use std::fs;
 use std::path::Path;
 
@@ -38,13 +41,7 @@ fn api_check_without_a_published_baseline_is_a_first_release() {
     let unused = dir.join("api-extractor");
     let repo = dir.join("repo");
     fs::create_dir_all(&repo).expect("repo");
-    drop(
-        capture::run_checked(
-            capture::git(&repo).args(["init", "-q"]),
-            capture::DEFAULT_TIMEOUT,
-        )
-        .expect("git init"),
-    );
+    dx_test_git::init_main(&repo, &repo);
     let repo_dir = repo.display().to_string();
     let closed = closed_origin();
     let check = NpmApiCheck {
@@ -88,76 +85,81 @@ fn api_report_diff_counts_removed_and_changed_declarations() {
     assert_eq!(api_breaking(new, old).len(), 2);
 }
 
+#[cfg(unix)]
 #[test]
-fn breaking_api_change_stops_a_live_npm_publish_before_npm_runs() {
-    let scratch = scratch_dir();
-    let runfiles = scratch.path().join("runfiles");
-    let bin = scratch.path().join("bin");
-    for dir in [&runfiles, &bin] {
-        fs::create_dir_all(dir).expect("dir");
-    }
-    drop(stub_tool(&bin, "npm"));
-    let published = scratch.path().join("published.tgz");
-    types_package("0.9.0", "export declare function a(): void;\n", &published);
-    let tarball = fs::read(&published).expect("published");
-    let registry = static_registry(|origin| {
-        let packument = format!(
-            "{{\"versions\":{{\"0.9.0\":{{\"dist\":{{\"tarball\":\"{origin}/npm-demo/-/npm-demo-0.9.0.tgz\"}}}}}}}}"
+fn a_breaking_api_change_stops_an_approved_npm_publish_below_a_major_bump() {
+    for (mode, version, code) in [
+        ("fail", "1.1.0", 1),
+        ("fail", "2.0.0", 0),
+        ("warn", "1.1.0", 0),
+    ] {
+        let scratch = scratch_dir();
+        let runfiles = scratch.path().join("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        let published = scratch.path().join("published.tgz");
+        types_package("1.0.0", "export declare function a(): void;\n", &published);
+        let tarball = fs::read(&published).expect("published");
+        let registry = static_registry(|origin| {
+            let packument = format!(
+                "{{\"versions\":{{\"1.0.0\":{{\"dist\":{{\"tarball\":\"{origin}/npm-demo/-/npm-demo-1.0.0.tgz\"}}}}}}}}"
+            );
+            vec![
+                ("/npm-demo".to_owned(), packument.into_bytes()),
+                ("/npm-demo/-/npm-demo-1.0.0.tgz".to_owned(), tarball),
+            ]
+        });
+        let manifest = dx_testing::write_at(
+            &runfiles,
+            manifest_name(),
+            format!(
+                "{{\"name\": \"npm-demo\", \"version\": \"{version}\", \"types\": \"./index.d.ts\"}}\n"
+            ),
         );
-        vec![
-            ("/npm-demo".to_owned(), packument.into_bytes()),
-            ("/npm-demo/-/npm-demo-0.9.0.tgz".to_owned(), tarball),
-        ]
-    });
-    let manifest = runfiles.join(manifest_name());
-    fs::write(
-        &manifest,
-        b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\", \"types\": \"./index.d.ts\"}\n",
-    )
-    .expect("manifest");
-    let index = runfiles.join("index.d.ts");
-    fs::write(&index, b"export declare function b(): void;\n").expect("index");
-    drop(
-        npm_create_pack(&NpmPack {
-            access: "public",
-            feed_out: &runfiles.join("npm_demo.feed.json"),
-            package: "npm-demo",
-            provenance: "none",
-            registry: &registry,
-            srcs: &[manifest, index],
-            tag: "latest",
-            tgz_out: &runfiles.join("npm_demo.tgz"),
-        })
-        .expect("pack"),
-    );
-    let extractor_rloc = dx_path::host::host_filename("api-extractor");
-    drop(stub_tool(&runfiles, "api-extractor"));
-    let marker = runfiles.join("extractor-ran");
-    let path = dx_testing::path_prepended([&bin])
-        .to_string_lossy()
-        .into_owned();
-    let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
-    let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-    let api = NpmApiSettings {
-        api_compat: "fail",
-        api_baseline: "registry",
-        api_extractor_rloc: &extractor_rloc,
-        node_rloc: "",
-        npm_cli_rloc: "",
-    };
-    let env = fake_env(&[
-        ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-        ("PATH", Some(path.as_str())),
-        ("DX_DEPLOY_LIVE", Some("1")),
-        ("NPM_API_TOKEN", Some("fake")),
-        ("NPM_PUBLISH_APPROVED", Some("1")),
-    ]);
-    let code = npm_deploy_main_checked(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz", &api);
-    assert_eq!(code, 1i32);
-    assert!(marker.exists(), "the live run skipped the check");
-    assert!(
-        !bin.join("args.txt").exists(),
-        "npm ran after a breaking change"
-    );
-    fs::remove_dir_all(&outdir).expect("cleanup");
+        let index = dx_testing::write_at(
+            &runfiles,
+            "index.d.ts",
+            "export declare function b(): void;\n",
+        );
+        drop(
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &runfiles.join("npm_demo.feed.json"),
+                package: "npm-demo",
+                provenance: "none",
+                registry: &registry,
+                srcs: &[manifest, index],
+                tag: "latest",
+                tgz_out: &runfiles.join("npm_demo.tgz"),
+            })
+            .expect("pack"),
+        );
+        drop(stub_tool(&runfiles, "api-extractor"));
+        drop(dx_testing::write_at(&runfiles, "npm-cli.js", ""));
+        let node = runfiles.join("node");
+        logging_script(&node, "exit 0");
+        let env = live_env(
+            &runfiles,
+            &runfiles,
+            &[("NPM_API_TOKEN", "fake"), ("NPM_PUBLISH_APPROVED", "1")],
+        );
+        let api = NpmApiSettings {
+            api_compat: mode,
+            api_baseline: "registry",
+            api_extractor_rloc: "api-extractor",
+            node_rloc: "node",
+            npm_cli_rloc: "npm-cli.js",
+        };
+        let out = dx_testing::path_text(&scratch.path().join("out"));
+        let argv = ["prog".to_owned(), out];
+        assert_eq!(
+            npm_deploy_main_checked(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz", &api),
+            code,
+            "{mode} {version}"
+        );
+        assert_eq!(
+            script_calls(&node).is_empty(),
+            code == 1,
+            "{mode} {version}"
+        );
+    }
 }

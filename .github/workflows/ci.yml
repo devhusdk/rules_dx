@@ -20,9 +20,11 @@ env:
   BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   MSYS2_ARG_CONV_EXCL: "//"
-  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_COUNT: "2"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
+  GIT_CONFIG_KEY_1: checkout.workers
+  GIT_CONFIG_VALUE_1: "0"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
@@ -53,7 +55,7 @@ jobs:
       ARTIFACT_SUFFIX: ${{ matrix.platform }}${{ matrix.symlinks == 'off' && '-symlinks-off' || '' }}
     permissions:
       actions: read
-      contents: write
+      contents: read
     steps:
       - name: Record the job start
         run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -70,6 +72,8 @@ jobs:
         run: df -h
       - id: setup
         uses: ./.github/actions/setup-check
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         with:
           windows-symlinks: ${{ matrix.symlinks }}
       - name: dx check

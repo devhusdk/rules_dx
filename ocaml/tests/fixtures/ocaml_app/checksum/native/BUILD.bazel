@@ -7,16 +7,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "checksum.c",
-        "checksum.h",
-        "checksum.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 cc_library(
     name = "checksum_c",
     srcs = ["checksum.c"],
@@ -25,14 +15,14 @@ cc_library(
 
 ocaml_module(
     name = "native",
-    cc_deps = {":checksum_c": "static"},
+    cc_deps = [":checksum_c"],
     sig = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_sig",
     struct = "checksum.ml",
     target_compatible_with = only_on(["@rules_dx//ocaml/private/toolchain:emitter_sys"]),
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -27,8 +27,17 @@ List your packages in a `paket.dependencies` file. Then:
 3. Depend on a package as `@nuget//<lowercase package id>`.
 
 `csharp_proto_library` needs Google.Protobuf. Add
-`nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
+`nuget Google.Protobuf 3.37.1` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
+
+## Null checks
+
+Every `csharp_*` target compiles with nullable reference types on: the
+compiler warns where a value that can be null goes to a place that does not
+allow null, and by default a warning fails the build. Write `string?` for a
+string that may be null.
+
+To turn this off for one target, set `nullable = "disable"` on it.
 
 ## Generate
 
@@ -73,7 +82,7 @@ name, so your editor and `dx` report the same findings. Start from
 `csc` reports only compiler diagnostics (`CS*`), from the same per-framework
 compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ## Coverage
 

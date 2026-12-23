@@ -232,3 +232,23 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
         assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
     }
 }
+
+#[test]
+fn a_parent_pnpm_workspace_that_is_not_utf8_still_counts() {
+    let registry = two_npm();
+    let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
+    let scratch = npm_workspace("latin1");
+    let config = scratch.path().join("pnpm-workspace.yaml");
+    fs::write(&config, b"# caf\xe9\npackages: [\"apps/*\"]\n").expect("members");
+    let refused = check_backend_settings(scratch.path(), &frontend);
+    assert!(
+        matches!(
+            refused,
+            Err(DependencySetsError::UnsupportedNpmLayout { .. })
+        ),
+        "{refused:?}"
+    );
+    fs::write(&config, b"# caf\xe9\npackages: [\".\"]\n").expect("root only");
+    assert_eq!(check_backend_settings(scratch.path(), &frontend), Ok(()));
+    assert!(npm_ignore_workspace(scratch.path(), &frontend).expect("readable"));
+}

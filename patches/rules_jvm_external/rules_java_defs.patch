@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_jvm_external#1666
+Why: rules_jvm_external loads `JavaInfo`, `java_common` and the Java rules from `@rules_java//java:defs.bzl` instead of the `compatibility_proxy` extension, which rules_java 10 removed (bazel-contrib/rules_jvm_external#1665, fixed by bazel-contrib/rules_jvm_external#1666, merged; drop when a rules_jvm_external release supports rules_java 10)
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

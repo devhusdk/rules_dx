@@ -14,6 +14,7 @@ fn who() -> Who {
 }
 
 fn hook(kind: Kind, stdin: &str, workspace: &Path) -> (i32, String, String) {
+    dx_test_git::pin_git();
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = run_hook(kind, stdin, workspace, &SYSTEM, &who(), &mut out, &mut err);

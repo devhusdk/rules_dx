@@ -3,8 +3,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use super::outcome::{ReportedStatus, UpdateReport};
 use dx_process_core::shell;
 
-pub const RECOVERY_CODE: &str = "update_recovery";
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RetryMode {
     Apply,

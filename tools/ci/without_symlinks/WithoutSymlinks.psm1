@@ -102,6 +102,7 @@ function Disable-DeveloperMode {
         [Parameter(Mandatory)][bool]$Ephemeral
     )
     $name = 'AllowDevelopmentWithoutDevLicense'
+    # Why: a missing value means Developer Mode is off
     $values = Get-ItemProperty -Path $Key -Name $name -ErrorAction Ignore
     if ($null -eq $values -or $values.$name -eq 0) {
         return

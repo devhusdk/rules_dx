@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(unix)]
 use crate::test_util::chmod;
+use crate::test_util::make_read_only;
 
 fn dir_entries(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
@@ -71,6 +72,21 @@ fn write_atomic_all_names_the_file_it_cannot_write() {
         write_atomic_all(&[(&good, b"g"), (&bad, b"b")]).expect_err("parent is a file");
     assert_eq!(path, bad);
     assert!(!good.exists(), "nothing lands when staging fails");
+}
+
+#[test]
+fn a_failed_rename_leaves_the_earlier_files_written_and_holds_tells_them_apart() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let [first, taken, last] = ["first", "taken", "last"].map(|name| scratch.path().join(name));
+    fs::create_dir_all(taken.join("kept")).expect("directory in the way");
+    let files: [(&Path, &[u8]); 3] = [(&first, b"1"), (&taken, b"2"), (&last, b"3")];
+    let (path, _error) = write_atomic_all(&files).expect_err("a directory is in the way");
+    assert_eq!(path, taken);
+    assert_eq!(
+        files.map(|(at, content)| holds(at, content)),
+        [true, false, false]
+    );
+    assert!(!holds(&first, b"other"));
 }
 
 #[test]
@@ -151,15 +167,21 @@ fn staged_file_commit_as_names_dest_after_writing() {
     assert_eq!(dir_entries(scratch.path()), vec!["abc".to_owned()]);
 }
 
-#[cfg(target_os = "linux")]
-fn open_paths() -> Vec<PathBuf> {
-    fs::read_dir("/proc/self/fd")
-        .expect("list fds")
-        .filter_map(|entry| fs::read_link(entry.expect("fd").path()).ok())
-        .collect()
+#[test]
+fn staged_file_commit_new_keeps_a_file_that_is_already_there() {
+    use std::io::Write as _;
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let dest = scratch.path().join("a.txt");
+    for (text, created) in [("first", true), ("second", false)] {
+        let mut staged = StagedFile::create(&dest).expect("stage");
+        staged.file_mut().write_all(text.as_bytes()).expect("write");
+        assert_eq!(dest.exists(), !created, "{text}");
+        assert_eq!(staged.commit_new().expect("commit"), created, "{text}");
+        assert_eq!(fs::read_to_string(&dest).expect("read"), "first");
+        assert_eq!(dir_entries(scratch.path()), vec!["a.txt".to_owned()]);
+    }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn seal_closes_the_write_handle_before_the_rename() {
     use std::io::Write as _;
@@ -167,10 +189,10 @@ fn seal_closes_the_write_handle_before_the_rename() {
     for durability in [Durability::Synced, Durability::Unsynced] {
         let mut staging = staging_for(&scratch.path().join("tool")).expect("stage");
         staging.write_all(b"tool bytes\n").expect("write");
-        let path = staging.path().canonicalize().expect("canonical");
-        assert!(open_paths().contains(&path));
+        staging.as_file().lock().expect("lock the write handle");
         let sealed = seal(staging, durability).expect("seal");
-        assert!(!open_paths().contains(&path));
+        dx_test_wait::lock_free(&sealed, dx_test_wait::time_left())
+            .expect("closing the write handle frees its lock");
         assert_eq!(fs::read(&sealed).expect("read"), b"tool bytes\n");
     }
 }
@@ -341,6 +363,7 @@ fn writes_into_a_directory_it_cannot_read() {
     let dir = scratch.path().join("drop");
     fs::create_dir_all(&dir).expect("mkdir");
     chmod(&dir, 0o300);
+    dx_test_scratch::obey_permissions();
     let target = dir.join("out.txt");
     let first = write_atomic(&target, b"first\n");
     let second = write_atomic(&target, b"second\n");
@@ -461,9 +484,7 @@ fn copy_atomic_restages_a_read_only_source() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-ro-");
     let src = scratch.path().join("src.txt");
     fs::write(&src, b"payload\n").expect("write src");
-    let mut permissions = fs::metadata(&src).expect("metadata").permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&src, permissions).expect("read-only source");
+    make_read_only(&src);
     let out = scratch.path().join("out");
     let dest = out.join("dest.txt");
     copy_atomic(&src, &dest).expect("first copy");
@@ -491,34 +512,35 @@ fn copy_atomic_keeps_exec_bit_as_0755() {
 }
 
 #[test]
-#[cfg(unix)]
 fn copy_atomic_replaces_a_read_only_dest() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-dest-");
     let src = scratch.path().join("src.txt");
     fs::write(&src, b"new\n").expect("write src");
     let dest = scratch.path().join("dest.txt");
     fs::write(&dest, b"old\n").expect("write dest");
-    chmod(&dest, 0o444);
+    make_read_only(&dest);
     copy_atomic(&src, &dest).expect("replace read-only dest");
     assert_eq!(fs::read(&dest).expect("read dest"), b"new\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&dest), 0o644);
     scratch.close().expect("cleanup");
 }
 
 #[test]
-#[cfg(unix)]
 fn copy_scratch_replaces_a_read_only_dest_and_keeps_the_exec_bit() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-scratch-");
     let src = scratch.path().join("tool");
     fs::write(&src, b"tool\n").expect("write src");
+    #[cfg(unix)]
     chmod(&src, 0o555);
     let out = scratch.path().join("out");
     fs::create_dir_all(&out).expect("mkdir out");
     let dest = out.join("tool");
     fs::write(&dest, b"old\n").expect("write dest");
-    chmod(&dest, 0o444);
+    make_read_only(&dest);
     copy_scratch(&src, &dest).expect("replace read-only dest");
     assert_eq!(fs::read(&dest).expect("read dest"), b"tool\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&dest), 0o755);
     assert_eq!(names_in(&out), vec!["tool".to_owned()]);
     scratch.close().expect("cleanup");
@@ -605,11 +627,9 @@ type WriteFailure = (&'static str, PathBuf, (io::ErrorKind, String));
 
 #[cfg(unix)]
 fn read_only_case(dir: &Path) -> Option<WriteFailure> {
-    if dx_test_scratch::running_as_root() {
-        return None;
-    }
     fs::create_dir_all(dir).expect("mkdir");
     chmod(dir, 0o500);
+    dx_test_scratch::obey_permissions();
     Some((
         "read-only parent",
         dir.join("out.txt"),

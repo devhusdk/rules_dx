@@ -3,18 +3,12 @@
 load("//core:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "pins_hub")
-load("//ocaml/private/toolchain:repos.bzl", ocaml_toolchains = "toolchains_build")
 load("//tools/platforms/protoc:toolchains.bzl", "protoc_toolchains")
 
 visibility("private")
 
-_GENERATED = {
-    "ocaml": ocaml_toolchains,
-    "protoc": protoc_toolchains,
-}
-
 def _dx_toolchains_impl(mctx):
-    files = {"BUILD.bazel": ""} | {name + "/BUILD.bazel": build() for name, build in _GENERATED.items()} | {
+    files = {"BUILD.bazel": "", "protoc/BUILD.bazel": protoc_toolchains()} | {
         name + "/BUILD.bazel": pins_hub(name, PINS[name]["cells"].keys(), str(Label(pin["toolchain_type"])), pin["compatible_with"])
         for name, pin in TOOLCHAINS.items()
     }
@@ -31,7 +25,7 @@ def _dx_toolchains_impl(mctx):
 
 dx_toolchains = module_extension(
     implementation = _dx_toolchains_impl,
-    doc = "Declares the `dx_toolchains` hub that rules_dx registers for consumers: one package per `package` tag, per language whose toolchain() targets rules_dx generates and per dx_pins pin with a toolchain_type.",
+    doc = "Declares the `dx_toolchains` hub that rules_dx registers for consumers: one package per `package` tag, one for protoc and one per dx_pins pin with a toolchain_type.",
     tag_classes = {
         "package": tag_class(
             doc = "One package of the hub, registered as `@dx_toolchains//<name>:all`.",

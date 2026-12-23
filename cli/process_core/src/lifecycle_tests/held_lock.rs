@@ -1,7 +1,7 @@
 use super::support::{STREAM_BUDGET, Sink, never, probe_argv, streamed};
 use crate::lifecycle::{Exit, StreamGroup, StreamOutcome, run_streamed};
-use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_test_scratch::KillOnDrop;
 use dx_testing::{assert_alive_lock_released as assert_released, wait_armed};
 use std::env;
 use std::fs::{self, File};
@@ -12,7 +12,7 @@ use std::thread;
 const HELD_PARENT_ENV: &str = "DX_STREAM_HELD_PARENT_DIR";
 
 fn held_lease(path: &Path) -> File {
-    lease::acquire_shared_at(path, Duration::from_secs(10))
+    lease::acquire_shared_at(path, dx_test_wait::time_left())
         .expect("hold a shared lease")
         .into_file()
 }
@@ -22,7 +22,7 @@ fn lease_free(path: &Path) -> bool {
 }
 
 fn wait_lease_free(path: &Path) {
-    dx_test_wait::lock_free(path, Duration::from_secs(20)).unwrap();
+    dx_test_wait::lock_free(path, dx_test_wait::time_left()).unwrap();
 }
 
 fn wait_alive(lock: &Path) {
@@ -44,7 +44,7 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
     let mut spec = streamed(
         scratch.path(),
         probe_argv(&[
-            "--sleep-ms=30000",
+            "--hold",
             &format!("--gate={}", gate.display()),
             &format!("--alive-lock={}", alive.display()),
         ]),
@@ -80,7 +80,7 @@ fn streamed_held_lock_outlives_parent_in_descendant() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-gate={}", gate.display()),
             &format!("--descendant-alive-lock={}", alive.display()),
         ]),
@@ -119,7 +119,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
     let mut held_spec = streamed(
         scratch.path(),
         probe_argv(&[
-            "--sleep-ms=30000",
+            "--hold",
             &format!("--gate={}", child_gate.display()),
             &format!("--alive-lock={}", child_alive.display()),
         ]),
@@ -135,7 +135,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", sibling_alive.display()),
             &format!("--descendant-gate={}", sibling_gate.display()),
         ]),
@@ -175,7 +175,7 @@ fn streamed_without_held_is_unchanged() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", alive.display()),
             &format!("--descendant-gate={}", gate.display()),
         ]),
@@ -213,16 +213,16 @@ fn streamed_held_parent_main() {
     let descendant_gate_flag = format!("--descendant-gate={}", dir.join("stop").display());
     let flags: Vec<&str> = if cfg!(unix) {
         vec![
-            "--sleep-ms=30000",
+            "--hold",
             &gate_flag,
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &descendant_gate_flag,
             &alive_flag,
         ]
     } else {
-        vec!["--sleep-ms=30000", &alive_flag]
+        vec!["--hold", &alive_flag]
     };
     let sink = Sink::default();
     let mut spec = streamed(
@@ -238,13 +238,15 @@ fn streamed_held_parent_main() {
 
 fn crash_held_parent(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     let scratch = dx_test_scratch::tempdir(prefix);
-    let mut parent = Command::new(env::current_exe().expect("test binary"))
-        .arg("lifecycle::lifecycle_tests::held_lock::streamed_held_parent_main")
-        .arg("--exact")
-        .env(HELD_PARENT_ENV, scratch.path())
-        .stdin(Stdio::null())
-        .spawn()
-        .expect("spawn the held parent");
+    let mut parent = KillOnDrop::new(
+        Command::new(env::current_exe().expect("test binary"))
+            .arg("lifecycle::lifecycle_tests::held_lock::streamed_held_parent_main")
+            .arg("--exact")
+            .env(HELD_PARENT_ENV, scratch.path())
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("spawn the held parent"),
+    );
     let alive = scratch.path().join("alive.lock");
     wait_alive(&alive);
     parent.kill().expect("crash the held parent");

@@ -1,4 +1,4 @@
-use dx_testing::macho::unresolved_loads;
+use dx_testing_artifacts::macho::unresolved_loads;
 use std::path::{Path, PathBuf};
 
 const TOOLS: [&str; 7] = [

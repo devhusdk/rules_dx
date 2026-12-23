@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("//core:platform_key.bzl", "on_os", "strip_exe")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
@@ -63,7 +63,9 @@ def _coverage_impl(ctx):
     target = analysistest.target_under_test(env)
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    collector, _, subcommand = script.partition(" ")
+    asserts.true(env, strip_exe(collector).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.equals(env, "collect_native", subcommand)
     paths = [f.path for f in target[DefaultInfo].default_runfiles.files.to_list()]
     for key, tool in [("LLVM_COV", "llvm-cov"), ("LLVM_PROFDATA", "llvm-profdata")]:
         value = run_env.get(key, "")
@@ -79,9 +81,7 @@ def _coverage_impl(ctx):
 _coverage_test = analysistest.make(
     _coverage_impl,
     attrs = {"tools_from": attr.string(doc = "A substring the coverage tool paths must contain.")},
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-    },
+    config_settings = coverage_subject_settings(),
 )
 
 def swift_test_coverage_test(name, target_under_test, **kwargs):
@@ -91,7 +91,7 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
         size = "small",
         target_under_test = target_under_test,
         tools_from = on_os("", linux = "dx_swift", macos = "_macos", windows = "dx_swift_windows"),
-        **kwargs
+        **kwargs,
     )
 
 def _warnings_impl(ctx):
@@ -125,13 +125,15 @@ def _strict_concurrency_impl(ctx):
     actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
-        asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
+        argv = " ".join(action.argv)
+        asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + argv)
+        asserts.true(env, " -swift-version 6 " in argv, "SwiftCompile argv: " + argv)
     return analysistest.end(env)
 
 _strict_concurrency_test = analysistest.make(_strict_concurrency_impl)
 
 def swift_strict_concurrency_test(name, target_under_test, **kwargs):
-    """Asserts the SwiftCompile action passes -strict-concurrency=complete."""
+    """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
 def _index_store_impl(ctx):

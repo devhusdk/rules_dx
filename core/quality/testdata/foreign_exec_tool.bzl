@@ -14,7 +14,7 @@ _exec_platform_transition = transition(
 )
 
 def _foreign_exec_tool_impl(ctx):
-    return [DxQualityToolInfo(binary = ctx.attr.binary)]
+    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None)]
 
 foreign_exec_tool = rule(
     implementation = _foreign_exec_tool_impl,

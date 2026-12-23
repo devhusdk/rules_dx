@@ -328,8 +328,8 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
         Ok(sources) => sources,
         Err(err) => {
             return Ok(Some(at(
-                1,
-                1,
+                0,
+                0,
                 format!("dx cannot read the module sources: {err}"),
             )));
         }
@@ -367,7 +367,7 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
                         return Ok(Some(at(
                             line,
                             column,
-                            format!("{shown}:{}: {message}", source.line),
+                            format!("{}: {message}", shown_at(&shown, source.line)),
                         )));
                     }
                 }
@@ -375,6 +375,15 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
         }
     }
     Ok(None)
+}
+
+#[must_use]
+pub fn shown_at(file: &str, line: u64) -> String {
+    if line == 0 {
+        file.to_owned()
+    } else {
+        format!("{file}:{line}")
+    }
 }
 
 fn at(line: u64, column: u64, message: String) -> Problem {
@@ -443,8 +452,8 @@ fn json_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
         for body in json_bodies(modules) {
             if let Some(source) = body.get("source") {
                 out.push(ModuleSource {
-                    column: 1,
-                    line: 1,
+                    column: 0,
+                    line: 0,
                     value: source.as_str().map(str::to_owned),
                 });
             }
@@ -470,8 +479,8 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
                 .filter_map(|module| module.get("source"))
             {
                 out.push(ModuleSource {
-                    column: 1,
-                    line: 1,
+                    column: 0,
+                    line: 0,
                     value: source.as_str().map(str::to_owned),
                 });
             }
@@ -876,6 +885,27 @@ module "parent" {
             "{}",
             unreadable.message
         );
+        assert_eq!(unreadable.line, 0);
+
+        write(
+            "nested/main.tf.json",
+            r#"{"module": {"x": {"source": "hashicorp/consul/aws"}}}"#,
+        );
+        write(
+            "json.tf",
+            "module \"nested\" {\n  source = \"./nested\"\n}\n",
+        );
+        let unplaced = check_file(root, &root.join("json.tf"))
+            .expect("check")
+            .expect("problem");
+        assert_eq!((unplaced.line, unplaced.column), (2, 3));
+        assert!(
+            unplaced
+                .message
+                .starts_with("nested/main.tf.json: module source"),
+            "{}",
+            unplaced.message
+        );
 
         let _unused = check_file(root, &root.join("absent.tf")).expect_err("absent file");
     }
@@ -972,7 +1002,7 @@ run "b" {
             found,
             vec![
                 ("infra/dep.tf".to_owned(), 2, 3),
-                ("infra/root.tftest.json".to_owned(), 1, 1),
+                ("infra/root.tftest.json".to_owned(), 0, 0),
                 ("infra/tests/local.tftest.hcl".to_owned(), 3, 5),
                 ("infra/tests/remote.tftest.hcl".to_owned(), 3, 5),
             ]

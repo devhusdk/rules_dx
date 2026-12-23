@@ -176,5 +176,4 @@ with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
-platforms, Elixir targets fail toolchain resolution: Bazel finds no Elixir
-toolchain for that platform.
+platforms, Elixir targets are skipped.

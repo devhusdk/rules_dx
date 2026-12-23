@@ -2,12 +2,11 @@
 
 load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
-load("//android/private/sdk:archives.bzl", "ANDROID_NDK_CLANG_VERSION")
+load("//android/private/sdk:ndk_repo.bzl", "ANDROID_NDK_CLANG_VERSION")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
 load("//core:cells.bzl", "unsupported")
-load("//core:toolchain_hub.bzl", "toolchain_target")
 
-visibility(["//android", "//android/tests"])
+visibility(["//android/tests"])
 
 def toolchain_repo_errors(api_level, cxx_runtime):
     """Returns one error string per rejected toolchain repository selection."""
@@ -16,8 +15,6 @@ def toolchain_repo_errors(api_level, cxx_runtime):
         errors.append("android_ndk_toolchain: api_level " + str(api_level) + " is below " + str(api_floor()))
     errors.extend(android_cxx_runtime_errors(cxx_runtime))
     return errors
-
-_TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 
 _TUPLE_BUILD = """
 filegroup(
@@ -69,8 +66,7 @@ cc_toolchain(
     toolchain_config = ":config_{tuple}_{host}",
     toolchain_identifier = "ndk-{tuple}-android",
 )
-
-{toolchain}"""
+"""
 
 _HOST_BUILD = """
 filegroup(
@@ -120,14 +116,6 @@ def toolchain_build(ndks, api_level, cxx_runtime):
                 resource_dir = prebuilt + "/lib/clang/" + ANDROID_NDK_CLANG_VERSION + "/include",
                 cxx_include_dir = sysroot + "/usr/include/c++/v1",
                 ndk_sysroot = sysroot,
-                toolchain = toolchain_target(
-                    name = "ndk_cc_toolchain_{}_{}".format(name, host),
-                    exec_compatible_with = PLATFORM_CONSTRAINTS[host],
-                    target_compatible_with = info.constraints,
-                    target_settings = [_TOOLCHAINS_ON],
-                    toolchain = ":cc_toolchain_{}_{}".format(name, host),
-                    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-                ),
             ))
     chunks.extend([
         "filegroup(",

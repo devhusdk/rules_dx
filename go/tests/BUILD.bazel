@@ -35,7 +35,7 @@ ide_acquisition_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "cgo_tests.bzl",
@@ -57,5 +57,7 @@ test_suite(
         "//go/tests/fixtures/no_srcs:lib_test",
         "//go/tests/fixtures/no_srcs:lib_test_sources_test",
         "//go/tests/fixtures/testonly_binary:testonly_binary_build_test",
+        "//go/tests/fixtures/wasm:modules_build_test",
+        "//go/tests/fixtures/wasm:wasi_test",
     ],
 )

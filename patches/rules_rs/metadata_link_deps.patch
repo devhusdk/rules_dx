@@ -1,7 +1,8 @@
 Upstream: hermeticbuild/rules_rs#410
+Why: A crate's `[package.metadata.bazel] link_deps`, such as the `cxx_cc` library that `cxx` declares for its C++ half, reach the crate's `link_deps` as its `deps` already do, so a C++ binary that links a `cxx` bridge resolves the `cxxbridge1$` symbols
 --- a/rs/private/repository_utils.bzl
 +++ b/rs/private/repository_utils.bzl
-@@ -239,7 +239,7 @@
+@@ -328,7 +328,7 @@
      build_script_tools, conditional_build_script_tools = render_select(attr.build_script_tools, attr.build_script_tools_select, use_legacy_rules_rust_platforms)
      rustc_flags, conditional_rustc_flags = render_select(attr.rustc_flags, attr.rustc_flags_select, use_legacy_rules_rust_platforms)
      deps, conditional_deps = render_select(attr.deps + bazel_metadata.get("deps", []), attr.deps_select, use_legacy_rules_rust_platforms)

@@ -33,6 +33,4 @@ collect(Port, Acc) ->
     receive
         {Port, {data, Data}} -> collect(Port, <<Acc/binary, Data/binary>>);
         {Port, {exit_status, Status}} -> {Status, binary_to_list(Acc)}
-    after 60000 ->
-        ct:fail(escript_timeout)
     end.

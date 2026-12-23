@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
@@ -7,7 +8,7 @@ package(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
@@ -42,7 +43,7 @@ rust_test(
         "DX_DEFAULT_LINT": "$(rootpath :lint_default)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "@dx_crates//serde_json",
         "@rules_dx//tools/testing:dx_testing",

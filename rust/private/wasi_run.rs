@@ -48,26 +48,11 @@ fn stage_preopen(host_rel: &str) -> Result<TempDir, String> {
     Ok(stage)
 }
 
-fn copy_followed(from: &Path, to: &Path) -> io::Result<()> {
-    if !fs::metadata(from)?.is_dir() {
-        return fs::copy(from, to).map(drop);
-    }
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        copy_followed(&entry.path(), &to.join(entry.file_name()))?;
-    }
-    Ok(())
-}
-
 fn stage_data(data: &BTreeSet<String>) -> Result<TempDir, String> {
     let stage = dx_test_scratch::scratch("wasi-data")?;
     for rel in data {
         let target = stage.path().join(rlocation_key(rel));
-        target
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| copy_followed(&resolve_runfiles(rel), &target))
+        dx_tool_sys::tree::copy(&resolve_runfiles(rel), &target)
             .map_err(|error| format!("cannot stage data file {rel}: {error}"))?;
     }
     Ok(stage)
@@ -178,14 +163,5 @@ mod tests {
     fn argv_without_capabilities_names_only_the_module() {
         let argv = runtime_argv(&BTreeMap::new(), &[], Path::new("m.wasm"), &[]);
         assert_eq!(argv, ["run", "m.wasm"]);
-    }
-
-    #[test]
-    fn staged_directory_keeps_nested_files() {
-        let from = dx_test_scratch::tempdir("wasi-from");
-        let to = dx_test_scratch::tempdir("wasi-to");
-        dx_test_scratch::write_file(from.path(), "sub/a.txt", "a");
-        copy_followed(from.path(), &to.path().join("tree")).unwrap();
-        assert_eq!(dx_test_scratch::read_file(to.path(), "tree/sub/a.txt"), "a");
     }
 }

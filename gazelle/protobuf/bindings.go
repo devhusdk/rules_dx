@@ -64,10 +64,10 @@ const grpcSuffix = "_grpc"
 func bindingKinds() map[string]rule.KindInfo {
 	kinds := map[string]rule.KindInfo{}
 	for _, b := range bindings {
-		attrs := map[string]bool{"deps": true, "visibility": true, "testonly": true}
+		attrs := map[string]bool{"deps": true}
 		attr := "deps"
 		if b.kind == goKind {
-			attrs = map[string]bool{"proto": true, "importpath": true, "compilers": true, "deps": true, "testonly": true}
+			attrs = map[string]bool{"proto": true, "importpath": true, "compilers": true, "deps": true}
 			attr = "proto"
 		}
 		info := rule.KindInfo{
@@ -80,7 +80,7 @@ func bindingKinds() map[string]rule.KindInfo {
 		}
 		kinds[b.kind] = info
 		if b.grpc != nil {
-			attrs := map[string]bool{"visibility": true, "testonly": true}
+			attrs := map[string]bool{}
 			for attr := range b.grpc.attrs("", "") {
 				attrs[attr] = true
 			}
@@ -114,9 +114,7 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 			continue
 		}
 		add := func(r *rule.Rule, imp any) {
-			if lib.AttrBool("testonly") {
-				r.SetAttr("testonly", true)
-			}
+			common.InheritTestonly(args.File, kinds[LibraryKind], lib, r)
 			r.SetAttr("visibility", []string{"//visibility:public"})
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, imp)
@@ -221,22 +219,14 @@ func protoLabel(c *config.Config, pkg, name string) string {
 	return label.New(c.RepoName, pkg, name).String()
 }
 
-func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if f == nil {
-		return nil
-	}
+func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	var wrapped string
 	if r.Kind() == goKind {
 		wrapped = strings.TrimPrefix(r.AttrString("proto"), ":")
 	} else if deps := r.AttrStrings("deps"); len(deps) == 1 {
 		wrapped = strings.TrimPrefix(deps[0], ":")
 	}
-	var lib *rule.Rule
-	for _, other := range f.Rules {
-		if other.Kind() == LibraryKind && other.Name() == wrapped {
-			lib = other
-		}
-	}
+	lib := common.ExistingRule(f, LibraryKind, wrapped)
 	if lib == nil {
 		return nil
 	}
@@ -255,8 +245,7 @@ func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.Fil
 		add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
 		return specs
 	}
-	dir := filepath.Join(c.RepoRoot, f.Pkg)
-	for _, src := range lib.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, lib, "srcs") {
 		stem := common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src)))
 		switch r.Kind() {
 		case pyKind:
@@ -264,7 +253,7 @@ func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.Fil
 		case ccKind:
 			add(keyCC, stem+".pb.h")
 		case javaKind:
-			add(keyJava, files.get(filepath.Join(dir, src)).JavaPackage)
+			add(keyJava, l.source(c, f.Pkg, src).JavaPackage)
 		}
 	}
 	return specs

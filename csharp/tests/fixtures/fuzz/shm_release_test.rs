@@ -32,8 +32,14 @@ mod tests {
         );
     }
 
-    fn listed_segments() -> Vec<String> {
-        let listing = Command::new("ipcs")
+    #[cfg(target_os = "linux")]
+    fn segment_table() -> String {
+        fs::read_to_string("/proc/sysvipc/shm").expect("shared memory table")
+    }
+
+    #[cfg(target_os = "macos")]
+    fn segment_table() -> String {
+        let listing = Command::new("/usr/bin/ipcs")
             .arg("-m")
             .run_output()
             .expect("ipcs starts");
@@ -43,6 +49,10 @@ mod tests {
             stderr(&listing)
         );
         text(&listing.stdout)
+    }
+
+    fn listed_segments() -> Vec<String> {
+        segment_table()
             .lines()
             .filter_map(|line| line.split_whitespace().nth(1))
             .map(str::to_owned)

@@ -5,13 +5,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["defs.bzl"])
-
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
-        "defs.bzl",
         "validate.bzl",
     ],
     tags = ["corpus"],

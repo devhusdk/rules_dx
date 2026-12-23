@@ -1,6 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_test")
+load("@rules_julia//julia:julia_sysimage.bzl", "julia_sysimage")
 load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -12,8 +12,8 @@ load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load(":defs_tests.bzl", "julia_wrapper_contract_tests")
-load(":precompile_tests.bzl", "julia_depots")
+load(":defs_tests.bzl", "julia_shared_directories_test", "julia_wrapper_contract_tests")
+load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
 package(default_visibility = ["//visibility:private"])
@@ -29,16 +29,11 @@ _LAZY = artifact_selects(_BRANCHES, True)
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
+_WINDOWS = ["@platforms//os:windows"]
+
 _SOURCE_EXEC = ["@platforms//os:linux"]
 
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
-
-julia_pkg_resolve_test(
-    name = "coverage_resolve_test",
-    size = "small",
-    resolver = "//julia/private/coverage:resolve",
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
 
 starlark_test(
     name = "julia_src_version_test",
@@ -191,6 +186,11 @@ starlark_test(
     mode = "unit",
 )
 
+julia_shared_directories_test(
+    name = "shared_directories_test",
+    target = "//julia/private/runtime:source_julia",
+)
+
 resolved_source_julia_toolchain(
     name = "source_toolchain_resolved",
     testonly = True,
@@ -237,18 +237,82 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "launcher_test",
+    size = "small",
+    srcs = ["launcher_test.rs"],
+    data = [
+        "launcher.jl",
+        "@rules_julia//julia:current_julia_toolchain",
+        "@rules_julia//julia/private:rules_julia_common.jl",
+    ],
+    env = {
+        "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
+        "DX_LAUNCHER": "$(rlocationpath launcher.jl)",
+        "DX_RULES_JULIA_COMMON": "$(rlocationpath @rules_julia//julia/private:rules_julia_common.jl)",
+    },
+    target_compatible_with = _LINUX_X86_64,
+    toolchains = ["@rules_julia//julia:current_julia_toolchain"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 julia_depots(
-    name = "greet_depots",
+    name = "formatter_depots",
     testonly = True,
-    library = "//julia/tests/fixtures/hello:Greet",
+    library = "@dx_julia_tools//:JuliaFormatter",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
 )
 
 rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
-    target = ":greet_depots",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    targets = [":formatter_depots"],
+)
+
+julia_sysimage(
+    name = "greet_sysimage",
+    testonly = True,
+    cpu_target = "generic",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    deps = ["//julia/tests/fixtures/hello:Greet"],
+)
+
+julia_precompile_cpu_target_test(
+    name = "manifest_cpu_target_test",
+    cpu_target = "generic",
+    target = "@dx_julia_tools//:JuliaSyntax",
+)
+
+julia_depots(
+    name = "syntax_depot",
+    testonly = True,
+    library = "@dx_julia_tools//:JuliaSyntax",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
+)
+
+rust_test(
+    name = "link_time_test",
+    size = "small",
+    srcs = ["link_time_test.rs"],
+    data = [":syntax_depot"],
+    env = {"DX_DEPOT": "$(rlocationpath :syntax_depot)"},
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
+)
+
+rebuilt_identical_test(
+    name = "sysimage_identical_test",
+    size = "small",
+    given_toolchains = ["julia"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    targets = [":greet_sysimage"],
 )
 
 test_suite(
@@ -261,7 +325,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

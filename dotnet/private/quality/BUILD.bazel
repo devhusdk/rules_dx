@@ -2,12 +2,10 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//core/quality:__subpackages__",
     "//csharp:__subpackages__",
     "//dotnet:__subpackages__",
     "//fsharp:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files([
@@ -17,7 +15,7 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "dotnet.bzl",

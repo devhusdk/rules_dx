@@ -84,7 +84,7 @@ jobs:
             echo "dx-release: no deployment is tagged release; tag one or pass deployables." >&2
             exit 1
           fi
-          registry_deploys="$(bazel query --output=label "labels(registry_deploys, deps(set($(tr '\n' ' ' < "$RUNNER_TEMP/deployables.txt")), 1))")"
+          registry_deploys="$(bazel query --output=label "labels(registry_deploys, labels(config, set($(tr '\n' ' ' < "$RUNNER_TEMP/deployables.txt"))))")"
           awk 'NR == FNR { registry[$0] = 1; next } $0 in registry { print; next } { rest[++n] = $0 } END { for (i = 1; i <= n; i++) print rest[i] }' \
             <(printf '%s\n' "$registry_deploys") "$RUNNER_TEMP/deployables.txt" > "$RUNNER_TEMP/deployables.ordered.txt"
           mv "$RUNNER_TEMP/deployables.ordered.txt" "$RUNNER_TEMP/deployables.txt"

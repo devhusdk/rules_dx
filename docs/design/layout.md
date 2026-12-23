@@ -32,7 +32,7 @@ Each language owns one top-level directory. `language-skeleton.md` fixes its sha
 
 - A module extension is named after its language (`qt`, `ocaml`), or after its sub-feature if it serves one (`cuda_license`, `zig_deps`).
 - `defs.bzl` is the only file users load. `private/` holds everything else.
-- `cc`, `go`, `haskell` and `zig` each keep a `private/bench_run.rs` with only their output parser. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
+- `cc`, `go`, `haskell` and `zig` each keep a `private/bench_run.rs` with only their output parser, and Rust keeps its parser in `rust/private/tools/bench_report`. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
 - `tests/` holds the language tests, fixtures, Starlark suites and `testdata/`.
 
 ## Labels
@@ -77,7 +77,9 @@ examples/   tested examples
 - `core/` holds providers, the quality framework, `dx_wrap` and the toolchain and pins factory, and no language code.
 - `e2e/` keeps no `.dx` or `third_party/rules_dx`: the CI job writes them with this checkout's dx, and the release candidate generates them into the source archive for the BCR presubmit.
 - `ci/` holds one directory per CI system.
-- `patches/` holds upstream patches and the rules_dx registry; the patch table is generated from them.
+- `patches/` holds upstream patches. The header of each patch names its upstream and gives its reason.
+- The release archive leaves out the maintainer directories, the root's own `.bcr` and `.dx`, and every package with a test directory in its path: `fixtures`, `testdata`, `tests`, or a name that ends in `_test` or `fixture`. So a shipped package loads no `.bzl` file of a package that is left out, and only its `testonly` and `corpus` targets name one. A test helper that shipped packages load lives in `core/testing/` or `tools/testing/`.
+- Every `Cargo.toml` ships, because Cargo reads the manifest of each workspace member in the consumer's build.
 - The root holds only language directories with a `lang.json` and the directories above.
 - Every `.bzl` file is loaded, every fixture and Rust file is named by a target or a test, every `filegroup` and exported file has a user, and every directory belongs to a package.
 
@@ -111,10 +113,14 @@ examples/   tested examples
 
 - `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
-- A rule or a part of a language that runs on fewer platforms than its language has a row in `core/platforms/limits.bzl`. `compat_cases` and `unsupported` in `core/cells.bzl` take the name of the language or the row, so `dx` prints the reason when you ask for such a target.
+- A rule or a part of a language that runs on fewer platforms than its language has a row in `limits`, with its title, the platforms it runs on and the reason. The build error, the support matrix and `dx status` read the row. A row about a flag or a file of the user, not about the platform, has no `platforms`, and only the build error shows it. `compat_cases` and `unsupported` in `core/cells.bzl` take the name of the language or the row, so `dx` prints the reason when you ask for such a target.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
-- Its `quality` entry names the aspect file and its aspects. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
-- `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`.
+- Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
+- `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.
+- `quality.source_edges` maps an attribute to the rule kinds that compile the sources of the target it names, such as `crate` of `rust_test`. A check of one file follows them to those rules.
+- `docs.file_extensions` defaults to `quality.file_extensions`, and `docs.aspects` to `real_<name>_docs_aspect`.
+- `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
+- The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.
 - `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
 

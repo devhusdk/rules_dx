@@ -1,6 +1,10 @@
-"""The Apple device and simulator platforms the C toolchain hub names."""
+"""The Apple device and simulator platforms the C and Swift toolchains name."""
 
-visibility(["//apple/tests", "//cc/tests"])
+visibility([
+    "//apple/tests",
+    "//cc/tests",
+    "//swift/private/toolchain",
+])
 
 APPLE_PLATFORMS = {
     "darwin_arm64": ("osx", "aarch64", "device"),

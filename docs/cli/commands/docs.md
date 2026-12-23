@@ -70,7 +70,7 @@ With no scope, `dx docs` builds every docs target in the repository (`//...`). `
 
 A scope with no docs targets builds nothing and exits `0`.
 
-When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.dx/local/docs/index` and prints `Docs index: <path>/index.html`.
+When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
 
 Rustdoc lints from a crate's `lint_config` apply to its docs.
 
@@ -89,6 +89,7 @@ Reports: none.
 | `0` | Success. |
 | `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
 | `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
+| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. `36` with a `disk_full` error means a disk has under 1 GiB free. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 
@@ -156,8 +157,8 @@ dx docs //lib:site
 
 These libraries in scope get a shard automatically when they have none:
 
-- Rust, Go, Python, C, C++, CUDA, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
-- C# libraries with `nullable = "disable"`, and F# libraries with `generate_documentation_file = True`. Others are skipped.
+- Rust, Go, Python, C, C++, CUDA, C#, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
+- F# libraries with `generate_documentation_file = True`. Others are skipped.
 - A `javascript_library` of `.js`, `.mjs`, `.cjs` or `.jsx` files, when exactly one target in its direct `deps` gives a `tsconfig.json` with `allowJs` from the same package.
 - A `vue_library`, `svelte_library`, `astro_library` or `mdx_library`, when exactly one target in its direct `deps` gives a `tsconfig.json` from the same package.
 - An `elixir_app` or `erlang_app` that lists its sources in `srcs`.
@@ -167,7 +168,7 @@ These libraries in scope get a shard automatically when they have none:
 ### Language notes
 
 - Elixir and Erlang: only `@doc` and `%% @doc` text is read. Elixir modules marked `@moduledoc false`, functions marked `@doc false`, and Erlang functions that are not exported are skipped. Windows execution platforms get no Elixir or Erlang API docs.
-- C, C++ and CUDA: shards document the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. Linux arm64 and Windows arm64 hosts get no C, C++ or CUDA API docs.
+- C, C++ and CUDA: shards document the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the hosts that get none, and why.
 - Protobuf: a message becomes a class, a field a field, an enum and its values an enum and its variants, a service an interface, and an rpc a method. The comment above an item, or after it on the same line, is its doc text. A `map<K, V>` field shows as a map. Streaming rpcs say `stream`.
 - Avro: the `doc` attribute of the schemas is the doc text. A record becomes a class, a field a field, an enum an enum and its symbols variants, a fixed type a type alias, and a protocol message a method. Ids start with the schema namespace. `.avdl` files work too. Enum symbols carry no doc, so they are marked incomplete.
 

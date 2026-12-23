@@ -1,9 +1,5 @@
 use super::test_support::*;
-use dx_exec_core::common::{
-    CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
-    CODE_COVERAGE_BELOW_MINIMUM,
-};
-use dx_exec_core::guidance;
+use dx_error::code::ErrorCode;
 use dx_exec_test_reports::changed_lines;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -98,7 +94,7 @@ struct GateCase {
     minimum: u32,
     code: i32,
     gate: serde_json::Value,
-    error: Option<(&'static str, &'static str)>,
+    error: Option<(ErrorCode, &'static str)>,
     lines: &'static [&'static str],
 }
 
@@ -175,7 +171,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!([{"path": "src/a.py", "line": 2}]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                ErrorCode::ChangedLineBelowMinimum,
                 "changed-line coverage 50.00% (1/2 lines) below minimum 80% against merge-base abc123",
             )),
             lines: &["changed_line_uncovered: src/a.py:2"],
@@ -195,7 +191,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!([{"path": "src/a.py", "line": 2}]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                ErrorCode::ChangedLineBelowMinimum,
                 "changed-line coverage 0.00% (0/1 lines) below minimum 100% against merge-base abc123",
             )),
             lines: &["changed_line_uncovered: src/a.py:2"],
@@ -245,7 +241,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!(["src/b.py"]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_INCOMPLETE,
+                ErrorCode::ChangedLineIncomplete,
                 "changed sources absent from the coverage report against merge-base abc123: src/b.py",
             )),
             lines: &[],
@@ -265,7 +261,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!(["src/b.py"]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_INCOMPLETE,
+                ErrorCode::ChangedLineIncomplete,
                 "changed sources absent from the coverage report against merge-base abc123: src/b.py",
             )),
             lines: &[],
@@ -285,7 +281,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!([{"path": "src/n.py", "line": 2}]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                ErrorCode::ChangedLineBelowMinimum,
                 "changed-line coverage 50.00% (1/2 lines) below minimum 60% against merge-base abc123",
             )),
             lines: &["changed_line_uncovered: src/n.py:2"],
@@ -305,7 +301,7 @@ fn gate_cases() -> Vec<GateCase> {
                 serde_json::json!([{"path": "src/n.py", "line": 2}]),
             ),
             error: Some((
-                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                ErrorCode::ChangedLineBelowMinimum,
                 "changed-line coverage 50.00% (1/2 lines) below minimum 60% against merge-base abc123",
             )),
             lines: &["changed_line_uncovered: src/n.py:2"],
@@ -321,7 +317,7 @@ fn gate_cases() -> Vec<GateCase> {
             code: 1,
             gate: gate("unavailable", unresolved, 80, (0, 0)),
             error: Some((
-                CODE_CHANGED_LINE_UNAVAILABLE,
+                ErrorCode::ChangedLineUnavailable,
                 "cannot find the default branch: tried origin/HEAD, origin/main, main, origin/master, master",
             )),
             lines: &[],
@@ -341,7 +337,7 @@ fn gate_cases() -> Vec<GateCase> {
             code: 1,
             gate: gate("unavailable", unresolved, 80, (0, 0)),
             error: Some((
-                CODE_CHANGED_LINE_UNAVAILABLE,
+                ErrorCode::ChangedLineUnavailable,
                 "git history is shallow: fetch full history with `git fetch --unshallow`",
             )),
             lines: &[],
@@ -362,7 +358,7 @@ fn gate_cases() -> Vec<GateCase> {
             code: 1,
             gate: gate("unavailable", AGAINST, 80, (0, 0)),
             error: Some((
-                CODE_CHANGED_LINE_UNAVAILABLE,
+                ErrorCode::ChangedLineUnavailable,
                 "git diff failed: no Git diagnostic (exit 1)",
             )),
             lines: &[],
@@ -412,10 +408,10 @@ fn errors(out: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn owned(error: Option<(&str, &str)>) -> Vec<(String, String)> {
+fn owned(error: Option<(ErrorCode, &str)>) -> Vec<(String, String)> {
     error
         .iter()
-        .map(|&(code, message)| (code.to_owned(), message.to_owned()))
+        .map(|&(code, message)| (code.name().to_owned(), message.to_owned()))
         .collect()
 }
 
@@ -436,12 +432,11 @@ fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
         let expected: String = case
             .error
             .iter()
-            .map(|(error_code, message)| format!("dx: {message} ({error_code})\n"))
+            .map(|(error_code, message)| format!("dx: {message} ({})\n", error_code.name()))
             .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
             .chain(
                 case.error
-                    .and_then(|(error_code, _)| guidance::next_action(error_code))
-                    .map(|next| format!("{next}\n")),
+                    .map(|(error_code, _)| format!("{}\n", error_code.next())),
             )
             .collect();
         assert_eq!(gate_text, expected, "{}", case.name);
@@ -484,7 +479,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
         .expect("coverage phase");
     let runner = harness_101.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) = super::workflow::execute_workflow_phase(
+    let (code, _, _) = dx_exec_workflow::execute_workflow_phase(
         &phase,
         harness_101.env(&runner, &mut out, &mut err),
     );
@@ -495,7 +490,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
             .iter()
             .map(|(error_code, _)| error_code.as_str())
             .collect::<Vec<_>>(),
-        vec![CODE_COVERAGE_BELOW_MINIMUM],
+        vec![ErrorCode::CoverageBelowMinimum.name()],
         "{out_2}"
     );
 }
@@ -512,14 +507,14 @@ fn without_the_flag_dx_runs_no_git() {
         "{out}"
     );
     let gate_codes = [
-        CODE_CHANGED_LINE_BELOW_MINIMUM,
-        CODE_CHANGED_LINE_INCOMPLETE,
-        CODE_CHANGED_LINE_UNAVAILABLE,
+        ErrorCode::ChangedLineBelowMinimum,
+        ErrorCode::ChangedLineIncomplete,
+        ErrorCode::ChangedLineUnavailable,
     ];
     assert!(
         !event_codes(&events)
             .iter()
-            .any(|found| gate_codes.contains(found)),
+            .any(|found| gate_codes.iter().any(|gate| gate.name() == *found)),
         "{out}"
     );
 }
@@ -547,7 +542,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("outside.py", "a = 2\n");
     drop(git(&["commit", "--quiet", "-am", "rename"]));
     write("ws/src/my file.py", "x = 1\ny = 2\n");
-    write("ws/.dx/local/state.txt", "ignored\n");
+    write("ws/.cache/dx/state.txt", "ignored\n");
     let workspace = root.join("ws");
     let (branch, base) =
         base::named_base(&workspace, &RealGit).unwrap_or_else(|_| panic!("merge-base"));
@@ -596,9 +591,8 @@ fn unreadable_untracked_source_is_unavailable() {
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
     fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
-    let Err(unreadable) = fs::read(&full) else {
-        return;
-    };
+    dx_test_scratch::obey_permissions();
+    let unreadable = fs::read(&full).expect_err("the mode forbids reading");
     script(&harness, &changes("", "src/n.py\0"));
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
@@ -611,7 +605,7 @@ fn unreadable_untracked_source_is_unavailable() {
     assert_eq!(
         errors(&out),
         vec![(
-            CODE_CHANGED_LINE_UNAVAILABLE.to_owned(),
+            ErrorCode::ChangedLineUnavailable.name().to_owned(),
             format!("src/n.py: {unreadable}")
         )],
         "{out}"

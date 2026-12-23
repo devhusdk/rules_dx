@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1014
+Why: A platform of the index also matches the target platforms that carry no libc constraint when its libc is the default one, so a build for the host platform (`@platforms//host:host`) takes the prebuilt runtimes. A Windows platform matches only the MSVC ABI with the UCRT, libc++ and the dynamic CRT, so `msvcstl`, MinGW and `static_link_msvcrt` builds take the runtimes from source (upstream: hermeticbuild/hermetic-llvm#1016; drop when an llvm release has it)
 
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel

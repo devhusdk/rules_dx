@@ -29,6 +29,7 @@ ruby_binary(
 
 dx_direct_sources_test(
     name = "main_outside_srcs_quality_test",
+    size = "small",
     expected = {"ruby": [
         "hello.rb",
         "main_outside_srcs.rb",
@@ -53,6 +54,13 @@ ruby_test(
     deps = [":hello_lib"],
 )
 
+ruby_test(
+    name = "strict_warnings_test",
+    size = "small",
+    srcs = ["strict_warnings_test.rb"],
+    main = "strict_warnings_test.rb",
+)
+
 instrumented_files_test(
     name = "hello_lib_instrumented_files_test",
     size = "small",
@@ -71,7 +79,7 @@ instrumented_files_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

@@ -114,6 +114,7 @@ scala_library(
     srcs = ["ScalaMissingDep.scala"],
     tags = ["manual"],
     unused_dependency_checker_mode = "off",
+    warnings_as_errors = False,
     deps = [":sc_wrapper"],
 )
 

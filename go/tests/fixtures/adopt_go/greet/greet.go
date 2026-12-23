@@ -1,4 +1,3 @@
-// Package greet greets by name.
 package greet
 
 import "fmt"

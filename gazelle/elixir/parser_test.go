@@ -121,6 +121,16 @@ func TestParseReferencesAliasScope(t *testing.T) {
 			want: []string{"Bar", "Foo.Bar"},
 		},
 		{
+			name: "require names an alias",
+			src:  "defmodule A do\n  require Foo.Macros, as: M\n  M.go()\nend\n",
+			want: []string{"Foo.Macros"},
+		},
+		{
+			name: "several modules of one parent",
+			src:  "defmodule A do\n  require Foo.{Bar, Baz}\n  import Foo.{One, Two.Three}\n  use(Foo.Parens)\n  alias(Other.Util)\n  Util.go()\nend\n",
+			want: []string{"Foo.Bar", "Foo.Baz", "Foo.One", "Foo.Parens", "Foo.Two.Three", "Other.Util"},
+		},
+		{
 			name: "function alias ends with the function",
 			src:  "defmodule A do\n  def f do\n    alias Foo.Bar\n    Bar.go()\n  end\n  def g, do: Bar.run()\nend\n",
 			want: []string{"Bar", "Foo.Bar"},

@@ -7,19 +7,11 @@ mod tests {
     use std::fs;
     use std::process::Command;
 
-    use dx_testing::{env_file, env_text, read_runfiles};
+    use dx_testing::{env_file, env_text, read_runfiles, workflow_files};
     use input_validation::{MATRIX_CHECKS, Run, aggregate, hosts};
     use serde_json::Value;
 
-    const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
-    const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
     const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
-    const HOST_WORKFLOWS: [&str; 4] = [
-        ".github/workflows/evidence.yml",
-        ".github/workflows/release-cells.yml",
-        ".github/workflows/release-consumer.yml",
-        ".github/workflows/release.yml",
-    ];
     const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
     const INPUTS: [&str; 4] = [
         "DX_PLATFORMS",
@@ -28,8 +20,6 @@ mod tests {
         "DX_BENCH_MAX_REGRESSION",
     ];
 
-    #[cfg(unix)]
-    const PRESET_STEP: &str = "Write the Bazel preset layers";
     #[cfg(unix)]
     const AGGREGATE_STEP: &str = "Fail unless every selected check succeeded or was superseded";
     const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
@@ -646,6 +636,11 @@ mod tests {
     fn host_copies(path: &str, text: &str) -> Vec<String> {
         let document = ci_workflow::parse(path, text).unwrap();
         let mut problems = Vec::new();
+        if let Some(list) = document["env"]["PLATFORMS"].as_str()
+            && !serde_json::from_str(list).is_ok_and(|literal: Value| lists_every_host(&literal))
+        {
+            problems.push(format!("{path} env PLATFORMS does not list every host"));
+        }
         for (id, job) in document["jobs"].as_object().into_iter().flatten() {
             let matrix = &job["strategy"]["matrix"];
             if matrix["platform"].is_array() {
@@ -672,18 +667,11 @@ mod tests {
         problems
     }
 
-    fn host_drift(workflows: &[(&str, String)], consumer: &str, actionlint: &str) -> Vec<String> {
-        let mut problems = Vec::new();
-        for &(path, ref text) in workflows {
-            let document = ci_workflow::parse(path, text).unwrap();
-            if document["jobs"]["hosts"]["uses"].as_str()
-                != Some(format!("./{HOSTS_WORKFLOW}").as_str())
-            {
-                problems.push(format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"));
-            }
-            problems.extend(host_copies(path, text));
-        }
-        problems.extend(host_copies(CONSUMER_WORKFLOW, consumer));
+    fn host_drift(workflows: &[(String, String)], actionlint: &str) -> Vec<String> {
+        let mut problems: Vec<String> = workflows
+            .iter()
+            .flat_map(|(path, text)| host_copies(path, text))
+            .collect();
         let labels: Vec<&str> = actionlint
             .lines()
             .filter_map(|line| line.trim().strip_prefix("- "))
@@ -694,90 +682,90 @@ mod tests {
         problems
     }
 
-    fn copies() -> (Vec<(&'static str, String)>, String, String) {
-        (
-            HOST_WORKFLOWS
+    fn workflow_texts() -> Vec<(String, String)> {
+        workflow_files()
+            .into_iter()
+            .map(|path| {
+                let text = read_runfiles(&path);
+                (path, text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn workflows_match_the_host_table() {
+        assert_eq!(
+            host_drift(&workflow_texts(), &read_runfiles(ACTIONLINT_CONFIG)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn host_drift_catches_a_changed_copy() {
+        let workflows = workflow_texts();
+        let actionlint = read_runfiles(ACTIONLINT_CONFIG);
+        let edited = |from: &str, to: &str| {
+            let files: Vec<(String, String)> = workflows
                 .iter()
-                .map(|path| (*path, read_runfiles(path)))
-                .collect(),
-            read_runfiles(CONSUMER_WORKFLOW),
-            read_runfiles(ACTIONLINT_CONFIG),
-        )
-    }
-
-    #[test]
-    fn workflows_read_the_host_table() {
-        let (workflows, consumer, actionlint) = copies();
-        assert_eq!(
-            host_drift(&workflows, &consumer, &actionlint),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            host_copies(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn host_drift_catches_a_copied_host_list() {
-        let (workflows, consumer, actionlint) = copies();
-        let mut caught = Vec::new();
-        let mut catches = |files: &[(&str, String)], consumer_text: &str, lint_config: &str| {
-            caught.push(host_drift(files, consumer_text, lint_config));
+                .map(|(path, text)| (path.clone(), text.replacen(from, to, 1)))
+                .collect();
+            host_drift(&files, &actionlint)
         };
-        let edit = |from: &str, to: &str| -> Vec<(&'static str, String)> {
-            workflows
+        let names: Vec<&str> = hosts().iter().map(|&(name, _)| name).collect();
+        let every_host = format!(r#"'["{}"]'"#, names.join(r#"",""#));
+        let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
+        let fanned_out = [
+            (".github/workflows/ci.yml", "check"),
+            (".github/workflows/prebuilt.yml", "build"),
+            (".github/workflows/release-cells.yml", "cell"),
+            (".github/workflows/release-consumer.yml", "consumer"),
+            (".github/workflows/release-tools.yml", "haskell"),
+            (".github/workflows/release.yml", "prebuilt"),
+            (".github/workflows/tested-merge-round.yml", "check"),
+        ];
+        let jobs = |problem: &str| -> Vec<String> {
+            fanned_out
                 .iter()
-                .map(|&(path, ref text)| (path, text.replacen(from, to, 1)))
+                .map(|&(path, job)| format!("{path} job {job} {problem}"))
                 .collect()
         };
-        let listed = edit(
-            "platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}",
-            "platform: [linux_x86_64, macos_arm64]",
-        );
-        catches(&listed, &consumer, &actionlint);
-        let mapped = edit(
-            "runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}",
-            "runs-on: ${{ fromJSON('{\"linux_x86_64\":\"ubuntu-latest\"}')[matrix.platform] }}",
-        );
-        catches(&mapped, &consumer, &actionlint);
-        let unhosted = edit(
-            "uses: ./.github/workflows/hosts.yml",
-            "uses: ./.github/workflows/x.yml",
-        );
-        catches(&unhosted, &consumer, &actionlint);
-        let copied = consumer.replacen(
-            "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
-            "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",
-            1,
-        );
-        catches(&workflows, &copied, &actionlint);
-        let patched = actionlint.replace("macos-15-intel", "x");
-        catches(&workflows, &read_runfiles(CONSUMER_WORKFLOW), &patched);
-        let jobs = |problem: &str| {
-            [
-                (".github/workflows/release-cells.yml", "cell"),
-                (".github/workflows/release-consumer.yml", "consumer"),
-                (".github/workflows/release.yml", "prebuilt"),
-            ]
-            .map(|(path, job)| format!("{path} job {job} {problem}"))
-            .to_vec()
-        };
-        let no_hosts_job: Vec<String> = HOST_WORKFLOWS
-            .iter()
-            .map(|path| format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"))
-            .collect();
         assert_eq!(
-            caught,
-            [
-                jobs("lists its platforms"),
-                jobs("maps platforms to runners itself"),
-                no_hosts_job,
-                vec![format!(
-                    "{CONSUMER_WORKFLOW} job checks copies runner labels"
-                )],
-                vec![format!("{ACTIONLINT_CONFIG} labels miss a runner")],
-            ]
+            edited(&axis, "platform: [linux_x86_64, macos_arm64]"),
+            jobs("lists its platforms")
+        );
+        assert_eq!(
+            edited(&axis, r#"platform: ${{ fromJSON('["linux_x86_64"]') }}"#),
+            jobs("lists platforms but not every host")
+        );
+        let mut mapped = jobs("maps platforms to runners itself");
+        mapped.insert(
+            1,
+            ".github/workflows/evidence.yml job evidence maps platforms to runners itself"
+                .to_owned(),
+        );
+        assert_eq!(
+            edited(r#""macos_arm64":"macos-15""#, r#""macos_arm64":"x""#),
+            mapped
+        );
+        assert_eq!(
+            edited(
+                &format!("PLATFORMS: {every_host}"),
+                r#"PLATFORMS: '["linux_x86_64"]'"#
+            ),
+            [".github/workflows/release.yml env PLATFORMS does not list every host"]
+        );
+        assert_eq!(
+            edited(
+                "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
+                "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",
+            ),
+            [format!(
+                "{CONSUMER_WORKFLOW} job checks copies runner labels"
+            )]
+        );
+        assert_eq!(
+            host_drift(&workflows, &actionlint.replace("macos-15-intel", "x")),
+            [format!("{ACTIONLINT_CONFIG} labels miss a runner")]
         );
     }
 
@@ -931,15 +919,6 @@ mod tests {
             .unwrap()
             .1;
         let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
-        let checks = &jobs
-            .iter()
-            .find(|&entry| {
-                let id = &entry.0;
-                id == "checks"
-            })
-            .unwrap()
-            .1;
-        let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
         let dx_ci = &jobs
             .iter()
             .find(|&entry| {
@@ -949,11 +928,7 @@ mod tests {
             .unwrap()
             .1;
         let aggregate_step = step_named(dx_ci, AGGREGATE_STEP).expect("dx-ci runs the helper");
-        for (job, step) in [
-            ("validate", validate_step),
-            ("preset", preset),
-            ("dx-ci", aggregate_step),
-        ] {
+        for (job, step) in [("validate", validate_step), ("dx-ci", aggregate_step)] {
             let flags = bazel_args_of(job, step, config);
             assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
             assert!(!flags.contains("--config="), "{job}: {flags}");

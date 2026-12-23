@@ -40,3 +40,26 @@ def render_unsupported_target(labels, name = UNSUPPORTED_TARGET):
         "    target_compatible_with = {},".format(repr(labels)),
         ")",
     ])
+
+def render_probe_hub(toolchains, probe):
+    """Returns the BUILD text of a hub with one alias per name in toolchains, a dict of name to label: a toolchain_probe of that name when the config_setting probe matches, else the label."""
+    blocks = [
+        'load("@rules_dx//core:toolchain_probe.bzl", "toolchain_probe")',
+        'package(default_visibility = ["//visibility:public"])',
+    ]
+    for name, toolchain in toolchains.items():
+        blocks += [
+            "\n".join([
+                "toolchain_probe(",
+                "    name = {},".format(repr("probe_" + name)),
+                "    toolchain = {},".format(repr(name)),
+                ")",
+            ]),
+            "\n".join([
+                "alias(",
+                "    name = {},".format(repr(name)),
+                "    actual = {},".format(render_select([(probe, ":probe_" + name)], toolchain)),
+                ")",
+            ]),
+        ]
+    return "\n\n".join(blocks) + "\n"

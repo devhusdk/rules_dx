@@ -4,12 +4,13 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::base::base_text;
-use crate::exception::{ExceptionProblem, check_expiry, line_of, toml_message};
+use crate::exception::{ExceptionProblem, check_expiry, toml_line, toml_message};
 use crate::license_expr::Tier;
 use crate::vuln;
 use dx_config::conventions;
 use dx_config::conventions::ConventionProblem;
 use dx_config::conventions::pattern_covers;
+use dx_error::line_at;
 use toml::de;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -47,7 +48,10 @@ pub enum PolicyProblem {
     )]
     ExceptionObsolete { license: String, package: String },
     #[error("invalid license.toml: {message}")]
-    InvalidLicensesToml { message: String },
+    InvalidLicensesToml {
+        line: Option<usize>,
+        message: String,
+    },
     #[error("inventory text for package {package:?} is invalid: {message}")]
     InventoryText { message: String, package: String },
     #[error("license {identity:?} is listed in more than one policy list")]
@@ -417,14 +421,19 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
 }
 
 fn parse_file(text: &str) -> Result<LicensesFile, PolicyProblem> {
-    toml::from_str(text).map_err(|error: de::Error| PolicyProblem::InvalidLicensesToml {
-        message: toml_message(text, &error, error.message().to_owned()),
+    toml::from_str(text).map_err(|error: de::Error| {
+        let line = toml_line(text, &error);
+        PolicyProblem::InvalidLicensesToml {
+            line,
+            message: toml_message(line, error.message()),
+        }
     })
 }
 
 #[inline]
 pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem> {
     let base_text = base_text("licenses").ok_or_else(|| PolicyProblem::InvalidLicensesToml {
+        line: None,
         message: "the licenses base is missing".to_owned(),
     })?;
     let base = parse_file(base_text)?;
@@ -450,7 +459,7 @@ fn build_policy(
             .exception
             .into_iter()
             .map(|entry| {
-                let line = line_of(text, entry.span().start);
+                let line = line_at(text, entry.span().start);
                 LicenseException {
                     line,
                     ..entry.into_inner()
@@ -483,6 +492,7 @@ fn build_policy(
     {
         let problem = ConventionProblem::BadPattern { value: bad.clone() };
         return Err(PolicyProblem::InvalidLicensesToml {
+            line: None,
             message: format!("[distribution] internal: {problem}"),
         });
     }

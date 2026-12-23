@@ -5,11 +5,9 @@ mod tests;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use dx_error::DxError;
-use dx_exec_core::common::{
-    CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, Env, check_stdout_write, emit_built, emit_event,
-    report_dx_error,
-};
-use dx_exec_core::notice_codes::CODE_SECURITY_VERIFIED;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
+use dx_exec_core::common::{Env, check_stdout_write, emit_built, emit_event, report_dx_error};
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_plan::args::Invocation;
@@ -196,7 +194,7 @@ fn emit_lines(output: OutputMode, out: &mut dyn Write, lines: &[String]) -> i32 
         for line in lines {
             let notice = notice_event(&NoticeEvent {
                 related_command: Some("security".to_owned()),
-                ..NoticeEvent::info(CODE_SECURITY_VERIFIED, line.clone())
+                ..NoticeEvent::info(NoticeCode::SecurityVerified, line.clone())
             });
             if let Err(exit) = emit_built(out, notice) {
                 return exit;
@@ -302,14 +300,14 @@ pub fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     } = env;
     let output = invocation.output;
     let usage = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
-        report_dx_error(output, stdout, stderr, CODE_INVALID_ARGUMENTS, error)
+        report_dx_error(output, stdout, stderr, ErrorCode::InvalidArguments, error)
     };
     let failed = |stdout: &mut dyn Write, stderr: &mut dyn Write, message: String| {
         report_dx_error(
             output,
             stdout,
             stderr,
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             &DxError::failure(message),
         )
     };

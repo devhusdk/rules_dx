@@ -69,16 +69,9 @@ impl AddRequest {
     }
 
     fn exact_version(&self) -> Result<String, AddError> {
-        match self.version {
-            WidenVersion::Semver(ref version) => Ok(version.to_string()),
-            WidenVersion::GitTag(_)
-            | WidenVersion::GitCommit(_)
-            | WidenVersion::Gem(_)
-            | WidenVersion::Cpan(_)
-            | WidenVersion::Opam(_)
-            | WidenVersion::Release(_)
-            | WidenVersion::Digest(_) => Err(self.unsupported("expected exact semver".to_owned())),
-        }
+        self.version
+            .exact()
+            .ok_or_else(|| self.unsupported("expected exact semver".to_owned()))
     }
 
     #[must_use]

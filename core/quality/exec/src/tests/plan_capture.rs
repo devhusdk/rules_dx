@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, stage, temp};
 use crate::schema::{
-    Capture, CleanReport, Convergence, ParsePlan, ParseStage, Plan, Run, Runfiles, SCHEMA_VERSION,
-    SCRATCH, Step,
+    Capture, CleanReport, Convergence, ParsePlan, ParseStage, Plan, Report, Results, Run, Runfiles,
+    SCHEMA_VERSION, SCRATCH, StdoutTo, Step, UpstreamReports,
 };
 use alloc::collections::BTreeMap;
 
@@ -44,10 +44,16 @@ fn plan_and_capture_round_trip() {
         files: None,
         command: command("stat"),
         if_ok: true,
-        optional: false,
         rendered: None,
-        result_codes: vec![0, 1],
-        stdout_to: Some(format!("{SCRATCH}/out.txt")),
+        results: Results {
+            codes: vec![0, 1],
+            phrases: Vec::new(),
+            report: Report::Json,
+        },
+        stdout_to: Some(StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/out.txt"),
+        }),
     });
     assert_eq!(
         Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
@@ -62,6 +68,11 @@ fn plan_and_capture_round_trip() {
         planned_fix.outputs_only = true;
         planned_fix.match_newlines = true;
         planned_fix.quiet_stderr = true;
+        planned_fix.results = Results {
+            codes: vec![0, 2],
+            phrases: vec!["1 problem".to_owned()],
+            report: Report::Files,
+        };
         planned_fix.crash = vec!["# errors occurred:".to_owned()];
         planned_fix.command.make_dirs = vec![format!("{SCRATCH}/d")];
         planned_fix.command.make_files = vec![(format!("{SCRATCH}/f"), "t".to_owned())];
@@ -106,7 +117,12 @@ fn a_parse_plan_round_trips_and_refuses_another_schema() {
                 files: vec!["a.toml".to_owned()],
                 parsers: vec!["taplo".to_owned()],
                 per_file_on_failure: true,
+                subject: Some("layout".to_owned()),
                 tool: "taplo".to_owned(),
+                upstream: Some(UpstreamReports {
+                    files: vec![("dx-fsc/net8.0/exit".to_owned(), "out/exit".to_owned())],
+                    reports: vec!["out/net8.0.log".to_owned()],
+                }),
             },
             ParseStage::default(),
         ],

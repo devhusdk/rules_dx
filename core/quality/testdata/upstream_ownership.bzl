@@ -72,6 +72,10 @@ subject //core/quality/testdata:upstream_cc_generated_subject
 field error=(none)
 field ownership=(empty)
 field recognized=True
+subject //core/quality/testdata:upstream_cc_no_context_generated_subject
+field error=(none)
+field ownership=(empty)
+field recognized=True
 subject //core/quality/testdata:upstream_cc_sourceless_subject
 field error=(none)
 field ownership=(empty)

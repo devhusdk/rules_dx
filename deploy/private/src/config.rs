@@ -1,4 +1,3 @@
-use core::error::Error;
 use core::fmt;
 use dx_error::stdio::counted;
 use std::ffi::OsString;
@@ -266,6 +265,8 @@ pub(crate) struct PubConfig {
     #[serde(default)]
     pub dart_rloc: String,
     #[serde(default)]
+    pub flutter_apitool_rloc: String,
+    #[serde(default)]
     pub flutter_dart_rloc: String,
     #[serde(default)]
     pub flutter_root_rloc: String,
@@ -423,63 +424,22 @@ pub fn check_deploy_config(text: &str) -> serde_json::Result<()> {
     serde_json::from_str::<DeployConfig>(text).map(drop)
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ConfigError {
+    #[error("invalid deploy config {}: {source}", .path.display())]
     Invalid {
         path: PathBuf,
         source: serde_json::Error,
     },
+    #[error("{DEPLOY_CONFIG_ENV} is not valid UTF-8: {}", .0.to_string_lossy())]
     NotUtf8(OsString),
-    Read {
-        path: PathBuf,
-        source: io::Error,
-    },
-    Unresolved {
-        rloc: String,
-        source: io::Error,
-    },
+    #[error("cannot read deploy config {}: {source}", .path.display())]
+    Read { path: PathBuf, source: io::Error },
+    #[error("cannot resolve {DEPLOY_CONFIG_ENV} '{rloc}': {source}")]
+    Unresolved { rloc: String, source: io::Error },
+    #[error("{DEPLOY_CONFIG_ENV} not set: run with bazel run or dx deploy")]
     Unset,
-}
-
-impl fmt::Display for ConfigError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Invalid {
-                ref path,
-                ref source,
-            } => write!(f, "invalid deploy config {}: {source}", path.display()),
-            Self::NotUtf8(ref raw) => write!(
-                f,
-                "{DEPLOY_CONFIG_ENV} is not valid UTF-8: {}",
-                raw.to_string_lossy()
-            ),
-            Self::Read {
-                ref path,
-                ref source,
-            } => write!(f, "cannot read deploy config {}: {source}", path.display()),
-            Self::Unresolved {
-                ref rloc,
-                ref source,
-            } => write!(f, "cannot resolve {DEPLOY_CONFIG_ENV} '{rloc}': {source}"),
-            Self::Unset => write!(
-                f,
-                "{DEPLOY_CONFIG_ENV} not set: run with bazel run or dx deploy"
-            ),
-        }
-    }
-}
-
-impl Error for ConfigError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Invalid { ref source, .. } => Some(source),
-            Self::Read { ref source, .. } | Self::Unresolved { ref source, .. } => Some(source),
-            Self::NotUtf8(_) | Self::Unset => None,
-        }
-    }
 }
 
 #[inline]
@@ -721,6 +681,7 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 baseline: &pub_config.api_baseline,
                 dart_rloc: &pub_config.dart_rloc,
                 apitool_rloc: &pub_config.apitool_rloc,
+                flutter_apitool_rloc: &pub_config.flutter_apitool_rloc,
                 flutter_dart_rloc: &pub_config.flutter_dart_rloc,
                 flutter_root_rloc: &pub_config.flutter_root_rloc,
                 package_dir: &pub_config.package_dir,
@@ -1238,7 +1199,12 @@ mod tests {
         let present = Env::from([(DEPLOY_CONFIG_ENV, text.as_str())]);
         let config = load_deploy_config::<DeployConfig>(&present);
         assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
-        let absent = Env::from([(DEPLOY_CONFIG_ENV, "/dx-absent/demo.deploy.json")]);
+        let missing = dir
+            .path()
+            .join("absent.json")
+            .to_string_lossy()
+            .into_owned();
+        let absent = Env::from([(DEPLOY_CONFIG_ENV, missing.as_str())]);
         let error = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
         assert!(matches!(error, ConfigError::Read { .. }), "{error:?}");
     }

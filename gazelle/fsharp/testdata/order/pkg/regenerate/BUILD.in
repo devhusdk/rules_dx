@@ -1,0 +1,18 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
+
+genrule(
+    name = "make_build_info",
+    outs = ["BuildInfo.fs"],
+    cmd = "echo 'module Demo.BuildInfo' > $@",
+)
+
+fsharp_library(
+    name = "regenerate",
+    # do not sort: F# compile order, dependencies first
+    srcs = [
+        "Old.fs",
+        "BuildInfo.fs",
+        "B.fs",
+    ],
+    visibility = ["//visibility:public"],
+)

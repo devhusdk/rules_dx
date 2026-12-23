@@ -1,10 +1,11 @@
 """Default label of each quality tool label_flag in //config."""
 
-visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//rego/private"])
+visibility(["//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
 
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
     "tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",
+    "tool_asciidoctor": ":no_asciidoctor",
     "tool_ast_grep": "@dx_tools//:ast_grep",
     "tool_avro": "//java/private/quality/tools:avro_tools",
     "tool_bicep": "@dx_tools//:bicep",
@@ -56,12 +57,12 @@ TOOL_DEFAULTS = {
     "tool_latexindent": "@dx_tools//:latexindent",
     "tool_luals": "//lua/private/tools:luals",
     "tool_lychee": "@dx_tools//:lychee",
-    "tool_markdown_check": "@dx_prebuilt//:quality_markdown",
+    "tool_markdown_check": "@dx_prebuilt//dx:quality_markdown",
     "tool_mbake": "@dx_prebuilt//:python_tool_mbake",
     "tool_mix_format": "//elixir/private/tools:mix_format",
     "tool_modfmt": "@dx_prebuilt//:dx_modfmt",
     "tool_nixfmt": "//core/quality/tools/nixfmt/bin:nixfmt",
-    "tool_notebook_outputs": "@dx_prebuilt//:quality_notebook",
+    "tool_notebook_outputs": "@dx_prebuilt//dx:quality_notebook",
     "tool_opa": "@dx_tools//:opa",
     "tool_ormolu": "//haskell/private/tools/ormolu/bin",
     "tool_perlcritic": "//perl/private/tools:perlcritic",
@@ -93,7 +94,8 @@ TOOL_DEFAULTS = {
     "tool_stylua": "@dx_tools//:stylua",
     "tool_swift_format": ":no_swift_format",
     "tool_swift_lint": ":no_swift_lint",
-    "tool_taplo": "@dx_tools//:taplo",
+    "tool_swiftlint": "@dx_tools//:swiftlint",
+    "tool_taplo": "//core/quality/tools/taplo:taplo",
     "tool_terraform": "@dx_tools//:terraform",
     "tool_tflint": "@dx_tools//:tflint",
     "tool_thrift": "@dx_prebuilt//:thrift",
@@ -106,7 +108,7 @@ TOOL_DEFAULTS = {
     "tool_typstyle": "@dx_tools//:typstyle",
     "tool_vale": "@dx_tools//:vale",
     "tool_weeder": "//haskell/private/tools/weeder/bin",
-    "tool_xml_check": "@dx_prebuilt//:quality_xml",
+    "tool_xml_check": "@dx_prebuilt//dx:quality_xml",
     "tool_yamlfmt": "@dx_tools//:yamlfmt",
     "tool_yamllint": "@dx_prebuilt//:python_tool_yamllint",
     "tool_zanuda": "//ocaml/private/quality:zanuda_tool",

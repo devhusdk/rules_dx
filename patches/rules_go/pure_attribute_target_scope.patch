@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4858
+Why: `go_transition` keeps the `pure` attribute in a private target-scoped setting instead of the universal `//go/config:pure`, and `go_config` reads the attribute when it is set and the flag otherwise. A `go_binary` or `go_test` with `pure = "on"` then builds its exec tools, the Go SDK and the C++ toolchain in the exec configuration every other target uses, instead of one that differs in `pure` and `original_pure` and analyzed about 1600 actions again. `//patches/rules_go/tests:pure_attribute_exec_tools_shared_test` checks a `pure = "on"` binary links without cgo and a sibling without the attribute with cgo, both with the shared exec Go SDK
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
 @@ -104,7 +104,7 @@

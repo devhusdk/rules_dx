@@ -3,7 +3,7 @@
 load("@rules_haskell//haskell:providers.bzl", _HaskellInfo = "HaskellInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 
 visibility(["//core/quality/testdata"])
 
@@ -14,7 +14,7 @@ def _haskell_docs_shard(target, ctx):
         return None
     if ctx.toolchains[HASKELL_TOOLCHAIN] == None or not target[_HaskellInfo].source_files:
         return None
-    return haskell_shard_action(ctx, target[_HaskellInfo], ctx.label.name, "", "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract).shard
+    return haskell_shard_action(ctx, target[_HaskellInfo], docs_package(ctx), "", "_dx_docs/" + ctx.label.name, ctx.executable._haskell_extract).shard
 
 def _real_haskell_docs_aspect_impl(target, ctx):
     return docs_shard_groups(_haskell_docs_shard(target, ctx))

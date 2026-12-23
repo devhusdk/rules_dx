@@ -12,6 +12,8 @@ Rules.
 
 Erlang code.
 
+-compile(nowarn_missing_spec).
+
 word("put", Line) -> {token, {put, Line}};
 word("get", Line) -> {token, {get, Line}};
 word("del", Line) -> {token, {del, Line}};

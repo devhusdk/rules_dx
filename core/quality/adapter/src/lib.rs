@@ -2,9 +2,10 @@
 
 extern crate alloc;
 
+pub mod dart_guard;
 pub mod dockerfile_guard;
-pub mod json_schema;
 pub mod parsers;
+pub mod perl_guard;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));
@@ -13,8 +14,8 @@ pub mod zig_guard;
 
 use line_index::LineIndex;
 use quality_finding::{
-    ColumnEncoding, Finding, FixApplicability, LINE_END, Related, RelatedLocation, Suggestion,
-    TextPosition, ToolSeverity,
+    ColumnEncoding, Finding, FixApplicability, LINE_END, Place, Related, RelatedLocation,
+    Suggestion, TextPosition, ToolSeverity,
 };
 use quality_result::proto::{self, Diagnostic};
 
@@ -151,29 +152,7 @@ pub fn place_finding_with<'t>(
     text: &PlacementText<'_>,
     lookup: impl Fn(&str) -> Option<(String, &'t PlacementText<'t>)>,
 ) -> Result<Diagnostic, PlaceError> {
-    let start = text
-        .line_col_to_byte(finding.start.line, finding.start.column, finding.encoding)
-        .ok_or(PlaceError::UnmappablePosition {
-            line: finding.start.line,
-            column: finding.start.column,
-        })?;
-    let end = match finding.end {
-        Some(position) => {
-            let byte = if position.column == LINE_END {
-                text.line_end_to_byte(position.line)
-            } else {
-                text.line_col_to_byte(position.line, position.column, finding.encoding)
-            };
-            byte.ok_or(PlaceError::UnmappablePosition {
-                line: position.line,
-                column: position.column,
-            })?
-        }
-        None => start,
-    };
-    if end < start {
-        return Err(PlaceError::InvertedRange);
-    }
+    let range = place_range(finding.place(), finding.encoding, text)?;
     let related = finding
         .related
         .iter()
@@ -191,13 +170,49 @@ pub fn place_finding_with<'t>(
         tool_id: finding.tool_id.clone(),
         rule_id: finding.rule_id.clone(),
         path: path.to_owned(),
-        start_byte: Some(start),
-        end_byte: Some(end),
+        start_byte: range.map(|(first, _)| first),
+        end_byte: range.map(|(_, last)| last),
         fixable: false,
         unfixable_reason: String::new(),
         build_dep: None,
         related,
     })
+}
+
+fn place_range(
+    place: Place,
+    encoding: ColumnEncoding,
+    text: &PlacementText<'_>,
+) -> Result<Option<(u64, u64)>, PlaceError> {
+    let Place::Range { end, start } = place else {
+        return Ok(None);
+    };
+    let first = place_position(start, encoding, text)?;
+    let Some(end) = end else {
+        return Ok(Some((first, first)));
+    };
+    let last = place_position(end, encoding, text)?;
+    if last >= first {
+        Ok(Some((first, last)))
+    } else if end.column == LINE_END && end.line == start.line {
+        Ok(Some((first, first)))
+    } else {
+        Err(PlaceError::InvertedRange)
+    }
+}
+
+fn place_position(
+    position: TextPosition,
+    encoding: ColumnEncoding,
+    text: &PlacementText<'_>,
+) -> Result<u64, PlaceError> {
+    let TextPosition { column, line } = position;
+    let byte = if column == LINE_END {
+        text.line_end_to_byte(line)
+    } else {
+        text.line_col_to_byte(line, column, encoding)
+    };
+    byte.ok_or(PlaceError::UnmappablePosition { line, column })
 }
 
 fn place_related<'t>(
@@ -220,18 +235,10 @@ fn place_related<'t>(
     let Some((path, text)) = lookup(&location.file) else {
         return placed;
     };
-    let start = text.line_col_to_byte(location.start.line, location.start.column, encoding);
-    let end = match location.end {
-        Some(position) if position.column == LINE_END => text.line_end_to_byte(position.line),
-        Some(position) => text.line_col_to_byte(position.line, position.column, encoding),
-        None => start,
-    };
-    if let (Some(start), Some(end)) = (start, end)
-        && start <= end
-    {
+    if let Ok(range) = place_range(location.place(), encoding, text) {
         placed.path = path;
-        placed.start_byte = Some(start);
-        placed.end_byte = Some(end);
+        placed.start_byte = range.map(|(first, _)| first);
+        placed.end_byte = range.map(|(_, last)| last);
     }
     placed
 }
@@ -456,40 +463,45 @@ mod tests {
     }
 
     #[test]
-    fn place_finding_rejects_bad_positions() {
-        let base = Finding {
-            tool_id: "taplo".to_owned(),
-            rule_id: String::new(),
-            message: "expected value".to_owned(),
-            severity: ToolSeverity::Error,
-            start: TextPosition { line: 9, column: 1 },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        };
-        assert_eq!(
-            place_finding(&base, "a.toml", CAFE),
-            Err(PlaceError::UnmappablePosition { line: 9, column: 1 })
-        );
-        let inverted = Finding {
-            start: TextPosition { line: 2, column: 5 },
-            end: Some(TextPosition { line: 2, column: 3 }),
-            ..base.clone()
-        };
-        assert_eq!(
-            place_finding(&inverted, "a.toml", CAFE),
-            Err(PlaceError::InvertedRange)
-        );
-        let bad_end = Finding {
-            start: TextPosition { line: 1, column: 1 },
-            end: Some(TextPosition { line: 9, column: 1 }),
-            ..base
-        };
-        assert_eq!(
-            place_finding(&bad_end, "a.toml", CAFE),
-            Err(PlaceError::UnmappablePosition { line: 9, column: 1 })
-        );
+    fn place_finding_maps_each_reported_position() {
+        const CRLF: &str = "ab\r\ncd\n";
+        let at = |line, column| TextPosition { column, line };
+        let outside = Err(PlaceError::UnmappablePosition { line: 9, column: 1 });
+        for (start, end, want) in [
+            (TextPosition::FILE, None, Ok(None)),
+            (TextPosition::FILE, Some(at(2, 1)), Ok(None)),
+            (at(2, 0), None, Ok(Some((4, 4)))),
+            (at(2, 2), Some(at(2, 3)), Ok(Some((5, 6)))),
+            (at(2, 2), Some(at(2, 0)), Ok(Some((5, 5)))),
+            (at(2, 2), Some(at(2, 1)), Err(PlaceError::InvertedRange)),
+            (
+                at(2, 2),
+                Some(at(1, LINE_END)),
+                Err(PlaceError::InvertedRange),
+            ),
+            (at(2, 2), Some(TextPosition::FILE), Ok(Some((5, 5)))),
+            (at(1, 4), Some(at(1, LINE_END)), Ok(Some((3, 3)))),
+            (at(9, 1), None, outside),
+            (at(1, 1), Some(at(9, 1)), outside),
+        ] {
+            let finding = Finding {
+                tool_id: "taplo".to_owned(),
+                rule_id: String::new(),
+                message: "expected value".to_owned(),
+                severity: ToolSeverity::Error,
+                start,
+                end,
+                suggestions: Vec::new(),
+                encoding: ColumnEncoding::Scalars,
+                related: Vec::new(),
+            };
+            let placed = place_finding(&finding, "a.toml", CRLF).map(|placed| {
+                assert_eq!(placed.path, "a.toml");
+                assert_eq!(placed.start_byte.is_some(), placed.end_byte.is_some());
+                placed.start_byte.zip(placed.end_byte)
+            });
+            assert_eq!(placed, want, "{start:?} to {end:?}");
+        }
     }
 
     #[test]
@@ -573,24 +585,38 @@ mod tests {
             start: TextPosition { line: 9, column: 1 },
             end: None,
         });
-        finding.related = vec![on_other, external, off_end, Related::new("help", "bare")];
+        let mut whole_file = Related::new("note", "whole");
+        whole_file.location = Some(RelatedLocation {
+            file: "/s/b.rs".to_owned(),
+            start: TextPosition::FILE,
+            end: None,
+        });
+        finding.related = vec![
+            on_other,
+            external,
+            off_end,
+            Related::new("help", "bare"),
+            whole_file,
+        ];
         let cafe = PlacementText::new(CAFE).expect("placeable");
         let other = PlacementText::new(other).expect("placeable");
         let placed = place_finding_with(&finding, "a.rs", &cafe, |file| {
             (file == "/s/b.rs").then(|| ("src/b.rs".to_owned(), &other))
         })
         .expect("placed");
-        assert_eq!(placed.related.len(), 4);
+        assert_eq!(placed.related.len(), 5);
         assert_eq!(placed.related[0].path, "src/b.rs");
         assert_eq!(
             (placed.related[0].start_byte, placed.related[0].end_byte),
             (Some(5), Some(6))
         );
-        for unlocated in &placed.related[1..] {
+        for unlocated in &placed.related[1..4] {
             assert_eq!(unlocated.path, "");
             assert_eq!(unlocated.start_byte, None);
         }
         assert_eq!(placed.related[3].role, "help");
+        assert_eq!(placed.related[4].path, "src/b.rs");
+        assert_eq!(placed.related[4].start_byte, None);
         let plain = place_finding(&finding, "a.rs", CAFE).expect("placed");
         assert!(plain.related.iter().all(|item| item.path.is_empty()));
     }

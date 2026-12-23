@@ -10,7 +10,7 @@ package(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -44,6 +44,5 @@ rust_test(
     data = [":design_sarif"],
     env = {"DX_DESIGN_SARIF": "$(rootpath :design_sarif)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )

@@ -32,10 +32,10 @@ __global__ void __launch_bounds__(kDxBlock)
 } // namespace
 
 extern "C" int dx_reduce_sum_gpu(int n, const int *values, long long *sum) {
-  int *device_values = dx_device_copy(n, values);
+  int *device_values = nullptr;
   unsigned long long *device_sum = nullptr;
   int status = 1;
-  if (device_values != nullptr &&
+  if (dx_device_copy(n, values, &device_values) &&
       cudaMalloc(&device_sum, sizeof(*device_sum)) == cudaSuccess &&
       cudaMemset(device_sum, 0, sizeof(*device_sum)) == cudaSuccess) {
     dx_reduce_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(n, device_values,
@@ -49,9 +49,9 @@ extern "C" int dx_reduce_sum_gpu(int n, const int *values, long long *sum) {
       status = 0;
     }
   }
-  cudaFree(device_values);
-  cudaFree(device_sum);
-  return status;
+  const bool freed_values = dx_device_free(device_values);
+  const bool freed_sum = dx_device_free(device_sum);
+  return freed_values && freed_sum ? status : 1;
 }
 
 extern "C" long long dx_reduce_sum_cpu(int n, const int *values) {

@@ -5,16 +5,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "ledger.ml",
-        "ledger.mli",
-        "ledger_test.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_signature(
     name = "ledger_sig",
     src = "ledger.mli",
@@ -46,7 +36,7 @@ ocaml_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

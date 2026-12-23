@@ -1,7 +1,14 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//android:defs.bzl", "android_java_library", "android_kotlin_library")
-load(":android_library_tests.bzl", "android_library_providers_test", "android_sdk_classpath_tests")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_android//rules:rules.bzl", "android_library")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load("//android:defs.bzl", "android_apk", "android_resources")
+load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/tests:aar_import_tests.bzl", "aar_import_tests", "compiled_resources_test")
+load("//java:defs.bzl", "java_library")
+load("//kotlin:defs.bzl", "kotlin_library")
+load(":android_library_tests.bzl", "android_library_providers_test", "android_platform_classpath_test", "android_sdk_classpath_tests")
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
@@ -16,20 +23,77 @@ exports_files(
     ],
 )
 
-android_java_library(
+java_library(
     name = "java_screen",
     testonly = True,
     srcs = ["java/com/example/dxjava/Screen.java"],
-    custom_package = "com.example.dxjava",
-    visibility = ["//core/quality/testdata:__pkg__"],
+    platforms = ["android"],
 )
 
-android_kotlin_library(
+kotlin_library(
     name = "kotlin_screen",
     testonly = True,
     srcs = ["kotlin/com/example/dxkotlin/Screen.kt"],
-    custom_package = "com.example.dxkotlin",
+    platforms = ["android"],
+)
+
+android_library(
+    name = "java_raw",
+    testonly = True,
+    srcs = ["java/com/example/dxjava/Screen.java"],
+    custom_package = "com.example.dxjava",
+    target_compatible_with = SDK_COMPATIBLE_WITH,
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+kt_android_library(
+    name = "kotlin_raw",
+    testonly = True,
+    srcs = ["kotlin/com/example/dxkotlin/Screen.kt"],
+    custom_package = "com.example.dxkotlin",
+    target_compatible_with = SDK_COMPATIBLE_WITH,
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+android_resources(
+    name = "app_resources",
+    testonly = True,
+    custom_package = "com.example.dxapp",
+    manifest = "app/AndroidManifest.xml",
+    resource_files = ["app/res/values/strings.xml"],
+    visibility = ["//visibility:private"],
+)
+
+java_library(
+    name = "java_app",
+    testonly = True,
+    srcs = ["app/com/example/dxapp/App.java"],
+    platforms = ["android"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [
+        ":app_resources",
+        ":java_screen",
+    ],
+)
+
+android_apk(
+    name = "jvm_app",
+    testonly = True,
+    activity = "com.example.dxapp.App",
+    app_id = "com.example.dxjvmapp",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":app_resources",
+        ":java_app",
+        ":kotlin_screen",
+    ],
+)
+
+build_test(
+    name = "jvm_app_build",
+    size = "small",
+    testonly = True,
+    targets = [":jvm_app_file"],
 )
 
 build_test(
@@ -40,6 +104,57 @@ build_test(
         ":java_screen",
         ":kotlin_screen",
     ],
+)
+
+android_library(
+    name = "aar_banner",
+    testonly = True,
+    srcs = ["java/com/example/dxaar/Banner.java"],
+    custom_package = "com.example.dxaar",
+    target_compatible_with = SDK_COMPATIBLE_WITH,
+)
+
+aar_import_tests(
+    name = "aar_import",
+    size = "small",
+    entries = {
+        ":libaar_banner.jar": "classes.jar",
+        "aar/AndroidManifest.xml": "AndroidManifest.xml",
+        "aar/res/values/strings.xml": "res/values/strings.xml",
+    },
+    package = "com.example.dxaar",
+)
+
+write_file(
+    name = "bound_layout",
+    out = "generated/res/layout/banner.xml",
+    content = [
+        '<layout xmlns:android="http://schemas.android.com/apk/res/android">',
+        "    <data>",
+        '        <variable name="text" type="String" />',
+        "    </data>",
+        "    <TextView",
+        '        android:layout_width="match_parent"',
+        '        android:layout_height="match_parent"',
+        '        android:text="@{text}" />',
+        "</layout>",
+    ],
+)
+
+android_resources(
+    name = "bound_banner",
+    testonly = True,
+    custom_package = "com.example.dxaar",
+    enable_data_binding = True,
+    manifest = "aar/AndroidManifest.xml",
+    resource_files = [":bound_layout"],
+    tags = ["manual"],
+)
+
+compiled_resources_test(
+    name = "generated_data_binding_resources_build",
+    size = "small",
+    library = ":bound_banner",
 )
 
 android_library_providers_test(
@@ -59,12 +174,26 @@ android_library_providers_test(
 android_sdk_classpath_tests(
     name = "java_screen_javac",
     size = "small",
-    library = "java_screen",
+    library = "java_raw",
     mnemonic = "JavacCheck",
 )
 
 android_sdk_classpath_tests(
     name = "kotlin_screen_kotlinc",
+    size = "small",
+    library = "kotlin_raw",
+    mnemonic = "KotlincCheck",
+)
+
+android_platform_classpath_test(
+    name = "java_screen_platform_javac",
+    size = "small",
+    library = "java_screen",
+    mnemonic = "JavacCheck",
+)
+
+android_platform_classpath_test(
+    name = "kotlin_screen_platform_kotlinc",
     size = "small",
     library = "kotlin_screen",
     mnemonic = "KotlincCheck",

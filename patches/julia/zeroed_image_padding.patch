@@ -1,0 +1,85 @@
+Upstream: held (JuliaLang/julia)
+Why: Zeroes the padding of the structs that an image stores inline, in an array or in another struct. Compiled code copies those bytes from its stack, so they can hold addresses.
+--- a/src/staticdata.c
++++ b/src/staticdata.c
+@@ -1086,6 +1086,47 @@
+         ios_write(s, zeros, nb);
+ }
+ 
++// Zero the bytes of an inline value of type `ty` that hold no data: padding, and
++// the part of a union that its active type leaves unused. Compiled code copies
++// them from its stack, so they can hold addresses and random numbers.
++static void clear_unused_bytes(char *data, jl_value_t *ty, size_t size) JL_NOTSAFEPOINT
++{
++    if (jl_is_uniontype(ty)) {
++        size--; // the selector byte
++        ty = jl_nth_union_component(ty, (uint8_t)data[size]);
++    }
++    jl_datatype_t *t = (jl_datatype_t*)ty;
++    size_t i, end = 0, nf = jl_datatype_nfields(t);
++    // `haspadding` does not cover unions, but a type with one is never `isbitsegal`
++    if (nf == 0 || (t->layout->flags.isbitsegal && !t->layout->flags.haspadding)) {
++        end = jl_datatype_size(t);
++        nf = 0;
++    }
++    for (i = 0; i < nf; i++) {
++        size_t offset = jl_field_offset(t, i);
++        size_t fsz = jl_field_size(t, i);
++        memset(data + end, 0, offset - end);
++        if (fsz > 0 && !jl_field_isptr(t, i))
++            clear_unused_bytes(data + offset, jl_field_type_concrete(t, i), fsz);
++        end = offset + fsz;
++    }
++    memset(data + end, 0, size - end);
++}
++
++// The same for the copy at `data` of the elements of `m`, which are stored inline.
++static void clear_unused_element_bytes(char *data, jl_genericmemory_t *m) JL_NOTSAFEPOINT
++{
++    jl_datatype_t *t = (jl_datatype_t*)jl_typeof(m);
++    const jl_datatype_layout_t *layout = t->layout;
++    size_t lock = layout->flags.arrayelem_islocked ? LLT_ALIGN(sizeof(jl_mutex_t), JL_SMALL_BYTE_ALIGNMENT) : 0;
++    for (size_t i = 0; i < m->length; i++) {
++        jl_value_t *et = jl_tparam1(t);
++        if (layout->flags.arrayelem_isunion) // the selectors follow the elements
++            et = jl_nth_union_component(et, (uint8_t)jl_genericmemory_typetagdata(m)[i]);
++        clear_unused_bytes(data + i * layout->size + lock, et, layout->size - lock);
++    }
++}
++
+ static void write_pointer(ios_t *s) JL_NOTSAFEPOINT
+ {
+     assert((ios_pos(s) & (sizeof(void*) - 1)) == 0 && "stream misaligned for writing a word-sized value");
+@@ -1520,6 +1561,7 @@
+                         }
+                     }
+                     else {
++                        size_t start = ios_pos(s->const_data);
+                         if (isbitsunion) {
+                             ios_write(s->const_data, (char*)m->ptr, datasize);
+                             ios_write(s->const_data, jl_genericmemory_typetagdata(m), len);
+@@ -1527,6 +1569,7 @@
+                         else {
+                             ios_write(s->const_data, (char*)m->ptr, tot);
+                         }
++                        clear_unused_element_bytes(&s->const_data->buf[start], m);
+                     }
+                     if (len == 0) { // TODO: should we have a zero-page, instead of writing each type's fragment separately?
+                         write_padding(s->const_data, layout->size ? layout->size : isbitsunion);
+@@ -1550,6 +1593,7 @@
+                         // copy all of the data first
+                         const char *data = (const char*)m->ptr;
+                         ios_write(f, data, datasize);
++                        clear_unused_element_bytes(&f->buf[reloc_offset + headersize], m);
+                         // the rewrite all of the embedded pointers to null+relocation
+                         uint16_t elsz = layout->size;
+                         size_t j, np = layout->first_ptr < 0 ? 0 : layout->npointers;
+@@ -1661,6 +1705,8 @@
+                 else if (fsz > 0) {
+                     ios_write(f, slot, fsz);
+                 }
++                if (fsz > 0 && !jl_field_isptr(t, i))
++                    clear_unused_bytes(&f->buf[reloc_offset + offset], jl_field_type_concrete(t, i), fsz);
+                 tot += fsz;
+             }
+ 

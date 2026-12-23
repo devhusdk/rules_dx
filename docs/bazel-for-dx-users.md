@@ -87,6 +87,9 @@ there. To find where you started, read `BUILD_WORKING_DIRECTORY`:
 cd "$BUILD_WORKING_DIRECTORY"
 ```
 
+When you pipe or capture the stdout of `dx run`, you get only what the program
+writes. What the build writes goes to stderr.
+
 ## Outputs and logs
 
 - Build outputs: `bazel-bin/<package>/<target>`.
@@ -110,17 +113,22 @@ Build outputs and caches grow over time. `dx clean --bazel` frees disk; see
 
 ## Generated targets dx adds
 
-A dx macro adds targets next to yours. They show up in `bazel query`, error
-messages, and `--test_filter`. Do not reuse these names in the same package.
+A dx macro adds targets next to yours. They show up in `bazel query` and in
+error messages. Most take the name of your target plus a suffix, such as
+`<name>_upstream`. Do not reuse their names in the same package. Depend on one
+only when a guide names it, such as `<name>_archive` of a deploy rule.
 
-- Every dx wrapper: `<name>_upstream`. Private.
-- `typescript_library`: `tsconfig_<name>.json` (generated file).
-- TypeScript tests: `<name>_ts`. Private.
-- Kotlin with `kotlinc_opts`: `<name>_kotlinc_opts`. Private.
+To list every target in a package:
+
+```sh
+bazel query --output=label_kind //hello:all
+```
 
 ## Next steps
 
 - [Command reference](cli/commands/README.md): every `dx` command and flag.
+- [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html): what each
+  dx error code means and what to do next.
 - [Scope defaults](cli/commands/scope-defaults.md): what `//...` and
   `--here` select.
 - [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).

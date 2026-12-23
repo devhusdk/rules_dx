@@ -204,6 +204,13 @@ pub fn is_sha256_hex_any_case(text: &str) -> bool {
 
 #[must_use]
 #[inline]
+pub fn is_sha256_digest(text: &str) -> bool {
+    text.strip_prefix("sha256:")
+        .is_some_and(is_sha256_hex_any_case)
+}
+
+#[must_use]
+#[inline]
 pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
     match hex::decode(text) {
         Ok(bytes) => bytes.len() == byte_len,

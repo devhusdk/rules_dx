@@ -176,7 +176,7 @@ def linux_package_deploy(
             maintainer = maintainer,
             package = pkg,
             version = version,
-            **attrs
+            **attrs,
         )
         artifacts.append(":" + target)
 
@@ -189,5 +189,5 @@ def linux_package_deploy(
         notes_file = notes_file,
         build_mode = build_mode,
         sbom = sbom,
-        **attrs
+        **attrs,
     )

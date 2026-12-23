@@ -241,6 +241,15 @@ fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
 }
 
 #[test]
+fn insert_extension_block_refuses_a_repository_name_in_use() {
+    let file = ModuleFile::parse("bazel_dep(name = \"npm\", version = \"1\")\n").expect("parse");
+    let err = file
+        .insert_extension_block("js", NPM_BZL, "npm", &[], &["npm"])
+        .expect_err("repository name taken");
+    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
+}
+
+#[test]
 fn insert_extension_block_follows_crlf() {
     let file = ModuleFile::parse("module(name = \"m\")\r\n").expect("parse");
     let out = file

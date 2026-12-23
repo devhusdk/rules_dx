@@ -25,7 +25,7 @@ already has the workflow files. Start at step 3.
    dx init --apply
    ```
 
-   Without `dx` installed, `bazel run @rules_dx//dx/launch:dx -- init --apply` does the same. Init writes:
+   Init writes:
 
    - `.github/workflows/ci.yml`. When it already exists, init only updates the rules_dx commit in `uses:`.
    - `.github/workflows/dx-update.yml`, when missing.
@@ -136,7 +136,7 @@ Common failures:
 |---|---|
 | Rejected input | Use a value listed under [Inputs](#inputs). |
 | `Config value 'ci' is not defined in any .rc file` | Add the `.bazelrc` lines under [Caches](#caches). |
-| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit-update.md#advisory-data). |
+| `advisory_refresh_failed` | Rerun the workflow. See [Advisory Data](cli/commands/audit.md#advisory-data). |
 | Stale `MODULE.bazel.lock` | Run `bazel mod deps` and commit the lock file. |
 | Skipped, cancelled or missing check | Rerun the pull request run. |
 
@@ -195,9 +195,9 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `platforms` | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`, from `tools/ci/input_validation/hosts.txt`. `[]` fails validation. |
 | `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
 | `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
-| `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.dx/local/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
+| `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.cache/dx/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
 | `fuzz_time` | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`. |
-| `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.dx/local/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |
+| `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.cache/dx/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |
 | `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
 | `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside `[scope] exclude`, on Linux x86_64. |
 | `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
@@ -216,7 +216,7 @@ min = 80
 min_changed_lines = 90
 ```
 
-`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Build, test, and coverage](cli/commands/build-test-coverage.md) for output lines and error codes.
+`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
 
 ## Docs workflow
 
@@ -240,7 +240,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@f0d63740d7adaa2818a04b6ed1c365034b8017cb
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@48d2f34fc3783e9ce7c521cf5a83a4124d013bda
     with:
       docs_scope: "//..."
       site: "//docs:site"
@@ -257,7 +257,7 @@ jobs:
 
 | Input | Meaning |
 |---|---|
-| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. |
+| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
 | `site` | Required. Target label whose output is the rendered mdBook tree. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |
@@ -270,12 +270,13 @@ jobs:
 
 `dx-update.yml` runs `dx update --pr --allow-major --automerge=all` every day at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
 
-Every update, major ones included, auto-merges once CI is green.
+Every update, major ones included, auto-merges once the checks that the base branch requires pass. When it requires none, the pull request stays open for you to merge.
 
-1. Allow auto-merge in the repository settings.
-2. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
-3. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows.
-4. Set the secrets `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY`.
+1. Require the check `dx-ci (aggregate)` in branch protection or in a ruleset for the base branch.
+2. Allow auto-merge in the repository settings.
+3. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
+4. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows.
+5. Set the secrets `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY`.
 
 Without the App secrets, the job warns and CI does not run on the update pull requests.
 

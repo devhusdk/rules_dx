@@ -1,10 +1,8 @@
 use dx_process_core::lifecycle;
+use dx_process_core::owned_dir::OwnedDir;
 use std::env;
 use std::ffi::OsStr;
-use std::fs;
-use std::path::PathBuf;
-use std::process::{self, Command, ExitCode};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command, ExitCode};
 
 const CARGO: &str = env!("DX_CARGO");
 const RUSTC: &str = env!("DX_RUSTC");
@@ -33,7 +31,9 @@ fn run() -> Result<ExitCode, String> {
     };
     let cargo = tool(CARGO)?;
     let rustc = tool(RUSTC)?;
-    let home = fresh_home()?;
+    let base = env::temp_dir();
+    let home = OwnedDir::create(&base, "dx-cargo-home")
+        .map_err(|error| format!("cannot create a cargo home in {}: {error}", base.display()))?;
     let mut command = Command::new(&cargo);
     let _args = command.args(env::args_os().skip(1));
     if let Some(dir) = env::var_os("BUILD_WORKING_DIRECTORY") {
@@ -43,24 +43,19 @@ fn run() -> Result<ExitCode, String> {
         let _removed = command.env_remove(key);
     }
     let _configured = command
-        .env("CARGO_HOME", &home)
+        .env("CARGO_HOME", home.path())
         .env("RUSTC", rustc)
         .env("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS", "fallback");
     let exit = lifecycle::run_command_streamed(&command);
-    let cleaned = fs::remove_dir_all(&home);
+    let cleaned = home.close();
     let exit = exit.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
-    cleaned.map_err(|error| format!("cannot remove {}: {error}", home.display()))?;
+    cleaned.map_err(|error| {
+        format!(
+            "cannot remove the cargo home in {}: {error}",
+            base.display()
+        )
+    })?;
     Ok(ExitCode::from(exit.byte()))
-}
-
-fn fresh_home() -> Result<PathBuf, String> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let home = env::temp_dir().join(format!("dx-cargo-home-{}-{nanos}", process::id()));
-    fs::create_dir_all(&home)
-        .map_err(|error| format!("cannot create {}: {error}", home.display()))?;
-    Ok(home)
 }
 
 fn leaks_into_resolution(key: &OsStr) -> bool {

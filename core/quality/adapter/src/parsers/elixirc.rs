@@ -1,82 +1,63 @@
-use super::common::{FileFinding, ParseError};
-use super::gnu_diagnostics::{Dialect, Disposition, read};
-use crate::ColumnEncoding;
+use super::common::{FileFinding, ParseError, as_text, finding, require_error};
 use crate::ToolSeverity;
+use crate::{ColumnEncoding, TextPosition};
 
-const DIALECT: Dialect = Dialect {
-    bracket_rule: false,
-    encoding: ColumnEncoding::Scalars,
-    severity: |word| match word {
-        "error" => Some(Disposition::Report(ToolSeverity::Error)),
-        "warning" => Some(Disposition::Report(ToolSeverity::Warning)),
-        _ => None,
-    },
-    tool: "elixirc",
-};
+const TOOL: &str = "elixirc";
 
 const LATIN1: &str = "native name encoding of latin1";
 
-fn checked_path<'input>(path: &'input str, files: &[&'input str]) -> &'input str {
-    if files.contains(&path) {
-        return path;
+struct Report<'input> {
+    message: &'input str,
+    places: Vec<(&'input str, TextPosition)>,
+    severity: ToolSeverity,
+}
+
+fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
+    if let Some(file) = files.iter().copied().find(|file| *file == path) {
+        return Some(file);
     }
     let mut matches = files
         .iter()
         .copied()
         .filter(|file| file.ends_with(&format!("/{path}")));
     match (matches.next(), matches.next()) {
-        (Some(file), None) => file,
-        _ => path,
+        (Some(file), None) => Some(file),
+        _ => None,
     }
 }
 
-fn location(text: &str) -> Option<(&str, u64, u64)> {
-    let mut parts = text.split(':');
-    let path = parts.next()?;
-    let line = parts.next()?.trim().parse().ok()?;
-    let column = parts
-        .next()
-        .and_then(|part| part.trim().parse().ok())
-        .unwrap_or(1);
-    Some((path, line, column))
+fn place(text: &str) -> (&str, TextPosition) {
+    let mut parts = text.split(':').map(str::trim);
+    let path = parts.next().unwrap_or_default();
+    let mut number = || parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
+    let line = number();
+    let column = number();
+    (path, TextPosition { column, line })
 }
 
-fn normalized(text: &str, files: &[&str]) -> Result<String, ParseError> {
-    let mut out = String::with_capacity(text.len());
-    let mut pending: Option<(&str, &str)> = None;
-    for raw in text.lines() {
-        let line = raw.trim();
-        let header = ["warning", "error"]
-            .into_iter()
-            .find_map(|word| Some((word, line.strip_prefix(word)?.strip_prefix(": ")?)));
-        if let Some((word, message)) = header {
-            if let Some(("error", pending_message)) = pending {
-                return Err(unlocated(pending_message));
-            }
-            pending = (!message.contains(LATIN1)).then_some((word, message));
-        } else if let Some(at) = line.strip_prefix("\u{2514}\u{2500} ") {
-            let (Some((word, message)), Some((path, number, column))) = (pending, location(at))
-            else {
-                continue;
-            };
-            pending = None;
-            out.push_str(
-                &[
-                    checked_path(path, files),
-                    &format!(":{number}:{column}: {word}: {message}\n"),
-                ]
-                .concat(),
-            );
+fn reports(text: &str) -> Vec<Report<'_>> {
+    let mut found: Vec<Report<'_>> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let header = [
+            ("warning: ", ToolSeverity::Warning),
+            ("error: ", ToolSeverity::Error),
+        ]
+        .into_iter()
+        .find_map(|(word, severity)| Some((severity, line.strip_prefix(word)?)));
+        if let Some((severity, message)) = header {
+            found.push(Report {
+                message,
+                places: Vec::new(),
+                severity,
+            });
+        } else if let (Some(report), Some(at)) =
+            (found.last_mut(), line.strip_prefix("\u{2514}\u{2500} "))
+        {
+            report.places.push(place(at));
         }
     }
-    match pending {
-        Some(("error", message)) => Err(unlocated(message)),
-        _ => Ok(out),
-    }
-}
-
-fn unlocated(message: &str) -> ParseError {
-    ParseError::shape("elixirc", format!("error without a location: {message}"))
+    found.retain(|report| !report.message.contains(LATIN1));
+    found
 }
 
 #[inline]
@@ -85,10 +66,42 @@ pub fn parse_elixirc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let Ok(text) = core::str::from_utf8(output) else {
-        return read(&DIALECT, output, code, files);
-    };
-    read(&DIALECT, normalized(text, files)?.as_bytes(), code, files)
+    let text = as_text(TOOL, output)?;
+    let mut findings = Vec::new();
+    for mut report in reports(text) {
+        let failed = report.severity == ToolSeverity::Error;
+        if report.places.is_empty() {
+            let Some(file) = files.first().copied().filter(|_| !failed) else {
+                return Err(ParseError::shape(
+                    TOOL,
+                    format!("error without a location: {}", report.message),
+                ));
+            };
+            report.places.push((file, TextPosition::FILE));
+        }
+        for (path, start) in report.places {
+            let Some(file) = owned(path, files) else {
+                if failed {
+                    return Err(ParseError::UnknownFile {
+                        path: path.to_owned(),
+                        tool: TOOL,
+                    });
+                }
+                continue;
+            };
+            findings.push(finding(
+                TOOL,
+                file,
+                String::new(),
+                report.message.to_owned(),
+                report.severity,
+                start,
+                ColumnEncoding::Scalars,
+            ));
+        }
+    }
+    require_error(TOOL, &findings, code, text)?;
+    Ok(findings)
 }
 
 #[cfg(test)]
@@ -157,6 +170,53 @@ mod tests {
         );
         let found = parse_elixirc(text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn elixirc_reports_a_warning_at_every_place_it_names() {
+        let undefined =
+            "Gone.run/0 is undefined (module Gone is not available or is yet to be defined)";
+        let single = format!("    warning: {undefined}\n    \u{2502}\n");
+        for (places, wanted) in [
+            (
+                "    \u{2514}\u{2500} lib/x.ex:3:10: Dxx.run/1\n    \u{2514}\u{2500} lib/y.ex:7: Dxy.run/1\n",
+                vec![("lib/x.ex", 3, 10), ("lib/y.ex", 7, 0)],
+            ),
+            (
+                "\u{2514}\u{2500} lib/y.ex: Dxy (module)\n",
+                vec![("lib/y.ex", 0, 0)],
+            ),
+            ("\n", vec![("lib/x.ex", 0, 0)]),
+        ] {
+            let text = format!("{single}{places}\n{WARNINGS}");
+            let found =
+                parse_elixirc(text.as_bytes(), Some(0i32), &[FILE, "lib/y.ex"]).expect("parsed");
+            let actual: Vec<(&str, u64, u64)> = found
+                .iter()
+                .filter(|entry| entry.finding.message == undefined)
+                .map(|entry| {
+                    (
+                        entry.file.as_str(),
+                        entry.finding.start.line,
+                        entry.finding.start.column,
+                    )
+                })
+                .collect();
+            assert_eq!(actual, wanted);
+            assert_eq!(found.len(), wanted.len() + 2);
+        }
+    }
+
+    #[test]
+    fn elixirc_shows_an_exception_raised_while_compiling() {
+        let raised = "** (RuntimeError) no config for :test";
+        let text = format!(
+            "{WARNINGS}\n== Compilation error in file lib/x.ex ==\n{raised}\n    lib/x.ex:3: (module)\n"
+        );
+        let message = parse_elixirc(text.as_bytes(), Some(1i32), &[FILE])
+            .expect_err("a failed compile")
+            .to_string();
+        assert!(message.contains(raised), "{message}");
     }
 
     #[test]

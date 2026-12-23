@@ -2,14 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 
-exports_files(
-    glob([
-        "lib/**",
-        "test/*",
-    ]) + ["BUILD.bazel"],
-    visibility = ["//visibility:public"],
-)
-
 elixir_app(
     name = "erlang_app",
     app_description = "Command-line client for the stock ledger.",
@@ -36,7 +28,7 @@ elixir_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

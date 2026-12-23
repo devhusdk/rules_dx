@@ -14,7 +14,7 @@ const RESTARTED: &str = concat!(
 const DISCARDED: &str = concat!(
     "\u{1b}[32mINFO: \u{1b}[0mInvocation ID: a2b96dc9-da92-483e-9ef0-8a3daaaffb03\n",
     "\u{1b}[32mLoading:\u{1b}[0m 0 packages loaded\n",
-    "\u{1b}[35mWARNING: \u{1b}[0mBuild option --compilation_mode has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).\n",
+    "\u{1b}[35mWARNING: \u{1b}[0mBuild option --compilation_mode ('fastbuild' -> 'opt') has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).\n",
     "\u{1b}[32mAnalyzing:\u{1b}[0m target //:a (0 packages loaded, 0 targets configured)\r",
     "\u{1b}[32mINFO: \u{1b}[0mAnalyzed target //:a (0 packages loaded, 1 target configured).\n",
 );
@@ -67,7 +67,7 @@ fn detect_names_each_event_that_throws_away_bazel_state() {
             DISCARDED,
             vec![event(
                 Kind::AnalysisDiscarded,
-                "Build option --compilation_mode has changed",
+                "Build option --compilation_mode ('fastbuild' -> 'opt') has changed",
             )],
         ),
         (
@@ -201,24 +201,53 @@ fn a_declared_switch_on_the_call_that_sets_it_is_not_a_loss() {
     ];
     assert!(!discarded(
         &switched,
+        "WARNING: Build option --platforms ('[]' -> '[//tools/platforms:windows_x86_64]') has changed, discarding analysis cache.\n"
+    ));
+    assert!(!discarded(
+        &switched,
         "WARNING: Build option --platforms has changed, discarding analysis cache.\n"
     ));
-    assert!(discarded(
-        &switched,
-        "WARNING: Build options --platforms and --copt have changed, discarding analysis cache.\n"
-    ));
-    assert!(discarded(
-        &switched,
-        "WARNING: Build options --platforms, --copt, --cpu and 2 more have changed, discarding analysis cache.\n"
-    ));
+    for lost in [
+        "Build options --copt ('[]' -> '[-DA]') and --platforms ('[]' -> '[//tools/platforms:windows_x86_64]') have changed",
+        "Build options --platforms ('[]' -> '[//:a]'), --copt ('[-DA]' -> '[-DB, -DC= and, D]'), and --define ('[x=1]' -> '[x=2]') have changed",
+        "Build options --platforms ('[]' -> '[//:a]'), --compilation_mode ('fastbuild' -> 'opt'), --conlyopt ('[]' -> '[-DW]'), and 6 more have changed",
+        "Build options --platforms and --copt have changed",
+        "Build options --platforms and 6 more have changed",
+        "Build option --platforms ('[]' has changed",
+    ] {
+        assert!(
+            discarded(
+                &switched,
+                &format!("WARNING: {lost}, discarding analysis cache.\n")
+            ),
+            "{lost}"
+        );
+    }
     assert!(discarded(
         &["bazel", "cquery", "//:a"],
-        "WARNING: Build option --platforms has changed, analysis cache would have been discarded.\n"
+        "ERROR: Build option --platforms ('[//:a]' -> '[]') has changed, analysis cache would have been discarded.\n"
     ));
     assert!(discarded(
         &["bazel", "build", "--extra_toolchains=//:t", "//:a"],
-        "WARNING: Build option --extra_toolchains has changed, discarding analysis cache.\n"
+        "WARNING: Build option --extra_toolchains ('[]' -> '[//:t]') has changed, discarding analysis cache.\n"
     ));
+}
+
+#[test]
+fn a_declared_bazel_move_is_not_a_loss() {
+    let restarts = || {
+        observe(
+            ["bazel", "mod", "deps"].map(OsStr::new).into_iter(),
+            b"Killing running server because it is using another version of Bazel (8.4.2).\n",
+        );
+        recorded()
+            .iter()
+            .filter(|loss| loss.event.detail == OTHER_BAZEL)
+            .count()
+    };
+    assert_eq!(restarts(), 1);
+    expect_other_bazel();
+    assert_eq!(restarts(), 1);
 }
 
 #[test]
@@ -233,19 +262,19 @@ fn switching_between_coverage_and_plain_runs_is_not_a_loss() {
     let test = ["bazel", "test", "//:a_test"];
     assert!(!discarded(
         &coverage,
-        "WARNING: Build options --collect_code_coverage, --instrument_test_targets, and --instrumentation_filter have changed, discarding analysis cache.\n"
+        "WARNING: Build options --collect_code_coverage ('false' -> 'true'), --instrument_test_targets ('false' -> 'true'), and --instrumentation_filter ('-(?:(?>/javatests[/:])|(?>/test/java[/:]))' -> '(?:(?>^//))') have changed, discarding analysis cache.\n"
     ));
     assert!(!discarded(
         &test,
-        "WARNING: Build option --collect_code_coverage has changed, discarding analysis cache.\n"
+        "WARNING: Build option --collect_code_coverage ('true' -> 'false') has changed, discarding analysis cache.\n"
     ));
     assert!(discarded(
         &coverage,
-        "WARNING: Build options --collect_code_coverage and --compilation_mode have changed, discarding analysis cache.\n"
+        "WARNING: Build options --collect_code_coverage ('false' -> 'true') and --compilation_mode ('fastbuild' -> 'opt') have changed, discarding analysis cache.\n"
     ));
     assert!(discarded(
         &coverage,
-        "WARNING: Build option --instrumentation_filter has changed, discarding analysis cache.\n"
+        "WARNING: Build option --instrumentation_filter ('^//' -> '^//a') has changed, discarding analysis cache.\n"
     ));
 }
 

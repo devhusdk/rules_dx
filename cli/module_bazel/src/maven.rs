@@ -1,7 +1,8 @@
 use crate::parse::extension_arg;
 use crate::text::{check_safe, line_end, line_ending, splice, text_at};
 use crate::types::{Call, MavenInstall, ModuleError, RepinPolicy, Str, Value};
-use crate::{MAVEN_MODULE, ModuleFile};
+use crate::{DX_MAVEN_EXTENSION, MAVEN_MODULE, ModuleFile, RULES_DX};
+use alloc::collections::BTreeMap;
 
 impl ModuleFile {
     #[inline]
@@ -136,6 +137,33 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn maven_unlocked(&self) -> Result<BTreeMap<&str, usize>, ModuleError> {
+        let installs = self.maven_installs()?;
+        let proxies = self.maven_proxies();
+        let mut hubs: BTreeMap<&str, usize> = self
+            .calls
+            .iter()
+            .filter(|call| {
+                call.name.rsplit_once('.').is_some_and(|(proxy, tag)| {
+                    ["artifact", "from_toml"].contains(&tag) && proxies.contains(&proxy)
+                })
+            })
+            .map(|call| (call.str("name").unwrap_or("maven"), call.line))
+            .collect();
+        for install in &installs {
+            if !matches!(self.maven_artifacts_of(install.name), Ok(found) if found.is_empty()) {
+                let _earlier = hubs.insert(install.name, install.line);
+            }
+        }
+        for install in &installs {
+            if install.lock_file.is_some() {
+                let _locked = hubs.remove(install.name);
+            }
+        }
+        Ok(hubs)
+    }
+
+    #[inline]
     pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(Some(install))
     }
@@ -249,12 +277,22 @@ impl ModuleFile {
     #[inline]
     pub fn maven_proxies(&self) -> Vec<&str> {
         let repo = self.repo_name(MAVEN_MODULE).unwrap_or(MAVEN_MODULE);
-        let label = format!("@{repo}//:extensions.bzl");
+        let dx_repo = self.repo_name(RULES_DX).unwrap_or(RULES_DX);
+        let extensions = [
+            (format!("@{repo}//:extensions.bzl"), "maven"),
+            (
+                format!("@{dx_repo}//java:extensions.bzl"),
+                DX_MAVEN_EXTENSION,
+            ),
+            ("//java:extensions.bzl".to_owned(), DX_MAVEN_EXTENSION),
+        ];
         self.calls_named("use_extension")
             .filter(|call| {
                 let file = extension_arg(call, 0, "extension_bzl_file");
-                let extension = extension_arg(call, 1, "extension_name");
-                file == Some(label.as_str()) && extension == Some("maven")
+                let name = extension_arg(call, 1, "extension_name");
+                extensions
+                    .iter()
+                    .any(|known| file == Some(known.0.as_str()) && name == Some(known.1))
             })
             .filter_map(|call| call.binding.as_deref())
             .collect()

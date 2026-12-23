@@ -1,8 +1,6 @@
 #[cfg(test)]
 mod lib_tests;
-use core::error::Error;
 use documentation_ir::tool;
-use std::fmt;
 
 use documentation_ir::json::{JsonError, array, boolean, number, string, strings};
 use documentation_ir::proto::{
@@ -21,77 +19,32 @@ const KEY_CONFIG: &str = "lua.config";
 
 const KEY_INCOMPLETE: &str = "lua.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LuaExtractError {
+    #[error("{at} has an empty name")]
     EmptyName { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("LDoc JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("LDoc JSON lists no public Lua API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} has unknown item type '{kind}'")]
     UnknownItemType { at: String, kind: String },
+    #[error("{at} has unknown module type '{kind}'")]
     UnknownModuleType { at: String, kind: String },
+    #[error("LDoc JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for LuaExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "LDoc JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "LDoc JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::UnknownModuleType { ref at, ref kind } => {
-                write!(f, "{at} has unknown module type '{kind}'")
-            }
-            Self::UnknownItemType { ref at, ref kind } => {
-                write!(f, "{at} has unknown item type '{kind}'")
-            }
-            Self::EmptyName { ref at } => write!(f, "{at} has an empty name"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "LDoc JSON lists no public Lua API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for LuaExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownModuleType { .. }
-            | Self::UnknownItemType { .. }
-            | Self::EmptyName { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for LuaExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 struct Parent<'a> {

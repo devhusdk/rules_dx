@@ -1,4 +1,3 @@
-/* Package gofumpt runs gofumpt over Go sources. */
 package gofumpt
 
 import (

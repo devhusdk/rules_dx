@@ -55,19 +55,9 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "fortran_library",
-    "fortran_binary",
-    "fortran_test",
-    "fortran_doc_shard"
-  ],
   "quality": {
     "bzl": "fortran/private/quality:fortran.bzl",
-    "classes": [
-      "fortran"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "fortitude",
@@ -82,26 +72,12 @@
       ".f90",
       ".f95"
     ],
-    "aspects": {
-      "lint": [
-        "real_fortran_lint_aspect"
-      ],
-      "typecheck": [
-        "real_fortran_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/fortran:aspect.bzl",
-    "file_extensions": [
-      ".f",
-      ".f03",
-      ".f08",
-      ".f90",
-      ".f95"
-    ],
-    "aspects": [
-      "real_fortran_docs_aspect"
-    ]
+    "bzl": "tools/docs/fortran:aspect.bzl"
   }
 }

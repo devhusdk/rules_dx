@@ -19,6 +19,7 @@ fn composer_set(locks: &[&str]) -> ResolvedSet {
         manifests: vec!["php/composer.json".to_owned()],
         locks: locks.iter().map(|lock| (*lock).to_owned()).collect(),
         repository: None,
+        unread: None,
     }
 }
 
@@ -151,6 +152,7 @@ fn cpan_set() -> ResolvedSet {
         manifests: vec![format!("app/{}", hub.manifest)],
         locks: vec![format!("app/{state}"), format!("app/{lock}")],
         repository: None,
+        unread: None,
     }
 }
 
@@ -256,6 +258,7 @@ fn julia_set() -> ResolvedSet {
             "app/Manifest.bazel.json".to_owned(),
         ],
         repository: None,
+        unread: None,
     }
 }
 
@@ -331,6 +334,13 @@ fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
     let bare = julia_workspace("");
     let error = julia_update(bare.path(), &Selection::Full, false, false).expect_err("refused");
     assert!(error.to_string().contains("add a julia_pkg_resolve"));
+    let broken = julia_workspace("julia_pkg_resolve(name = ");
+    let unparsed =
+        julia_update(broken.path(), &Selection::Full, false, false).expect_err("malformed");
+    assert!(
+        unparsed.to_string().contains("app/BUILD.bazel"),
+        "{unparsed}"
+    );
     let dir = julia_workspace(JULIA_BUILD);
     assert!(matches!(
         julia_update(dir.path(), &Selection::Full, true, false),

@@ -17,7 +17,7 @@ load(
 )
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 
-visibility(["//core/env", "//core/env/tests"])
+visibility(["//core/env"])
 
 DxEnvPlanInfo = provider(
     doc = "Normalized environment plan records: direct plus transitive collection.",
@@ -225,7 +225,7 @@ dx_env_shard = rule(
             default = "rust",
         ),
         "_writer": attr.label(
-            default = "@dx_prebuilt//:env_shard_writer",
+            default = "@dx_prebuilt//dx:env_shard_writer",
             executable = True,
             cfg = "exec",
         ),
@@ -321,7 +321,7 @@ rust_env_shard = rule(
             mandatory = True,
         ),
         "_writer": attr.label(
-            default = "@dx_prebuilt//:env_shard_writer",
+            default = "@dx_prebuilt//dx:env_shard_writer",
             executable = True,
             cfg = "exec",
         ),

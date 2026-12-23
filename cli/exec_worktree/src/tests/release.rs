@@ -1,3 +1,4 @@
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -79,7 +80,7 @@ pub(super) fn render_release(words: &[&str]) -> String {
         false,
         Some(4),
         vec![Warning::new(
-            "disk_low",
+            NoticeCode::DiskLow,
             "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now"
                 .to_owned(),
         )],
@@ -91,6 +92,7 @@ pub(super) fn render_release(words: &[&str]) -> String {
 
 #[test]
 fn release_pool_of_a_gone_workspace_comes_from_the_marker() {
+    dx_test_git::pin_git();
     let dir = dx_test_scratch::tempdir("dx-exec-worktree-");
     let root = fs::canonicalize(dir.path()).expect("canonical");
     let main = root.join("repo");

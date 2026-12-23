@@ -5,22 +5,35 @@ package(default_visibility = ["//:__subpackages__"])
 
 toolchain_type(
     name = "toolchain_type",
-    visibility = [
-        "@dx_scala_toolchains//:__pkg__",
-        "@rules_scala//:__subpackages__",
-    ],
+    visibility = ["@rules_scala//:__subpackages__"],
 )
 
 toolchain_type(
     name = "testing_toolchain_type",
-    visibility = [
-        "@dx_scala_toolchains//:__pkg__",
-        "@rules_scala//:__subpackages__",
-    ],
+    visibility = ["@rules_scala//:__subpackages__"],
+)
+
+toolchain(
+    name = "semanticdb",
+    target_settings = ["//config:toolchains_on"],
+    toolchain = "@dx_scala_toolchains//:semanticdb_impl",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain(
+    name = "testing",
+    toolchain = "@dx_scala_toolchains//:testing_impl",
+    toolchain_type = ":testing_toolchain_type",
+)
+
+toolchain(
+    name = "upstream",
+    toolchain = "@dx_scala_toolchains//:upstream_impl",
+    toolchain_type = ":toolchain_type",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

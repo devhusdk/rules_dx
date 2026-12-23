@@ -11,7 +11,7 @@ const ruleName = (value) =>
 export const shownPath = (path) => relative(process.cwd(), path).replaceAll("\\", "/");
 
 export function fail(name, message) {
-  console.error(`${name}: ${message}`);
+  process.stderr.write(`${name}: ${message}\n`);
   process.exit(1);
 }
 
@@ -32,8 +32,10 @@ export function errorLine(framework, path, start, { source, code, message }) {
 }
 
 export function reportAndExit(lines) {
-  if (lines.length === 0) process.exit(0);
-  console.log(lines.join("\n"));
+  if (lines.length === 0) {
+    process.exit(0);
+  }
+  process.stdout.write(`${lines.join("\n")}\n`);
   process.exit(2);
 }
 
@@ -45,10 +47,12 @@ export async function reportParseErrors(framework, parse) {
     const path = resolve(dirname(project), file);
     for (const { line, column, rule, message } of await parse(path, readFileSync(path, "utf8"))) {
       failed = true;
-      console.log(`${shownPath(path)}(${line},${column}): error ${framework}/${ruleName(rule)}: ${oneLine(message)}`);
+      process.stdout.write(`${shownPath(path)}(${line},${column}): error ${framework}/${ruleName(rule)}: ${oneLine(message)}\n`);
     }
   }
   process.on("exit", (code) => {
-    if (failed && code === 0) process.exitCode = 2;
+    if (failed && code === 0) {
+      process.exitCode = 2;
+    }
   });
 }

@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
@@ -12,66 +12,38 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "csharpier": {
-        "config": real_config_flag("//config:config_csharpier"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "dotnet",
+        "resources": "light",
     },
     "fantomas": {
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "dotnet",
+        "resources": "light",
     },
     "fsharplint": {
-        "config": real_config_flag("//config:config_fsharplint"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "dotnet",
+        "resources": "node",
     },
     "csc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
-        "split_typecheck": True,
     },
     "fsc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
-        "split_typecheck": True,
     },
     "roslyn": {
-        "config": real_config_flag("//config:config_roslyn"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "dotnet",
-        "split_typecheck": True,
     },
 }
 
 SHARD_SPECS = {
-    "real_dotnet_format": {
-        "capability": "format",
-        "doc": "Additive C#/F# format family aspect (CSharpier/Fantomas).",
-        "shard": "dotnet",
-    },
     "real_dotnet_lint": {
-        "capability": "lint",
-        "doc": "Additive C#/F# lint family aspect (Roslyn/FSharpLint).",
         "requires": [roslyn_aspect],
-        "shard": "dotnet",
     },
     "real_dotnet_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive C#/F# typecheck family aspect (csc and fsc compiler diagnostics).",
         "requires": [fsc_aspect, roslyn_aspect],
-        "shard": "dotnet",
     },
 }
 
@@ -147,6 +119,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "dotnet",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

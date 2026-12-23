@@ -13,7 +13,7 @@ spec:
       type: boolean
       default: false
     fuzz:
-      description: "Run dx fuzz on targets tagged dx-fuzz. A crash fails the job and keeps .dx/local/fuzz under reports/."
+      description: "Run dx fuzz on targets tagged dx-fuzz. A crash fails the job and keeps .cache/dx/fuzz under reports/."
       type: boolean
       default: false
     fuzz_time:
@@ -34,7 +34,7 @@ default:
   interruptible: true
 
 variables:
-  XDG_CACHE_HOME: $CI_PROJECT_DIR/.cache
+  XDG_CACHE_HOME: $CI_PROJECT_DIR/.cache/home
   BAZELISK_VERSION: "1.29.0"
   BAZELISK_SHA256: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
 
@@ -60,7 +60,7 @@ workflow:
         - MODULE.bazel.lock
         - .bazelversion
     paths:
-      - .cache/bazel/*/cache/repos/v1/content_addressable/
+      - .cache/home/bazel/*/cache/repos/v1/content_addressable/
   artifacts:
     when: always
     expire_in: 30 days
@@ -117,7 +117,7 @@ fuzz:
     - status=0
     - bazel run @rules_dx//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
     - cat reports/fuzz.log || status=$?
-    - '[ "$status" -eq 0 ] || [ ! -d .dx/local/fuzz ] || cp -R .dx/local/fuzz reports/ || status=$?'
+    - '[ "$status" -eq 0 ] || [ ! -d .cache/dx/fuzz ] || cp -R .cache/dx/fuzz reports/ || status=$?'
     - !reference [.dx_finish, script]
 
 deploy_dry_run:
@@ -147,7 +147,7 @@ bench:
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || git worktree add --detach .cache/bench-base "$(git merge-base HEAD origin/HEAD)" || status=$?'
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || [ ! -f user.bazelrc ] || cp user.bazelrc .cache/bench-base/user.bazelrc || status=$?'
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || (cd .cache/bench-base && bazel run @rules_dx//dx/launch:dx -- bench //... > /dev/null) || status=$?'
-    - bazel run @rules_dx//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.dx/local/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
+    - bazel run @rules_dx//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.cache/dx/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
     - cat reports/bench.txt || status=$?
-    - '[ ! -f .dx/local/bench/last.json ] || cp .dx/local/bench/last.json reports/ || status=$?'
+    - '[ ! -f .cache/dx/bench/last.json ] || cp .cache/dx/bench/last.json reports/ || status=$?'
     - !reference [.dx_finish, script]

@@ -16,8 +16,8 @@ mod locks_cpan;
 #[path = "locks_dub.rs"]
 mod locks_dub;
 
-#[path = "locks_fpm.rs"]
-mod locks_fpm;
+#[path = "locks_dx.rs"]
+mod locks_dx;
 
 #[path = "locks_hex.rs"]
 mod locks_hex;
@@ -62,6 +62,7 @@ mod locks_uv;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
+use dx_lock::is_conflict_marker;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -69,7 +70,7 @@ pub use locks_cargo::*;
 pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
-pub use locks_fpm::*;
+pub use locks_dx::*;
 pub use locks_hex::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
@@ -175,6 +176,18 @@ pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> 
 
 pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
+    let text = strip_bom(input);
+    text.lines()
+        .position(is_conflict_marker)
+        .map_or(Ok(text), |index| {
+            Err(DxError::failure(format!(
+                "invalid lock: line {} is a merge conflict marker",
+                index.saturating_add(1)
+            )))
+        })
 }
 
 pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {

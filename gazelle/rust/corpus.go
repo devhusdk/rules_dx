@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
@@ -25,13 +26,7 @@ const corpusKind = "real_source_target"
 
 const corpusDirective = "dx_rust_corpus"
 
-func isGeneratedCorpusName(name string) bool {
-	switch name {
-	case "corpus_markdown", "corpus_starlark", "corpus_toml", "corpus_json":
-		return true
-	}
-	return false
-}
+const corpusName = "corpus_sources"
 
 const corpusTag = "corpus"
 
@@ -67,7 +62,11 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 
 type corpusPlan struct {
 	gen  []*rule.Rule
-	errs []error
+	errs []common.GenerationError
+}
+
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
 func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
@@ -88,11 +87,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	fixtureOwned := map[string]bool{}
 	for _, r := range existing {
-		if r.Kind() != corpusKind {
-			continue
-		}
-		name := r.Name()
-		if strings.HasPrefix(name, "corpus_") {
+		if r.Kind() != corpusKind || r.Name() == corpusName {
 			continue
 		}
 		for _, attr := range []string{"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"} {
@@ -104,18 +99,19 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			}
 		}
 	}
-	foreign, err := foreignCorpusFiles(args.Config, rel)
-	if err != nil {
-		plan.errs = append(plan.errs, err)
-	}
-	for src := range foreign {
+	for src := range foreignCorpusFiles(args.Config, rel) {
 		fixtureOwned[src] = true
 	}
+	current := existing[corpusName]
+	if current != nil && current.Kind() != corpusKind {
+		return plan
+	}
+	if current == nil {
+		current = rule.NewRule(corpusKind, corpusName)
+	}
 	siblingSet := map[string]bool{}
-	if r, ok := existing["corpus_markdown"]; ok && r.Kind() == corpusKind {
-		for _, s := range r.AttrStrings("markdown_siblings") {
-			siblingSet[s] = true
-		}
+	for _, s := range current.AttrStrings("markdown_siblings") {
+		siblingSet[s] = true
 	}
 	localSiblings := map[string]bool{}
 	for s := range siblingSet {
@@ -143,7 +139,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			plan.errs = append(plan.errs, fmt.Errorf("rust: cannot read corpus directory %s: %w", filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)), err))
+			common.NoteSkipped(languageName, name, err)
 			return nil
 		}
 		if entry.IsDir() {
@@ -163,48 +159,34 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		if slash == "" {
 			slash = "."
 		}
-		if skipCorpusFile(slash) {
+		typ := corpusType(path.Base(slash))
+		if typ == "" || skipCorpusFile(slash) || fixtureOwned[slash] || localSiblings[slash] {
 			return nil
 		}
-		base := path.Base(slash)
-		switch {
-		case isStarlarkSource(base):
-			add("starlark", slash)
-		case strings.HasSuffix(base, ".md"):
-			add("markdown", slash)
-		case strings.HasSuffix(base, ".toml"):
-			add("toml", slash)
-		case strings.HasSuffix(base, ".json"):
+		if err := checkRegular(args.Config, name, entry); err != nil {
+			if common.Lists(args.File, corpusKinds(), func(src string) bool { return src == slash }) {
+				common.FailRead(plan.fail, languageName, rel, slash, err)
+			}
 			return nil
 		}
+		add(typ, slash)
 		return nil
 	})
 	if args.File != nil {
-		for _, label := range excludedStarlark(args) {
-			add("starlark", label)
+		for _, file := range excludedStarlark(args, plan.fail) {
+			add("starlark", file)
 		}
 	}
-	if r, ok := existing["corpus_json"]; ok && r.Kind() == corpusKind {
-		for _, src := range r.AttrStrings("json_srcs") {
-			if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
-				continue
-			}
-			if fixtureOwned[src] || localSiblings[src] {
-				continue
-			}
-			if !seen["json\x00"+src] {
-				seen["json\x00"+src] = true
-				collected["json"] = append(collected["json"], src)
-			}
+	for _, src := range current.AttrStrings("json_srcs") {
+		if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
+			continue
 		}
+		add("json", src)
 	}
-	for typ, attr := range map[string]string{"markdown": "markdown_srcs", "starlark": "starlark_srcs", "toml": "toml_srcs", "json": "json_srcs"} {
-		if r, ok := existing["corpus_"+typ]; ok && r.Kind() == corpusKind {
-			for _, src := range r.AttrStrings(attr) {
-				if strings.HasPrefix(src, "//") && !seen[typ+"\x00"+src] {
-					seen[typ+"\x00"+src] = true
-					collected[typ] = append(collected[typ], src)
-				}
+	for typ := range collected {
+		for _, src := range current.AttrStrings(typ + "_srcs") {
+			if strings.HasPrefix(src, "//") {
+				add(typ, src)
 			}
 		}
 	}
@@ -226,43 +208,29 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	if onlySelf && args.File == nil && !hasOtherGen {
 		return plan
 	}
-	ownedElsewhere := func(typ string) bool {
-		r, ok := existing["corpus_"+typ]
-		return ok && r.Kind() != corpusKind
-	}
-	emit := func(typ, attr string, srcs []string) {
-		if len(srcs) == 0 || ownedElsewhere(typ) {
-			return
+	r := rule.NewRule(corpusKind, corpusName)
+	for typ, srcs := range collected {
+		attr := typ + "_srcs"
+		old := current.Attr(attr)
+		if _, literal := old.(*bzl.ListExpr); len(srcs) > 0 || old != nil && !literal {
+			r.SetAttr(attr, common.KeepSelects(label.New("", rel, corpusName), srcs))
 		}
-		r := rule.NewRule(corpusKind, "corpus_"+typ)
-		r.SetAttr(attr, srcs)
-		r.SetAttr("tags", corpusTags(existing["corpus_"+typ]))
-		if typ == "markdown" {
-			if len(siblings) > 0 {
-				r.SetAttr("markdown_siblings", siblings)
-			}
-		}
-		plan.gen = append(plan.gen, r)
 	}
-	emit("markdown", "markdown_srcs", collected["markdown"])
-	if len(collected["markdown"]) == 0 && len(siblings) > 0 && !ownedElsewhere("markdown") {
-		r := rule.NewRule(corpusKind, "corpus_markdown")
+	if len(siblings) > 0 {
 		r.SetAttr("markdown_siblings", siblings)
-		r.SetAttr("tags", corpusTags(existing["corpus_markdown"]))
-		plan.gen = append(plan.gen, r)
 	}
-	emit("starlark", "starlark_srcs", collected["starlark"])
-	emit("toml", "toml_srcs", collected["toml"])
-	emit("json", "json_srcs", collected["json"])
+	if r.IsEmpty(corpusKinds()[corpusKind]) {
+		return plan
+	}
+	r.SetAttr("tags", corpusTags(current))
+	plan.gen = append(plan.gen, r)
 	return plan
 }
 
 func corpusTags(existing *rule.Rule) []string {
 	set := map[string]bool{corpusTag: true}
-	if existing != nil && existing.Kind() == corpusKind {
-		for _, tag := range existing.AttrStrings("tags") {
-			set[tag] = true
-		}
+	for _, tag := range existing.AttrStrings("tags") {
+		set[tag] = true
 	}
 	return slices.Sorted(maps.Keys(set))
 }
@@ -273,6 +241,28 @@ func skipCorpusFile(slash string) bool {
 		strings.HasSuffix(slash, ".lock") ||
 		strings.HasPrefix(base, ".") ||
 		strings.Contains(slash, ".local.")
+}
+
+func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {
+	if entry.Type().IsRegular() {
+		return nil
+	}
+	if err := common.CheckRegular(filepath.Join(c.RepoRoot, filepath.FromSlash(name))); errors.Is(err, common.ErrNotRegular) {
+		return err
+	}
+	return nil
+}
+
+func corpusType(base string) string {
+	switch {
+	case isStarlarkSource(base):
+		return "starlark"
+	case strings.HasSuffix(base, ".md"):
+		return "markdown"
+	case strings.HasSuffix(base, ".toml"):
+		return "toml"
+	}
+	return ""
 }
 
 func isStarlarkSource(base string) bool {
@@ -286,12 +276,9 @@ func relativeTo(base, rel string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }
 
-func bazelIgnored(root string) map[string]bool {
+func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
-	data, err := os.ReadFile(filepath.Join(root, ".bazelignore"))
-	if err != nil {
-		return ignored
-	}
+	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
@@ -347,10 +334,18 @@ func globMatchesAny(patterns []string, target string) bool {
 	return false
 }
 
-func starlarkSrcs(pkgDir string) *starlarkOwner {
+func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
 	owner := &starlarkOwner{files: map[string]bool{}}
+	dir := filepath.Join(repoRoot, filepath.FromSlash(pkg))
 	for _, name := range []string{"BUILD.bazel", "BUILD"} {
-		file, err := rule.LoadFile(filepath.Join(pkgDir, name), "")
+		if !common.RegularFile(filepath.Join(dir, name)) {
+			continue
+		}
+		data, ok := common.ReadReported(fail, languageName, dir, pkg, name)
+		if !ok {
+			continue
+		}
+		file, err := rule.LoadData(name, "", data)
 		if err != nil {
 			continue
 		}
@@ -363,7 +358,7 @@ func starlarkSrcs(pkgDir string) *starlarkOwner {
 	return owner
 }
 
-func excludedStarlark(args language.GenerateArgs) []string {
+func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string {
 	var labels []string
 	var ignored map[string]bool
 	packages := map[string]string{".": "."}
@@ -394,10 +389,11 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		}
 		top := path.Join(args.Rel, directive.Value)
 		if ignored == nil {
-			ignored = bazelIgnored(args.Config.RepoRoot)
+			ignored = bazelIgnored(args.Config.RepoRoot, fail)
 		}
 		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
+				common.NoteSkipped(languageName, name, err)
 				return nil
 			}
 			slash := path.Join(filepath.ToSlash(topLocal), relativeTo(top, name))
@@ -408,7 +404,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 				}
 				return nil
 			}
-			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) {
+			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || checkRegular(args.Config, name, entry) != nil {
 				return nil
 			}
 			pkg := packageOf(path.Dir(slash))
@@ -416,11 +412,11 @@ func excludedStarlark(args language.GenerateArgs) []string {
 				return nil
 			}
 			target := strings.TrimPrefix(slash, pkg+"/")
-			if foreign, _ := foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg)); foreign[target] {
+			if foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg))[target] {
 				return nil
 			}
 			if owned[pkg] == nil {
-				owned[pkg] = starlarkSrcs(filepath.Join(args.Dir, filepath.FromSlash(pkg)))
+				owned[pkg] = starlarkSrcs(args.Config.RepoRoot, path.Join(args.Rel, pkg), fail)
 			}
 			if owned[pkg].owns(target) {
 				return nil
@@ -437,33 +433,26 @@ var (
 	foreignCorpusIdx = map[string]map[string]map[string]bool{}
 )
 
-func foreignCorpusFiles(c *config.Config, rel string) (map[string]bool, error) {
+func foreignCorpusFiles(c *config.Config, rel string) map[string]bool {
 	if c == nil || c.RepoRoot == "" {
-		return nil, nil
+		return nil
 	}
 	foreignCorpusMu.Lock()
 	defer foreignCorpusMu.Unlock()
 	index, ok := foreignCorpusIdx[c.RepoRoot]
 	if !ok {
-		var err error
-		index, err = indexForeignCorpus(c)
-		if err != nil {
-			return nil, err
-		}
+		index = indexForeignCorpus(c)
 		foreignCorpusIdx[c.RepoRoot] = index
 	}
-	return index[rel], nil
+	return index[rel]
 }
 
-func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
+func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 	index := map[string]map[string]bool{}
-	err := common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
-		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
+	_ = common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return fmt.Errorf("rust: cannot index corpus rules under %s: %w", name, err)
+			common.NoteSkipped(languageName, rel, err)
+			return nil
 		}
 		base := entry.Name()
 		if entry.IsDir() {
@@ -472,14 +461,16 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 			}
 			return nil
 		}
-		if base != "BUILD.bazel" && base != "BUILD" {
+		if (base != "BUILD.bazel" && base != "BUILD") || checkRegular(c, rel, entry) != nil {
 			return nil
 		}
+		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 		data, err := os.ReadFile(name)
 		if err != nil {
-			return fmt.Errorf("rust: cannot read %s: %w", name, err)
+			common.NoteSkipped(languageName, rel, err)
+			return nil
 		}
-		if !bytes.Contains(data, []byte("\"corpus_")) {
+		if !bytes.Contains(data, []byte("\""+corpusName+"\"")) {
 			return nil
 		}
 		file, err := rule.LoadData(name, "", data)
@@ -487,7 +478,7 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 			return nil
 		}
 		for _, r := range file.Rules {
-			if r.Kind() != corpusKind || !isGeneratedCorpusName(r.Name()) {
+			if r.Kind() != corpusKind || r.Name() != corpusName {
 				continue
 			}
 			for _, attr := range r.AttrKeys() {
@@ -508,5 +499,5 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 		}
 		return nil
 	})
-	return index, err
+	return index
 }

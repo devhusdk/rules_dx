@@ -1,7 +1,7 @@
 """Ruby API reference shards parsed by the pinned YARD on the registered Ruby toolchain."""
 
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest", "srcs_manifest_row")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "scratch_path", "srcs_manifest", "srcs_manifest_row")
 
 visibility(["//..."])
 
@@ -50,7 +50,6 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
 
     toolchain = ctx.toolchains[_RUBY_TOOLCHAIN]
     yard_json = ctx.actions.declare_file(stem + ".yard.json")
-    home = ctx.actions.declare_directory(stem + ".yard_home")
     args = ctx.actions.args()
     args.add("--disable-gems")
     args.add("-I", yard_rb.dirname)
@@ -58,7 +57,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
     args.add("--own", own_manifest)
     args.add("--srcs", context_manifest)
     args.add("--deps", deps_manifest)
-    args.add("--scratch", home.path)
+    args.add("--scratch", scratch_path(yard_json, stem, ".yard_home"))
     args.add("--out", yard_json)
     env = dict(toolchain.env)
     env.update({
@@ -77,7 +76,7 @@ def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_
             transitive = [transitive_srcs, yard_files],
         ),
         tools = toolchain.files,
-        outputs = [yard_json, home],
+        outputs = [yard_json],
         mnemonic = "DxDocsYard",
         toolchain = _RUBY_TOOLCHAIN,
         progress_message = "Reading Ruby API docs for %{label}",

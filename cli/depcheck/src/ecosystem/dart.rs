@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 use yaml_serde::Value as Yaml;
 
@@ -40,7 +39,7 @@ fn is_sdk(value: &Yaml) -> bool {
 }
 
 fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let root: Yaml = yaml_serde::from_str(&text)
         .map_err(|error| manifest_error(format!("invalid pubspec manifest: {error}")))?;
     let mut deps = BTreeMap::new();
@@ -78,7 +77,7 @@ fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo
 }
 
 fn lock_entries(path: &Path) -> Result<Vec<(String, String, String)>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let root: Yaml = yaml_serde::from_str(&text)
         .map_err(|error| DepcheckError::LockParse(format!("invalid pub lock: {error}")))?;
     let packages = root

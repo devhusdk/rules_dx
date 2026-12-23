@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_setting")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
@@ -37,21 +38,34 @@ exports_files([
     for os, constraints in OS_CONSTRAINTS.items()
 ]
 
-real_source_target(
-    name = "corpus_markdown",
-    markdown_siblings = [
-        "//android:README.md",
-        "//appimage:README.md",
-        "//apple:README.md",
-        "//deploy:README.md",
-        "//msix:README.md",
-    ],
-    markdown_srcs = ["README.md"],
-    tags = ["corpus"],
+int_setting(
+    name = "android_api_level",
+    build_setting_default = 0,
+    visibility = ["//android:__subpackages__"],
+)
+
+string_setting(
+    name = "library_too_old_build",
+    build_setting_default = "",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_siblings = [
+        "platforms.json",
+        "//android:README.md",
+        "//appimage:README.md",
+        "//apple:README.md",
+        "//cc:README.md",
+        "//dart:README.md",
+        "//deploy:README.md",
+        "//docs:cli/commands/build.md",
+        "//go:README.md",
+        "//msix:README.md",
+        "//rust:README.md",
+        "//zig:README.md",
+    ],
+    markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

@@ -173,7 +173,7 @@ format = ["+stylua"]
 ```
 
 The [config reference](../docs/cli/commands/config.md#dxtoml) covers
-`dx.toml`. Bind each tool's config with the rule of the same name from
+`dx.toml`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
 
 ### Format with StyLua

@@ -1,9 +1,11 @@
 use super::{
     AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message,
 };
+use crate::audit_locks::bazel_inputs_for_configured;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
+use dx_error::{DxError, Location};
 use dx_plan::plan;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_tool_resolve::Bazel as _;
@@ -36,6 +38,7 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
     parse_locked_for_configured(&set, &locks).err()
@@ -98,6 +101,7 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
         manifests: Vec::new(),
         name: "deps".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
     let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
@@ -137,6 +141,7 @@ fn opam_set_audits_the_opam_locked_files_only() {
         manifests: Vec::new(),
         name: "app_opam".to_owned(),
         repository: None,
+        unread: None,
     };
     let locks = vec![
         (
@@ -171,11 +176,11 @@ fn stack_lock_hackage_entries_are_audited() {
 }
 
 #[test]
-fn zig_locks_carry_no_versions_to_audit() {
-    assert!(
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}").is_empty(),
-        "{:?}",
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}")
+fn zig_locks_name_their_packages() {
+    let lock = r#"{"schema": 1, "packages": [{"name": "clap", "version": "0.10.0"}]}"#;
+    assert_eq!(
+        locked_names(Ecosystem::Zig, "native/zig.lock.json", lock),
+        [("clap".to_owned(), "0.10.0".to_owned())]
     );
 }
 
@@ -201,5 +206,90 @@ fn no_sets_hint_lists_every_rust_triple() {
     let hint = no_dependency_sets();
     for triple in dx_platforms::RUST_TRIPLES {
         assert!(hint.contains(&format!("\"{triple}\",")), "{triple}: {hint}");
+    }
+}
+
+#[test]
+fn bazel_input_problems_name_the_file_they_are_in() {
+    let include = "include(\"//tools:deps.MODULE.bazel\")\n";
+    let bare_override = "\ngit_override(module_name = \"rules_bar\", remote = \"r\")\n";
+    let place = |file: &str, line| Some(Location::new(file).with_line(line));
+    let empty_lock = "{\"lockFileVersion\": 31, \"registryFileHashes\": {}}";
+    for (dir, module, included, lock, want) in [
+        (
+            "",
+            bare_override,
+            None,
+            empty_lock,
+            place("MODULE.bazel", Some(2)),
+        ),
+        (
+            "app/",
+            bare_override,
+            None,
+            empty_lock,
+            place("app/MODULE.bazel", Some(2)),
+        ),
+        (
+            "app/",
+            include,
+            Some(bare_override),
+            empty_lock,
+            place("app/tools/deps.MODULE.bazel", Some(2)),
+        ),
+        (
+            "app/",
+            include,
+            None,
+            empty_lock,
+            place("app/tools/deps.MODULE.bazel", None),
+        ),
+        (
+            "app/",
+            "",
+            None,
+            "{\n  broken",
+            place("app/MODULE.bazel.lock", Some(2)),
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("audit-bazel-places");
+        let root = scratch.path();
+        let files = [
+            ("MODULE.bazel", Some(module)),
+            ("MODULE.bazel.lock", Some(lock)),
+            ("tools/deps.MODULE.bazel", included),
+        ];
+        for (rel, text) in files {
+            if let Some(text) = text {
+                dx_test_scratch::write(root, &format!("{dir}{rel}"), text).expect("write");
+            }
+        }
+        let set = bazel_set(
+            vec![format!("{dir}MODULE.bazel")],
+            vec![format!("{dir}MODULE.bazel.lock")],
+        );
+        let error = bazel_inputs_for_configured(root, &set).expect_err(module);
+        let located = DxError::from(&error);
+        assert_eq!(located.location(), want.as_ref(), "{dir}{module}: {error}");
+    }
+}
+
+#[test]
+fn a_bazel_set_without_a_lock_names_the_set_and_no_file() {
+    let set = bazel_set(vec!["MODULE.bazel".to_owned()], Vec::new());
+    let error = bazel_inputs_for_configured(Path::new(""), &set).expect_err("no lock");
+    assert!(error.to_string().contains("MODULE.bazel.lock"), "{error}");
+    assert_eq!(DxError::from(&error).location(), None);
+}
+
+fn bazel_set(manifests: Vec<String>, locks: Vec<String>) -> ResolvedSet {
+    ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Bazel,
+        locks,
+        manifests,
+        name: "bazel".to_owned(),
+        repository: None,
+        unread: None,
     }
 }

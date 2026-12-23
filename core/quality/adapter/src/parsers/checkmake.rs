@@ -1,7 +1,8 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, json_text, known_spelled, point, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, json_text, known_spelled,
+    require_findings,
 };
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "checkmake";
 
@@ -16,30 +17,6 @@ fn go_quoted(path: &str) -> String {
     }
     quoted.push('"');
     quoted
-}
-
-fn finding(
-    file: &str,
-    rule_id: &str,
-    message: &str,
-    severity: ToolSeverity,
-    line: u64,
-) -> FileFinding {
-    let (start, end) = point(line.max(1), 1);
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule_id.to_owned(),
-            message: message.to_owned(),
-            severity,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
 }
 
 #[inline]
@@ -90,11 +67,15 @@ pub fn parse_checkmake(
             .split_once("\": ")
             .map_or("", |(_, tail)| tail.lines().next().unwrap_or(""));
         return Ok(vec![finding(
+            TOOL,
             file,
-            "parse-error",
-            format!("checkmake could not parse this file: {detail}").trim_end_matches([':', ' ']),
+            "parse-error".to_owned(),
+            format!("checkmake could not parse this file: {detail}")
+                .trim_end_matches([':', ' '])
+                .to_owned(),
             ToolSeverity::Error,
-            1,
+            TextPosition::FILE,
+            ColumnEncoding::Scalars,
         )]);
     }
     let report = as_text(TOOL, stdout)?.trim();
@@ -133,16 +114,15 @@ pub fn parse_checkmake(
         if rule_id.is_empty() || message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing rule or violation"));
         }
-        let line = entry
-            .get("line_number")
-            .and_then(serde_json::Value::as_i64)
-            .ok_or_else(|| ParseError::shape(TOOL, "missing line_number"))?;
+        let line = entry.get("line_number").and_then(serde_json::Value::as_u64);
         findings.push(finding(
+            TOOL,
             file,
-            rule_id,
-            message,
+            rule_id.to_owned(),
+            message.to_owned(),
             ToolSeverity::Warning,
-            u64::try_from(line).unwrap_or(0),
+            TextPosition::reported(line, None),
+            ColumnEncoding::Scalars,
         ));
     }
     require_findings(TOOL, &findings, code)?;
@@ -178,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn checkmake_reports_findings_with_clamped_lines() {
+    fn checkmake_shows_a_finding_without_a_line_on_the_file() {
         let findings = run(
             DIRTY.as_bytes(),
             &stderr("Error: violations found (2)\n"),
@@ -190,7 +170,7 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "minphony");
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[1].file, "sub/GNUmakefile");
-        assert_eq!(findings[1].finding.start.line, 1);
+        assert_eq!(findings[1].finding.start, TextPosition::FILE);
     }
 
     #[test]

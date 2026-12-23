@@ -42,7 +42,8 @@ mod system_tests;
 pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
-    find_output_bases, linked_output_bases, scan_install_bases, scan_output_bases,
+    aside_path, find_output_bases, has_owner, install_name, is_aside, is_install, is_moved,
+    linked_output_bases, moved_path, scan_install_bases, scan_output_bases,
 };
 pub use self::paths::same_path;
 pub(crate) use self::paths::{is_gone, path_key, resolved};
@@ -57,7 +58,7 @@ pub(crate) use dx_process::DiskSpace;
 pub const MAX_SLOTS_ENV: &str = "DX_WORKTREE_MAX_SLOTS";
 const DEFAULT_MAX_SLOTS: usize = 24;
 
-const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);
+pub(crate) const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -135,6 +136,7 @@ pub trait Host: Sync {
 
     fn disk_cache(&self) -> Option<PathBuf>;
     fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
+    fn install_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn interrupted(&self) -> Option<i32>;
     #[inline]
     fn linger_wait(&self) -> Duration {
@@ -155,6 +157,7 @@ pub trait Host: Sync {
     fn now(&self) -> u64;
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn process_alive(&self, pid: u32) -> bool;
+    fn process_hidden(&self, pid: u32) -> bool;
     fn process_start(&self, pid: u32) -> Option<String>;
     fn processes(&self) -> Processes;
     #[must_use]
@@ -171,6 +174,15 @@ pub trait Host: Sync {
     fn servers_known(&self) -> bool;
     fn shutdown_server(&self, server: &Server) -> bool;
     fn slot_rc(&self, checkout: &Path) -> Vec<String>;
+    fn unseen_servers(&self) -> UnseenServers;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnseenServers {
+    Any,
+    InLinuxContainers,
+    None,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

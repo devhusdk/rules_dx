@@ -1,9 +1,11 @@
 use crate::patch_drop;
+use crate::patch_drop::PatchDrops;
 use crate::test_env;
 use crate::test_env::Released;
-use crate::test_env::TestEnv;
+use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
+use crate::update_pr::pull_request::BaseCheck;
 use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::emit;
 use crate::update_pr::run;
@@ -15,10 +17,18 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
+use dx_exec_core::common::Env;
 use dx_plan::args;
+use dx_plan::args::{Command, Invocation};
+use dx_process::Runner;
+use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
+use dx_update::discover::Findings;
 use dx_update::discover::Registry;
+use dx_update::pins;
 use dx_update::pr::Item;
 use dx_update::pr::plan;
 use std::fs;
@@ -120,16 +130,27 @@ fn a_policy_skip_keeps_the_open_pull_request() {
     assert!(fx.closed().is_empty(), "{:?}", fx.calls());
 }
 
-fn outcome_branches(out: &str) -> Vec<&str> {
-    out.lines()
-        .filter_map(|line| line.split_once(": "))
+fn failed_branches(err: &str) -> Vec<&str> {
+    let prefix = format!("dx: {}: ", ErrorCode::UpdatePrFailed.name());
+    let mut branches: Vec<&str> = err
+        .lines()
+        .filter_map(|line| line.strip_prefix(&prefix)?.split_once(": "))
         .map(|(branch, _)| branch)
         .filter(|branch| branch.starts_with("dx-update/"))
-        .collect()
+        .collect();
+    branches.sort_unstable();
+    branches
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
-    let fx = fixture("[]");
+    run_pr_for(&[], files, mirror)
+}
+
+fn run_pr_for(
+    selectors: &[&str],
+    files: &[(&str, &str)],
+    mirror: &[(&str, &str)],
+) -> (i32, String, String) {
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
     for name_row in files {
@@ -145,6 +166,21 @@ fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String,
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(path, text).expect("write");
     }
+    run_pr_in(&harness, selectors)
+}
+
+fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
+    run_pr_steps(harness, selectors, &TestEnv::runner(), &test_env::dispatch)
+}
+
+fn run_pr_steps(
+    harness: &TestEnv,
+    selectors: &[&str],
+    runner: &dyn Runner,
+    dispatch: &dyn Fn(&Invocation, Env<'_>) -> i32,
+) -> (i32, String, String) {
+    let fx = fixture("[]");
+    let root = &harness.workspace;
     dx_test_git::init_main(root, root);
     drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
     drop(dx_test_git::git_ok(
@@ -164,20 +200,152 @@ fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String,
         root,
         &["push", "-q", "origin", "main"],
     ));
-    let words = ["update".to_owned(), "--pr".to_owned()];
+    let words: Vec<String> = ["update", "--pr"]
+        .iter()
+        .chain(selectors)
+        .map(|word| (*word).to_owned())
+        .collect();
     let inv = args::parse(&words).expect("parse");
-    let runner = TestEnv::runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = run(
         &inv,
-        harness.env(&runner, &mut out, &mut err),
-        &DirFetch(registry),
+        harness.env(runner, &mut out, &mut err),
+        &DirFetch(harness.temp.join("registry")),
         &fx.tools,
-        &test_env::dispatch,
+        dispatch,
     );
     let out_owned = String::from_utf8_lossy(&out).into_owned();
     let err_owned = String::from_utf8_lossy(&err).into_owned();
     (code, out_owned, err_owned)
+}
+
+#[test]
+fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
+    let package = "pins:lua/pins.json#lib";
+    let files = [
+        ("lua/lang.json", r#"{"pins": ["pins.json"]}"#),
+        (
+            "lua/pins.json",
+            r#"{"archives": {"lib": {"urls": ["https://example.com/lib-1.0.0.zip"], "version": "1.0.0"}}}"#,
+        ),
+    ];
+    let (code, out, err) = run_pr_for(&["pins"], &files, &[]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let line = format!("{package}: unknown (none of its urls is on GitHub)\n");
+    assert!(out.contains(&line), "{out}");
+
+    let (json_code, json, json_err) = run_pr_for(&["pins", "--output=json"], &files, &[]);
+    assert_eq!(json_code, 0i32, "{json}{json_err}");
+    let named = json
+        .lines()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("json"))
+        .any(|event| {
+            let text = event.to_string();
+            text.contains(NoticeCode::UpdateOutdatedUnknown.name())
+                && text.contains(package)
+                && text.contains("on GitHub")
+        });
+    assert!(named, "{json}");
+}
+
+#[test]
+fn a_manifest_dx_cannot_read_exits_3_for_every_hub() {
+    for hub in HUBS {
+        let harness = TestEnv::new("update-pr-unreadable");
+        harness.hub_set(hub, &Content::Directory);
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(
+            code,
+            dx_error::EXIT_INFRA,
+            "{:?}: {out}{err}",
+            hub.ecosystem
+        );
+    }
+    let harness = TestEnv::new("update-pr-unreadable-parent");
+    harness.uv_set_below_a_directory_manifest();
+    let (code, out, err) = run_pr_in(&harness, &[]);
+    assert_eq!(code, dx_error::EXIT_INFRA, "parent: {out}{err}");
+}
+
+#[test]
+fn a_cargo_manifest_dx_cannot_use_exits_by_cause() {
+    for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+        let harness = TestEnv::new("update-pr-cargo");
+        harness.cargo_set(&manifest, "version = 4\n");
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(code, expected, "{name}: {out}{err}");
+    }
+}
+
+#[test]
+fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
+    let checks: [(&str, i32, i32); 4] = [
+        ("Bazel's code for failed tests", 3, dx_error::EXIT_FAILURE),
+        ("Bazel's code for a failed build", 1, dx_error::EXIT_FAILURE),
+        ("a host failure in dx", 0, dx_error::EXIT_INFRA),
+        ("a passing check", 0, 0),
+    ];
+    for (name, bazel, expected) in checks {
+        let harness = TestEnv::new("update-pr-check");
+        let root = &harness.workspace;
+        dx_test_scratch::write_file(
+            root,
+            "MODULE.bazel",
+            "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n",
+        );
+        dx_test_scratch::write_file(
+            &harness.temp,
+            "registry/bcr.bazel.build/modules/rules_x/metadata.json",
+            "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
+        );
+        let (code, out, err) = run_pr_steps(
+            &harness,
+            &["bazel:rules_x"],
+            &Released::new("", bazel),
+            &|invocation, env| {
+                if invocation.command != Command::Check {
+                    dx_test_scratch::write_file(env.workspace, "MODULE.bazel", "\n");
+                    return 0;
+                }
+                let child = env.runner.run(&[], env.workspace, &[]).expect("child").code;
+                if expected == dx_error::EXIT_INFRA {
+                    expected
+                } else {
+                    child.expect("code")
+                }
+            },
+        );
+        assert_eq!(code, expected, "{name}: {out}{err}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_advisory_file_dx_cannot_use_exits_by_cause() {
+    use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
+    for (mode, expected) in [
+        (0o000, dx_error::EXIT_INFRA),
+        (0o644, dx_error::EXIT_FAILURE),
+    ] {
+        let harness = TestEnv::new("update-pr-advisory-file");
+        harness.cargo_set(
+            &Content::Bytes(b"[dependencies]\nserde = \"=1.0.0\"\n"),
+            "version = 4\n",
+        );
+        dx_test_scratch::write_file(&harness.workspace, ".gitignore", ".cache/\n");
+        dx_test_scratch::write_file(
+            &harness.temp,
+            "registry/index.crates.io/se/rd/serde",
+            "{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"1.0.1\",\"yanked\":false,\"pubtime\":\"2026-01-14T00:00:00Z\"}\n",
+        );
+        let file = advisory::day_dir(&harness.workspace, "2026-01-15").join("cargo.json");
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(&file, "not json").expect("write");
+        fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("mode");
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(code, expected, "{mode:o}: {out}{err}");
+    }
 }
 
 #[test]
@@ -200,10 +368,92 @@ fn run_covers_workflow_pins_and_bazelversion() {
         ],
     );
     assert_eq!(
-        outcome_branches(&out),
+        failed_branches(&err),
         ["dx-update/bazel", "dx-update/github-actions"],
         "{out}{err}"
     );
+}
+
+#[test]
+fn run_opens_module_pull_requests_only_for_named_modules() {
+    let module = "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\nbazel_dep(name = \"rules_y\", version = \"1.0.0\")\n";
+    let metadata = "{\"versions\":[\"1.0.0\",\"1.1.0\"]}";
+    let branches: [(&[&str], &[&str]); 4] = [
+        (&[], &[]),
+        (&["bazel:rules_x"], &["dx-update/bazel--rules_x"]),
+        (
+            &["bazel:rules_x", "bazel:rules_y"],
+            &["dx-update/bazel--rules_x", "dx-update/bazel--rules_y"],
+        ),
+        (&["bazel"], &["dx-update/bazel"]),
+    ];
+    for (selectors, expected) in branches {
+        let (_, out, err) = run_pr_for(
+            selectors,
+            &[("MODULE.bazel", module)],
+            &[
+                ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
+                ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
+            ],
+        );
+        assert_eq!(failed_branches(&err), expected, "{selectors:?} {out}{err}");
+    }
+}
+
+#[test]
+fn run_covers_container_digests() {
+    let digest = |digit: &str| format!("sha256:{}", digit.repeat(64));
+    let module = format!(
+        "oci.pull(name = \"base\", image = \"gcr.io/o/base\", digest = \"{}\")\n",
+        digest("1")
+    );
+    let (_, out, err) = run_pr_with(
+        &[("MODULE.bazel", module.as_str())],
+        &[("gcr.io/v2/o/base/manifests/latest", &digest("2"))],
+    );
+    assert_eq!(
+        failed_branches(&err),
+        ["dx-update/containers"],
+        "{out}{err}"
+    );
+}
+
+#[test]
+fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
+    use crate::patch_drop::tests::module_candidate;
+    let dir = dx_test_scratch::tempdir("dx-exec-update-test-module-lock-");
+    let groups = plan(
+        &[Item {
+            candidate: module_candidate("rules_x", "1.1.0"),
+            registry: Registry::Bcr,
+            untagged: false,
+        }],
+        &[],
+    );
+    let apply = || {
+        let mut seen: Vec<String> = Vec::new();
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            seen.push(words.join(" "));
+            Ok(())
+        };
+        let applied = apply_updates(
+            dir.path(),
+            &|_| Ok(String::new()),
+            &groups[0],
+            &PatchDrops::default(),
+            &mut step,
+            (&mut BaseCheck::default(), &mut Vec::new()),
+        );
+        assert_eq!(applied, Ok(groups[0].clone()));
+        seen
+    };
+    let widen = "update bazel:rules_x 1.1.0 --apply";
+    assert_eq!(apply(), [widen, "check"]);
+    fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
+    assert_eq!(apply(), [widen, "lock", "check"]);
+    dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
+    let generated = format!("run {}", pins::GENERATED_TARGET);
+    assert_eq!(apply(), [widen, "lock", &generated, "check"]);
 }
 
 #[test]
@@ -223,7 +473,7 @@ fn run_groups_go_sets() {
         &[("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n")],
     );
     let _: i32 = code;
-    assert_eq!(outcome_branches(&out), ["dx-update/go"], "{out}{err}");
+    assert_eq!(failed_branches(&err), ["dx-update/go"], "{out}{err}");
 }
 
 #[test]
@@ -247,17 +497,17 @@ fn run_plans_ruby_sets() {
     );
     let _: i32 = code;
     assert!(!out.contains("skipped gems:rake"), "{out}");
-    assert_eq!(outcome_branches(&out), ["dx-update/gems"], "{out}{err}");
+    assert_eq!(failed_branches(&err), ["dx-update/gems"], "{out}{err}");
 }
 
 #[test]
-fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
+fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);
     let root = dir.path();
     let bumped = module_candidate("m", "1.1.0");
     let runner = Released::new(RELEASED, 0);
-    let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
+    let (drops, _) = patch_drop::find(&runner, &[], root, root, &[&bumped]);
     let groups = plan(
         &[Item {
             candidate: bumped,
@@ -266,21 +516,22 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
         }],
         &[],
     );
-    let mut seen: Vec<Vec<String>> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     let mut step = |words: &[String]| -> Result<(), DxError> {
         assert!(!root.join("patches/m/a.patch").exists(), "{words:?}");
-        seen.push(words.to_vec());
+        seen.push(words.join(" "));
         Ok(())
     };
-    apply_updates(root, &groups[0], &drops, &mut step).expect("applied");
-    let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();
-    assert_eq!(
-        runs,
-        [&vec![
-            "run".to_owned(),
-            "//patches:update_generated".to_owned()
-        ]]
+    let applied = apply_updates(
+        root,
+        &|_| Ok(String::new()),
+        &groups[0],
+        &drops,
+        &mut step,
+        (&mut BaseCheck::default(), &mut Vec::new()),
     );
+    assert_eq!(applied, Ok(groups[0].clone()));
+    assert_eq!(seen, ["update bazel:m 1.1.0 --apply", "check"]);
     assert!(
         !fs::read_to_string(root.join("MODULE.bazel"))
             .expect("module")
@@ -309,7 +560,7 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
         today: "2026-01-15".to_owned(),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
-        errors: Vec::new(),
+        found: Findings::default(),
     };
     let candidate = |set: &str, current: &str, latest: &str| Candidate {
         set: set.into(),
@@ -325,11 +576,16 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
     assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
     assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
     assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
-    assert_eq!(advisories.errors.len(), 0);
+    assert_eq!(advisories.found.errors.len(), 0);
     assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
     assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
-    assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);
-    assert_eq!(advisories.errors[0].set, "npm");
+    assert_eq!(
+        advisories.found.errors.len(),
+        1,
+        "{:?}",
+        advisories.found.errors
+    );
+    assert_eq!(advisories.found.errors[0].set, "npm");
 }
 
 #[test]

@@ -3,7 +3,6 @@ use crate::config::{Config, DEFAULT_HEAP};
 use crate::processes::kill_servers_in_workspaces;
 use crate::reaper::{REAPER_WAITING, spawn_reaper};
 use crate::shared;
-use core::time::Duration;
 use std::io::BufReader;
 use std::path;
 use std::path::Path;
@@ -52,10 +51,10 @@ pub(crate) fn reaper_waiting(reaper: &mut Child) -> thread::JoinHandle<String> {
         }
         log
     });
-    if let Err(error) = waited.recv_timeout(Duration::from_secs(30)) {
+    if let Err(error) = waited.recv_timeout(dx_test_wait::time_left()) {
         drop(reaper.kill());
         panic!(
-            "the reaper did not report waiting within 30s: {error}\nreaper log:\n{}",
+            "the reaper did not report waiting: {error}\nreaper log:\n{}",
             log.join().unwrap_or_default()
         );
     }
@@ -67,7 +66,7 @@ pub(crate) fn reaper_waiting(reaper: &mut Child) -> thread::JoinHandle<String> {
 pub(crate) fn exited_unreaped(pid: u32) {
     use dx_os_sys::process::await_exit_unreaped;
     let raw = i32::try_from(pid).expect("pid");
-    let waited = dx_test_wait::within("the child exiting", Duration::from_secs(10), move || {
+    let waited = dx_test_wait::within("the child exiting", dx_test_wait::time_left(), move || {
         await_exit_unreaped(raw)
     });
     match waited {
@@ -136,7 +135,7 @@ pub(crate) fn stand_in(workspace: &Path) -> Child {
 #[cfg(unix)]
 #[track_caller]
 pub(crate) fn gone(pid: u32) {
-    if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(15)) {
+    if let Err(error) = dx_test_wait::pid_gone(pid, dx_test_wait::time_left()) {
         panic!("{error}");
     }
 }

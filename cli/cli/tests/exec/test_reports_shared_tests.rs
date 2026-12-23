@@ -17,12 +17,22 @@ pub(super) const PY_SOURCES: &str = "v2 cell linux_x86_64\nprod source src/a.py\
 
 pub(super) const MIXED_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/><testcase name="fails" classname="c" time="0.2"><failure message="m">t</failure></testcase><testcase name="errors" classname="c" time="0.3"><error message="e">t</error></testcase><testcase name="skips" classname="c" time="0"><skipped message="s"/></testcase></testsuite></testsuites>"#;
 
-pub(super) fn missing_uri(name: &str) -> String {
+fn missing_path(name: &str) -> String {
     if cfg!(windows) {
-        format!("file:///C:/nonexistent/{name}")
+        format!("C:/nonexistent/{name}")
     } else {
-        format!("file:///nonexistent/{name}")
+        format!("/nonexistent/{name}")
     }
+}
+
+pub(super) fn missing_uri(name: &str) -> String {
+    format!("file:///{}", missing_path(name).trim_start_matches('/'))
+}
+
+pub(super) fn missing_uri_error(name: &str) -> String {
+    fs::read(missing_path(name))
+        .expect_err("a missing file")
+        .to_string()
 }
 
 pub(super) fn with_sources(harness: Harness, manifest: &str) -> Harness {

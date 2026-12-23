@@ -10,15 +10,11 @@ WORK_DIR = "__obazl/"
 
 PATH_MAPPED = {"supports-path-mapping": ""}
 
-_CANCELS = {
-    "-no-bin-annot": "-bin-annot",
-    "-no-g": "-g",
-    "-no-opaque": "-opaque",
-}
+_CANCELS = {"-no" + opt: opt for opt in ["-bin-annot", "-g", "-noassert", "-opaque", "-short-paths"]}
 
 COMPILE_ATTRS = {
     "module_name": attr.string(doc = "The module name, capitalised."),
-    "opts": attr.string_list(doc = "Compiler options; -no-bin-annot, -no-g and -no-opaque turn off the toolchain's option."),
+    "opts": attr.string_list(doc = "Compiler options; {} turn off the toolchain's option.".format(", ".join(_CANCELS))),
     "open": attr.label_list(providers = [OCamlModuleInfo], doc = "Modules opened before the source, in order."),
     "ppx": attr.label(executable = True, cfg = "exec", providers = [OCamlExecutableInfo], doc = "The program that rewrites the source before the compiler reads it."),
     "ppx_args": attr.string_list(doc = "Arguments of the ppx."),
@@ -75,8 +71,12 @@ def rewritten_source(ctx, module, src):
     return out
 
 def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False):
-    """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with."""
+    """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with, which the launcher finds next to itself."""
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    env = toolchain.module_compile_env if native else struct(fixed = toolchain.compiler_env, mapped = [])
+    launcher_args = ctx.actions.args()
+    for value in env.mapped:
+        launcher_args.add(value.file, format = value.format)
     args = ctx.actions.args()
     args.add_all(options)
     args.add_all(sigs, before_each = "-I", expand_directories = False, map_each = _include_dir, uniquify = True)
@@ -88,14 +88,14 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
     args.add("-o", outputs[0])
     ctx.actions.run(
         executable = toolchain.compiler,
-        arguments = [args],
+        arguments = [launcher_args, args],
         inputs = depset([src] + ([cmi] if cmi else []), transitive = [sigs, toolchain.compile_stdlib]),
         outputs = outputs,
         tools = depset(transitive = [toolchain.compiler_files] + ([toolchain.native_files] if native else [])),
-        env = toolchain.cc_link_env_vars if native else toolchain.compiler_env,
+        env = env.fixed,
         mnemonic = mnemonic,
         progress_message = "Compiling OCaml %{output}",
-        execution_requirements = {} if native else PATH_MAPPED,
+        execution_requirements = PATH_MAPPED,
         toolchain = TOOLCHAIN_TYPE,
     )
 
@@ -105,4 +105,4 @@ def compile_signature(ctx, module, src, sigs):
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
     run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, sigs, [cmi] + ([cmti] if cmti else []))
-    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, mli = src, xmo = "-opaque" not in options)
+    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options)

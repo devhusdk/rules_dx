@@ -1,3 +1,4 @@
+use dx_portable_name::member_name_error;
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
@@ -46,7 +47,7 @@ pub(crate) fn extract(jar: &Path, into: &Path, limits: Limits) -> Result<(), Str
             Some(trimmed) if dir => trimmed,
             _ => raw.as_str(),
         };
-        if let Some(reason) = name_error(name) {
+        if let Some(reason) = member_name_error(name) {
             return Err(reason);
         }
         if !seen.insert(name.to_lowercase()) {
@@ -84,60 +85,4 @@ pub(crate) fn extract(jar: &Path, into: &Path, limits: Limits) -> Result<(), Str
         }
     }
     Ok(())
-}
-
-fn name_error(name: &str) -> Option<String> {
-    if name.contains('\0') {
-        return Some(format!("archive member name {name:?} contains NUL"));
-    }
-    if name.starts_with('/') {
-        return Some(format!("archive member name {name:?} must be relative"));
-    }
-    if name.contains('\\') {
-        return Some(format!(
-            "archive member name {name:?} must use '/' separators"
-        ));
-    }
-    if name.contains(':') {
-        return Some(format!("archive member name {name:?} must not contain ':'"));
-    }
-    for segment in name.split('/') {
-        if segment.is_empty() {
-            return Some(format!(
-                "archive member name {name:?} must not contain empty segments"
-            ));
-        }
-        if segment == "." || segment == ".." {
-            return Some(format!(
-                "archive member name {name:?} must not contain '.' or '..'"
-            ));
-        }
-        if segment.ends_with(['.', ' ']) {
-            return Some(format!(
-                "archive member name {name:?} must not end a segment with '.' or ' '"
-            ));
-        }
-        if is_device_name(segment) {
-            return Some(format!(
-                "archive member name {name:?} uses a Windows device name"
-            ));
-        }
-    }
-    None
-}
-
-fn is_device_name(segment: &str) -> bool {
-    let stem = segment
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    let numbered = stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"));
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || matches!(numbered, Some(digits) if digits.len() == 1 && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }

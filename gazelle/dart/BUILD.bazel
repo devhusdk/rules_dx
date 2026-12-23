@@ -1,5 +1,5 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -38,20 +38,11 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 go_test(
     name = "dart_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "parser_test.go",

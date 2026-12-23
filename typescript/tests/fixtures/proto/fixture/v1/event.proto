@@ -2,10 +2,13 @@ syntax = "proto3";
 
 package fixture.v1;
 
+import "fixture/v1/user.proto";
 import "google/protobuf/timestamp.proto";
 
 // An event in the TypeScript proto fixture.
 message Event {
   // When the event happened.
   google.protobuf.Timestamp at = 1;
+  // Who caused the event.
+  User actor = 2;
 }

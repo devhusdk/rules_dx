@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_go)
+Why: `GoStdlib` deletes its copy of the SDK's `pkg/tool` (72 MB on Linux x86_64) once the standard library is built. Every other action runs the tools of the SDK, so each Go configuration cached a second copy that nothing read. `//patches/rules_go/tests:stdlib_unrecorded_ldflags_test` checks that the directory holds only archives and headers (held for bazel-contrib/rules_go)
 The standard library directory keeps a copy of the SDK tools that no action reads.
 --- a/go/tools/builders/stdlib.go
 +++ b/go/tools/builders/stdlib.go

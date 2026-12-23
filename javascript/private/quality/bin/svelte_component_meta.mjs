@@ -23,6 +23,8 @@ import {
 
 const SHIMS = ["svelte-shims-v4.d.ts", "svelte-jsx-v4.d.ts"];
 
+const svelteFileOf = (generatedName) => generatedName.slice(0, -".ts".length);
+
 function errorLine(error) {
   return error?.start?.line ?? error?.loc?.line ?? 0;
 }
@@ -75,22 +77,22 @@ async function main() {
   const shims = SHIMS.map((name) => posix(path.join(shimDir, name)));
 
   const host = ts.createCompilerHost(options);
-  const isGenerated = (name) => name.endsWith(".svelte.ts") && fs.existsSync(name.slice(0, -3));
+  const isGenerated = (name) => name.endsWith(".svelte.ts") && fs.existsSync(svelteFileOf(name));
   const readFile = host.readFile.bind(host);
-  host.readFile = (name) => (isGenerated(name) ? generate(name.slice(0, -3), name.slice(0, -3)).code : readFile(name));
+  host.readFile = (name) => (isGenerated(name) ? generate(svelteFileOf(name), svelteFileOf(name)).code : readFile(name));
   const fileExists = host.fileExists.bind(host);
   host.fileExists = (name) => isGenerated(name) || fileExists(name);
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (name, languageVersion, ...rest) => {
     if (isGenerated(name)) {
-      return ts.createSourceFile(name, generate(name.slice(0, -3), name.slice(0, -3)).code, languageVersion, true, ts.ScriptKind.TS);
+      return ts.createSourceFile(name, generate(svelteFileOf(name), svelteFileOf(name)).code, languageVersion, true, ts.ScriptKind.TS);
     }
     return getSourceFile(name, languageVersion, ...rest);
   };
   host.resolveModuleNames = (names, containing) =>
     names.map((name) => {
       if (name.endsWith(".svelte")) {
-        const target = posix(path.resolve(path.dirname(containing), name)) + ".ts";
+        const target = `${posix(path.resolve(path.dirname(containing), name))}.ts`;
         return isGenerated(target) ? { resolvedFileName: target, extension: ts.Extension.Ts } : undefined;
       }
       return ts.resolveModuleName(name, containing, options, host).resolvedModule;
@@ -110,7 +112,7 @@ async function main() {
     const item = declaration.getSourceFile();
     const start = declaration.getStart(item);
     if (generated.has(item.fileName)) {
-      return { file: relative(item.fileName.slice(0, -3), cwd), line: original(item, start) };
+      return { file: relative(svelteFileOf(item.fileName), cwd), line: original(item, start) };
     }
     const shown = relative(item.fileName, cwd);
     if (shown === "") {
@@ -129,7 +131,7 @@ async function main() {
     if (!item) {
       throw new Failure(2, `${entry}: not part of the type-checked program`);
     }
-    checkTypes(ts, program, item, entry, (start = 0) => original(item, start));
+    checkTypes(ts, program, { source: item, entry, lineAt: (start = 0) => original(item, start) });
     const moduleSymbol = checker.getSymbolAtLocation(item);
     const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "default");
     const signature =

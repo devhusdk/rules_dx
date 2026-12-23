@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -10,6 +11,45 @@ string_flag(
     values = sorted(CC_COMPILERS.keys()),
     visibility = ["//visibility:public"],
 )
+
+string_flag(
+    name = "target_compiler",
+    build_setting_default = "",
+    scope = "target",
+    values = [""] + sorted(CC_COMPILERS.keys()),
+    visibility = ["//visibility:public"],
+)
+
+[
+    config_setting(
+        name = compiler + "_target_compiler",
+        flag_values = {":target_compiler": compiler},
+    )
+    for compiler in CC_COMPILERS
+]
+
+[
+    config_setting(
+        name = compiler + "_compiler_flag",
+        flag_values = {
+            ":compiler": compiler,
+            ":target_compiler": "",
+        },
+    )
+    for compiler in CC_COMPILERS
+]
+
+[
+    selects.config_setting_group(
+        name = compiler + "_selected",
+        match_any = [
+            ":" + compiler + "_target_compiler",
+            ":" + compiler + "_compiler_flag",
+        ],
+        visibility = ["//visibility:public"],
+    )
+    for compiler in CC_COMPILERS
+]
 
 alias(
     name = "gcc_linux_glibc",
@@ -44,16 +84,11 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:own-cc-toolchain.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

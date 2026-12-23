@@ -208,7 +208,7 @@ def _checked_record(producer, language, entry_structs):
         fail("codegen " + producer + ": " + record_error)
     return record
 
-CODEGEN_SHARD_WRITER_LABEL = Label("@dx_prebuilt//:codegen_shard_writer")
+CODEGEN_SHARD_WRITER_LABEL = Label("@dx_prebuilt//dx:codegen_shard_writer")
 
 CODEGEN_LIBRARY_ROOT = "gen"
 

@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_java#407
+Why: Module dependencies list the individual `@rules_cc//cc/common` `bzl_library` targets instead of the deprecated `@rules_cc//cc/common:common`, so analysis prints no deprecation warnings
 --- a/java/bazel/rules/BUILD.bazel
 +++ b/java/bazel/rules/BUILD.bazel
 @@ -32,7 +32,9 @@

@@ -38,6 +38,7 @@ pub fn outdated(
             Ok(parsed) => parsed,
             Err(reason) => {
                 found.errors.push(LookupError {
+                    location: None,
                     set: set.to_owned(),
                     package: name,
                     reason: reason.to_string(),

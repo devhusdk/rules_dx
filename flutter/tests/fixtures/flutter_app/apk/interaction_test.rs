@@ -2,7 +2,7 @@ use std::process::{Command, Output};
 use dx_testing::CommandExt as _;
 use dx_testing::RootPath;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
@@ -59,7 +59,8 @@ impl Device {
     }
 
     fn wait_for(&self, needle: &str) -> String {
-        for _ in 0..60 {
+        let deadline = Instant::now() + dx_test_wait::time_left();
+        while Instant::now() < deadline {
             let ui = self.ui();
             if ui.contains(needle) {
                 return ui;

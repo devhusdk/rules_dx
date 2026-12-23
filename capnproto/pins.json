@@ -1,12 +1,12 @@
 {
   "archives": {
     "dx_capnproto": {
-      "sha256": "d5ebdf858e9885c33d4b3f765006d68bd66e9b002bf4d607ff4317ef9c1aac6a",
-      "strip_prefix": "capnproto-1.5.0/c++",
+      "sha256": "b293b30426b0cb7cf528a24c118ba484aaf9fbed887b723aded02ce4f369bfa2",
+      "strip_prefix": "capnproto-1.6.1/c++",
       "urls": [
-        "https://github.com/capnproto/capnproto/archive/refs/tags/v1.5.0.tar.gz"
+        "https://github.com/capnproto/capnproto/archive/refs/tags/v1.6.1.tar.gz"
       ],
-      "version": "1.5.0"
+      "version": "1.6.1"
     },
     "dx_capnproto_java": {
       "sha256": "904525c4433fb1779bbc4face11887b016f949f1b019755b1886c5f367f4c091",

@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use dx_worktree::ops::{Capacity, Listing, Row, State};
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
+use dx_worktree::ops::{Capacity, Listing, Row, State, Warning};
 
 use super::support::{built, capacity};
 use crate::list::{list_events, list_lines};
@@ -22,14 +24,36 @@ fn listing(disk: Option<u64>) -> Listing {
             item1.disk_bytes = disk;
             item1.prunable = false;
         })],
+        Vec::new(),
     )
+}
+
+#[test]
+fn list_prints_its_warnings_before_the_slots() {
+    let mut listing = listing(None);
+    listing.warnings.push(Warning::new(
+        NoticeCode::Error(ErrorCode::RecordUnreadable),
+        "slot 2 has a broken record".to_owned(),
+    ));
+    assert_eq!(
+        list_lines(&listing).first().map(String::as_str),
+        Some("dx worktree: slot 2 has a broken record")
+    );
+    let mut out = Vec::new();
+    assert!(list_events(&mut out, &listing).is_ok());
+    let text = String::from_utf8(out).expect("utf8");
+    let first: serde_json::Value =
+        serde_json::from_str(text.lines().next().expect("notice")).expect("json");
+    assert_eq!(first["event"], "notice");
+    assert_eq!(first["code"], "record_unreadable");
+    assert_eq!(first["message"], "slot 2 has a broken record");
 }
 
 #[test]
 fn list_json_measures_the_disk_cache_only_with_disk() {
     let measured = |disk: Option<u64>| {
         let mut out = Vec::new();
-        let listing = Listing::new(Capacity::default(), disk, disk, Vec::new());
+        let listing = Listing::new(Capacity::default(), disk, disk, Vec::new(), Vec::new());
         assert!(list_events(&mut out, &listing).is_ok());
         let text = String::from_utf8(out).expect("utf8");
         serde_json::from_str::<serde_json::Value>(text.lines().last().expect("summary"))

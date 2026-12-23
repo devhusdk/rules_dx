@@ -3,6 +3,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":fixtures.bzl", "real_source_target")
+load(":hosted_env.bzl", "HOSTED_ENV")
 load(":native_config.bzl", "dx_tool_config")
 load(":unsupported_rs.bzl", "unsupported_rs")
 
@@ -69,7 +70,7 @@ rust_library(
     crate_name = "dx_unsupported",
     crate_root = ":unsupported_rs",
     visibility = [
-        "//cli/cli:__pkg__",
+        "//cli/exec_adopt:__pkg__",
         "//cli/exec_reports:__pkg__",
     ],
 )
@@ -85,7 +86,7 @@ dx_tool_config(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"] + glob([
         "*.bzl",
         "families/*.bzl",
@@ -97,17 +98,14 @@ rust_test(
     name = "preset_settings_test",
     size = "small",
     srcs = ["preset_settings_test.rs"],
+    env = {"DX_HOSTED_ENV": json.encode(HOSTED_ENV)},
     deps = [
         "//cli/families:dx_families",
         "//cli/plan:dx_plan",
+        "//core/quality/adapter/commands:quality_commands",
         "//tools/bazelrc:dx_preset",
+        "@dx_crates//serde_json",
     ],
-)
-
-filegroup(
-    name = "family_bzls",
-    srcs = ["core_aspects.json"] + glob(["families/*.bzl"]),
-    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

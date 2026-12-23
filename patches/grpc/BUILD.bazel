@@ -3,16 +3,13 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":include_tests.bzl", "grpc_include_tests")
 load(":plugin_tests.bzl", "grpc_plugin_tests")
 
-exports_files([
-    "native_proto_plugins.patch",
-    "no_checked_in_upb_includes.patch",
-    "proto_toolchain_protoc.patch",
-    "register_toolchains_dev.patch",
-    "upb_reflection_cc.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "include_tests.bzl",

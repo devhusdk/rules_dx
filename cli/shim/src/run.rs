@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 
 use dx_error::stdio::write_line;
 
-use crate::fetch::{self, ChecksumSource, Request};
-use crate::head::SharedBuild;
+use crate::fetch::{self, Request};
+use crate::head::{self, SharedBuild};
+use crate::module;
 use crate::own;
+use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_families::DX;
@@ -28,8 +30,8 @@ pub(crate) enum Launch {
 
 pub(crate) struct Resolved {
     bin: PathBuf,
-    checksum: ChecksumSource,
     platform: Platform,
+    sha256: String,
     source: VersionSource,
     version: String,
 }
@@ -44,30 +46,58 @@ impl Resolved {
     }
 }
 
-pub(crate) fn resolve(env_get: protocol::EnvGet<'_>, cwd: &Path) -> Result<Launch, LaunchError> {
-    resolve_on(env_get, cwd, protocol::host_platform())
+pub(crate) fn resolve(
+    env_get: protocol::EnvGet<'_>,
+    cwd: &Path,
+    own_sha256: Option<&str>,
+) -> Result<Launch, LaunchError> {
+    resolve_on(env_get, cwd, protocol::host_platform(), own_sha256)
 }
 
 pub(crate) fn resolve_on(
     env_get: protocol::EnvGet<'_>,
     cwd: &Path,
-    (os, arch): (&str, &str),
+    host: (&str, &str),
+    own_sha256: Option<&str>,
 ) -> Result<Launch, LaunchError> {
-    let (version, source) = match protocol::resolve_version(env_get, cwd)? {
-        Route::Bazel { own } => return Ok(Launch::Bazel { own }),
-        Route::Env(version) => (version, VersionSource::Env),
-        Route::Module { version } => (version, VersionSource::ModuleBazel),
-        Route::Shim => (protocol::SHIM_VERSION.to_owned(), VersionSource::Shim),
+    let supported = |version: &str, (os, arch): (&str, &str)| {
+        protocol::platform(os, arch)
+            .ok_or_else(|| protocol::unsupported_platform(version, os, arch))
     };
-    let Some(platform) = protocol::platform(os, arch) else {
-        return Err(protocol::unsupported_platform(&version, os, arch));
+    let (version, source, platform, sha256) = match protocol::resolve_version(env_get, cwd)? {
+        Route::Bazel { own } => return Ok(Launch::Bazel { own }),
+        Route::Env(version) => {
+            let platform = supported(&version, host)?;
+            let sha256 = pin::from_env(env_get, &version, &protocol::asset_name(platform))?;
+            (version, VersionSource::Env, platform, sha256)
+        }
+        Route::Module { version } => {
+            let platform = supported(&version, host)?;
+            let asset = protocol::asset_name(platform);
+            let Some(sha256) = protocol::find_module_file(cwd)
+                .and_then(|module| pin::from_lock(&module, &version, &asset))
+            else {
+                return Ok(Launch::Bazel { own: false });
+            };
+            (version, VersionSource::ModuleBazel, platform, sha256)
+        }
+        Route::Shim => {
+            let version = protocol::SHIM_VERSION.to_owned();
+            let platform = supported(&version, (env::consts::OS, env::consts::ARCH))?;
+            let sha256 = own_sha256.and_then(pin::parse).ok_or_else(|| {
+                LaunchError::failure(
+                    "this shim is not from a release, so it cannot check a dx to run outside a workspace; run dx in a workspace, or install dx-shim from https://github.com/devhusdk/rules_dx/releases",
+                )
+            })?;
+            (version, VersionSource::Shim, platform, sha256)
+        }
     };
     let root = cache_dir(env_get, platform.os)?;
     let bin = protocol::bin_path(&root, &version, platform);
     Ok(Launch::Release(Resolved {
         bin,
-        checksum: ChecksumSource::Sidecar,
         platform,
+        sha256,
         source,
         version,
     }))
@@ -86,7 +116,7 @@ pub(crate) fn fetch(
     env_get: protocol::EnvGet<'_>,
     resolved: &Resolved,
 ) -> Result<PathBuf, LaunchError> {
-    if fetch::cached(resolved.bin(), Some(&resolved.checksum)) {
+    if fetch::cached(resolved.bin(), &resolved.sha256)? {
         return Ok(resolved.bin().to_path_buf());
     }
     let base = protocol::release_base(env_get)?;
@@ -97,7 +127,7 @@ pub(crate) fn fetch(
         &asset,
         &url,
         resolved.bin(),
-        &resolved.checksum,
+        &resolved.sha256,
     ))
 }
 
@@ -107,8 +137,8 @@ fn env_get(name: &str) -> Option<OsString> {
 
 #[inline]
 #[must_use]
-pub fn main(args: Vec<OsString>) -> i32 {
-    match run(args) {
+pub fn main(args: Vec<OsString>, own_sha256: Option<&str>) -> i32 {
+    match run(args, own_sha256) {
         Ok(code) => code,
         Err(error) => {
             stdio::eprint_line(format_args!("{error}"));
@@ -117,25 +147,35 @@ pub fn main(args: Vec<OsString>) -> i32 {
     }
 }
 
-fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
+fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError> {
     if let Some((first, rest)) = args.split_first()
         && first == "shim"
     {
-        return shim_command(rest);
+        return shim_command(rest, own_sha256);
     }
     let cwd = env::current_dir().map_err(|error| {
         LaunchError::failure(format!("cannot read the current directory: {error}"))
     })?;
-    match resolve(&env_get, &cwd)? {
+    match resolve(&env_get, &cwd, own_sha256)? {
         Launch::Bazel { own } => {
             let module_file = protocol::find_module_file(&cwd);
             let root = module_file.as_deref().and_then(Path::parent);
-            if let Some(root) = root
-                && own
-                && args.first().is_some_and(|first| first == "worktree")
-                && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+            if own
+                && let Some(module_file) = &module_file
+                && let Some(root) = root
             {
-                return exec(&build.dx()?, args);
+                if asks_version(&args)
+                    && head::is_slot(root)
+                    && let Some(version) = module::own_version(module_file)?
+                {
+                    emit(&mut io::stdout().lock(), format_args!("dx {version}"))?;
+                    return Ok(0);
+                }
+                if command(&args).is_some_and(|name| name == "worktree")
+                    && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
+                {
+                    return exec(&build.dx()?, args);
+                }
             }
             from_source(own, root.unwrap_or(&cwd), args)
         }
@@ -144,6 +184,16 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
             exec(&bin, args)
         }
     }
+}
+
+fn asks_version(args: &[OsString]) -> bool {
+    args.first()
+        .is_some_and(|first| first == "--version" || first == "-V")
+}
+
+fn command(args: &[OsString]) -> Option<&OsString> {
+    args.iter()
+        .find(|arg| !arg.as_encoded_bytes().starts_with(b"-"))
 }
 
 fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {
@@ -163,11 +213,15 @@ fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), Launch
     }
 }
 
-fn shim_command(args: &[OsString]) -> Result<i32, LaunchError> {
-    shim_command_to(args, &mut io::stdout().lock())
+fn shim_command(args: &[OsString], own_sha256: Option<&str>) -> Result<i32, LaunchError> {
+    shim_command_to(args, own_sha256, &mut io::stdout().lock())
 }
 
-fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, LaunchError> {
+fn shim_command_to(
+    args: &[OsString],
+    own_sha256: Option<&str>,
+    out: &mut dyn Write,
+) -> Result<i32, LaunchError> {
     let command = args.first().map(|arg| arg.to_string_lossy().into_owned());
     match command.as_deref() {
         Some("version") if args.len() == 1 => {
@@ -178,7 +232,7 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
             let cwd = env::current_dir().map_err(|error| {
                 LaunchError::failure(format!("cannot read the current directory: {error}"))
             })?;
-            let Launch::Release(resolved) = resolve(&env_get, &cwd)? else {
+            let Launch::Release(resolved) = resolve(&env_get, &cwd, own_sha256)? else {
                 emit(out, format_args!("source: {}", VersionSource::Bazel))?;
                 return Ok(0);
             };
@@ -227,11 +281,22 @@ fn quality_options(workspace: &Path) -> Vec<String> {
         .collect()
 }
 
-fn source_argv(startup: Vec<String>, options: Vec<String>, args: Vec<OsString>) -> Vec<OsString> {
+fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
+    let repo = dx_module_bazel::rules_dx_repo(workspace)
+        .map_err(|error| LaunchError::failure(error.to_string()))?;
+    Ok(DX.replacen("@rules_dx//", &format!("@{repo}//"), 1))
+}
+
+fn source_argv(
+    startup: Vec<String>,
+    options: Vec<String>,
+    label: String,
+    args: Vec<OsString>,
+) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
     full.push(OsString::from("run"));
     full.extend(options.into_iter().map(OsString::from));
-    full.extend([OsString::from(DX), "--".into()]);
+    full.extend([label.into(), "--".into()]);
     full.extend(args);
     full
 }
@@ -246,7 +311,12 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
     exec(
         Path::new("bazel"),
-        source_argv(startup, quality_options(workspace), args),
+        source_argv(
+            startup,
+            quality_options(workspace),
+            dx_label(workspace)?,
+            args,
+        ),
     )
 }
 
@@ -316,6 +386,7 @@ mod tests {
             let shim = source_argv(
                 startup_args(&env, workspace, &none, lane),
                 Vec::new(),
+                DX.to_owned(),
                 Vec::new(),
             );
             let verb = dx.iter().position(|arg| arg == "run").expect("run verb");
@@ -335,16 +406,35 @@ mod tests {
         std::fs::write(&set, "rust,text\n").expect("set");
         let options = quality_options(workspace);
         let flag = OsString::from(quality_set_option("rust,text"));
-        let run = source_argv(Vec::new(), options, vec![OsString::from("check")]);
+        let run = source_argv(
+            Vec::new(),
+            options,
+            DX.to_owned(),
+            vec![OsString::from("check")],
+        );
         let verb = run.iter().position(|arg| arg == "run").expect("run verb");
         let dashes = run.iter().position(|arg| arg == "--").expect("dashes");
         assert!(run[verb..dashes].contains(&flag), "{run:?}");
     }
 
     #[test]
+    fn bazel_runs_dx_under_the_name_the_workspace_gives_rules_dx() {
+        for (extra, repo) in [("", "rules_dx"), ("repo_name = \"dx\",", "dx")] {
+            let scratch = dx_test_scratch::tempdir("dx-shim-repo-");
+            std::fs::write(
+                scratch.path().join("MODULE.bazel"),
+                format!("bazel_dep(\n    name = \"rules_dx\",\n    {extra}\n    version = \"1.2.3\",\n)\n"),
+            )
+            .expect("module");
+            let label = dx_label(scratch.path()).expect("label");
+            assert_eq!(label, DX.replace("rules_dx", repo));
+        }
+    }
+
+    #[test]
     fn version_prints_the_shim_version() {
         let mut out = Vec::new();
-        let code = shim_command_to(&["version".into()], &mut out).expect("version");
+        let code = shim_command_to(&["version".into()], None, &mut out).expect("version");
         assert_eq!(code, 0i32);
         assert_eq!(
             String::from_utf8(out).expect("utf-8"),
@@ -356,14 +446,14 @@ mod tests {
     fn version_into_a_closed_pipe_succeeds() {
         let (reader, mut writer) = io::pipe().expect("pipe");
         drop(reader);
-        let code = shim_command_to(&["version".into()], &mut writer).expect("closed pipe");
+        let code = shim_command_to(&["version".into()], None, &mut writer).expect("closed pipe");
         assert_eq!(code, 0i32);
     }
 
     #[test]
     fn version_into_an_open_pipe_reaches_the_reader() {
         let (mut reader, mut writer) = io::pipe().expect("pipe");
-        let code = shim_command_to(&["version".into()], &mut writer).expect("version");
+        let code = shim_command_to(&["version".into()], None, &mut writer).expect("version");
         assert_eq!(code, 0i32);
         drop(writer);
         let mut text = String::new();

@@ -11,6 +11,7 @@ ocaml_signature(
     name = "crowbar_sig",
     src = "src/crowbar.mli",
     opts = _OPTS,
+    warnings_as_errors = False,
 )
 
 ocaml_module(
@@ -18,6 +19,7 @@ ocaml_module(
     opts = _OPTS,
     sig = ":crowbar_sig",
     struct = "src/crowbar.ml",
+    warnings_as_errors = False,
     deps = [
         "//afl-persistent",
         "//cmdliner",

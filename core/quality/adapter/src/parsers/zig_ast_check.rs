@@ -1,7 +1,9 @@
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, columned, finding, prefixed};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, columned, finding, prefixed, require_error,
+};
 
 const TOOL: &str = "zig_ast_check";
 
@@ -22,16 +24,9 @@ pub fn parse_zig_ast_check(
             TOOL,
             "exit 0 with error diagnostics (want 1)",
         )),
-        Some(1) if !errors.is_empty() => Ok(errors),
         Some(1) => {
-            let first = as_text(TOOL, stderr)?
-                .lines()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or("no output");
-            Err(ParseError::shape(
-                TOOL,
-                format!("exit 1 without a diagnostic for a checked file: {first}"),
-            ))
+            require_error(TOOL, &errors, code, as_text(TOOL, stderr)?)?;
+            Ok(errors)
         }
         other => Err(ParseError::shape(
             TOOL,
@@ -63,7 +58,7 @@ pub(super) fn zig_errors(
                 ),
                 None => continue,
             },
-            Err(_) if rest.contains("error:") => (TextPosition { line: 1, column: 1 }, rest.trim()),
+            Err(_) if rest.contains("error:") => (TextPosition::FILE, rest.trim()),
             Err(_) => continue,
         };
         out.push(finding(
@@ -114,13 +109,13 @@ mod tests {
     }
 
     #[test]
-    fn unparseable_errors_are_kept_at_the_top_of_their_file() {
+    fn unparseable_errors_are_shown_on_their_file() {
         let err = "lib/a.zig:2:9: error: unused local variable\nlib/a.zig: error: unexpected end of file\n";
         let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[1].file, "lib/a.zig");
         assert_eq!(found[1].finding.message, "error: unexpected end of file");
-        assert_eq!(found[1].finding.start, TextPosition { line: 1, column: 1 });
+        assert_eq!(found[1].finding.start, TextPosition::FILE);
     }
 
     #[test]

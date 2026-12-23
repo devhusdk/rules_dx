@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <vector>
 
 #include "cuda/tests/fixtures/rdc/axpy.h"
@@ -9,9 +10,9 @@ const double kAbsTol = 1e-5;
 const double kRelTol = 1e-6;
 
 bool Axpy(const char* name, int n, float a) {
-  std::vector<float> x(n);
-  std::vector<float> y(n);
-  for (int i = 0; i < n; ++i) {
+  std::vector<float> x(static_cast<size_t>(n));
+  std::vector<float> y(x.size());
+  for (size_t i = 0; i < x.size(); ++i) {
     x[i] = static_cast<float>(i % 17) - 8.0f;
     y[i] = static_cast<float>(i % 5);
   }

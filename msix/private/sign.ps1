@@ -263,6 +263,7 @@ catch {
 }
 finally {
     if (Test-Path -LiteralPath $staging) {
+        # Why: a failed cleanup must not replace the signing error
         Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue
     }
     Clear-SigningCertificate -Import $import

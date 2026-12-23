@@ -1,0 +1,7 @@
+load("//tools:java.bzl", "app_java_library")
+
+app_java_library(
+    name = "mapped",
+    srcs = ["Old.java"],
+    visibility = ["//visibility:public"],
+)

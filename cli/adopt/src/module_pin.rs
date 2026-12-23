@@ -1,12 +1,14 @@
 use core::fmt::Display;
 use core::slice;
-use std::fs::{create_dir_all, read_to_string};
-use std::io::Error as IoError;
+use std::fs::{self, create_dir_all, read_to_string};
+use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
+use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
+use dx_path::bazel_package::PACKAGE_FILES;
 
 use crate::AdoptError;
 
@@ -20,17 +22,67 @@ pub struct ModuleEdit {
 }
 
 fn refuse(path: &str, detail: impl Display) -> AdoptError {
+    refuse_at(path, DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(path: &str, detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: path.to_owned(),
-        detail: detail.to_string(),
     }
 }
 
-fn is_one_line_dep(line: &str) -> bool {
-    line.trim_end()
-        .strip_prefix("bazel_dep(name = \"rules_dx\", version = \"")
-        .and_then(|rest| rest.strip_suffix("\")"))
-        .is_some_and(|version| !version.contains('"'))
+pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+    move |error| {
+        if error.kind() == ErrorKind::InvalidData {
+            parse_error(rel, None)(error)
+        } else {
+            AdoptError::ReadFile {
+                detail: error.to_string(),
+                path: rel.to_owned(),
+            }
+        }
+    }
+}
+
+pub(crate) fn parse_error<E: Display>(rel: &str, line: Option<usize>) -> impl Fn(E) -> AdoptError {
+    move |error| AdoptError::ParseFile {
+        detail: DxError::failure(error.to_string())
+            .with_location(Some(Location::new(rel).with_line(line))),
+        path: rel.to_owned(),
+    }
+}
+
+pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
+    if_exists(read_to_string(root.join(rel))).map_err(read_error(rel))
+}
+
+pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
+    match fs::read(path) {
+        Err(_) if path.is_dir() => Ok(None),
+        result => if_exists(result)
+            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned())),
+    }
+}
+
+pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
+    listed_text(&root.join(rel)).map_err(read_error(rel))
+}
+
+pub(crate) fn read_build_file(
+    root: &Path,
+    dir: &str,
+) -> Result<Option<(String, String)>, AdoptError> {
+    for name in PACKAGE_FILES {
+        let rel = match dir {
+            "" | "." => name.to_owned(),
+            _ => format!("{dir}/{name}"),
+        };
+        if let Some(text) = read_listed(root, &rel)? {
+            return Ok(Some((rel, text)));
+        }
+    }
+    Ok(None)
 }
 
 #[inline]
@@ -47,7 +99,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
         read(&rel).map_err(DxError::failure)
     };
     let files = load_with_includes_labeled(&root_text, &read_include)
-        .map_err(|detail| refuse(MODULE_FILE, detail))?;
+        .map_err(|error| refuse_at(MODULE_FILE, error.into_error(|problem| problem)))?;
 
     let mut found: Vec<(String, &ModuleFile)> = Vec::new();
     for (label, file) in files.iter().map(|entry| (&entry.0, &entry.1)) {
@@ -77,22 +129,21 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
             if path != MODULE_FILE {
                 return Err(refuse(
                     path,
-                    "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
+                    "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it there",
                 ));
             }
             let new = file
                 .set_bazel_dep_version("rules_dx", version)
-                .map_err(|error| refuse(path, error))?;
-            let old = read(path).map_err(|detail| refuse(path, detail))?;
-            if !old.lines().any(is_one_line_dep) {
-                return Err(refuse(
-                    path,
-                    "the rules_dx bazel_dep must be one line in the root MODULE.bazel: bazel_dep(name = \"rules_dx\", version = \"...\")",
-                ));
-            }
+                .map_err(|error| {
+                    let place = Location::new(path.as_str()).with_line(error.line());
+                    refuse_at(
+                        path,
+                        DxError::failure(error.to_string()).with_location(Some(place)),
+                    )
+                })?;
             Ok(ModuleEdit {
                 new,
-                old,
+                old: root_text,
                 path: path.clone(),
             })
         }
@@ -153,10 +204,7 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
 }
 
 fn unchanged(full: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let current = read_to_string(full).map_err(|error| AdoptError::ReadFile {
-        path: edit.path.clone(),
-        detail: error.to_string(),
-    })?;
+    let current = read_to_string(full).map_err(read_error(&edit.path))?;
     if current == edit.old {
         Ok(())
     } else {
@@ -181,6 +229,28 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write};
 
     use super::*;
+    use crate::avro_cpp::{AvroCpp, plan_avro_cpp};
+    use crate::loaded_deps::plan_loaded_deps;
+    use crate::lock_hubs::{LockHubs, plan_lock_hubs};
+    use crate::source_tree::SourceTree;
+    use crate::user_patches::{UserPatches, plan_user_patches};
+
+    type PlansNothing = fn(&SourceTree) -> Result<bool, AdoptError>;
+
+    const PLANNERS: [(&str, PlansNothing); 4] = [
+        ("avro_cpp", |tree| {
+            plan_avro_cpp(tree).map(|plan| plan == AvroCpp::default())
+        }),
+        ("loaded_deps", |tree| {
+            plan_loaded_deps(tree).map(|plan| plan == LockHubs::default())
+        }),
+        ("lock_hubs", |tree| {
+            plan_lock_hubs(tree).map(|plan| plan == LockHubs::default())
+        }),
+        ("user_patches", |tree| {
+            plan_user_patches(tree.root()).map(|plan| plan == UserPatches::default())
+        }),
+    ];
 
     const DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
@@ -202,11 +272,77 @@ mod tests {
     }
 
     #[test]
-    fn edits_the_dep_in_module_bazel() {
-        let edit = plan(&[("MODULE.bazel", DEP)]).expect("plan");
-        assert_eq!(edit.path, "MODULE.bazel");
-        assert_eq!(edit.old, DEP);
-        assert_eq!(edit.new, DEP.replace("1.0.0", "2.0.0"));
+    fn only_an_absent_file_reads_as_none() {
+        let dir = fixture(&[("text", "a\n")]);
+        let root = dir.path();
+        fs::write(root.join("latin1"), b"caf\xe9").expect("latin1");
+        create_dir_all(root.join("folder")).expect("folder");
+        for (rel, want) in [
+            ("text", Some("a\n")),
+            ("absent", None),
+            ("text/below", None),
+        ] {
+            for read in [read_if_exists(root, rel), read_listed(root, rel)] {
+                assert_eq!(read.expect(rel).as_deref(), want, "{rel}");
+            }
+        }
+        for (rel, listed) in [("latin1", Some("caf\u{fffd}")), ("folder", None)] {
+            let error = read_if_exists(root, rel).expect_err(rel);
+            let blamed = match error {
+                AdoptError::ParseFile { ref path, .. } if rel == "latin1" => path,
+                AdoptError::ReadFile { ref path, .. } if rel == "folder" => path,
+                other => panic!("{rel}: {other:?}"),
+            };
+            assert_eq!(blamed, rel);
+            assert_eq!(
+                read_listed(root, rel).expect(rel).as_deref(),
+                listed,
+                "{rel}"
+            );
+        }
+    }
+
+    #[test]
+    fn planners_skip_an_absent_module_file_and_report_an_unreadable_one() {
+        let absent = fixture(&[]);
+        let latin1 = fixture(&[]);
+        fs::write(
+            latin1.path().join(MODULE_FILE),
+            b"# caf\xe9\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n",
+        )
+        .expect("latin1");
+        let folder = fixture(&[]);
+        create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
+        for (name, plans_nothing) in PLANNERS {
+            let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
+            assert_eq!(run(&absent), Ok(true), "{name}");
+            let unparsed = run(&latin1).expect_err(name);
+            assert!(
+                matches!(unparsed, AdoptError::ParseFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unparsed}"
+            );
+            let unread = run(&folder).expect_err(name);
+            assert!(
+                matches!(unread, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unread}"
+            );
+        }
+    }
+
+    #[test]
+    fn edits_only_the_version_in_every_layout() {
+        for text in [
+            DEP,
+            "bazel_dep(\n    name = \"rules_dx\",\n    version = \"1.0.0\",\n)\n",
+            "bazel_dep(\r\n\tversion = \"1.0.0\",  # the pin\r\n\tname = \"rules_dx\",\r\n)\r\n",
+            "bazel_dep(name = 'rules_dx', version = '1.0.0', repo_name = 'dx')\n",
+            "# bazel_dep(name = \"rules_dx\", version = \"0.9.0\")\nmodule(name = \"app\")   # trailing\n\nbazel_dep(\n    name = \"rules_dx\",\n    # keep\n    version = \"1.0.0\",\n    dev_dependency = True,\n)\nbazel_dep(name = \"other\", version = \"3.0.0\")\n",
+        ] {
+            let edit = plan(&[("MODULE.bazel", text)]).expect(text);
+            assert_eq!(edit.path, "MODULE.bazel");
+            assert_eq!(edit.old, text);
+            assert_eq!(edit.new, text.replace("1.0.0", "2.0.0"));
+        }
     }
 
     #[test]
@@ -215,7 +351,6 @@ mod tests {
         let err =
             plan(&[("MODULE.bazel", root), ("tools/dx.MODULE.bazel", DEP)]).expect_err("refused");
         assert!(err.to_string().contains("MODULE.bazel itself"), "{err}");
-        assert!(err.to_string().contains("one line"), "{err}");
     }
 
     #[test]
@@ -262,20 +397,6 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_multi_line_dep() {
-        let text = "bazel_dep(\n    name = \"rules_dx\",\n    version = \"1.0.0\",\n)\n";
-        let err = plan(&[("MODULE.bazel", text)]).expect_err("refused");
-        assert!(err.to_string().contains("one line"), "{err}");
-    }
-
-    #[test]
-    fn keeps_comments_and_formatting() {
-        let text = "# top\nmodule(name = \"app\")   # trailing\n\n# pin\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n\nbazel_dep(name = \"other\", version = \"1.0.0\")\n";
-        let edit = plan(&[("MODULE.bazel", text)]).expect("plan");
-        assert_eq!(edit.new, text.replacen("\"1.0.0\"", "\"2.0.0\"", 1));
-    }
-
-    #[test]
     fn writes_the_plan_and_rejects_a_stale_one() {
         let dir = tempdir("module_pin_write");
         write(dir.path(), "MODULE.bazel", DEP).unwrap();
@@ -287,6 +408,46 @@ mod tests {
         assert!(err.to_string().contains("changed since"), "{err}");
     }
 
+    #[test]
+    fn several_edits_are_written_and_a_refused_one_stops_all_before_the_first_write() {
+        let edit = |path: &str, old: &str| ModuleEdit {
+            new: "new\n".to_owned(),
+            old: old.to_owned(),
+            path: path.to_owned(),
+        };
+        let accepted = fixture(&[(MODULE_FILE, DEP), ("empty", "")]);
+        let edits = [
+            edit(MODULE_FILE, DEP),
+            edit("empty", ""),
+            edit("tools/patches/created", ""),
+        ];
+        write_edits_or_create(accepted.path(), &edits).expect("written");
+        for written in &edits {
+            let text = read_to_string(accepted.path().join(&written.path)).expect("read");
+            assert_eq!(text, "new\n", "{}", written.path);
+        }
+        for (late, reason) in [
+            (edit("mine", "old\n"), "changed since the edit was planned"),
+            (edit("mine", ""), "changed since the edit was planned"),
+            (edit("absent", "old\n"), "read absent: "),
+            (edit("folder", ""), "read folder: "),
+            (edit("mine/below", ""), "write mine/below: "),
+        ] {
+            let refused = fixture(&[(MODULE_FILE, DEP), ("mine", "mine\n"), ("folder/kept", "")]);
+            let error = write_edits_or_create(refused.path(), &[edit(MODULE_FILE, DEP), late])
+                .expect_err(reason)
+                .to_string();
+            assert!(error.contains(reason), "{reason}: {error}");
+            for (rel, text) in [(MODULE_FILE, DEP), ("mine", "mine\n")] {
+                assert_eq!(
+                    read_to_string(refused.path().join(rel)).expect(rel),
+                    text,
+                    "{reason}"
+                );
+            }
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_failed_write_leaves_module_bazel_unchanged() {
@@ -295,14 +456,10 @@ mod tests {
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         let root = dir.path();
         set_permissions(root, Permissions::from_mode(0o555)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         let result = write_module_edit(root, &edit);
         set_permissions(root, Permissions::from_mode(0o755)).expect("chmod");
         let text = read_to_string(root.join("MODULE.bazel")).expect("read");
-        if dx_test_scratch::running_as_root() {
-            result.expect("root writes through the mode");
-            assert_eq!(text, edit.new);
-            return;
-        }
         assert!(
             result.is_err(),
             "write into a read-only directory must fail"

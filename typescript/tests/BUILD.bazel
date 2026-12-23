@@ -6,9 +6,9 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_main", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
-load("//typescript/private/playwright:closure.bzl", "CLOSURE_DIR")
+load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
 load(":windows_tool_tests.bzl", "windows_select_stub_toolchains", "windows_tool_tests")
@@ -129,12 +129,11 @@ js_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "playwright_tests.bzl",
-        "proto_srcs.bzl",
         "windows_tool_tests.bzl",
     ],
     tags = ["corpus"],
@@ -264,47 +263,20 @@ dx_wrapper_contract_tests(
             ["a.d.ts"],
         ),
         expect_equal(
-            "binary main defaults to the only src",
-            typescript_binary_main(
-                ["a.ts"],
+            "binary accepts ts, mts and cts mains",
+            [typescript_binary_rejection(
+                [main],
+                main,
+            ) for main in [
+                "a.ts",
+                "a.mts",
+                "a.cts",
+            ]],
+            [
                 None,
-            ),
-            "a.ts",
-        ),
-        expect_equal(
-            "binary main stays explicit",
-            typescript_binary_main(
-                [
-                    "a.ts",
-                    "b.ts",
-                ],
-                "b.ts",
-            ),
-            "b.ts",
-        ),
-        expect_equal(
-            "binary with several srcs and no main has no entry",
-            typescript_binary_main(
-                [
-                    "a.ts",
-                    "b.ts",
-                ],
                 None,
-            ),
-            None,
-        ),
-        expect_equal(
-            "binary with one ts src is accepted",
-            typescript_binary_rejection(
-                ["a.ts"],
                 None,
-            ),
-            None,
-        ),
-        expect_equal(
-            "binary with no srcs is rejected",
-            typescript_binary_rejection([], None) != None,
-            True,
+            ],
         ),
         expect_equal(
             "binary main outside srcs is rejected",
@@ -315,51 +287,18 @@ dx_wrapper_contract_tests(
             True,
         ),
         expect_equal(
-            "binary tsx main is rejected",
-            typescript_binary_rejection(
-                ["a.tsx"],
-                None,
-            ) != None,
-            True,
-        ),
-        expect_equal(
-            "binary with several srcs and no main is rejected",
-            typescript_binary_rejection(
-                [
-                    "a.ts",
-                    "b.ts",
-                ],
-                None,
-            ) != None,
-            True,
-        ),
-        expect_equal(
-            "binary accepts mts and cts mains",
+            "binary rejects tsx and declaration mains",
+            [typescript_binary_rejection(
+                [main],
+                main,
+            ) != None for main in [
+                "a.tsx",
+                "a.d.ts",
+            ]],
             [
-                typescript_binary_rejection(
-                    ["a.mts"],
-                    None,
-                ),
-                typescript_binary_rejection(
-                    [
-                        "a.cts",
-                        "b.ts",
-                    ],
-                    "a.cts",
-                ),
+                True,
+                True,
             ],
-            [
-                None,
-                None,
-            ],
-        ),
-        expect_equal(
-            "binary rejects a declaration main",
-            typescript_binary_rejection(
-                ["a.d.ts"],
-                None,
-            ) != None,
-            True,
         ),
         expect_equal(
             "binary rejects a user entry_point",
@@ -945,24 +884,11 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "inner kwargs take tags without cpu reservations",
-            typescript_inner_kwargs(
-                [
-                    "block-network",
-                    "cpu:4",
-                ],
-                {},
-            ),
-            {"tags": ["block-network"]},
-        ),
-        expect_equal(
-            "inner kwargs fall back to kwargs tags",
-            typescript_inner_kwargs(
-                None,
-                {"tags": [
-                    "block-network",
-                    "resources:cpu:4",
-                ]},
-            ),
+            typescript_inner_kwargs({"tags": [
+                "block-network",
+                "cpu:4",
+                "resources:cpu:4",
+            ]}),
             {"tags": ["block-network"]},
         ),
         expect_equal(
@@ -980,26 +906,20 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "inner kwargs forward target_compatible_with",
-            typescript_inner_kwargs(
-                None,
-                {"target_compatible_with": ["@platforms//:incompatible"]},
-            ),
+            typescript_inner_kwargs({"target_compatible_with": ["@platforms//:incompatible"]}),
             {"target_compatible_with": ["@platforms//:incompatible"]},
         ),
         expect_equal(
             "inner kwargs drop test-only keys",
-            typescript_inner_kwargs(
-                None,
-                {
-                    "size": "small",
-                    "env": {"A": "b"},
-                },
-            ),
+            typescript_inner_kwargs({
+                "size": "small",
+                "env": {"A": "b"},
+            }),
             {},
         ),
         expect_equal(
             "inner kwargs empty",
-            typescript_inner_kwargs(None, {}),
+            typescript_inner_kwargs({}),
             {},
         ),
     ],
@@ -1014,6 +934,7 @@ test_suite(
         "//typescript/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_attrs",
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//typescript/tests/fixtures/named_main:named_main_test",
         "//typescript/tests/fixtures/playwright:hello_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",

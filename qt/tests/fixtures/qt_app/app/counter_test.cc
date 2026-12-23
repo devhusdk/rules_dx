@@ -35,7 +35,7 @@ void CounterTest::evaluatesTheQmlModule() {
   QQmlEngine engine;
   QQmlComponent component(&engine, QStringLiteral("Tally"),
                           QStringLiteral("Main"));
-  std::unique_ptr<QObject> root(component.create());
+  const std::unique_ptr<QObject> root(component.create());
   QVERIFY2(root != nullptr, qPrintable(component.errorString()));
   QVERIFY(QMetaObject::invokeMethod(root.get(), "bump"));
   const QObject *badge = root->property("badge").value<QObject *>();
@@ -50,7 +50,7 @@ void CounterTest::loadsQtQmlModelsFromTheImportPath() {
       "    property ListModel model: ListModel { ListElement { n: 6 } }\n"
       "    property int answer: model.get(0).n * 7\n}\n",
       QUrl(QStringLiteral("file:///models.qml")));
-  std::unique_ptr<QObject> object(component.create());
+  const std::unique_ptr<QObject> object(component.create());
   QVERIFY2(object != nullptr, qPrintable(component.errorString()));
   QCOMPARE(object->property("answer").toInt(), 42);
 }

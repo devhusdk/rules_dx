@@ -407,7 +407,6 @@ fn gazelle_status(
 mod tests {
     use super::*;
     use core::error::Error;
-    use core::fmt::Write as _;
 
     #[test]
     fn base64_vectors() {
@@ -427,56 +426,46 @@ mod tests {
     }
 
     #[test]
-    fn check_mode_complete_witness_finalizes_after_failed_run() {
+    fn a_check_run_reports_files_without_reading_or_writing_them() {
         let dir = dx_test_scratch::tempdir("dx-finalize-test-");
-        let manifest = finalize(&FinalizeInput {
-            intended_json: &payload("check", true),
-            workspace: dir.path(),
-            check: true,
-            bazel_code: 2,
-            patch_written: false,
-        })
-        .expect("complete check witness finalizes")
-        .manifest;
-        assert_eq!(manifest.mode, i32::from(Mode::Check));
-        assert_eq!(manifest.scopes[0].results_complete, Some(true));
-        let file = manifest.files.first().expect("witness file");
-        assert_eq!(file.outcome, i32::from(WriteOutcome::Unspecified));
-        assert_eq!(file.failure_code, "");
-        assert_eq!(manifest.ignored_imports.len(), 1);
+        let run = |results_complete, bazel_code| {
+            finalize(&FinalizeInput {
+                intended_json: &payload("check", results_complete),
+                workspace: dir.path(),
+                check: true,
+                bazel_code,
+                patch_written: false,
+            })
+        };
+        for bazel_code in [0i32, 2i32] {
+            let manifest = run(true, bazel_code).unwrap().manifest;
+            assert_eq!(manifest.mode, i32::from(Mode::Check), "{bazel_code}");
+            assert_eq!(manifest.scopes[0].results_complete, Some(true));
+            let file = manifest.files.first().expect("witness file");
+            assert_eq!(file.outcome, i32::from(WriteOutcome::Unspecified));
+            assert_eq!(file.failure_code, "");
+            assert_eq!(manifest.ignored_imports.len(), 1);
+        }
+        let incomplete = run(false, 0).unwrap_err();
+        assert!(
+            matches!(incomplete, FinalizeError::Invalid(_)),
+            "{incomplete}"
+        );
     }
 
     #[test]
-    fn check_mode_reads_no_files_and_marks_unspecified() {
-        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
+    fn a_writing_run_keeps_an_incomplete_scope_incomplete() {
+        let dir = workspace_with(b"xyz\n");
         let manifest = finalize(&FinalizeInput {
-            intended_json: &payload("check", true),
+            intended_json: &payload("default", false),
             workspace: dir.path(),
-            check: true,
+            check: false,
             bazel_code: 0,
             patch_written: false,
         })
         .unwrap()
         .manifest;
-        assert_eq!(manifest.mode, i32::from(Mode::Check));
-        let file = manifest.files.first().unwrap();
-        assert_eq!(file.outcome, i32::from(WriteOutcome::Unspecified));
-        assert_eq!(file.failure_code, "");
-        assert_eq!(manifest.scopes[0].results_complete, Some(true));
-    }
-
-    #[test]
-    fn check_mode_rejects_incomplete_scope() {
-        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
-        let err = finalize(&FinalizeInput {
-            intended_json: &payload("check", false),
-            workspace: dir.path(),
-            check: true,
-            bazel_code: 0,
-            patch_written: false,
-        })
-        .unwrap_err();
-        assert!(matches!(err, FinalizeError::Invalid(_)), "{err}");
+        assert_eq!(manifest.scopes[0].results_complete, Some(false));
     }
 
     #[test]
@@ -599,45 +588,6 @@ mod tests {
         let unreadable = run(dir.path());
         assert_eq!(unreadable.outcome, i32::from(WriteOutcome::NotApplied));
         assert_eq!(unreadable.failure_code, FAILURE_UNREADABLE_FILE);
-    }
-
-    #[test]
-    fn display_and_debug_formatting() {
-        let err = FinalizeError::Malformed("x".to_owned());
-        assert!(format!("{err:?}").contains("Malformed"));
-        let mut buf = String::new();
-        write!(buf, "{err}").unwrap();
-        assert!(buf.contains("malformed intended manifest"));
-    }
-
-    #[test]
-    fn error_display_and_incomplete_results_complete() {
-        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
-        let err = finalize(&FinalizeInput {
-            intended_json: &payload("check", false),
-            workspace: dir.path(),
-            check: true,
-            bazel_code: 1,
-            patch_written: false,
-        })
-        .unwrap_err();
-        assert_eq!(
-            format!("{err}"),
-            "check run cannot be finalized: gazelle did not complete successfully"
-        );
-        assert!(Error::source(&err).is_none());
-
-        let populated = workspace_with(b"xyz\n");
-        let manifest = finalize(&FinalizeInput {
-            intended_json: &payload("default", false),
-            workspace: populated.path(),
-            check: false,
-            bazel_code: 0,
-            patch_written: false,
-        })
-        .unwrap()
-        .manifest;
-        assert_eq!(manifest.scopes[0].results_complete, Some(false));
     }
 
     #[test]
@@ -772,13 +722,10 @@ mod tests {
 
     #[test]
     fn go_emitted_failed_golden_finalizes() {
-        let path = dx_testing::runfiles_root()
-            .join("gazelle/common/testdata/intended_manifest_failed.json");
-        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = include_str!("../../../gazelle/common/testdata/intended_manifest_failed.json");
         for check in [true, false] {
             let mode = if check { "check" } else { "default" };
-            let rewritten = String::from_utf8(json.clone())
-                .unwrap()
+            let rewritten = json
                 .replace(r#""mode": "check""#, &format!(r#""mode": "{mode}""#))
                 .replace(r#""mode":"check""#, &format!(r#""mode":"{mode}""#));
             let finalized = run_failed(rewritten.as_bytes(), check, 1)
@@ -794,12 +741,10 @@ mod tests {
 
     #[test]
     fn go_emitted_golden_finalizes() {
-        let path =
-            dx_testing::runfiles_root().join("gazelle/common/testdata/intended_manifest.json");
-        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = include_str!("../../../gazelle/common/testdata/intended_manifest.json");
         let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let finalized = finalize(&FinalizeInput {
-            intended_json: &json,
+            intended_json: json.as_bytes(),
             workspace: dir.path(),
             check: true,
             bazel_code: 1,

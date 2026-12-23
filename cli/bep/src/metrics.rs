@@ -40,6 +40,7 @@ pub struct RunMetrics {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuildTotals {
     pub bytes_received: Option<u64>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicTime>,
     pub peak_heap_bytes: Option<u64>,
@@ -213,6 +214,10 @@ fn parse_totals(metrics: &BuildMetrics) -> BuildTotals {
             .as_ref()
             .and_then(|network| network.system_network_stats.as_ref())
             .map(|stats| stats.bytes_recv),
+        configured_targets: metrics
+            .target_metrics
+            .as_ref()
+            .map(|targets| count(targets.targets_configured)),
         critical_path_ms: timing
             .and_then(|times| times.critical_path_time.as_ref())
             .map(|time| duration_ms(Some(time))),
@@ -448,16 +453,19 @@ mod tests {
 
     #[test]
     fn metrics_reads_totals_and_orders_mnemonics_by_cpu_time() {
-        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"wallTimeInMs":"4200","criticalPathTime":"3.500s"},"memoryMetrics":{"peakPostGcHeapSize":"1048576"},"actionSummary":{"actionData":[{"mnemonic":"Genrule","actionsExecuted":"1","userTime":"0.010s","systemTime":"0.005s"},{"mnemonic":"CppCompile","actionsExecuted":"7","userTime":"0.900s","systemTime":"0.100s"}]}}}"#;
+        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"wallTimeInMs":"4200","criticalPathTime":"3.500s"},"targetMetrics":{"targetsConfigured":"560198","targetsConfiguredNotIncludingAspects":"560000"},"memoryMetrics":{"peakPostGcHeapSize":"1048576"},"actionSummary":{"actionData":[{"mnemonic":"Genrule","actionsExecuted":"1","userTime":"0.010s","systemTime":"0.005s"},{"mnemonic":"CppCompile","actionsExecuted":"7","userTime":"0.900s","systemTime":"0.100s"}]}}}"#;
         let totals = collect_build_totals(stream(line)).expect("totals");
         assert_eq!(totals.wall_ms, Some(4200));
         assert_eq!(totals.peak_heap_bytes, Some(0x10_0000));
+        assert_eq!(totals.configured_targets, Some(560_198));
         assert_eq!(totals.critical_path_ms, Some(3500));
         assert_eq!(totals.mnemonics[0].mnemonic, "CppCompile");
         assert_eq!(totals.mnemonics[0].executed, 7);
         assert_eq!(totals.mnemonics[0].cpu_ms, 1000);
         assert_eq!(totals.mnemonics[1].cpu_ms, 15);
         assert_eq!(collect_build_totals(stream(STARTED)), None);
+        let bare = collect_build_totals(stream(FULL)).expect("totals");
+        assert_eq!(bare.configured_targets, None);
     }
 
     #[test]

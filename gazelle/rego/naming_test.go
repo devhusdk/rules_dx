@@ -3,6 +3,8 @@ package rego
 import (
 	"slices"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestIsTestSource(t *testing.T) {
@@ -29,4 +31,8 @@ func TestCandidates(t *testing.T) {
 			t.Errorf("Candidates(%q) = %q, want %q", name, got, want)
 		}
 	}
+}
+
+func TestImportsReportUnreadableSource(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "authz.rego")
 }

@@ -3,6 +3,7 @@ package common
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +51,39 @@ func TestModuleReposIncludes(t *testing.T) {
 	}
 	if repos["real"] || repos["ext"] {
 		t.Errorf("ModuleRepos has a non-repo name: %v", repos)
+	}
+}
+
+func TestModuleReportsBrokenFiles(t *testing.T) {
+	include := "bazel_dep(name = \"root_dep\")\ninclude(\"//tools:deps.MODULE.bazel\")\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"missing", nil, ""},
+		{"missing include", map[string]string{"MODULE.bazel": include}, ""},
+		{"unreadable", map[string]string{"MODULE.bazel/child": ""}, "(MODULE.bazel)"},
+		{"malformed", map[string]string{"MODULE.bazel": "bazel_dep(\n"}, "(MODULE.bazel)"},
+		{"unreadable include", map[string]string{"MODULE.bazel": include, "tools/deps.MODULE.bazel/child": ""}, "(tools/deps.MODULE.bazel)"},
+		{"malformed include", map[string]string{"MODULE.bazel": include, "tools/deps.MODULE.bazel": "bazel_dep(\n"}, "(tools/deps.MODULE.bazel)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for name, content := range tc.files {
+				dotFile(t, root, name, content)
+			}
+			Errors.Reset()
+			for range 2 {
+				ModuleDeps(root)
+			}
+			got := Messages(Errors.Take())
+			if tc.want == "" && len(got) != 0 {
+				t.Errorf("errors = %q, want none", got)
+			}
+			if tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
+				t.Errorf("errors = %q, want one for %s", got, tc.want)
+			}
+		})
 	}
 }

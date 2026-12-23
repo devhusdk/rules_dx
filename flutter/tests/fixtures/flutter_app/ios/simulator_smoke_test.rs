@@ -1,11 +1,12 @@
+use dx_testing::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use dx_testing::CommandExt as _;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use dx_apple_ops::simctl::device;
-use dx_apple_ops::xcode::{APPLICATIONS, XCRUN, developer_dir};
+use dx_apple_ops::simctl::template;
+use dx_apple_ops::util::System;
+use dx_apple_ops::xcode::{APPLICATIONS, Tools, XCRUN, developer_dir};
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
@@ -99,7 +100,7 @@ fn bundle(app: &str, scratch: &Path) -> PathBuf {
         Path::new(app).extension().is_some_and(|end| end == "ipa"),
         "{app} is neither an .app nor an .ipa"
     );
-    dx_archive::extract(
+    let _members = dx_archive::extract(
         Path::new(app),
         dx_archive::Format::Zip,
         scratch,
@@ -112,30 +113,6 @@ fn bundle(app: &str, scratch: &Path) -> PathBuf {
         .map(|entry| entry.path())
         .find(|path| path.extension().is_some_and(|end| end == "app"))
         .unwrap_or_else(|| panic!("{app} holds no Payload/*.app"))
-}
-
-fn template(simulators: &Simulators, device_type: &str, runtime: &str, runtime_id: &str) -> String {
-    let name = format!("dx-template {device_type} iOS {runtime}");
-    let listing = simulators.must(&["list", "devices"]);
-    let found: Vec<(&str, bool)> = listing
-        .lines()
-        .filter_map(|line| device(line).map(|(device_name, udid)| (device_name, udid, line)))
-        .filter(|(device_name, _, _)| *device_name == name.as_str())
-        .map(|(_, udid, line)| (udid, line.trim_end().ends_with("(Booted)")))
-        .collect();
-    let create = format!(
-        "udid=$(xcrun simctl create {name:?} {device_type:?} {runtime_id}) && \
-         xcrun simctl bootstatus \"$udid\" -b"
-    );
-    match found.as_slice() {
-        [(udid, true)] => (*udid).to_owned(),
-        [(udid, false)] => panic!(
-            "the simulator {name:?} ({udid}) is not booted; boot it with \
-             xcrun simctl bootstatus {udid} -b"
-        ),
-        [] => panic!("no simulator named {name:?} on {runtime_id}; create it with {create}"),
-        _ => panic!("more than one simulator is named {name:?} on {runtime_id}"),
-    }
 }
 
 #[test]
@@ -155,14 +132,14 @@ fn the_app_launches_on_the_booted_template() {
     .unwrap_or_else(|failure| panic!("{}", failure.message));
     let simulators = Simulators { developer_dir };
 
-    let runtime_id = format!(
-        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
-        runtime.replace('.', "-")
-    );
-    let device_type = env("DX_SIMCTL_DEVICE_TYPE");
-    let udid = template(&simulators, &device_type, &runtime, &runtime_id);
+    let tools = Tools {
+        developer_dir: Some(simulators.developer_dir.clone()),
+        runner: &System,
+    };
+    let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
+        .unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
-    let deadline = Instant::now() + Duration::from_secs(40);
+    let deadline = Instant::now() + dx_test_wait::time_left();
 
     let scratch = dx_test_scratch::tempdir("simulator_app");
     let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());
@@ -173,7 +150,7 @@ fn the_app_launches_on_the_booted_template() {
         udid,
         bundle_id: bundle_id.clone(),
     };
-    simulators.until_ready(&["install", &device.udid, &app], deadline);
+    let _output = simulators.until_ready(&["install", &device.udid, &app], deadline);
     step(start, "install");
 
     let launched = simulators.until_ready(&["launch", &device.udid, &bundle_id], deadline);
@@ -183,18 +160,15 @@ fn the_app_launches_on_the_booted_template() {
         .find_map(|line| line.strip_prefix(&format!("{bundle_id}: ")))
         .unwrap_or_else(|| panic!("unexpected launch output: {launched}"));
     let services = simulators.must(&["spawn", &device.udid, "launchctl", "list"]);
-    let jobs: Vec<(&str, &str)> = services
-        .lines()
-        .filter_map(|line| {
-            let mut columns = line.split('\t');
-            let job_pid = columns.next()?;
-            let label = columns.nth(1)?;
-            Some((job_pid, label.split('[').next()?))
-        })
-        .collect();
+    let mut jobs = services.lines().filter_map(|line| {
+        let mut columns = line.split('\t');
+        let job_pid = columns.next()?;
+        let label = columns.nth(1)?;
+        Some((job_pid, label.split('[').next()?))
+    });
     let service = format!("UIKitApplication:{bundle_id}");
     assert!(
-        jobs.contains(&(pid, service.as_str())),
+        jobs.any(|job| job == (pid, service.as_str())),
         "launch returned pid {pid}, but launchd runs no {service} job with it:\n{services}"
     );
     step(start, "running");

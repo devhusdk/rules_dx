@@ -21,6 +21,7 @@ pub fn outdated(
             Ok(pinned) => pinned,
             Err(reason) => {
                 found.errors.push(LookupError {
+                    location: None,
                     package: "selections file".to_owned(),
                     reason: reason.to_string(),
                     set: set.to_owned(),
@@ -37,6 +38,7 @@ pub fn outdated(
                 Ok(latest) => latest,
                 Err(reason) => {
                     found.errors.push(LookupError {
+                        location: None,
                         package: name,
                         reason: reason.to_string(),
                         set: set.to_owned(),

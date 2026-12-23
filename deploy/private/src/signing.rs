@@ -1,10 +1,8 @@
-use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::config;
 use base64::engine::general_purpose;
-use core::error;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture;
@@ -21,121 +19,55 @@ const REUSABLE_WORKFLOW_REPOSITORY: &str = "devhusdk/rules_dx";
 
 const SIGN_TIMEOUT: Duration = Duration::from_secs(300);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CosignError {
-    CreateDir(PathIoError),
+    #[error("signing: {0}")]
+    CreateDir(#[source] PathIoError),
+    #[error(
+        "signing: cosign at {path} has sha256 {actual}, want {want} (pinned per deploy/private/release/pins.json); refusing to sign"
+    )]
     Digest {
         path: String,
         actual: String,
         want: String,
     },
+    #[error("signing: invocation needs a binary")]
     EmptyArgv,
-    Hash {
-        path: String,
-        source: io::Error,
-    },
+    #[error("signing: cannot hash cosign at {path}: {source}")]
+    Hash { path: String, source: io::Error },
+    #[error("signing: '{argv}' failed for {reference}: {why}")]
     ImageStepFailed {
         argv: String,
         reference: String,
         why: String,
     },
-    NoFileName {
-        path: PathBuf,
-    },
+    #[error("signing: {} has no file name", .path.display())]
+    NoFileName { path: PathBuf },
+    #[error(
+        "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing"
+    )]
     NoIdentity,
-    Run(RunError),
+    #[error("signing: {0}")]
+    Run(#[source] RunError),
+    #[error("signing: '{argv}' failed for {asset}: {why}; publishing nothing")]
     SignFailed {
         argv: String,
         asset: String,
         why: String,
     },
+    #[error("signing: '{argv}' failed for {asset}: {why}; bundle rejected, publishing nothing")]
     VerifyFailed {
         argv: String,
         asset: String,
         why: String,
     },
-    Version {
-        want: String,
-        got: String,
-    },
-    WriteDockerConfig {
-        path: PathBuf,
-        source: io::Error,
-    },
-}
-
-impl fmt::Display for CosignError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NoIdentity => f.write_str(
-                "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing",
-            ),
-            Self::EmptyArgv => f.write_str("signing: invocation needs a binary"),
-            Self::Run(ref source) => write!(f, "signing: {source}"),
-            Self::Hash { ref path, ref source } => {
-                write!(f, "signing: cannot hash cosign at {path}: {source}")
-            }
-            Self::Digest { ref path, ref actual, ref want } => write!(
-                f,
-                "signing: cosign at {path} has sha256 {actual}, want {want} (pinned per deploy/private/release/pins.json); refusing to sign"
-            ),
-            Self::Version { ref want, ref got } => write!(
-                f,
-                "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
-            ),
-            Self::SignFailed {
-                ref argv,
-                ref asset,
-                ref why,
-            } => write!(
-                f,
-                "signing: '{argv}' failed for {asset}: {why}; publishing nothing"
-            ),
-            Self::VerifyFailed {
-                ref argv,
-                ref asset,
-                ref why,
-            } => write!(
-                f,
-                "signing: '{argv}' failed for {asset}: {why}; bundle rejected, publishing nothing"
-            ),
-            Self::ImageStepFailed {
-                ref argv,
-                ref reference,
-                ref why,
-            } => write!(f, "signing: '{argv}' failed for {reference}: {why}"),
-            Self::NoFileName { ref path } => {
-                write!(f, "signing: {} has no file name", path.display())
-            }
-            Self::CreateDir(ref source) => write!(f, "signing: {source}"),
-            Self::WriteDockerConfig { ref path, ref source } => {
-                write!(f, "signing: cannot write {}: {source}", path.display())
-            }
-        }
-    }
-}
-
-impl error::Error for CosignError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Run(ref source) => Some(source),
-            Self::Hash { ref source, .. } | Self::WriteDockerConfig { ref source, .. } => {
-                Some(source)
-            }
-            Self::CreateDir(ref source) => Some(source),
-            Self::NoIdentity
-            | Self::EmptyArgv
-            | Self::Digest { .. }
-            | Self::Version { .. }
-            | Self::SignFailed { .. }
-            | Self::VerifyFailed { .. }
-            | Self::ImageStepFailed { .. }
-            | Self::NoFileName { .. } => None,
-        }
-    }
+    #[error(
+        "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
+    )]
+    Version { want: String, got: String },
+    #[error("signing: cannot write {}: {source}", .path.display())]
+    WriteDockerConfig { path: PathBuf, source: io::Error },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -650,6 +582,8 @@ pub(crate) fn sign_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::test_support::{logging_script, script_calls};
     use std::ffi::OsStr;
     use std::fs;
 
@@ -805,5 +739,113 @@ mod tests {
             serde_json::from_slice(&fs::read(dir.path().join("config.json")).expect("read"))
                 .expect("json");
         assert_eq!(body["auths"]["localhost:5000"]["auth"], "dTpw");
+    }
+
+    #[cfg(unix)]
+    fn cosign(dir: &Path, name: &str, body: &str) -> (PathBuf, String) {
+        let path = dir.join(name);
+        logging_script(
+            &path,
+            &format!("[ \"$1\" = version ] && exec echo 'GitVersion: v9.8.7'\n{body}"),
+        );
+        let sha256 = dx_digest::sha256_file_hex(&path).expect("hash");
+        (path, sha256)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn assets_are_signed_and_verified_one_by_one_until_a_step_fails() {
+        let scratch = dx_test_scratch::tempdir("dx-deploy-");
+        let dir = scratch.path();
+        let assets = ["a.bin", "b.bin"].map(|name| dx_testing::write_at(dir, name, name));
+        let out = dir.join("out");
+        let bundle = |name: &str| out.join(format!("{name}.sigstore.json"));
+        let sign = |name: &str, key: &str| {
+            format!(
+                "sign-blob --yes --bundle {} {key}{}",
+                bundle(name).display(),
+                dir.join(name).display()
+            )
+        };
+        let verify = |name: &str| {
+            format!(
+                "verify-blob --bundle {} --certificate-identity-regexp {} --certificate-oidc-issuer {GITHUB_OIDC_ISSUER} {}",
+                bundle(name).display(),
+                identity_regexp("o/r"),
+                dir.join(name).display()
+            )
+        };
+        let version = "version".to_owned();
+        let oidc = SignIdentity::Oidc {
+            repository: "o/r".to_owned(),
+        };
+        let run = |name: &str, identity: &SignIdentity, body: &str, want: Option<(&str, &str)>| {
+            let (path, sha256) = cosign(dir, name, body);
+            let (wanted_version, wanted_sha256) = want.unwrap_or(("v9.8.7", &sha256));
+            let path_text = dx_testing::path_text(&path);
+            let pin = CosignPin::new(&path_text, wanted_version, wanted_sha256);
+            (
+                sign_assets(&pin, identity, &assets, &out),
+                script_calls(&path),
+            )
+        };
+
+        let (bundles, calls) = run("keyless", &oidc, "exit 0", None);
+        assert_eq!(bundles.expect("signed"), ["a.bin", "b.bin"].map(bundle));
+        assert_eq!(
+            calls,
+            [
+                version.clone(),
+                sign("a.bin", ""),
+                verify("a.bin"),
+                sign("b.bin", ""),
+                verify("b.bin"),
+            ]
+        );
+        let key = "--key env://COSIGN_KEY ";
+        let (keyed, keyed_calls) = run("keyed", &SignIdentity::Key, "exit 0", None);
+        assert_eq!(keyed.expect("signed"), ["a.bin", "b.bin"].map(bundle));
+        assert_eq!(
+            keyed_calls,
+            [version.clone(), sign("a.bin", key), sign("b.bin", key)]
+        );
+
+        let (refused, sign_calls) = run("sign", &oidc, "[ \"$1\" != sign-blob ]", None);
+        assert!(matches!(refused, Err(CosignError::SignFailed { .. })));
+        assert_eq!(sign_calls, [version.clone(), sign("a.bin", "")]);
+        let (rejected, verify_calls) = run("verify", &oidc, "[ \"$1\" != verify-blob ]", None);
+        assert!(matches!(rejected, Err(CosignError::VerifyFailed { .. })));
+        assert_eq!(verify_calls, [version, sign("a.bin", ""), verify("a.bin")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cosign_other_than_the_pinned_one_signs_nothing() {
+        let scratch = dx_test_scratch::tempdir("dx-deploy-");
+        let dir = scratch.path();
+        let asset = [dx_testing::write_at(dir, "a.bin", "a")];
+        for (name, version, sha256, calls) in [
+            ("digest", "v9.8.7", Some("0".repeat(64)), &[][..]),
+            ("version", "v9.8.6", None, &["version"]),
+        ] {
+            let (path, real) = cosign(dir, name, "exit 0");
+            let path_text = dx_testing::path_text(&path);
+            let wanted = sha256.unwrap_or(real);
+            let pin = CosignPin::new(&path_text, version, &wanted);
+            let key = SignIdentity::Key;
+            for error in [
+                sign_assets(&pin, &key, &asset, &dir.join("out")).expect_err(name),
+                sign_image(&pin, &key, "r/p@sha256:1", None, dir).expect_err(name),
+            ] {
+                assert!(
+                    match name {
+                        "digest" => matches!(error, CosignError::Digest { .. }),
+                        _ => matches!(error, CosignError::Version { .. }),
+                    },
+                    "{name}: {error}"
+                );
+            }
+            assert_eq!(script_calls(&path), calls.repeat(2), "{name}");
+        }
     }
 }

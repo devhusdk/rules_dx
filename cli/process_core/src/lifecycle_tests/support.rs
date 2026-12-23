@@ -25,6 +25,14 @@ pub(super) const STREAM_BUDGET: CleanupBudget = CleanupBudget {
     drain: Duration::from_millis(400),
 };
 
+// Why: a run returns once its drain limit passes, so a test that compares the whole output waits for the end of the pipe instead.
+pub(super) fn until_end_of_output() -> CleanupBudget {
+    CleanupBudget {
+        drain: dx_test_wait::time_left(),
+        ..STREAM_BUDGET
+    }
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Sink(Arc<Mutex<Vec<u8>>>);
 
@@ -123,14 +131,6 @@ pub(super) fn lock_and_marker(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
     (
         dir.join(format!("{name}.alive")),
         dir.join(format!("{name}.finished")),
-    )
-}
-
-#[cfg(unix)]
-pub(super) fn blocked(dir: &Path) -> String {
-    format!(
-        "mkfifo \"{0}\" && read -r line < \"{0}\"",
-        dir.join("blocked.fifo").display()
     )
 }
 

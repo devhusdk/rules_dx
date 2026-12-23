@@ -1,24 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "coverage_report_cjs.patch",
-    "coverage_report_dat.patch",
-    "coverage_runfiles_urls.patch",
-    "coverage_source_maps.patch",
-    "extract_resource_set.patch",
-    "hub_links_defs.patch",
-    "libc_select.patch",
-    "manifest_only_runfiles.patch",
-    "optional_platform_sources.patch",
-    "share_package_repos.patch",
-    "windows_drive_self.patch",
-    "windows_extract_in_repo.patch",
-    "windows_shell_runfiles.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

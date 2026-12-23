@@ -2,7 +2,8 @@ use core::fmt;
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 
-use crate::{invalid_input, link_target_error, member_name_error};
+use crate::{invalid_input, link_target_error};
+use dx_portable_name::member_name_error;
 use zip::write::SimpleFileOptions;
 
 const RECORDSIZE: usize = 20 * 512;

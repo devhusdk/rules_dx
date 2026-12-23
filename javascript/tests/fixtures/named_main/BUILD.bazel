@@ -1,0 +1,47 @@
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
+load("//core/tests:entry_point.bzl", "entry_point_test")
+load("//javascript:defs.bzl", "javascript_binary")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+javascript_binary(
+    name = "greeter",
+    srcs = [
+        "format.js",
+        "greeter.js",
+    ],
+)
+
+entry_point_test(
+    name = "named_main_test",
+    size = "small",
+    entry_point = "greeter.js",
+    target_under_test = ":greeter_upstream",
+)
+
+javascript_binary(
+    name = "main_outside_srcs",
+    srcs = ["format.js"],
+    main = "greeter.js",
+)
+
+dx_direct_sources_test(
+    name = "main_outside_srcs_quality_test",
+    expected = {"javascript": [
+        "format.js",
+        "greeter.js",
+    ]},
+    target_under_test = ":main_outside_srcs",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

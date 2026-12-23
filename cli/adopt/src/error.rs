@@ -1,14 +1,19 @@
+use dx_atomic_fs::path_io::PathIoError;
+use dx_config::LoadProblem;
+use dx_error::{DxError, Location};
+use std::path::Path;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AdoptError {
     #[error("create parent {parent}: {detail}")]
     CreateParent { detail: String, parent: String },
     #[error("{detail}")]
-    DxConfig { detail: String },
+    DxConfig { detail: DxError },
     #[error("refuses empty version")]
     EmptyVersion,
     #[error("generate .dx: {detail}")]
-    Generate { detail: String },
+    Generate { detail: DxError },
     #[error("invalid directory for dx init: {dir:?}: {reason}")]
     InitInvalidDir { dir: String, reason: String },
     #[error("invalid module name for dx init: {module:?}: {reason}")]
@@ -21,15 +26,19 @@ pub enum AdoptError {
     )]
     InvalidVersionPin { version: String },
     #[error("MODULE.bazel or its includes: {detail}")]
-    LoadModuleFile { detail: String },
+    LoadModuleFile { detail: DxError },
     #[error("MODULE.bazel pins no rules_dx version; run `{command}`")]
     MissingVersionPin { command: String },
     #[error("{path}: {detail}")]
-    ModulePin { detail: String, path: String },
+    ModulePin { detail: DxError, path: String },
     #[error("{path} is not a directory")]
     NotADirectory { path: String },
     #[error("not watchable: {command}")]
     NotWatchable { command: String },
+    #[error("{detail}")]
+    PathIo { detail: DxError },
+    #[error("read {path}: {detail}")]
+    ParseFile { detail: DxError, path: String },
     #[error("read {path}: {detail}")]
     ReadFile { detail: String, path: String },
     #[error("read MODULE.bazel: {detail}")]
@@ -50,10 +59,47 @@ pub enum AdoptError {
     WriteFile { detail: String, path: String },
 }
 
+impl AdoptError {
+    #[inline]
+    #[must_use]
+    pub fn location(&self) -> Option<Location> {
+        match *self {
+            Self::DxConfig { ref detail }
+            | Self::Generate { ref detail }
+            | Self::LoadModuleFile { ref detail }
+            | Self::ModulePin { ref detail, .. }
+            | Self::ParseFile { ref detail, .. }
+            | Self::PathIo { ref detail } => detail.location().cloned(),
+            Self::ReadFile { ref path, .. } if Path::new(path).is_relative() => {
+                Some(Location::new(path.as_str()))
+            }
+            Self::ReadModuleFile { .. } => Some(Location::new("MODULE.bazel")),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn path_io(root: &Path, error: &PathIoError) -> Self {
+        Self::PathIo {
+            detail: DxError::failure(error.to_string())
+                .with_location(Some(Location::within(root, error.path()))),
+        }
+    }
+}
+
+impl From<LoadProblem> for AdoptError {
+    #[inline]
+    fn from(problem: LoadProblem) -> Self {
+        Self::DxConfig {
+            detail: problem.into(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::AdoptError;
     use crate::watch::plan_watch;
+    use dx_error::DxError;
 
     #[test]
     fn watch_errors_render_stably() {
@@ -142,7 +188,7 @@ mod tests {
         );
         assert_eq!(
             AdoptError::LoadModuleFile {
-                detail: "bad".to_owned()
+                detail: DxError::failure("bad")
             }
             .to_string(),
             "MODULE.bazel or its includes: bad"

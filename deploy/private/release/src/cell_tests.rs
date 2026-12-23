@@ -1,5 +1,6 @@
 use super::*;
 use core::cell::RefCell;
+use core::error::Error as _;
 use core::slice;
 use dx_module_bazel::ModuleFile;
 use dx_testing::cli::strings;

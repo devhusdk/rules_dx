@@ -1,4 +1,4 @@
-load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
+load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary", "csharp_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/private/deps:framework.bzl", "DOTNET_TOOL_FRAMEWORK", "framework_pinned")
@@ -7,12 +7,19 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+csharp_library(
+    name = "reference_sdk",
+    srcs = ["ReferenceSdk.cs"],
+    target_frameworks = [DOTNET_TOOL_FRAMEWORK],
+)
+
 csharp_binary(
     name = "csharp_api_upstream",
     srcs = ["Program.cs"],
     target_frameworks = [DOTNET_TOOL_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
+        ":reference_sdk",
         "@nuget.docs_csharp//docfx.common",
         "@nuget.docs_csharp//docfx.dotnet",
         "@nuget.docs_csharp//docfx.yamlserialization",
@@ -34,7 +41,7 @@ sh_binary(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

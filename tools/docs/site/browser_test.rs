@@ -36,7 +36,7 @@ mod tests {
 
     fn browser_at(base: &str) -> ProfiledBrowser {
         let profile = dx_test_scratch::tempdir("firefox-profile");
-        let browser = Browser::start(&firefox_binary(), profile.path())
+        let browser = Browser::start(&firefox_binary(), profile.path(), dx_test_wait::time_left())
             .unwrap_or_else(|error| panic!("start Firefox for the {base} base: {error}"));
         ProfiledBrowser {
             browser,
@@ -103,12 +103,12 @@ mod tests {
             "the sidebar names {} rendered pages",
             sidebar.len()
         );
-        let mut crates = BTreeSet::new();
+        let mut groups = BTreeSet::new();
         let routes: Vec<String> = sidebar
             .into_iter()
             .filter(|route| match route.strip_prefix("api/") {
                 Some(rest) => {
-                    crates.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned())
+                    groups.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned())
                 }
                 None => true,
             })
@@ -161,6 +161,51 @@ mod tests {
     }
 
     #[test]
+    fn a_search_shows_the_right_page_among_the_first_five_pages() {
+        let server = Server::start(user_site(), "");
+        let mut browser = browser_at("search");
+        for (term, page) in [
+            ("lint", "docs/cli/commands/quality.html"),
+            ("coverage", "docs/cli/commands/coverage.html"),
+            ("rust_library", "api/rust/rust_library.html"),
+        ] {
+            browser
+                .navigate(&server.url("/"))
+                .expect("load the landing page");
+            search_query(&mut browser, term);
+            let results = browser
+                .script(
+                    "return Array.from(document.querySelectorAll('#mdbook-searchresults li a'))\
+                     .map(function (a) { return a.getAttribute('href').split(/[?#]/)[0]; })\
+                     .filter(function (page, i, pages) { return pages.indexOf(page) === i; })\
+                     .slice(0, 5)",
+                )
+                .expect("the search results");
+            let found = results
+                .as_array()
+                .is_some_and(|pages| pages.iter().any(|shown| shown.as_str() == Some(page)));
+            assert!(found, "searching for {term} hides {page}: {results}");
+        }
+    }
+
+    #[test]
+    fn the_sidebar_folds_the_rules_under_their_language() {
+        let server = Server::start(user_site(), "");
+        let mut browser = browser_at("folded sidebar");
+        for (route, shown) in [("/", false), ("/api/rust.html", true)] {
+            browser.navigate(&server.url(route)).expect("load the page");
+            let visible = browser
+                .truthy(
+                    "return Array.from(document.querySelectorAll('#mdbook-sidebar a'))\
+                     .filter(function (a) { return a.pathname.endsWith('/api/rust/rust_library.html'); })\
+                     .some(function (a) { return a.offsetParent !== null; })",
+                )
+                .expect("the rust_library sidebar link");
+            assert_eq!(visible, shown, "{route}");
+        }
+    }
+
+    #[test]
     fn the_root_base_answers_keys_missing_pages_and_the_sidebar_toggle() {
         let server = Server::start(user_site(), "");
         let mut browser = browser_at("root");
@@ -186,7 +231,6 @@ mod tests {
             wait_for(
                 browser,
                 "return location.pathname !== '/index.html' && document.readyState === 'complete';",
-                30,
             )
             .expect("poll the next page"),
             "the right arrow must open the next page"
@@ -196,7 +240,6 @@ mod tests {
             wait_for(
                 browser,
                 "return location.pathname === '/index.html' && document.readyState === 'complete';",
-                30,
             )
             .expect("poll the landing page"),
             "the left arrow must return to the landing page"
@@ -206,7 +249,6 @@ mod tests {
         wait_for(
             browser,
             "return document.activeElement && document.activeElement.id === 'mdbook-searchbar';",
-            30,
         )
         .expect("poll the focus"),
         "the slash key must focus the search bar"
@@ -256,7 +298,6 @@ mod tests {
         wait_for(
             browser,
             "return document.getElementById('mdbook-sidebar').getAttribute('aria-hidden') === 'true'",
-            30,
         )
         .expect("poll the hidden sidebar"),
         "the toggle must mark the navigation hidden"
@@ -265,7 +306,6 @@ mod tests {
         wait_for(
             browser,
             "return document.getElementById('mdbook-sidebar').getBoundingClientRect().right <= 0",
-            30,
         )
         .expect("poll the hidden sidebar box"),
         "the toggle must move the navigation off screen"
@@ -331,7 +371,7 @@ mod tests {
             browser
                 .text("return document.title")
                 .expect("a nested title"),
-            "Docs - rules_dx"
+            "dx docs - rules_dx"
         );
         assert!(
             browser
@@ -416,7 +456,6 @@ mod tests {
         wait_for(
             browser,
             "return getComputedStyle(document.getElementById('mdbook-sidebar')).display !== 'none'",
-            30,
         )
         .expect("poll the phone sidebar display"),
         "the toggle must open the navigation on a phone"

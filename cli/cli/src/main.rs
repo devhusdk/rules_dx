@@ -11,18 +11,16 @@ use core::time::Duration;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
-use dx_cli::exec::first_run;
-use dx_cli::exec::preset_sync;
-use dx_cli::exec::remote_cache;
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
-use dx_cli::startup;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_error::code::ErrorCode;
-use dx_exec_core::common;
-use dx_exec_core::common::flush_out;
+use dx_error::notice::NoticeCode;
+use dx_error::{EXIT_INFRA, Location};
+use dx_exec_core::common::{Failure, flush_out, report_failure};
+use dx_exec_notices::{first_run, remote_cache};
 use dx_exec_update::COMMIT_JSON_ENV;
 use dx_http::Client;
 use dx_http::Settings;
@@ -40,20 +38,19 @@ use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};
 use dx_plan::plan;
-use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_process::runner::BinaryLauncher;
+use dx_process::runner::{BinaryLauncher, InheritStdout};
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_process_core::bazel_prints;
 use dx_process_core::groups;
-use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
+use dx_process_core::owned_dir::OwnedDir;
 use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
@@ -237,34 +234,21 @@ fn die_by_signal(signo: i32) {
 #[cfg(not(unix))]
 fn die_by_signal(_signo: i32) {}
 
-fn startup_failure(
-    stderr_text: &str,
-    code: ErrorCode,
-    message: &str,
-    exit: i32,
-    json: bool,
-) -> i32 {
-    write_stderr(&mut io::stderr(), format_args!("{stderr_text}\n"));
-    if !json {
-        return exit;
-    }
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
-    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code.name(), message, exit) {
-        return io_exit;
-    }
-    exit
+fn startup_failure(output: OutputMode, code: ErrorCode, message: &str, exit: i32) -> i32 {
+    report_failure(
+        output,
+        &mut io::stdout().lock(),
+        &mut io::stderr(),
+        &Failure::new(code, message, exit),
+    )
 }
 
-fn usage_error(message: &str, json: bool, command: Option<Command>) -> i32 {
-    let usage = command.map_or_else(help::usage_banner, |cand| cand.usage().to_owned());
-    startup_failure(
-        &format!("dx: {message}\n{usage}"),
-        ErrorCode::InvalidArguments,
-        message,
-        pre_exec_code(),
-        json,
-    )
+const fn output_mode(json: bool) -> OutputMode {
+    if json {
+        OutputMode::Json
+    } else {
+        OutputMode::Text { quiet: false }
+    }
 }
 
 fn main() {
@@ -303,23 +287,15 @@ fn run_as_tool() -> Option<i32> {
             .collect()
     };
     Some(match tool {
-        Tool::Runner => quality_runner_live::run_cli(&lossy(args)),
+        Tool::Runner => quality_upstream_only::run_cli(&lossy(args)),
         Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
-        Tool::QualityParse => quality_worker::main_with(
-            "quality_parse",
-            quality_runner::split::parse_args,
-            &lossy(args),
-        ),
-        Tool::QualityPlan => quality_worker::main_with(
-            "quality_plan",
-            quality_runner::split::plan_args,
-            &lossy(args),
-        ),
+        Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
+        Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
         Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
         Tool::Xml => xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
-        Tool::CollectNative => collect_native::run_process(lossy(args)),
+        Tool::CollectNative => collect_native::run_process(&lossy(args)),
         Tool::EnvShardWriter => writer::run_process(&lossy(args)),
         Tool::CodegenShardWriter => codegen_shard::writer::run_process(&lossy(args)),
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),
@@ -338,12 +314,9 @@ fn run_as_tool() -> Option<i32> {
         Tool::AndroidOps => i32::from(dx_android_ops::run(&lossy(args))),
         #[cfg(not(windows))]
         Tool::AppleOps => i32::from(dx_apple_ops::run(&lossy(args))),
-        #[cfg(not(windows))]
         Tool::AppimagePacker => i32::from(appimage_packer::run(&lossy(args))),
-        #[cfg(not(windows))]
-        Tool::AppimageFile => i32::from(appimage_packer::refuse_file()),
         #[cfg(windows)]
-        Tool::AppleOps | Tool::AppimagePacker | Tool::AppimageFile => return None,
+        Tool::AppleOps => return None,
         Tool::QtRustBridge => qt_rust_bridge::run_process(&lossy(args)),
         Tool::BeamExtract => dx_docs_beam_extract::run_process(&lossy(args)),
         Tool::CcExtract => dx_docs_cc_extract::run_process(&lossy(args)),
@@ -433,39 +406,32 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
                     .map(|dir| dx_process::canonicalize_or_keep(&dir))
                     .unwrap_or(start))
             } else {
-                let message = format!("cannot resolve workspace: {error}");
                 Err(startup_failure(
-                    &format!("dx: {message}"),
-                    ErrorCode::UnresolvedWorkspace,
-                    &message,
+                    invocation.output,
+                    error.code(),
+                    &format!("cannot resolve workspace: {error}"),
                     pre_exec_code(),
-                    invocation.output == OutputMode::Json,
                 ))
             }
         }
     }
 }
 
-fn make_run_dir(
-    invocation: &Invocation,
-    temp_base: &Path,
-    pid: u32,
-) -> Result<(RunTempDir, u64), i32> {
-    match create_run_temp_dir(temp_base, pid) {
+fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, u64), i32> {
+    match create_run_temp_dir(temp_base) {
         Ok(run) => {
             remove_on_stop(run.0.path());
             Ok(run)
         }
-        Err(error) => {
-            let message = startup::temp_dir_failure(temp_base, &error);
-            Err(startup_failure(
-                &format!("dx: {message}"),
-                ErrorCode::UnwritableTemporaryDirectory,
-                &message,
-                pre_exec_code(),
-                invocation.output == OutputMode::Json,
-            ))
-        }
+        Err(error) => Err(startup_failure(
+            invocation.output,
+            ErrorCode::UnwritableTemporaryDirectory,
+            &format!(
+                "cannot create a temporary directory in {}: {error}",
+                temp_base.display()
+            ),
+            EXIT_INFRA,
+        )),
     }
 }
 
@@ -477,7 +443,7 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
         if invocation.output == OutputMode::Json {
             let event = dx_output::notice_value(&NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
+                ..NoticeEvent::warning(NoticeCode::OrphanProcessGroupStopped, message)
             });
             drop(dx_output::lifecycle::write_event(&mut pending, &event));
         }
@@ -507,11 +473,10 @@ fn parse_invocation(
         Ok(false) => {}
         Err(message) => {
             return Err(startup_failure(
-                &format!("dx: {message}\n{}", help::usage_banner()),
+                output_mode(bare_intent),
                 ErrorCode::CompletionFailed,
                 message.message(),
                 pre_exec_code(),
-                bare_intent,
             ));
         }
     }
@@ -528,8 +493,15 @@ fn parse_invocation(
         }
         Err(error) => {
             let json = json_output_intent(&args, env_get, is_ci);
-            let command = help::help_command_in(&args);
-            return Err(usage_error(&error.to_string(), json, command));
+            if let Some(command) = help::help_command_in(&args) {
+                exec::set_usage_command(command);
+            }
+            return Err(startup_failure(
+                output_mode(json),
+                ErrorCode::InvalidArguments,
+                &error.to_string(),
+                pre_exec_code(),
+            ));
         }
     };
     invocation.piped = !dx_output::stdout_is_terminal();
@@ -550,11 +522,10 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
     );
     if let Some(message) = platform::host_refusal() {
         return Some(startup_failure(
-            &format!("dx: {message}"),
+            invocation.output,
             ErrorCode::UnsupportedPlatform,
             &message,
             operational_code(),
-            invocation.output == OutputMode::Json,
         ));
     }
     apply_bazel_sh(invocation);
@@ -562,34 +533,28 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
 }
 
 fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
-    match dx_process::current_directory() {
-        Ok(cwd) => Ok(cwd),
-        Err(error) => {
-            let message = startup::working_dir_failure(&error);
-            Err(startup_failure(
-                &format!("dx: {message}"),
-                ErrorCode::UnreadableWorkingDirectory,
-                &message,
-                pre_exec_code(),
-                invocation.output == OutputMode::Json,
-            ))
-        }
-    }
+    dx_process::current_directory().map_err(|error| {
+        startup_failure(
+            invocation.output,
+            ErrorCode::UnreadableWorkingDirectory,
+            &format!("cannot read the working directory: {error}"),
+            pre_exec_code(),
+        )
+    })
 }
 
 fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<Invocation, i32> {
     args::apply_here(invocation, workspace, cwd).map_err(|detail| {
         startup_failure(
-            &format!("dx: {detail}"),
+            invocation.output,
             ErrorCode::InvalidScope,
             detail.message(),
             pre_exec_code(),
-            invocation.output == OutputMode::Json,
         )
     })
 }
 
-fn remove_run_dir(temp_dir: RunTempDir) {
+fn remove_run_dir(temp_dir: OwnedDir) {
     let temp_display = temp_dir.path().display().to_string();
     if let Err(error) = temp_dir.close() {
         write_stderr(
@@ -612,14 +577,27 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
-            &format!("dx: {message}"),
+            invocation.output,
             ErrorCode::UnwritableProfileDir,
             &message,
-            pre_exec_code(),
-            invocation.output == OutputMode::Json,
+            EXIT_INFRA,
         ));
     }
-    plan::set_rules_dx_repo(&workspace);
+    if let Err(error) = plan::set_rules_dx_repo(&workspace)
+        && !is_discovery_exempt(invocation.command)
+    {
+        return Err(report_failure(
+            invocation.output,
+            &mut io::stdout().lock(),
+            &mut io::stderr(),
+            &Failure::new(
+                ErrorCode::UnreadableWorkspace,
+                &format!("cannot resolve workspace: {error}"),
+                pre_exec_code(),
+            )
+            .with_location(Some(Location::within(&workspace, error.path()))),
+        ));
+    }
     invocation.build_for_platform();
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
@@ -628,6 +606,20 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
         *invocation = apply_here(invocation, &workspace, &cwd)?;
     }
     Ok(workspace)
+}
+
+fn child_stdout(invocation: &Invocation) -> InheritStdout {
+    let reports_to_stdout = invocation
+        .reports
+        .iter()
+        .any(|report| report.destination == "-");
+    if reports_to_stdout || !matches!(invocation.output, OutputMode::Text { .. }) {
+        InheritStdout::Never
+    } else if invocation.piped && matches!(invocation.command, Command::Deploy | Command::Run) {
+        InheritStdout::AppOnly
+    } else {
+        InheritStdout::Always
+    }
 }
 
 fn run() -> i32 {
@@ -646,21 +638,15 @@ fn run() -> i32 {
     };
     dx_exec_quality::quality_set::carry_remembered(&mut invocation, &workspace);
     let pid = process::id();
-    let temp_base = env::temp_dir();
-    let (temp_dir, nonce) = match make_run_dir(&invocation, &temp_base, pid) {
+    let (temp_dir, nonce) = match make_run_dir(&invocation, &env::temp_dir()) {
         Ok(run) => run,
         Err(code) => return code,
     };
     plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
-        && !invocation
-            .reports
-            .iter()
-            .any(|report| report.destination == "-");
+    let inherit_stdout = child_stdout(&invocation);
     if workspace.join("MODULE.bazel").is_file() {
         groups::set_lease_root(&state::local_dir(&workspace));
     }
-    plan::remove_stale_run_dirs(&temp_base);
     let reaped = groups::reap_orphans();
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
@@ -685,7 +671,7 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("{warning}\n"));
     }
     let tree = exec::source_tree(&invocation, &workspace);
-    preset_sync::sync_preset(&invocation, &tree, &mut err);
+    dx_exec_preset::sync_preset(&invocation, &tree, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));

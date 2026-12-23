@@ -2,6 +2,7 @@ package zig
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 func generate(t *testing.T, lang language.Language, files map[string]string) language.GenerateResult {
@@ -150,16 +152,25 @@ func TestGenerateAcceptsGenruleOutputs(t *testing.T) {
 }
 
 func TestGenerateKeepsHandWrittenExtraSrcs(t *testing.T) {
-	lang := NewLanguage()
-	result := generateWithBuild(t, lang, map[string]string{
-		"greet.zig": "const name = \"data.zon\";\nconst d = @embedFile(name);\n",
-		"data.zon":  ".{ .name = \"greet\" }\n",
-	}, "zig_library(\n    name = \"greet\",\n    main = \"greet.zig\",\n    extra_srcs = [\n        \"data.zon\",\n        \"gone.txt\",\n        \":schema_zig\",\n    ],\n)\n")
-	if failed(lang) || len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), failed(lang))
-	}
-	if got := strings.Join(result.Gen[0].AttrStrings("extra_srcs"), ","); got != ":schema_zig,data.zon" {
-		t.Errorf("extra_srcs = %q, want :schema_zig,data.zon", got)
+	const content = "zig_library(\n    name = \"greet\",\n    main = \"greet.zig\",\n    extra_srcs = %s,\n)\n"
+	args := fixture.Args(t, "pkg/greet", map[string]string{
+		"pkg/greet/greet.zig":    "const name = \"data.zon\";\nconst d = @embedFile(name);\nconst n = @embedFile(\"notes.txt\");\n",
+		"pkg/greet/data.zon":     ".{ .name = \"greet\" }\n",
+		"pkg/greet/notes.txt":    "",
+		"pkg/greet/assets/a.txt": "",
+	}, []string{"data.zon", "greet.zig", "notes.txt"})
+	for listed, want := range map[string]string{
+		`["data.zon", "gone.txt", ":schema_zig", "//banner", "assets"]`:                        `["data.zon", ":schema_zig", "//banner", "assets", "notes.txt"]`,
+		`["data.zon"] + select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`: `["data.zon", "notes.txt"] + select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`,
+	} {
+		wanted, err := build.ParseBuild("BUILD.bazel", []byte("x = "+want))
+		if err != nil {
+			t.Fatal(err)
+		}
+		merged := fixture.Merge(t, NewLanguage, args, fmt.Sprintf(content, listed))
+		if got, want := build.FormatString(merged.Rules[0].Attr("extra_srcs")), build.FormatString(wanted.Stmt[0].(*build.AssignExpr).RHS); got != want {
+			t.Errorf("extra_srcs = %s merged into %s, want %s", listed, got, want)
+		}
 	}
 }
 
@@ -299,4 +310,19 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "greet_test" || test.AttrString("main") != "greet_test.zig" {
 		t.Errorf("test = %s(%s) main=%q, want zig_test(greet_test) main=greet_test.zig", test.Kind(), test.Name(), test.AttrString("main"))
 	}
+}
+
+func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ManifestFile, func(t *testing.T) language.GenerateArgs {
+		return fixture.Args(t, "", map[string]string{
+			ManifestFile: ".{ .name = .demo }\n",
+			"root.zig":   "pub fn f() void {}\n",
+		}, []string{ManifestFile, "root.zig"})
+	})
+}
+
+func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
+	lang := NewLanguage()
+	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
+	fixture.WantRefusals(t, lang, nil)
 }

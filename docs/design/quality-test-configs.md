@@ -5,13 +5,13 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 ## Unit of cost
 
 - The unit is the configuration: one distinct set of build setting values below a test.
-- A test adds a configuration when it changes any setting, not only `//config:workspace`. `//cc:compiler`, the `//config:tool_*` flags, `//config:buf_breaking_against`, the rules_rust lint flags, `platforms` and `extra_execution_platforms` all count.
+- A test adds a configuration when it changes any setting, not only `//config:workspace`. `//cc:compiler`, `//cc:target_compiler`, the `//config:tool_*` flags, `//config:buf_breaking_against`, the rules_rust lint flags, `platforms` and `extra_execution_platforms` all count.
 - Two tests share a configuration only when every setting has the same value and both reach their subject the same way.
 - A policy target that no test selects costs nothing. Policy targets that are the direct subject of a provider test are outside this page.
 
 ## Configuration table
 
-- `core/quality/testdata/test_configs.bzl` holds `TEST_CONFIGS`, a dict from a configuration name to its settings.
+- `core/testing/test_configs.bzl` holds `TEST_CONFIGS`, a dict from a configuration name to its settings.
 - Every test under `core/quality` that changes a build setting names one entry of `TEST_CONFIGS`. No other file writes a settings dict for a quality test.
 - An entry lists every setting the table controls. A setting a test does not care about takes the table default.
 - The table file holds `MAX_TEST_CONFIGS`. A unit test fails when the table has more entries than the limit, when two entries have equal settings, and when an entry has no test.
@@ -19,7 +19,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 
 ## One transition
 
-- `core/quality/testdata/config_subject.bzl` defines the only transition for quality tests. It takes a configuration name and writes that entry's settings.
+- `core/testing/config_subject.bzl` defines the only transition for quality tests. It takes a configuration name and writes that entry's settings.
 - The transition has no inputs. It never reads the incoming value of a setting, so a test has the same configuration under every command line.
 - The consumer policy tests, the real result tests and the per-fixture result rules use this transition. No package declares its own transition or its own `_results` rule.
 - Per-test attributes such as `policy`, `compiler`, `clippy_flags`, `tool_golint` and `tool_dialyzer` do not exist. A case names a configuration.
@@ -50,8 +50,8 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 
 ## Compilers and lint flags
 
-- `//cc:compiler` has one entry per compiler that has a case.
-- The rules_rust lint flags are empty in every entry. Only `tool_overrides` sets `clippy_flag`, to `CLIPPY_FLAGS`.
+- `//cc:target_compiler` has one entry per compiler that has a case. `//cc:compiler` has the same value in every entry: it reaches the exec configuration, so another value builds the quality tools again.
+- The rules_rust lint flags are empty in every entry. Only `tool_overrides` keeps the shipped clippy flags.
 - Output-diagnostics flags have the same value in every entry.
 
 ## Platforms

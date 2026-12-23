@@ -1,6 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
+import { inspect } from "node:util";
 import * as td from "typedoc";
+
+const AFTER_CONFIG_FILES = 300;
 
 const ExitCodes = {
   Ok: 0,
@@ -16,9 +19,9 @@ function filteredContainer(container) {
   const proxy = new Proxy(container, {
     get(target, prop) {
       if (prop === "setValue") {
-        return (key, value, configPath) => {
+        return (key, setting, configPath) => {
           if (configPath === undefined) {
-            return target.setValue(key, value);
+            return target.setValue(key, setting);
           }
           dropped.add(key);
         };
@@ -117,7 +120,7 @@ async function main() {
     app = await td.Application.bootstrap({}, [
       new td.ArgumentsReader(0),
       new FilteredTSConfigReader(),
-      new td.ArgumentsReader(300).ignoreErrors(),
+      new td.ArgumentsReader(AFTER_CONFIG_FILES).ignoreErrors(),
     ]);
     const exitCode = await run(app);
     const { errorCount, warningCount } = app.logger;
@@ -128,8 +131,7 @@ async function main() {
     }
     process.exit(exitCode);
   } catch (error) {
-    console.error("TypeDoc exiting with unexpected error:");
-    console.error(error);
+    process.stderr.write(`TypeDoc exiting with unexpected error:\n${inspect(error)}\n`);
     process.exit(ExitCodes.ExceptionThrown);
   }
 }

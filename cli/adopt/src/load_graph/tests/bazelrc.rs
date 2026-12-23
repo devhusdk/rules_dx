@@ -16,13 +16,13 @@ fn bazelrc_flag_targets_keep_main_repo_labels() {
     write(
         root,
         "tools/preset.bazelrc",
-        "build --@rules_dx//:policy=//.dx:policy\nbuild --@rules_rust//rust/settings:clippy.toml=@demo//tools/workspace:clippy.toml\nbuild --@rules_rust//rust/settings:clippy_flag=-Dclippy::panic\n",
+        "build --@rules_dx//:policy=//tools:policy\nbuild --@rules_rust//rust/settings:clippy.toml=@demo//tools/workspace:clippy.toml\nbuild --@rules_rust//rust/settings:clippy_flag=-Dclippy::panic\n",
     )
     .unwrap();
     assert_eq!(
         bazelrc_flag_targets(root).unwrap(),
         BTreeSet::from([
-            "//.dx:policy".to_owned(),
+            "//tools:policy".to_owned(),
             "//tools/workspace:clippy.toml".to_owned(),
         ])
     );

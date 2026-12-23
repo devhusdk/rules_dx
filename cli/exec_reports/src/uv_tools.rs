@@ -97,10 +97,13 @@ impl<'input> UvTools<'input> {
 
     fn resolve_cargo(&self, workspace: &Path, startup: &[String]) -> UvClosure {
         use dx_update::backend as be;
-        let (cargo_label, rustc_label) = be::cargo_tool_labels(workspace);
         let failed = |detail: String| UvClosure {
             cargo_detail: Some(detail),
             ..Default::default()
+        };
+        let (cargo_label, rustc_label) = match be::cargo_tool_labels(workspace) {
+            Ok(labels) => labels,
+            Err(error) => return failed(error.to_string()),
         };
         if !matches!(
             self.runner.pinned_tool(be::RUSTC_BIN_VAR),

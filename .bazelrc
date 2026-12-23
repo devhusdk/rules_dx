@@ -23,9 +23,15 @@ build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
 test:linux --sandbox_writable_path=/var/tmp
 build:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
 build:windows --test_env=DX_NESTED_SHARED=D:/dx-nested
+build:linux --sandbox_block_path=/usr/bin/git
+build:linux --sandbox_block_path=/usr/local/bin/git
+build:macos --sandbox_block_path=/usr/bin/git
+build:macos --sandbox_block_path=/usr/local/bin/git
+build:macos --sandbox_block_path=/opt/homebrew/bin/git
 common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
+common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime
 
 common --downloader_config=tools/workspace/downloader.cfg
 
@@ -49,7 +55,6 @@ common:bb-ro --config=bb
 common:bb-ro --noremote_upload_local_results
 common:bb-ro --remote_local_fallback
 common:bb-ro --incompatible_remote_local_fallback_for_remote_cache
-startup --experimental_remote_repo_contents_cache
 common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --remote_downloader_local_fallback
@@ -70,5 +75,5 @@ build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
-try-import %workspace%/.dx/local/remote_cache.bazelrc
+try-import %workspace%/.cache/dx/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

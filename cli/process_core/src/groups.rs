@@ -25,8 +25,6 @@ use dx_atomic_fs::{discard_file, lease};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use dx_os_sys::spawn;
 
-pub const CODE_ORPHAN_PROCESS_GROUP_STOPPED: &str = "orphan_process_group_stopped";
-
 const GROUPS_DIR_NAME: &str = "process-groups";
 const LOG_CAP: u64 = 64 * 1024;
 const LOG_NAME: &str = "reaped.log";

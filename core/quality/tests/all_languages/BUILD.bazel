@@ -53,10 +53,7 @@ consumer_policy_tests(
         },
         {
             "case": "default_d",
-            "absent_keys": [
-                "format-d",
-                "typecheck-d",
-            ],
+            "absent_keys": ["typecheck-d"],
             "expected_dx_results": [
                 "greet-real-lint-d.pb",
                 "greet-real-lint-text.pb",
@@ -222,8 +219,9 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_latex",
         },
         {
-            "case": "asciidoc_vale",
+            "case": "asciidoc_linted",
             "expected_dx_results": [
+                "clean_asciidoc-real-lint-asciidoctor.pb",
                 "clean_asciidoc-real-lint-vale.pb",
             ],
             "config": "shared",
@@ -283,6 +281,7 @@ consumer_policy_tests(
             "case": "terraform_formatted",
             "expected_dx_results": [
                 "clean_terraform-real-format-terraform.pb",
+                "clean_terraform-real-typecheck-terraform.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_terraform",
@@ -417,6 +416,7 @@ consumer_policy_tests(
             "case": "js_eslint_typed",
             "expected_dx_results": [
                 "typed_ts-real-lint-eslint.pb",
+                "typed_ts-real-typecheck-js.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy/typed_ts:typed_ts",
@@ -438,7 +438,7 @@ platform(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

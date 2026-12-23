@@ -6,6 +6,7 @@ load("@rules_nodejs//nodejs:toolchain.bzl", "nodejs_toolchain")
 load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//tools/testing:analysis_actions.bzl", "batch_refused_arguments")
 
 visibility(["//astro/tests/fixtures/app_config", "//svelte/tests/fixtures/app", "//typescript/tests/fixtures/hello"])
 
@@ -24,7 +25,7 @@ def _windows_launcher_impl(ctx):
         "if defined RUNFILES_MANIFEST_FILE if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\n",
         "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
         "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
-        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nset \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
+        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nif exist \"%~f0.runfiles\" set \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
     ]:
         asserts.true(env, line in content, "missing line: " + line)
     asserts.equals(env, 1, content.count("set \"RUNFILES_DIR="), "RUNFILES_DIR is set only on the fallback that unsets RUNFILES_MANIFEST_FILE: " + content)
@@ -119,9 +120,21 @@ def windows_tool_tests(name, size = "small"):
         tests += [prefix + "_windows_launcher", prefix + "_windows_select", prefix + "_default_select"]
     native.test_suite(name = name, tests = tests)
 
+def _batch_arguments_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic.startswith("Ts")]
+    mnemonics = [a.mnemonic for a in actions]
+    asserts.true(env, "TsValidateOptions" in mnemonics, "no TsValidateOptions action in {}".format(mnemonics))
+    for action in actions:
+        asserts.equals(env, [], batch_refused_arguments(action), "{} runs a batch file on Windows".format(action.mnemonic))
+    return analysistest.end(env)
+
+_batch_arguments_test = analysistest.make(_batch_arguments_impl)
+
 def ts_project_tool_tests(name, project):
-    """Declares the launcher and select tests for the per-project tsc and validator tools."""
-    tests = []
+    """Declares the launcher and select tests for the per-project tsc and validator tools, and a test of the arguments they get."""
+    _batch_arguments_test(name = name + "_batch_arguments", target_under_test = ":" + project, size = "small")
+    tests = [name + "_batch_arguments"]
     for tool in ["tsc", "validator"]:
         prefix = "{}_{}".format(name, tool)
         alias = ":{}_{}".format(project, tool)

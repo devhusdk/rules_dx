@@ -1,3 +1,5 @@
+load("//android/private/platforms:validate.bzl", "TUPLES")
+load("//android/private/sdk:repos.bzl", "PLATFORM_CONSTRAINTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
@@ -5,6 +7,41 @@ load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["cc_toolchain_config.bzl"])
+
+toolchain_type(
+    name = "android_sdk_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "android_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain(
+    name = "android_sdk_toolchain",
+    toolchain = "@dx_androidsdk//:sdk",
+    toolchain_type = ":android_sdk_toolchain_type",
+)
+
+toolchain(
+    name = "android_toolchain",
+    toolchain = "@rules_android//toolchains/android:android_default",
+    toolchain_type = ":android_toolchain_type",
+)
+
+[
+    toolchain(
+        name = "ndk_cc_toolchain_{}_{}".format(name, host),
+        exec_compatible_with = constraints,
+        target_compatible_with = info.constraints,
+        target_settings = ["//config:toolchains_on"],
+        toolchain = "@android_ndk_toolchain//:cc_toolchain_{}_{}".format(name, host),
+        toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+    )
+    for name, info in TUPLES.items()
+    for host, constraints in PLATFORM_CONSTRAINTS.items()
+]
 
 ndk_cc_toolchain_config(
     name = "fake_config",
@@ -23,7 +60,7 @@ ndk_cc_toolchain_config(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "cc_toolchain_config.bzl",

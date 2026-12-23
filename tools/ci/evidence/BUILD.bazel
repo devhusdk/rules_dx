@@ -22,6 +22,7 @@ rust_test(
         "dispatch.sh",
         "post_status.sh",
         "run_task.sh",
+        "validate_inputs.sh",
         "//tools/ci:remote_cache_rc.sh",
     ],
     env = {
@@ -30,10 +31,29 @@ rust_test(
         "DX_POST_STATUS_SH": "$(rootpath post_status.sh)",
         "DX_REMOTE_CACHE_RC_SH": "$(rootpath //tools/ci:remote_cache_rc.sh)",
         "DX_RUN_TASK_SH": "$(rootpath run_task.sh)",
+        "DX_VALIDATE_INPUTS_SH": "$(rootpath validate_inputs.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "starter_test",
+    size = "small",
+    srcs = ["android/starter_test.rs"],
+    crate_name = "starter_test",
+    crate_root = "android/starter_test.rs",
+    data = [
+        "android/starter.sh",
+        "//cli/cli:dx",
+    ],
+    env = {"DX_STARTER_SH": "$(rootpath android/starter.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
         "//tools/testing:dx_testing",
     ],
 )
@@ -48,7 +68,7 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

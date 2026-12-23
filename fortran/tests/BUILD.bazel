@@ -2,27 +2,15 @@ load("//core:cells.bzl", "cell_setting")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "FORTRAN_EXTENSIONS", "library_name")
+load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "library_name")
 load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
+load("//fortran/private/toolchain:toolchain.bzl", "deployment_flags")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":toolchain_tests.bzl", "fortran_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
-
-UPSTREAM_EXTENSIONS = [
-    ".f",
-    ".f90",
-    ".f95",
-    ".f03",
-    ".f08",
-    ".F",
-    ".F90",
-    ".F95",
-    ".F03",
-    ".F08",
-]
 
 _ALL = {
     "args": ["--x"],
@@ -46,11 +34,6 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
-        expect_equal(
-            "the extensions match rules_fortran",
-            ["." + ext for ext in FORTRAN_EXTENSIONS],
-            UPSTREAM_EXTENSIONS,
-        ),
         expect_equal(
             "lint and format both run on Fortran",
             fortran_with_defaults({"tags": ["x"]})["tags"],
@@ -158,6 +141,26 @@ fortran_metadata_tests(
 ]
 
 rust_test(
+    name = "deployment_target_test",
+    size = "small",
+    srcs = ["deployment_target_test.rs"],
+    crate_root = "deployment_target_test.rs",
+    data = [
+        ":compiler_files",
+        ":flang",
+    ],
+    env = {
+        "DX_DEPLOYMENT_FLAGS": " ".join(deployment_flags("14.0")),
+        "DX_FLANG": "$(rlocationpath :flang)",
+    },
+    target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "strict_copts_test",
     size = "small",
     srcs = ["strict_copts_test.rs"],
@@ -180,12 +183,12 @@ rust_test(
 rebuilt_identical_test(
     name = "fortran_compile_rebuilt_identical_test",
     size = "small",
-    target = "//fortran/tests/conformance:greet",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = ["//fortran/tests/conformance:greet"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -199,11 +202,13 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//fortran/tests/fixtures/fpm_package:fpm_package_test",
         "//fortran/tests/fixtures/negative:declared_module_is_an_input_test",
         "//fortran/tests/fixtures/negative:sibling_module_is_not_an_input_test",
         "//fortran/tests/fixtures/negative:undeclared_module_is_not_an_input_test",
         "//fortran/tests/fixtures/runtime:calls_c_test",
         "//fortran/tests/fixtures/runtime:dot_test",
+        "//fortran/tests/fixtures/runtime:extensions_test",
         "//fortran/tests/fixtures/runtime:io_test",
         "//fortran/tests/fixtures/runtime:same_basename_test",
         "//fortran/tests/fixtures/runtime:stats_test",

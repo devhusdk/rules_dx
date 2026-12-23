@@ -1,8 +1,7 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
-use core::iter;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
@@ -11,7 +10,7 @@ use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
 use dx_error::code::ErrorCode;
-use serde_sarif::sarif::Sarif;
+use dx_sarif::Sarif;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
@@ -75,7 +74,11 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
         };
         assert!(findings.is_empty(), "{findings:?}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        assert_eq!(incomplete, Some(expected), "{spawns}");
+        assert_eq!(
+            incomplete.map(|error| error.message().to_owned()),
+            Some(expected),
+            "{spawns}"
+        );
     }
 }
 
@@ -569,7 +572,7 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
                     .iter()
                     .map(|found| found.rule.as_str())
                     .collect::<Vec<_>>(),
-                outcome
+                outcome.map(|error| error.message().to_owned())
             ),
             (rules, incomplete),
             "status={status:?} sarif={sarif:?}"
@@ -645,7 +648,7 @@ fn run_secrets_with(
     runner: &dyn dx_process::Runner,
 ) -> (
     Vec<secrets::SecretFinding>,
-    Option<String>,
+    Option<dx_error::DxError>,
     Vec<dx_output::DiagnosticEvent>,
 ) {
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
@@ -686,23 +689,15 @@ fn written_config(argv: &[String]) -> serde_json::Value {
     toml::from_str(&text).expect("the written config is TOML")
 }
 
-fn ignored_query_argv() -> Vec<String> {
-    iter::once("git")
-        .chain(IGNORED_QUERY)
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
 #[test]
 fn secrets_scan_skips_git_ignored_paths() {
     let harness = Harness::new("audit-secrets-ignored");
     harness.query.script_git(0, "ign/\0local.env\0");
     harness.write_source(".gitleaks.toml", USER_CONFIG);
     let (argv, diagnostics) = scan_secrets(&harness);
-    assert_eq!(
-        *harness.query.git_calls.borrow(),
-        vec![ignored_query_argv()]
-    );
+    let git_calls = harness.query.git_calls.borrow();
+    assert_eq!(git_calls.len(), 1usize, "{git_calls:?}");
+    assert_eq!(git_calls[0][1..], IGNORED_QUERY);
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);
@@ -778,9 +773,14 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
     );
     let runner = AuditRunner::with_sarif(Some(0i32), CLEAN_SARIF);
     let (_, incomplete, _) = run_secrets_with(&harness, &runner);
+    let error = incomplete.expect("an invalid config");
     assert_eq!(
-        incomplete.as_deref(),
-        Some(".gitleaks.toml:4: every allowlist needs a non-empty description")
+        error.message(),
+        ".gitleaks.toml:4: every allowlist needs a non-empty description"
+    );
+    assert_eq!(
+        error.location(),
+        Some(&dx_error::Location::new(".gitleaks.toml"))
     );
     assert!(runner.calls.borrow().is_empty());
 }
@@ -847,14 +847,14 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         let harness = Harness::new(&format!("advisory-unusable-{variant}"));
         let cached = harness
             .workspace
-            .join(format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
+            .join(format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/cargo.json"));
         match variant {
             "directory" => fs::create_dir_all(&cached).expect("directory snapshot"),
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
             _ => {}
         }
         let error = AuditError::from(
-            dx_audit::advisory_live::load_advisories(
+            load_advisories(
                 &harness.workspace,
                 "cargo",
                 "cargo",
@@ -865,11 +865,13 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             .expect_err(variant),
         );
         let expected = match variant {
-            "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
-            _ => matches!(error, AuditError::AdvisoryFetch { .. }),
+            "invalid-json" => {
+                matches!(error, AuditError::Advisory(AdvisoryLoadError::Parse { .. }))
+            }
+            _ => matches!(error, AuditError::Advisory(AdvisoryLoadError::Fetch { .. })),
         };
         assert!(expected, "{variant}: {error}");
-        assert_eq!(error.code(), CODE_ADVISORY_REFRESH_FAILED, "{variant}");
+        assert_eq!(error.code(), ErrorCode::AdvisoryRefreshFailed, "{variant}");
     }
 }
 
@@ -979,7 +981,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
         stderr_diagnostics(&err),
         [(
             "audit_failed",
-            "audit security: 1 secret finding, 0 vulnerability findings, 0 lock files without a dependency set"
+            "audit security: 1 secret finding, 0 vulnerability findings, 0 uncovered files or hubs"
         )]
     );
     let events = json_events(&out);
@@ -1108,7 +1110,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set",
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs",
                 ErrorCode::AuditFailed.next()
             ]
         )
@@ -1438,25 +1440,25 @@ fn audit_errors_stay_typed_with_stable_display() {
         )
     );
     assert_eq!(
-        AuditError::AdvisoryUnsupported {
+        AuditError::Advisory(AdvisoryLoadError::Unsupported {
             set: "cargo".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: unsupported set"
     );
     assert_eq!(
-        AuditError::AdvisoryUtf8 {
+        AuditError::Advisory(AdvisoryLoadError::Utf8 {
             set: "cargo".to_owned(),
-            rel: ".dx/local/advisory/cargo.json".to_owned(),
-        }
+            rel: ".cache/dx/advisory/cargo.json".to_owned(),
+        })
         .to_string(),
-        "could not obtain current advisory data for cargo: .dx/local/advisory/cargo.json is not valid UTF-8"
+        "could not obtain current advisory data for cargo: .cache/dx/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
-        AuditError::AdvisoryParse {
+        AuditError::Advisory(AdvisoryLoadError::Parse {
             set: "cargo".to_owned(),
             detail: "boom".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: boom"
     );
@@ -1473,7 +1475,7 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert_eq!(
         AuditError::LockParse {
             rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
-            detail: "boom".to_owned(),
+            detail: dx_error::DxError::failure("boom"),
         }
         .to_string(),
         format!(
@@ -1487,6 +1489,7 @@ fn audit_errors_stay_typed_with_stable_display() {
 fn audit_security_and_offline_errors_are_typed() {
     use dx_exec_audit::AuditError;
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
+        line: None,
         message: "unknown field `extends`".to_owned(),
     });
     assert_eq!(
@@ -1495,7 +1498,7 @@ fn audit_security_and_offline_errors_are_typed() {
     );
     let harness = Harness::new("audit-typed-missing");
     let missing = AuditError::from(
-        dx_audit::advisory_live::load_advisories(
+        load_advisories(
             &harness.workspace,
             "cargo",
             "cargo",
@@ -1505,24 +1508,27 @@ fn audit_security_and_offline_errors_are_typed() {
         )
         .expect_err("offline without data fails"),
     );
-    assert!(matches!(missing, AuditError::OfflineRequired { .. }));
+    assert!(matches!(
+        missing,
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired { .. })
+    ));
     assert_eq!(
         missing.to_string(),
-        "no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)"
+        "no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)"
     );
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
-    assert_eq!(missing.code(), "offline_required");
-    assert_eq!(lock_missing.code(), "audit_failed");
-    assert_eq!(security.code(), "audit_failed");
+    assert_eq!(missing.code(), ErrorCode::OfflineRequired);
+    assert_eq!(lock_missing.code(), ErrorCode::AuditFailed);
+    assert_eq!(security.code(), ErrorCode::AuditFailed);
     assert_eq!(
-        AuditError::OfflineRequired {
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired {
             set: "cargo".to_owned(),
             detail: missing.to_string(),
-        }
+        })
         .code(),
-        "offline_required"
+        ErrorCode::OfflineRequired
     );
 }
 
@@ -1588,7 +1594,7 @@ fn audit_report_write_failure_json_reports_error_event() {
 
 #[test]
 fn offline_live_missing_advisory_fails_with_offline_required() {
-    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .dx/local/advisory (run once without --offline to download it)";
+    let message = "audit security: failed to assess cargo: no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)";
     let (code, out, err) = run_with(
         &["security", "--offline"],
         &AuditRunner::clean(),

@@ -1,0 +1,152 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The wrappers that carry a runtime to the exec configuration of its consumer also reset what the exec transition overwrites: compile and link options, `--features`, `--compilation_mode`, `--strip`, `--action_env` and the platform, which becomes the runtime platform. Consumers that differ only in those share one copy of each wrapper (upstream: held (hermeticbuild/hermetic-llvm))
+The exec transition below a runtime wrapper overwrites the compile options, features, compilation mode and platform of its consumer, so the wrapper resets them and consumers that differ only in those share one copy of it.
+
+diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel
+index cc08df1..9b84f6b 100644
+--- a/tests/runtime_consumer_reset/BUILD.bazel
++++ b/tests/runtime_consumer_reset/BUILD.bazel
+@@ -1,5 +1,18 @@
+ load(":runtime_consumer_reset_test.bzl", "consumer_probe", "consumer_roots", "runtime_consumer_reset_test")
+ 
++constraint_setting(name = "consumer_only")
++
++constraint_value(
++    name = "carried_constraint",
++    constraint_setting = ":consumer_only",
++)
++
++platform(
++    name = "carried_platform",
++    constraint_values = [":carried_constraint"],
++    parents = ["//platforms:linux_x86_64"],
++)
++
+ consumer_probe(name = "probe")
+ 
+ consumer_roots(
+diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+index 36dd670..8155521 100644
+--- a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
++++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+@@ -30,20 +30,48 @@ _roots_aspect = aspect(
+     attr_aspects = ["actual"],
+ )
+ 
+-def _settings(table, coverage):
++def _settings(table, coverage, exec_overwritten):
+     return transition_settings(table) | {
+         "//command_line_option:collect_code_coverage": coverage,
+         "//command_line_option:instrument_test_targets": coverage,
+         "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
+-    }
+-
+-_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
++    } | exec_overwritten
++
++# Options that the exec transition overwrites. The platforms differ only in a
++# constraint no runtime reads.
++_EXEC_OVERWRITTEN_PLAIN = {
++    "//command_line_option:action_env": [],
++    "//command_line_option:compilation_mode": "fastbuild",
++    "//command_line_option:conlyopt": [],
++    "//command_line_option:copt": [],
++    "//command_line_option:cxxopt": [],
++    "//command_line_option:features": [],
++    "//command_line_option:linkopt": [],
++    "//command_line_option:per_file_copt": [],
++    "//command_line_option:platforms": str(Label("//platforms:linux_x86_64")),
++    "//command_line_option:strip": "sometimes",
++}
++
++_EXEC_OVERWRITTEN_CARRIED = {
++    "//command_line_option:action_env": ["CARRIED=1"],
++    "//command_line_option:compilation_mode": "opt",
++    "//command_line_option:conlyopt": ["-DCARRIED_C"],
++    "//command_line_option:copt": ["-DCARRIED"],
++    "//command_line_option:cxxopt": ["-DCARRIED_CXX"],
++    "//command_line_option:features": ["layering_check"],
++    "//command_line_option:linkopt": ["-Lcarried"],
++    "//command_line_option:per_file_copt": ["carried[.]c@-DCARRIED"],
++    "//command_line_option:platforms": str(Label("//tests/runtime_consumer_reset:carried_platform")),
++    "//command_line_option:strip": "never",
++}
++
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN).keys()
+ 
+ def _plain_impl(_settings_in, _attr):
+-    return _settings(RUNTIME_RESET_SETTINGS, False)
++    return _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN)
+ 
+ def _carried_impl(_settings_in, _attr):
+-    return _settings(RUNTIME_RESET_CARRIED, True)
++    return _settings(RUNTIME_RESET_CARRIED, True, _EXEC_OVERWRITTEN_CARRIED)
+ 
+ _plain_transition = transition(
+     implementation = _plain_impl,
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
+index edb5ac7..46a68a3 100644
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -28,6 +28,19 @@ _MSVC_CRT_FEATURES = [
+     "-static_link_msvcrt",
+ ]
+ 
++# The exec transition below the wrapper overwrites these with their host
++# counterparts, so their consumer values never reach a runtime.
++_EXEC_OVERWRITTEN_SETTINGS = {
++    "//command_line_option:action_env": [],
++    "//command_line_option:compilation_mode": "fastbuild",
++    "//command_line_option:conlyopt": [],
++    "//command_line_option:copt": [],
++    "//command_line_option:cxxopt": [],
++    "//command_line_option:linkopt": [],
++    "//command_line_option:per_file_copt": [],
++    "//command_line_option:strip": "sometimes",
++}
++
+ _SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
+ _HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
+ _RUNTIME_RESET = runtime_reset_transition_settings()
+@@ -44,14 +57,21 @@ def _record_consumer_impl(settings, attr):
+     # Consumers of platforms that differ only in constraints no runtime reads
+     # share the runtime platform, and with it each runtime.
+     shared = runtime_platform(attr.consumer_constraints)
++    platforms = [shared] if shared else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]]
++    msvc_crt = [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else []
++
+     # The runtime resets these anyway, so its wrappers need not split on them.
+-    result = _RUNTIME_RESET | {_CONSUMER: json.encode({
+-        # dbg selects the debug CRT, and a link takes one CRT for its code and its runtimes.
+-        "debug_crt": attr.consumer_os == "windows" and _MSVC_ABI in attr.consumer_constraints and settings[_COMPILATION_MODE] == "dbg",
+-        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
+-        "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
+-        "platforms": [shared] if shared else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+-    })}
++    result = _RUNTIME_RESET | _EXEC_OVERWRITTEN_SETTINGS | {
++        _CONSUMER: json.encode({
++            # dbg selects the debug CRT, and a link takes one CRT for its code and its runtimes.
++            "debug_crt": attr.consumer_os == "windows" and _MSVC_ABI in attr.consumer_constraints and settings[_COMPILATION_MODE] == "dbg",
++            "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
++            "msvc_crt": msvc_crt,
++            "platforms": platforms,
++        }),
++        _FEATURES: msvc_crt,
++        _PLATFORMS: platforms,
++    }
+ 
+     selected = _HOST_SANITIZER_SETTINGS if settings[_IS_EXEC] else _SANITIZER_SETTINGS
+     for setting, host_setting, selected_setting in zip(_SANITIZER_SETTINGS, _HOST_SANITIZER_SETTINGS, selected):
+@@ -69,7 +89,11 @@ _record_consumer = transition(
+         _MACOS_MINIMUM_OS,
+         _PLATFORMS,
+     ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
+-    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS + _RUNTIME_RESET.keys(),
++    outputs = [
++        _CONSUMER,
++        _FEATURES,
++        _PLATFORMS,
++    ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS + _EXEC_OVERWRITTEN_SETTINGS.keys() + _RUNTIME_RESET.keys(),
+ )
+ 
+ def _restore_consumer_impl(settings, _attr):

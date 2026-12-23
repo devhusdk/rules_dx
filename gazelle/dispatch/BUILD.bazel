@@ -27,10 +27,13 @@ gazelle_languages_test_source(name = "all_languages_test_go")
 
 go_test(
     name = "dispatch_test",
+    size = "small",
     srcs = [
+        "broken_links_test.go",
         "build_loads_test.go",
         "conformance_test.go",
         "lang_test.go",
+        "rerun_test.go",
         ":all_languages_test_go",
     ],
     data = [
@@ -42,6 +45,8 @@ go_test(
     env = {"GAZELLE_SUBPACKAGES": "$(rlocationpath //gazelle:subpackages)"},
     deps = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + [
         "//gazelle/common",
+        "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//merger",
@@ -53,7 +58,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -1,5 +1,6 @@
 """Rust crates with CXX-Qt bridges for Qt Quick applications."""
 
+load("//core:wrapper.bzl", "dx_pick_kwargs")
 load("//rust:defs.bzl", "rust_static_library")
 load(":defs.bzl", "QT_COMPATIBLE_WITH", "qt_rust_cc_library")
 
@@ -35,10 +36,7 @@ def qt_rust_library(
     srcs = srcs or []
     crate_features = crate_features or []
     deps = deps or []
-    crate = {}
-    for key in ["aspect_hints", "tags", "testonly"]:
-        if kwargs.get(key, None) != None:
-            crate[key] = kwargs[key]
+    crate = dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly"))
     crate["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
     if crate_root != None:
         crate["crate_root"] = crate_root
@@ -51,7 +49,7 @@ def qt_rust_library(
         deps = deps + [cxx, cxx_qt],
         allow_unsafe_code = True,
         visibility = visibility,
-        **crate
+        **crate,
     )
     qt_rust_cc_library(
         name = name,
@@ -67,5 +65,5 @@ def qt_rust_library(
         qt = qt,
         copts = copts,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

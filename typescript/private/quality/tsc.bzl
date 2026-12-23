@@ -3,8 +3,8 @@
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
-load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits")
+load("//core:resources.bzl", "dx_node_resources")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 
 visibility(["//core/quality", "//javascript/private/quality"])
 
@@ -97,7 +97,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
             "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
             "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
     )
     return stdout, status
 
@@ -120,15 +120,18 @@ def _tsc_js_impl(target, ctx):
         outputs.append(_tsc_js_run(ctx, target, name, fw, files, base))
     return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None)]
 
+_PROJECT_ATTRS = ["ts_project", "upstream"]
+
 def _tsc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind == "js_library" and JsInfo in target:
         return _tsc_js_impl(target, ctx)
     if not _is_ts_project(attrs):
-        upstream = forwarded_upstream(attrs, TscInfo)
-        if upstream == None:
-            return []
-        return [upstream[TscInfo]]
+        for name in _PROJECT_ATTRS:
+            project = single_target(getattr(attrs, name, None))
+            if project != None and TscInfo in project:
+                return [project[TscInfo]]
+        return []
     if OutputGroupInfo not in target or not hasattr(target[OutputGroupInfo], "_action_inputs"):
         fail("tsc: " + str(target.label) + " exposes no _action_inputs output group; the dx tsc aspect needs " + _RULES_TS)
     inputs = target[OutputGroupInfo]._action_inputs
@@ -155,14 +158,14 @@ def _tsc_impl(target, ctx):
             "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
             "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
     )
     return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path)]
 
 tsc_aspect = aspect(
     implementation = _tsc_impl,
-    doc = "Runs the project's own tsc with --noEmit over a typescript_library and records stdout and the exit code without failing the build.",
-    attr_aspects = ["upstream"],
+    doc = "Runs the project's own tsc with --noEmit over a TypeScript library, test or binary and records stdout and the exit code without failing the build.",
+    attr_aspects = _PROJECT_ATTRS,
     propagation_predicate = language_helper_admits("javascript"),
     attrs = {
         "_astro_tsc": attr.label(

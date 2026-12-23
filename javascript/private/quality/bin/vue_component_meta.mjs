@@ -87,7 +87,7 @@ async function main() {
     if (!source) {
       throw new Failure(2, `${entry}: not part of the type-checked program, cannot verify it has no type errors`);
     }
-    checkTypes(ts, checked, source, entry);
+    checkTypes(ts, checked, { source, entry });
     if (result.type === meta.TypeMeta.Unknown) {
       throw new Failure(2, `${entry}: default export is not a component`);
     }

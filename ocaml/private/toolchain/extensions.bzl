@@ -3,6 +3,8 @@
 load("//core:lock_repo.bzl", "lock_repo")
 load("//core:pins.bzl", "read_lock")
 load("//core:repo.bzl", "hub_repo")
+load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
+load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 load(":archives.bzl", "dist_repo")
 load(":opam.bzl", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
@@ -40,11 +42,19 @@ def _ocaml_impl(mctx):
             version = OCAML_VERSION,
         )
     hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build()})
+    dx_ocaml_duniverse(
+        name = DUNIVERSE_REPO,
+        packages = json.encode([
+            {"dir": package["dir"], "name": package["name"], "sha256": package["sha256"], "url": package["url"]}
+            for package in DUNIVERSE_PACKAGES
+        ]),
+        patches = [Label(patch) for patch in DUNIVERSE_PATCHES],
+    )
     return mctx.extension_metadata(reproducible = True)
 
 ocaml = module_extension(
     implementation = _ocaml_impl,
-    doc = "Creates the pinned OCaml compilers and the hub of their exec aliases.",
+    doc = "Creates the pinned OCaml compilers, the hub of their exec aliases and the sources dune builds the OCaml tools from.",
 )
 
 def _opam_impl(mctx):

@@ -1,0 +1,13 @@
+Upstream: held (grpc/grpc-java)
+Why: grpc-java registers the toolchains of `@androidsdk` only when grpc-java is the root module, so toolchain resolution in a build that uses gRPC for Java does not fetch the Android SDK repository
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -67,7 +67,7 @@
+ )
+ use_repo(android_sdk_repository_extension, "androidsdk")
+ 
+-register_toolchains("@androidsdk//:sdk-toolchain", "@androidsdk//:all")
++register_toolchains("@androidsdk//:sdk-toolchain", "@androidsdk//:all", dev_dependency = True)
+ 
+ maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+ maven.install(

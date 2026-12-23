@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use consumer_network::prebuilt_guard_test::assert_reads_only_analysis_inputs;
     use dx_nested::Case;
     use dx_nested::compose;
     use std::collections::{BTreeMap, BTreeSet};
@@ -175,10 +176,11 @@ flutter_android_app(
 
     #[test]
     fn rule_digests_match_every_simulated_host() {
-        let case = dx_testing::must(
-            Case::consumer("host_independent", USER_PATCHES),
-            "create the consumer",
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
         );
+        let case = Case::consumer_at("host_independent", &rules, USER_PATCHES);
         let _include = dx_testing::must(
             compose::write_user_patches(case.root()),
             "write the rules_dx patches",
@@ -196,10 +198,11 @@ flutter_android_app(
         case.write("lib/greet.dart", "String greet() => 'hi';\n");
         case.write("lib/main.dart", "void main() {}\n");
         let here = table(&case, &[]);
+        assert_reads_only_analysis_inputs(&case, &rules);
         assert!(
             here.keys()
-                .any(|label| label.contains("launcher_windows_x86_64")),
-            "the scope misses the launcher toolchains: {:?}",
+                .any(|label| label.contains("exec_probe_windows_x86_64")),
+            "the scope misses the execution probes: {:?}",
             here.keys().collect::<Vec<_>>()
         );
         let info = case.bazel(&["info", "output_base"]);

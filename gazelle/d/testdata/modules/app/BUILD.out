@@ -1,13 +1,17 @@
 load("@rules_dx//d:defs.bzl", "d_binary", "d_library")
 
+d_binary(
+    name = "main",
+    srcs = ["main.d"],
+    string_srcs = [
+        ":version",
+        "banner.txt",
+    ],
+    deps = [":app"],
+)
+
 d_library(
     name = "app",
     srcs = ["greet.d"],
     visibility = ["//visibility:public"],
-)
-
-d_binary(
-    name = "main",
-    srcs = ["main.d"],
-    deps = [":app"],
 )

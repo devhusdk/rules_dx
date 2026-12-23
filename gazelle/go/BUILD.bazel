@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":stdlib.bzl", "go_stdlib_packages")
 
@@ -20,6 +20,7 @@ go_library(
     name = "go",
     srcs = [
         "doc.go",
+        "embed.go",
         "lang.go",
         "naming.go",
         "parser.go",
@@ -41,23 +42,15 @@ go_library(
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
         "@org_golang_x_mod//modfile",
+        "@org_golang_x_mod//module",
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 go_test(
     name = "go_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",
@@ -68,7 +61,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/build_constraints/README.md",
         "testdata/entries/README.md",
@@ -78,11 +71,6 @@ real_source_target(
         "testdata/proto_import/README.md",
         "testdata/source_only/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "stdlib.bzl",

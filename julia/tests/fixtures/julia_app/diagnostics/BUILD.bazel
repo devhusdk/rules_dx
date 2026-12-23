@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = ["//julia/tests/fixtures/julia_app:__subpackages__"])
 
@@ -23,6 +25,33 @@ genrule(
     toolchains = ["@rules_julia//julia:current_julia_toolchain"],
 )
 
+julia_binary(
+    name = "deprecated_call",
+    testonly = True,
+    srcs = ["deprecated_call.jl"],
+    tags = ["manual"],
+)
+
+julia_binary(
+    name = "overwritten_method",
+    testonly = True,
+    srcs = ["overwritten_method.jl"],
+    tags = ["manual"],
+)
+
+julia_library(
+    name = "Overwrite",
+    testonly = True,
+    srcs = ["Overwrite.jl"],
+    tags = ["manual"],
+)
+
+compile_failures_test(
+    name = "compile_failures_test",
+    cases = {":Overwrite": ("JuliaPrecompile", "Precompiling `Overwrite` produced no cache files.")},
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
 rust_test(
     name = "diagnostics_test",
     srcs = ["diagnostics_test.rs"],
@@ -33,15 +62,19 @@ rust_test(
         "runtime_error.jl",
         "syntax_error.jl",
         "unformatted.jl",
-        "@rules_dx//julia/private/tools:julia_format",
+        ":deprecated_call",
+        ":overwritten_method",
+        "@rules_dx//julia/private/tools:julia_format_exec",
         "@rules_julia//julia:current_julia_toolchain",
     ] + _FORMATTED[1:],
     env = {
         "DX_CLEAN": "$(rootpath clean.jl)",
-        "DX_FORMAT": "$(rootpath @rules_dx//julia/private/tools:julia_format)",
+        "DX_DEPRECATED_CALL": "$(rootpath :deprecated_call)",
+        "DX_FORMAT": "$(rootpath @rules_dx//julia/private/tools:julia_format_exec)",
         "DX_FORMAT_SRCS": " ".join(["$(rootpath %s)" % src for src in _FORMATTED]),
         "DX_JULIA_PATH_FILE": "$(rootpath julia_rlocationpath.txt)",
         "DX_MISSING_DEP": "$(rootpath missing_dep.jl)",
+        "DX_OVERWRITTEN_METHOD": "$(rootpath :overwritten_method)",
         "DX_RUNTIME": "$(rootpath runtime_error.jl)",
         "DX_SYNTAX": "$(rootpath syntax_error.jl)",
         "DX_UNFORMATTED": "$(rootpath unformatted.jl)",
@@ -55,7 +88,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

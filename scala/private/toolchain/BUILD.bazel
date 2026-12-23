@@ -14,10 +14,11 @@ scala_toolchain(
     enable_stats_file = False,
     scalacopts = [
         "-Wunused:imports,privates,locals,implicits",
+        "-Xlint:_",
         "-P:semanticdb:text:on",
     ],
     semanticdb_bundle_in_jar = True,
-    strict_deps_mode = "off",
+    strict_deps_mode = "warn",
     unused_dependency_checker_mode = "warn",
     use_argument_file_in_runner = True,
     visibility = ["@dx_scala_toolchains//:__pkg__"],
@@ -34,7 +35,7 @@ scala_toolchain(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "config_extension.bzl",

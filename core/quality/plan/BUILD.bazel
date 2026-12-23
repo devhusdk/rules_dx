@@ -1,24 +1,19 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PLAN_CRATES", "crate_allowlist_test")
-load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-rust_binary(
+subcommand_binary(
     name = "quality_plan",
-    srcs = ["src/main.rs"],
-    crate_name = "quality_plan",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [
-        "//core/quality/runner:quality_runner_lib",
-        "//core/quality/worker:quality_worker",
-    ],
+    entry = "quality_runner::split::plan_cli",
+    lib = "//core/quality/runner:quality_runner_lib",
 )
 
 binary_exit_test(
     name = "quality_plan_exit_test",
     args = [
+        "quality_plan",
         "--bogus",
     ],
     binary = ":quality_plan",
@@ -28,6 +23,7 @@ binary_exit_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    size = "small",
     allowed = QUALITY_PLAN_CRATES,
     required = [
         "quality_exec_schema",
@@ -37,7 +33,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

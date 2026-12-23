@@ -9,7 +9,7 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
-load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_config_flag", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -20,8 +20,13 @@ _FORMAT_BUNDLE = real_make_bundle_aspect("format", _FORMAT_MEMBERS)
 _LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
 _PRODUCER_BUNDLE = real_make_bundle_aspect("lint", [_CORE_MEMBER, _TEXT_MEMBER, _ZIG_MEMBER])
 
-def _fake_cfg(shard, suffix, attrs):
-    return real_config({}, {shard: {"capability": "lint", "doc": shard, "shard": shard, "suffix": suffix, "extra_attrs": attrs}})
+def _fake_cfg(shard, suffix, attrs, capability = "lint"):
+    """A config whose one tool lints, in a shard of the capability."""
+    return real_config(
+        {"ldc": {"capabilities": ["lint"], "kind": "upstream", "resources": "light"}},
+        {shard: {"capability": capability, "doc": shard, "suffix": suffix, "extra_attrs": attrs}},
+        shard = shard,
+    )
 
 _MEMBER_A = real_member(_fake_cfg("a", "-a", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
 _MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
@@ -37,8 +42,6 @@ def _trivy_cfg(family, resources = "light"):
         "flag": "trivy",
         "capabilities": ["lint"],
         "classes": [family],
-        "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": resources,
         "shard": family,
@@ -52,7 +55,6 @@ def _hosted_member(family, tool):
     """A family member whose lint shard runs the tool in the JVM host and whose format shard runs none."""
     row = {
         "capabilities": ["lint"],
-        "engine": "split",
         "jvm_entry": "a.B.main",
         "kind": "executable",
         "resources": "light",
@@ -100,6 +102,7 @@ def bundle_unit_tests(name):
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
             expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
+            expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),
             expect_equal("every family that wires trivy_config keeps it in its own shard", {"real_bicep_lint": ["trivy_config"], "real_kubernetes_lint": ["trivy_config"], "real_terraform_lint": ["trivy_config"]}, _shard_tools(_TRIVY_MERGED)),
             expect_equal("a tool several families wire covers the union of their classes", ["bicep", "kubernetes", "terraform"], _TRIVY_MERGED.tools["trivy_config"]["classes"]),
             expect_equal("merged family configs pass the table check", "", real_tool_table_error(_TRIVY_MERGED)),
@@ -159,7 +162,7 @@ def _rows_impl(rows, bundle):
         asserts.equals(env, _results_of(rows), _results(env))
         if bundle:
             actions = analysistest.target_under_test(env).actions
-            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and a.argv[0].rsplit("/", 1)[-1].split(".")[0] == "quality_exec"])
+            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and a.argv[1] == "quality_exec"])
             for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
                 asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
         return analysistest.end(env)
@@ -223,12 +226,12 @@ _unclassified_test = target_test(_classified_impl(False), extra_target_under_tes
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
     target = "//core/quality/testdata:fixture_real_mixed"
-    _separate_format_test(name = name + "_separate_format", target_under_test = target)
-    _bundle_format_test(name = name + "_bundle_format", target_under_test = target)
-    _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
-    _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
-    _one_producer_test(name = name + "_one_producer_zig", target_under_test = "//zig/tests/fixtures/hello:greet")
-    _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target, exec_batched = True)
-    _classified_test(name = name + "_classifies_admitted", target_under_test = target)
-    _unclassified_test(name = name + "_skips_inert", target_under_test = "//core/quality/testdata:plain")
+    _separate_format_test(name = name + "_separate_format", size = "small", target_under_test = target)
+    _bundle_format_test(name = name + "_bundle_format", size = "small", target_under_test = target)
+    _separate_lint_test(name = name + "_separate_lint", size = "small", target_under_test = target)
+    _bundle_lint_test(name = name + "_bundle_lint", size = "small", target_under_test = target)
+    _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
+    _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
+    _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
+    _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

@@ -3,15 +3,6 @@ use core::fmt::Write as _;
 
 use crate::{Facts, Row, RowPlatforms};
 
-pub(crate) const SUITE_TESTS: [&str; 6] = [
-    "build_test",
-    "pass_test",
-    "fail_test",
-    "coverage_test",
-    "cross_test",
-    "lock_test",
-];
-
 fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = format!("| {} |\n", header.join(" | "));
     writeln!(out, "|{}", " --- |".repeat(header.len())).unwrap_or_default();
@@ -29,60 +20,11 @@ fn rows_in<'input>(facts: &'input Facts, section: &str) -> Vec<&'input Row> {
         .collect()
 }
 
-fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
-    let entries: Vec<_> = facts
-        .conformance
-        .entries
-        .iter()
-        .filter(|err| err.lang == row.name && err.capability == test)
-        .collect();
-    if entries.is_empty() {
-        return "pending".to_owned();
-    }
-    let ids = |status: &str| -> Vec<String> {
-        entries
-            .iter()
-            .filter(|err| err.status == status)
-            .map(|err| format!("`{}`", err.platform))
-            .collect()
-    };
-    let mut parts = Vec::new();
-    let run = ids("run");
-    if run.len() == entries.len() {
-        let every = entries.iter().any(|err| err.platform == "*")
-            || facts
-                .platforms
-                .iter()
-                .all(|path| entries.iter().any(|err| err.platform == path.id));
-        return if every {
-            "all".to_owned()
-        } else {
-            run.join(", ")
-        };
-    }
-    if !run.is_empty() {
-        parts.push(run.join(", "));
-    }
-    let mut reasons: Vec<&str> = entries
-        .iter()
-        .filter(|err| err.status == "n/a")
-        .map(|err| err.reason.as_str())
-        .collect();
-    reasons.dedup();
-    for reason in reasons {
-        parts.push(format!("n/a: {reason}"));
-    }
-    let pending = ids("pending");
-    if !pending.is_empty() {
-        parts.push(
-            if run.is_empty() && entries.iter().all(|err| err.status != "n/a") {
-                "pending".to_owned()
-            } else {
-                format!("pending on {}", pending.join(", "))
-            },
-        );
-    }
-    parts.join("; ")
+fn title_cell(row: &Row) -> String {
+    row.page.as_ref().map_or_else(
+        || row.title.clone(),
+        |page| format!("[{}]({page})", row.title),
+    )
 }
 
 pub(crate) fn not_supported_on(
@@ -151,7 +93,7 @@ fn build_table(
         .into_iter()
         .map(|row| {
             let cell = unsupported_cell(facts, platforms, row);
-            vec![row.title.clone(), cell]
+            vec![title_cell(row), cell]
         })
         .collect();
     table(&[heading, "Not supported on"], &rows)
@@ -168,28 +110,43 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
                     .map_or_else(|| "n/a".to_owned(), |name| format!("`{name}`"))
             };
             vec![
-                row.title.clone(),
+                title_cell(row),
                 unsupported_cell(facts, platforms, row),
                 dependencies.unwrap_or_else(|| "none".to_owned()),
                 macro_cell(&facts.bench),
                 macro_cell(&facts.fuzz),
             ]
-            .into_iter()
-            .chain(SUITE_TESTS.iter().map(|test| suite_cell(facts, row, test)))
-            .collect()
         })
         .collect();
-    let header: Vec<&str> = [
-        "Language",
-        "Not supported on",
-        "Dependencies",
-        "Bench",
-        "Fuzz",
-    ]
-    .into_iter()
-    .chain(SUITE_TESTS)
-    .collect();
-    table(&header, &rows)
+    table(
+        &[
+            "Language",
+            "Not supported on",
+            "Dependencies",
+            "Bench",
+            "Fuzz",
+        ],
+        &rows,
+    )
+}
+
+fn limited_rules_section(facts: &Facts) -> String {
+    if facts.limited_rules.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<Vec<String>> = facts
+        .limited_rules
+        .iter()
+        .map(|(title, reasons)| {
+            let groups = platforms_by_reason(facts, |id| reasons.get(id).cloned());
+            vec![title.clone(), reasons_cell(groups)]
+        })
+        .collect();
+    format!(
+        "\n### Rules with fewer platforms\n\n\
+         These rules and features run on fewer platforms than their language.\n\n{}",
+        table(&["Rule or feature", "Not supported on"], &rows)
+    )
 }
 
 fn target_platform_table(facts: &Facts) -> String {
@@ -431,17 +388,15 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str("## How to read the tables\n\n");
     out.push_str(
         "- `none` in \"Not supported on\" means the row works on every platform above.\n\
-         - `all` in a test column means the test runs on every platform above.\n\
-         - `pending` means the test is planned but does not run yet.\n\
          - `n/a` means the column does not apply to that row; a reason follows when there is one.\n\n",
     );
     out.push_str("## Languages\n\n");
     out.push_str(
-        "The `build_test` through `lock_test` columns are conformance tests: shared tests every language runs. \
-         Each cell names the platforms the test runs on. \
+        "Follow a link in the first column for the page of that language. \
          Bench and Fuzz name the rule you use for benchmarks and fuzz tests.\n\n",
     );
     out.push_str(&language_table(facts, platforms));
+    out.push_str(&limited_rules_section(facts));
     out.push_str("\n## Targets\n\n");
     out.push_str(&build_table(facts, platforms, "targets", "Target"));
     out.push_str("\n## Target platforms\n\n");
@@ -469,9 +424,31 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          A tool runs on every platform its row supports unless a note says otherwise. \
          \"Dead code\" names the tool and rule that report unused code, `no` when none runs yet, or `none` when the language has no such tool.\n\n",
     );
+    writeln!(
+        out,
+        "The tools that dx downloads for this run on Linux hosts with glibc {} or newer.{} \
+         A language toolchain can need a newer glibc; its README says so.\n",
+        facts.host_glibc_floor,
+        host_glibc_exceptions(facts)
+    )
+    .unwrap_or_default();
     out.push_str(&quality_table(facts));
     out.push_str(&not_applicable_section(facts));
     out.push_str(&api_compat_section(facts));
+    out
+}
+
+fn host_glibc_exceptions(facts: &Facts) -> String {
+    let mut out = String::new();
+    for (tool, needs) in &facts.host_glibc_exceptions {
+        for (platform, glibc) in needs {
+            write!(
+                out,
+                " `{tool}` on `{platform}` needs glibc {glibc} or newer."
+            )
+            .unwrap_or_default();
+        }
+    }
     out
 }
 
@@ -538,6 +515,9 @@ mod tests {
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
       "glibc_floor": "2.17",
+      "host_glibc_exceptions": {"gofumpt": {"linux_arm64": "2.38"}},
+      "host_glibc_floor": "2.31",
+      "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
         "entries": [
@@ -548,6 +528,7 @@ mod tests {
       },
       "rows": [
         {"name": "go", "title": "Go", "section": "languages", "families": ["go"],
+         "page": "languages/go.md",
          "dead_code": [], "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
          "workflows": []},
         {"name": "cc_llvm", "title": "LLVM", "section": "compilers", "families": [],
@@ -596,7 +577,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| Go | `macos_arm64`: no toolchain | none | `go_bench` | n/a | `linux_x86_64` | pending | pending | pending | pending | n/a: no lockfile |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain | none | `go_bench` | n/a |\n"),
             "{page}"
         );
         assert!(
@@ -609,8 +590,18 @@ mod tests {
             ),
             "{page}"
         );
+        assert!(
+            page.contains("| Go fuzzing | `macos_arm64`: no fuzz driver |\n"),
+            "{page}"
+        );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(
+            page.contains(
+                "glibc 2.31 or newer. `gofumpt` on `linux_arm64` needs glibc 2.38 or newer. A language toolchain"
+            ),
+            "{page}"
+        );
         assert!(
             page.contains(
                 "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"

@@ -33,8 +33,8 @@ mod tests {
         let server = serve();
         let scratch = dx_test_scratch::tempdir("consumer-profile");
         let profile = scratch.path();
-        let mut browser =
-            Browser::start(&firefox_binary(), profile).expect("start Firefox for the consumer");
+        let mut browser = Browser::start(&firefox_binary(), profile, dx_test_wait::time_left())
+            .expect("start Firefox for the consumer");
         browser
             .navigate(&server.url("/"))
             .expect("load the consumer");
@@ -42,7 +42,6 @@ mod tests {
             wait_for(
                 &mut browser,
                 "return document.getElementById('c-version').textContent !== 'loading'",
-                30,
             )
             .expect("poll the consumer board"),
             "the consumer application never ran",
@@ -70,7 +69,6 @@ mod tests {
             wait_for(
                 &mut browser,
                 "return document.getElementById('c-reply').textContent === 'ok:added 3'",
-                30,
             )
             .expect("poll the consumer reply"),
             "the consumer control never applied its command",

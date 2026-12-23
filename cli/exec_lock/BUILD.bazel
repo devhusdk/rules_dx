@@ -1,4 +1,3 @@
-load("@dx_crates//dx_exec_lock:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,7 +11,8 @@ rust_library(
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_lock",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + [
+    deps = [
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
@@ -25,11 +25,9 @@ rust_test(
     size = "small",
     compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_lock",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/cli:dx_cli_testing",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
@@ -43,21 +41,16 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

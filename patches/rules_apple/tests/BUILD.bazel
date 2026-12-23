@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":python_explicit_init_tests.bzl", "explicit_init_test")
+
+explicit_init_test(
+    name = "python_explicit_init_test",
+    size = "small",
+    target_under_test = "@rules_apple//tools/alticonstool",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "python_explicit_init_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

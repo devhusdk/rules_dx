@@ -51,6 +51,33 @@ fn calls_read_literals_bindings_and_repo_aliases() {
 }
 
 #[test]
+fn a_repository_name_is_found_whatever_defines_it() {
+    for source in [
+        "module(name = \"hub\")\n",
+        "module(name = \"hub\", repo_name = \"\")\n",
+        "module(name = \"app\", repo_name = \"hub\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\")\n",
+        "bazel_dep(name = \"dep\", version = \"1\", repo_name = \"hub\")\n",
+        "use_repo(ext, \"other\", \"hub\")\n",
+        "use_repo(ext, hub = \"other\")\n",
+        "archive = use_repo_rule(\"@tools//:http.bzl\", \"archive\")\narchive(name = \"hub\")\n",
+    ] {
+        assert!(parse(source).defines_repo("hub"), "{source}");
+    }
+    for source in [
+        "",
+        "module(name = \"hub\", repo_name = \"app\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\", repo_name = \"dep\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\", repo_name = None)\n",
+        "use_repo(hub, \"other\")\n",
+        "use_repo(ext, other = \"hub\")\n",
+        "ext.tag(name = \"hub\")\n",
+    ] {
+        assert!(!parse(source).defines_repo("hub"), "{source}");
+    }
+}
+
+#[test]
 fn maven_artifacts_follow_the_rules_jvm_external_extension() {
     let source = "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\", repo_name = \"jvm\")\n\nmvn = use_extension(\n    \"@jvm//:extensions.bzl\",\n    \"maven\",\n)\nmvn.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",  # \"fake:dep:1.0\"\n        'org.example:demo:jar:tests:1.0.0',\n    ],\n    repositories = [\"https://repo1.maven.org/maven2\"],\n)\nmvn.install(name = \"other\")\nother = use_extension(\"@other//:extensions.bzl\", \"maven\")\nother.install(artifacts = [\"no:no:1\"])\nmaven.install(artifacts = [\"no:no:2\"])\n";
     let file = parse(source);
@@ -226,4 +253,14 @@ fn dict_arguments_keep_literal_keys_and_values() {
     assert_eq!(text(&platforms[0].1), "linux_*");
     assert_eq!(platforms[1].0, Value::Ident("KEY".to_owned()));
     assert_eq!(platforms[1].1, Value::Computed { line: 3 });
+}
+
+#[test]
+fn tabs_in_strings_are_kept() {
+    let source = "module(\n\tname\t=\t\"a\tb\",\n\tversion = '''\t1''',\n)\n";
+    let file = parse(source);
+    let call = file.calls_named("module").next().expect("module");
+    assert_eq!(call.str("name"), Some("a\tb"));
+    assert_eq!(call.str("version"), Some("\t1"));
+    assert_eq!(file.source(), source);
 }

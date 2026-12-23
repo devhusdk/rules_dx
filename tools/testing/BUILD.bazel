@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
@@ -8,6 +8,7 @@ load(":action_replay.bzl", "action_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
+load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
 load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -48,7 +49,6 @@ rust_library(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
-        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
@@ -58,8 +58,6 @@ rust_library(
         "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
-        "src/macho.rs",
-        "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
         "src/rootpath.rs",
@@ -72,9 +70,7 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
-        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
@@ -82,10 +78,11 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
-        "@dx_crates//object",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        ["//core/quality/tool_sys:dx_tool_sys"],
+        [],
+    ),
 )
 
 rust_test(
@@ -94,7 +91,6 @@ rust_test(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
-        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
@@ -104,8 +100,6 @@ rust_test(
         "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
-        "src/macho.rs",
-        "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
         "src/rootpath.rs",
@@ -128,9 +122,7 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
     },
     deps = [
-        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
@@ -138,10 +130,38 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
-        "@dx_crates//object",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
     ],
+)
+
+rust_library(
+    name = "dx_testing_artifacts",
+    testonly = True,
+    srcs = [
+        "artifacts/elf.rs",
+        "artifacts/lib.rs",
+        "artifacts/macho.rs",
+        "artifacts/package.rs",
+    ],
+    crate_name = "dx_testing_artifacts",
+    crate_root = "artifacts/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/binfmt:dx_binfmt",
+        "@dx_crates//object",
+    ],
+)
+
+rust_library(
+    name = "dx_starlark_source",
+    testonly = True,
+    srcs = ["starlark_source.rs"],
+    crate_name = "dx_starlark_source",
+    crate_root = "starlark_source.rs",
+    visibility = ["//tools/api/entry_macros:__pkg__"],
+    deps = ["@dx_crates//starlark_syntax"],
 )
 
 child_runfiles(
@@ -215,12 +235,8 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    srcs = [
-        "repo_rule_closure_test.rs",
-        "starlark_source.rs",
-    ],
     data = [
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
         "@dx_archive_starlark//:srcs",
     ],
@@ -229,6 +245,7 @@ testing_rust_test(
         "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
     },
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
@@ -238,12 +255,9 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
-    srcs = [
-        "repo_watch_test.rs",
-        "starlark_source.rs",
-    ],
-    data = ["//:module_srcs"],
+    data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//starlark_syntax",
     ],
@@ -252,7 +266,7 @@ testing_rust_test(
 testing_rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
-    data = ["//:module_srcs"],
+    data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         ":dx_testing",
         "//cli/module_bazel:dx_module_bazel",
@@ -262,19 +276,21 @@ testing_rust_test(
 testing_rust_test(
     name = "dx_generated_fresh_test",
     data = [
-        "//.dx:BUILD.bazel",
-        "//.dx:bazelrc",
         "//:module_srcs",
+        "@dx_test_tags_sources//:files.json",
     ],
+    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",
         "//cli/generate:dx_generate",
+        "//cli/generate:dx_shipped_configs",
     ],
 )
 
 genquery(
     name = "dx_source_closure",
+    testonly = True,
     expression = "filter('^//', deps(//cli/cli:dx + //cli/runtime:dx_runtime + //core/quality/tests:fixture_generated_policy))",
     opts = ["--output=label_kind"],
     scope = [
@@ -309,7 +325,7 @@ rust_test(
     crate_root = "module_extension_srcs_test.rs",
     data = [
         ":dx_source_closure",
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {
         "DX_MODULE_SRCS_EXCLUDE": " ".join(MODULE_SRCS_EXCLUDE),
@@ -340,7 +356,7 @@ rust_test(
     crate_root = "module_srcs_test.rs",
     data = [
         ":module_srcs_starlark",
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {"DX_MODULE_SRCS_STARLARK": "$(rlocationpath :module_srcs_starlark)"},
     deps = [":dx_testing"],
@@ -363,8 +379,6 @@ rust_test(
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["nested_bazel_harness_test.rs"],
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",
@@ -372,11 +386,17 @@ nested_bazel_test(
         ":nested_bazel_probe",
         ":nested_remote_probe",
         "//:.bazelversion",
-    ],
+    ] + on_windows(
+        ["//core/msys2:bash"],
+        [],
+    ),
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
         "DX_NESTED_REMOTE_PROBE": "$(rootpath :nested_remote_probe)",
-    },
+    } | on_windows(
+        {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
+        {},
+    ),
     shard_count = 4,
     deps = [
         ":dx_testing",
@@ -418,10 +438,15 @@ nested_bazel_test(
     srcs = ["host_independent_test.rs"],
     crate_name = "host_independent_test",
     crate_root = "host_independent_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     deps = [
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -435,8 +460,8 @@ rust_binary(
     crate_root = "determinism_check.rs",
     deps = [
         "//cli/host_env:dx_host_env",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing/exec_log:dx_testing_exec_log",
     ],
 )
@@ -468,15 +493,28 @@ rust_binary(
     crate_name = "rebuilt_identical_check",
     crate_root = "rebuilt_identical_check.rs",
     visibility = VIS_TOOLS_PUBLIC,
-    deps = ["//cli/path_resolve:dx_path_resolve"],
+    deps = [
+        ":dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/action_replay:dx_testing_action_replay",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(
     name = "rebuilt_identical_check_test",
     size = "small",
     crate = ":rebuilt_identical_check",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
+
+rust_binary(
+    name = "rebuilt_identical_toy",
+    srcs = ["rebuilt_identical_toy.rs"],
+    crate_name = "rebuilt_identical_toy",
+    crate_root = "rebuilt_identical_toy.rs",
+)
+
+rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
 
 rust_binary(
     name = "locks",
@@ -575,11 +613,13 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "child_runfiles.bzl",
+        "crate_tests.bzl",
         "hello_output.bzl",
+        "host_build_test.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "extensions.bzl",
@@ -588,7 +628,9 @@ real_source_target(
         "no_build_paths.bzl",
         "path_mapping.bzl",
         "rebuilt_identical.bzl",
+        "rebuilt_identical_tests.bzl",
         "platform_config.bzl",
+        "prost_crate.bzl",
         "stub_target.bzl",
         "test.bzl",
         "test_macros.bzl",
@@ -601,15 +643,10 @@ real_source_target(
         "subcommand_test.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 analysis_srcs_tests(name = "analysis_srcs_test")
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(name = "module_srcs")
 
@@ -656,8 +693,24 @@ action_replay_test(
 )
 
 action_replay_test(
+    name = "cuda_action_replay_test",
+    targets = [
+        "//cuda/tests/fixtures/rdc:axpy",
+        "//cuda/tests/fixtures/saxpy",
+    ],
+)
+
+action_replay_test(
     name = "python_action_replay_test",
     targets = ["//python/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "ruby_install_relocated_test",
+    size = "medium",
+    relocated = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = ["@gems"],
 )
 
 action_replay_test(
@@ -668,6 +721,12 @@ action_replay_test(
         "@rules_haskell//haskell:cc_wrapper-python",
         "@rules_haskell//haskell:ghc_wrapper",
     ],
+)
+
+action_replay_test(
+    name = "android_manifest_action_replay_test",
+    mnemonics = ["MergeManifests"],
+    targets = ["//android/tests:manifest_values"],
 )
 
 test_suite(

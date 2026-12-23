@@ -26,11 +26,13 @@ extern "C" int dx_kernels_device_count(void) {
 
 extern "C" int dx_vector_add_gpu(int n, const int *lhs, const int *rhs,
                                  int *out) {
-  int *device_lhs = dx_device_copy(n, lhs);
-  int *device_rhs = dx_device_copy(n, rhs);
-  int *device_out = dx_device_copy(n, nullptr);
+  int *device_lhs = nullptr;
+  int *device_rhs = nullptr;
+  int *device_out = nullptr;
   int status = 1;
-  if (device_lhs != nullptr && device_rhs != nullptr && device_out != nullptr) {
+  if (dx_device_copy(n, lhs, &device_lhs) &&
+      dx_device_copy(n, rhs, &device_rhs) &&
+      dx_device_copy(n, nullptr, &device_out)) {
     dx_vector_add_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(
         n, device_lhs, device_rhs, device_out);
     if (cudaGetLastError() == cudaSuccess &&
@@ -40,10 +42,10 @@ extern "C" int dx_vector_add_gpu(int n, const int *lhs, const int *rhs,
       status = 0;
     }
   }
-  cudaFree(device_lhs);
-  cudaFree(device_rhs);
-  cudaFree(device_out);
-  return status;
+  const bool freed_lhs = dx_device_free(device_lhs);
+  const bool freed_rhs = dx_device_free(device_rhs);
+  const bool freed_out = dx_device_free(device_out);
+  return freed_lhs && freed_rhs && freed_out ? status : 1;
 }
 
 extern "C" void dx_vector_add_cpu(int n, const int *lhs, const int *rhs,

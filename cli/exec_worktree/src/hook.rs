@@ -177,7 +177,7 @@ pub(crate) fn pool_hook(
 }
 
 pub(crate) fn hook_error(err: &mut dyn Write, error: &WorktreeError) -> i32 {
-    dx_output::write_stderr(err, format_args!("dx: {}: {error}\n", error.code));
+    dx_output::write_stderr(err, format_args!("dx: {}: {error}\n", error.code.name()));
     report_next(err, error.code);
     dx_process::operational_code()
 }

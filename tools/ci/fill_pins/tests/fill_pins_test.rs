@@ -351,17 +351,16 @@ mod tests {
 
     #[test]
     fn refuses_an_asset_listed_twice_across_manifests() {
-        let gazelle = format!(
-            "{}{}",
-            gazelle_manifest(),
-            manifest().lines().last().unwrap()
-        );
+        let manifest = manifest();
+        let twice = manifest.lines().last().unwrap();
+        let (_, asset) = twice.split_once("  ").unwrap();
+        let gazelle = format!("{}{twice}", gazelle_manifest());
         let error =
-            fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest(), &gazelle), PINS, REPO)
+            fill_pins::fill_from_manifests("v1.2.3", &manifests(&manifest, &gazelle), PINS, REPO)
                 .unwrap_err();
         assert_eq!(
             error,
-            "dx-gazelle-sha256sums.txt: dx-yamllint-windows-x86_64.tar.gz is listed twice"
+            format!("dx-gazelle-sha256sums.txt: {asset} is listed twice")
         );
     }
 
@@ -369,20 +368,29 @@ mod tests {
     fn refuses_malformed_lines_and_hashes() {
         let base = manifest();
         let (last_hash, _) = base.lines().last().unwrap().split_once("  ").unwrap();
-        for dx in [
-            format!("{base}garbage\n"),
-            base.replace(last_hash, &"z".repeat(64)),
+        for (dx, reason) in [
+            (format!("{base}garbage\n"), "bad line \"garbage\""),
+            (
+                base.replace(last_hash, &"z".repeat(64)),
+                "hash is not 64 lowercase hex",
+            ),
+            (
+                base.replace(last_hash, &"A".repeat(64)),
+                "hash is not 64 lowercase hex",
+            ),
+            (
+                base.replace(last_hash, "abc"),
+                "hash is not 64 lowercase hex",
+            ),
         ] {
-            assert!(
-                fill_pins::fill_from_manifests(
-                    "v1.2.3",
-                    &manifests(&dx, &gazelle_manifest()),
-                    PINS,
-                    REPO
-                )
-                .is_err(),
-                "{dx}"
-            );
+            let error = fill_pins::fill_from_manifests(
+                "v1.2.3",
+                &manifests(&dx, &gazelle_manifest()),
+                PINS,
+                REPO,
+            )
+            .unwrap_err();
+            assert!(error.contains(reason), "{error}");
         }
     }
 

@@ -1,0 +1,39 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: A Rust link runs without path mapping when the `linkopts` of a C++ dependency name a generated file, such as a linker script. Bazel does not map paths inside these strings, so the linker did not find the file
+Bazel path mapping rewrites the paths of files in an action's arguments and not strings. The `linkopts` of a cc_library reach a Rust link as strings, so `$(execpath)` of a generated file, such as a linker script, named a path the sandbox of a mapped link does not have. Such a link now runs unmapped, as one whose `rustc_flags` name a generated file already does.
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index b713278..499adfe 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1581,6 +1581,7 @@ def construct_arguments(
+     if toolchain.target_os == "windows" and toolchain.target_abi == "gnu" and toolchain.dlltool:
+         rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
+ 
++    native_user_link_flags = []
+     dsymutil_files = depset()
+ 
+     # Link!
+@@ -1711,6 +1712,12 @@ def construct_arguments(
+             link_libraries_as_link_args = link_libraries_as_link_args,
+             runtime_libs = runtime_libs,
+         )
++        if native_link_crate_type not in ["lib", "rlib"]:
++            native_user_link_flags = [
++                flag
++                for linker_input in dep_info.transitive_noncrates.to_list()
++                for flag in linker_input.user_link_flags
++            ]
+ 
+         # On macOS, set the dylib install name to @rpath/<basename> so that
+         # consumers find it via RPATH rather than the exec-root build path.
+@@ -1886,6 +1893,10 @@ def construct_arguments(
+     )
+     rustc_flags.add_all(authored_rustc_flags, map_each = map_flag)
+ 
++    # The `linkopts` of native deps are strings too, so one that names a
++    # generated file counts for path mapping below.
++    authored_rustc_flags = authored_rustc_flags + native_user_link_flags
++
+     # Needed for bzlmod-aware runfiles resolution.
+     env["REPOSITORY_NAME"] = ctx.label.workspace_name
+ 

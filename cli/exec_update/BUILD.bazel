@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/dep_edit.rs",
         "src/github.rs",
+        "src/guard.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/staged.rs",
@@ -19,7 +20,9 @@ rust_library(
         "src/update_add_missing.rs",
         "src/update_consumer.rs",
         "src/update_outdated.rs",
+        "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
+        "src/update_pr/export.rs",
         "src/update_pr/mod.rs",
         "src/update_pr/pull_request.rs",
         "src/update_pr/report.rs",
@@ -43,8 +46,8 @@ rust_library(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
         "//cli/http:dx_http",
+        "//cli/lock:dx_conflict",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -52,6 +55,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/update:dx_update",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -62,6 +66,8 @@ rust_test(
         "src/dep_edit.rs",
         "src/github.rs",
         "src/github_tests.rs",
+        "src/guard.rs",
+        "src/guard_tests.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/patch_drop_tests.rs",
@@ -74,11 +80,14 @@ rust_test(
         "src/update_consumer.rs",
         "src/update_consumer_tests.rs",
         "src/update_outdated.rs",
+        "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
+        "src/update_pr/export.rs",
         "src/update_pr/mod.rs",
         "src/update_pr/pull_request.rs",
         "src/update_pr/report.rs",
         "src/update_pr/tests/command.rs",
+        "src/update_pr/tests/export.rs",
         "src/update_pr/tests/fixtures.rs",
         "src/update_pr/tests/mod.rs",
         "src/update_pr/tests/pull_requests.rs",
@@ -111,8 +120,8 @@ rust_test(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
         "//cli/http:dx_http",
+        "//cli/lock:dx_conflict",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -121,7 +130,9 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/update:dx_update",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )
@@ -132,11 +143,13 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
@@ -144,13 +157,6 @@ exports_files(
         "Cargo.toml",
     ],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

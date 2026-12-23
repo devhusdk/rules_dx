@@ -1,12 +1,18 @@
-"""Repository rules for the libraries of the Swift Linux toolchain and its stub on non-Linux hosts."""
+"""Repository rules for the libraries of the Swift Linux toolchain, and the stubs of the Swift archives a host does not unpack."""
 
-load("//core:fetch.bzl", "fetch_pin")
+load("//core:ghcr.bzl", "fetch_cell")
 load("//core:host.bzl", "host_cell")
-load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
+load(":archives.bzl", "SWIFT_DRIVER_TOOLS", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
 visibility("private")
 
-SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
+SWIFT_LINUX_CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
+
+SWIFT_MACOS_CELL = "macos_arm64"
+
+def swift_toolchain_pair(exec_cell, target_cell):
+    """Returns the name of an exec and target cell in the toolchain labels of swift/lang.json."""
+    return exec_cell if exec_cell == target_cell else exec_cell + "_to_" + target_cell
 
 _TOOL_ONLY_LIBS = [
     "libgcc_s.so.1",
@@ -64,22 +70,15 @@ def swift_libs_build(sysroot):
 
 _PATCHELF = "_patchelf"
 
-def _fetch_pinned_tool(repository_ctx, cells, cell, output):
-    """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
-    pin = json.decode(cells)[cell]
-    fetch_pin(repository_ctx, pin, output = output, strip_prefix = pin.get("strip_prefix", ""))
-    return repository_ctx.path(output + "/" + pin["binary"])
-
-def _linux_host(repository_ctx):
-    return host_cell(repository_ctx).startswith("linux_")
-
 def _swift_libs_linux_impl(repository_ctx):
-    if not _linux_host(repository_ctx):
+    patchelf_pin = json.decode(repository_ctx.attr.patchelf).get(host_cell(repository_ctx))
+    if patchelf_pin == None:
         repository_ctx.file("BUILD.bazel", swift_libs_build(None))
         return repository_ctx.repo_metadata(reproducible = True)
     triple = repository_ctx.attr.triple
     sysroot = repository_ctx.path(repository_ctx.attr.sysroot.same_package_label("REPO.bazel")).dirname
-    patchelf = _fetch_pinned_tool(repository_ctx, repository_ctx.attr.patchelf, host_cell(repository_ctx), _PATCHELF)
+    fetch_cell(repository_ctx, patchelf_pin, output = _PATCHELF)
+    patchelf = repository_ctx.path(_PATCHELF + "/" + patchelf_pin["binary"])
     for lib in SWIFT_HOST_LIBS:
         candidates = [sysroot.get_child(d).get_child(lib) for d in ["lib/" + triple, "usr/lib/" + triple]]
         found = [c for c in candidates if c.exists]
@@ -103,13 +102,13 @@ swift_libs_linux_repo = repository_rule(
         "patchelf": attr.string(mandatory = True, doc = "JSON of the patchelf pins by host cell; the repository downloads its own patchelf."),
         "triple": attr.string(mandatory = True, values = ["aarch64-linux-gnu", "x86_64-linux-gnu"]),
     },
-    doc = "The sysroot libraries the Swift tools load and Swift binaries link, stubbed on non-Linux hosts.",
+    doc = "The sysroot libraries the Swift tools load and Swift binaries link, stubbed on a host without a patchelf pin.",
 )
 
 _SWIFT_LINUX_STUB_RUNTIMES = ["asan", "asan_static", "fuzzer", "profile"]
 
 def swift_linux_stub_filegroups(cpu):
-    """Returns the sources of each filegroup of the Linux toolchain repository on a non-Linux host."""
+    """Returns the sources of each filegroup of the Linux toolchain repository on a host that does not unpack it."""
     files = [".swift-version"] + ["usr/bin/" + tool for tool in SWIFT_LINUX_TOOLS] + [
         "usr/lib/clang/21/lib/linux/libclang_rt.{}-{}.a".format(runtime, cpu)
         for runtime in _SWIFT_LINUX_STUB_RUNTIMES
@@ -122,12 +121,19 @@ def swift_linux_stub_filegroups(cpu):
         "swift_tool_inputs": files,
     }
 
-def swift_linux_stub_build(cpu):
-    """Returns the BUILD file of the Linux toolchain repository on a non-Linux host."""
-    filegroups = swift_linux_stub_filegroups(cpu)
+def _stub_build(filegroups):
     return "\n".join(
         ['package(default_visibility = ["//visibility:public"])', "", "exports_files({})".format(repr(filegroups["files"]))] + [
             "\nfilegroup(\n    name = {},\n    srcs = {},\n)".format(repr(name), repr(srcs))
             for name, srcs in filegroups.items()
         ],
     ) + "\n"
+
+def swift_linux_stub_build(cpu):
+    """Returns the BUILD file of the Linux toolchain repository on a host that does not unpack it."""
+    return _stub_build(swift_linux_stub_filegroups(cpu))
+
+def swift_macos_stub_build():
+    """Returns the BUILD file of the macOS toolchain repository on any other host; the names are those of rules_swift's repository."""
+    tools = ["usr/bin/" + tool for tool in SWIFT_DRIVER_TOOLS]
+    return _stub_build({"files": tools, "swift_sdk_compiler_inputs": tools})

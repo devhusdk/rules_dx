@@ -16,7 +16,7 @@ static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 fn runner() -> BinaryLauncher {
     BinaryLauncher {
         cleanup: STREAM_CLEANUP,
-        inherit_stdout: false,
+        inherit_stdout: InheritStdout::Never,
         on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
         stop: || None,
     }
@@ -25,7 +25,7 @@ fn runner() -> BinaryLauncher {
 fn cancelling() -> BinaryLauncher {
     BinaryLauncher {
         cleanup: STREAM_CLEANUP,
-        inherit_stdout: false,
+        inherit_stdout: InheritStdout::Never,
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
     }
@@ -158,23 +158,23 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
     use std::io::IsTerminal as _;
     let _tail = dx_testing::serial();
     let teed = matches!(
-        bazel_stderr(vec!["bazel".to_owned()], true).1,
+        bazel_stderr(vec!["bazel".to_owned()], Path::new("."), true).1,
         StreamOutput::Forward(_)
     );
     let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), Os::host());
     assert_eq!(teed, expected);
     assert!(matches!(
-        bazel_stderr(Vec::new(), true).1,
+        bazel_stderr(Vec::new(), Path::new("."), true).1,
         StreamOutput::Inherit
     ));
     assert!(matches!(
-        bazel_stderr(vec!["bazel".to_owned()], false).1,
+        bazel_stderr(vec!["bazel".to_owned()], Path::new("."), false).1,
         StreamOutput::Inherit
     ));
 }
 
 #[test]
-fn a_teed_quiet_bazel_stderr_turns_prints_back_on_to_filter_them() {
+fn a_captured_quiet_bazel_gets_no_event_filter_even_on_a_terminal() {
     use std::io::IsTerminal as _;
     let _tail = dx_testing::serial();
     let quiet: Vec<String> = ["bazel", "build", bazel_prints::QUIET_EVENT_FILTERS, "//a"]
@@ -182,16 +182,17 @@ fn a_teed_quiet_bazel_stderr_turns_prints_back_on_to_filter_them() {
         .to_vec();
     let teed = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), Os::host());
     for capture in [true, false] {
-        let (argv, stderr) = bazel_stderr(quiet.clone(), capture);
-        let filtered = capture && teed;
+        let (argv, stderr) = bazel_stderr(quiet.clone(), Path::new("."), capture);
         assert_eq!(
             matches!(stderr, StreamOutput::Forward(_)),
-            filtered,
+            capture && teed,
             "{capture}"
         );
-        let shown = bazel_prints::print_filtered(quiet.clone(), Box::new(io::sink())).0;
-        assert_ne!(shown, quiet);
-        let expected = if filtered { shown } else { quiet.clone() };
+        let expected = if capture {
+            ["bazel", "build", "//a"].map(str::to_owned).to_vec()
+        } else {
+            quiet.clone()
+        };
         assert_eq!(argv, expected, "{capture}");
     }
 }
@@ -245,7 +246,7 @@ fn a_stopped_version_probe_reports_through_on_stop() {
     let tool = PathBuf::from(&probe_argv(&[])[0]);
     let stopping = BinaryLauncher {
         cleanup: STREAM_CLEANUP,
-        inherit_stdout: false,
+        inherit_stdout: InheritStdout::Never,
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
     };
@@ -264,7 +265,7 @@ fn detached_descendant_argv(gate: &Path) -> Vec<String> {
     probe_argv(&[
         "--detached-descendant",
         "--descendant-own-group",
-        "--descendant-sleep-ms=30000",
+        "--descendant-hold",
         &format!("--descendant-gate={}", gate.display()),
     ])
 }
@@ -280,7 +281,7 @@ fn run_returns_while_a_descendant_keeps_stdout() {
     let argv = probe_argv(&[
         "--stdout-text=early",
         "--detached-descendant",
-        "--descendant-sleep-ms=30000",
+        "--descendant-hold",
         &format!("--descendant-alive-lock={}", alive.display()),
         &format!("--descendant-marker={}", finished.display()),
     ]);
@@ -352,7 +353,7 @@ fn holding_run_does_not_inherit_held() {
 
 #[cfg(unix)]
 fn lock_comes_free(path: &Path) -> bool {
-    dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
+    dx_test_wait::lock_free(path, dx_test_wait::time_left()).is_ok()
 }
 
 // LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
@@ -396,8 +397,8 @@ fn lock_holders(path: &Path) -> String {
 
 #[test]
 fn new_stops_on_process_interrupts() {
-    let runner = BinaryLauncher::new(true, |_| {});
-    assert!(runner.inherit_stdout);
+    let runner = BinaryLauncher::new(InheritStdout::Always, |_| {});
+    assert_eq!(runner.inherit_stdout, InheritStdout::Always);
     assert_eq!((runner.stop)(), crate::interrupted());
 }
 

@@ -8,8 +8,8 @@ load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "target_test")
 
 visibility(["//core/quality/tests"])
@@ -83,6 +83,18 @@ _sourceless_test = platform_analysistest(
     _sourceless_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
+
+_quality_platform_subject = platform_subject_rule(
+    [clang_syntax_aspect, real_cc_format_aspect, real_cc_lint_aspect, real_cc_typecheck_aspect],
+    [ClangSyntaxInfo, OutputGroupInfo],
+)
+
+def _windows_resources_impl(env, target):
+    """Checks the checked-in header a Windows resource script includes parses and gets results, unlike a generated one."""
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], target[ClangSyntaxInfo].sources)
+    asserts.true(env, len(target[OutputGroupInfo].dx_results.to_list()) > 0, "want results for the header")
+
+_windows_resources_test = target_test(_windows_resources_impl)
 
 def _header_only_impl(env, target):
     """Checks a header-only C library parses and clang-tidies each source header as a C header, skipping generated ones."""
@@ -279,6 +291,18 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = name + "_sourceless_target",
     )
+    _quality_platform_subject(
+        name = name + "_windows_resources_subject",
+        platform = str(Label("//tools/platforms:windows_x86_64")),
+        tags = ["manual"],
+        target = "//core/quality/testdata/clang_syntax:resources",
+        testonly = True,
+    )
+    _windows_resources_test(
+        name = name + "_windows_resources",
+        size = "small",
+        target_under_test = name + "_windows_resources_subject",
+    )
     _header_only_test(
         name = name + "_header_only",
         size = "small",
@@ -328,4 +352,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])

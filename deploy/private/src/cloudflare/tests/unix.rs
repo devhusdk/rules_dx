@@ -1,11 +1,10 @@
 use super::{SITE, TOKEN, env, launch, site};
 use crate::cloudflare::deploy::pages_deploy_run;
 use crate::cloudflare::error::PagesError;
-use crate::cloudflare::scan::{pages_entry_name, pages_scan_site};
+use crate::cloudflare::scan::pages_scan_site;
+use crate::test_support::stub_tool;
 use dx_testing::CommandExt as _;
-use std::ffi::OsStr;
 use std::os::unix::fs::symlink;
-use std::path::Path;
 use std::process::Command;
 
 #[test]
@@ -23,15 +22,6 @@ fn scan_follows_symlinks_to_regular_files() {
 
 #[test]
 fn scan_rejects_unsafe_names_and_special_files() {
-    use std::os::unix::ffi::OsStrExt as _;
-    let raw = OsStr::from_bytes(b"bad\xff").to_owned();
-    assert!(matches!(
-        pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-        PagesError::NotUtf8 {
-            dir: _dir,
-            name: _name
-        }
-    ));
     let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
     assert!(matches!(
         pages_scan_site(control.path()).expect_err("control"),
@@ -49,11 +39,12 @@ fn scan_rejects_unsafe_names_and_special_files() {
         }
     ));
     let special = site(&[("index.html", "x")]);
-    let made = Command::new("mkfifo")
-        .arg(special.path().join("sock"))
-        .run_status()
-        .expect("mkfifo");
-    assert!(made.success());
+    let tools = dx_test_scratch::tempdir("dx-deploy-");
+    let bound = Command::new(stub_tool(tools.path(), "bind-socket"))
+        .current_dir(special.path())
+        .run_output()
+        .expect("bind socket");
+    dx_testing::assert_success(&bound);
     assert!(matches!(
         pages_scan_site(special.path()).expect_err("special"),
         PagesError::Special { rel } if rel == "sock"
@@ -63,8 +54,7 @@ fn scan_rejects_unsafe_names_and_special_files() {
 #[test]
 fn signalled_wrangler_exits_nonzero() {
     let tools = dx_test_scratch::tempdir("dx-deploy-");
-    let wrangler = tools.path().join("wrangler");
-    dx_testing::executable_script(&wrangler, "#!/bin/sh\nkill -9 $$\n");
+    let wrangler = stub_tool(tools.path(), "abort");
     let site = site(&SITE);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = pages_deploy_run(

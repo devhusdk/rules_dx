@@ -93,6 +93,10 @@ mod tests {
             "generalise-for-conciseness",
             "trades type precision for brevity",
         ),
+        (
+            "extra",
+            "suggests functions of the extra package, which a project may not depend on",
+        ),
     ];
 
     const CLEAN: &str = "module Clean (greet) where\n\nimport Data.List (intercalate)\n\n-- | Greets everyone.\ngreet :: [String] -> String\ngreet = intercalate \", \"\n";
@@ -375,17 +379,11 @@ mod tests {
         left.difference(right).cloned().collect()
     }
 
-    fn unique(items: &[String], what: &str) -> Set {
-        let all = set(items.iter().cloned());
-        assert_eq!(all.len(), items.len(), "{what} lists a flag twice");
-        all
-    }
-
     fn hlint_config() -> PathBuf {
         resolve_runfiles("_main/core/quality/configs/hlint/config.yaml")
     }
 
-    fn hlint_entries() -> Vec<yaml_serde::Value> {
+    fn hlint_entries() -> Vec<Value> {
         let body = fs::read_to_string(hlint_config()).expect("the hlint config is readable");
         yaml_serde::from_str(&body).expect("the hlint config parses")
     }
@@ -434,29 +432,41 @@ mod tests {
             .collect()
     }
 
-    fn hlint_groups() -> Vec<(String, bool)> {
+    fn hlint_groups() -> Vec<Value> {
         let bytes = fs::read(env_file("HLINT")).expect("read hlint");
         let body = String::from_utf8_lossy(&bytes);
-        let lines: Vec<&str> = body.lines().collect();
-        let mut groups = Vec::new();
-        for (index, line) in lines.iter().enumerate() {
-            if *line != "- group:" {
-                continue;
-            }
-            let field = |prefix: &str| {
-                lines
-                    .iter()
-                    .skip(index.saturating_add(1))
-                    .take(5)
-                    .find_map(|candidate| candidate.trim().strip_prefix(prefix))
-                    .map(|value| value.trim().to_owned())
-            };
-            let (Some(name), Some(enabled)) = (field("name:"), field("enabled:")) else {
-                continue;
-            };
-            groups.push((name, enabled == "true"));
-        }
-        groups
+        body.split("\n- group:\n")
+            .skip(1)
+            .map(|text| {
+                let group: Vec<&str> = text
+                    .lines()
+                    .take_while(|line| {
+                        !line.contains('\0') && (line.is_empty() || line.starts_with([' ', '#']))
+                    })
+                    .collect();
+                yaml_serde::from_str(&group.join("\n"))
+                    .unwrap_or_else(|error| panic!("a group of hlint does not parse: {error}"))
+            })
+            .collect()
+    }
+
+    fn hlint_rules(group: &Value) -> Vec<Value> {
+        group["rules"]
+            .as_array()
+            .unwrap_or_else(|| panic!("hlint group without rules: {group}"))
+            .clone()
+    }
+
+    fn without_severity(rules: &[Value]) -> Vec<Value> {
+        rules
+            .iter()
+            .flat_map(|rule| {
+                rule.as_object()
+                    .unwrap_or_else(|| panic!("hlint rule without a severity: {rule}"))
+                    .values()
+                    .cloned()
+            })
+            .collect()
     }
 
     #[test]
@@ -605,28 +615,49 @@ mod tests {
     }
 
     #[test]
-    fn hlint_config_enables_every_group_minus_the_documented_exclusions() {
+    fn hlint_config_lists_every_optional_hint_outside_the_excluded_groups() {
         let groups = hlint_groups();
         assert!(!groups.is_empty(), "read no hlint groups");
-        let known = set(groups.iter().map(|group| group.0.clone()));
-        let excluded = set(EXCLUDED_GROUPS.iter().map(|&(name, _)| name));
+        let name = |group: &Value| group["name"].as_str().expect("a group name").to_owned();
+        let excluded = set(EXCLUDED_GROUPS.iter().map(|&(group, _)| group));
         assert_eq!(
-            diff(&excluded, &known),
+            diff(&excluded, &set(groups.iter().map(name))),
             Vec::<String>::new(),
             "unknown exclusions"
         );
-        let enabled: Vec<String> = entries_named("group", "name");
-        let enabled_set = unique(&enabled, "the hlint config");
-        let by_default = set(groups
+        let wanted: Vec<Value> = groups
             .iter()
-            .filter(|group| group.1)
-            .map(|group| group.0.clone()));
-        let wanted: Set = known
-            .iter()
-            .filter(|name| !by_default.contains(*name) && !excluded.contains(*name))
-            .cloned()
+            .filter(|group| group["enabled"] == false && !excluded.contains(&name(group)))
+            .flat_map(hlint_rules)
             .collect();
-        assert_eq!(enabled_set, wanted);
+        let listed: Vec<Value> = hlint_entries()
+            .iter()
+            .filter_map(|entry| entry.get("group"))
+            .flat_map(hlint_rules)
+            .collect();
+        let without = |left: &[Value], right: &[Value]| -> Vec<Value> {
+            left.iter()
+                .filter(|rule| !right.contains(rule))
+                .cloned()
+                .collect()
+        };
+        let listed_hints = without_severity(&listed);
+        assert_eq!(
+            without(&without_severity(&wanted), &listed_hints),
+            Vec::<Value>::new(),
+            "not listed"
+        );
+        assert_eq!(
+            without(&listed, &wanted),
+            Vec::<Value>::new(),
+            "not hlint's"
+        );
+        let distinct = set(listed_hints.iter().map(Value::to_string));
+        assert_eq!(
+            distinct.len(),
+            listed_hints.len(),
+            "the hlint config lists a hint twice"
+        );
     }
 
     #[test]

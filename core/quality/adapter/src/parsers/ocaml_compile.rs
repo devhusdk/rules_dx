@@ -1,15 +1,16 @@
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, finding, missing, require_error};
 
 const TOOL: &str = "ocaml";
 
-struct Pending {
-    column: u64,
-    file: String,
-    line: u64,
-    message: Vec<String>,
+const NO_FILE: &str = "_none_";
+
+struct Report<'input> {
+    path: &'input str,
+    start: TextPosition,
+    text: Vec<&'input str>,
 }
 
 #[inline]
@@ -19,65 +20,73 @@ pub fn parse_ocaml_compile(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, output)?;
-    let mut pending: Option<Pending> = None;
     let mut found = Vec::new();
-    for line in text.lines() {
-        if let Some((path, row, col)) = header(line) {
-            flush(&mut pending, &mut found);
-            let Some(owned) = files
+    for report in reports(text) {
+        let joined = report.text.join(" ");
+        let Some((severity, rule, message)) = classify(&joined) else {
+            return Err(missing(TOOL, "report", &joined));
+        };
+        let owned = if report.path == NO_FILE {
+            files.first().copied()
+        } else {
+            files
                 .iter()
                 .copied()
-                .find(|file| *file == path || path.strip_prefix("./") == Some(*file))
-            else {
-                return Err(ParseError::UnknownFile {
-                    path: path.to_owned(),
-                    tool: TOOL,
-                });
-            };
-            pending = Some(Pending {
-                column: col,
-                file: owned.to_owned(),
-                line: row,
-                message: Vec::new(),
+                .find(|file| *file == report.path || report.path.strip_prefix("./") == Some(*file))
+        };
+        let Some(file) = owned else {
+            return Err(ParseError::UnknownFile {
+                path: report.path.to_owned(),
+                tool: TOOL,
             });
-        } else if let Some(open) = pending.as_mut() {
-            let continuation = line.starts_with(char::is_whitespace) || line.starts_with("Hint:");
-            if open.message.is_empty() || (continuation && !line.trim().is_empty()) {
-                open.message.push(line.trim_end().to_owned());
-            } else {
-                flush(&mut pending, &mut found);
+        };
+        found.push(finding(
+            TOOL,
+            file,
+            rule,
+            message,
+            severity,
+            report.start,
+            ColumnEncoding::Utf8,
+        ));
+    }
+    let failed = found
+        .iter()
+        .any(|entry| entry.finding.severity == ToolSeverity::Error);
+    if code == Some(0i32) && failed {
+        return Err(ParseError::shape(
+            TOOL,
+            "exit 0 with error diagnostics (want a nonzero exit)",
+        ));
+    }
+    require_error(TOOL, &found, code, text)?;
+    Ok(found)
+}
+
+fn reports(text: &str) -> Vec<Report<'_>> {
+    let mut found: Vec<Report<'_>> = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        let detail = lines
+            .peek()
+            .is_some_and(|next| next.starts_with(char::is_whitespace));
+        match header(line) {
+            Some((path, start)) if !detail => found.push(Report {
+                path,
+                start,
+                text: Vec::new(),
+            }),
+            _ => {
+                if let Some(report) = found.last_mut() {
+                    report.text.extend(line.split_whitespace());
+                }
             }
         }
     }
-    flush(&mut pending, &mut found);
-    let errors = found
-        .iter()
-        .filter(|entry| entry.finding.severity == ToolSeverity::Error)
-        .count();
-    match code {
-        Some(0) if errors == 0usize => Ok(found),
-        Some(0) => Err(ParseError::shape(
-            TOOL,
-            "exit 0 with error diagnostics (want a nonzero exit)",
-        )),
-        Some(_) if errors > 0usize => Ok(found),
-        other => {
-            let first = text
-                .lines()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or("no output");
-            Err(ParseError::shape(
-                TOOL,
-                format!(
-                    "exit {} without a diagnostic for a checked file: {first}",
-                    code_name(other)
-                ),
-            ))
-        }
-    }
+    found
 }
 
-fn header(line: &str) -> Option<(&str, u64, u64)> {
+fn header(line: &str) -> Option<(&str, TextPosition)> {
     let rest = line.strip_prefix("File \"")?;
     let (path, after_path) = rest.split_once("\", line")?;
     let after_s = after_path
@@ -90,34 +99,14 @@ fn header(line: &str) -> Option<(&str, u64, u64)> {
         None => (body, None),
     };
     let row = lines.split('-').next()?.trim().parse::<u64>().ok()?;
-    let col = match chars {
-        Some(chars) => chars.split('-').next()?.trim().parse::<u64>().ok()? + 1,
-        None => 1,
-    };
-    Some((path, row, col))
-}
-
-fn flush(pending: &mut Option<Pending>, found: &mut Vec<FileFinding>) {
-    let Some(done) = pending.take() else {
-        return;
-    };
-    let raw = done.message.join(" ");
-    let joined = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    let Some((severity, rule, message)) = classify(&joined) else {
-        return;
-    };
-    found.push(finding(
-        TOOL,
-        &done.file,
-        rule,
-        message,
-        severity,
-        TextPosition {
-            line: done.line,
-            column: done.column,
+    let start = match chars {
+        Some(chars) => TextPosition {
+            column: chars.split('-').next()?.trim().parse::<u64>().ok()? + 1,
+            line: row,
         },
-        ColumnEncoding::Utf8,
-    ));
+        None => TextPosition::FILE,
+    };
+    Some((path, start))
 }
 
 fn classify(text: &str) -> Option<(ToolSeverity, String, String)> {
@@ -230,6 +219,45 @@ mod tests {
         let found = parse_ocaml_compile(err.as_bytes(), Some(0i32), &FILES).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "alert-deprecated");
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
+        assert_eq!(found[0].finding.message, "module Foo Use Bar.");
+    }
+
+    #[test]
+    fn the_places_a_message_refers_to_belong_to_it() {
+        let details = "File \"ocaml/a.mli\", line 1, characters 0-11:\n  Expected declaration\nFile \"lib/dep.mli\", line 9, characters 0-11:\n  Actual declaration\n";
+        let err = format!(
+            "File \"ocaml/a.ml\", line 1:\nError: The implementation ocaml/a.ml does not match the interface ocaml/a.cmi:\n       Values do not match: val x : string is not included in val x : int\n{details}\nFile \"ocaml/a.ml\", line 4, characters 0-1:\nError: bad\n"
+        );
+        let found = parse_ocaml_compile(err.as_bytes(), Some(2i32), &FILES).expect("parsed");
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(
+            found[0]
+                .finding
+                .message
+                .ends_with("File \"lib/dep.mli\", line 9, characters 0-11: Actual declaration"),
+            "{found:?}"
+        );
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
+        assert_eq!(found[1].finding.start, TextPosition { column: 1, line: 4 });
+    }
+
+    #[test]
+    fn a_message_without_a_file_is_on_the_first_file() {
+        let err = "File \"_none_\", line 1:\nWarning 49 [no-cmi-file]: no cmi file was found in path for module Dep\n";
+        let found = parse_ocaml_compile(err.as_bytes(), Some(0i32), &FILES).expect("parsed");
+        assert_eq!(found[0].file, "ocaml/a.ml");
+        assert_eq!(found[0].finding.rule_id, "no-cmi-file");
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
+    }
+
+    #[test]
+    fn an_unknown_report_is_an_error() {
+        for text in ["", "Note: odd\n"] {
+            let err = format!("File \"ocaml/a.ml\", line 1, characters 0-1:\n{text}");
+            let error =
+                parse_ocaml_compile(err.as_bytes(), Some(0i32), &FILES).expect_err("unknown");
+            assert!(error.to_string().contains(text.trim()), "{error}");
+        }
     }
 
     #[test]

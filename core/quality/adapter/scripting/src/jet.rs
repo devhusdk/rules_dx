@@ -49,7 +49,7 @@ pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pars
             let at = frame
                 .get("line")
                 .and_then(serde_json::Value::as_u64)
-                .ok_or_else(|| ParseError::shape(TOOL, "frame without a line".to_owned()))?;
+                .unwrap_or(0);
             if files.contains(&file) {
                 owned = Some((file, at));
             }
@@ -62,7 +62,7 @@ pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pars
                 message.to_owned(),
                 ToolSeverity::Error,
                 TextPosition {
-                    line: at.max(1),
+                    line: at,
                     column: 1,
                 },
                 ColumnEncoding::Utf8,
@@ -110,7 +110,7 @@ mod tests {
             seen,
             vec![
                 ("/s/a.jl", 7, "jet/UndefVarError", ToolSeverity::Error),
-                ("/s/b.jl", 1, "jet/ToplevelError", ToolSeverity::Error),
+                ("/s/b.jl", 0, "jet/ToplevelError", ToolSeverity::Error),
             ]
         );
     }
@@ -140,14 +140,6 @@ mod tests {
             parse_jet(br#"{"v":1,"kind":"k","message":"m"}"#, &[])
                 .err()
                 .is_some()
-        );
-        assert!(
-            parse_jet(
-                br#"{"v":1,"kind":"k","message":"m","frames":[{"file":"/s/a.jl"}]}"#,
-                &["/s/a.jl"]
-            )
-            .err()
-            .is_some()
         );
     }
 }

@@ -174,6 +174,7 @@ mod tests {
     fn schema_rejects_a_bad_setup() {
         let schema = lang_schema();
         let bad = serde_json::json!({"setup": {
+            "build_settings": "yes",
             "cc_toolchains": "yes",
             "extra": [],
             "flags": [""],
@@ -182,6 +183,7 @@ mod tests {
         }});
         let found = schema_problems(&bad, &schema);
         for want in [
+            "setup.build_settings: expected boolean",
             "setup.cc_toolchains: expected boolean",
             "setup.extra: not in the schema",
             "setup.flags: empty string",
@@ -302,6 +304,35 @@ mod tests {
         assert!(unused.is_empty(), "no lang.json lists {unused:?}");
     }
 
+    #[test]
+    fn every_limit_is_named_after_its_language_and_leaves_a_platform_out() {
+        let root = dx_testing::rules_dx_source().unwrap();
+        let mut problems = Vec::new();
+        for dir in language_dirs(&root) {
+            let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+            let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
+            let language: BTreeSet<String> =
+                platform_names(&manifest["platforms"]).into_iter().collect();
+            for (name, limit) in manifest["limits"].as_object().into_iter().flatten() {
+                let limited: BTreeSet<String> =
+                    platform_names(&limit["platforms"]).into_iter().collect();
+                if !name.starts_with(&format!("{}_", dir.display())) {
+                    problems.push(format!(
+                        "{0}: the name of {name} must start with {0}_",
+                        dir.display()
+                    ));
+                }
+                if !limited.is_subset(&language) || limited == language {
+                    problems.push(format!(
+                        "{}: {name} must run on some of {language:?}, but not on all",
+                        dir.display()
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
     fn bzl_label_path(label: &str) -> String {
         let (package, file) = label.split_once(':').expect("quality.bzl is package:file");
         format!("{package}/{file}")
@@ -349,7 +380,7 @@ mod tests {
         let root = dx_testing::rules_dx_source().unwrap();
         let tools = fs::read_to_string(root.join("tools/quality/family_tools.bzl"))
             .expect("family_tools.bzl");
-        let mut expected = BTreeSet::from(["//core/modules:platforms.bzl".to_owned()]);
+        let mut expected = BTreeSet::from(["//core/quality:tool_defs.bzl".to_owned()]);
         for dir in language_dirs(&root) {
             for file in tools_files(&root.join(&dir).join("private/quality")) {
                 expected.extend([format!("//{}/private/quality:{file}", dir.display())]);
@@ -376,22 +407,6 @@ mod tests {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
-    fn exported_names(defs: &str) -> BTreeSet<String> {
-        defs.lines()
-            .filter_map(|line| {
-                let name = line.strip_prefix("def ").map_or_else(
-                    || line.split_once(" = ").map_or("", |(name, _)| name),
-                    |rest| rest.split('(').next().unwrap_or(""),
-                );
-                let valid = name
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_');
-                (valid && name.starts_with(|ch: char| ch.is_ascii_lowercase()))
-                    .then(|| name.to_owned())
-            })
-            .collect()
-    }
-
     fn pin_files(dir: &Path, base: &Path, found: &mut BTreeSet<String>) {
         for entry in fs::read_dir(dir).expect("read dir") {
             let path = entry.expect("entry").path();
@@ -404,39 +419,6 @@ mod tests {
                 found.extend([dx_path::posix(relative)]);
             }
         }
-    }
-
-    #[test]
-    fn entry_points_list_every_rule_defs_bzl_exports() {
-        let root = dx_testing::rules_dx_source().unwrap();
-        let mut problems = Vec::new();
-        for dir in language_dirs(&root) {
-            let Ok(defs) = fs::read_to_string(root.join(&dir).join("defs.bzl")) else {
-                continue;
-            };
-            let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
-            let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
-            let listed: BTreeSet<&str> = manifest["entry_points"]
-                .as_array()
-                .expect("entry_points")
-                .iter()
-                .filter_map(Value::as_str)
-                .collect();
-            for name in exported_names(&defs) {
-                if !listed.contains(name.as_str()) {
-                    problems.push(format!("{}: entry_points lacks {name}", dir.display()));
-                }
-            }
-        }
-        assert!(problems.is_empty(), "{}", problems.join("\n"));
-    }
-
-    #[test]
-    fn exported_names_reads_defs_and_assignments() {
-        let names = exported_names(
-            "def a_rule(x):\n    pass\nb_rule = rule()\nInfo = provider()\nCONST = 1\ndef _private():\n",
-        );
-        assert_eq!(names.into_iter().collect::<Vec<_>>(), ["a_rule", "b_rule"]);
     }
 
     #[test]
@@ -580,9 +562,9 @@ mod tests {
                     (true, true) => problems.push(format!(
                         "{name}: {platform} is in both platforms and unsupported"
                     )),
-                    (false, false) => problems.push(format!(
-                        "{name}: {platform} needs a reason in unsupported, or \"unknown\""
-                    )),
+                    (false, false) => {
+                        problems.push(format!("{name}: {platform} needs a reason in unsupported"));
+                    }
                     (true, false) | (false, true) => {}
                 }
             }

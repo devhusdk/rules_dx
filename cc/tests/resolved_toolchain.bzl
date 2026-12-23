@@ -1,14 +1,12 @@
 """Reads the C and C++ toolchain a target resolves, and fails analysis unless the target platform resolves to the expected one."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cpp_toolchain", "use_cc_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 visibility(["//apple/tests"])
 
 APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
-
-_CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 BuiltCcInfo = provider(
     doc = "Each target below a target, with the output directory of its configuration and the C++ toolchain it resolved; on a C++ toolchain, that toolchain.",
@@ -16,9 +14,9 @@ BuiltCcInfo = provider(
 )
 
 def _resolved(ctx):
-    if _CC_TOOLCHAIN_TYPE not in ctx.rule.toolchains:
+    if CC_TOOLCHAIN_TYPE not in ctx.rule.toolchains:
         return None
-    toolchain = ctx.rule.toolchains[_CC_TOOLCHAIN_TYPE]
+    toolchain = ctx.rule.toolchains[CC_TOOLCHAIN_TYPE]
     return toolchain[BuiltCcInfo].toolchain if toolchain and BuiltCcInfo in toolchain else None
 
 def _built_cc_impl(target, ctx):
@@ -44,7 +42,7 @@ built_cc = aspect(
     implementation = _built_cc_impl,
     doc = "Collects the configuration and C++ toolchain of every target below the target under test.",
     attr_aspects = ["*"],
-    toolchains_aspects = [_CC_TOOLCHAIN_TYPE],
+    toolchains_aspects = [str(CC_TOOLCHAIN_TYPE)],
 )
 
 def built_compilers(target):
@@ -80,4 +78,4 @@ _macos_arm64_analyzes_test = platform_analysistest(
 
 def resolved_cc_toolchain_analyzes_test(name, target):
     """Analyzes `target` for macos_arm64, skipping hosts without the Apple toolchain."""
-    _macos_arm64_analyzes_test(name = name, target_under_test = target)
+    _macos_arm64_analyzes_test(name = name, size = "small", target_under_test = target)

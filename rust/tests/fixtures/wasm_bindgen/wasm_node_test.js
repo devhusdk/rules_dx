@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { strict as assert } from "node:assert";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	add,
@@ -13,14 +13,16 @@ const bytes = readFileSync(
 );
 initSync({ module: bytes });
 
+const sum = { left: 40, right: 2, total: 42 };
+
 test("calls greet through the generated bindings", () => {
 	assert.equal(greet("dx"), "Hello from wasm, dx!");
 });
 
 test("calls add through the generated bindings", () => {
-	assert.equal(add(40, 2), 42);
+	assert.equal(add(sum.left, sum.right), sum.total);
 });
 
 test("calls into the snippet through the generated bindings", () => {
-	assert.equal(add_via_snippet(40, 2), 42);
+	assert.equal(add_via_snippet(sum.left, sum.right), sum.total);
 });

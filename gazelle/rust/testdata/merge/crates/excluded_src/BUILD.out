@@ -1,6 +1,7 @@
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 # gazelle:exclude tools
+# gazelle:exclude tests/slow.rs
 
 rust_library(
     name = "excluded_src",
@@ -16,4 +17,14 @@ rust_binary(
     name = "processor",
     srcs = ["tools/process.rs"],
     crate_root = "tools/process.rs",
+)
+
+rust_test(
+    name = "fast_test",
+    size = "small",
+    srcs = ["tests/fast.rs"],
+    crate_name = "fast_test",
+    crate_root = "tests/fast.rs",
+    edition = "2015",
+    deps = [],
 )

@@ -16,6 +16,8 @@ mod version;
 #[cfg(test)]
 mod tests;
 
+use core::convert::Infallible;
+use dx_atomic_fs::path_io::{PathIoError, if_exists};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -35,7 +37,11 @@ pub use version::compare_module_versions;
 
 pub const FLOOR_MARKER: &str = "# floor: ";
 
+pub const MODULE_BAZEL: &str = "MODULE.bazel";
+
 const MAVEN_MODULE: &str = "rules_jvm_external";
+
+const DX_MAVEN_EXTENSION: &str = "quality_maven";
 
 const RS_MODULE: &str = "rules_rs";
 
@@ -55,7 +61,7 @@ const FLUTTER_MODULE: &str = "rules_flutter";
 
 const JULIA_MODULE: &str = "rules_julia";
 
-const RULES_DX: &str = "rules_dx";
+pub const RULES_DX: &str = "rules_dx";
 
 type Dicts = HashMap<String, Vec<(String, String)>>;
 
@@ -65,42 +71,53 @@ pub struct ModuleFile {
     source: String,
 }
 
-#[must_use]
 #[inline]
-pub fn rules_dx_repo(workspace: &Path) -> String {
+pub fn rules_dx_repo(workspace: &Path) -> Result<String, PathIoError> {
     let read_include = |label: &str| {
-        label_path(label)
-            .and_then(|rel| {
-                fs::read_to_string(workspace.join(&rel)).map_err(|error| format!("{rel}: {error}"))
-            })
-            .map_err(|error| format!("workspace input {label}: {error}"))
+        label_path(label).map_or_else(
+            |_| Ok(String::new()),
+            |rel| read_module(&workspace.join(rel)),
+        )
     };
-    fs::read_to_string(workspace.join("MODULE.bazel")).map_or_else(
-        |_| RULES_DX.to_owned(),
-        |text| rules_dx_repo_with(&text, &read_include),
-    )
+    rules_dx_repo_with(&read_module(&workspace.join(MODULE_BAZEL))?, &read_include)
 }
 
 #[must_use]
 #[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {
-    rules_dx_repo_with(module_text, &|_| Err("no includes".to_owned()))
+    let Ok(repo) = rules_dx_repo_with::<Infallible>(module_text, &|_| Ok(String::new()));
+    repo
 }
 
-fn rules_dx_repo_with(
+#[inline]
+pub fn read_module(path: &Path) -> Result<String, PathIoError> {
+    let bytes = if_exists(fs::read(path))
+        .map_err(|source| PathIoError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?
+        .unwrap_or_default();
+    Ok(String::from_utf8_lossy(&bytes)
+        .trim_start_matches('\u{feff}')
+        .to_owned())
+}
+
+fn rules_dx_repo_with<E>(
     module_text: &str,
-    read_include: &dyn Fn(&str) -> Result<String, String>,
-) -> String {
-    let repo = match load_with_includes(module_text, read_include) {
-        Ok(files) => files.iter().find_map(repo_in_file).map(str::to_owned),
-        Err(_) => ModuleFile::parse(module_text)
-            .ok()
-            .and_then(|file| repo_in_file(&file).map(str::to_owned)),
+    read_include: &dyn Fn(&str) -> Result<String, E>,
+) -> Result<String, E> {
+    let root = ModuleFile::parse(module_text).ok();
+    let repo = match root.as_ref().and_then(repo_in_file) {
+        Some(repo) => Some(repo.to_owned()),
+        None => match load_with_includes(module_text, read_include) {
+            Ok(files) => files.iter().find_map(repo_in_file).map(str::to_owned),
+            Err(LoadError::Parse(_)) => None,
+            Err(LoadError::Read(error)) => return Err(error),
+        },
     };
-    match repo {
-        Some(repo) if valid_repo_name(&repo) => repo,
-        _ => RULES_DX.to_owned(),
-    }
+    Ok(repo
+        .filter(|name| valid_repo_name(name))
+        .unwrap_or_else(|| RULES_DX.to_owned()))
 }
 
 fn repo_in_file(file: &ModuleFile) -> Option<&str> {

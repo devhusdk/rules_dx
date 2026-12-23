@@ -66,7 +66,7 @@ fn a_forced_terminal_stream_stop_ends_the_wrapped_client() {
         scratch.path(),
         &[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ],
@@ -87,7 +87,7 @@ fn a_forced_terminal_stream_stop_keeps_a_detached_server() {
         scratch.path(),
         &[
             &format!("--nested-server-lock={}", lock.display()),
-            "--sleep-ms=30000",
+            "--hold",
         ],
     );
     dx_testing::wait_armed(&lock);

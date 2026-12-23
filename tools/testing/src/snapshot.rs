@@ -1,9 +1,7 @@
-use crate::process::CommandExt as _;
 use core::fmt::Write as _;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[inline]
 pub fn snapshot_diff(
@@ -101,23 +99,7 @@ pub fn update_expect() -> bool {
 }
 
 fn workspace_root() -> Option<PathBuf> {
-    if let Ok(dir) = env::var("BUILD_WORKSPACE_DIRECTORY")
-        && !dir.is_empty()
-    {
-        return Some(PathBuf::from(dir));
-    }
-    let output = Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .run_output()
-        .ok()?;
-    if output.status.success() {
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if text.is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(text))
-        }
-    } else {
-        None
-    }
+    env::var_os("BUILD_WORKSPACE_DIRECTORY")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
 }

@@ -1,4 +1,5 @@
 Upstream: Metalnem/libfuzzer-dotnet#30
+Why: Replaces the deprecated `sprintf` call with `snprintf`.
 --- a/libfuzzer-dotnet.cc
 +++ b/libfuzzer-dotnet.cc
 @@ -148,7 +148,7 @@

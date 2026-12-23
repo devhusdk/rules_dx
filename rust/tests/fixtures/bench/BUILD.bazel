@@ -28,5 +28,5 @@ dx_bench_output_test(
         "@rules_dx//cli/runtime:dx_runtime",
     ],
     env = {"DX_RUNTIME_TOOL": "bench_report"},
-    names = ["parse_small"],
+    names = ["parse_small ns/iter"],
 )

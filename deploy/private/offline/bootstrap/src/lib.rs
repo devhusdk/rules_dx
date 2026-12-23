@@ -3,8 +3,6 @@
 #[path = "lib_tests.rs"]
 mod lib_tests;
 
-use core::error::Error;
-use core::fmt;
 use core::ops::Range;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -18,136 +16,53 @@ use dx_path::state::ADVISORY;
 use std::env;
 use std::fs;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BootstrapError {
+    #[error("advisory data holds something that is not a file or dir: {}", .0.display())]
     AdvisoryEntry(PathBuf),
+    #[error("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {0}")]
     AdvisoryNotADay(String),
+    #[error("advisory dir does not exist: {0}")]
     AdvisoryNotFound(String),
+    #[error("bundle has no {0}/ dir: {1}")]
     BundleMissingDir(&'static str, String),
+    #[error("bundle dir does not exist: {0}")]
     BundleNotFound(String),
+    #[error("checksum mismatch for {0}: got {1} want {2}")]
     ChecksumMismatch(String, String, String),
-    Copy(PathBuf, PathBuf, io::Error),
-    Create(PathBuf, io::Error),
+    #[error("cannot copy {} to {}: {}", .0.display(), .1.display(), .2)]
+    Copy(PathBuf, PathBuf, #[source] io::Error),
+    #[error("cannot create {}: {}", .0.display(), .1)]
+    Create(PathBuf, #[source] io::Error),
+    #[error("{0} needs a DIR")]
     FlagNeedsDir(String),
+    #[error("installed {} does not match the verified launcher: got {} want {}", .0.display(), .1, .2)]
     InstalledMismatch(PathBuf, String, String),
-    Io(PathIoError),
+    #[error(transparent)]
+    Io(#[from] PathIoError),
+    #[error("manifest names no files: {}", .0.display())]
     ManifestEmpty(PathBuf),
+    #[error("manifest names missing file: {} (in {})", .0, .1.display())]
     ManifestMissingFile(String, PathBuf),
+    #[error("missing --bundle DIR (vendored offline bundle)")]
     MissingBundle,
+    #[error("missing manifest: {}", .0.display())]
     MissingManifest(PathBuf),
+    #[error("bundle has no launcher for this host: {0}")]
     NoHostLauncher(&'static str),
+    #[error("neither HOME nor USERPROFILE is set; pass --install-dir DIR")]
     NoInstallDir,
-    Permissions(PathBuf, io::Error),
-    Read(PathBuf, io::Error),
+    #[error("cannot make {} executable: {}", .0.display(), .1)]
+    Permissions(PathBuf, #[source] io::Error),
+    #[error("cannot read {}: {}", .0.display(), .1)]
+    Read(PathBuf, #[source] io::Error),
+    #[error("unknown argument '{0}'")]
     UnknownArgument(String),
+    #[error("manifest does not pin this host launcher: {0}")]
     UnpinnedLauncher(&'static str),
+    #[error("unsupported host {0}-{1}")]
     UnsupportedHost(String, String),
-}
-
-impl fmt::Display for BootstrapError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::FlagNeedsDir(ref flag) => write!(f, "{flag} needs a DIR"),
-            Self::UnknownArgument(ref flag) => write!(f, "unknown argument '{flag}'"),
-            Self::NoInstallDir => {
-                f.write_str("neither HOME nor USERPROFILE is set; pass --install-dir DIR")
-            }
-            Self::MissingBundle => f.write_str("missing --bundle DIR (vendored offline bundle)"),
-            Self::BundleNotFound(ref raw) => write!(f, "bundle dir does not exist: {raw}"),
-            Self::BundleMissingDir(dir, ref bundle) => {
-                write!(f, "bundle has no {dir}/ dir: {bundle}")
-            }
-            Self::UnsupportedHost(ref os, ref arch) => write!(f, "unsupported host {os}-{arch}"),
-            Self::NoHostLauncher(asset) => {
-                write!(f, "bundle has no launcher for this host: {asset}")
-            }
-            Self::UnpinnedLauncher(asset) => {
-                write!(f, "manifest does not pin this host launcher: {asset}")
-            }
-            Self::MissingManifest(ref path) => write!(f, "missing manifest: {}", path.display()),
-            Self::ManifestMissingFile(ref name, ref manifest) => write!(
-                f,
-                "manifest names missing file: {name} (in {})",
-                manifest.display()
-            ),
-            Self::ManifestEmpty(ref path) => {
-                write!(f, "manifest names no files: {}", path.display())
-            }
-            Self::ChecksumMismatch(ref name, ref got, ref want) => {
-                write!(f, "checksum mismatch for {name}: got {got} want {want}")
-            }
-            Self::InstalledMismatch(ref target, ref got, ref want) => write!(
-                f,
-                "installed {} does not match the verified launcher: got {got} want {want}",
-                target.display()
-            ),
-            Self::AdvisoryNotFound(ref raw) => write!(f, "advisory dir does not exist: {raw}"),
-            Self::AdvisoryNotADay(ref raw) => write!(
-                f,
-                "advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}"
-            ),
-            Self::AdvisoryEntry(ref path) => write!(
-                f,
-                "advisory data holds something that is not a file or dir: {}",
-                path.display()
-            ),
-            Self::Create(ref path, ref source) => {
-                write!(f, "cannot create {}: {source}", path.display())
-            }
-            Self::Permissions(ref path, ref source) => {
-                write!(f, "cannot make {} executable: {source}", path.display())
-            }
-            Self::Read(ref path, ref source) => {
-                write!(f, "cannot read {}: {source}", path.display())
-            }
-            Self::Copy(ref from, ref to, ref source) => write!(
-                f,
-                "cannot copy {} to {}: {source}",
-                from.display(),
-                to.display()
-            ),
-            Self::Io(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for BootstrapError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Create(_, ref source)
-            | Self::Permissions(_, ref source)
-            | Self::Read(_, ref source)
-            | Self::Copy(_, _, ref source) => Some(source),
-            Self::Io(ref error) => error.source(),
-            Self::FlagNeedsDir(_)
-            | Self::UnknownArgument(_)
-            | Self::NoInstallDir
-            | Self::MissingBundle
-            | Self::BundleNotFound(_)
-            | Self::BundleMissingDir(..)
-            | Self::UnsupportedHost(..)
-            | Self::NoHostLauncher(_)
-            | Self::UnpinnedLauncher(_)
-            | Self::MissingManifest(_)
-            | Self::ManifestMissingFile(..)
-            | Self::ManifestEmpty(_)
-            | Self::ChecksumMismatch(..)
-            | Self::InstalledMismatch(..)
-            | Self::AdvisoryNotFound(_)
-            | Self::AdvisoryNotADay(_)
-            | Self::AdvisoryEntry(_) => None,
-        }
-    }
-}
-
-impl From<PathIoError> for BootstrapError {
-    #[inline]
-    fn from(error: PathIoError) -> Self {
-        Self::Io(error)
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -291,10 +206,7 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     let Some(raw) = options.bundle.as_deref().filter(|dir| !dir.is_empty()) else {
         return Err(BootstrapError::MissingBundle);
     };
-    let bundle = match fs::canonicalize(raw) {
-        Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::BundleNotFound(raw.to_owned())),
-    };
+    let bundle = existing_dir(raw).ok_or_else(|| BootstrapError::BundleNotFound(raw.to_owned()))?;
     let bazelisk = bundle.join("bazelisk");
     if !bazelisk.is_dir() {
         return Err(BootstrapError::BundleMissingDir("bazelisk", raw.to_owned()));
@@ -357,11 +269,15 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     Ok(())
 }
 
+fn existing_dir(raw: &str) -> Option<PathBuf> {
+    fs::canonicalize(raw)
+        .ok()
+        .filter(|path| path.is_dir())
+        .map(|path| dx_path::without_verbatim(&path))
+}
+
 fn advisory_day(raw: &str) -> Result<(PathBuf, String), BootstrapError> {
-    let dir = match fs::canonicalize(raw) {
-        Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::AdvisoryNotFound(raw.to_owned())),
-    };
+    let dir = existing_dir(raw).ok_or_else(|| BootstrapError::AdvisoryNotFound(raw.to_owned()))?;
     let day = dir
         .file_name()
         .and_then(|name| name.to_str())

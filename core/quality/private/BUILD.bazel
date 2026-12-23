@@ -1,8 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    ["native_config_impl.bzl"],
+    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "generated_policy.bzl",

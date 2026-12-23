@@ -1,0 +1,71 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@bazel_tools//tools/res:win_res.bzl", "windows_resources")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load(":action_tests.bzl", "preprocessor_test")
+
+package(default_testonly = True)
+
+write_file(
+    name = "greeting_header",
+    out = "greeting.h",
+    content = [
+        "#define GREETING_ID 7",
+        "#define GREETING \"hello from a macro\"",
+        "",
+    ],
+)
+
+write_file(
+    name = "greeting_source",
+    out = "greeting.rc",
+    content = [
+        "#include \"greeting.h\"",
+        "STRINGTABLE",
+        "BEGIN",
+        "    GREETING_ID GREETING",
+        "END",
+        "",
+    ],
+)
+
+windows_resources(
+    name = "greeting",
+    rc_files = [":greeting.rc"],
+    resources = [":greeting.h"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_toolchain_files(
+    name = "windows_greeting",
+    srcs = [":greeting"],
+    compiler = "llvm",
+    platforms = ["//tools/platforms:windows_x86_64"],
+)
+
+rust_test(
+    name = "windows_resources_test",
+    size = "small",
+    srcs = ["windows_resources.rs"],
+    crate_name = "windows_resources_test",
+    crate_root = "windows_resources.rs",
+    data = [":windows_greeting"],
+    env = {"GREETING_RES": "$(rootpath :windows_greeting)"},
+    deps = ["//tools/testing:dx_testing"],
+)
+
+preprocessor_test(
+    name = "preprocessor_test",
+    size = "small",
+    target_under_test = ":greeting",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "action_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_dart)
+Why: Under coverage a `dart_test` carries the SDK's VM service snapshot, which `dart` starts the service from, and runs the service built into the VM where the SDK archive lacks that snapshot (Windows arm64 of 3.14) (not posted: aran/rules_dart main has the same gap)
 
 diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
 --- a/dart/private/dart_test.bzl	2026-12-19 04:08:35.356398066 +0100
@@ -41,7 +42,7 @@ diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
 diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner.dart
 --- a/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.358584203 +0100
 +++ b/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.372037629 +0100
-@@ -486,6 +486,7 @@
+@@ -519,6 +519,7 @@
      this.collector,
      this.converter,
      this.sources,
@@ -49,7 +50,7 @@ diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner
      this.directory,
      this._scratch,
    );
-@@ -505,6 +506,7 @@
+@@ -538,6 +539,7 @@
        runfiles.rlocation(coverage['collector'] as String),
        runfiles.rlocation(coverage['converter'] as String),
        runfiles.rlocation(coverage['sources'] as String),
@@ -57,7 +58,7 @@ diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner
        directory,
        scratch(),
      );
-@@ -517,6 +519,9 @@
+@@ -550,6 +552,9 @@
    final String converter;
    final String sources;
  
@@ -67,7 +68,7 @@ diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner
    /// `COVERAGE_DIR`, where the tracefile goes: the coverage runner merges
    /// every `*.dat` in it.
    final String directory;
-@@ -549,6 +554,7 @@
+@@ -582,6 +587,7 @@
          '--',
          dart,
          _packagesOption,
@@ -75,7 +76,7 @@ diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner
          '--enable-vm-service=0',
          '--pause-isolates-on-exit',
          '--no-dds',
-@@ -707,6 +713,7 @@
+@@ -740,6 +746,7 @@
        dart,
        [
          _packagesOption,

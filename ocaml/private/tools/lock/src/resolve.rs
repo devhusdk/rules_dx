@@ -8,6 +8,7 @@ use std::fs;
 
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+    is_conflict_marker,
 };
 
 const LOCKED: &str = ".opam.locked";
@@ -264,10 +265,23 @@ fn tokens(text: &str) -> Result<Vec<Token>, Error> {
             }) {
                 idx = idx.saturating_add(1);
             }
-            let word = chars
+            let word: String = chars
                 .get(start..idx)
-                .ok_or_else(|| Error::new("has a word out of range"))?;
-            out.push(Token::new(Kind::Word, word.iter().collect()));
+                .ok_or_else(|| Error::new("has a word out of range"))?
+                .iter()
+                .collect();
+            if is_conflict_marker(&word) {
+                let line = chars
+                    .iter()
+                    .take(start)
+                    .filter(|before| **before == '\n')
+                    .count()
+                    .saturating_add(1);
+                return Err(Error::new(format!(
+                    "has a merge conflict marker on line {line}; resolve the conflict first"
+                )));
+            }
+            out.push(Token::new(Kind::Word, word));
         }
     }
     Ok(out)
@@ -376,8 +390,13 @@ pub fn parse_locked(text: &str) -> Result<BTreeMap<String, String>, Error> {
             }
             Some(rest.trim().trim_matches('"').to_owned())
         });
-        if let Some(pinned) = version {
-            let _previous = out.insert(name, pinned);
+        if let Some(pinned) = version
+            && let Some(other) = out.insert(name.clone(), pinned.clone())
+            && other != pinned
+        {
+            return Err(Error::new(format!(
+                "pins {name} at both {other} and {pinned}"
+            )));
         }
     }
     Ok(out)

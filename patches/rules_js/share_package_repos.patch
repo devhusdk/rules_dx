@@ -1,4 +1,5 @@
 Upstream: held (aspect-build/rules_js)
+Why: The `npm_translate_lock` hubs of the `npm` extension share a package repo when they would fetch the same one: the same package key, URL, integrity, patches, lifecycle hooks, content excludes and auth. The package's `package_json.bzl` gains a `bin_factory(store_target, store_target_dir)`, which each hub's `package_json.bzl` calls with its own package store target, so the shared repo serves every hub. `dx_npm`, `dx_npm_tools` and `dx_js_node_app` then download and extract `typescript` and the other packages they have in common once instead of once per hub (upstream: held, aspect-build/rules_js; drop when a rules_js release has it)
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 --- a/npm/extensions.bzl
 +++ b/npm/extensions.bzl

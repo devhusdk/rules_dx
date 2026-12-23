@@ -24,6 +24,12 @@ pub(super) const ACTIONLINT: Tool = Tool {
     id: "actionlint",
 };
 
+pub(super) const ZIZMOR: Tool = Tool {
+    class: "yaml",
+    file: ".github/workflows/ci.yml",
+    id: "zizmor",
+};
+
 pub(super) const DEADNIX: Tool = Tool {
     class: "nix",
     file: "a.nix",

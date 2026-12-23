@@ -5,17 +5,18 @@ load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_test = "js_t
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("@aspect_rules_ts//ts:defs.bzl", _TsConfigInfo = "TsConfigInfo", _ts_config = "ts_config", _ts_project = "ts_project")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
 load("//core:rlocation.bzl", "external_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:windows_tool.bzl", "js_build_tool")
-load("//typescript/private/playwright:closure.bzl", "CLOSURE_DIR")
+load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
 load(":kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
@@ -204,7 +205,7 @@ def _dx_write_tsconfig(name, files, out, extends, declaration = False, **kwargs)
         extends = extends,
         declaration = declaration,
         out = out,
-        **kwargs
+        **kwargs,
     )
 
 def typescript_scoped_tsconfig_rejection(kwargs):
@@ -257,7 +258,7 @@ def _dx_scoped_tsconfig(name, srcs, kwargs, testonly = None):
         declaration = kwargs.get("declaration", None) == True,
         testonly = testonly if testonly != None else kwargs.get("testonly", None),
         visibility = ["//visibility:private"],
-        **typescript_inner_kwargs(None, kwargs)
+        **typescript_inner_kwargs(kwargs),
     )
 
     return dx_scoped_tsconfig_out(name, kwargs)
@@ -274,22 +275,20 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
         fail(decl_rejection)
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
     scoped = _dx_scoped_tsconfig(name, upstream_srcs, kwargs)
-    upstream_kwargs = dict(scoped)
-    upstream_kwargs["srcs"] = upstream_srcs
+    upstream_kwargs = dx_wrap_upstream_kwargs(scoped, upstream_srcs)
     upstream_kwargs["transpiler"] = typescript_transpiler(scoped.get("transpiler", None))
-    upstream_kwargs["visibility"] = ["//visibility:private"]
-    upstream_kwargs["tags"] = dx_upstream_tags(scoped.get("tags", None))
     dx_ts_project(
         name = name + "_upstream",
-        **upstream_kwargs
+        **upstream_kwargs,
     )
     forward_kwargs = typescript_forward_kwargs(scoped)
-    _typescript_library_forward(
+    dx_declare_library(
+        _typescript_library_forward,
         name = name,
         upstream = name + "_upstream",
         srcs = list(srcs or []),
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def typescript_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):
@@ -301,31 +300,27 @@ def typescript_config(name, **kwargs):
     """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo."""
     _ts_config(name = name, **kwargs)
 
+_TS_PROJECT_ATTR = {
+    "ts_project": attr.label(
+        doc = "The private ts_project that compiles srcs; type checking and typed linting read it.",
+        mandatory = True,
+        providers = [_TsConfigInfo],
+    ),
+}
+
 _typescript_binary_forward = dx_executable_forward_rule(
     _TYPESCRIPT,
     "executable",
     dx_forward_spec(
         upstream_providers = [[DefaultInfo]],
+        extra_attrs = _TS_PROJECT_ATTR,
     ),
 )
 
 _TS_ENTRY_EXTS = {".ts": ".js", ".mts": ".mjs", ".cts": ".cjs"}
 
-def typescript_binary_main(srcs, main):
-    """Returns the entry source of a typescript_binary: main, or the only src."""
-    if main != None:
-        return main
-    if len(srcs or []) == 1:
-        return srcs[0]
-    return None
-
-def typescript_binary_rejection(srcs, main):
-    """Returns the rejection for bad typescript_binary srcs or main, or None."""
-    if not srcs:
-        return "typescript_binary needs srcs"
-    entry = typescript_binary_main(srcs, main)
-    if entry == None:
-        return "typescript_binary needs main when srcs has more than one file"
+def typescript_binary_rejection(srcs, entry):
+    """Returns the rejection for a typescript_binary entry source, or None."""
     if entry not in srcs:
         return "typescript_binary main must be one of srcs: " + str(entry)
     if typescript_compiled_entry(entry) == None:
@@ -361,7 +356,7 @@ def typescript_binary_forward_kwargs(data, kwargs):
     return dx_binary_forward_kwargs(run_kwargs)
 
 def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
-    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main defaults to the only src. size is the size of the typecheck test."""
+    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. size is the size of the typecheck test."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = list(srcs or [])
     rejection = typescript_binary_kwargs_rejection(kwargs)
@@ -370,25 +365,27 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
     rejection = typescript_srcs_rejection(srcs, "typescript_binary")
     if rejection != None:
         fail(rejection)
-    rejection = typescript_binary_rejection(srcs, main)
+    candidates = [c for ext in _TS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
+    entry = dx_infer_main("typescript_binary", name, main, srcs, candidates, srcs_only = True)
+    rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
-    entry = typescript_binary_main(srcs, main)
     _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
     upstream_kwargs = typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs)
     _js_binary(
         name = name + "_upstream",
-        **upstream_kwargs
+        **upstream_kwargs,
     )
     _typescript_binary_forward(
         name = name,
         upstream = name + "_upstream",
         srcs = srcs,
+        ts_project = name + "_ts",
         visibility = visibility,
-        **typescript_binary_forward_kwargs(data, kwargs)
+        **typescript_binary_forward_kwargs(data, kwargs),
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS)
+_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
@@ -402,7 +399,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if tsconfig != None:
         ts_kwargs["tsconfig"] = tsconfig
     ts_kwargs["transpiler"] = typescript_transpiler(transpiler)
-    ts_kwargs.update(typescript_inner_kwargs(None, kwargs))
+    ts_kwargs.update(typescript_inner_kwargs(kwargs))
     user_tags = ts_kwargs.get("tags", None)
     ts_kwargs["tags"] = dx_upstream_tags(user_tags)
     if declaration != None:
@@ -414,7 +411,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
         srcs = upstream_srcs,
         testonly = testonly,
         visibility = ["//visibility:private"],
-        **scoped
+        **scoped,
     )
     if typescript_needs_typecheck_gate(scoped):
         tsc_gate(
@@ -453,7 +450,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for a bench or fuzz entry that is not a .ts, .mts or .cts file of the package, or None."""
@@ -488,7 +485,7 @@ def typescript_bench(name, *, srcs, main = None, node_modules, data = None, args
         data = list(data or []) + [node_modules],
         args = [_entry_path("typescript_bench", main or srcs[0])] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )
 
 def typescript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, deps = None, visibility = None, tags = None, **kwargs):
@@ -507,7 +504,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
             "data": [":" + name + "_bin", node_modules] + list(data or []),
             "fixed_args": fixed_args,
         },
-        **kwargs
+        **kwargs,
     )
 
 _PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]

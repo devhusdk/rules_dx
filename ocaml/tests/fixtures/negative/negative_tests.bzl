@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:analysis_actions.bzl", "single_action")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
 
 visibility("private")
 
@@ -84,5 +86,53 @@ def ocaml_archive_test(name, target, members, outs):
         target_under_test = target,
         members = members,
         outs = outs,
+        target_compatible_with = LINUX_X86_64,
+    )
+
+def _toolchain_options_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "CompileOCamlModule")
+    argv = action.argv if action else []
+    options = ["-bin-annot", "-g", "-noassert", "-opaque", "-short-paths"]
+    asserts.equals(env, ctx.attr.expected, [arg for option in options for arg in [option, "-no" + option] if arg in argv])
+    return analysistest.end(env)
+
+_toolchain_options_test = analysistest.make(
+    _toolchain_options_impl,
+    attrs = {"expected": attr.string_list()},
+    config_settings = {"//command_line_option:compilation_mode": "opt"},
+)
+
+def ocaml_toolchain_options_test(name, target, expected):
+    """Checks which options with a -no form reach the compiler of a module in an optimized build."""
+    _toolchain_options_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        expected = expected,
+        target_compatible_with = LINUX_X86_64,
+    )
+
+_bytecode_path_mapped_test = path_mapped_actions_rule({_EMITTER: "vm"})
+
+def ocaml_bytecode_path_mapped_test(name, target, mnemonic):
+    """Checks the bytecode action with mnemonic is path mapped."""
+    _bytecode_path_mapped_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        mnemonics = [mnemonic],
+        target_compatible_with = LINUX_X86_64,
+    )
+
+_native_path_mapped_test = path_mapped_actions_rule({_EMITTER: "sys"})
+
+def ocaml_native_path_mapped_test(name, target, mnemonic):
+    """Checks the native action with mnemonic is path mapped."""
+    _native_path_mapped_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        mnemonics = [mnemonic],
         target_compatible_with = LINUX_X86_64,
     )

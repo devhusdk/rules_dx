@@ -3,11 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude BenchTest.php
 # gazelle:exclude Runfiles.php
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//php:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//php:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",

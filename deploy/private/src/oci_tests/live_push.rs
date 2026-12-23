@@ -1,15 +1,24 @@
 use super::fixtures::{FAKE_SECRET, oci_save};
 use super::layout::oci_layout_json;
+use crate::Env;
 use crate::http;
+use crate::oci::OciChecks;
 use crate::oci::OciPush;
+use crate::oci::OciTarget;
 use crate::oci::oci_build_layout;
 use crate::oci::oci_declared_image_id;
 use crate::oci::oci_live_push_to;
+use crate::oci::oci_main;
+#[cfg(unix)]
+use crate::oci_scan::ScanMode;
 use crate::registry;
+#[cfg(unix)]
+use crate::signing::ImageSigning;
 use crate::test_support::FAKE_TOKEN;
 use crate::test_support::FakeChallenge;
 use crate::test_support::FakeConfig;
 use crate::test_support::FakeRegistry;
+use crate::test_support::HangupServer;
 use crate::test_support::oci_test_layer;
 use crate::test_support::scratch_dir;
 use dx_testing::CommandExt as _;
@@ -174,6 +183,99 @@ fn oci_live_push_stops_before_manifest_on_blob_failure() {
             .iter()
             .all(|request| !request.path.contains("/manifests/"))
     );
+}
+
+fn live_main(dir: &Path, host: &str, tag: &str, checks: &OciChecks, vars: &[(&str, &str)]) -> i32 {
+    let runfiles = dx_testing::path_text(dir);
+    let env: Env = [("DX_DEPLOY_LIVE", "1"), ("RUNFILES_DIR", &runfiles)]
+        .iter()
+        .chain(vars)
+        .copied()
+        .collect();
+    let target = OciTarget {
+        registry: host,
+        repository: "demo/app",
+        tag,
+        platform: "linux/amd64",
+    };
+    let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+    oci_main(&env, "image.tar", &target, checks, &argv)
+}
+
+const APPROVED: [(&str, &str); 3] = [
+    ("OCI_PUBLISH_APPROVED", "1"),
+    ("OCI_API_USER", "me"),
+    ("OCI_API_TOKEN", FAKE_SECRET),
+];
+
+#[test]
+fn a_live_run_reaches_the_registry_only_when_every_gate_passes() {
+    let scratch = scratch_dir();
+    let layers = [oci_test_layer(false)];
+    drop(oci_save(
+        scratch.path(),
+        "image.tar",
+        &layers,
+        "linux/amd64",
+    ));
+    let server = HangupServer::start();
+    let launch = |tag: &str, vars: &[(&str, &str)]| {
+        live_main(
+            scratch.path(),
+            &server.host,
+            tag,
+            &OciChecks::default(),
+            vars,
+        )
+    };
+    for missing in 0..APPROVED.len() {
+        let mut vars = APPROVED.to_vec();
+        let (name, _) = vars.remove(missing);
+        assert_eq!(launch("1.2.3", &vars), 1, "without {name}");
+        assert!(!server.reached(), "without {name}");
+    }
+    assert_eq!(launch("0.0.0", &APPROVED), 1);
+    assert!(!server.reached());
+    assert_eq!(launch("1.2.3", &APPROVED), 1);
+    assert!(server.reached());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_image_that_fails_a_check_never_reaches_the_registry() {
+    const FINDING: &str = r#"{"Results":[{"Vulnerabilities":[{"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","Severity":"HIGH"}]}]}"#;
+    let scratch = scratch_dir();
+    let dir = scratch.path();
+    let layers = [oci_test_layer(false)];
+    drop(oci_save(dir, "image.tar", &layers, "linux/amd64"));
+    let trivy = dir.join("trivy");
+    let trivy_text = dx_testing::path_text(&trivy);
+    let signing = |mode: &str| ImageSigning {
+        cosign_rloc: "absent-cosign".to_owned(),
+        mode: mode.to_owned(),
+        ..ImageSigning::default()
+    };
+    let key = [("COSIGN_KEY", "k")];
+    let clean = r#"{"Results":[]}"#;
+    for (name, scan, report, sign, extra, reached) in [
+        ("finding", ScanMode::Fail, FINDING, "off", &[][..], false),
+        ("broken scan", ScanMode::Fail, "{", "off", &[], false),
+        ("clean", ScanMode::Fail, clean, "off", &[], true),
+        ("warning", ScanMode::Warn, FINDING, "off", &[], true),
+        ("no identity", ScanMode::Off, clean, "required", &[], false),
+        ("no cosign", ScanMode::Off, clean, "required", &key, false),
+    ] {
+        dx_testing::executable_script(&trivy, &format!("#!/bin/sh\ncat <<'EOF'\n{report}\nEOF\n"));
+        let checks = OciChecks {
+            scan,
+            signing: signing(sign),
+            ..OciChecks::default()
+        };
+        let vars = [&APPROVED, &[("DX_TRIVY", trivy_text.as_str())][..], extra].concat();
+        let server = HangupServer::start();
+        assert_eq!(live_main(dir, &server.host, "1.2.3", &checks, &vars), 1);
+        assert_eq!(server.reached(), reached, "{name}");
+    }
 }
 
 #[test]

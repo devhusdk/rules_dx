@@ -1,0 +1,6 @@
+# Why: sqlfluff caps click below 8.5, and check-jsonschema in ../pyproject.toml needs 8.5 or newer.
+[project]
+name = "dx-sqlfluff"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["sqlfluff>=4.4.0,<5"]

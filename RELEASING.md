@@ -28,27 +28,40 @@ It sets the version in:
 - `cli/shim/src/protocol.rs`: `SHIM_VERSION`
 - `<dir>/tests/consumer/consumer.MODULE.bazel`: the `rules_dx` `bazel_dep` that `dx init` writes, where the fixture keeps its own module
 
-It also points these pins at a commit of `main`, and refreshes `tools/ci/starter_pin.sha256`:
+It also points these pins at a commit of `main`:
 
 - `cli/adopt/src/scaffold/workflow.rs`: `CONSUMER_WORKFLOW_PIN`, the `reusable-consumer.yml` commit that `dx init` writes
 - `examples/docs-ci/caller.yml` and `docs/github-ci.md`: the `reusable-docs.yml` commit
 - `reusable-consumer.yml` and `reusable-docs.yml`: the `assert-no-secret`, `remote-cache-helper` and `free-disk-report` action pins
 
-The commit is `origin/main` unless you pass `--workflow-ref <commit>`.
+The commit is `origin/main` unless you pass `--workflow-ref <commit>`. If its reusable workflows or GitLab template differ from your checkout, the command changes nothing and names the file. Merge your version to `main` or update your checkout, run `git fetch origin main` (or `git fetch origin <commit>`), then run it again.
 
 Open a pull request with the result and merge it to `main`.
 
 ## 3. Tag the release commit
 
-Tag the merged bump commit and push the tag:
+Check the merged bump commit, then tag it and push the tag:
 
 ```sh
 git fetch origin
+git switch --detach <commit>
+bazel run //deploy/private/release:bump_version -- --check
 git tag v0.0.1 <commit>
 git push origin v0.0.1
 ```
 
 The release workflow checks that `MODULE.bazel`, `cli/prebuilt/pins.bzl` and both constants in `cli/adopt/src/version.rs` say `0.0.1`. If one does not, it fails with `land the version bump first`.
+
+It also runs `bump_version -- --check` again. `--check` fails when the reusable workflows or the GitLab template changed on `main` after you ran `bump_version`, and names the file. Run step 2 again on the current `main`, merge the result and repeat this step with the new commit.
+
+If you already pushed the tag, delete it first:
+
+```sh
+git push origin --delete v0.0.1
+git tag -d v0.0.1
+```
+
+Keep the draft from step 4 if you have one: after you push the new tag, go on with step 5.
 
 The `source` job also fails when `MODULE.bazel` overrides a `bazel_dep`, such as a rule-set module like `rules_php`, with `local_path_override` or `git_override`. The error names the module. Depend on its released version in the BCR before you tag.
 
@@ -85,7 +98,7 @@ It fails when:
 - the draft already holds a different file with the same name: delete that file from the draft
 - the draft holds a file the release does not list: delete that file from the draft
 - a file does not match its attestation
-- a rebuilt prebuilt tool differs from its pin in `cli/prebuilt/prebuilt.json`: the error names the tool and both sha256s; fix the recipe or re-pin the tool before you release
+- a rebuilt prebuilt tool differs from its pin in `cli/prebuilt/prebuilt.json`: the error names the tool and both sha256s; fix the recipe, or re-pin the tool on a branch with `gh workflow run prebuilt.yml --ref main -f branch=<branch>` and merge it, before you release
 
 After you fix the cause, run the workflow again with the same command.
 
@@ -103,7 +116,7 @@ CI on that pull request fails when `main` builds a runtimes archive other than t
 
 Open the draft on GitHub, check the notes and files, and publish it.
 
-Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1` and that the tools are the prebuilt downloads. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
+Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1`, that the tools are the prebuilt downloads, and that the Go packages driver can load a Go file of the project. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
 
 ```sh
 gh workflow run release-consumer.yml -f tag=v0.0.1

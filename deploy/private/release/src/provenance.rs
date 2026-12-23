@@ -1,5 +1,3 @@
-use core::fmt;
-
 use serde::Deserialize;
 
 pub(crate) const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
@@ -49,31 +47,17 @@ pub(crate) struct Statement {
     pub subject: Vec<Subject>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProvenanceError {
+    #[error("provenance builder.id '{id}' is not an allowlisted workflow identity: {detail}")]
     Builder { id: String, detail: String },
+    #[error("provenance missing SLSA v1 predicate")]
     PredicateType,
+    #[error("provenance missing in-toto Statement v1")]
     StatementType,
+    #[error("provenance missing subject digest {digest} for {base}")]
     Subject { digest: String, base: String },
 }
-
-impl fmt::Display for ProvenanceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::StatementType => f.write_str("provenance missing in-toto Statement v1"),
-            Self::PredicateType => f.write_str("provenance missing SLSA v1 predicate"),
-            Self::Subject { digest, base } => {
-                write!(f, "provenance missing subject digest {digest} for {base}")
-            }
-            Self::Builder { id, detail } => write!(
-                f,
-                "provenance builder.id '{id}' is not an allowlisted workflow identity: {detail}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ProvenanceError {}
 
 pub(crate) fn statement_error(
     statement: &Statement,

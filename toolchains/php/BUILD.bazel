@@ -39,6 +39,13 @@ toolchain(
 )
 
 toolchain(
+    name = "r97_exec_php_windows_arm64",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    toolchain = "@dx_php_toolchains__windows_arm64//:toolchain",
+    toolchain_type = "@rules_dx//php:exec_toolchain_type",
+)
+
+toolchain(
     name = "r97_exec_php_windows_x86_64",
     exec_compatible_with = platform_constraints("windows_x86_64"),
     toolchain = "@dx_php_toolchains__windows_x86_64//:toolchain",
@@ -63,6 +70,13 @@ toolchain(
     name = "r97_target_macos_arm64",
     target_compatible_with = platform_constraints("macos_arm64"),
     toolchain = "@dx_php_toolchains__macos_arm64//:toolchain",
+    toolchain_type = "@rules_dx//php:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_windows_arm64",
+    target_compatible_with = platform_constraints("windows_arm64"),
+    toolchain = "@dx_php_toolchains__windows_arm64//:toolchain",
     toolchain_type = "@rules_dx//php:toolchain_type",
 )
 

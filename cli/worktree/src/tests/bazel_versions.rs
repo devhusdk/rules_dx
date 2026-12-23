@@ -221,15 +221,13 @@ fn reclaim_drops_unpinned_bazel_versions_while_the_disk_is_low() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("low");
-    assert!(reclaimed.removed);
     assert!(!old.exists());
     assert!(pinned.exists());
     assert!(
         reclaimed
-            .warning
             .message
             .contains("removed 1 Bazel version(s) no checkout names"),
         "{}",
-        reclaimed.warning.message
+        reclaimed.message
     );
 }

@@ -261,7 +261,7 @@ fn consumer_cargo_set_launch_failure_keeps_the_widen() {
     harness.io_error = true;
     seed_cargo_set(&harness);
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
-    assert_eq!(code, 1i32, "{err}");
+    assert_eq!(code, dx_error::EXIT_INFRA, "{err}");
     assert!(err.contains("update_failed"), "{err}");
     assert!(err.contains("widen kept"), "{err}");
     assert_eq!(

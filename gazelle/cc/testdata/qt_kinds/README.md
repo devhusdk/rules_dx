@@ -13,3 +13,11 @@ only `qt_cc_library` and `qt_cc_test`.
 
 The `modules` directory includes `<QtWidgets/QWidget>` and holds a `Q_OBJECT` header,
 so the library gets `modules = ["core", "widgets"]` and the header moves to `moc_hdrs`.
+
+The `moc` directory starts with a `Q_OBJECT` header in `hdrs`, a removed header in
+`moc_hdrs` and a module no include names. The header moves, the removed one goes and
+the extra module stays. The `user` directory includes that header and gets the library
+in `deps`.
+
+The `window` directory holds a handwritten `qt_cc_binary` that owns its `moc_hdrs`, so
+no library is generated.

@@ -4,11 +4,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":mode.bzl", "zig_release_fast")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//tools/ci:__pkg__",
-    "//zig:__subpackages__",
-])
+package(default_visibility = ["//zig:__subpackages__"])
 
 exports_files([
     "bench_run.rs",
@@ -25,7 +21,7 @@ zig_release_fast(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

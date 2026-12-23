@@ -1,8 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use core::error::Error;
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use core::mem;
 use documentation_ir::proto::{DocIr, Extension, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::sorted_shard;
@@ -14,49 +13,22 @@ use std::path::Path;
 const LANGUAGE: &str = "haskell";
 const KEY_CONFIG: &str = "haskell.config";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum HaskellExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("module '{module}' is not in the srcs manifest")]
     ModuleNotInManifest { module: String },
+    #[error("no *.txt Hoogle file in {dir}")]
     NoHoogleFile { dir: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("several *.txt files in {dir}")]
     SeveralHoogleFiles { dir: String },
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for HaskellExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::NoHoogleFile { ref dir } => write!(f, "no *.txt Hoogle file in {dir}"),
-            Self::SeveralHoogleFiles { ref dir } => write!(f, "several *.txt files in {dir}"),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::ModuleNotInManifest { ref module } => {
-                write!(f, "module '{module}' is not in the srcs manifest")
-            }
-            Self::InvalidIr(ref error) => {
-                f.write_str("invalid IR: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for HaskellExtractError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        if let Self::Read(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::Sources(ref error) = *self {
-            return Some(error);
-        }
-        if let Self::Write(ref error) = *self {
-            return Some(error);
-        }
-        None
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

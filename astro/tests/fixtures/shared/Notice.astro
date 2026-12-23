@@ -1,0 +1,15 @@
+---
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+<p class="notice">{text}</p>
+
+<style>
+  .notice {
+    color: navy;
+  }
+</style>

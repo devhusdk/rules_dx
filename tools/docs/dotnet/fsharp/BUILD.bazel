@@ -13,6 +13,7 @@ fsharp_binary(
     target_frameworks = [DOTNET_TOOL_FRAMEWORK],
     visibility = ["//tools/docs/dotnet:__pkg__"],
     deps = [
+        "//tools/docs/dotnet/csharp:reference_sdk",
         "@nuget.docs_fsharp//fsharp.compiler.service",
         "@nuget.docs_fsharp//fsharp.core",
         "@nuget.docs_fsharp//fsharp.formatting",
@@ -31,8 +32,16 @@ sh_binary(
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
+sh_binary(
+    name = "fsharp_api_runfiles_only",
+    srcs = ["//tools/docs/dotnet:runfiles_only_driver.sh"],
+    data = [":fsharp_api_upstream"],
+    visibility = ["//tools/docs/dotnet:__pkg__"],
+    deps = ["@bazel_tools//tools/bash/runfiles"],
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

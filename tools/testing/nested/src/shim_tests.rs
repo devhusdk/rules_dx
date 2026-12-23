@@ -67,6 +67,7 @@ fn install_shim_replaces_a_read_only_copy_and_skips_an_identical_one() {
     fs::create_dir_all(dst.parent().expect("parent")).expect("mkdir");
     fs::write(&dst, "old").expect("write");
     fs::set_permissions(&dst, readonly).expect("chmod");
+    dx_test_scratch::obey_permissions();
     fs::write(old_shim(&dst, 1), "stale").expect("write");
     install_shim(&src, &dst).expect("install");
     assert_eq!(fs::read_to_string(&dst).expect("read"), "new");

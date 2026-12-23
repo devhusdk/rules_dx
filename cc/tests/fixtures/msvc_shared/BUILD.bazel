@@ -22,7 +22,7 @@ exports_files([
 _MSVC_ONLY = ["@platforms//os:windows"]
 
 # Why: these tests #error under clang-cl.
-_CL_EXE_ONLY = _MSVC_ONLY + only_on(["//cc/private/toolchain:msvc_selected"])
+_CL_EXE_ONLY = _MSVC_ONLY + only_on(["//cc:msvc_selected"])
 
 cc_library(
     name = "greet_api",
@@ -88,8 +88,9 @@ cc_test(
 
 cc_test(
     name = "spaced_test",
-    srcs = ["dir with space/spaced_test.cc"],
+    srcs = ["dir with space/spaced test.cc"],
     target_compatible_with = _CL_EXE_ONLY,
+    deps = ["//cc/tests/fixtures/copts:spaced"],
 )
 
 cc_library(
@@ -120,7 +121,7 @@ cc_msvc_action_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

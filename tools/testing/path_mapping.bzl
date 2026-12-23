@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load(":analysis_actions.bzl", "actions_with_mnemonic")
 
-visibility(["//elixir/tests/conformance", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative"])
+visibility(["//apple/tests", "//elixir/tests/conformance", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen"])
 
 _OUTPUT_ROOT = "bazel-out/"
 
@@ -24,9 +24,13 @@ def _impl(ctx):
             asserts.equals(env, [], _configuration_paths(action.argv), "%s is path mapped but keeps configuration paths" % mnemonic)
     return analysistest.end(env)
 
-path_mapped_actions_test = analysistest.make(
-    _impl,
-    doc = "Fails unless every action with one of mnemonics is path mapped and keeps no configuration path in its arguments.",
-    attrs = {"mnemonics": attr.string_list(mandatory = True, doc = "The mnemonics to check; the target must have an action of each.")},
-    config_settings = {"//command_line_option:experimental_output_paths": "strip"},
-)
+def path_mapped_actions_rule(config_settings = {}):
+    """Returns the path_mapped_actions_test rule for a target analyzed with config_settings."""
+    return analysistest.make(
+        _impl,
+        doc = "Fails unless every action with one of mnemonics is path mapped and keeps no configuration path in its arguments.",
+        attrs = {"mnemonics": attr.string_list(mandatory = True, doc = "The mnemonics to check; the target must have an action of each.")},
+        config_settings = {"//command_line_option:experimental_output_paths": "strip"} | config_settings,
+    )
+
+path_mapped_actions_test = path_mapped_actions_rule()

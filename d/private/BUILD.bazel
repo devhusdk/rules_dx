@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("//core:cells.bzl", "tool_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
@@ -5,10 +6,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":kwargs.bzl", "PLATFORM_SUPPORT")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//config:__pkg__",
     "//d:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files([
@@ -23,6 +22,17 @@ exports_files([
     "libdparse.BUILD.bazel",
     "rules_d.BUILD.bazel",
 ])
+
+bool_setting(
+    name = "probe_flag",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "probe",
+    flag_values = {":probe_flag": "True"},
+    visibility = ["//visibility:public"],
+)
 
 alias(
     name = "dscanner",
@@ -39,7 +49,7 @@ dx_unavailable_tool(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

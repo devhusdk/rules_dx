@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_php_typecheck_ignores
+capability TYPECHECK
+stages 1
+stage phpstan classes=php sources=matrix/phpstan_ignores.php
+completed_rounds 1
+convergence STABLE
+initial 4
+initial ERROR phpstan phpstan/ignore.allLineErrors matrix/phpstan_ignores.php 149 149 fixable=false "Ignoring all errors on a line is not allowed. Use @phpstan-ignore with an identifier and a comment (in parentheses)."
+initial ERROR phpstan phpstan/return.type matrix/phpstan_ignores.php 149 149 fixable=false "Method Dx\\Math\\Ignores::all() should return int but returns string."
+initial ERROR phpstan phpstan/ignore.noComment matrix/phpstan_ignores.php 216 216 fixable=false "Ignore with identifier return.type has no comment. Explain why this ignore is necessary in parentheses after the identifier."
+initial ERROR phpstan phpstan/return.type matrix/phpstan_ignores.php 216 216 fixable=false "Method Dx\\Math\\Ignores::silent() should return int but returns string."
+terminal 4
+terminal ERROR phpstan phpstan/ignore.allLineErrors matrix/phpstan_ignores.php 149 149 fixable=false "Ignoring all errors on a line is not allowed. Use @phpstan-ignore with an identifier and a comment (in parentheses)."
+terminal ERROR phpstan phpstan/return.type matrix/phpstan_ignores.php 149 149 fixable=false "Method Dx\\Math\\Ignores::all() should return int but returns string."
+terminal ERROR phpstan phpstan/ignore.noComment matrix/phpstan_ignores.php 216 216 fixable=false "Ignore with identifier return.type has no comment. Explain why this ignore is necessary in parentheses after the identifier."
+terminal ERROR phpstan phpstan/return.type matrix/phpstan_ignores.php 216 216 fixable=false "Method Dx\\Math\\Ignores::silent() should return int but returns string."
+replacements 0

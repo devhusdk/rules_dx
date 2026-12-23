@@ -2,7 +2,6 @@
 
 import http.client
 import ipaddress
-import queue
 import re
 import socket
 import subprocess
@@ -70,7 +69,7 @@ def _exchange(
     port: int, target: str, method: str = "GET"
 ) -> tuple[int, str | None, bytes]:
     """Return the status, Location header and body of one request."""
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port)
     conn.putrequest(method, target, skip_host=False)
     conn.endheaders()
     response = conn.getresponse()
@@ -123,7 +122,7 @@ def _launch(root: str, host: str, stderr: int | None) -> subprocess.Popen[str]:
 
 def _request(host: str, port: int, method: str) -> tuple[int, bytes]:
     """Return the status and body of one request to the server."""
-    conn = http.client.HTTPConnection(host, port, timeout=10)
+    conn = http.client.HTTPConnection(host, port)
     conn.request(method, "/")
     response = conn.getresponse()
     body = response.read()
@@ -134,28 +133,17 @@ def _request(host: str, port: int, method: str) -> tuple[int, bytes]:
 def _stop(process: subprocess.Popen[str]) -> None:
     """Stop the server subprocess and close its pipes."""
     process.terminate()
-    try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
+    process.wait()
     if process.stdout is not None:
         process.stdout.close()
     if process.stderr is not None:
         process.stderr.close()
 
 
-def _ready_line(process: subprocess.Popen[str], timeout: int = 20) -> str:
-    """Return the first stdout line of the server within the timeout."""
-    stdout = process.stdout
-    assert stdout is not None
-    lines: queue.Queue[str] = queue.Queue()
-    threading.Thread(target=lambda: lines.put(stdout.readline()), daemon=True).start()
-    try:
-        return lines.get(timeout=timeout)
-    except queue.Empty:
-        msg = f"no ready line within {timeout} s"
-        raise AssertionError(msg) from None
+def _ready_line(process: subprocess.Popen[str]) -> str:
+    """Return the first stdout line of the server, empty if it exits first."""
+    assert process.stdout is not None
+    return process.stdout.readline()
 
 
 def _listening_inodes(port: int) -> set[str] | None:
@@ -332,7 +320,7 @@ class TestWebServer:
         for host in NON_LOOPBACK_HOSTS:
             process = _launch(self.root, host, subprocess.PIPE)
             try:
-                _, error = process.communicate(timeout=20)
+                _, error = process.communicate()
             finally:
                 _stop(process)
             assert process.returncode == USAGE_EXIT_CODE

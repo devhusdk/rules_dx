@@ -7,7 +7,7 @@ load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "work_file")
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo", "OCamlLibraryInfo", "OCamlModuleInfo")
 
-visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
+visibility(["//ocaml/private"])
 
 def _members(targets):
     libraries = [target[OCamlLibraryInfo] for target in targets if OCamlLibraryInfo in target]
@@ -53,7 +53,7 @@ def _ocaml_library_impl(ctx):
     return [
         DefaultInfo(files = depset([archive]), runfiles = ctx.runfiles().merge_all(merged.runfiles)),
         OCamlArchiveInfo(archive = archive),
-        OCamlLibraryInfo(name = ctx.label.name, manifest = members.manifest, ofiles = members.ofiles),
+        OCamlLibraryInfo(manifest = members.manifest, ofiles = members.ofiles),
         OCamlDepsInfo(
             sigs = deps_depset(transitive = deps.sigs),
             cli_link_deps = link_order,

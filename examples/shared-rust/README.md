@@ -57,10 +57,9 @@ dx test //apple/tests/fixtures/shared_core:core_build_test
 
 ```sh
 dx deploy //examples/shared-rust:tasks_deploy
-dx deploy --apply //examples/shared-rust:tasks_deploy
 ```
 
-`tasks_deploy` is an `archive_deploy` of `tasks`. `--apply` checks the
-tarball against its checksum and copies it into the workspace root.
+`tasks_deploy` is an `archive_deploy` of `tasks`. It checks the tarball
+against its checksum and copies both into the workspace root.
 
 More checks, an independent consumer and the APK inspections are in [rust/tests/fixtures/shared_rust_checks](../../rust/tests/fixtures/shared_rust_checks/README.md).

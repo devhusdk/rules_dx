@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4391, bazelbuild/rules_rust#4413
+Why: Includes the fiat headers from the crate root, because cl.exe opens `../../third_party/fiat/...` without collapsing the `..` parts and the path passes 260 characters under the build script runfiles. Applied to rules_dx's own `dx_crates` and not exported to consumers.
 diff --git a/build.rs b/build.rs
 --- a/build.rs
 +++ b/build.rs

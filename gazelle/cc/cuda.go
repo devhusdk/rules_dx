@@ -33,7 +33,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 				continue
 			}
 			for _, attr := range []string{"srcs", "hdrs"} {
-				for _, f := range r.AttrStrings(attr) {
+				for _, f := range common.LocalSources(args.File, r, attr) {
 					owned[f] = true
 				}
 			}
@@ -119,9 +119,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 		r.SetAttr("hdrs", hdrs)
 	}
 	r.SetAttr("gpu_archs", archs)
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		r.SetAttr("testonly", true)
-	}
+	common.MarkFixtureTestonly(args, r)
 	return language.GenerateResult{Gen: []*rule.Rule{r}, Imports: []any{common.WrapImportSet(imports)}}
 }
 

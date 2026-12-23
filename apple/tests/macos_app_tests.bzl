@@ -1,9 +1,20 @@
 """macOS application selection coverage."""
 
-load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_version")
 load("//apple/private/macos:app.bzl", "owner_relative_path")
-load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors")
-load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors", "macos_target")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "load_tests")
+
+def _entry_warnings_impl(env, actions):
+    compiles = [action for action in actions if action.mnemonic == "ObjcCompile"]
+    asserts.true(env, len(compiles) > 0, "no ObjcCompile action")
+    for action in compiles:
+        for flag in ["-Werror", "-Wimplicit-retain-self"]:
+            asserts.true(env, flag in action.argv, "{} is missing: {}".format(flag, " ".join(action.argv)))
+
+entry_warnings_test = actions_test(_entry_warnings_impl)
 
 visibility("private")
 
@@ -12,26 +23,23 @@ def _app(**kwargs):
     fields = [
         "arch",
         "bundle_id",
-        "deployment",
         "entitlements",
         "entry",
         "frameworks",
         "library",
+        "min_os",
         "plugins",
         "provisioning_profile",
         "resources",
         "srcs",
         "version",
-        "xcode_version",
     ]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     defaults = {
         "bundle_id": "com.example.ledger",
-        "deployment": "14.0",
         "library": "//ledger:ledger_rust",
         "srcs": ["main.m"],
         "version": "1.0",
-        "xcode_version": "16.2",
     }
     for key, value in defaults.items():
         if key not in kwargs:
@@ -41,7 +49,9 @@ def _app(**kwargs):
 def _app_checks():
     checks = []
     checks.append(expect_equal("clean app has no errors", macos_app_errors(_app()), []))
-    checks.append(expect_equal("ceiling deployment is clean", macos_app_errors(_app(deployment = "15.0")), []))
+    checks.append(expect_equal("min_os above the floor is clean", macos_app_errors(_app(min_os = {"macos": "15.0"})), []))
+    checks.append(expect_equal("an app without min_os builds for the floor", min_os_version("macos", {}), MIN_OS_FLOOR["macos"]))
+    checks.append(expect_equal("min_os sets the version an app builds for", min_os_version("macos", {"macos": "15"}), "15.0"))
     checks.append(expect_equal(
         "empty bundle id fails",
         macos_app_errors(_app(bundle_id = "")),
@@ -74,24 +84,19 @@ def _app_checks():
     ))
     checks.append(expect_equal("srcs alone is clean", macos_app_errors(_app(library = "")), []))
     checks.append(expect_equal(
-        "no deployment fails",
-        macos_app_errors(_app(deployment = "")),
-        ["apple_macos_app: deployment names the minimum macOS version"],
+        "freeform min_os fails",
+        macos_app_errors(_app(min_os = {"macos": "sonoma"})),
+        ["apple_macos_app: min_os macos \"sonoma\" is not a version string such as \"14.0\""],
     ))
     checks.append(expect_equal(
-        "freeform deployment fails",
-        macos_app_errors(_app(deployment = "sonoma")),
-        ["apple_macos_app: deployment 'sonoma' is not a dotted version"],
+        "min_os of another OS fails",
+        macos_app_errors(_app(min_os = {"ios": "18.0"})),
+        ["apple_macos_app: min_os names ios: use macos"],
     ))
     checks.append(expect_equal(
-        "deployment below the floor fails",
-        macos_app_errors(_app(deployment = "13.0")),
-        ["apple_macos_app: deployment '13.0' is below 14.0"],
-    ))
-    checks.append(expect_equal(
-        "deployment above the ceiling fails",
-        macos_app_errors(_app(deployment = "16.0")),
-        ["apple_macos_app: deployment '16.0' is above the Xcode 16 'macosx' ceiling 15.0"],
+        "min_os below the floor fails",
+        macos_app_errors(_app(min_os = {"macos": "13.0"})),
+        ["apple_macos_app: min_os macos 13.0 is below 14.0"],
     ))
     checks.append(expect_equal(
         "x86_64 fails",
@@ -108,16 +113,10 @@ def _app_checks():
         macos_app_errors(_app(entitlements = "ledger.entitlements")),
         ["apple_macos_app: building signs ad hoc only; signing is a separate operation"],
     ))
-    checks.append(expect_equal(
-        "Xcode 15.4 fails",
-        macos_app_errors(_app(xcode_version = "15.4")),
-        ["apple_macos_app: xcode '15.4' is outside 16"],
-    ))
-    checks.append(expect_equal(
-        "freeform Xcode fails",
-        macos_app_errors(_app(xcode_version = "latest")),
-        ["apple_macos_app: xcode_version 'latest' is not a dotted version"],
-    ))
+    checks.append(expect_equal("an app moves to macos_arm64", macos_target(["macos_arm64"]), ["macos_arm64"]))
+    checks.append(expect_equal("an app moves to a platform of your own", macos_target(["@@//:mac"]), ["@@//:mac"]))
+    for platforms in [[], ["macos_x86_64"], ["ios_arm64"], ["macos_arm64", "linux_x86_64"]]:
+        checks.append(expect_equal("an app stays in place for platforms {}".format(platforms), macos_target(platforms), []))
     checks.append(expect_equal("named plugins are clean", macos_plugin_errors(["Share.appex", "Helper.xpc"]), []))
     checks.append(expect_equal(
         "empty plugin fails",

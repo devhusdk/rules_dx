@@ -3,12 +3,12 @@ load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 # gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
 
-_WINDOWS = ["@platforms//os:windows"]
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
+
+_WINDOWS = ["@platforms//os:windows"]
 
 python_library(
     name = "first_party",
@@ -23,6 +23,31 @@ python_binary(
     main = "app.py",
     target_compatible_with = _WINDOWS,
     deps = [":first_party"],
+)
+
+python_binary(
+    name = "interrupted",
+    srcs = ["interrupted.py"],
+    main = "interrupted.py",
+    target_compatible_with = _WINDOWS,
+)
+
+python_test(
+    name = "ctrl_break_test",
+    size = "small",
+    srcs = ["ctrl_break_test.py"],
+    args = [
+        "$(rootpath :interrupted)",
+        "$(rootpath interrupted.py)",
+    ],
+    data = [
+        "interrupted.py",
+        ":interrupted",
+    ],
+    imports = ["."],
+    main = "ctrl_break_test.py",
+    runner = "plain",
+    target_compatible_with = _WINDOWS,
 )
 
 python_test(
@@ -47,7 +72,7 @@ python_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

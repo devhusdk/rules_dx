@@ -1,13 +1,44 @@
 """Tests for terms_check."""
 
+import hashlib
 import json
 import tempfile
+import urllib.request
 from contextlib import redirect_stdout
-from io import StringIO
+from email.message import Message
+from io import BytesIO, StringIO
 from pathlib import Path
+from urllib.error import URLError
+from urllib.response import addinfourl
 
 import pytest
 import terms_check
+
+_TERMS = b"Terms & conditions"
+_PINNED = hashlib.sha256(_TERMS).hexdigest()
+_EDITED = hashlib.sha256(b"New terms").hexdigest()
+_CHANGED = (
+    f"terms changed: https://example.com/edited (pinned {_PINNED}, now {_EDITED})"
+)
+_FAILED = "fetch failed: https://example.com/gone: <urlopen error host is down>"
+_USAGE_ERROR = 2
+
+
+def _serve(request: urllib.request.Request, timeout: float) -> addinfourl:
+    """Answer like the licence hosts, without a network."""
+    assert timeout > 0
+    pages = {
+        "https://example.com/plain": ("text/plain", _TERMS),
+        "https://example.com/page": ("text/html", b"<p>Terms &amp;\n conditions</p>"),
+        "https://example.com/edited": ("text/plain", b"New terms"),
+    }
+    if request.full_url not in pages:
+        msg = "host is down"
+        raise URLError(msg)
+    content_type, body = pages[request.full_url]
+    headers = Message()
+    headers["Content-Type"] = content_type
+    return addinfourl(BytesIO(body), headers, request.full_url)
 
 
 class TestTermsCheck:
@@ -40,3 +71,62 @@ class TestTermsCheck:
         """Check html bodies hash their visible text only."""
         body = b"<html><style>p{}</style><p>Terms &amp;\n conditions</p></html>"
         assert terms_check.terms_text(body, "text/html") == b"Terms & conditions"
+
+    @pytest.mark.parametrize(
+        ("report", "code"),
+        [
+            pytest.param(
+                {"page": "unchanged", "plain": "unchanged"}, 0, id="same terms"
+            ),
+            pytest.param(
+                {"edited": _CHANGED, "plain": "unchanged"},
+                1,
+                id="changed terms before unchanged ones",
+            ),
+            pytest.param(
+                {"gone": _FAILED, "plain": "unchanged"},
+                1,
+                id="failed fetch before unchanged terms",
+            ),
+        ],
+    )
+    def test_main_reports_every_licence(
+        self,
+        report: dict[str, str],
+        code: int,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Check one changed or unreachable licence fails the whole run."""
+        monkeypatch.setattr(urllib.request, "urlopen", _serve)
+        source = tmp_path / "pins.json"
+        source.write_text(
+            json.dumps(
+                {
+                    path: {
+                        "url": f"https://example.com/{path}",
+                        "terms_sha256": _PINNED,
+                    }
+                    for path in report
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert terms_check.main(["terms_check.py", str(source)]) == code
+        assert capsys.readouterr().out.splitlines() == [
+            f"{name}: {line}" for name, line in report.items()
+        ]
+
+    def test_a_run_without_licences_is_an_error(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Check a missing argument or an empty pin file exits 2."""
+        source = tmp_path / "pins.json"
+        source.write_text("{}", encoding="utf-8")
+        assert terms_check.main(["terms_check.py"]) == _USAGE_ERROR
+        assert terms_check.main(["terms_check.py", str(source)]) == _USAGE_ERROR
+        assert capsys.readouterr().err.splitlines() == [
+            "usage: terms_check.py <core/licenses/pins.json>",
+            f"terms_check: no licence entries found in {source}",
+        ]

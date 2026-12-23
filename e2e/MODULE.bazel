@@ -7,7 +7,7 @@ bazel_dep(name = "rules_dx", dev_dependency = True)
 
 bazel_dep(name = "aspect_rules_js", version = "3.6.1")
 
-include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel", dev_dependency = True)
 
 local_path_override(
     module_name = "rules_dx",
@@ -38,6 +38,8 @@ cargo.from_cargo(
 )
 cargo.annotation(
     build_script_env = {
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",

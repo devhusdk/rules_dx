@@ -1,9 +1,17 @@
 use super::support::STREAM_BUDGET;
+#[cfg(unix)]
+use crate::lifecycle::backend;
 use crate::lifecycle::{
     CleanupBudget, Tree, WITHDRAW_SIGNAL, settle_owned_tree, withdraw_leftover,
 };
+#[cfg(unix)]
+use crate::procs_tests::zombie_child;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as _;
+#[cfg(unix)]
+use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 
 const FAKE_TREE: Tree = Tree {
@@ -60,5 +68,28 @@ fn a_tree_that_outlives_the_graceful_wait_is_killed() {
 fn a_tree_that_ends_in_the_graceful_wait_is_not_killed() {
     let _tree = fake_tree(0);
     settle_owned_tree(&FAKE_TREE, 7, STREAM_BUDGET);
+    assert!(FAKE_SENT.lock().unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tree_of_zombies_is_neither_asked_to_withdraw_nor_killed() {
+    let _fork = dx_testing::forking();
+    let _tree = fake_tree(0);
+    let tree = Tree {
+        alive: backend::tree_alive,
+        ..FAKE_TREE
+    };
+    let budget = CleanupBudget {
+        graceful: Duration::ZERO,
+        forced: Duration::ZERO,
+        drain: Duration::ZERO,
+    };
+    let mut child = zombie_child(Command::new(dx_testing::process_probe()).process_group(0));
+    let target = child.id().cast_signed().saturating_neg();
+    let asked = withdraw_leftover(&tree, target);
+    settle_owned_tree(&tree, target, budget);
+    drop(child.wait());
+    assert!(!asked);
     assert!(FAKE_SENT.lock().unwrap().is_empty());
 }

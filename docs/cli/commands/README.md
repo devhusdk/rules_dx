@@ -30,27 +30,29 @@ A few Bazel words you will see on this page:
   `//...` is every target in the workspace.
 
 `dx <command> --help` prints the full flag list for one command.
+[Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html) lists
+the flags of every command on one page.
 
 ## Commands
 
-- [`dx build`](build-test-coverage.md): build targets.
-- [`dx test`](build-test-coverage.md): run tests.
-- [`dx coverage`](build-test-coverage.md): collect LCOV coverage.
+- [`dx build`](build.md): build targets.
+- [`dx test`](test.md): run tests.
+- [`dx coverage`](coverage.md): collect LCOV coverage.
 - [`dx bench`](bench.md): run `dx-bench` tests and print their numbers.
 - [`dx fetch`](fetch.md): download what targets need, for offline builds.
-- [`dx run`](build-test-coverage.md): build and run a target.
+- [`dx run`](run.md): build and run a target.
 - [`dx deploy`](deploy.md): dry run one deploy target or every release deployment in a pattern, or publish one with `--apply`.
 - [`dx lint`](quality.md): run linters.
 - [`dx typecheck`](quality.md): run type checkers.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
-- [`dx clean`](clean.md): reset the rebuildable state in `.dx/local`.
+- [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
-- [`dx security`](audit-update.md): run the security audit.
-- [`dx license`](audit-update.md): run the license audit.
-- [`dx update`](audit-update.md): update dependencies.
+- [`dx security`](audit.md): run the security audit.
+- [`dx license`](audit.md): run the license audit.
+- [`dx update`](update.md): check, list and apply dependency updates. [Dependency sets](dependency-sets.md) lists what it can update.
 - [`dx docs`](docs.md): build and serve the docs site.
 - [`dx fuzz`](fuzz.md): run fuzz targets for a time budget.
 - [`dx init`](init.md): set up a workspace.
@@ -114,16 +116,18 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
-`dx watch` takes the flags of the command it watches.
+`dx watch` passes some of these to the command it watches. See
+[`dx watch`](watch.md#flags).
 
 ## Reports
 
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
-already exist.
+already exist. Two reports with the same path fail before anything runs.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif
@@ -159,6 +163,10 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
+- An `error` event has a `file` when the problem is in one, such as a `dx.toml`
+  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
+  is relative to the workspace root. A file outside the workspace has its
+  absolute path.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
@@ -264,7 +272,7 @@ In CI, dx ignores `DX_OUTPUT`. Flags still work.
 ## Global Shim
 
 The shim is the global `dx` binary you put on your PATH. Build it from
-`//cli/shim`, or install it from a release. It runs the dx version your
+`//cli/shim:dx_shim_bin`, or install it from a release. It runs the dx version your
 workspace names, and never edits the workspace.
 
 ```sh
@@ -275,19 +283,34 @@ dx shim where
 How it picks and runs dx:
 
 1. The version is `DX_VERSION` when set. Otherwise it is the version in the
-   single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
-   nearest `MODULE.bazel` above your current directory. It must be plain
-   semver. With no `MODULE.bazel` and no `DX_VERSION`, it is the shim's own
-   version, so `dx init` can start a project.
-2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
-   A cached binary runs with no network access.
-3. A missing binary is downloaded from the GitHub release and checked against
-   the release `.sha256` file. A binary that does not match is deleted and
-   never run.
-4. The shim builds dx from source with `bazel run @rules_dx//dx/launch:dx -- ...`
-   when a `local_path_override`, `git_override` or `archive_override` names
-   `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
-   several lines or is not a literal.
+   `bazel_dep` named `rules_dx` in the nearest `MODULE.bazel` above your
+   current directory, or in a file it includes. A `single_version_override`
+   with a `version` wins over the `bazel_dep`. With no `MODULE.bazel` and no
+   `DX_VERSION`, it is the shim's own version, so `dx init` can start a
+   project.
+2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
+   downloaded from the GitHub release when it is missing. A cached binary runs
+   with no network access.
+3. The shim runs only a binary with the expected sha256. The sha256 comes from
+   your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
+   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, it is built into
+   a released shim, and a shim you built yourself stops with an error. A
+   download with another sha256 is deleted. A cached binary that changed is
+   refused until you delete it.
+4. The shim runs `bazel run @rules_dx//dx/launch:dx -- ...` when it cannot tell
+   which release you use:
+   - `MODULE.bazel.lock` has no sha256 for the version. Bazel then checks dx
+     itself and updates the lock, so the next run uses the release binary.
+   - A `local_path_override`, `git_override`, `archive_override` or
+     `multiple_version_override` names `rules_dx`.
+   - The version is missing, computed, or not semver, such as `1.2.3.bcr.1`.
+   - `MODULE.bazel` has two `rules_dx` deps, a dep or override with a computed
+     name, or something the shim cannot read.
+
+   If your `bazel_dep` sets a `repo_name`, the shim uses that name in the label.
+   With no `bazel_dep` for `rules_dx`, Bazel cannot find dx either, so the shim
+   stops and prints the line to add.
+
    In the rules_dx repo itself, the shim always builds dx from source, as
    `dx/launch/shim.json` says, and skips Bazel when nothing changed since the
    last build. `dx worktree ...` is different: every checkout of the repo runs
@@ -296,7 +319,8 @@ How it picks and runs dx:
    `HEAD` has changed. In a slot, the shim runs the last one that built, and
    builds it only when there is none. So adding or releasing a slot never builds
    the slot's sources, and Bazel never runs in the main checkout.
-   `dx worktree prune` cleans these builds up.
+   `dx worktree prune` cleans these builds up. `dx --version` in a slot prints
+   the version in the slot's `MODULE.bazel` and builds nothing.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 
@@ -319,23 +343,25 @@ full dx ran directly. Put the shim on your PATH as `dx` instead.
 Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
-  version.
+  version. It needs `DX_SHA256`.
+- `DX_SHA256=<sha256>`: the sha256 of the `DX_VERSION` binary for your
+  platform. Copy it from `dx-sha256sums.txt` of that release.
 - `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
   `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
   (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
 - `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
   instead of the GitHub release. It must be `https://` with a host and no
-  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. With
-  `DX_VERSION`, the shim fully trusts this server and its `.sha256` files.
+  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. The
+  expected sha256 stays the same.
 
 Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 - `0`: success.
-- `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, a
-  relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`, or an unknown `dx shim`
-  command.
-- `1`: any other failure: no binary for your platform, a failed
-  download, a sha256 mismatch, or a cache it cannot write.
+- `2`: usage error: a bad `DX_VERSION`, a missing or bad `DX_SHA256`, a bad
+  `DX_RELEASE_BASE_URL`, a relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`,
+  or an unknown `dx shim` command.
+- `1`: any other failure: no `bazel_dep` for `rules_dx`, no binary for your
+  platform, a failed download, a sha256 mismatch, or a cache it cannot write.
 - Otherwise the exit code or signal is the dx binary's own.
 
 ## Main Entry Points
@@ -347,379 +373,15 @@ set `main`:
 2. Otherwise, the only file in `srcs`.
 3. Otherwise, the rule fails and asks you to set `main`.
 
+A `javascript_test` or `typescript_test` with `runner = "node"` always needs `main`.
+
 dx lints `main` with the target's sources, unless you set it to a label.
 
 ## Supported Surface
 
-`@rules_dx//dx/launch:dx` runs every command. You load rules from the files below. Every
-other file is private: do not load it or depend on it.
-
-rules_dx is tested with the Bazel that `.bazelversion` names.
-
-Language rules:
-
-- `@rules_dx//android:defs.bzl`: Android libraries.
-- `@rules_dx//ansible:defs.bzl`: Ansible.
-- `@rules_dx//api_spec:defs.bzl`: OpenAPI and AsyncAPI specs.
-- `@rules_dx//api_spec:proto.bzl`: `api_spec_protobuf_doc_shard` for Protobuf API docs.
-- `@rules_dx//apple:defs.bzl`: iOS apps, tests, frameworks and libraries, and macOS apps.
-- `@rules_dx//asciidoc:defs.bzl`: AsciiDoc.
-- `@rules_dx//astro:defs.bzl`: Astro.
-- `@rules_dx//avro:defs.bzl`: Avro.
-- `@rules_dx//bicep:defs.bzl`: Bicep.
-- `@rules_dx//capnproto:defs.bzl`: Cap'n Proto.
-- `@rules_dx//cc:defs.bzl`: C and C++.
-- `@rules_dx//cloudformation:defs.bzl`: CloudFormation.
-- `@rules_dx//cmake:defs.bzl`: CMake files.
-- `@rules_dx//core:defs.bzl`: CUE, Gherkin, HTML templates, Jsonnet, Jupyter, LaTeX, Nix, Pkl, Typst, XML, YAML.
-- `@rules_dx//csharp:defs.bzl`: C#.
-- `@rules_dx//cuda:defs.bzl`: CUDA.
-- `@rules_dx//d:defs.bzl`: D.
-- `@rules_dx//dart:defs.bzl`: Dart.
-- `@rules_dx//dockerfile:defs.bzl`: Dockerfiles.
-- `@rules_dx//elixir:defs.bzl`: Elixir.
-- `@rules_dx//erlang:defs.bzl`: Erlang.
-- `@rules_dx//flatbuffers:defs.bzl`: FlatBuffers.
-- `@rules_dx//flutter:defs.bzl`: Flutter.
-- `@rules_dx//fortran:defs.bzl`: Fortran.
-- `@rules_dx//fsharp:defs.bzl`: F#.
-- `@rules_dx//go:defs.bzl`: Go.
-- `@rules_dx//haskell:defs.bzl`: Haskell.
-- `@rules_dx//helm:defs.bzl`: Helm charts.
-- `@rules_dx//java:defs.bzl`: Java.
-- `@rules_dx//javascript:defs.bzl`: JavaScript.
-- `@rules_dx//julia:defs.bzl`: Julia.
-- `@rules_dx//kotlin:defs.bzl`: Kotlin.
-- `@rules_dx//kubernetes:defs.bzl`: Kubernetes.
-- `@rules_dx//lua:defs.bzl`: Lua.
-- `@rules_dx//make:defs.bzl`: Makefiles.
-- `@rules_dx//mdx:defs.bzl`: MDX.
-- `@rules_dx//ocaml:defs.bzl`: OCaml.
-- `@rules_dx//perl:defs.bzl`: Perl.
-- `@rules_dx//php:defs.bzl`: PHP.
-- `@rules_dx//powershell:defs.bzl`: PowerShell.
-- `@rules_dx//python:defs.bzl`: Python.
-- `@rules_dx//qt:defs.bzl`: Qt.
-- `@rules_dx//rego:defs.bzl`: Rego.
-- `@rules_dx//rst:defs.bzl`: reStructuredText.
-- `@rules_dx//ruby:defs.bzl`: Ruby.
-- `@rules_dx//rust:defs.bzl`: Rust.
-- `@rules_dx//scala:defs.bzl`: Scala.
-- `@rules_dx//sql:defs.bzl`: SQL.
-- `@rules_dx//svelte:defs.bzl`: Svelte.
-- `@rules_dx//swift:defs.bzl`: Swift.
-- `@rules_dx//terraform:defs.bzl`: Terraform.
-- `@rules_dx//thrift:defs.bzl`: Thrift.
-- `@rules_dx//typescript:defs.bzl`: TypeScript.
-- `@rules_dx//vue:defs.bzl`: Vue.
-- `@rules_dx//zig:defs.bzl`: Zig.
-
-Packaging and deploy:
-
-- `@rules_dx//android:defs.bzl`: APKs, App Bundles and adb.
-- `@rules_dx//appimage:defs.bzl`: AppImage bundles.
-- `@rules_dx//apple:defs.bzl`: signed iOS IPA export, macOS app signing and notarization, and the iOS simulator.
-- `@rules_dx//deploy:defs.bzl`: deploy rules, release archives and offline bundles.
-- `@rules_dx//msix:defs.bzl`: MSIX packages.
-
-Module extensions, for `use_extension` in `MODULE.bazel`:
-
-- `@rules_dx//core:extensions.bzl`: `dx_pins`, `dx_licenses` and `dx_prebuilt`.
-- `@rules_dx//android:extensions.bzl`: Android SDK and NDK toolchain.
-- `@rules_dx//apple:extensions.bzl`: the Xcode license gate for Apple rules.
-- `@rules_dx//cuda:extensions.bzl`: CUDA toolchain.
-- `@rules_dx//elixir:extensions.bzl`: Hex packages for Elixir.
-- `@rules_dx//msix:extensions.bzl`: MSIX tools.
-- `@rules_dx//powershell:extensions.bzl`: PowerShell Gallery modules.
-- `@rules_dx//qt:extensions.bzl`: Qt SDK.
-- `@rules_dx//<language>:extensions.bzl`: the language's own extensions, for
-  `ansible`, `avro`, `bicep`, `csharp`, `d`, `dart`, `dotnet`, `flutter`,
-  `fortran`, `go`, `haskell`, `java`, `julia`, `ocaml`, `perl`, `php`,
-  `ruby`, `swift` and `zig`.
-
-API docs:
-
-- `@rules_dx//<language>:defs.bzl`: the language's API doc shard, and
-  `rust_docs_site` for `rust`.
-- `@rules_dx//core:defs.bzl`: `docs_site`, which builds a docs site from API
-  doc shards, and the `lua_doc_shard` and `php_doc_shard` rules.
-
-Quality config:
-
-- `@rules_dx//core:defs.bzl`: native linter and formatter configs.
-
-### Rule names
-
-dx names rules `<language>_<kind>`, so `py_library` is `python_library`,
-`ts_project` is `typescript_library` and `kt_jvm_library` is `kotlin_library`.
-This table maps each upstream rule to the dx rule that wraps it. Rows with an
-empty upstream column are dx's own rules. rules_dx implements the Erlang and
-Elixir rules itself, so those rows only map the old labels: you don't need the
-upstream modules in `MODULE.bazel`.
-
-| Upstream load | Upstream rule | dx load | dx rule |
-| --- | --- | --- | --- |
-| `@rules_android//rules:rules.bzl` | `android_library` | `@rules_dx//android:defs.bzl` | `android_java_library` |
-| `@rules_kotlin//kotlin:android.bzl` | `kt_android_library` | `@rules_dx//android:defs.bzl` | `android_kotlin_library` |
-| `@rules_apple//apple:ios.bzl` | `ios_application` | `@rules_dx//apple:defs.bzl` | `apple_ios_app` |
-| `@rules_apple//apple:ios.bzl` | `ios_unit_test` | `@rules_dx//apple:defs.bzl` | `apple_ios_app_test` |
-| `@rules_apple//apple:apple.bzl` | `apple_xcframework` | `@rules_dx//apple:defs.bzl` | `apple_ios_xcframework` |
-| `@rules_apple//apple:apple.bzl` | `apple_dynamic_xcframework_import` | `@rules_dx//apple:defs.bzl` | `apple_dynamic_xcframework_import` |
-| `@rules_apple//apple:macos.bzl` | `macos_application` | `@rules_dx//apple:defs.bzl` | `apple_macos_app` |
-| `@rules_cc//cc:defs.bzl` | `cc_binary`, `cc_library`, `cc_test` | `@rules_dx//cc:defs.bzl` | `cc_binary`, `cc_library`, `cc_test` |
-| `@rules_cc//cc:objc_library.bzl` | `objc_library` | `@rules_dx//cc:defs.bzl` | `cc_objc_library` |
-| `@rules_dotnet//dotnet:defs.bzl` | `csharp_binary`, `csharp_library`, `csharp_test` | `@rules_dx//csharp:defs.bzl` | `csharp_binary`, `csharp_library`, `csharp_test` |
-| `@rules_cuda//cuda:defs.bzl` | `cuda_library`, `cuda_objects` | `@rules_dx//cuda:defs.bzl` | `cuda_library`, `cuda_objects` |
-| `@rules_d//d:defs.bzl` | `d_binary`, `d_library`, `d_test` | `@rules_dx//d:defs.bzl` | `d_binary`, `d_library`, `d_test` |
-| `@rules_elixir//:elixir_app.bzl` | `elixir_app` | `@rules_dx//elixir:defs.bzl` | `elixir_app` |
-| `@rules_elixir//:ex_unit_test.bzl` | `ex_unit_test` | `@rules_dx//elixir:defs.bzl` | `elixir_test` |
-| `@rules_erlang//:erlang_app.bzl` | `erlang_app`, `test_erlang_app` | `@rules_dx//erlang:defs.bzl` | `erlang_app`, `erlang_test_app` |
-| `@rules_erlang//:ct.bzl` | `ct_suite` | `@rules_dx//erlang:defs.bzl` | `erlang_ct_suite_test` |
-| `@rules_erlang//:erlang_bytecode2.bzl` | `erlang_bytecode` | `@rules_dx//erlang:defs.bzl` | `erlang_bytecode` |
-| `@rules_erlang//:escript.bzl` | `escript_archive` | `@rules_dx//erlang:defs.bzl` | `erlang_escript_archive` |
-| `@rules_erlang//:eunit2.bzl` | `eunit` | `@rules_dx//erlang:defs.bzl` | `erlang_eunit_test` |
-| `@rules_dotnet//dotnet:defs.bzl` | `fsharp_binary`, `fsharp_library`, `fsharp_test` | `@rules_dx//fsharp:defs.bzl` | `fsharp_binary`, `fsharp_library`, `fsharp_test` |
-| `@rules_go//go:def.bzl` | `go_binary`, `go_library`, `go_test` | `@rules_dx//go:defs.bzl` | `go_binary`, `go_library`, `go_test` |
-| `@rules_haskell//haskell:defs.bzl` | `haskell_binary`, `haskell_library`, `haskell_test` | `@rules_dx//haskell:defs.bzl` | `haskell_binary`, `haskell_library`, `haskell_test` |
-| `@rules_java//java:defs.bzl` | `java_binary`, `java_library`, `java_test` | `@rules_dx//java:defs.bzl` | `java_binary`, `java_library`, `java_test` |
-| `@aspect_rules_js//js:defs.bzl` | `js_binary` | `@rules_dx//javascript:defs.bzl` | `javascript_binary` |
-| `@aspect_rules_js//js:defs.bzl` | `js_library` | `@rules_dx//javascript:defs.bzl` | `javascript_library` |
-| `@aspect_rules_js//js:defs.bzl` | `js_test` | `@rules_dx//javascript:defs.bzl` | `javascript_test` |
-| `@aspect_rules_jest//jest:defs.bzl` | `jest_test` | `@rules_dx//javascript:defs.bzl` | `javascript_test` |
-| `@rules_julia//julia:defs.bzl` | `julia_binary`, `julia_library`, `julia_test` | `@rules_dx//julia:defs.bzl` | `julia_binary`, `julia_library`, `julia_test` |
-| `@rules_kotlin//kotlin:jvm.bzl` | `kt_jvm_binary`, `kt_jvm_library`, `kt_jvm_test` | `@rules_dx//kotlin:defs.bzl` | `kotlin_binary`, `kotlin_library`, `kotlin_test` |
-| `@rules_perl//perl:defs.bzl` | `perl_binary`, `perl_library`, `perl_test` | `@rules_dx//perl:defs.bzl` | `perl_binary`, `perl_library`, `perl_test` |
-| `@rules_powershell//powershell:defs.bzl` | `pwsh_binary`, `pwsh_library`, `pwsh_test` | `@rules_dx//powershell:defs.bzl` | `powershell_binary`, `powershell_library`, `powershell_test` |
-| `@rules_py//py:defs.bzl` | `py_binary` | `@rules_dx//python:defs.bzl` | `python_binary` |
-| `@rules_py//py:defs.bzl` | `py_library` | `@rules_dx//python:defs.bzl` | `python_library` |
-| `@rules_py//py:defs.bzl` | `py_test`, `py_pytest_test` | `@rules_dx//python:defs.bzl` | `python_test` |
-| `@rules_ruby//ruby:defs.bzl` | `rb_binary`, `rb_library`, `rb_test` | `@rules_dx//ruby:defs.bzl` | `ruby_binary`, `ruby_library`, `ruby_test` |
-| `@rules_rust//rust:defs.bzl` | `rust_binary`, `rust_library`, `rust_proc_macro`, `rust_shared_library`, `rust_static_library`, `rust_test` | `@rules_dx//rust:defs.bzl` | same names |
-| `@rules_scala//scala:scala.bzl` | `scala_binary`, `scala_library`, `scala_test` | `@rules_dx//scala:defs.bzl` | `scala_binary`, `scala_library`, `scala_test` |
-| `@aspect_rules_js//js:defs.bzl` | `js_binary` | `@rules_dx//typescript:defs.bzl` | `typescript_binary` |
-| `@aspect_rules_ts//ts:defs.bzl` | `ts_project` | `@rules_dx//typescript:defs.bzl` | `typescript_library` |
-| `@aspect_rules_js//js:defs.bzl` | `js_test` | `@rules_dx//typescript:defs.bzl` | `typescript_test` |
-| `@aspect_rules_jest//jest:defs.bzl` | `jest_test` | `@rules_dx//typescript:defs.bzl` | `typescript_test` |
-| `@aspect_rules_js//js:defs.bzl` | `js_library` | `@rules_dx//vue:defs.bzl` | `vue_library` |
-| `@rules_zig//zig:defs.bzl` | `zig_binary`, `zig_library`, `zig_test` | `@rules_dx//zig:defs.bzl` | `zig_binary`, `zig_library`, `zig_test` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_adb_install` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_adb_log` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_adb_start` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_apk` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_apk_set` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_check` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_sign` |
-|  |  | `@rules_dx//ansible:defs.bzl` | `ansible_library` |
-|  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_go_client` |
-|  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_library` |
-|  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_python_client` |
-|  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_rust_client` |
-|  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_typescript_client` |
-|  |  | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` |
-|  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
-|  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_sign` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_simulator_boot` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_simulator_install` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_simulator_launch` |
-|  |  | `@rules_dx//asciidoc:defs.bzl` | `asciidoc_library` |
-|  |  | `@rules_dx//astro:defs.bzl` | `astro_build` |
-|  |  | `@rules_dx//astro:defs.bzl` | `astro_doc_shard` |
-|  |  | `@rules_dx//astro:defs.bzl` | `astro_library` |
-|  |  | `@rules_dx//astro:defs.bzl` | `astro_test` |
-|  |  | `@rules_dx//avro:defs.bzl` | `avro_cc_library` |
-|  |  | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` |
-|  |  | `@rules_dx//avro:defs.bzl` | `avro_java_library` |
-|  |  | `@rules_dx//avro:defs.bzl` | `avro_library` |
-|  |  | `@rules_dx//bicep:defs.bzl` | `bicep_library` |
-|  |  | `@rules_dx//bicep:defs.bzl` | `bicep_registry_module` |
-|  |  | `@rules_dx//capnproto:defs.bzl` | `capnproto_cc_library` |
-|  |  | `@rules_dx//capnproto:defs.bzl` | `capnproto_java_library` |
-|  |  | `@rules_dx//capnproto:defs.bzl` | `capnproto_library` |
-|  |  | `@rules_dx//capnproto:defs.bzl` | `capnproto_rust_library` |
-|  |  | `@rules_dx//cc:defs.bzl` | `cc_bench` |
-|  |  | `@rules_dx//cc:defs.bzl` | `cc_doc_shard` |
-|  |  | `@rules_dx//cc:defs.bzl` | `cc_fuzz_test` |
-|  |  | `@rules_dx//cloudformation:defs.bzl` | `cloudformation_library` |
-|  |  | `@rules_dx//cmake:defs.bzl` | `cmake_library` |
-|  |  | `@rules_dx//csharp:defs.bzl` | `csharp_bench` |
-|  |  | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` |
-|  |  | `@rules_dx//csharp:defs.bzl` | `csharp_fuzz_test` |
-|  |  | `@rules_dx//csharp:proto.bzl` | `csharp_proto_library` |
-|  |  | `@rules_dx//cuda:defs.bzl` | `cuda_binary` |
-|  |  | `@rules_dx//cuda:defs.bzl` | `cuda_component_library` |
-|  |  | `@rules_dx//cuda:defs.bzl` | `cuda_doc_shard` |
-|  |  | `@rules_dx//cuda:defs.bzl` | `cuda_test` |
-|  |  | `@rules_dx//d:defs.bzl` | `d_bench` |
-|  |  | `@rules_dx//d:defs.bzl` | `d_doc_shard` |
-|  |  | `@rules_dx//d:defs.bzl` | `d_fuzz_test` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_bench` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_binary` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_codegen` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_config` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_library` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_package_metadata` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_test` |
-|  |  | `@rules_dx//dockerfile:defs.bzl` | `dockerfile_library` |
-|  |  | `@rules_dx//elixir:defs.bzl` | `elixir_bench` |
-|  |  | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` |
-|  |  | `@rules_dx//elixir:defs.bzl` | `elixir_escript_archive` |
-|  |  | `@rules_dx//elixir:defs.bzl` | `elixir_escript_headers` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_bench` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_erlc_opts` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_nif` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_release` |
-|  |  | `@rules_dx//erlang:defs.bzl` | `erlang_xrl_yrl` |
-|  |  | `@rules_dx//flatbuffers:defs.bzl` | `flatbuffers_cc_library` |
-|  |  | `@rules_dx//flatbuffers:defs.bzl` | `flatbuffers_conform_test` |
-|  |  | `@rules_dx//flatbuffers:defs.bzl` | `flatbuffers_java_library` |
-|  |  | `@rules_dx//flatbuffers:defs.bzl` | `flatbuffers_library` |
-|  |  | `@rules_dx//flatbuffers:defs.bzl` | `flatbuffers_rust_library` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_android_app` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_application` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_font` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_font_family` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_gen_l10n` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_ios_app` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_library` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_test` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_web_app` |
-|  |  | `@rules_dx//flutter:defs.bzl` | `flutter_web_bundle` |
-|  |  | `@rules_dx//fortran:defs.bzl` | `fortran_binary` |
-|  |  | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` |
-|  |  | `@rules_dx//fortran:defs.bzl` | `fortran_library` |
-|  |  | `@rules_dx//fortran:defs.bzl` | `fortran_test` |
-|  |  | `@rules_dx//fsharp:defs.bzl` | `fsharp_bench` |
-|  |  | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` |
-|  |  | `@rules_dx//fsharp:defs.bzl` | `fsharp_fuzz_test` |
-|  |  | `@rules_dx//go:defs.bzl` | `go_bench` |
-|  |  | `@rules_dx//go:defs.bzl` | `go_doc_shard` |
-|  |  | `@rules_dx//go:defs.bzl` | `go_fuzz_test` |
-|  |  | `@rules_dx//haskell:defs.bzl` | `haskell_bench` |
-|  |  | `@rules_dx//haskell:defs.bzl` | `haskell_doc_shard` |
-|  |  | `@rules_dx//helm:defs.bzl` | `helm_library` |
-|  |  | `@rules_dx//java:defs.bzl` | `java_bench` |
-|  |  | `@rules_dx//java:defs.bzl` | `java_doc_shard` |
-|  |  | `@rules_dx//java:defs.bzl` | `java_fuzz_test` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_bench` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_doc_shard` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_fuzz_test` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_wasm_bindgen_library` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_app` |
-|  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_bundle` |
-|  |  | `@rules_dx//julia:defs.bzl` | `julia_bench` |
-|  |  | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` |
-|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve` |
-|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve_test` |
-|  |  | `@rules_dx//julia:defs.bzl` | `julia_standalone_binary` |
-|  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_bench` |
-|  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` |
-|  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_fuzz_test` |
-|  |  | `@rules_dx//kubernetes:defs.bzl` | `kubernetes_library` |
-|  |  | `@rules_dx//kubernetes:defs.bzl` | `kubernetes_schemas` |
-|  |  | `@rules_dx//lua:defs.bzl` | `lua_bench` |
-|  |  | `@rules_dx//lua:defs.bzl` | `lua_binary` |
-|  |  | `@rules_dx//lua:defs.bzl` | `lua_library` |
-|  |  | `@rules_dx//lua:defs.bzl` | `lua_test` |
-|  |  | `@rules_dx//make:defs.bzl` | `make_library` |
-|  |  | `@rules_dx//mdx:defs.bzl` | `mdx_build` |
-|  |  | `@rules_dx//mdx:defs.bzl` | `mdx_doc_shard` |
-|  |  | `@rules_dx//mdx:defs.bzl` | `mdx_library` |
-|  |  | `@rules_dx//mdx:defs.bzl` | `mdx_test` |
-|  |  | `@rules_dx//msix:defs.bzl` | `msix_package` |
-|  |  | `@rules_dx//msix:defs.bzl` | `msix_sign` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_bench` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_binary` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_doc_shard` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_dune_library` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_fuzz_test` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_lex` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_library` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_module` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_signature` |
-|  |  | `@rules_dx//ocaml:defs.bzl` | `ocaml_test` |
-|  |  | `@rules_dx//perl:defs.bzl` | `perl_bench` |
-|  |  | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` |
-|  |  | `@rules_dx//php:defs.bzl` | `php_bench` |
-|  |  | `@rules_dx//php:defs.bzl` | `php_binary` |
-|  |  | `@rules_dx//php:defs.bzl` | `php_library` |
-|  |  | `@rules_dx//php:defs.bzl` | `php_test` |
-|  |  | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard` |
-|  |  | `@rules_dx//python:defs.bzl` | `python_bench` |
-|  |  | `@rules_dx//python:defs.bzl` | `python_doc_shard` |
-|  |  | `@rules_dx//python:defs.bzl` | `python_fuzz_test` |
-|  |  | `@rules_dx//python:grpc.bzl` | `python_grpc_library` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_bundle` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_cc_binary` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_cc_library` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_cc_test` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_frameworks` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_qml_module` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_rust_cc_library` |
-|  |  | `@rules_dx//qt:defs.bzl` | `qt_rust_library` |
-|  |  | `@rules_dx//rego:defs.bzl` | `rego_library` |
-|  |  | `@rules_dx//rego:defs.bzl` | `rego_test` |
-|  |  | `@rules_dx//rst:defs.bzl` | `rst_library` |
-|  |  | `@rules_dx//ruby:defs.bzl` | `ruby_bench` |
-|  |  | `@rules_dx//ruby:defs.bzl` | `ruby_doc_shard` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_bench` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_binary` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_build_script` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_docs_site` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_fuzz_test` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_library` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_proc_macro` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_shared_library` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_static_library` |
-|  |  | `@rules_dx//rust:defs.bzl` | `rust_test` |
-|  |  | `@rules_dx//scala:defs.bzl` | `scala_bench` |
-|  |  | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` |
-|  |  | `@rules_dx//scala:defs.bzl` | `scala_fuzz_test` |
-|  |  | `@rules_dx//sql:defs.bzl` | `sql_library` |
-|  |  | `@rules_dx//svelte:defs.bzl` | `svelte_build` |
-|  |  | `@rules_dx//svelte:defs.bzl` | `svelte_doc_shard` |
-|  |  | `@rules_dx//svelte:defs.bzl` | `svelte_library` |
-|  |  | `@rules_dx//svelte:defs.bzl` | `svelte_test` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_bench` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_binary` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_doc_shard` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_fuzz_test` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_interop_hint` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_library` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_library_group` |
-|  |  | `@rules_dx//swift:defs.bzl` | `swift_test` |
-|  |  | `@rules_dx//terraform:defs.bzl` | `terraform_library` |
-|  |  | `@rules_dx//terraform:defs.bzl` | `terraform_provider` |
-|  |  | `@rules_dx//thrift:defs.bzl` | `thrift_cc_library` |
-|  |  | `@rules_dx//thrift:defs.bzl` | `thrift_java_library` |
-|  |  | `@rules_dx//thrift:defs.bzl` | `thrift_library` |
-|  |  | `@rules_dx//thrift:defs.bzl` | `thrift_rust_library` |
-|  |  | `@rules_dx//typescript:defs.bzl` | `typescript_bench` |
-|  |  | `@rules_dx//typescript:defs.bzl` | `typescript_config` |
-|  |  | `@rules_dx//typescript:defs.bzl` | `typescript_doc_shard` |
-|  |  | `@rules_dx//typescript:defs.bzl` | `typescript_fuzz_test` |
-|  |  | `@rules_dx//typescript:defs.bzl` | `typescript_playwright_test` |
-|  |  | `@rules_dx//typescript:proto.bzl` | `typescript_proto_library` |
-|  |  | `@rules_dx//vue:defs.bzl` | `vue_build` |
-|  |  | `@rules_dx//vue:defs.bzl` | `vue_doc_shard` |
-|  |  | `@rules_dx//vue:defs.bzl` | `vue_test` |
-|  |  | `@rules_dx//zig:defs.bzl` | `zig_bench` |
-|  |  | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` |
-
-These upstream Erlang attributes have no dx attribute of the same name:
-
-| Upstream rule | Attribute | Use instead |
-| --- | --- | --- |
-| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
-| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
-| `escript_archive` | `out` | The target name. The escript file is named after the target. |
-| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
-| `ct_suite` | `additional_beam` | `additional_srcs`, which compiles more modules with the suite, or an `erlang_app` in `deps`. |
-| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+[Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
+lists the files you can load, the rules in each, and the dx rule that replaces
+each upstream rule.
 
 ## Debuggers
 

@@ -1,6 +1,7 @@
 parameters:
     customRulesetUsed: true
     reportUnmatchedIgnoredErrors: true
+    reportIgnoresWithoutComments: true
     checkMaybeUndefinedVariables: true
     checkExtraArguments: true
     reportMagicMethods: true

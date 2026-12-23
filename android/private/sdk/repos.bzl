@@ -6,11 +6,9 @@ load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platfor
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("//core/pins:dx_android.bzl", "DATA")
 
-visibility(["//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
+visibility(["//android/private/library", "//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
 ANDROID_NDK_RELEASE = "r27"
-
-ANDROID_API_LEVEL = 31
 
 DEFAULT_PLATFORM_LEVEL = 34
 
@@ -384,9 +382,7 @@ def request_errors(request):
     errors = []
     if not request.enabled:
         return errors
-    if request.api_level != 0 and request.api_level < ANDROID_API_LEVEL:
-        errors.append("android: api_level " + str(request.api_level) + " is below " + str(ANDROID_API_LEVEL))
-    elif request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
+    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
         errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []

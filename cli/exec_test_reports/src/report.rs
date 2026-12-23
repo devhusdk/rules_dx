@@ -1,15 +1,15 @@
 use super::{
-    BTreeMap, BufReader, CODE_COVERAGE_BELOW_MINIMUM, CODE_COVERAGE_SOURCES,
-    CODE_COVERAGE_SOURCES_INCOMPLETE, CellAccount, Destination, Invocation, JunitCase, NoticeEvent,
-    OutputMode, Path, QueryRunner, Sources, StandardFormat, Streamed, TestCounts, TestEvents,
-    TestOutcome, WorkflowVerb, Write, collect_test_events, emit_built, filtered_notice, is_failed,
-    notice_event, output_locations, render_junit, report_event, report_failed, report_write_failed,
+    BTreeMap, BufReader, CellAccount, Destination, Invocation, JunitCase, NoticeEvent, OutputMode,
+    Path, QueryRunner, Sources, StandardFormat, Streamed, TestCounts, TestEvents, TestOutcome,
+    WorkflowVerb, Write, collect_test_events, emit_built, filtered_notice, is_failed, notice_event,
+    output_locations, render_junit, report_event, report_failed, report_write_failed,
     test_outcome_event, write_report_document,
 };
 use core::fmt::Write as _;
 use core::iter;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::failure::{report_next, report_problems};
 use dx_lcov::Disposition;
@@ -232,13 +232,7 @@ pub(super) fn announce_incomplete(
     if output == OutputMode::Json {
         emit_built(
             out,
-            dx_output::error_event(
-                ErrorCode::IncompleteResults.name(),
-                detail,
-                None,
-                None,
-                None,
-            ),
+            dx_output::error_event(ErrorCode::IncompleteResults, detail, None, None, None),
         )?;
     } else {
         report_problems(err, ErrorCode::IncompleteResults, &[detail.to_owned()]);
@@ -274,28 +268,27 @@ pub(super) fn coverage_threshold(
     let summary = if errors > 0 {
         let noun = if errors == 1 { "gap" } else { "gaps" };
         format!(
-            "{lines} in package {cell} has {errors} coverage source {noun} (see {CODE_COVERAGE_SOURCES_INCOMPLETE}); minimum {minimum}% (coverage_below_minimum)"
+            "{lines} on {cell} has {errors} coverage source {noun} (see {}); minimum {minimum}% (coverage_below_minimum)",
+            ErrorCode::CoverageSourcesIncomplete.name()
         )
     } else if eligible == 0 {
-        format!(
-            "no executable lines in the owned sources of package {cell} (coverage_below_minimum)"
-        )
+        format!("no executable lines in the owned sources on {cell} (coverage_below_minimum)")
     } else if threshold_ok {
-        format!("{lines} meets minimum {minimum}% in package {cell}")
+        format!("{lines} meets minimum {minimum}% on {cell}")
     } else {
-        format!("{lines} below minimum {minimum}% in package {cell} (coverage_below_minimum)")
+        format!("{lines} below minimum {minimum}% on {cell} (coverage_below_minimum)")
     };
     if output == OutputMode::Json {
         if !threshold_ok {
             emit_built(
                 out,
-                dx_output::error_event(CODE_COVERAGE_BELOW_MINIMUM, &summary, None, None, None),
+                dx_output::error_event(ErrorCode::CoverageBelowMinimum, &summary, None, None, None),
             )?;
         }
     } else {
         dx_output::write_stderr(err, format_args!("dx: {summary}\n"));
         if errors == 0 && !threshold_ok {
-            report_next(err, CODE_COVERAGE_BELOW_MINIMUM);
+            report_next(err, ErrorCode::CoverageBelowMinimum);
         }
     }
     Ok(threshold_ok)
@@ -414,40 +407,44 @@ pub(super) fn coverage_sources(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
-    let summary = account.summary();
     let errors: Vec<&String> = sources.invalid.iter().chain(&account.errors).collect();
-    let info: fn(&str, String) -> NoticeEvent = NoticeEvent::info;
-    let warning: fn(&str, String) -> NoticeEvent = NoticeEvent::warning;
-    let unavailable = sources
-        .tracked_unavailable
-        .iter()
-        .map(|why| (warning, CODE_COVERAGE_SOURCES, why));
-    let notices = iter::once((info, CODE_COVERAGE_SOURCES, &summary))
-        .chain(unavailable)
-        .chain(
-            errors
-                .iter()
-                .map(|message| (warning, CODE_COVERAGE_SOURCES_INCOMPLETE, *message)),
-        );
-    for (notice, code, message) in notices {
+    let coverage = iter::once(NoticeEvent::info(
+        NoticeCode::CoverageSources,
+        account.summary(),
+    ))
+    .chain(
+        sources
+            .tracked_unavailable
+            .iter()
+            .map(|why| NoticeEvent::warning(NoticeCode::CoverageSources, why.clone())),
+    );
+    for notice in coverage {
         match output {
-            OutputMode::Json if enforce && code == CODE_COVERAGE_SOURCES_INCOMPLETE => {
+            OutputMode::Json => emit_built(out, notice_event(&notice))?,
+            OutputMode::Text { .. } => {
+                dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
+            }
+            OutputMode::Diff => {}
+        }
+    }
+    let code = ErrorCode::CoverageSourcesIncomplete;
+    for message in &errors {
+        match output {
+            OutputMode::Json if enforce => {
                 emit_built(out, dx_output::error_event(code, message, None, None, None))?;
             }
             OutputMode::Json => {
-                emit_built(out, notice_event(&notice(code, message.clone())))?;
-            }
-            OutputMode::Text { .. } if code == CODE_COVERAGE_SOURCES => {
-                dx_output::write_stderr(err, format_args!("dx: {message}\n"));
+                let notice = NoticeEvent::warning(code, (*message).clone());
+                emit_built(out, notice_event(&notice))?;
             }
             OutputMode::Text { .. } => {
-                dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
+                dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));
             }
             OutputMode::Diff => {}
         }
     }
     if enforce && !errors.is_empty() && matches!(output, OutputMode::Text { .. }) {
-        report_next(err, CODE_COVERAGE_SOURCES_INCOMPLETE);
+        report_next(err, code);
     }
     Ok(errors.is_empty())
 }

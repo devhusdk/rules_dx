@@ -20,16 +20,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "cmake_library"
-  ],
   "quality": {
     "bzl": "cmake/private/quality:cmake.bzl",
-    "classes": [
-      "cmake"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "cmakelint",
@@ -43,13 +36,9 @@
     "file_names": [
       "CMakeLists.txt"
     ],
-    "aspects": {
-      "format": [
-        "real_cmake_format_aspect"
-      ],
-      "lint": [
-        "real_cmake_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   }
 }

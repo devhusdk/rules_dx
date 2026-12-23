@@ -1,10 +1,10 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
@@ -48,70 +48,40 @@ _qml_context_aspect = aspect(
 
 TOOLS = {
     "clang_format": {
-        "config": real_config_flag("//config:config_clang_format"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "cc",
     },
     "clang_syntax": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
-        "split_typecheck": True,
     },
     "clang_tidy": {
-        "config": real_config_flag("//config:config_clang_tidy"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
-        "split_typecheck": True,
     },
     "nvcc_syntax": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "cc",
-        "split_typecheck": True,
     },
     "qmlformat": {
-        "config": real_config_flag("//config:config_qmlformat"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
-        "shard": "cc",
     },
     "qmllint": {
-        "config": real_config_flag("//config:config_qmllint"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "cc",
-        "split_typecheck": True,
     },
 }
 
 SHARD_SPECS = {
-    "real_cc_format": {
-        "capability": "format",
-        "doc": "Additive C/C++ format family aspect (clang-format).",
-        "shard": "cc",
-    },
     "real_cc_lint": {
-        "capability": "lint",
-        "doc": "Additive C/C++ lint family aspect (clang-tidy).",
         "requires": [clang_syntax_aspect, _qml_context_aspect],
-        "shard": "cc",
     },
     "real_cc_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
         "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
-        "shard": "cc",
     },
 }
 
@@ -144,7 +114,7 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         inputs.append(info.diagnostics[i])
         stem = info.diagnostics[i].basename.rpartition(".")[0]
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/exit", info.statuses[i])
-        stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.drivers[i])
+        stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
 def _nvcc_syntax_hook(target, _ctx, _resolved, _capability, what, _shared):
@@ -180,6 +150,8 @@ def _cc_sources(target, ctx):
     hdrs = getattr(ctx.rule.files, "hdrs", None)
     non_arc_srcs = getattr(ctx.rule.files, "non_arc_srcs", None)
     if srcs == None and hdrs == None and non_arc_srcs == None:
+        if hasattr(ctx.rule.files, "rc_files"):
+            return struct(files = windows_resource_files(ctx.rule.files), error = "")
         return struct(files = [], error = "upstream cc target has no readable srcs, hdrs or non_arc_srcs; unsupported ownership is unchecked, not clean")
     files = []
     for group in [srcs, hdrs, non_arc_srcs]:
@@ -201,6 +173,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "cc",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

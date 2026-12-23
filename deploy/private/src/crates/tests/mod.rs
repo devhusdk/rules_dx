@@ -1,5 +1,7 @@
 mod api_check;
 mod cargo;
+#[cfg(unix)]
+mod deploy;
 mod manifest;
 mod registry;
 mod vendor;

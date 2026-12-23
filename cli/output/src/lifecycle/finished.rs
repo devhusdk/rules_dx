@@ -69,6 +69,10 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
                     let _unused151 = fields.insert("processes".to_owned(), processes);
                 }
                 if let Some(fields) = entry.as_object_mut() {
+                    if let Some(configured) = phase.configured_targets {
+                        let _unused155 =
+                            fields.insert("configured_targets".to_owned(), Value::from(configured));
+                    }
                     if let Some(critical) = phase.critical_path_ms {
                         let _unused153 =
                             fields.insert("critical_path_ms".to_owned(), Value::from(critical));

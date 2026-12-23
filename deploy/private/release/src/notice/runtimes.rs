@@ -120,7 +120,6 @@ mod tests {
         assert_eq!(render_section(&[]), "");
     }
 }
-use alloc::fmt;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -167,81 +166,29 @@ struct Doc {
     schema: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum RuntimesError {
-    BuildOnly {
-        name: String,
-    },
-    FileName {
-        path: PathBuf,
-    },
-    Hash {
-        path: PathBuf,
-        source: io::Error,
-    },
-    Io(PathIoError),
-    Json(serde_json::Error),
-    NoNotice {
-        name: String,
-    },
-    Notice(PathIoError),
+    #[error("inventory: runtime {name} is build_only and cannot ship")]
+    BuildOnly { name: String },
+    #[error("inventory: runtime file {} has no name", .path.display())]
+    FileName { path: PathBuf },
+    #[error("inventory: hash {}: {source}", .path.display())]
+    Hash { path: PathBuf, source: io::Error },
+    #[error("{0}")]
+    Io(#[source] PathIoError),
+    #[error("runtimes: {0}")]
+    Json(#[source] serde_json::Error),
+    #[error("inventory: app_local runtime {name} has no notice")]
+    NoNotice { name: String },
+    #[error("inventory: {0}")]
+    Notice(#[source] PathIoError),
+    #[error("inventory: runtime {name} has unsupported redistribution {redistribution:?}")]
     Redistribution {
         name: String,
         redistribution: String,
     },
-    Schema {
-        found: String,
-    },
-}
-
-impl fmt::Display for RuntimesError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BuildOnly { ref name } => {
-                write!(f, "inventory: runtime {name} is build_only and cannot ship")
-            }
-            Self::NoNotice { ref name } => {
-                write!(f, "inventory: app_local runtime {name} has no notice")
-            }
-            Self::Redistribution {
-                ref name,
-                ref redistribution,
-            } => write!(
-                f,
-                "inventory: runtime {name} has unsupported redistribution {redistribution:?}"
-            ),
-            Self::FileName { ref path } => {
-                write!(f, "inventory: runtime file {} has no name", path.display())
-            }
-            Self::Hash {
-                ref path,
-                ref source,
-            } => {
-                write!(f, "inventory: hash {}: {source}", path.display())
-            }
-            Self::Notice(ref source) => write!(f, "inventory: {source}"),
-            Self::Json(ref source) => write!(f, "runtimes: {source}"),
-            Self::Schema { ref found } => write!(f, "runtimes: schema {found:?}, want {SCHEMA:?}"),
-            Self::Io(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for RuntimesError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Hash { ref source, .. } => Some(source),
-            Self::Notice(ref source) | Self::Io(ref source) => Some(source),
-            Self::Json(ref source) => Some(source),
-            Self::BuildOnly { .. }
-            | Self::NoNotice { .. }
-            | Self::Redistribution { .. }
-            | Self::FileName { .. }
-            | Self::Schema { .. } => None,
-        }
-    }
+    #[error("runtimes: schema {found:?}, want {SCHEMA:?}")]
+    Schema { found: String },
 }
 
 #[inline]

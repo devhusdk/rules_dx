@@ -72,7 +72,7 @@ fn failure(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         .strip_prefix("yaml: line ")
         .and_then(|rest| rest.split_once(':'))
         .and_then(|(row, _)| row.parse::<u64>().ok())
-        .unwrap_or(1);
+        .unwrap_or(0);
     Ok(finding(
         TOOL,
         file,

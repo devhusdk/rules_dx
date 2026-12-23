@@ -41,18 +41,16 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "terraform_provider": {
+      "title": "This Terraform provider",
+      "reason": "the Terraform lock file has no archive of the provider for this platform"
+    }
+  },
   "pins": [],
-  "entry_points": [
-    "terraform_library",
-    "terraform_provider"
-  ],
   "quality": {
     "bzl": "terraform/private/quality:terraform.bzl",
-    "classes": [
-      "terraform"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "tflint",
@@ -64,16 +62,10 @@
       ".tf",
       ".tfvars"
     ],
-    "aspects": {
-      "format": [
-        "real_terraform_format_aspect"
-      ],
-      "lint": [
-        "real_terraform_lint_aspect"
-      ],
-      "typecheck": [
-        "real_terraform_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   }
 }

@@ -1,6 +1,6 @@
 use super::config_tools::argv_pairs;
 use super::fixtures::{
-    Fixture, Tool, capture, check_argv, edited, parsed, plan, planned_from, run, scratch_path,
+    Fixture, Tool, capture, check_argv, edited, parsed, plan, planned_from, scratch_path, step_run,
     tool_request,
 };
 use super::tools::{BUF, TY, TY_NOTEBOOK};
@@ -53,10 +53,11 @@ fn buf_lints_the_import_copy_and_compares_against_the_base_image() {
         request,
         root,
     };
-    let mut clean = capture(vec![
-        run(lint[1..].to_vec(), 0i32, Vec::new()),
-        run(breaking[1..].to_vec(), 0i32, Vec::new()),
-    ]);
+    let mut undeleted = step_run(&planned, 1, 100i32);
+    undeleted.stdout =
+        br#"{"type":"FILE_NO_DELETE","message":"Previously present file \"b.proto\" was deleted."}"#
+            .to_vec();
+    let mut clean = capture(vec![step_run(&planned, 0, 0i32), undeleted]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(
@@ -88,7 +89,7 @@ fn buf_checks_each_file_of_a_format_stage_and_builds_an_image_for_a_typecheck() 
 }
 
 #[test]
-fn buf_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+fn buf_refuses_a_config_it_cannot_use_before_any_spawn() {
     let (_dir, root, request) = tool_request(&BUF, "lint", "syntax = \"proto3\";\n");
     let bound = root.join("buf.yaml");
     fs::write(&bound, "version: v1\ndeps: &deps [a]\nuse: *deps\n").unwrap();
@@ -171,7 +172,7 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
         root,
     };
     let finding = "app/a.py:1:5: error[invalid-assignment] bad\n".to_owned();
-    let mut checked = run(step.argv[1..].to_vec(), 1i32, Vec::new());
+    let mut checked = step_run(&planned, 0, 1i32);
     checked.stdout = finding.into_bytes();
     let mut capture = capture(vec![checked]);
     capture.convergence = Convergence::Stable;
@@ -205,7 +206,7 @@ fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
         request,
         root,
     };
-    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    let mut clean = capture(vec![step_run(&planned, 0, 0i32)]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(
@@ -215,7 +216,7 @@ fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
 }
 
 #[test]
-fn ty_refuses_a_notebook_the_full_runner_refuses() {
+fn ty_refuses_a_notebook_that_is_not_json() {
     let notebook = Tool {
         class: "python",
         file: "app/n.ipynb",
@@ -231,7 +232,7 @@ fn ty_refuses_a_notebook_the_full_runner_refuses() {
 }
 
 #[test]
-fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+fn regal_refuses_a_config_it_cannot_use_before_any_spawn() {
     let rego = Tool {
         class: "rego",
         file: "a.rego",
@@ -264,7 +265,7 @@ fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
 }
 
 #[test]
-fn pmd_plans_one_dir_flag_per_file_as_the_full_runner_passes_them() {
+fn pmd_plans_one_dir_flag_per_file() {
     let java = Tool {
         class: "java",
         file: "a/A.java",

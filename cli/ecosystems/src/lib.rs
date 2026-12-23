@@ -88,6 +88,8 @@ struct LanguageRow {
     semver: bool,
     #[serde(default)]
     unmanaged_lockfiles: BTreeMap<String, String>,
+    #[serde(default)]
+    unmanaged_manifests: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -100,6 +102,8 @@ struct LanguageTable {
 #[serde(deny_unknown_fields)]
 struct Row {
     advisory_family: Option<String>,
+    #[serde(default)]
+    alt_lockfiles: Vec<String>,
     alt_manifests: Vec<String>,
     audit: bool,
     check: bool,
@@ -107,7 +111,6 @@ struct Row {
     graph_only: bool,
     #[serde(skip)]
     id: Option<Ecosystem>,
-    license_audit: bool,
     lock_required: bool,
     lockfiles: Option<Vec<String>>,
     #[serde(skip)]
@@ -324,10 +327,20 @@ impl Ecosystem {
         self.row().is_some_and(|row| row.graph_only)
     }
 
+    fn lock_names(self) -> impl Iterator<Item = &'static str> {
+        let hub = dx_families::hub(self.name());
+        self.lockfiles()
+            .iter()
+            .chain(self.row().map_or(&[][..], |row| &row.alt_lockfiles))
+            .chain(hub.and_then(|found| found.lock.as_ref()))
+            .chain(hub.and_then(|found| found.state.as_ref()))
+            .map(String::as_str)
+    }
+
     #[must_use]
     #[inline]
-    pub fn license_audit(self) -> bool {
-        self.row().is_some_and(|row| row.license_audit)
+    pub fn is_audited(self) -> bool {
+        self.row().is_some_and(|row| row.audit)
     }
 
     #[must_use]
@@ -352,6 +365,12 @@ impl Ecosystem {
     #[inline]
     pub fn manifest_name(self) -> &'static str {
         self.row().map_or("", |row| row.manifest.as_str())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn manifest_pattern(self) -> &'static str {
+        dx_families::hub(self.name()).map_or_else(|| self.manifest_name(), |hub| &hub.manifest)
     }
 
     #[must_use]
@@ -480,6 +499,52 @@ pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
         .find(|row| row.advisory_family.as_deref() == Some(family))?
         .osv_source
         .as_deref()
+}
+
+#[must_use]
+#[inline]
+pub fn name_matches(pattern: &str, name: &str) -> bool {
+    pattern.split_once('*').map_or_else(
+        || pattern == name,
+        |(prefix, suffix)| {
+            name.strip_prefix(prefix)
+                .is_some_and(|rest| rest.ends_with(suffix))
+        },
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn lock_owner(name: &str) -> Option<&'static str> {
+    Ecosystem::ALL
+        .into_iter()
+        .find(|ecosystem| ecosystem.lock_names().any(|lock| name_matches(lock, name)))
+        .map(Ecosystem::name)
+        .or_else(|| {
+            unmanaged_lockfiles()
+                .find(|known| name_matches(known.0, name))
+                .map(|known| known.1)
+        })
+}
+
+#[inline]
+pub fn manifest_ecosystems(name: &str) -> impl Iterator<Item = Ecosystem> {
+    let shared = name == Ecosystem::Bazel.manifest_name();
+    Ecosystem::ALL.into_iter().filter(move |ecosystem| {
+        !shared
+            && (name_matches(ecosystem.manifest_pattern(), name)
+                || ecosystem.alt_manifests().iter().any(|alt| alt == name))
+    })
+}
+
+#[must_use]
+#[inline]
+pub fn unmanaged_manifest(name: &str) -> Option<&'static str> {
+    language_rows()
+        .iter()
+        .flat_map(|row| &row.unmanaged_manifests)
+        .find(|known| name_matches(known.0, name))
+        .map(|known| known.1.as_str())
 }
 
 #[inline]

@@ -1,6 +1,6 @@
 use dx_lock::{Error, Outcome, Spec};
 use dx_lock_testing::FixtureFetch;
-use perl_lock::{Cpan, packages, parse_requires, parse_snapshot};
+use perl_lock::{Cpan, packages, parse_requires};
 
 const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\nrequires \"Clone::PP\", '== 1.09';\n";
 
@@ -80,12 +80,60 @@ fn requirements_become_distribution_deps() {
 
 #[test]
 fn a_module_outside_the_snapshot_is_refused() {
-    let _missing = packages("requires 'Moo';\n", SNAPSHOT).unwrap_err();
+    let error = packages("requires 'perl', '5.036';\nrequires 'Moo';\n", SNAPSHOT)
+        .expect_err("Moo is not pinned");
     assert_eq!(
-        parse_requires("requires 'A::B', '1';\n# requires 'C'\n"),
-        vec!["A::B"]
+        error.to_string(),
+        "Moo is in no distribution of the snapshot; run carton install"
     );
-    let _truncated = parse_snapshot("DISTRIBUTIONS\n").unwrap_err();
-    let _empty = parse_snapshot("# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n")
-        .unwrap_err();
+}
+
+#[test]
+fn a_cpanfile_requires_its_quoted_modules() {
+    assert_eq!(
+        parse_requires(
+            "requires 'A::B', '1';\non test => sub {\n  requires \"C\";\n};\n# requires 'D'\nrequires $module;\n"
+        ),
+        ["A::B", "C"]
+    );
+}
+
+#[test]
+fn a_snapshot_that_cannot_be_locked_says_why() {
+    const FORMAT: &str = "# carton snapshot format: version 1.0\n";
+    const PINNED: &str = "DISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n";
+    for (snapshot, want) in [
+        (
+            PINNED.to_owned(),
+            "is not a carton snapshot of format version 1.0",
+        ),
+        (format!("{FORMAT}DISTRIBUTIONS\n"), "pins no distribution"),
+        (
+            format!("{FORMAT}MODULES\n"),
+            "\"MODULES\" is not DISTRIBUTIONS",
+        ),
+        (
+            format!("{FORMAT}DISTRIBUTIONS\n    pathname: A/A-1.tar.gz\n"),
+            "\"pathname: A/A-1.tar.gz\" is outside a distribution",
+        ),
+        (
+            format!("{FORMAT}DISTRIBUTIONS\n      A 1\n"),
+            "\"A 1\" is outside a distribution",
+        ),
+        (
+            format!("{FORMAT}DISTRIBUTIONS\n  A-1\n"),
+            "A-1 has no pathname",
+        ),
+        (
+            format!("{FORMAT}DISTRIBUTIONS\n  A\n    pathname: A/A.tar.gz\n"),
+            "A has no version",
+        ),
+        (
+            format!("{FORMAT}{PINNED}  A-2\n    pathname: A/A-2.tar.gz\n"),
+            "A is pinned twice",
+        ),
+    ] {
+        let error = packages("", &snapshot).expect_err(want);
+        assert_eq!(error.to_string(), want);
+    }
 }

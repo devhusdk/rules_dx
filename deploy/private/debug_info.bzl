@@ -3,6 +3,7 @@
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("//core:native_coverage.bzl", "dx_toolchain_tool")
 load("//core:platform_key.bzl", "exe_name")
+load("//core/platforms:limits.bzl", "limit_by_os")
 
 visibility(["//deploy/private/symbols/fixture"])
 
@@ -69,7 +70,7 @@ _split = rule(
 
 def split_debug_info(name, binary, **kwargs):
     """Splits the debug info of a Linux cc_binary; build the symbols output group to get it."""
-    kwargs.setdefault("target_compatible_with", ["@platforms//os:linux"])
+    kwargs.setdefault("target_compatible_with", limit_by_os("cc_split_debug_info"))
     _split(name = name, binary = binary, **kwargs)
 
 _DSYM_FLAG = "//command_line_option:apple_generate_dsym"
@@ -152,7 +153,7 @@ _dsym_pair = rule(
 
 def dsym(name, binary, **kwargs):
     """Keeps the dSYM of a macOS cc_binary."""
-    kwargs.setdefault("target_compatible_with", ["@platforms//os:macos"])
+    kwargs.setdefault("target_compatible_with", limit_by_os("cc_dsym"))
     _dsym_pair(name = name, binary = binary, **kwargs)
 
 _FEATURES_FLAG = "//command_line_option:features"
@@ -228,5 +229,5 @@ _pdb_pair = rule(
 
 def pdb(name, binary, **kwargs):
     """Keeps the PDB of a Windows cc_binary."""
-    kwargs.setdefault("target_compatible_with", ["@platforms//os:windows"])
+    kwargs.setdefault("target_compatible_with", limit_by_os("cc_pdb"))
     _pdb_pair(name = name, binary = binary, **kwargs)

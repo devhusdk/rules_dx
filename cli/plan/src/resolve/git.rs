@@ -2,7 +2,9 @@ use std::path::Path;
 
 use dx_source_stamp::git::git_dir_of;
 
-use crate::resolve::QueryRunner;
+use crate::resolve::{QueryResult, QueryRunner};
+
+const NO_ANSWER_EXIT: i32 = 1;
 
 fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
     dx_error::DxError::infra(format!("git {what} failed: {detail}"))
@@ -53,6 +55,49 @@ pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, or run `git fetch origin <base>`".to_owned()
 }
 
+fn run_git(
+    git: &Path,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    verb: &str,
+    options: &[&str],
+) -> Result<QueryResult, dx_error::DxError> {
+    let mut argv = vec![git.to_string_lossy().into_owned(), verb.to_owned()];
+    argv.extend(options.iter().map(ToString::to_string));
+    runner
+        .run_query(&argv, workspace)
+        .map_err(|error| git_failure(verb, &error.to_string()))
+}
+
+#[inline]
+pub fn commit_of(
+    git: &Path,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    name: &str,
+) -> Result<String, dx_error::DxError> {
+    let spec = format!("{name}^{{commit}}");
+    let args = ["--verify", "--quiet", &spec];
+    let result = run_git(git, workspace, runner, "rev-parse", &args)?;
+    if !matches!(result.code, Some(0i32 | NO_ANSWER_EXIT)) {
+        return Err(git_failure(
+            "rev-parse",
+            &git_exit_detail(&result.stderr, result.code),
+        ));
+    }
+    let text = String::from_utf8_lossy(&result.stdout);
+    let commit = text.trim();
+    if !commit.is_empty() && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Ok(commit.to_owned());
+    }
+    if shallow_clone(workspace) {
+        return Err(dx_error::DxError::failure(missing_base_shallow_error()));
+    }
+    Err(dx_error::DxError::usage(format!(
+        "{name:?} does not name a commit; pass a branch, tag or commit that exists"
+    )))
+}
+
 #[inline]
 pub fn merge_base(
     git: &Path,
@@ -62,18 +107,15 @@ pub fn merge_base(
     second: &str,
 ) -> Result<String, dx_error::DxError> {
     use core::str;
-    let mut argv = vec![git.to_string_lossy().into_owned()];
-    argv.extend(
-        ["merge-base", first, second]
-            .iter()
-            .map(ToString::to_string),
-    );
-    let result = runner
-        .run_query(&argv, workspace)
-        .map_err(|error| git_failure("merge-base", &error.to_string()))?;
+    let result = run_git(git, workspace, runner, "merge-base", &[first, second])?;
     if result.code != Some(0i32) {
         if shallow_clone(workspace) {
             return Err(dx_error::DxError::failure(shallow_error()));
+        }
+        if result.code == Some(NO_ANSWER_EXIT) {
+            return Err(dx_error::DxError::usage(format!(
+                "{first} and {second} share no history"
+            )));
         }
         return Err(git_failure(
             "merge-base",

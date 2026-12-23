@@ -1,6 +1,12 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints", "platform_name")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+_OCI_TOOLS = [
+    "crane",
+    "regctl",
+]
 
 _WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
@@ -12,24 +18,10 @@ toolchain(
 )
 
 toolchain(
-    name = "crane_windows_arm64",
-    exec_compatible_with = _WINDOWS_ARM64,
-    toolchain = "@oci_crane_windows_amd64//:crane_toolchain",
-    toolchain_type = "@rules_oci//oci:crane_toolchain_type",
-)
-
-toolchain(
     name = "jq_windows_arm64",
     exec_compatible_with = _WINDOWS_ARM64,
     toolchain = "@jq_toolchains_windows_amd64//:jq_toolchain",
     toolchain_type = "@jq.bzl//jq/toolchain:type",
-)
-
-toolchain(
-    name = "regctl_windows_arm64",
-    exec_compatible_with = _WINDOWS_ARM64,
-    toolchain = "@oci_regctl_windows_amd64//:regctl_toolchain",
-    toolchain_type = "@rules_oci//oci:regctl_toolchain_type",
 )
 
 toolchain(
@@ -39,10 +31,35 @@ toolchain(
     toolchain_type = "@aspect_bazel_lib//lib:zstd_toolchain_type",
 )
 
+[
+    toolchain_type(
+        name = tool + "_toolchain_type",
+        visibility = ["//visibility:public"],
+    )
+    for tool in _OCI_TOOLS
+]
+
+[
+    toolchain(
+        name = "{}_{}".format(tool, host),
+        exec_compatible_with = platform_constraints(host),
+        toolchain = "@rules_oci//oci/private/toolchains:{}_{}".format(
+            tool,
+            platform_name(
+                EMULATED_BY.get(host, host),
+                "go",
+            ),
+        ),
+        toolchain_type = ":{}_toolchain_type".format(tool),
+    )
+    for tool in _OCI_TOOLS
+    for host in HOST_PLATFORMS
+]
+
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

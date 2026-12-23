@@ -1,7 +1,6 @@
-"""Analysis tests of the providers android_java_library and android_kotlin_library return."""
+"""Analysis tests of JVM libraries that build for Android."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_android//providers:providers.bzl", "AndroidIdeInfo", "AndroidLibraryAarInfo")
 load("@rules_java//java:defs.bzl", "JavaInfo")
 load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//java/tests:jvm_aspects.bzl", "jvm_check_aspect")
@@ -13,10 +12,6 @@ def _providers_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     asserts.true(env, JavaInfo in target, "%s has no JavaInfo" % target.label)
-    asserts.true(env, AndroidLibraryAarInfo in target, "%s has no AndroidLibraryAarInfo" % target.label)
-    asserts.true(env, AndroidIdeInfo in target, "%s has no AndroidIdeInfo" % target.label)
-    if AndroidIdeInfo in target:
-        asserts.false(env, target[AndroidIdeInfo].defines_android_resources, "%s defines Android resources" % target.label)
     asserts.equals(env, ctx.attr.kotlin, KtJvmInfo in target)
     if JavaInfo in target:
         jars = [jar.basename for jar in target[JavaInfo].runtime_output_jars]
@@ -31,7 +26,7 @@ _providers_test = analysistest.make(
 )
 
 def android_library_providers_test(name, library, kotlin, size = "small"):
-    """Asserts the Android library `library` of this package returns its JVM and Android providers."""
+    """Asserts the Android library `library` of this package returns its JVM providers."""
     _providers_test(
         name = name,
         size = size,
@@ -59,6 +54,15 @@ _opt_transition = transition(
     outputs = ["//command_line_option:compilation_mode"],
 )
 
+def _android_impl(_settings, _attr):
+    return {"//command_line_option:platforms": [str(Label("//android:arm64-v8a"))]}
+
+_android_transition = transition(
+    implementation = _android_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
 def _subjects(check_aspect, compiler):
     with_sdk = rule(
         implementation = _check_subject_impl,
@@ -70,15 +74,20 @@ def _subjects(check_aspect, compiler):
         doc = "Applies the %s check aspect alone to the library." % compiler,
         attrs = {"library": attr.label(mandatory = True, cfg = _opt_transition, aspects = [check_aspect])},
     )
-    return (with_sdk, without_sdk)
+    on_android = rule(
+        implementation = _check_subject_impl,
+        doc = "Applies the %s check aspect alone to the library built for Android." % compiler,
+        attrs = {"library": attr.label(mandatory = True, cfg = _android_transition, aspects = [check_aspect])},
+    )
+    return (with_sdk, without_sdk, on_android)
 
-(_javac_with_sdk_subject, _javac_without_sdk_subject) = _subjects(jvm_check_aspect, "javac")
-(_kotlinc_with_sdk_subject, _kotlinc_without_sdk_subject) = _subjects(kotlinc_check_aspect, "kotlinc")
+(_javac_with_sdk_subject, _javac_without_sdk_subject, _javac_on_android_subject) = _subjects(jvm_check_aspect, "javac")
+(_kotlinc_with_sdk_subject, _kotlinc_without_sdk_subject, _kotlinc_on_android_subject) = _subjects(kotlinc_check_aspect, "kotlinc")
 
 # Each check mnemonic comes from its own language's aspect.
 _SUBJECTS = {
-    "JavacCheck": (_javac_with_sdk_subject, _javac_without_sdk_subject),
-    "KotlincCheck": (_kotlinc_with_sdk_subject, _kotlinc_without_sdk_subject),
+    "JavacCheck": (_javac_with_sdk_subject, _javac_without_sdk_subject, _javac_on_android_subject),
+    "KotlincCheck": (_kotlinc_with_sdk_subject, _kotlinc_without_sdk_subject, _kotlinc_on_android_subject),
 }
 
 def _android_jar_inputs(env, mnemonic):
@@ -103,8 +112,14 @@ _without_sdk_test = analysistest.make(_without_sdk_impl, attrs = {"mnemonic": at
 
 def android_sdk_classpath_tests(name, library, mnemonic, size = "small"):
     """Asserts the `mnemonic` check of `library` gets android.jar only after android_sdk_aspect."""
-    (with_sdk_subject, without_sdk_subject) = _SUBJECTS[mnemonic]
+    (with_sdk_subject, without_sdk_subject, _) = _SUBJECTS[mnemonic]
     with_sdk_subject(name = name + "_with_sdk_subject", library = ":" + library, testonly = True)
     without_sdk_subject(name = name + "_without_sdk_subject", library = ":" + library, testonly = True)
     _with_sdk_test(name = name + "_with_sdk", size = size, target_under_test = name + "_with_sdk_subject", mnemonic = mnemonic)
     _without_sdk_test(name = name + "_without_sdk", size = size, target_under_test = name + "_without_sdk_subject", mnemonic = mnemonic)
+
+def android_platform_classpath_test(name, library, mnemonic, size = "small"):
+    """Asserts the `mnemonic` check of the wrapped `library` gets android.jar when it builds for Android."""
+    (_, _, on_android_subject) = _SUBJECTS[mnemonic]
+    on_android_subject(name = name + "_subject", library = ":" + library + "_upstream", testonly = True)
+    _with_sdk_test(name = name, size = size, target_under_test = name + "_subject", mnemonic = mnemonic)

@@ -7,12 +7,11 @@ mod types;
 use convert::{Settings, convert};
 use types::SCHEMA;
 
-use core::error::Error;
-use core::fmt;
 use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
 use std::path::Path;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}")]
 struct Duplicate {
     first: String,
     first_line: u64,
@@ -23,92 +22,34 @@ struct Duplicate {
     rel: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum PowershellExtractError {
-    ApiShape(serde_json::Error),
+    #[error("API JSON does not match {SCHEMA}: {0}")]
+    ApiShape(#[source] serde_json::Error),
+    #[error("{rel}: FunctionsToExport '{value}' must be '*' or a list")]
     BadFunctionsToExport { rel: String, value: String },
+    #[error("{rel}: RootModule '{root}' is a binary module, which is not supported")]
     BinaryRootModule { rel: String, root: String },
+    #[error(transparent)]
     DuplicateFunction(Box<Duplicate>),
+    #[error("{rel}: Export-ModuleMember -Function is not a literal list")]
     DynamicExport { rel: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error(transparent)]
     Io(PathIoError),
-    MalformedApi(serde_json::Error),
+    #[error("API JSON is malformed: {0}")]
+    MalformedApi(#[source] serde_json::Error),
+    #[error("the module exports no functions")]
     NoExports,
+    #[error("API JSON has no schema")]
     NoSchema,
+    #[error("{rel}: exports '{pattern}' but no source file defines it")]
     UndefinedExport { pattern: String, rel: String },
+    #[error("API JSON schema '{schema}' is not supported, expected '{SCHEMA}'")]
     UnsupportedSchema { schema: String },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for PowershellExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
-            Self::UnsupportedSchema { ref schema } => write!(
-                f,
-                "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
-            ),
-            Self::NoSchema => f.write_str("API JSON has no schema"),
-            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
-            Self::BinaryRootModule { ref rel, ref root } => write!(
-                f,
-                "{rel}: RootModule '{root}' is a binary module, which is not supported"
-            ),
-            Self::BadFunctionsToExport { ref rel, ref value } => write!(
-                f,
-                "{rel}: FunctionsToExport '{value}' must be '*' or a list"
-            ),
-            Self::DynamicExport { ref rel } => write!(
-                f,
-                "{rel}: Export-ModuleMember -Function is not a literal list"
-            ),
-            Self::UndefinedExport {
-                ref pattern,
-                ref rel,
-            } => write!(
-                f,
-                "{rel}: exports '{pattern}' but no source file defines it"
-            ),
-            Self::NoExports => f.write_str("the module exports no functions"),
-            Self::DuplicateFunction(ref duplicate) => {
-                let Duplicate {
-                    first,
-                    first_line,
-                    first_rel,
-                    line,
-                    name,
-                    reason,
-                    rel,
-                } = duplicate.as_ref();
-                write!(
-                    f,
-                    "{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}"
-                )
-            }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for PowershellExtractError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::MalformedApi(ref error) | Self::ApiShape(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::UnsupportedSchema { .. }
-            | Self::NoSchema
-            | Self::BinaryRootModule { .. }
-            | Self::BadFunctionsToExport { .. }
-            | Self::DynamicExport { .. }
-            | Self::UndefinedExport { .. }
-            | Self::NoExports
-            | Self::DuplicateFunction(_)
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -2,7 +2,11 @@ use crate::ModuleFile;
 use crate::include_rel;
 use crate::load_with_includes;
 use crate::load_with_includes_labeled;
+use crate::rules_dx_repo;
 use crate::rules_dx_repo_with;
+use dx_error::{DxError, Location};
+use dx_test_scratch::{tempdir, write};
+use std::fs;
 
 #[test]
 fn an_include_label_resolves_under_the_module_dir() {
@@ -92,6 +96,48 @@ fn nested_includes_load_in_order() {
 }
 
 #[test]
+fn a_problem_points_at_the_file_that_holds_it() {
+    let read = |label: &str| -> Result<String, DxError> {
+        Ok(match label {
+            "//deps:broken.MODULE.bazel" => "\n\nbazel_dep(name = \"a\",,)\n",
+            "//deps:computed.MODULE.bazel" => "x = 1\ninclude(x)\n",
+            "//deps:again.MODULE.bazel" => "\ninclude(\"//deps:again.MODULE.bazel\")\n",
+            other => panic!("read {other}"),
+        }
+        .to_owned())
+    };
+    for (root, file, line) in [
+        ("\nbazel_dep(name = \"a\",,)\n", "MODULE.bazel", 2),
+        ("\ninclude(x)\n", "MODULE.bazel", 2),
+        ("include(\"//deps:broken\")\n", "MODULE.bazel", 1),
+        (
+            "include(\"//deps:broken.MODULE.bazel\")\n",
+            "deps/broken.MODULE.bazel",
+            3,
+        ),
+        (
+            "include(\"//deps:computed.MODULE.bazel\")\n",
+            "deps/computed.MODULE.bazel",
+            2,
+        ),
+        (
+            "include(\"//deps:again.MODULE.bazel\")\n",
+            "deps/again.MODULE.bazel",
+            2,
+        ),
+    ] {
+        let error = load_with_includes(root, &read)
+            .expect_err("fails")
+            .into_error(|problem| problem);
+        assert_eq!(
+            error.location(),
+            Some(&Location::new(file).with_line(Some(line))),
+            "{root}"
+        );
+    }
+}
+
+#[test]
 fn an_included_parse_error_names_the_label_and_the_root_does_not() {
     let read = |_: &str| -> Result<String, String> { Ok("bazel_dep(".to_owned()) };
     let error = load_with_includes("include(\"//:a.MODULE.bazel\")\n", &read)
@@ -154,14 +200,16 @@ fn repo_name_comes_from_an_included_module_file() {
         "//deps:dx.MODULE.bazel" => Ok(DX_DEP.to_owned()),
         _ => missing(label),
     };
-    assert_eq!(rules_dx_repo_with(root, &read), "my_dx");
+    assert_eq!(rules_dx_repo_with(root, &read).as_deref(), Ok("my_dx"));
 }
 
 #[test]
 fn root_bazel_dep_wins_over_an_included_one() {
     let root = format!("{DX_DEP}include(\"//deps:dx.MODULE.bazel\")\n");
-    let read = |_: &str| Ok("bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n".to_owned());
-    assert_eq!(rules_dx_repo_with(&root, &read), "my_dx");
+    let read = |_: &str| {
+        Ok::<_, String>("bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n".to_owned())
+    };
+    assert_eq!(rules_dx_repo_with(&root, &read).as_deref(), Ok("my_dx"));
 }
 
 #[test]
@@ -172,25 +220,94 @@ fn nested_includes_are_followed() {
         "//deps:b.MODULE.bazel" => Ok(DX_DEP.to_owned()),
         _ => missing(label),
     };
-    assert_eq!(rules_dx_repo_with(root, &read), "my_dx");
+    assert_eq!(rules_dx_repo_with(root, &read).as_deref(), Ok("my_dx"));
 }
 
 #[test]
-fn unreadable_include_falls_back_to_the_root_file() {
+fn an_unreadable_include_matters_only_if_the_root_file_does_not_name_rules_dx() {
     let root = format!("{DX_DEP}include(\"//deps:gone.MODULE.bazel\")\n");
-    assert_eq!(rules_dx_repo_with(&root, &missing), "my_dx");
+    assert_eq!(rules_dx_repo_with(&root, &missing).as_deref(), Ok("my_dx"));
     let bare = "module(name = \"consumer\")\ninclude(\"//deps:gone.MODULE.bazel\")\n";
-    assert_eq!(rules_dx_repo_with(bare, &missing), "rules_dx");
+    assert_eq!(
+        rules_dx_repo_with(bare, &missing),
+        missing("//deps:gone.MODULE.bazel")
+    );
+}
+
+type RepoCase<'input> = (
+    &'input str,
+    Option<&'input [u8]>,
+    Option<&'input [u8]>,
+    &'input str,
+);
+
+#[test]
+fn the_repo_name_survives_odd_bytes_and_absent_files() {
+    let include = "include(\"//deps:dx.MODULE.bazel\")\n";
+    let latin1 = [b"# caf\xe9\n".as_slice(), DX_DEP.as_bytes()].concat();
+    let bom = ["\u{feff}", DX_DEP].concat();
+    let cases: [RepoCase<'_>; 7] = [
+        ("no MODULE.bazel", None, None, "rules_dx"),
+        ("plain", Some(DX_DEP.as_bytes()), None, "my_dx"),
+        ("not UTF-8", Some(&latin1), None, "my_dx"),
+        ("byte order mark", Some(bom.as_bytes()), None, "my_dx"),
+        (
+            "include that is not UTF-8",
+            Some(include.as_bytes()),
+            Some(&latin1),
+            "my_dx",
+        ),
+        (
+            "include with a byte order mark",
+            Some(include.as_bytes()),
+            Some(bom.as_bytes()),
+            "my_dx",
+        ),
+        ("absent include", Some(include.as_bytes()), None, "rules_dx"),
+    ];
+    for (case, module, included, want) in cases {
+        let scratch = tempdir("module-repo-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("deps")).expect(case);
+        for (name, content) in [("MODULE.bazel", module), ("deps/dx.MODULE.bazel", included)] {
+            if let Some(bytes) = content {
+                fs::write(root.join(name), bytes).expect(case);
+            }
+        }
+        assert_eq!(rules_dx_repo(root).expect(case), want, "{case}");
+    }
+}
+
+#[test]
+fn a_module_file_that_cannot_be_read_is_an_error_with_its_path() {
+    let scratch = tempdir("module-repo-");
+    let root = scratch.path();
+    let include = root.join("deps/dx.MODULE.bazel");
+    fs::create_dir_all(&include).expect("a directory as the include");
+    write(
+        root,
+        "MODULE.bazel",
+        "include(\"//deps:dx.MODULE.bazel\")\n",
+    )
+    .expect("module");
+    let include_error = rules_dx_repo(root).expect_err("unreadable include");
+    assert_eq!(include_error.path(), include);
+
+    let nested = root.join("nested");
+    let module = nested.join("MODULE.bazel");
+    fs::create_dir_all(&module).expect("a directory as the module file");
+    let module_error = rules_dx_repo(&nested).expect_err("unreadable module file");
+    assert_eq!(module_error.path(), module);
 }
 
 #[test]
 fn included_repo_name_must_be_valid() {
     let root = "module(name = \"consumer\")\ninclude(\"//deps:dx.MODULE.bazel\")\n";
     let read = |_: &str| {
-        Ok(
+        Ok::<_, String>(
             "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"a//b\")\n"
                 .to_owned(),
         )
     };
-    assert_eq!(rules_dx_repo_with(root, &read), "rules_dx");
+    assert_eq!(rules_dx_repo_with(root, &read).as_deref(), Ok("rules_dx"));
 }

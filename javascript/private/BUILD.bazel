@@ -11,7 +11,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = [
     "//:__pkg__",
     "//javascript:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files([
@@ -33,11 +32,14 @@ js_library(
 copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
-    visibility = ["//svelte:__subpackages__"],
+    visibility = [
+        "//astro:__subpackages__",
+        "//svelte:__subpackages__",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

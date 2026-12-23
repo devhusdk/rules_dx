@@ -1,5 +1,4 @@
 use super::common::{FileFinding, ParseError, rewrite_format};
-use crate::ColumnEncoding;
 
 #[inline]
 pub fn parse_qmlformat(
@@ -8,14 +7,7 @@ pub fn parse_qmlformat(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    rewrite_format(
-        "qmlformat",
-        stdout,
-        code,
-        input,
-        file,
-        ColumnEncoding::Scalars,
-    )
+    rewrite_format("qmlformat", stdout, code, input, file)
 }
 
 #[cfg(test)]

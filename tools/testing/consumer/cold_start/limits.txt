@@ -10,6 +10,9 @@ aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:type
 aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
 aspect_rules_ts check:astro check:javascript check:mdx check:svelte check:vue  # tsc checks these languages too
 bazel_skylib *  # every build fetches it, see go.txt
+dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
+dx_lang_settings *  # generated from the languages of the repo, no download
+dx_langs *  # generated from the lang.json files, no download
 dx_platforms *  # generated from the host, no download
 protobuf docs:api_spec  # an api_spec library can be a proto_library
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle

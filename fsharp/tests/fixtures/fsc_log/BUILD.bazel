@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -10,7 +11,7 @@ package(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -21,35 +22,43 @@ real_source_target(
 fsc_logs(
     name = "unused_logs",
     dep = ":fsc_log",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+fsc_logs(
+    name = "matrix_logs",
+    dep = ":fsc_matrix",
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 fsc_logs(
     name = "nullness_logs",
     dep = ":fsc_nullness",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 rebuilt_identical_test(
     name = "fsc_logs_identical_test",
     size = "small",
-    target = ":unused_logs",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":unused_logs"],
 )
 
 rust_test(
     name = "fsc_log_test",
     srcs = ["fsc_log_test.rs"],
     data = [
+        ":matrix_logs",
         ":nullness_logs",
         ":unused_logs",
     ],
     env = {
         "DX_FSC_LOG": "$(rootpath :unused_logs)",
+        "DX_FSC_MATRIX_LOGS": "$(rootpaths :matrix_logs)",
         "DX_FSC_NULLNESS_LOG": "$(rootpath :nullness_logs)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 
@@ -58,6 +67,16 @@ fsharp_library(
     testonly = True,
     # do not sort: F# compile order, dependencies first
     srcs = ["Unused.fs"],
+)
+
+fsharp_library(
+    name = "fsc_matrix",
+    testonly = True,
+    srcs = ["Matrix.fs"],
+    target_frameworks = [
+        "net8.0",
+        "net10.0",
+    ],
 )
 
 fsharp_library(

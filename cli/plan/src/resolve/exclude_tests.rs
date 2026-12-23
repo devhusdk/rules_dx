@@ -120,6 +120,24 @@ fn bazel_labels_put_negatives_before_kept_targets() {
 }
 
 #[test]
+fn a_tagged_query_keeps_a_manual_target_only_when_it_is_named() {
+    let resolved = ResolvedScope {
+        excluded: strings(&["//third_party/..."]),
+        kept: strings(&["//third_party/x:y"]),
+        ..scope(&["//...", "//app:b", "//third_party/x:y"])
+    };
+    assert_eq!(
+        tagged_query(&resolved, "dx-fuzz", str::to_owned),
+        concat!(
+            r#"attr(tags, "[\[ ]dx-fuzz[,\]]", ((set("//..." "//app:b") except set("//third_party/..."))"#,
+            r#" + set("//third_party/x:y")))"#,
+            r#" except (attr(tags, "[\[ ]manual[,\]]", (set("//...") except set("//third_party/...")))"#,
+            r#" except set("//app:b" "//third_party/x:y"))"#,
+        )
+    );
+}
+
+#[test]
 fn support_query_spares_tests_suites_and_named_labels() {
     assert_eq!(test_support_query(&scope(&["//a:b", "//a:c"])), None);
     assert_eq!(
@@ -157,7 +175,7 @@ fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
     assert_eq!(load(root).expect("load"), strings(&["//third_party/..."]));
     write(root, "dx.toml", "[scope]\nexclude = [\"third_party\"]\n").unwrap();
     let err = load(root).expect_err("bad pattern");
-    assert!(matches!(&err, ResolveError::Config { .. }), "{err}");
+    assert!(matches!(&err, ResolveError::Config(_)), "{err}");
     assert_eq!(
         err.to_string(),
         "dx.toml: invalid label pattern \"third_party\""

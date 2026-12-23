@@ -87,7 +87,7 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/Demo.kt", "package demo\n\nclass Demo\n")
 	fixture.Write(t, root, "pkg/demo/Main.kt", "package demo\n\nobject Main {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n")
-	existing := &rule.File{}
+	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("kotlin_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.kt"})
 	existing.Rules = append(existing.Rules, bin)

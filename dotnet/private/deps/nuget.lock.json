@@ -2783,10 +2783,10 @@
       {
         "archives": [
           {
-            "sha256": "3dd99888ebb53135f7f197c76c6d9fa489d7004fef450f6b4a8d4d351864d3c5",
+            "sha256": "671765a251c0fd59bed7081513a98bc6e491e7f2199fa120affd87174286a15e",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/google.protobuf/3.37.0/google.protobuf.3.37.0.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/google.protobuf/3.37.1/google.protobuf.3.37.1.nupkg"
             ]
           }
         ],
@@ -2795,13 +2795,13 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-bFAmnIGFFUbbtVOKwTfyuhtC0CU37xDEY2nYAsOKxhZ11Pb2Oi6+JDqmvXkVdwyYKU3VsnBH9uuWJGYw44g67A=="
+          "nuget_sha512": "sha512-ah+PMFXuwCspd3bFDYDWkj30QPiElkrUbo+DYJ35jugu2eE5B/CTWRZW/HXgt2Df2s7Ld37bKkehOcWe4FySbQ=="
         },
         "name": "Google.Protobuf",
         "provides": [
           "Google.Protobuf"
         ],
-        "version": "3.37.0"
+        "version": "3.37.1"
       },
       {
         "archives": [
@@ -4616,8 +4616,8 @@
     ]
   },
   "inputs": {
-    "paket.dependencies": "05db15495e2f141cbf38497e16867f5e854ce8222340617b6980c0d8b866c388",
-    "paket.lock": "70f5fd42081cc6ad36fe48c8b157c8356b33efc7b47b9dda4ff6cb6aeb0389d1"
+    "paket.dependencies": "401314c6077cc1c5a4627132a11eeae8df0b076c4312e230480d8854e9f97760",
+    "paket.lock": "8005c01f4e7761f28d83066088fadc1e3c1b080e06100dd21c11c91f3db878a5"
   },
   "packages": [],
   "schema": 1

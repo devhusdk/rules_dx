@@ -17,8 +17,6 @@ _AUDITED_PATCHES = USER_PATCHES + [
 
 _PATCH_DIRS = subpackages(include = ["*"])
 
-exports_files(["README.md"])
-
 rust_binary(
     name = "module_patches",
     srcs = ["module_patches.rs"],
@@ -50,32 +48,22 @@ run_binary(
     tool = ":module_patches",
 )
 
-py_binary(
-    name = "render",
-    srcs = ["render.py"],
-    main = "render.py",
-)
-
-python_test(
-    name = "render_unit_test",
-    srcs = [
-        "render.py",
-        "render_test.py",
-    ],
-    dep_group = "dx-python-tools-test",
-    imports = ["."],
-    deps = ["@dx_quality_pypi//pytest"],
-)
-
 python_test(
     name = "applied_patches_test",
     size = "small",
     srcs = ["applied_patches_test.py"],
-    data = [":module_patches.json"] + USER_PATCHES,
+    data = [
+        "overrides.bzl",
+        ":module_patches.json",
+        ":module_srcs",
+        "//core/quality/artifacts:pins.json",
+    ] + USER_PATCHES,
     dep_group = "dx-python-tools-test",
     env = {
         "MODULE_PATCHES": "$(rootpath :module_patches.json)",
+        "PATCHES_BZL": "$(rootpath overrides.bzl)",
         "PATCH_DIRS": " ".join(_PATCH_DIRS),
+        "PINS": "$(rootpath //core/quality/artifacts:pins.json)",
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in USER_PATCHES]),
     },
     imports = ["."],
@@ -144,23 +132,12 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
-genrule(
-    name = "readme_generated",
-    srcs = [
-        "README.md",
-        ":module_patches.json",
-    ],
-    outs = ["README.generated.md"],
-    cmd = "$(execpath :render) $(execpath :module_patches.json) $(execpath README.md) > $@",
-    tools = [":render"],
-)
-
 write_source_files(
     name = "update_generated",
     files = {
-        "README.md": ":readme_generated",
         "overrides.bzl": ":module_patches.bzl",
     },
+    visibility = ["//core/modules:__pkg__"],
 )
 
 user_patches_rs(name = "user_patches_rs")
@@ -183,17 +160,12 @@ rust_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",
         "users.bzl",
         "overrides.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

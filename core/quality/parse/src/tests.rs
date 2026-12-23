@@ -1,15 +1,18 @@
+use crate::clippy_fixes::ClippyFixes;
+use crate::delegated;
 use crate::{
-    Batch, Failed, Failure, Output, TOMBI_REPORT_REL, clamp_to_text, diagnose, parse_output,
-    replayed, without_scratch_root,
+    Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
+    ZANUDA_REPORT_REL, clamp_to_text, diagnose, parse_output, replayed, without_scratch_root,
 };
 use core::slice;
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_adapter::line_col_to_byte;
-use quality_exec_schema::schema::{ParseStage, Run};
+use quality_exec_schema::schema::{ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, tokenized};
-use quality_finding::common::{FileFinding, ParseError};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, unplaced};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
+use quality_plan_types::{DART_REPORT_REL, TOMBI_REPORT_REL};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -73,7 +76,14 @@ impl Staged {
         runs: &[Run],
         files: &BTreeMap<String, String>,
     ) -> Result<Vec<(String, Option<u64>, String)>, Failed> {
-        let found = diagnose(stage, runs, files, &[], &self.scratch, &self.execroot)?;
+        let found = diagnose(
+            stage,
+            runs,
+            files,
+            &BTreeMap::new(),
+            &self.scratch,
+            &self.execroot,
+        )?;
         Ok(found
             .into_iter()
             .map(|diagnostic| (diagnostic.path, diagnostic.start_byte, diagnostic.message))
@@ -97,9 +107,11 @@ fn unchecked() -> Batch<'static> {
         around: &[],
         config: None,
         cwd: Path::new(""),
+        docs: &[],
         names: &[],
         rels: &[],
         staged: &[],
+        subject: None,
         texts: &[],
     }
 }
@@ -230,11 +242,13 @@ fn replaying_restores_the_files_a_run_wrote_under_the_scratch() {
             String::from_utf8(staged.recorded(report.to_str().unwrap().as_bytes())).unwrap(),
             staged.recorded(format!("[{:?}]", report.to_str().unwrap()).as_bytes()),
         )]),
+        stderr: b"socket ${short_tmp}/s".to_vec(),
         stdout: staged.recorded(root.as_bytes()),
         ..Run::default()
     };
     let out = replayed("xml_check", &run, root, &staged.execroot).unwrap();
     assert_eq!(out.code, Some(1));
+    assert_eq!(out.stderr, format!("socket {root}/s").as_bytes());
     assert_eq!(out.stdout, root.as_bytes());
     assert_eq!(
         fs::read_to_string(&report).unwrap(),
@@ -460,6 +474,38 @@ fn biome_findings_named_from_its_config_directory_land_on_the_files_the_run_chec
 }
 
 #[test]
+fn tombi_findings_named_from_its_config_directory_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("web/a.toml", "a=1\n")]);
+    let stage = ParseStage {
+        config: Some("web/tombi.toml".to_owned()),
+        parsers: vec!["tombi".to_owned()],
+        tool: "tombi".to_owned(),
+        ..ParseStage::default()
+    };
+    let report = staged.scratch.resolve(Path::new(TOMBI_REPORT_REL)).unwrap();
+    let entries = serde_json::json!([{
+        "code": "not-formatted",
+        "message": "not formatted",
+        "path": "a.toml",
+        "range": null,
+    }]);
+    let run = Run {
+        batch: batch(&["web/a.toml"]),
+        code: Some(1),
+        files: BTreeMap::from([(
+            String::from_utf8(staged.recorded(report.to_str().unwrap().as_bytes())).unwrap(),
+            staged.recorded(entries.to_string().as_bytes()),
+        )]),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[run], &files)),
+        Ok(vec!["web/a.toml".to_owned()])
+    );
+}
+
+#[test]
 fn a_batch_that_does_not_parse_is_read_from_the_per_file_reruns_that_follow_it() {
     let staged = staged();
     let files = texts(&[("a.toml", "a = 1\n"), ("b.toml", "b=1\n")]);
@@ -601,7 +647,7 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
                 related: Vec::new(),
             },
         };
-        clamp_to_text(&mut found, text);
+        clamp_to_text(&mut found.finding, text);
         let start = found.finding.start;
         assert_eq!((start.line, start.column), (2, column), "{encoding:?}");
         assert_eq!(
@@ -610,6 +656,20 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
             "{encoding:?}"
         );
     }
+}
+
+#[test]
+fn clamp_leaves_a_finding_on_the_whole_file() {
+    let mut found = unplaced(
+        "buildifier",
+        &["BUILD.bazel"],
+        String::new(),
+        "unreadable".to_owned(),
+        ToolSeverity::Error,
+    )
+    .unwrap();
+    clamp_to_text(&mut found.finding, "x = 1\n");
+    assert_eq!(found.finding.place(), Place::File);
 }
 
 #[test]
@@ -673,12 +733,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
     let written = Run {
         files: BTreeMap::from([(
             String::from_utf8(
-                staged.recorded(
-                    scratch_file(crate::DART_REPORT_REL)
-                        .to_str()
-                        .unwrap()
-                        .as_bytes(),
-                ),
+                staged.recorded(scratch_file(DART_REPORT_REL).to_str().unwrap().as_bytes()),
             )
             .unwrap(),
             report,
@@ -709,7 +764,7 @@ fn dart_reads_its_view_of_the_report_from_stdout_or_the_summary_file() {
             "{typecheck}: {typed:?}"
         );
     }
-    fs::remove_file(scratch_file(crate::DART_REPORT_REL)).unwrap();
+    fs::remove_file(scratch_file(DART_REPORT_REL)).unwrap();
     assert!(matches!(
         messages("dart_summaries_lint", &printed),
         Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("no diagnostics file")
@@ -916,7 +971,8 @@ fn php_reports_keep_the_findings_on_the_files_the_run_checked() {
 #[test]
 fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_parse() {
     let staged = staged();
-    let files = texts(&[("src/lib.rs", "mod m;\nfn  a(){}\n")]);
+    let text = "mod m;\nfn  a(){b();}\nfn b() {\n    m!(1 2   \n    3);\n}\n";
+    let files = texts(&[("src/lib.rs", text)]);
     let sibling = "src/m.rs".to_owned();
     let lib = staged.scratch.resolve(Path::new("src/lib.rs")).unwrap();
     let m = staged.scratch.resolve(Path::new(&sibling)).unwrap();
@@ -937,17 +993,25 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
             &stage,
             &[run],
             &files,
-            &[&sibling],
+            &BTreeMap::from([(&sibling, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )
-        .map(|found| found.into_iter().map(|each| each.path).collect::<Vec<_>>())
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|each| (each.path, each.start_byte))
+                .collect::<Vec<_>>()
+        })
         .map_err(|failed| failed.failure)
     };
-    let diff = format!("Diff in {}:2:\n-fn  a(){{}}\n+fn a() {{}}\n", lib.display());
+    let diff = format!(
+        "Diff in {}:1:\n mod m;\n-fn  a(){{b();}}\n+fn a() {{\n+    b();\n+}}\n fn b() {{\n     m!(1 2   \n     3);\n",
+        lib.display()
+    );
     assert_eq!(
         diagnosed(diff.repeat(2), String::new()),
-        Ok(vec!["src/lib.rs".to_owned()])
+        Ok(vec![("src/lib.rs".to_owned(), Some(0))])
     );
     assert_eq!(
         diagnosed(
@@ -959,6 +1023,24 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
                 .to_owned(),
             tool_id: "rustfmt".to_owned(),
         })
+    );
+    assert_eq!(
+        diagnosed(
+            diff,
+            format!(
+                "error[internal]: left behind trailing whitespace\n --> {}:3:3:5\n\nerror[internal]: left behind trailing whitespace\n --> {}:6:6:11\n",
+                m.display(),
+                lib.display()
+            )
+        ),
+        Ok(vec![
+            ("src/lib.rs".to_owned(), Some(0)),
+            (
+                "src/lib.rs".to_owned(),
+                text.find("   \n")
+                    .and_then(|start| u64::try_from(start).ok())
+            ),
+        ])
     );
     let stray = staged.scratch.resolve(Path::new("src/other.rs")).unwrap();
     assert_eq!(
@@ -1131,7 +1213,7 @@ fn bicep_keeps_the_findings_on_the_checked_file_and_fails_on_a_referenced_module
             &stage(parser),
             &[checked],
             &files,
-            &[&module_rel],
+            &BTreeMap::from([(&module_rel, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1232,30 +1314,427 @@ fn a_schema_include_outside_the_scratch_is_an_execution_failure() {
     let staged = staged();
     let files = texts(&[("pkg/a.thrift", "include \"../b.thrift\"\n")]);
     let path = staged.scratch.resolve(Path::new("pkg/a.thrift")).unwrap();
-    let outside = Path::new(&staged.execroot).join("b.thrift");
-    let stdout = format!(
-        "Scanning {} for includes\nScanning {} for includes\n",
-        path.display(),
-        outside.display()
-    );
+    let absolute = Path::new(&staged.execroot).join("b.thrift");
+    let parent = path.with_file_name("..").join("..").join("b.thrift");
+    for outside in [absolute, parent] {
+        let stdout = format!(
+            "Scanning {} for includes\nScanning {} for includes\n",
+            path.display(),
+            outside.display()
+        );
+        let run = Run {
+            batch: batch(&["pkg/a.thrift"]),
+            code: Some(0),
+            stdout: staged.recorded(stdout.as_bytes()),
+            ..Run::default()
+        };
+        assert_eq!(
+            staged.diagnosed(&["thrift"], &[run], &files),
+            Err(Failed {
+                failure: Failure::Execution {
+                    detail: format!(
+                        "include '{}' is outside the declared inputs of pkg/a.thrift",
+                        outside.display()
+                    ),
+                    tool_id: "thrift".to_owned(),
+                },
+                stderr: Vec::new(),
+            })
+        );
+    }
+}
+
+#[test]
+fn an_avdl_import_must_stay_inside_the_scratch() {
+    let staged = staged();
     let run = Run {
-        batch: batch(&["pkg/a.thrift"]),
+        batch: batch(&["pkg/a.avdl"]),
         code: Some(0),
-        stdout: staged.recorded(stdout.as_bytes()),
         ..Run::default()
     };
+    let diagnosed = |source: &str| {
+        staged
+            .diagnosed(
+                &["avro_tools"],
+                slice::from_ref(&run),
+                &texts(&[("pkg/a.avdl", source)]),
+            )
+            .map_err(|failed| failed.failure)
+    };
     assert_eq!(
-        staged.diagnosed(&["thrift"], &[run], &files),
-        Err(Failed {
-            failure: Failure::Execution {
-                detail: format!(
-                    "include '{}' is outside the declared inputs of pkg/a.thrift",
-                    outside.display()
-                ),
-                tool_id: "thrift".to_owned(),
-            },
-            stderr: Vec::new(),
+        diagnosed("protocol P { import schema \"../b.avsc\"; }\n"),
+        Ok(Vec::new())
+    );
+    let outside = staged.scratch.root().with_file_name("outside.avsc");
+    assert_eq!(
+        diagnosed("protocol P { import idl \"b.avdl\"; import schema \"../../outside.avsc\"; }\n"),
+        Err(Failure::Execution {
+            detail: format!(
+                "include '{}' is outside the declared inputs of pkg/a.avdl",
+                outside.display()
+            ),
+            tool_id: "avro_tools".to_owned(),
         })
+    );
+}
+
+#[test]
+fn buf_reports_a_copy_on_its_owned_file_and_refuses_a_broken_import() {
+    let staged = staged();
+    let owned = "syntax = \"proto3\";\n";
+    let files = texts(&[("api/a.proto", owned)]);
+    let around = texts(&[
+        ("gen/api/a.proto", owned),
+        ("gen/b.proto", "syntax = \"proto2\";\n"),
+    ]);
+    let around: BTreeMap<&String, &String> = around.iter().collect();
+    for parser in ["buf_breaking", "buf_build", "buf_lint"] {
+        let diagnosed = |rel: &str| {
+            let path = staged.scratch.resolve(Path::new(rel)).unwrap();
+            let record = serde_json::json!({
+                "message": "broken",
+                "path": path.to_str().unwrap(),
+                "start_column": 1,
+                "start_line": 1,
+                "type": "COMPILE",
+            });
+            let report = staged.recorded(format!("{record}\n").as_bytes());
+            let (stderr, stdout) = if parser == "buf_build" {
+                (report, Vec::new())
+            } else {
+                (Vec::new(), report)
+            };
+            let run = Run {
+                batch: batch(&["api/a.proto"]),
+                code: Some(100),
+                stderr,
+                stdout,
+                ..Run::default()
+            };
+            let stage = ParseStage {
+                parsers: vec![parser.to_owned()],
+                tool: "buf".to_owned(),
+                ..ParseStage::default()
+            };
+            diagnose(
+                &stage,
+                &[run],
+                &files,
+                &around,
+                &staged.scratch,
+                &staged.execroot,
+            )
+            .map(|found| found.into_iter().map(|each| each.path).collect::<Vec<_>>())
+            .map_err(|failed| failed.failure)
+        };
+        assert_eq!(
+            diagnosed("gen/api/a.proto"),
+            Ok(vec!["api/a.proto".to_owned()]),
+            "{parser}"
+        );
+        assert!(
+            matches!(
+                diagnosed("gen/b.proto"),
+                Err(Failure::Execution { detail, .. }) if detail.contains("gen/b.proto:1:1: broken")
+            ),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn buf_breaking_skips_what_the_base_holds_outside_the_batch() {
+    let staged = staged();
+    let files = texts(&[("api/a.proto", "syntax = \"proto3\";\n")]);
+    let around = texts(&[("gen/b.proto", "syntax = \"proto2\";\n")]);
+    let around: BTreeMap<&String, &String> = around.iter().collect();
+    let record = |kind: &str, rel: Option<&str>| {
+        let path = rel.map(|name| staged.scratch.resolve(Path::new(name)).unwrap());
+        let mut record = serde_json::json!({
+            "message": "changed",
+            "start_column": 1,
+            "start_line": 1,
+            "type": kind,
+        });
+        if let Some(path) = path {
+            record["path"] = path.to_str().unwrap().into();
+        }
+        format!("{record}\n")
+    };
+    let report = [
+        record("FILE_NO_DELETE", None),
+        record("FIELD_SAME_TYPE", Some("gen/b.proto")),
+        record("FIELD_SAME_NAME", Some("api/a.proto")),
+    ]
+    .concat();
+    let run = Run {
+        batch: batch(&["api/a.proto"]),
+        code: Some(100),
+        stdout: staged.recorded(report.as_bytes()),
+        ..Run::default()
+    };
+    let stage = ParseStage {
+        parsers: vec!["buf_breaking".to_owned()],
+        tool: "buf".to_owned(),
+        ..ParseStage::default()
+    };
+    let found = diagnose(
+        &stage,
+        &[run],
+        &files,
+        &around,
+        &staged.scratch,
+        &staged.execroot,
+    )
+    .unwrap();
+    let rules: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.path.as_str(), each.rule_id.as_str()))
+        .collect();
+    assert_eq!(rules, [("api/a.proto", "FIELD_SAME_NAME")]);
+}
+
+#[test]
+fn redocly_preflight_findings_replace_a_report_the_tool_could_not_write() {
+    let staged = staged();
+    let root = "openapi: 3.1.0\ncomponents:\n  schemas:\n    A:\n      $ref: b.yaml\n";
+    let files = texts(&[("a.yaml", root)]);
+    let stage = ParseStage {
+        parsers: vec!["redocly".to_owned()],
+        tool: "redocly".to_owned(),
+        ..ParseStage::default()
+    };
+    let diagnosed = |around: &BTreeMap<String, String>| {
+        let run = Run {
+            batch: batch(&["a.yaml"]),
+            code: Some(1),
+            stderr: b"boom\n".to_vec(),
+            ..Run::default()
+        };
+        diagnose(
+            &stage,
+            &[run],
+            &files,
+            &around.iter().collect(),
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|each| (each.path, each.message))
+                .collect::<Vec<_>>()
+        })
+        .map_err(|failed| failed.failure)
+    };
+    assert_eq!(
+        diagnosed(&BTreeMap::new()),
+        Ok(vec![(
+            "a.yaml".to_owned(),
+            "$ref b.yaml names b.yaml, which is not a staged api_spec source, ref or dep"
+                .to_owned()
+        )])
+    );
+    assert_eq!(
+        diagnosed(&texts(&[("b.yaml", "type: object\n")])),
+        Err(Failure::Execution {
+            detail: "a.yaml: exit 1: boom".to_owned(),
+            tool_id: "redocly".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn ty_places_a_cell_script_finding_in_the_notebook_text() {
+    let staged = staged();
+    let notebook = r#"{"cells": [{"cell_type": "markdown", "metadata": {}, "source": ["x"]}, {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["import absent\n"]}], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}"#;
+    let files = texts(&[("n.ipynb", notebook), ("x.py", "import gone\n")]);
+    let run = Run {
+        batch: batch(&["n.ipynb", "x.py"]),
+        code: Some(1),
+        stdout: b"n.ipynb.py:2:8: error[unresolved-import] no absent\nx.py:1:8: error[unresolved-import] no gone\nFound 2 diagnostics\n".to_vec(),
+        ..Run::default()
+    };
+    let in_cell = notebook.find("absent").unwrap();
+    assert_eq!(
+        staged.diagnosed(&["ty"], &[run], &files),
+        Ok(vec![
+            (
+                "n.ipynb".to_owned(),
+                Some(u64::try_from(in_cell).unwrap()),
+                "cell 2, line 1: no absent".to_owned()
+            ),
+            ("x.py".to_owned(), Some(7), "no gone".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn taplo_names_each_offline_schema_that_no_run_checked() {
+    let staged = staged();
+    let declared = "#:schema https://example.com/s.json\na = 1\n";
+    let files = texts(&[
+        ("checked.toml", declared),
+        ("offline.toml", declared),
+        ("plain.toml", "a = 1\n"),
+    ]);
+    let run = Run {
+        batch: batch(&["checked.toml"]),
+        code: Some(0),
+        ..Run::default()
+    };
+    let found = staged.diagnosed(&["taplo"], &[run], &files).unwrap();
+    let placed: Vec<(&str, Option<u64>)> =
+        found.iter().map(|each| (each.0.as_str(), each.1)).collect();
+    assert_eq!(placed, [("offline.toml", None)]);
+}
+
+#[test]
+fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
+    let staged = staged();
+    let files = texts(&[
+        ("c/Chart.yaml", "name: demo\n"),
+        ("c/templates/a.yaml", "kind: Pod\n"),
+    ]);
+    let stage = ParseStage {
+        parsers: vec!["helm".to_owned(); 3],
+        subject: Some("c".to_owned()),
+        tool: "helm".to_owned(),
+        ..ParseStage::default()
+    };
+    let document = staged
+        .scratch
+        .resolve(Path::new("dx-kubeconform/docs/0.yaml"))
+        .unwrap();
+    let report = serde_json::json!({"resources": [{
+        "filename": document.to_str().unwrap(),
+        "kind": "Pod",
+        "name": "a",
+        "version": "v1",
+        "status": "statusInvalid",
+        "msg": "",
+        "validationErrors": [{"path": "/spec", "msg": "missing"}],
+    }]});
+    let pod = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n";
+    let run = |step: u64, code: i32, stdout: Vec<u8>| Run {
+        code: Some(code),
+        step,
+        stdout,
+        ..Run::default()
+    };
+    let validated = || run(2, 1, staged.recorded(report.to_string().as_bytes()));
+    let mut runs = vec![
+        run(0, 0, b"1 chart(s) linted, 0 chart(s) failed\n".to_vec()),
+        run(
+            1,
+            0,
+            format!(
+                "---\n# Source: demo/templates/a.yaml\n{pod}---\n# Source: demo/charts/sub/templates/b.yaml\n{pod}"
+            )
+            .into_bytes(),
+        ),
+        validated(),
+    ];
+    assert_eq!(
+        staged
+            .diagnosed_in(&stage, &runs, &files)
+            .map_err(|failed| failed.failure),
+        Err(Failure::Execution {
+            detail: "the chart renders 2 document batches, but kubeconform checked 1".to_owned(),
+            tool_id: "helm".to_owned(),
+        })
+    );
+    runs.push(validated());
+    assert_eq!(
+        staged.diagnosed_in(&stage, &runs, &files),
+        Ok(vec![
+            (
+                "c/templates/a.yaml".to_owned(),
+                None,
+                "/spec: missing".to_owned()
+            ),
+            (
+                "c/Chart.yaml".to_owned(),
+                None,
+                "rendered charts/sub/templates/b.yaml: /spec: missing".to_owned()
+            ),
+        ])
+    );
+}
+
+#[test]
+fn helm_reports_a_broken_values_file_with_and_without_a_template_run() {
+    let staged = staged();
+    let files = texts(&[
+        ("c/Chart.yaml", "name: demo\ntype: library\n"),
+        ("c/values.yaml", "a: b: c\n"),
+    ]);
+    let values = staged.scratch.resolve(Path::new("c/values.yaml")).unwrap();
+    let run = |step: u64| Run {
+        code: Some(1),
+        step,
+        stderr: format!("Error: failed to parse {}: bad mapping\n", values.display()).into_bytes(),
+        ..Run::default()
+    };
+    let diagnosed = |steps: usize, runs: &[Run]| {
+        let stage = ParseStage {
+            parsers: vec!["helm".to_owned(); steps],
+            subject: Some("c".to_owned()),
+            tool: "helm".to_owned(),
+            ..ParseStage::default()
+        };
+        staged.diagnosed_in(&stage, runs, &files)
+    };
+    let found = Ok(vec![(
+        "c/values.yaml".to_owned(),
+        None,
+        "bad mapping".to_owned(),
+    )]);
+    assert_eq!(diagnosed(1, &[run(0)]), found);
+    assert_eq!(diagnosed(3, &[run(0), run(1)]), found);
+    let _unfinished = diagnosed(3, &[run(0)]).unwrap_err();
+}
+
+#[test]
+fn a_cue_module_error_shows_once_and_a_cycle_on_its_package() {
+    let staged = staged();
+    let module = "m/cue.mod/module.cue".to_owned();
+    let stage = ParseStage {
+        tool: "cue".to_owned(),
+        parsers: vec!["cue_vet".to_owned(); 2],
+        ..ParseStage::default()
+    };
+    let sources = [("m/a.cue", "package a\n"), ("m/lib/g.cue", "package lib\n")];
+    let shown = |stderr: &str, files: &BTreeMap<String, String>| -> Vec<String> {
+        let run = |step: u64, rel: &str| Run {
+            batch: batch(&[rel]),
+            code: Some(1),
+            step,
+            stderr: stderr.as_bytes().to_vec(),
+            ..Run::default()
+        };
+        diagnose(
+            &stage,
+            &[run(0, "m/a.cue"), run(1, "m/lib/g.cue")],
+            files,
+            &BTreeMap::from([(&module, &String::new())]),
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|diagnostic| diagnostic.path)
+        .collect()
+    };
+    let undeclared = "no language version declared in module.cue; run 'cue mod fix'\n";
+    let borrowed = texts(&sources);
+    let mut owned = borrowed.clone();
+    let _none = owned.insert(module.clone(), "module: \"x.com/m\"\n".to_owned());
+    assert_eq!(shown(undeclared, &owned), [module.as_str()]);
+    assert_eq!(shown(undeclared, &borrowed), ["m/a.cue"]);
+    assert_eq!(
+        shown("#T.l: structural cycle\n", &borrowed),
+        ["m/a.cue", "m/lib/g.cue"]
     );
 }
 
@@ -1354,9 +1833,11 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 around: &[],
                 config: None,
                 cwd: root,
+                docs: &[],
                 names: &names,
                 rels: &["lib/a.ex", "lib/b.ex"],
                 staged: &names,
+                subject: None,
                 texts: &[],
             },
         )
@@ -1399,9 +1880,11 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 around: &[],
                 config: None,
                 cwd: Path::new("/s/scratch"),
+                docs: &[],
                 names: &names,
                 rels: &["src/a.erl"],
                 staged: &names,
+                subject: None,
                 texts: &[],
             },
         )
@@ -1438,5 +1921,375 @@ fn sqlfluff_refuses_a_file_whose_inline_config_loads_code() {
     assert!(
         matches!(&refused, Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("library_path") && detail.contains("a.sql")),
         "{refused:?}"
+    );
+}
+
+#[test]
+fn a_report_file_places_its_findings_and_its_absence_fails_the_run() {
+    let staged = staged();
+    let files = texts(&[("src/a.txt", "a\nb\n"), ("src/b.txt", "a\nb\n")]);
+    let checked = staged.scratch.resolve(Path::new("src/b.txt")).unwrap();
+    let file = checked.to_str().unwrap();
+    let uri = format!(
+        "file:///{}",
+        file.replace('\\', "/").trim_start_matches('/')
+    );
+    let start = serde_json::json!({"line": 1, "character": 0, "column": 1});
+    let cases = [
+        (
+            "jet",
+            JET_REPORT_REL,
+            serde_json::json!({"v": 1, "kind": "UndefVarError", "message": "found", "frames": [{"file": file, "line": 2}]}),
+        ),
+        (
+            "julialint",
+            JULIALINT_REPORT_REL,
+            serde_json::json!({"v": 1, "file": file, "line": 2, "col": 1, "severity": "error", "rule": "lint", "message": "found"}),
+        ),
+        (
+            "luals",
+            LUALS_REPORT_REL,
+            serde_json::json!({uri: [{"code": "x", "message": "found", "range": {"start": start}, "severity": 1}]}),
+        ),
+        (
+            "zanuda",
+            ZANUDA_REPORT_REL,
+            serde_json::json!({"message": "found", "location": {"path": file, "range": {"start": start}}, "code": {"value": "if_bool"}}),
+        ),
+    ];
+    for (tool_id, rel, report) in cases {
+        let target = staged.scratch.resolve(Path::new(rel)).unwrap();
+        let wrote = Run {
+            batch: batch(&["src/a.txt", "src/b.txt"]),
+            code: Some(0),
+            files: BTreeMap::from([(
+                String::from_utf8(staged.recorded(target.to_str().unwrap().as_bytes())).unwrap(),
+                staged.recorded(report.to_string().as_bytes()),
+            )]),
+            ..Run::default()
+        };
+        assert_eq!(
+            paths(staged.diagnosed(&[tool_id], slice::from_ref(&wrote), &files)),
+            Ok(vec!["src/b.txt".to_owned()]),
+            "{tool_id}"
+        );
+        fs::remove_file(target).unwrap();
+        let silent = Run {
+            code: Some(2),
+            files: BTreeMap::new(),
+            stderr: b"panicked\n".to_vec(),
+            ..wrote
+        };
+        let missing = staged.diagnosed(&[tool_id], &[silent], &files);
+        assert!(
+            matches!(
+                &missing,
+                Err(Failed { failure: Failure::Execution { detail, .. }, .. })
+                    if detail.starts_with("no report (exit Some(2)): ") && detail.ends_with(": panicked")
+            ),
+            "{tool_id}: {missing:?}"
+        );
+    }
+}
+
+#[test]
+fn a_cue_error_past_the_end_of_the_text_lands_on_its_end() {
+    let staged = staged();
+    let text = "a: {\n b: 1\n";
+    let files = texts(&[("a.cue", text)]);
+    let run = Run {
+        batch: batch(&["a.cue"]),
+        code: Some(1),
+        stderr: b"expected '}', found 'EOF':\n    ./a.cue:9:4\n".to_vec(),
+        ..Run::default()
+    };
+    for parser in ["cue", "cue_vet"] {
+        let stage = ParseStage {
+            tool: "cue".to_owned(),
+            parsers: vec![parser.to_owned()],
+            ..ParseStage::default()
+        };
+        assert_eq!(
+            staged.diagnosed_in(&stage, slice::from_ref(&run), &files),
+            Ok(vec![(
+                "a.cue".to_owned(),
+                Some(10),
+                "expected '}', found 'EOF'".to_owned()
+            )]),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn an_actionlint_column_past_the_line_lands_on_the_end_of_that_line() {
+    let staged = staged();
+    let head = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |";
+    let inside = "\n          echo hello\n          echo \"a\" ${{ foo.bar }}\n";
+    let run = |line: u64, column: u64| {
+        let report = serde_json::json!([{
+            "column": column,
+            "filepath": "ci.yml",
+            "kind": "expression",
+            "line": line,
+            "message": "undefined variable",
+        }]);
+        Run {
+            batch: batch(&["ci.yml"]),
+            code: Some(1),
+            stdout: report.to_string().into_bytes(),
+            ..Run::default()
+        }
+    };
+    let stage = ParseStage {
+        tool: "actionlint".to_owned(),
+        parsers: vec!["actionlint".to_owned()],
+        ..ParseStage::default()
+    };
+    for text in [
+        format!("{head}{inside}"),
+        format!("{head}{inside}").replace('\n', "\r\n"),
+    ] {
+        let files = texts(&[("ci.yml", &text)]);
+        let end = text.find('|').expect("block marker") as u64 + 1;
+        let expression = text.find("foo.bar").expect("expression") as u64;
+        for (line, column, want) in [(6, 38, end), (8, 24, expression)] {
+            assert_eq!(
+                staged.diagnosed_in(&stage, slice::from_ref(&run(line, column)), &files),
+                Ok(vec![(
+                    "ci.yml".to_owned(),
+                    Some(want),
+                    "undefined variable".to_owned()
+                )]),
+                "line {line}"
+            );
+        }
+        let _unplaced = staged
+            .diagnosed_in(&stage, slice::from_ref(&run(60, 1)), &files)
+            .unwrap_err();
+    }
+}
+
+#[test]
+fn a_cue_column_counts_the_bytes_of_the_line() {
+    let staged = staged();
+    let files = texts(&[("a.cue", "x: \"ééééé\" )\ny: 1\nz: 2\n")]);
+    let run = Run {
+        batch: batch(&["a.cue"]),
+        code: Some(1),
+        stderr: b"expected operand, found ')':\n    ./a.cue:1:17\n".to_vec(),
+        ..Run::default()
+    };
+    for parser in ["cue", "cue_vet"] {
+        let stage = ParseStage {
+            tool: "cue".to_owned(),
+            parsers: vec![parser.to_owned()],
+            ..ParseStage::default()
+        };
+        assert_eq!(
+            staged.diagnosed_in(&stage, slice::from_ref(&run), &files),
+            Ok(vec![(
+                "a.cue".to_owned(),
+                Some(16),
+                "expected operand, found ')'".to_owned()
+            )]),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn only_a_failure_in_dependencies_alone_fails_the_stage() {
+    let staged = staged();
+    let files = texts(&[("m/a.cue", "a: 1\n"), ("m/b.cue", "b: 1\n")]);
+    let module = "m/cue.mod/module.cue".to_owned();
+    let dependency = "m/lib/g.cue".to_owned();
+    let stage = ParseStage {
+        tool: "cue".to_owned(),
+        parsers: vec!["cue_vet".to_owned(), "cue_vet".to_owned()],
+        ..ParseStage::default()
+    };
+    let run = |step: u64, rel: &str, stderr: &str| Run {
+        batch: batch(&[rel]),
+        code: Some(1),
+        step,
+        stderr: stderr.as_bytes().to_vec(),
+        ..Run::default()
+    };
+    let broken = "import failed:\n    ./lib/g.cue:2:5\n";
+    let conflict = "conflict:\n    ./b.cue:1:1\n";
+    let diagnosed = |runs: &[Run]| {
+        diagnose(
+            &stage,
+            runs,
+            &files,
+            &BTreeMap::from([(&module, &String::new()), (&dependency, &String::new())]),
+            &staged.scratch,
+            &staged.execroot,
+        )
+    };
+    let owned: Vec<String> = diagnosed(&[run(0, "m/a.cue", broken), run(1, "m/b.cue", conflict)])
+        .unwrap()
+        .into_iter()
+        .map(|diagnostic| diagnostic.path)
+        .collect();
+    assert_eq!(owned, ["m/b.cue"]);
+    for (place, shown) in [("2:5", "m/lib/g.cue:2:5"), ("0:0", "m/lib/g.cue")] {
+        let failed = format!("import failed:\n    ./lib/g.cue:{place}\n");
+        let runs = [run(0, "m/a.cue", &failed), run(1, "m/b.cue", &failed)];
+        assert_eq!(
+            diagnosed(&runs).unwrap_err().failure,
+            Failure::Execution {
+                detail: format!(
+                    "cue failed in dependencies before the owned files were checked: {shown}: import failed"
+                ),
+                tool_id: "cue".to_owned(),
+            }
+        );
+    }
+}
+
+#[test]
+fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
+    let staged = staged();
+    let files = texts(&[("a", "text\n")]);
+    let report = staged.scratch.root().join("up.log");
+    fs::write(&report, "").unwrap();
+    let report = report.to_str().unwrap().to_owned();
+    for (tool, capability, reports, status, want) in [
+        (
+            "clang_tidy",
+            "lint",
+            Vec::new(),
+            Vec::new(),
+            "requires upstream diagnostics",
+        ),
+        (
+            "staticcheck",
+            "lint",
+            Vec::new(),
+            Vec::new(),
+            "requires upstream diagnostics",
+        ),
+        (
+            "djlint",
+            "format",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for format",
+        ),
+        (
+            "rubocop",
+            "format",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for format",
+        ),
+        (
+            "rubocop",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "deadnix",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "taplo",
+            "lint",
+            vec![report.clone()],
+            Vec::new(),
+            "no delegated mode for lint",
+        ),
+        (
+            "rustc",
+            "typecheck",
+            vec![format!("{report}.absent")],
+            Vec::new(),
+            "upstream diagnostics: ",
+        ),
+        (
+            "fsc",
+            "typecheck",
+            vec![report.clone()],
+            Vec::new(),
+            "needs the fsc exit status for up",
+        ),
+        (
+            "fsc",
+            "typecheck",
+            vec![report.clone()],
+            vec![("dx-fsc/up/exit".to_owned(), format!("{report}.absent"))],
+            "read dx-fsc/up/exit: ",
+        ),
+    ] {
+        let planned = UpstreamReports {
+            files: status,
+            reports,
+        };
+        let refused = delegated::diagnose(
+            tool,
+            capability,
+            &planned,
+            &files,
+            &staged.scratch,
+            &ClippyFixes::default(),
+        );
+        let &Err(Failure::Execution {
+            ref detail,
+            ref tool_id,
+        }) = &refused
+        else {
+            panic!("{tool} {capability}: {refused:?}");
+        };
+        assert_eq!(tool_id, tool);
+        assert!(detail.contains(want), "{tool} {capability}: {detail}");
+    }
+}
+
+#[test]
+fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
+    let staged = staged();
+    let report = staged.scratch.root().join("rustc.json");
+    fs::write(
+        &report,
+        concat!(
+            r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"serde"}}"#,
+            "\n",
+            r#"{"$message_type":"diagnostic","message":"external crate `serde` unused in `lib`: remove the dependency or add `use serde as _;`","code":{"code":"unused_crate_dependencies"},"level":"warning","spans":[],"children":[]}"#,
+            "\n",
+            r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[{"file_name":"a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"error"}"#,
+        ),
+    )
+    .unwrap();
+    let planned = UpstreamReports {
+        files: Vec::new(),
+        reports: vec![report.to_str().unwrap().to_owned()],
+    };
+    let files = texts(&[("a.rs", "abcdefghij\nabcdefghij\n")]);
+    let found = delegated::diagnose(
+        "rustc",
+        "typecheck",
+        &planned,
+        &files,
+        &staged.scratch,
+        &ClippyFixes::default(),
+    )
+    .unwrap();
+    let seen: Vec<(&str, &str, Option<u64>)> = found
+        .iter()
+        .map(|each| (&*each.path, &*each.rule_id, each.start_byte))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("a.rs", "E0308", Some(11u64)),
+            ("", "unused_crate_dependencies", None),
+        ]
     );
 }

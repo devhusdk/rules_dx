@@ -31,6 +31,7 @@ api_spec_typescript_client(
 
 codegen_shard_argv_test(
     name = "client_shard_argv_test",
+    size = "small",
     entries = [
         "gen/client.ts|gen||api_spec/tests/client.ts",
     ],
@@ -99,6 +100,7 @@ go_client_action_test(
 
 codegen_shard_argv_test(
     name = "petstore_go_shard_argv_test",
+    size = "small",
     entries = [
         "gen/petstore.go|gen|petstore|api_spec/tests/petstore.go",
     ],
@@ -123,6 +125,7 @@ api_spec_python_client(
 
 codegen_shard_argv_test(
     name = "petstore_py_shard_argv_test",
+    size = "small",
     entries = [
         "gen/petstore_py|gen||api_spec/tests/petstore_py",
     ],
@@ -161,6 +164,7 @@ api_spec_rust_client(
 
 codegen_shard_argv_test(
     name = "petstore_rs_shard_argv_test",
+    size = "small",
     entries = [
         "gen/petstore.rs|gen||api_spec/tests/petstore.rs",
     ],
@@ -285,13 +289,14 @@ failure_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "codegen_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

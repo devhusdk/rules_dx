@@ -1,0 +1,13 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "sel",
+    srcs = ["Old.java"] + select({
+        "@platforms//os:windows": ["W.java"],
+        "//conditions:default": [],
+    }),
+    deps = select({
+        "@platforms//os:windows": ["//lib"],
+        "//conditions:default": [],
+    }),
+)

@@ -17,8 +17,8 @@ Read these in order:
 ## By task
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
-- Build and test: [Build, test, coverage](cli/commands/build-test-coverage.md).
-- Format, lint and typecheck: [Quality](cli/commands/quality.md).
+- Build, test and run: [Build](cli/commands/build.md), [Test](cli/commands/test.md), [Coverage](cli/commands/coverage.md), [Run](cli/commands/run.md).
+- Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
 - Add a dependency: [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
 - Set up CI: [GitHub CI](github-ci.md).
 - Publish a package: [Deploy](cli/commands/deploy.md).
@@ -38,15 +38,22 @@ Read these in order:
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+- [Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
 - [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html)
 - [Block lint suppression comments](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Command reference](cli/commands/README.md)
+- [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html)
+- [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html)
 - [Scope defaults](cli/commands/scope-defaults.md)
-- [Build, test, coverage](cli/commands/build-test-coverage.md)
+- [Build](cli/commands/build.md)
+- [Test](cli/commands/test.md)
+- [Coverage](cli/commands/coverage.md)
+- [Run](cli/commands/run.md)
 - [Deploy](cli/commands/deploy.md)
 - [Bench](cli/commands/bench.md)
 - [Quality](cli/commands/quality.md)
+- [Quality tools](cli/commands/quality-tools.md)
 - [Check](cli/commands/check.md)
 - [Clean](cli/commands/clean.md)
 - [Lock](cli/commands/lock.md)
@@ -54,7 +61,9 @@ Read these in order:
 - [Generate](cli/commands/generate.md)
 - [Docs](cli/commands/docs.md)
 - [Sync](cli/commands/sync.md)
-- [Audit and update](cli/commands/audit-update.md)
+- [Security and license](cli/commands/audit.md)
+- [Update dependencies](cli/commands/update.md)
+- [Dependency sets](cli/commands/dependency-sets.md)
 - [Config reference](cli/commands/config.md)
 - [Fuzz](cli/commands/fuzz.md)
 - [Init](cli/commands/init.md)

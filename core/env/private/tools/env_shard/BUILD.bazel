@@ -1,6 +1,7 @@
 load("@dx_crates//env_shard:data.bzl", "all_crate_deps")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_ENV_SHARD")
 
@@ -25,13 +26,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "env_shard_writer",
-    srcs = ["src/main.rs"],
-    crate_name = "env_shard_writer",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = all_crate_deps(normal = True) + [":env_shard"],
+    entry = "env_shard::writer::run_process",
+    lib = ":env_shard",
 )
 
 rust_test(
@@ -55,20 +53,14 @@ rust_test(
 exports_files([
     "Cargo.toml",
     "src/lib.rs",
-    "src/main.rs",
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

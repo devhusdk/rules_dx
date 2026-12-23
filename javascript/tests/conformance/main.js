@@ -1,3 +1,3 @@
 import { greet } from "./greet.js";
 
-console.log(greet("world"));
+process.stdout.write(`${greet("world")}\n`);

@@ -1,0 +1,203 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":versions.bzl", "DX_LANGUAGE_VERSIONS")
+
+# Why: Bazel loads the package of every registered toolchain and of its type in every build, so no
+# load() or alias here may name a repository that only Java needs.
+
+package(default_visibility = ["//java/private/toolchain:__pkg__"])
+
+[
+    toolchain_type(
+        name = name,
+        visibility = ["//visibility:public"],
+    )
+    for name in [
+        "bootstrap_runtime_toolchain_type",
+        "runtime_toolchain_type",
+        "toolchain_type",
+    ]
+]
+
+_RULES_JAVA_TOOLCHAINS = {
+    "8": "toolchain_java8",
+    "9": "toolchain_java9",
+    "10": "toolchain_java10",
+    "11": "toolchain_java11",
+    "17": "toolchain_jdk_17",
+    "21": "toolchain_jdk_21",
+    "25": "toolchain_jdk_25",
+}
+
+[
+    config_setting(
+        name = "language_%s" % version,
+        values = {"java_language_version": version},
+    )
+    for version in _RULES_JAVA_TOOLCHAINS
+]
+
+config_setting(
+    name = "language_default",
+    values = {"java_language_version": ""},
+)
+
+selects.config_setting_group(
+    name = "language_dx",
+    match_any = [":language_default"] + [":language_%s" % version for version in DX_LANGUAGE_VERSIONS],
+)
+
+# Why: Bazel registers a package's toolchains by name, so this one comes before the rules_java ones.
+toolchain(
+    name = "compile_dx",
+    target_settings = [
+        "//config:toolchains_on",
+        ":language_dx",
+    ],
+    toolchain = "//java/private/toolchain:toolchain_jdk",
+    toolchain_type = ":toolchain_type",
+)
+
+[
+    toolchain(
+        name = "compile_rules_java_%s" % version,
+        target_settings = [
+            "//config:toolchains_gate",
+            ":language_%s" % version,
+        ],
+        toolchain = "@rules_java//toolchains:" + target,
+        toolchain_type = ":toolchain_type",
+    )
+    for version, target in _RULES_JAVA_TOOLCHAINS.items()
+]
+
+toolchain(
+    name = "compile_rules_java_default",
+    target_settings = [
+        "//config:toolchains_gate",
+        ":language_default",
+    ],
+    toolchain = "@rules_java//toolchains:toolchain_java11",
+    toolchain_type = ":toolchain_type",
+)
+
+_JDK_SUFFIXES = {
+    "linux_arm64": "linux_aarch64",
+    "linux_x86_64": "linux",
+    "macos_arm64": "macos_aarch64",
+    "macos_x86_64": "macos",
+    "windows_arm64": "win_arm64",
+    "windows_x86_64": "win",
+}
+
+_JDKS = {
+    "8": {
+        "linux_arm64": "remote_jdk8_linux_aarch64",
+        "linux_x86_64": "remote_jdk8_linux",
+        "macos_arm64": "remote_jdk8_macos_aarch64",
+        "macos_x86_64": "remote_jdk8_macos",
+        "windows_x86_64": "remote_jdk8_windows",
+    },
+} | {
+    version: {platform: "remotejdk%s_%s" % (version, suffix) for platform, suffix in _JDK_SUFFIXES.items()}
+    for version in [
+        "11",
+        "17",
+        "21",
+        "25",
+    ]
+}
+
+[
+    config_setting(
+        name = "runtime_flag_" + value,
+        values = {"java_runtime_version": value},
+    )
+    for version in _JDKS
+    for value in [
+        version,
+        "remotejdk_" + version,
+    ]
+]
+
+[
+    selects.config_setting_group(
+        name = "runtime_%s" % version,
+        match_any = [
+            ":runtime_flag_%s" % version,
+            ":runtime_flag_remotejdk_%s" % version,
+        ],
+    )
+    for version in _JDKS
+]
+
+[
+    toolchain(
+        name = "runtime_%s_%s" % (version, platform),
+        target_compatible_with = platform_constraints(platform),
+        target_settings = [
+            "//config:toolchains_gate",
+            ":runtime_%s" % version,
+        ],
+        toolchain = "@%s//:jdk" % repo,
+        toolchain_type = ":runtime_toolchain_type",
+    )
+    for version, repos in _JDKS.items()
+    for platform, repo in repos.items()
+]
+
+# Why: a bootstrap runtime works on every platform; the constraint keeps Bazel from fetching the JDK of another one.
+[
+    toolchain(
+        name = "bootstrap_runtime_%s_%s" % (version, platform),
+        exec_compatible_with = platform_constraints(platform),
+        target_settings = [
+            "//config:toolchains_gate",
+            ":runtime_%s" % version,
+        ],
+        toolchain = "@%s//:jdk" % repo,
+        toolchain_type = ":bootstrap_runtime_toolchain_type",
+    )
+    for version, repos in _JDKS.items()
+    for platform, repo in repos.items()
+]
+
+config_setting(
+    name = "runtime_local",
+    values = {"java_runtime_version": "local_jdk"},
+)
+
+toolchain(
+    name = "runtime_local_jdk",
+    target_compatible_with = HOST_CONSTRAINTS,
+    target_settings = [
+        "//config:toolchains_gate",
+        ":runtime_local",
+    ],
+    toolchain = "@local_jdk//:jdk",
+    toolchain_type = ":runtime_toolchain_type",
+)
+
+toolchain(
+    name = "bootstrap_runtime_local_jdk",
+    target_settings = [
+        "//config:toolchains_gate",
+        ":runtime_local",
+    ],
+    toolchain = "@local_jdk//:jdk",
+    toolchain_type = ":bootstrap_runtime_toolchain_type",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "versions.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

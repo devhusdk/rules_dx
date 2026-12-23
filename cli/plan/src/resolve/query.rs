@@ -364,6 +364,7 @@ mod tests {
                 failure: QueryFailure::Exit {
                     status: None,
                     excerpt: None,
+                    location: None,
                 },
             }
         );

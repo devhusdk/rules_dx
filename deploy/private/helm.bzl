@@ -3,8 +3,8 @@
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//helm/private:providers.bzl", "HelmChartInfo")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_helm.bzl", "helm_version_error")
 load(":validate_oci.bzl", "oci_registry_error", "oci_repository_error")
 
@@ -74,23 +74,15 @@ def helm_chart_deploy(name, chart, registry, version = "", repository = "", buil
         if repository_error != "":
             fail(repository_error.replace("oci_deploy", "helm_chart_deploy") + where)
 
-    config_target = name + "_config"
     _helm_config(
-        name = config_target,
+        name = name + "_config",
         chart = chart,
         deploy_name = name,
         helm = str(Label("//config:tool_helm")),
         registry = registry,
         repository = repository,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [chart]) | attrs)
-    )
+    tool_deployment(name, [chart], build_mode, sbom, size_budget, attrs)

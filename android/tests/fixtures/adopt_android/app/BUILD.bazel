@@ -7,28 +7,11 @@ load("@rules_dx//java:defs.bzl", "java_library", "java_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
-package(default_visibility = [
-    "//android:__subpackages__",
-    "@rules_dx//tools/testing/hermetic:__pkg__",
-])
+package(default_visibility = ["//android:__subpackages__"])
 
 java_library(
     name = "report",
     srcs = ["src/main/java/org/example/adoptandroid/Report.java"],
-)
-
-exports_files(
-    [
-        "inspect_apk_test.rs",
-        "src/main/AndroidManifest.xml",
-        "src/main/assets/greeting.txt",
-        "src/main/java/org/example/adoptandroid/MainActivity.java",
-        "src/main/java/org/example/adoptandroid/NativeBridge.java",
-        "src/main/java/org/example/adoptandroid/Report.java",
-        "src/main/res/values/strings.xml",
-        "src/test/java/org/example/adoptandroid/ReportCheck.java",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
 )
 
 java_test(
@@ -108,11 +91,14 @@ rust_test(
         "INSPECT_SYMBOL": "Java_org_example_adoptandroid_NativeBridge_summarize",
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = ["@rules_dx//tools/testing:dx_testing"],
+    deps = [
+        "@rules_dx//tools/testing:dx_testing",
+        "@rules_dx//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

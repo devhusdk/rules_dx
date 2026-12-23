@@ -1,45 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "clang_cl_profile_no_mingw.patch",
-    "profile_wasi.patch",
-    "msvc_source_directories.patch",
-    "lse_atomic_sources.patch",
-    "stage0_runtime_features.patch",
-    "macos_sdk_resolve_symlinks.patch",
-    "msvc_fuzzer.patch",
-    "mingw_coff_no_timestamp.patch",
-    "msvc_coverage.patch",
-    "internal_symbolizer_linkmode.patch",
-    "runtime_config_reset.patch",
-    "runtime_go_race_reset.patch",
-    "runtime_exec_configuration.patch",
-    "runtime_dx_settings_reset.patch",
-    "prebuilt_runtimes.patch",
-    "prebuilt_runtimes_toolchain.patch",
-    "glibc_crt1_runtime_configuration.patch",
-    "stage0_linkmode.patch",
-    "runtime_consumer_reset.patch",
-    "mingw_sanitizer_ms_extensions.patch",
-    "coverage_instrumentation_filter.patch",
-    "version_tags.patch",
-    "runtime_consumer_os_reset.patch",
-    "runtime_reset_noop_features.patch",
-    "glibc_include_order.patch",
-    "path_mapping_tools.patch",
-    "toolchain_reset.patch",
-    "mingw_import_libraries_configuration.patch",
-    "consumer_path_mapping.patch",
-    "prebuilt_runtimes_index_root.patch",
-    "runtime_platform.patch",
-    "prebuilt_runtimes_pins.patch",
-    "package_metadata.patch",
-    "prebuilt_runtimes_static_crt.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

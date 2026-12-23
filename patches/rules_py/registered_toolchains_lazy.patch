@@ -1,0 +1,51 @@
+Upstream: none (rules_dx only: rules_dx owns the Python toolchain types it registers toolchains for and registers them through //toolchains/python)
+Why: rules_py registers `@rules_py_tools//:all` and `@python_interpreters//:all` only as dev dependencies, and its exec tools and native build toolchain types are aliases to types in `@rules_dx//python/private/toolchain`. `@rules_dx//toolchains/python` registers their toolchains, so a build without Python targets fetches neither hub for toolchain resolution. A root module that wants the type checker or the scie archives of rules_py registers those hubs itself. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -33,6 +33,7 @@ use_repo(tools, "rules_py_scie_tools")
+ 
+ register_toolchains(
+     "@rules_py_tools//:all",
++    dev_dependency = True,
+ )
+ 
+ http_file = use_repo_rule(
+@@ -87,7 +88,10 @@ use_repo(
+     "python_3_13_x86_64_unknown_linux_musl",
+ )
+ 
+-register_toolchains("@python_interpreters//:all")
++register_toolchains(
++    "@python_interpreters//:all",
++    dev_dependency = True,
++)
+ 
+ ################################################################################
+ # Dev deps are the remainder of the file
+diff --git a/py/private/toolchain/BUILD.bazel b/py/private/toolchain/BUILD.bazel
+--- a/py/private/toolchain/BUILD.bazel
++++ b/py/private/toolchain/BUILD.bazel
+@@ -9,8 +9,9 @@ dummy_toolchain(
+     visibility = ["//visibility:public"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "native_build_toolchain_type",
++    actual = "@@//python/private/toolchain:native_build_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -23,8 +24,9 @@ toolchain_type(
+ 
+ # Resolved by exec platform to provide an interpreter for build actions
+ # (wheel unpacking, site-packages merging) under cross-compilation.
+-toolchain_type(
++alias(
+     name = "exec_tools_toolchain_type",
++    actual = "@@//python/private/toolchain:rules_py_exec_tools_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

@@ -347,6 +347,37 @@ fn a_pattern_scope_is_kept_as_a_group_and_teaches_its_targets() {
 }
 
 #[test]
+fn patterns_and_labels_are_walked_together_and_known_apart() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let tree = strings(&["//app/..."]);
+    let fresh = widened(&tree, root, &graph);
+    let rounds = graph.take_runs().len();
+    for labels in [
+        ["//other:lib", "//shared:files"],
+        ["//app:gen", "//app:gen.in"],
+        ["//app:gen.out", "//shared:a.json"],
+    ] {
+        let mixed: Vec<String> = tree.iter().cloned().chain(strings(&labels)).collect();
+        let mut memo = ScopedSources::default();
+        let together = widen(&mut memo, &mixed, root, &graph);
+        let runs = graph.take_runs();
+        assert!(runs.len() <= rounds, "{runs:?}");
+        let apart = widened(&strings(&labels), root, &graph);
+        drop(graph.take_runs());
+        for source in fresh.scopes.iter().chain(&apart.scopes) {
+            assert!(together.scopes.contains(source), "{labels:?}: {source}");
+        }
+        assert_eq!(widen(&mut memo, &mixed, root, &NeverQuery), together);
+        let known = widen(&mut memo, &tree, root, &NeverQuery);
+        assert_eq!(known.scopes, fresh.scopes, "{labels:?}");
+        assert_eq!(known.owned_files, fresh.owned_files, "{labels:?}");
+        assert_eq!(known.rule_kinds, fresh.rule_kinds, "{labels:?}");
+    }
+}
+
+#[test]
 fn the_targets_that_loaded_are_kept_when_another_target_fails_to_load() {
     let scratch = workspace();
     let root = scratch.path();
@@ -585,6 +616,10 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
         ),
         ("//app:empty", Node::Rule("test_suite", Vec::new())),
+        (
+            "//fixture:extracted",
+            Node::Rule("starlark_doc_extract", strings(&["//fixture:main.rs"])),
+        ),
     ] {
         drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
     }
@@ -656,6 +691,7 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             vec!["//fixture:hinted"],
             files(&["config/policy.toml", "fixture/main.rs"]),
         ),
+        (vec!["//fixture:extracted"], files(&[])),
         (vec!["//far:test"], None),
         (vec!["//broken:lib", "//app:gen"], None),
         (vec!["//app:empty"], None),

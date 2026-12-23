@@ -5,14 +5,18 @@ use crate::lifecycle::{
     run_streamed_in,
 };
 #[cfg(unix)]
+use crate::procs_tests::zombie_child;
+#[cfg(unix)]
 use core::cell::Cell;
+#[cfg(unix)]
+use dx_test_scratch::KillOnDrop;
 #[cfg(unix)]
 use std::ffi::OsString;
 use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 #[cfg(unix)]
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus};
 use std::sync::Mutex;
 
 #[cfg(unix)]
@@ -25,24 +29,23 @@ const QUICK: CleanupBudget = CleanupBudget {
 static STOPPED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 #[cfg(unix)]
-fn sleeper() -> Child {
-    Command::new(dx_testing::process_probe())
-        .arg("--sleep-ms=30000")
-        .process_group(0)
-        .spawn()
-        .expect("sleeper starts")
+fn sleeper() -> KillOnDrop {
+    KillOnDrop::new(
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .process_group(0)
+            .spawn()
+            .expect("sleeper starts"),
+    )
 }
 
 #[cfg(unix)]
 fn reap_and_wait(dir: &Path, child: &mut Child) -> (Vec<Reaped>, ExitStatus) {
-    let stdin = child.stdin.take();
-    let outcome = thread::scope(|scope| {
+    thread::scope(|scope| {
         let waiter = scope.spawn(|| child.wait().expect("child exits"));
         let reaped = reap_in(dir);
         (reaped, waiter.join().expect("waiter"))
-    });
-    drop(stdin);
-    outcome
+    })
 }
 
 #[cfg(unix)]
@@ -104,6 +107,22 @@ fn a_lease_for_a_finished_group_is_dropped_quietly() {
     fs::write(dir.join("424244-0.lock"), format!("{line}\n")).expect("lease");
     assert_eq!(reap_in(&dir), Vec::<Reaped>::new());
     assert!(!dir.join("424244-0.lock").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lease_for_a_group_of_zombies_is_dropped_without_a_stop() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-groups-zombie-");
+    let dir = scratch.path().join("groups");
+    fs::create_dir_all(&dir).expect("dir");
+    let mut child = zombie_child(Command::new(dx_testing::process_probe()).process_group(0));
+    let line = lease_line(child.id().cast_signed()).expect("line");
+    fs::write(dir.join("424254-0.lock"), format!("{line}\n")).expect("lease");
+    let reaped = reap_in(&dir);
+    drop(child.wait());
+    assert_eq!(reaped, Vec::<Reaped>::new());
+    assert!(!dir.join("424254-0.lock").exists());
 }
 
 #[test]
@@ -214,6 +233,7 @@ fn an_owned_run_holds_a_lease_naming_its_group_and_removes_it() {
     let reaped_none = Cell::new(false);
     let alive = Cell::new(false);
     let started = Instant::now();
+    let limit = dx_test_wait::time_left();
     let withdraw = || {
         let recorded = leases(&dir)
             .first()
@@ -225,10 +245,10 @@ fn an_owned_run_holds_a_lease_naming_its_group_and_removes_it() {
             reaped_none.set(reap_in(&dir).is_empty());
             alive.set(group_alive(entry.pgid));
         }
-        recorded.is_some() || started.elapsed() >= Duration::from_secs(5)
+        recorded.is_some() || started.elapsed() >= limit
     };
     let outcome = run_streamed_in(
-        probe_spec(scratch.path(), &["--sleep-ms=30000"], StreamGroup::Owned),
+        probe_spec(scratch.path(), &["--hold"], StreamGroup::Owned),
         QUICK,
         &|| None,
         &withdraw,
@@ -509,13 +529,14 @@ fn a_group_that_ignores_the_first_signal_is_killed() {
     let dir = scratch.path().join("groups");
     fs::create_dir_all(&dir).expect("dir");
     let armed = scratch.path().join("armed");
-    let script = format!("trap '' TERM; : > '{}'; read -r line", armed.display());
-    let mut child = Command::new("/bin/sh")
-        .args(["-c", &script])
-        .stdin(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .expect("shell starts");
+    let mut child = KillOnDrop::new(
+        Command::new(dx_testing::process_probe())
+            .args(["--ignore-sigterm", "--hold"])
+            .arg(format!("--alive-lock={}", armed.display()))
+            .process_group(0)
+            .spawn()
+            .expect("probe starts"),
+    );
     dx_testing::wait_armed(&armed);
     let pgid = child.id().cast_signed();
     fs::write(
@@ -694,9 +715,9 @@ fn a_child_replaces_its_lease_text_before_spawn_returns() {
     let lease = GroupLease::acquire_in(scratch.path()).expect("lease");
     fs::write(&lease.path, format!("{}\n", "9".repeat(200))).expect("stale text");
     let mut command = Command::new(dx_testing::process_probe());
-    let _: &mut Command = command.arg("--sleep-ms=30000").process_group(0);
+    let _: &mut Command = command.arg("--hold").process_group(0);
     lease.record_from_child(&mut command);
-    let mut child = command.spawn().expect("child starts");
+    let mut child = KillOnDrop::new(command.spawn().expect("child starts"));
     let text = fs::read_to_string(&lease.path).expect("lease text");
     let pgid = child.id().cast_signed();
     let start = sys::start_time(pgid);

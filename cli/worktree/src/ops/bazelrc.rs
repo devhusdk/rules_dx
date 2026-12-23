@@ -1,16 +1,16 @@
 use crate::WorktreeError;
 use crate::git;
 use crate::host::Host;
-use std::fs;
-use std::fs::File;
+use crate::keep::unchanged_bazelrc;
+use crate::written;
+use std::fs::{self, File};
 use std::io::Read as _;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use super::{
-    SLOT_BAZELRC_LIMIT, SLOT_RC_BEGIN, SLOT_RC_END, USER_BAZELRC, USER_BAZELRC_LIMIT,
-    WORKTREE_INCLUDE,
-};
+use dx_path::state::USER_BAZELRC;
+
+use super::{SLOT_BAZELRC_LIMIT, SLOT_RC_BEGIN, SLOT_RC_END, USER_BAZELRC_LIMIT, WORKTREE_INCLUDE};
 
 pub(crate) fn copy_includes(
     host: &dyn Host,
@@ -36,7 +36,8 @@ pub(crate) fn copy_includes(
     } else {
         git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?
     };
-    let mut copied = 0usize;
+    let takes = || slot_takes_user_bazelrc(dest, &patterns);
+    let mut copied = Vec::new();
     for relative in ignored.split('\0').filter(|name| !name.is_empty()) {
         let from = main.join(relative);
         if !from.is_file() {
@@ -48,18 +49,20 @@ pub(crate) fn copy_includes(
         }
         if relative == USER_BAZELRC {
             let user = user_bazelrc(&from).map_err(WorktreeError::from)?;
-            let _written = write_slot_bazelrc(host, dest, &user)?;
-        } else {
-            let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
+            if let Some(text) = write_slot_bazelrc(host, dest, &user)? {
+                copied.push((relative, dx_digest::sha256_hex(text.as_bytes())));
+            }
+        } else if let Some(digest) = written::copy(&from, &to).map_err(WorktreeError::from)? {
+            copied.push((relative, digest));
         }
-        copied = copied.saturating_add(1);
     }
     let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
         .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-    if main_rc_absent && write_only_slot_settings(host, dest, &patterns)? {
-        copied = copied.saturating_add(1);
+    if main_rc_absent && let Some(text) = write_only_slot_settings(host, dest, &takes)? {
+        copied.push((USER_BAZELRC, dx_digest::sha256_hex(text.as_bytes())));
     }
-    Ok(copied)
+    written::remember(dest, &copied).map_err(WorktreeError::from)?;
+    Ok(copied.len())
 }
 
 pub(super) fn refresh_slot_bazelrc(
@@ -71,18 +74,27 @@ pub(super) fn refresh_slot_bazelrc(
     if !patterns.is_file() {
         return Ok(());
     }
+    let takes = || slot_takes_user_bazelrc(dest, &patterns);
     let to = dest.join(USER_BAZELRC);
     match fs::symlink_metadata(&to) {
         Ok(meta) if meta.is_file() => {
             let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
             let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
-            if slot_takes_user_bazelrc(dest, &patterns) {
-                let _written = write_slot_bazelrc(host, dest, &user)?;
+            if takes() {
+                let copies = written::copies(dest);
+                let recorded = copies.get(USER_BAZELRC).map(String::as_str);
+                let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
+                let next = with_slot_block(&host.slot_rc(dest), &user);
+                if written::replace(&to, &text, &next).map_err(WorktreeError::from)? && ours {
+                    remember_bazelrc(dest, &next)?;
+                }
             }
             Ok(())
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            let _written = write_only_slot_settings(host, dest, &patterns)?;
+            if let Some(text) = write_only_slot_settings(host, dest, &takes)? {
+                remember_bazelrc(dest, &text)?;
+            }
             Ok(())
         }
         Ok(_) => Ok(()),
@@ -90,34 +102,52 @@ pub(super) fn refresh_slot_bazelrc(
     }
 }
 
-pub(super) fn write_only_slot_settings(
-    host: &dyn Host,
-    dest: &Path,
-    patterns: &Path,
-) -> Result<bool, WorktreeError> {
-    let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_scratch(&to, b"").map_err(WorktreeError::from)?;
-    if slot_takes_user_bazelrc(dest, patterns) && write_slot_bazelrc(host, dest, "")? {
-        return Ok(true);
-    }
-    fs::remove_file(&to).map_err(WorktreeError::from)?;
-    Ok(false)
+fn remember_bazelrc(dest: &Path, text: &str) -> Result<(), WorktreeError> {
+    let digest = dx_digest::sha256_hex(text.as_bytes());
+    written::remember(dest, &[(USER_BAZELRC, digest)]).map_err(WorktreeError::from)
 }
 
-pub(super) fn write_slot_bazelrc(
+pub(crate) fn write_only_slot_settings(
+    host: &dyn Host,
+    dest: &Path,
+    takes: &dyn Fn() -> bool,
+) -> Result<Option<String>, WorktreeError> {
+    let to = dest.join(USER_BAZELRC);
+    if !written::create(&to, "").map_err(WorktreeError::from)? {
+        return Ok(None);
+    }
+    if takes()
+        && let Some(text) = add_slot_settings(host, dest, "")?.filter(|wrote| !wrote.is_empty())
+    {
+        return Ok(Some(text));
+    }
+    if dx_atomic_fs::holds(&to, b"") {
+        fs::remove_file(&to).map_err(WorktreeError::from)?;
+    }
+    Ok(None)
+}
+
+fn write_slot_bazelrc(
     host: &dyn Host,
     dest: &Path,
     user: &str,
-) -> Result<bool, WorktreeError> {
+) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_scratch(&to, user.as_bytes()).map_err(WorktreeError::from)?;
-    let block = host.slot_rc(dest);
-    if block.is_empty() {
-        return Ok(false);
+    if !written::create(&to, user).map_err(WorktreeError::from)? {
+        return Ok(None);
     }
-    dx_atomic_fs::write_scratch(&to, with_slot_block(&block, user).as_bytes())
-        .map_err(WorktreeError::from)?;
-    Ok(true)
+    add_slot_settings(host, dest, user)
+}
+
+fn add_slot_settings(
+    host: &dyn Host,
+    dest: &Path,
+    user: &str,
+) -> Result<Option<String>, WorktreeError> {
+    let to = dest.join(USER_BAZELRC);
+    let text = with_slot_block(&host.slot_rc(dest), user);
+    let wrote = written::replace(&to, user, &text).map_err(WorktreeError::from)?;
+    Ok(wrote.then_some(text))
 }
 
 pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
@@ -126,6 +156,9 @@ pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
 }
 
 pub(super) fn with_slot_block(block: &[String], user: &str) -> String {
+    if block.is_empty() {
+        return user.to_owned();
+    }
     let mut text = format!("{SLOT_RC_BEGIN}\n");
     for line in block {
         text.push_str(line);
@@ -138,14 +171,19 @@ pub(super) fn with_slot_block(block: &[String], user: &str) -> String {
 }
 
 pub(crate) fn without_slot_block(path: &Path, text: &str) -> io::Result<String> {
+    split_slot_block(path, text).map(|(_, user)| user)
+}
+
+pub(crate) fn split_slot_block(path: &Path, text: &str) -> io::Result<(Vec<String>, String)> {
     let mut inside = false;
+    let mut block = Vec::new();
     let mut kept = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         match line.trim_end() {
             SLOT_RC_BEGIN => inside = true,
             SLOT_RC_END if inside => inside = false,
             _ if !inside => kept.push_str(line),
-            _ => {}
+            _ => block.push(line.trim_end_matches('\n').to_owned()),
         }
     }
     if inside {
@@ -157,7 +195,7 @@ pub(crate) fn without_slot_block(path: &Path, text: &str) -> io::Result<String> 
             ),
         ));
     }
-    Ok(kept)
+    Ok((block, kept))
 }
 
 pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {

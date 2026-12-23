@@ -134,14 +134,14 @@ impl RefreshOutcome {
     pub fn message(self, count: usize, identity: &str) -> String {
         match self {
             Self::AlreadyCurrent => {
-                format!("dx sync: already current (.dx/local/bin {identity})")
+                format!("dx sync: already current (.cache/dx/bin {identity})")
             }
             Self::InstalledFresh => {
-                format!("dx sync: installed {count} tool(s) (.dx/local/bin {identity})")
+                format!("dx sync: installed {count} tool(s) (.cache/dx/bin {identity})")
             }
             Self::InstalledReplacement => {
                 format!(
-                    "dx sync: replaced managed tree with {count} tool(s) (.dx/local/bin {identity})"
+                    "dx sync: replaced managed tree with {count} tool(s) (.cache/dx/bin {identity})"
                 )
             }
         }
@@ -317,7 +317,7 @@ fn validate_logical_name(bin_name: &str, name: &str) -> Result<(), EnvError> {
             "must not carry an executable suffix (found '{suffix}')"
         )));
     }
-    if host::is_reserved_device(name) {
+    if dx_portable_name::is_reserved_device(name) {
         let stem = lower.split('.').next().unwrap_or_default();
         return Err(bad(&format!("stem '{stem}' is reserved on Windows")));
     }

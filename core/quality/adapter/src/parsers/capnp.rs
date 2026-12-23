@@ -1,15 +1,14 @@
-use super::common::{FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{self, FileFinding, ParseError, code_name};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "capnp";
 const CRASH_MARKER: &str = "*** Uncaught exception ***";
 
 struct Located<'input> {
-    column: u64,
-    line: u64,
     message: &'input str,
     path: &'input str,
     severity: ToolSeverity,
+    start: TextPosition,
 }
 
 fn number(text: &str) -> Option<u64> {
@@ -41,11 +40,13 @@ fn locate(line: &str) -> Option<Located<'_>> {
             (path, number(row)?, 1)
         };
         return Some(Located {
-            column,
-            line: row_no,
             message,
             path,
             severity,
+            start: TextPosition {
+                column,
+                line: row_no,
+            },
         });
     }
     None
@@ -61,35 +62,21 @@ fn crash_message(stderr: &str) -> Option<String> {
     (!message.is_empty()).then(|| message.to_owned())
 }
 
-fn finding(
-    file: &str,
-    severity: ToolSeverity,
-    line: u64,
-    column: u64,
-    message: &str,
-) -> FileFinding {
+fn finding(file: &str, severity: ToolSeverity, start: TextPosition, message: &str) -> FileFinding {
     let rule = if severity == ToolSeverity::Error {
         "error"
     } else {
         "warning"
     };
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.to_owned(),
-            severity,
-            start: TextPosition {
-                line,
-                column: column.max(1),
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
-        },
-    }
+    common::finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        severity,
+        start,
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[inline]
@@ -111,7 +98,12 @@ pub fn parse_capnp(
         let Some(file) = files.first() else {
             return Err(ParseError::shape(TOOL, "no checked file".to_owned()));
         };
-        return Ok(vec![finding(file, ToolSeverity::Error, 1, 1, &message)]);
+        return Ok(vec![finding(
+            file,
+            ToolSeverity::Error,
+            TextPosition::FILE,
+            &message,
+        )]);
     }
     let mut findings = Vec::new();
     let mut errors = 0usize;
@@ -128,7 +120,7 @@ pub fn parse_capnp(
                 format!("unreadable line: {trimmed}"),
             ));
         };
-        if found.message.is_empty() || found.line == 0 {
+        if found.message.is_empty() {
             return Err(ParseError::shape(
                 TOOL,
                 format!("malformed finding: {trimmed}"),
@@ -143,8 +135,9 @@ pub fn parse_capnp(
         else {
             if found.severity == ToolSeverity::Error && foreign_error.is_none() {
                 foreign_error = Some(format!(
-                    "{}:{}:{}: {}",
-                    found.path, found.line, found.column, found.message
+                    "{}: {}",
+                    found.start.shown_in(found.path),
+                    found.message
                 ));
             }
             continue;
@@ -157,13 +150,7 @@ pub fn parse_capnp(
         } else {
             found.message
         };
-        findings.push(finding(
-            file,
-            found.severity,
-            found.line,
-            found.column,
-            message,
-        ));
+        findings.push(finding(file, found.severity, found.start, message));
     }
     if code == Some(1i32)
         && own_errors == 0
@@ -172,8 +159,7 @@ pub fn parse_capnp(
         findings.push(finding(
             file,
             ToolSeverity::Error,
-            1,
-            1,
+            TextPosition::FILE,
             &format!("blocked by an error in an imported schema: {detail}"),
         ));
         return Ok(findings);
@@ -330,10 +316,15 @@ stack: 1 2 3\n";
 
     #[test]
     fn multi_line_error_in_import_blocks_checked_file() {
-        let found =
-            parse_capnp(b"dep/b.capnp:3: error: x\n", Some(1i32), &[FILE]).expect("finding");
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].file, FILE);
-        assert!(found[0].finding.message.contains("dep/b.capnp:3:1: x"));
+        for (err, want) in [
+            ("dep/b.capnp:3: error: x\n", "schema: dep/b.capnp:3:1: x"),
+            ("dep/b.capnp:0: error: x\n", "schema: dep/b.capnp: x"),
+        ] {
+            let found = parse_capnp(err.as_bytes(), Some(1i32), &[FILE]).expect("finding");
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].file, FILE);
+            let message = &found[0].finding.message;
+            assert!(message.ends_with(want), "{message}");
+        }
     }
 }

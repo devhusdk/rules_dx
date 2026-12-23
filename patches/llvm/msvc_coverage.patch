@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#975
+Why: The MSVC ABI accepts `coverage` and `llvm_coverage_map_format`, compiles with `-fprofile-instr-generate -fcoverage-mapping`, and stages `clang_rt.profile` under coverage; `gcc_coverage_map_format` is no longer an unsupported feature, so a Linux or macOS host can build MSVC targets under `--collect_code_coverage` (upstream: hermeticbuild/hermetic-llvm#975; drop when an llvm release has it).
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel
 +++ b/runtimes/BUILD.bazel

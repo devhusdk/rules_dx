@@ -83,9 +83,19 @@ func TestParseImportsBlockCommentsAndEmptyInert(t *testing.T) {
 	}
 }
 
-func TestdefinesMain(t *testing.T) {
+func TestDefinesMain(t *testing.T) {
 	if !definesMain([]byte("puts Hello.hello(\"world\") if __FILE__ == $0\n")) {
 		t.Error("definesMain missed an executable guard")
+	}
+	for _, guard := range []string{"$0 == __FILE__", "__FILE__ == $PROGRAM_NAME", "$PROGRAM_NAME == __FILE__"} {
+		if !definesMain([]byte("if " + guard + "\n  run\nend\n")) {
+			t.Errorf("definesMain missed the guard %s", guard)
+		}
+	}
+	for _, other := range []string{"$0 == $0", "__FILE__ == __FILE__", "$1 == __FILE__"} {
+		if definesMain([]byte("if " + other + "\n  run\nend\n")) {
+			t.Errorf("definesMain matched %s", other)
+		}
 	}
 	if definesMain([]byte("# if __FILE__ == $0\nmodule Demo; end\n")) {
 		t.Error("definesMain matched a commented guard")
@@ -160,6 +170,10 @@ func TestParseImportsUnterminatedQuoteStopsAtLine(t *testing.T) {
 
 func TestParseImportsRbSuffix(t *testing.T) {
 	checkImports(t, "require \"acme/widget.rb\"\n", []string{"acme/widget"})
+}
+
+func TestParseImportsAutoload(t *testing.T) {
+	checkImports(t, "module Acme\n  autoload :Widget, \"acme/widget\"\n  autoload(:Gear, 'acme/gear.rb')\n  autoload :Plain\n  autoload \"Name\", path\nend\n", []string{"acme/gear", "acme/widget"})
 }
 
 func TestParseImportsRescueGuards(t *testing.T) {

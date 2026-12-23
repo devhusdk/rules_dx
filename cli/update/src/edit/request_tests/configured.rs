@@ -3,6 +3,7 @@ use super::maven_module;
 use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
+use crate::edit::version::VersionError;
 use dx_ecosystems::UpdateSet;
 
 const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
@@ -274,4 +275,71 @@ fn configured_nuget_edit_names_its_paket_dependencies() {
         Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "d/paket.dependencies"),
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn versions_that_a_registry_publishes_widen_the_manifest() {
+    let module = "bazel_dep(name = \"rules_x\", version = \"7.2\")\n";
+    let python = "[project]\ndependencies = [\"packaging>=24.2\"]\n";
+    let paket = "source https://api.nuget.org/v3/index.json\nnuget Demo.Lib 1.2.3.4\n";
+    let artifacts = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", artifacts = [\"org.hamcrest:hamcrest:2.2\"])\n";
+    for (kind, selector, version, before, after) in [
+        (
+            ConfiguredKind::Bazel,
+            "set:rules_x",
+            "7.3",
+            module,
+            module.replace("7.2", "7.3"),
+        ),
+        (
+            ConfiguredKind::Bazel,
+            "set:rules_x",
+            "7.2.0.bcr.1",
+            module,
+            module.replace("7.2", "7.2.0.bcr.1"),
+        ),
+        (
+            ConfiguredKind::Uv,
+            "set:packaging",
+            "25.0",
+            python,
+            python.replace("24.2", "25.0"),
+        ),
+        (
+            ConfiguredKind::Nuget,
+            "set:Demo.Lib",
+            "1.2.4.1",
+            paket,
+            paket.replace("1.2.3.4", "1.2.4.1"),
+        ),
+        (
+            ConfiguredKind::Maven,
+            "set:org.hamcrest:hamcrest",
+            "3.0",
+            artifacts,
+            artifacts.replace("2.2", "3.0"),
+        ),
+    ] {
+        let request =
+            configured(kind, &["manifest"], Some("jvm"), selector, version).expect(selector);
+        assert_eq!(request.plan_edit(before), Ok(after), "{selector} {version}");
+    }
+}
+
+#[test]
+fn version_errors_name_the_shape_that_the_set_needs() {
+    assert!(matches!(
+        configured(
+            ConfiguredKind::Uv,
+            &["pyproject.toml"],
+            None,
+            "set:packaging",
+            "latest"
+        ),
+        Err(EditError::Version(VersionError::InvalidPython { .. }))
+    ));
+    assert!(matches!(
+        UpdateRequest::parse("bazel:.bazelversion", "9.3"),
+        Err(EditError::Version(VersionError::InvalidSemver { .. }))
+    ));
 }

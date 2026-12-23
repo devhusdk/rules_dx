@@ -42,6 +42,10 @@ fn edits_keep_every_other_byte_across_layouts() {
             "bazel_dep(\r\n    name = \"demo\",\r\n    version = \"2.0.0\",\r\n)\r\n",
         ),
         (
+            "bazel_dep(\n\tname\t= \"demo\",\n\tversion\t=\t\"1.0.0\",\t# a\tb\n)\n",
+            "bazel_dep(\n\tname\t= \"demo\",\n\tversion\t=\t\"2.0.0\",\t# a\tb\n)\n",
+        ),
+        (
             "bazel_dep(name = \"demo\", version = \"1.0.0\", dev_dependency = len([1, (2)]) > 0)\n",
             "bazel_dep(name = \"demo\", version = \"2.0.0\", dev_dependency = len([1, (2)]) > 0)\n",
         ),
@@ -154,7 +158,7 @@ fn malformed_and_truncated_files_never_parse() {
     ] {
         match ModuleFile::parse(source) {
             Err(ModuleError::Syntax { line: at, message }) => {
-                assert_eq!(at, line, "{source}: {message}");
+                assert_eq!(at, Some(line), "{source}: {message}");
                 assert!(!message.is_empty(), "{source}");
             }
             other => panic!("{source}: {other:?}"),
@@ -178,6 +182,9 @@ fn module_file_grammar_matches_bazel() {
         "x = use_extension(\"//:ext.bzl\", \"ext\")\nx.tag(items = [i for i in [\"a\"]], flag = 1 if True else 2)\nuse_repo(x, \"a\", b = \"c\")\n",
         "include(\"//:deps.MODULE.bazel\")\n",
         "bazel_dep(name = \"demo\", version = \"1.0.0\",\n    # comment\n)\n",
+        "x\t=\t[\n\t{\n\t\t\"a\": (\"b\",),\n\t},\n]\t\n",
+        "# don't\tstop\nx = 1 +\\\n\t2\ny = 1 +\\\r\n\t2\n",
+        "x = '\\'(\t'\ny\t= \"\"\"\"\t(\"\"\"\nz = \"\"\t+ r\"\\\\\"\t\n",
     ] {
         assert!(ModuleFile::parse(source).is_ok(), "{source}");
     }
@@ -188,6 +195,9 @@ fn module_file_grammar_matches_bazel() {
         "for x in []:\n    pass\n",
         "f = lambda: 1\n",
         "x = f\"{1}\"\n",
+        "\tx = 1\n",
+        "x = 1\n \tbazel_dep(name = \"demo\")\n",
+        "x = (\n\t1)\n\ty = 2\n",
     ] {
         assert!(
             matches!(

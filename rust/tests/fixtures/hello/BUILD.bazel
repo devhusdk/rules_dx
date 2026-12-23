@@ -234,19 +234,14 @@ rust_test(
         "@dx_crates//tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",
+        "@rules_dx//tools/testing:dx_testing_artifacts",
     ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

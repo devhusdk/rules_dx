@@ -1,0 +1,2 @@
+# gazelle:map_kind java_library app_java_library //tools:java.bzl
+# gazelle:alias_kind wrapped_java_library app_java_library

@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use std::path::PathBuf;
     use std::time::Instant;
 
@@ -101,7 +100,7 @@ mod tests {
         let _context =
             require_context(&fixture.root, "rust-project.json").expect("generated context exists");
         let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(
                 &file_uri(&fixture.root),
@@ -223,7 +222,7 @@ mod tests {
         let _context =
             require_context(&fixture.root, "rust-project.json").expect("generated context exists");
         let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(
                 &file_uri(&fixture.root),
@@ -277,7 +276,7 @@ mod tests {
         write_text(&fixture.root.join("rust-project.json"), "{not json").expect("write fixture");
         let vars = scoped_env(&fixture.root).expect("scoped env");
         let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(
                 &file_uri(&fixture.root),

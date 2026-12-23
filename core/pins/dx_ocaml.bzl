@@ -38,14 +38,6 @@ DATA = {
             ],
             "version": "691408b00730fcedbd3e30ccdb42c388a83fd304",
         },
-        "rules_ocaml": {
-            "sha256": "a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c",
-            "strip_prefix": "rules_ocaml-24fa272c7b59ad902c5c82e71aae397b63f05467",
-            "urls": [
-                "https://github.com/obazl/rules_ocaml/archive/24fa272c7b59ad902c5c82e71aae397b63f05467.tar.gz",
-            ],
-            "version": "24fa272c7b59ad902c5c82e71aae397b63f05467",
-        },
         "zstd-static__linux_arm64": {
             "sha256": "394d2b63a38a0d17341d56209c2be9ba0c7b9146456d78e8d55149733a666521",
             "urls": [

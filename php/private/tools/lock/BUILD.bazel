@@ -6,6 +6,7 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 lock_tool(
     name = "php_lock",
     all_crate_deps = all_crate_deps,
+    path_args = {"--php-version": "//php:php_version"},
     test_deps = [
         "//cli/archive:dx_archive_testing",
         "//cli/semver:dx_semver",
@@ -21,5 +22,6 @@ lock_tool(
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
         "//cli/semver:dx_semver",
+        "//core/quality/portable_name:dx_portable_name",
     ],
 )

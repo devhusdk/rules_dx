@@ -3,8 +3,7 @@ extern crate alloc;
 #[cfg(test)]
 mod lib_tests;
 use alloc::collections::BTreeMap;
-use alloc::fmt::{self, Write as _};
-use core::error::Error;
+use alloc::fmt::Write as _;
 use core::mem;
 
 use documentation_ir::proto::{
@@ -21,16 +20,24 @@ const KEY_CONFIG: &str = "d.config";
 
 const LANGUAGE: &str = "d";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum DExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    Malformed(serde_json::Error),
+    #[error("bad JSON: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("module in '{file}' has no name")]
     NoModuleName { file: String },
+    #[error("compiler JSON is not an array")]
     NotArray,
+    #[error("module file '{file}' is not in the srcs manifest")]
     NotInManifest { file: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error(transparent)]
     Write(WriteShardError),
 }
 
@@ -51,43 +58,6 @@ pub struct Sections {
     pub params: BTreeMap<String, String>,
     pub returns: Option<String>,
     pub summary: String,
-}
-
-impl fmt::Display for DExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::InvalidIr(ref error) => {
-                f.write_str("invalid IR: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
-            Self::NoModuleName { ref file } => write!(f, "module in '{file}' has no name"),
-            Self::NotArray => f.write_str("compiler JSON is not an array"),
-            Self::NotInManifest { ref file } => {
-                write!(f, "module file '{file}' is not in the srcs manifest")
-            }
-            Self::Read(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for DExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidIr(_)
-            | Self::NoModuleName { .. }
-            | Self::NotArray
-            | Self::NotInManifest { .. } => None,
-        }
-    }
 }
 
 impl Sections {

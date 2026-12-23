@@ -1,0 +1,42 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":entry_macros_tests.bzl", "ENTRY_MACROS", "entry_macros_tests")
+
+entry_macros_tests(
+    name = "entry_macros_test",
+    size = "small",
+)
+
+rust_test(
+    name = "entry_macros_listed_test",
+    size = "small",
+    srcs = ["entry_macros_listed_test.rs"],
+    crate_root = "entry_macros_listed_test.rs",
+    data = [
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
+    env = {
+        "DX_ENTRY_MACROS": " ".join(ENTRY_MACROS),
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
+    deps = [
+        "//tools/testing:dx_starlark_source",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+        "@dx_crates//starlark_syntax",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "entry_macros_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

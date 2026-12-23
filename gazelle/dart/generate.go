@@ -17,11 +17,11 @@ import (
 
 var pubManifestFile = common.ManifestName("pub")
 
-func dartFiles(args language.GenerateArgs, root string, excludes []string) ([]string, error) {
+func dartFiles(args language.GenerateArgs, root string) ([]string, error) {
 	var out []string
 	err := common.WalkFollow(os.DirFS(args.Dir), root, func(child string, isDir bool) error {
 		switch {
-		case isExcluded(excludes, child):
+		case common.Excluded(args.Config, path.Join(args.Rel, child)):
 			if isDir {
 				return fs.SkipDir
 			}
@@ -38,15 +38,6 @@ func dartFiles(args language.GenerateArgs, root string, excludes []string) ([]st
 	})
 	sort.Strings(out)
 	return out, err
-}
-
-func isExcluded(patterns []string, rel string) bool {
-	for _, p := range patterns {
-		if ok, _ := path.Match(p, rel); ok {
-			return true
-		}
-	}
-	return false
 }
 
 func nestedPackage(args language.GenerateArgs, rel string) string {
@@ -86,20 +77,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !hasPubspec {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
-			refs := append(r.AttrStrings("srcs"), r.AttrString("main"))
-			seen := false
-			for _, ref := range refs {
-				if ref == "" {
-					continue
-				}
-				seen = true
-				if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(ref))); err == nil {
-					return false
-				}
-			}
-			return seen
-		})
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
 	if err != nil {
@@ -111,13 +89,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
-	excludes := common.ExcludePatterns(args.File)
 	var lib, bin, test []string
 	for _, group := range []struct {
 		root string
 		out  *[]string
 	}{{"lib", &lib}, {"bin", &bin}, {"test", &test}} {
-		files, err := dartFiles(args, group.root, excludes)
+		files, err := dartFiles(args, group.root)
 		if err != nil {
 			fail("%v", err)
 			return language.GenerateResult{}
@@ -130,7 +107,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			onDisk[f] = true
 		}
 	}
-	genOuts := common.GenruleOutputs(args.File)
+	var genOuts map[string]bool
+	if args.File != nil {
+		genOuts = common.RuleOutputs(args.File.Rules...)
+	}
 
 	libFiles := make(map[string]bool, len(lib))
 	for _, f := range lib {
@@ -229,7 +209,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var entries []*entry
 	if len(lib) > 0 {
 		pkgs, gen := scan(lib, true, false)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: mergeSorted(lib, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(lib, gen), imports: pkgs})
 	}
 	var binSrcs, testSrcs []string
 	for _, f := range bin {
@@ -252,7 +232,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		files := append([]string{f}, binSrcs...)
 		pkgs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: mergeSorted(binSrcs, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: pkgs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
@@ -261,7 +241,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(f, "test/"), ".dart"), "/", "_")
 		files := append([]string{f}, testSrcs...)
 		pkgs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: mergeSorted(testSrcs, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: pkgs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -278,9 +258,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	handwritten := map[string]bool{}
 	for _, e := range entries {
 		if e.kind == libKind {
-			m := rule.NewRule(MetadataKind, MetadataName)
-			m.SetAttr("package_name", spec.Name)
-			result.Gen = append(result.Gen, m)
+			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
 			if name := handwrittenLibrary(args.File, e); name != "" {
 				handwritten[name] = true
@@ -302,9 +280,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, func(r *rule.Rule) bool {
-		return !(r.Kind() == libKind && handwritten[r.Name()])
-	})
+	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
+	}, writtenMetadata(args.File)...)
+}
+
+func newMetadata(name string) *rule.Rule {
+	m := rule.NewRule(MetadataKind, MetadataName)
+	m.SetAttr("package_name", name)
+	return m
+}
+
+func writtenMetadata(file *rule.File) []*rule.Rule {
+	existing := common.ExistingRule(file, MetadataKind, MetadataName)
+	if existing == nil {
+		return nil
+	}
+	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
 }
 
 func handwrittenLibrary(file *rule.File, e *entry) string {
@@ -315,15 +307,9 @@ func handwrittenLibrary(file *rule.File, e *entry) string {
 		if r.Kind() != e.kind || r.Name() == e.name {
 			continue
 		}
-		if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
+		if slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
 			return r.Name()
 		}
 	}
 	return ""
-}
-
-func mergeSorted(a, b []string) []string {
-	out := append(append([]string(nil), a...), b...)
-	sort.Strings(out)
-	return out
 }

@@ -2,20 +2,21 @@
 use super::Foreign;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use super::LINEAGE_LIMIT;
-use super::Processes;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use super::Seen;
+use super::{Processes, UnseenServers};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use core::iter;
 #[cfg(target_os = "macos")]
 use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
+use dx_path::host::Os;
 #[cfg(target_os = "macos")]
 use std::process;
 
 #[cfg(target_os = "linux")]
 pub(super) mod linux;
 #[cfg(target_os = "linux")]
-pub(super) use self::linux::scan;
+pub(super) use self::linux::{scan, sees_host_processes};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 type Found = Vec<(u32, Seen)>;
@@ -60,6 +61,20 @@ pub(super) fn scan() -> Processes {
         }
     });
     by_lineage(found, &ancestors)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) const fn sees_host_processes() -> bool {
+    true
+}
+
+// Why: on macOS and Windows containers run in a virtual machine, and neither their processes nor their file locks reach the host. On macOS only a server in a Linux container writes its start time, but on Windows every server does.
+pub(super) const fn unseen_servers(os: Os, sees_host_processes: bool) -> UnseenServers {
+    match os {
+        Os::Linux if sees_host_processes => UnseenServers::None,
+        Os::Macos if sees_host_processes => UnseenServers::InLinuxContainers,
+        _ => UnseenServers::Any,
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

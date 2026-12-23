@@ -1,18 +1,16 @@
 """Analysis tests that the D toolchain resolved for an exec and target platform does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 visibility("private")
 
 _TYPE = str(Label("//d:toolchain_type"))
 
-_ResolvedInfo = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})
+_ResolvedInfo = provider(doc = "The toolchain a platform pair resolves to.", fields = {"cell": "Cell of the toolchain."})
 
 def _resolved_impl(ctx):
-    info = ctx.toolchains[_TYPE].d_toolchain_info
-    return [_ResolvedInfo(compiler = str(info.d_compiler.label), druntime = str(info.druntime.label))]
+    return [_ResolvedInfo(cell = ctx.toolchains[_TYPE].probe)]
 
 _resolved = rule(
     implementation = _resolved_impl,
@@ -22,20 +20,15 @@ _resolved = rule(
 
 _forward = rule(
     doc = "Forwards the resolved toolchains built for an exec and target platform.",
-    **resolution_forward_args(_ResolvedInfo)
+    **resolution_forward_args(_ResolvedInfo, constants = {"//d/private:probe_flag": True}),
 )
 
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
-    resolved = analysistest.target_under_test(env)[_ResolvedInfo]
-    asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.exec_cell + "//:dmd")), resolved.compiler)
-    asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.target_cell + "//:druntime")), resolved.druntime)
+    asserts.equals(env, ctx.attr.want, analysistest.target_under_test(env)[_ResolvedInfo].cell)
     return analysistest.end(env)
 
-_test = analysistest.make(_test_impl, attrs = {
-    "exec_cell": attr.string(mandatory = True, doc = "Cell whose compiler runs on the exec platform."),
-    "target_cell": attr.string(mandatory = True, doc = "Cell whose runtime the target links."),
-})
+_test = analysistest.make(_test_impl, attrs = {"want": attr.string(mandatory = True, doc = "Cell the platform pair must resolve to.")})
 
 _CASES = [
     ("linux_arm64", "linux_arm64"),
@@ -50,14 +43,16 @@ _CASES = [
     ("windows_x86_64", "windows_arm64"),
 ]
 
+def _cell(exec_platform, platform):
+    return exec_platform if exec_platform == platform else exec_platform + "_to_" + platform
+
 def d_resolution_tests(name, size):
-    """Declares one test per D exec and target cell that checks the toolchain it resolves to; only the host cell runs without --//config:cross_tests."""
+    """Declares one test per D exec and target platform that checks the cell its toolchain comes from."""
     resolution_suite(name, _resolved, _forward, _test, [
         {
-            "name": exec_platform if exec_platform == platform else exec_platform + "_to_" + platform,
+            "name": _cell(exec_platform, platform),
             "subject": {"exec_platform": "//tools/platforms:" + exec_platform, "platform": "//tools/platforms:" + platform},
-            "test": {"exec_cell": exec_platform, "target_cell": platform},
-            "compatible_with": cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
+            "test": {"want": _cell(exec_platform, platform)},
         }
         for exec_platform, platform in _CASES
     ], size)

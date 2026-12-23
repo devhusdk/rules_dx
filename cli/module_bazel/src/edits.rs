@@ -1,7 +1,7 @@
 use core::ops::Range;
 use core::slice;
 
-use crate::text::{check_safe, line_end, line_ending, listed, splice, text_at};
+use crate::text::{check_safe, line_end, line_ending, listed, opening_quote, splice, text_at};
 use crate::types::{Call, ModuleError, NewTag, Str, Value};
 use crate::{FLOOR_MARKER, ModuleFile};
 
@@ -203,6 +203,11 @@ impl ModuleFile {
             .copied()
             .filter(|repo| !imported.iter().any(|entry| entry.0 == *repo))
             .collect();
+        if let Some(repo) = missing.iter().find(|repo| self.defines_repo(repo)) {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!("{repo} already names another repository"),
+            });
+        }
         let eol = line_ending(&self.source);
         let mut text = String::new();
         if !self.source.is_empty() && !self.source.ends_with('\n') {
@@ -258,10 +263,7 @@ impl ModuleFile {
         let token = text_at(&self.source, literal.span.clone())?;
         let open = token.find(['"', '\'']).unwrap_or(0);
         let (prefix, body) = token.split_at_checked(open).unwrap_or(("", token));
-        let quote = ["\"\"\"", "'''", "\"", "'"]
-            .into_iter()
-            .find(|quote| body.starts_with(quote))
-            .unwrap_or_default();
+        let quote = opening_quote(body).unwrap_or_default();
         let mut out = String::with_capacity(self.source.len() + value.len());
         out.push_str(text_at(&self.source, ..literal.span.start)?);
         out.push_str(prefix);
@@ -282,22 +284,6 @@ impl ModuleFile {
     pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.override_version(name)?;
         self.replace(literal, version)
-    }
-
-    #[inline]
-    pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
-        let found = self.calls_named("exports_files").find_map(|call| {
-            let items = call.positional.first().and_then(Value::as_list)?;
-            listed(items, file).map(|item| (call, items.len(), item))
-        });
-        match found {
-            Some((_, count, item)) if count > 1 => self.cut(slice::from_ref(&item.span)),
-            Some((call, _, _)) => self.cut(slice::from_ref(&call.span)),
-            None => Err(ModuleError::ItemNotListed {
-                call: "exports_files".to_owned(),
-                item: file.to_owned(),
-            }),
-        }
     }
 
     #[inline]

@@ -98,6 +98,7 @@ rust_library(
     visibility = ["//visibility:public"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )
@@ -115,17 +116,12 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/fuzz.md",
-        "//docs:cli/commands/quality.md",
+        "//docs:cli/commands/quality-tools.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

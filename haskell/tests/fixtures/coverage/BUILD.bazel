@@ -1,5 +1,6 @@
 load("//haskell:defs.bzl", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
+load("//haskell/tests:coverage_tests.bzl", "haskell_stub_flags_tests")
 
 package(default_visibility = ["//haskell/tests:__pkg__"])
 
@@ -28,4 +29,10 @@ haskell_test(
         ":greeter",
         "@dx_haskell_toolchains//lib:base",
     ],
+)
+
+haskell_stub_flags_tests(
+    name = "stub_flags_test",
+    library = ":greeter_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )

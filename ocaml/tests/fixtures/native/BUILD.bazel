@@ -29,7 +29,7 @@ cc_test(
 
 ocaml_module(
     name = "stub_binding",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
     struct = "stub_binding.ml",
 )
 
@@ -66,6 +66,18 @@ sys_cell_test(
 )
 
 sys_cell_test(
+    name = "library_default_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/runtime:library_default_test",
+)
+
+sys_cell_test(
+    name = "threads_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/runtime:threads_test",
+)
+
+sys_cell_test(
     name = "example_checksum_test",
     size = "small",
     target = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_test",
@@ -84,7 +96,7 @@ sys_cell_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

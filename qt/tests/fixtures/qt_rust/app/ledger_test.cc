@@ -84,7 +84,7 @@ void LedgerTest::rustRejectsOverflow() {
 
 void LedgerTest::qmlDrivesRust() {
   QQmlEngine engine;
-  std::unique_ptr<QObject> root = create(engine);
+  const std::unique_ptr<QObject> root = create(engine);
   QVERIFY(root != nullptr);
   const auto *model = root->property("ledger").value<LedgerModel *>();
   QVERIFY(model != nullptr);

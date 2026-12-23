@@ -49,7 +49,7 @@ dx_conformance_suite(
     quality = {
         "clean": ":conformance",
         "lint_dirty": "//helm/tests/fixtures/dirty",
-        "lint_line": 1,
+        "lint_line": 0,
         "lint_rule": "invalid",
         "lint_source": "//helm/tests/fixtures/dirty:templates/configmap.yaml",
         "lint_subject": kubernetes_lint_subject,
@@ -57,7 +57,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

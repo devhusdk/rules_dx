@@ -114,24 +114,13 @@ pub(crate) fn maven_build_file_repo(
     Ok(house)
 }
 
-fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry_checked = entry?;
-        let name = entry_checked.file_name().to_string_lossy().into_owned();
-        let path = format!("{rel}{name}");
-        let kind = entry_checked.file_type()?;
-        if kind.is_dir() {
-            maven_bundle_walk(&entry_checked.path(), &format!("{path}/"), out)?;
-        } else if entry_checked.metadata()?.is_file() && name != "maven-metadata.xml" {
-            out.push((path, fs::read(entry_checked.path())?));
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     let mut files = Vec::new();
-    maven_bundle_walk(house, "", &mut files)?;
+    for (name, path) in dx_tool_sys::tree::files(house)? {
+        if !path.ends_with("maven-metadata.xml") {
+            files.push((name, fs::read(path)?));
+        }
+    }
     files.sort();
     let members: Vec<(&str, &[u8], u32)> = files
         .iter()

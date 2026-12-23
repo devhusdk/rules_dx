@@ -4,10 +4,12 @@ extern crate alloc;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
+use std::collections::HashMap;
 
 use codegen_shard::{Error, decode_validated};
 use dx_bep::TargetOutput;
+use dx_bep::shards::{self, BindError};
 use dx_digest::blake3 as digest;
 use serde::Serialize;
 
@@ -174,34 +176,31 @@ pub fn repository_target(repo: &str) -> String {
 
 #[inline]
 pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, CollectError> {
-    let mut records = Vec::new();
-    for output in outputs {
-        for artifact in &output.artifacts {
-            if !dx_bep::is_shard_artifact(&artifact.exec_path, SHARD_SUFFIX) {
-                continue;
+    let decoded =
+        shards::decode_shards(outputs, SHARD_SUFFIX, decode_validated).map_err(|invalid| {
+            CollectError::Shard {
+                error: invalid.error,
+                path: invalid.path,
             }
-            let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {
-                error,
-                path: artifact.exec_path.display().to_string(),
-            })?;
-            records.push(CodegenRecord {
-                entries: shard
-                    .entries
-                    .into_iter()
-                    .map(|entry| CodegenEntry {
-                        exec_path: entry.exec_path,
-                        import_root: entry.import_root,
-                        logical_path: entry.logical_path,
-                        namespace: entry.namespace,
-                        replaces: entry.replaces,
-                    })
-                    .collect(),
-                language: shard.language,
-                producer: shard.producer,
-            });
-        }
-    }
-    Ok(records)
+        })?;
+    Ok(decoded
+        .into_iter()
+        .map(|shard| CodegenRecord {
+            entries: shard
+                .entries
+                .into_iter()
+                .map(|entry| CodegenEntry {
+                    exec_path: entry.exec_path,
+                    import_root: entry.import_root,
+                    logical_path: entry.logical_path,
+                    namespace: entry.namespace,
+                    replaces: entry.replaces,
+                })
+                .collect(),
+            language: shard.language,
+            producer: shard.producer,
+        })
+        .collect())
 }
 
 fn bound_entries(records: &[CodegenRecord]) -> Vec<(&CodegenRecord, &CodegenEntry)> {
@@ -212,51 +211,40 @@ fn bound_entries(records: &[CodegenRecord]) -> Vec<(&CodegenRecord, &CodegenEntr
         .collect()
 }
 
+fn bind_error(error: BindError<'_, (&CodegenRecord, &CodegenEntry)>) -> CollectError {
+    match error {
+        BindError::Ambiguous { artifacts, entry } => CollectError::DuplicateArtifact {
+            claimants: artifacts,
+            exec_path: entry.1.exec_path.clone(),
+        },
+        BindError::Missing { entry } => CollectError::MissingArtifact {
+            exec_path: entry.1.exec_path.clone(),
+            logical_path: entry.1.logical_path.clone(),
+            producer: entry.0.producer.clone(),
+        },
+        BindError::Unreported { path } => CollectError::UnreportedArtifact { path },
+    }
+}
+
 fn bind_artifacts<'paths>(
     bound: &Bound<'_>,
     generated_paths: &'paths [String],
 ) -> Result<Vec<&'paths str>, CollectError> {
-    let mut resolved: Vec<&str> = Vec::with_capacity(bound.len());
-    for &(record, entry) in bound {
-        let matches: Vec<&String> = generated_paths
-            .iter()
-            .filter(|path| dx_bep::suffix_matches(path, &entry.exec_path))
-            .collect();
-        match (matches.first(), matches.len()) {
-            (None, _) => {
-                return Err(CollectError::MissingArtifact {
-                    exec_path: entry.exec_path.clone(),
-                    logical_path: entry.logical_path.clone(),
-                    producer: record.producer.clone(),
-                });
-            }
-            (Some(only), 1) => resolved.push(only.as_str()),
-            (Some(_), _) => {
-                return Err(CollectError::DuplicateArtifact {
-                    claimants: matches.into_iter().cloned().collect(),
-                    exec_path: entry.exec_path.clone(),
-                });
-            }
-        }
+    let resolved = shards::bind_artifacts(bound, |pair| pair.1.exec_path.as_str(), generated_paths)
+        .map_err(bind_error)?;
+    let mut owners: HashMap<&str, Vec<(&CodegenRecord, &CodegenEntry)>> = HashMap::new();
+    for (pair, path) in bound.iter().zip(&resolved) {
+        owners.entry(*path).or_default().push(*pair);
     }
     for path in generated_paths {
-        let claimants: Vec<(&CodegenRecord, &CodegenEntry)> = bound
-            .iter()
-            .filter(|pair| dx_bep::suffix_matches(path, &pair.1.exec_path))
-            .map(|&(record, entry)| (record, entry))
-            .collect();
-        let Some(&(_, first)) = claimants.first() else {
-            return Err(CollectError::UnreportedArtifact { path: path.clone() });
-        };
-        if claimants.len() > 1 {
-            let exec = first.exec_path.clone();
-            let rendered: Vec<String> = claimants
-                .iter()
-                .map(|&(record, entry)| format!("{}:{}", record.producer, entry.logical_path))
-                .collect();
+        let claimants = owners.get(path.as_str()).map_or(&[][..], Vec::as_slice);
+        if let [(_, first), _, ..] = *claimants {
             return Err(CollectError::DuplicateArtifact {
-                claimants: rendered,
-                exec_path: exec,
+                claimants: claimants
+                    .iter()
+                    .map(|claim| format!("{}:{}", claim.0.producer, claim.1.logical_path))
+                    .collect(),
+                exec_path: first.exec_path.clone(),
             });
         }
     }
@@ -296,45 +284,24 @@ pub fn merge_records(records: &[CodegenRecord]) -> Vec<CodegenRecord> {
 #[inline]
 #[must_use]
 pub fn conflict_error(records: &[CodegenRecord]) -> String {
-    type Claim<'data> = (
-        &'data str,
-        &'data str,
-        &'data str,
-        &'data str,
-        &'data str,
-        &'data str,
-    );
-    let mut by_path: BTreeMap<&str, BTreeSet<Claim<'_>>> = BTreeMap::new();
-    for record in records {
-        for entry in &record.entries {
-            let _new = by_path
-                .entry(entry.logical_path.as_str())
-                .or_default()
-                .insert((
-                    record.producer.as_str(),
+    let claims = records.iter().flat_map(|record| {
+        record.entries.iter().map(move |entry| {
+            (
+                entry.logical_path.as_str(),
+                record.producer.as_str(),
+                (
                     record.language.as_str(),
                     entry.import_root.as_str(),
                     entry.namespace.as_str(),
                     entry.exec_path.as_str(),
                     entry.replaces.as_str(),
-                ));
-        }
-    }
-    let mut conflicts = Vec::new();
-    for (path, claims) in &by_path {
-        if claims.len() > 1 {
-            let claimants: Vec<&str> = claims.iter().map(|claim| claim.0).collect();
-            conflicts.push(format!(
-                "logical path '{path}' claimed by {}",
-                claimants.join(", ")
-            ));
-        }
-    }
-    if conflicts.is_empty() {
-        String::new()
-    } else {
-        format!("codegen path conflict: {}", conflicts.join("; "))
-    }
+                ),
+            )
+        })
+    });
+    shards::claim_conflicts("logical path", claims).map_or_else(String::new, |conflicts| {
+        format!("codegen path conflict: {conflicts}")
+    })
 }
 
 #[inline]
@@ -392,7 +359,7 @@ fn plan_projection(
     outputs: &[TargetOutput],
 ) -> Result<Vec<ProjectionEntry>, CollectError> {
     let bound = bound_entries(records);
-    let generated_paths = dx_bep::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
+    let generated_paths = shards::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
     let resolved = bind_artifacts(&bound, &generated_paths)?;
     let mut projection: Vec<ProjectionEntry> = bound
         .iter()

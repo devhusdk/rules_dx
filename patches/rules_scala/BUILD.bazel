@@ -1,20 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "dependency_analyzer_exec.patch",
-    "dx_bzl_srcs.patch",
-    "manifest_only_wrapper.patch",
-    "protobuf_repo_name.patch",
-    "reproducible_jvm_import.patch",
-    "sorted_sdeps.patch",
-    "srcjar_sha256.patch",
-    "toolchain_type_alias.patch",
-    "windows_coverage_launcher.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

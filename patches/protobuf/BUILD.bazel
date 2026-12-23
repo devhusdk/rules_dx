@@ -2,16 +2,13 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "descriptor_set_path_mapping.patch",
-    "edition_defaults_python_reset.patch",
-    "no_rules_rust.patch",
-    "registered_toolchains_lazy.patch",
-    "upb_encoder_clang_cl_arm64.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

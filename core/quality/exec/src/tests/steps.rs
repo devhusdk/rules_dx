@@ -1,6 +1,7 @@
-use super::{command, fix, plan, run_plan, running, stage, step, temp};
-use crate::run_cli;
-use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
+use super::{command, fix, plan, results, run_plan, running, stage, step, temp};
+use crate::engine::ExecError;
+use crate::schema::{Capture, FILES, Rendered, Results, SCRATCH, StdoutTo, Step};
+use crate::{execute, run, run_cli};
 use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
@@ -27,15 +28,43 @@ fn cli_writes_the_capture() {
     assert_eq!(code, 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
     assert_eq!(capture.runs.len(), 1usize);
-    assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
-    assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
-    let path = plan_path.to_str().expect("utf8").to_owned();
-    assert_eq!(run_cli(&["--plan".to_owned(), path]), 1i32);
+}
+
+#[test]
+fn a_run_without_its_plan_or_capture_says_what_is_wrong() {
+    let root = temp("cli_errors");
+    let planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+    let path = |name: &str| root.join(name).to_str().expect("utf8").to_owned();
+    let (good, absent) = (path("plan.json"), path("absent.json"));
+    fs::write(&good, planned.to_json()).expect("plan");
+    let unwritable = root.join("absent").join("capture.json");
+    let unwritable = unwritable.to_str().expect("utf8");
+    for (argv, message) in [
+        (&[][..], "usage: ".to_owned()),
+        (&["--plan", &good], "usage: ".to_owned()),
+        (
+            &["--plan", &good, "--capture"],
+            "--capture needs a value\nusage: ".to_owned(),
+        ),
+        (
+            &["--plan", &absent, "--capture", "c.json"],
+            format!("cannot read {absent}: "),
+        ),
+        (
+            &["--plan", &good, "--capture", unwritable],
+            format!("cannot write {unwritable}: "),
+        ),
+    ] {
+        let owned: Vec<String> = argv.iter().map(|&arg| arg.to_owned()).collect();
+        let err = run(&owned).expect_err("a bad command line");
+        assert!(err.starts_with(&message), "{argv:?}: {err}");
+    }
 }
 
 #[test]
 fn the_binary_refuses_an_unknown_argument() {
     let output = Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
+        .arg("quality_exec")
         .arg("--bogus")
         .run_output()
         .expect("run quality_exec");
@@ -97,19 +126,6 @@ fn cli_reads_its_arguments_from_a_params_file() {
 }
 
 #[test]
-fn an_optional_step_records_an_optional_run() {
-    let root = temp("optional_step");
-    let mut only = stage(&["a.toml"], None);
-    let mut skippable = step(command("check"));
-    skippable.optional = true;
-    only.checks = vec![skippable, step(command("check"))];
-    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
-    let capture = run_plan(&root, &plan);
-    let optional: Vec<bool> = capture.runs.iter().map(|run| run.optional).collect();
-    assert_eq!(optional, vec![true, false]);
-}
-
-#[test]
 fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let root = temp("step_order");
     let mut only = stage(&["a.toml", "b.toml"], None);
@@ -117,9 +133,8 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let needing = |mode: &str| Step {
         files: None,
         command: command(mode),
-        result_codes: Vec::new(),
+        results: results(),
         if_ok: true,
-        optional: false,
         rendered: None,
         stdout_to: None,
     };
@@ -204,7 +219,11 @@ fn a_gated_step_follows_the_step_just_before_it_not_an_earlier_failure() {
     }
 }
 
-fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
+fn staged_stdout(
+    mode: &str,
+    content: &str,
+    arm_template: bool,
+) -> Result<(Capture, String), ExecError> {
     let root = temp("step_stdout");
     let sep = MAIN_SEPARATOR;
     let listing = format!("{SCRATCH}{sep}dx-steps{sep}listing.txt");
@@ -217,11 +236,13 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
                 mode.to_owned(),
                 format!("{SCRATCH}{sep}a.toml"),
             ]),
-            result_codes: Vec::new(),
+            results: results(),
             if_ok: false,
-            optional: false,
             rendered: None,
-            stdout_to: Some(listing.clone()),
+            stdout_to: Some(StdoutTo {
+                arm_template,
+                path: listing.clone(),
+            }),
         },
         step(running(vec![
             fake_tool(),
@@ -230,12 +251,13 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
         ])),
     ];
     let plan = plan(&root, &[("a.toml", content)], vec![only]);
-    (run_plan(&root, &plan), listing)
+    let capture = execute(&plan, &root, &root, dx_test_wait::time_left(), None)?;
+    Ok((capture, listing))
 }
 
 #[test]
 fn a_step_reads_the_stdout_an_earlier_step_wrote() {
-    let (capture, listing) = staged_stdout("stat", "low");
+    let (capture, listing) = staged_stdout("stat", "low", false).expect("steps");
     let [ref wrote, ref read] = *capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
@@ -247,8 +269,21 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
 }
 
 #[test]
+fn a_later_step_reads_the_resources_of_an_arm_template_as_a_list() {
+    let symbolic = r#"{"resources":{"a":{"existing":true},"b":{}}}"#;
+    let (capture, _listing) = staged_stdout("stat", symbolic, true).expect("steps");
+    let [ref wrote, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(wrote.stdout, format!("{symbolic}\n").into_bytes());
+    assert_eq!(read.stdout, b"{\n  \"resources\": [\n    {}\n  ]\n}\n");
+    let cut = staged_stdout("stat", "{", true).expect_err("a cut template");
+    assert!(cut.0.contains("ARM template"), "{}", cut.0);
+}
+
+#[test]
 fn a_failed_step_leaves_its_stdout_unwritten() {
-    let (capture, _listing) = staged_stdout("check", "low");
+    let (capture, _listing) = staged_stdout("check", "low", false).expect("steps");
     let [ref failed, ref read] = *capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
@@ -276,18 +311,16 @@ fn rendered_step(manifests: &str) -> Capture {
                 "stat".to_owned(),
                 format!("{SCRATCH}{sep}manifests.yaml"),
             ]),
-            result_codes: Vec::new(),
+            results: results(),
             if_ok: false,
-            optional: false,
             rendered: None,
-            stdout_to: Some(listing.clone()),
+            stdout_to: Some(listing.clone().into()),
         },
         Step {
             files: None,
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-            result_codes: Vec::new(),
+            results: results(),
             if_ok: true,
-            optional: false,
             rendered: Some(Rendered {
                 chart_root: "chart".to_owned(),
                 docs: format!("{SCRATCH}{sep}docs"),
@@ -346,6 +379,47 @@ fn a_rendered_step_runs_once_for_owned_documents_and_once_per_other_file() {
 }
 
 #[test]
+fn one_failing_batch_fails_the_whole_rendered_step() {
+    let manifests = "---\n# Source: c/templates/a.yaml\nkind: A\n---\n# Source: c/templates/a.yaml\nkind: B\n---\n# Source: c/templates/other.yaml\nkind: C\n";
+    let outcome = |result_codes: &[i32]| {
+        let root = temp("step_rendered_fails");
+        let rendered = Step {
+            rendered: Some(Rendered {
+                chart_root: "chart".to_owned(),
+                docs: "${scratch}/docs".to_owned(),
+                from: "${scratch}/manifests.yaml".to_owned(),
+            }),
+            results: Results {
+                codes: result_codes.to_vec(),
+                ..Results::default()
+            },
+            ..step(command("single"))
+        };
+        let needing = Step {
+            if_ok: true,
+            ..step(command("stat"))
+        };
+        let mut only = stage(&["chart/templates/a.yaml", "manifests.yaml"], None);
+        only.checks = vec![rendered, needing];
+        let sources = [
+            ("chart/templates/a.yaml", "x"),
+            ("manifests.yaml", manifests),
+        ];
+        let planned = plan(&root, &sources, vec![only]);
+        execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+    };
+    let codes: Vec<Option<i32>> = outcome(&[0, 2])
+        .expect("2 is a result code")
+        .runs
+        .iter()
+        .map(|run| run.code)
+        .collect();
+    assert_eq!(codes, [Some(2i32), Some(0i32)]);
+    let err = outcome(&[0, 1]).expect_err("2 is not a result code");
+    assert_eq!(err.0, "fake: check exited 2, not a result code [0, 1]");
+}
+
+#[test]
 fn a_rendered_step_is_skipped_without_rendered_output() {
     let root = temp("step_rendered_missing");
     let sep = MAIN_SEPARATOR;
@@ -353,9 +427,8 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     only.checks = vec![Step {
         files: None,
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-        result_codes: Vec::new(),
+        results: results(),
         if_ok: false,
-        optional: false,
         rendered: Some(Rendered {
             chart_root: String::new(),
             docs: format!("{SCRATCH}{sep}docs"),

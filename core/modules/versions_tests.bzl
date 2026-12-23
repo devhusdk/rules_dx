@@ -63,6 +63,7 @@ def versions_contract_tests(name):
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
             expect_equal("cuda redist url names the redist version", _DATA["dx_cuda"]["archives"]["redist_manifest"]["urls"][0].endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
             expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format"]["swift_linux"]["version"], _SWIFT_VERSION),
+            expect_equal("swift macos pins.json follows canonical", _PINS["dx_swift_format"]["swift_macos"]["version"], _SWIFT_VERSION),
             expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format"]["swift_windows"]["version"], _SWIFT_VERSION),
             expect_equal("ruby pins.json follows canonical", _DATA["dx_ruby"]["portable_ruby"]["version"], _RUBY_VERSION),
         ],
@@ -85,6 +86,8 @@ def versions_contract_tests(name):
             "//:rustfmt.toml": "edition = \"" + _RUST_EDITION + "\"",
             "//java/private/deps:scalafix/libs.versions.toml": "module = \"ch.epfl.scala:scalafix-cli_2.13." + _SCALA_VERSION.split(".")[2] + "\", version = \"",
             "//scala/private/toolchain:config_extension.bzl": "SCALA_VERSION = \"" + _SCALA_VERSION + "\"",
+            "//rust:lang.json": "\"@dx_rust_toolchains//rustc:default_{release}_" + _RUST_VERSION.replace(".", "_") + "_rust_toolchain\"",
+            "//python:pins.json": "\"versions\": [\n    \"" + _PYTHON_VERSION + "\"",
             "//:MODULE.bazel": "name = \"rules_rs\", version = \"" + _RULES_RS_VERSION + "\"\n" +
                                "name = \"rules_cc\", version = \"" + _RULES_CC_VERSION + "\"\n" +
                                "name = \"llvm\", version = \"" + _LLVM_VERSION + "\"\n" +

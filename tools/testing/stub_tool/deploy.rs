@@ -116,9 +116,10 @@ fn log_env(name: &str) -> io::Result<()> {
 }
 
 fn flag_value<'a>(flag: &str, args: &'a [String]) -> Option<&'a str> {
-    args.windows(2)
-        .find(|pair| pair[0] == flag)
-        .map(|pair| pair[1].as_str())
+    args.iter()
+        .skip_while(|arg| *arg != flag)
+        .nth(1)
+        .map(String::as_str)
 }
 
 fn fail_with(line: &str) -> io::Result<ExitCode> {

@@ -275,7 +275,6 @@ mod tests {
         assert!(error.to_string().starts_with("cannot write "), "{error}");
     }
 }
-use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 const PROG: &str = "release_tool";
@@ -373,40 +372,12 @@ enum ParseError {
     UnknownKind,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum ToolError {
-    Bcr(crate::BcrError),
-    Sbom(crate::SbomError),
-}
-
-impl fmt::Display for ToolError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Bcr(ref source) => write!(f, "{source}"),
-            Self::Sbom(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for ToolError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Bcr(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-        }
-    }
-}
-
-impl From<crate::BcrError> for ToolError {
-    fn from(source: crate::BcrError) -> Self {
-        Self::Bcr(source)
-    }
-}
-
-impl From<crate::SbomError> for ToolError {
-    fn from(source: crate::SbomError) -> Self {
-        Self::Sbom(source)
-    }
+    #[error("{0}")]
+    Bcr(#[from] crate::BcrError),
+    #[error("{0}")]
+    Sbom(#[from] crate::SbomError),
 }
 
 fn spec_for(name: &str) -> Option<&'static KindSpec> {

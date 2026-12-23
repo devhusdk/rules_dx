@@ -6,6 +6,7 @@ load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
+load("@rules_dx//core/testing:defs.bzl", "coverage_subject_settings")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_env", "build_script_runs", "build_script_runs_aspect")
 load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
@@ -50,6 +51,11 @@ def _host_env_impl(ctx):
     _assert_no_host_flags(env, action)
     for name in ["CC", "CXX", "AR"]:
         asserts.equals(env, build_script_env(action).get("TARGET_" + name), build_script_env(action).get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
+    msvc = build_script_env(action).get("TARGET", "").endswith("-windows-msvc")
+    for name in ["AR_aarch64_pc_windows_msvc", "AR_x86_64_pc_windows_msvc"]:
+        value = _relative(build_script_env(action).get(name, ""))
+        asserts.true(env, value in _input_paths(action), "{} is not a declared input: {}".format(name, value))
+        asserts.equals(env, msvc, value.endswith("/msvc_lib.exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib, and other targets have none: {}".format(value))
     for name in _C_FLAGS + _CXX_FLAGS:
         value = build_script_env(action).get(name, "")
         asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))
@@ -175,10 +181,7 @@ def _msvc_coverage_impl(ctx):
 
 _msvc_coverage_test = platform_analysistest(
     _msvc_coverage_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"],
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"]},
 )
 
 _GCC_ATTRS = {"gcc": attr.string(default = "dx_gcc_linux_x86_64")}
@@ -430,7 +433,7 @@ def rust_static_archive_link_test(name, target, **kwargs):
         name = name,
         target_compatible_with = ["@platforms//os:linux"],
         target_under_test = target,
-        **kwargs
+        **kwargs,
     )
 
 def rust_link_compiler_tests(name, target):
@@ -514,7 +517,7 @@ def rust_msvc_crt_mixed_actions_test(name, target):
         size = "small",
         target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
-        **_CRT_MISMATCH
+        **_CRT_MISMATCH,
     )
 
 def rust_msvc_crt_tests(name, ok, bad, target_flag):
@@ -540,7 +543,7 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
             size = "small",
             target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
-            **expected
+            **expected,
         )
     native.test_suite(name = name, tests = [ok_name, bad_name, target_flag_name, exec_flag_name, ok_llvm_name, bad_llvm_name])
 
@@ -554,7 +557,7 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
             size = "small",
             target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
-            **_CRT_MISMATCH
+            **_CRT_MISMATCH,
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests)

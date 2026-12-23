@@ -6,7 +6,7 @@ use super::manifest::crates_version;
 use super::vendor::{crates_build_vendor, crates_package_paths};
 use crate::Env;
 use crate::api_compat::{ApiCheckMode, Baseline};
-use crate::run::{DeployRun, OwnerGate, deploy_build_mode, placeholder_refusal};
+use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
 use crate::stage::tempfile_stage_dir;
 use std::io;
 use std::io::Write as _;
@@ -165,16 +165,10 @@ pub(crate) fn crates_main_checked(
             ));
             return 1;
         }
-        if let Some(error) = placeholder_refusal("crates_deploy", version_ref) {
-            drop(writeln!(io::stderr(), "{error}"));
+        let Some(secrets) =
+            CRATES_GATE.live_secrets(|key: &str| env.or_empty(key), Some(version_ref))
+        else {
             return 1;
-        }
-        let secrets = match CRATES_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
         };
         let Some((ref cargo, ref cargo_env_next)) = toolchain else {
             drop(writeln!(

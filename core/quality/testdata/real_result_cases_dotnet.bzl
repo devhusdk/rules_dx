@@ -1,6 +1,6 @@
 """Real-result cases for C# and F# tools."""
 
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "split_case", "typecheck_case")
 
 visibility("private")
 
@@ -25,6 +25,8 @@ DOTNET_CASES = [
         "contains": [],
         "absent": ["CA1", "CA2", "IDE0", "Fatal error"],
     },
+    typecheck_case("csc", "csharp", "clean", "//core/quality/testdata/dotnet_owned:nullable_clean", ["NullableClean.cs"], ["CS8632", "Fatal error"]),
+    typecheck_case("csc", "csharp", "dirty", "//core/quality/testdata/dotnet_owned:nullable_dirty", ["NullableDirty.cs", "CS8603"], ["Fatal error"]),
     {
         "name": "real_result_fsc_clean",
         "target": "//core/quality/testdata/fsharp_owned:clean",
@@ -57,6 +59,7 @@ DOTNET_CASES = [
     },
     split_case("fsharplint", "lint", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "FSharpLint"),
     split_case("fsharplint", "lint", "fsharp", "dirty", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/LintDirty.fs", "redundant"),
+    split_case("fsharplint", "lint", "fsharp", "blocking", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/Blocking.fs", "Async.RunSynchronously should not be used in libraries"),
     split_case("fantomas", "format", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "file is not formatted"),
     split_case("fantomas", "format", "fsharp", "unformatted", "//core/quality/testdata/fsharp_owned:unformatted", "core/quality/testdata/fsharp_owned/Unformatted.fs", "file is not formatted"),
     split_case("csharpier", "format", "csharp", "clean", "//core/quality/testdata/dotnet_owned:clean", "core/quality/testdata/dotnet_owned/Clean.cs", "file is not formatted"),

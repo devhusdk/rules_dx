@@ -46,19 +46,9 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "lua_library",
-    "lua_binary",
-    "lua_test",
-    "lua_bench"
-  ],
   "quality": {
     "bzl": "lua/private/quality:lua.bzl",
-    "classes": [
-      "lua"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "selene",
@@ -71,25 +61,13 @@
     "file_extensions": [
       ".lua"
     ],
-    "aspects": {
-      "format": [
-        "real_lua_format_aspect"
-      ],
-      "lint": [
-        "real_lua_lint_aspect"
-      ],
-      "typecheck": [
-        "real_lua_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/lua:aspect.bzl",
-    "file_extensions": [
-      ".lua"
-    ],
-    "aspects": [
-      "real_lua_docs_aspect"
-    ]
+    "bzl": "tools/docs/lua:aspect.bzl"
   }
 }

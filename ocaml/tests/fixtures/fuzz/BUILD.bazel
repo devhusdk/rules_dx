@@ -23,10 +23,6 @@ ocaml_fuzz_test(
         "200",
     ],
     main = "reverse_fuzz.ml",
-    opts = [
-        "-w",
-        "-40-42",
-    ],
     deps = ["@ocaml_fuzz//crowbar"],
 )
 
@@ -40,7 +36,7 @@ dx_runner_attr_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

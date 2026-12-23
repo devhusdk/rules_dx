@@ -3,9 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/quality:sources.bzl", "single_target")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "dep_targets")
 
-visibility(["//core/...", "//d/...", "//fortran/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
+visibility(["//cc/...", "//core/...", "//d/...", "//fortran/...", "//go/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 
@@ -33,7 +35,7 @@ def _off_impl(env, target):
 
 _off_test = target_test(
     _off_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def _defaults_impl(env, target):
@@ -41,11 +43,7 @@ def _defaults_impl(env, target):
 
 _defaults_test = target_test(
     _defaults_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": "^//",
-    },
+    config_settings = coverage_subject_settings(),
 )
 
 _LauncherEdgeInfo = provider(doc = "Whether the native launcher attr went through a transition.", fields = ["transitioned"])
@@ -63,53 +61,15 @@ def _launcher_impl(env, target):
 
 _launcher_test = target_test(
     _launcher_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
-
-_CoveredBuildScriptsInfo = provider(doc = "cargo_build_script targets configured with coverage on.", fields = ["labels"])
-
-def _dep_targets(value):
-    if type(value) == "Target":
-        return [value]
-    if type(value) == "list":
-        return [item for item in value if type(item) == "Target"]
-    if type(value) == "dict":
-        return [item for item in list(value.keys()) + list(value.values()) if type(item) == "Target"]
-    return []
-
-def _covered_build_scripts_aspect_impl(target, ctx):
-    transitive = []
-    for name in dir(ctx.rule.attr):
-        for dep in _dep_targets(getattr(ctx.rule.attr, name)):
-            if _CoveredBuildScriptsInfo in dep:
-                transitive.append(dep[_CoveredBuildScriptsInfo].labels)
-    direct = [str(target.label)] if ctx.rule.kind == "cargo_build_script" and ctx.configuration.coverage_enabled else []
-    return [_CoveredBuildScriptsInfo(labels = depset(direct, transitive = transitive))]
-
-_covered_build_scripts_aspect = aspect(
-    implementation = _covered_build_scripts_aspect_impl,
-    attr_aspects = ["*"],
-)
-
-def _build_scripts_impl(env, target):
-    asserts.equals(env, [], target[_CoveredBuildScriptsInfo].labels.to_list(), "cargo_build_script configured with coverage on")
-
-_build_scripts_test = target_test(
-    _build_scripts_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
-    extra_target_under_test_aspects = [_covered_build_scripts_aspect],
-)
-
-def no_coverage_build_scripts_test(name, target_under_test, size, **kwargs):
-    """Fails when target_under_test, built with coverage on, configures a cargo_build_script with coverage on."""
-    _build_scripts_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
 
 _CoverageOptionsKeptInfo = provider(doc = "Target configurations that turned coverage off but kept a coverage-only option.", fields = ["labels"])
 
 def _coverage_options_kept_aspect_impl(target, ctx):
     transitive = []
     for name in dir(ctx.rule.attr):
-        for dep in _dep_targets(getattr(ctx.rule.attr, name)):
+        for dep in dep_targets(getattr(ctx.rule.attr, name)):
             if _CoverageOptionsKeptInfo in dep:
                 transitive.append(dep[_CoverageOptionsKeptInfo].labels)
     root = ctx.bin_dir.path
@@ -128,17 +88,40 @@ def _coverage_options_impl(env, target):
 
 _coverage_options_test = target_test(
     _coverage_options_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": "^//",
-    },
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_coverage_options_kept_aspect],
 )
 
 def no_coverage_options_test(name, target_under_test, size, **kwargs):
     """Fails when target_under_test, built with coverage on, turns coverage off for a target dependency but keeps a coverage-only option, splitting the uninstrumented configuration."""
     _coverage_options_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
+
+_UpstreamCoverageInfo = provider(doc = "Whether the upstream of a wrapper builds with coverage.", fields = ["enabled"])
+
+def _upstream_coverage_aspect_impl(_target, ctx):
+    upstream = single_target(getattr(ctx.rule.attr, "upstream", None))
+    if upstream != None:
+        return [upstream[_UpstreamCoverageInfo]]
+    return [_UpstreamCoverageInfo(enabled = ctx.configuration.coverage_enabled)]
+
+_upstream_coverage_aspect = aspect(
+    implementation = _upstream_coverage_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _upstream_coverage_impl(env, target):
+    asserts.equals(env, env.ctx.attr.enabled, target[_UpstreamCoverageInfo].enabled, "coverage of the wrapped target")
+
+_upstream_coverage_test = target_test(
+    _upstream_coverage_impl,
+    attrs = {"enabled": attr.bool(mandatory = True)},
+    config_settings = coverage_subject_settings(),
+    extra_target_under_test_aspects = [_upstream_coverage_aspect],
+)
+
+def upstream_coverage_test(name, target_under_test, enabled):
+    """Fails unless the upstream of the wrapper target_under_test builds with coverage on (enabled) or off in a coverage run."""
+    _upstream_coverage_test(name = name, size = "small", target_under_test = target_under_test, enabled = enabled)
 
 def no_coverage_tests(name):
     """Declares the coverage-off probes and the test that reads them, all prefixed with name."""

@@ -1,4 +1,5 @@
 Upstream: briansmith/ring#2803
+Why: Lets ring 0.17.14's `build.rs` accept clang-cl on `aarch64-pc-windows-msvc` instead of looking for plain `clang`. Applied to rules_dx's own `dx_crates` and not exported to consumers.
 --- a/build.rs	2026-11-04 20:51:29.524568457 +0100
 +++ b/build.rs	2026-11-04 20:51:29.531395823 +0100
 @@ -559,8 +559,9 @@

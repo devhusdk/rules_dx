@@ -5,6 +5,7 @@ load(
     "CONFIG_REQUIRED_TOOLS",
     "CONFIG_TOOL_ALIASES",
     "DxNativeConfigInfo",
+    "WORKSPACE_FILES_ROOT",
     "base_dirs",
     "bound_config_targets",
     "collect_native_configs",
@@ -43,14 +44,16 @@ def native_config_unit_tests(name):
                 [False, False, False, False, True, True],
             ),
             expect_equal(
-                "native_config_scratch_rel keeps in-repo paths and remaps external ones",
+                "native_config_scratch_rel keeps workspace paths and remaps external ones",
                 [
                     native_config_scratch_rel("pkg/.prettierrc.json"),
+                    native_config_scratch_rel(WORKSPACE_FILES_ROOT + ".vale/styles/Dx/Rule.yml"),
                     native_config_scratch_rel("../shared_prettier+/cfg/.prettierrc.json"),
                     native_config_scratch_rel("../+ext+x/a.json"),
                 ],
                 [
                     "pkg/.prettierrc.json",
+                    ".vale/styles/Dx/Rule.yml",
                     "_external/shared_prettier+/cfg/.prettierrc.json",
                     "_external/+ext+x/a.json",
                 ],

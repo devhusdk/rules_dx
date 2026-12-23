@@ -4,6 +4,14 @@ visibility("//...")
 
 DATA = {
     "archives": {
+        "flang": {
+            "sha256": "6393e81a77e58c67f46169295cd45ca0de30dbadc4d3faafc6eeb15b3c4ca0a5",
+            "strip_prefix": "flang-21.1.8.src",
+            "urls": [
+                "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/flang-21.1.8.src.tar.xz",
+            ],
+            "version": "21.1.8",
+        },
         "flang_rt": {
             "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
             "strip_prefix": "llvm-project-21.1.8.src",

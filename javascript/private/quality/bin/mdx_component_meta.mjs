@@ -65,7 +65,7 @@ function propReads(tree, found) {
     tree.property?.type === "Identifier"
   ) {
     const line = tree.property.loc?.start.line ?? 1;
-    const name = tree.property.name;
+    const { name } = tree.property;
     if (!found.has(name) || line < found.get(name)) {
       found.set(name, line);
     }
@@ -87,7 +87,7 @@ function virtualSource(text, blocks) {
   return out;
 }
 
-function exportsOf(ts, options, file, content, entry) {
+function exportsOf(ts, options, { file, content, entry }) {
   const host = ts.createCompilerHost(options, true);
   const read = host.readFile.bind(host);
   const sourceFile = host.getSourceFile.bind(host);
@@ -97,7 +97,11 @@ function exportsOf(ts, options, file, content, entry) {
     name === file ? ts.createSourceFile(name, content, options.target ?? ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS) : sourceFile(name, ...rest);
   const program = ts.createProgram([file], options, host);
   const source = program.getSourceFile(file);
-  checkTypes(ts, program, source, entry, (start) => (start === undefined ? 1 : source.getLineAndCharacterOfPosition(start).line + 1));
+  checkTypes(ts, program, {
+    source,
+    entry,
+    lineAt: (start) => (start === undefined ? 1 : source.getLineAndCharacterOfPosition(start).line + 1),
+  });
   const checker = program.getTypeChecker();
   const module = checker.getSymbolAtLocation(source);
   if (!module) {
@@ -146,7 +150,7 @@ async function main() {
     const file = entryFile(entry);
     const text = fs.readFileSync(file, "utf8");
     try {
-      await mdx.compile({ path: file, value: text }, { remarkPlugins: plugins });
+      mdx.compileSync({ path: file, value: text }, { remarkPlugins: plugins });
     } catch (error) {
       throw new Failure(2, `${entry}:${error.line ?? 1}: ${error.reason ?? error.message}`);
     }
@@ -157,7 +161,7 @@ async function main() {
 
     const name = componentName(entry);
     const rel = relative(file, cwd);
-    const exposed = exportsOf(ts, options, `${file}.js`, virtualSource(text, blocks), entry).map(({ line, ...rest }) => ({ ...rest, file: rel, line }));
+    const exposed = exportsOf(ts, options, { file: `${file}.js`, content: virtualSource(text, blocks), entry }).map(({ line, ...rest }) => ({ ...rest, file: rel, line }));
     components.push({
       name,
       display_name: path.basename(entry),

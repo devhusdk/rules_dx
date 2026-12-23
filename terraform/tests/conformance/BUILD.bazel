@@ -29,9 +29,35 @@ terraform_library(
 )
 
 terraform_library(
+    name = "provider_type_dirty",
+    srcs = ["provider_type_dirty/main.tf"],
+    providers = ["@dx_terraform_providers//:null"],
+    tags = ["manual"],
+)
+
+terraform_library(
     name = "trivy_dirty",
     srcs = ["trivy_dirty/main.tf"],
     tags = ["manual"],
+)
+
+terraform_library(
+    name = "trivy_unknown_interface_dirty",
+    srcs = ["trivy_unknown_interface_dirty/main.tf"],
+    tags = ["manual"],
+)
+
+terraform_library(
+    name = "trivy_module",
+    srcs = ["trivy_module/main.tf"],
+    tags = ["manual"],
+)
+
+terraform_library(
+    name = "trivy_module_dirty",
+    srcs = ["trivy_module_dirty/main.tf"],
+    tags = ["manual"],
+    deps = [":trivy_module"],
 )
 
 terraform_library(
@@ -71,7 +97,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

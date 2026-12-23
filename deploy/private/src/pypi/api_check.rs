@@ -31,6 +31,32 @@ pub(super) fn griffe_changes(output: &str) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn griffe_outcome(previous: String, success: bool, output: &str) -> Outcome {
+    if success {
+        return Outcome::Compared {
+            previous,
+            changes: Vec::new(),
+        };
+    }
+    let changes = griffe_changes(output);
+    let unchecked: Vec<String> = output
+        .lines()
+        .filter(|line| line.starts_with("could not check "))
+        .map(str::to_owned)
+        .collect();
+    if unchecked.is_empty() {
+        return Outcome::Compared {
+            previous,
+            changes: changes_or_failure(changes, success, "griffe", output),
+        };
+    }
+    Outcome::Incomplete {
+        previous,
+        changes,
+        unchecked,
+    }
+}
+
 pub(super) fn pypi_previous_wheel(body: &str, next: &str) -> Option<(String, Option<String>)> {
     let json: serde_json::Value = serde_json::from_str(body).ok()?;
     let releases = json.get("releases")?.as_object()?;
@@ -131,16 +157,7 @@ pub(super) fn pypi_api_check(
                         String::from_utf8_lossy(&output.stdout),
                         String::from_utf8_lossy(&output.stderr)
                     );
-                    let success = output.success();
-                    let changes = if success {
-                        Vec::new()
-                    } else {
-                        griffe_changes(&text)
-                    };
-                    Outcome::Compared {
-                        previous,
-                        changes: changes_or_failure(changes, success, "griffe", &text),
-                    }
+                    griffe_outcome(previous, output.success(), &text)
                 })
         }
         Err(outcome) => Ok(outcome),

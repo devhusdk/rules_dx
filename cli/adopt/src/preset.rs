@@ -1,14 +1,15 @@
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
-use dx_module_bazel::rules_dx_repo;
 use dx_preset::PresetError;
+use dx_process_core::capture::git_ignores_in_workspace;
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
 use crate::error::AdoptError;
+use crate::module_deps::rules_dx_repo;
+use crate::module_pin::read_if_exists;
 use crate::preset_fragment::{
     ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
     prepend_import, render,
@@ -100,26 +101,15 @@ pub fn preset_files() -> Vec<(String, String)> {
     ]
 }
 
-fn read_text(path: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AdoptError::ReadFile {
-            detail: err.to_string(),
-            path: rel.to_owned(),
-        }),
-    }
-}
-
 #[inline]
 pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_path = root.join(BAZELRC);
     let rc_symlink = fs::symlink_metadata(&rc_path).is_ok_and(|meta| meta.file_type().is_symlink());
-    let text = read_text(&rc_path, BAZELRC)?;
+    let text = read_if_exists(root, BAZELRC)?;
     let rc_exists = text.is_some();
     let rc_text = text.unwrap_or_default();
-    let ignore_text = ignore_with_missing(read_text(&root.join(GITIGNORE), GITIGNORE)?);
-    let repo = rules_dx_repo(root);
+    let ignore_text = ignore_with_missing(read_if_exists(root, GITIGNORE)?);
+    let repo = rules_dx_repo(root)?;
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
         ignore_text,
@@ -193,6 +183,17 @@ pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
+fn sets_registry(root: &Path) -> bool {
+    let read_file = |path: &Path| {
+        let text = fs::read_to_string(path).ok()?;
+        Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+    };
+    let lines = dx_rc::own_rc(root, &read_file, &|path| {
+        git_ignores_in_workspace(root, path)
+    });
+    dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG])
+}
+
 #[inline]
 pub fn write_preset(
     root: &Path,
@@ -204,7 +205,8 @@ pub fn write_preset(
     if state.will_import() {
         let pin = fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
         notes.extend(old_pin_note(&pin));
-        let mut text = prepend_import(&state.rc_text);
+        let registry = (!sets_registry(root)).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
+        let mut text = prepend_import(&state.rc_text, registry);
         if !state.rc_exists {
             text = with_header(Ownership::Lines, BAZELRC, &text);
         }
@@ -290,6 +292,131 @@ mod tests {
             "{text:?}"
         );
         assert!(text.starts_with(IMPORT_COMMENT));
+    }
+
+    type Files<'case> = &'case [(&'case str, &'case str)];
+
+    #[test]
+    fn the_central_registry_is_added_once_and_only_to_a_repo_without_a_registry() {
+        const USER: &str = "try-import %workspace%/user.bazelrc\n";
+        const PRIVATE: &str = "common --registry=https://registry.example\n";
+        let cases: [(&str, Files<'_>, bool); 7] = [
+            ("fresh", &[], true),
+            ("other flags", &[(BAZELRC, "build --jobs=2\n")], true),
+            ("private", &[(BAZELRC, PRIVATE)], false),
+            (
+                "private in a config",
+                &[(BAZELRC, "common:corp --registry=https://registry.example\n")],
+                false,
+            ),
+            (
+                "private in an imported file",
+                &[
+                    (BAZELRC, "import %workspace%/ci.bazelrc\n"),
+                    ("ci.bazelrc", PRIVATE),
+                ],
+                false,
+            ),
+            (
+                "user file",
+                &[(BAZELRC, USER), ("user.bazelrc", PRIVATE)],
+                true,
+            ),
+            (
+                "ignored file",
+                &[
+                    (BAZELRC, "import %workspace%/local.bazelrc\n"),
+                    (GITIGNORE, "local.bazelrc\n"),
+                    ("local.bazelrc", PRIVATE),
+                ],
+                true,
+            ),
+        ];
+        for (name, files, added) in cases {
+            let scratch = tempdir("dx-preset-registry-");
+            let sandbox = tempdir("dx-preset-registry-git-");
+            let root = scratch.path();
+            dx_test_git::init_main(root, sandbox.path());
+            for (file, text) in files {
+                fs::write(root.join(file), text).expect(name);
+            }
+            drop(apply(root));
+            let text = fs::read_to_string(root.join(BAZELRC)).expect("read");
+            let lines = text
+                .lines()
+                .filter(|line| *line == dx_rc::CENTRAL_REGISTRY_LINE)
+                .count();
+            assert_eq!(lines, usize::from(added), "{name}: {text}");
+            let (wrote, notes) = apply(root);
+            assert!(
+                wrote.is_empty() && notes.is_empty(),
+                "{name}: {wrote:?} {notes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tracked_file_counts_as_owned_even_when_an_ignore_line_names_it() {
+        let scratch = tempdir("dx-preset-tracked-");
+        let sandbox = tempdir("dx-preset-tracked-git-");
+        let root = scratch.path();
+        dx_test_git::init_main(root, sandbox.path());
+        for (file, text) in [
+            (BAZELRC, "import %workspace%/local.bazelrc\n"),
+            (GITIGNORE, "local.bazelrc\n"),
+            (
+                "local.bazelrc",
+                "common --registry=https://registry.example\n",
+            ),
+        ] {
+            fs::write(root.join(file), text).expect(file);
+        }
+        assert!(!sets_registry(root));
+        let add = ["add", "--force", "local.bazelrc"];
+        drop(dx_test_git::git_ok(root, sandbox.path(), &add));
+        assert!(sets_registry(root));
+    }
+
+    #[test]
+    fn a_workspace_that_an_outer_repository_ignores_still_owns_its_files() {
+        const PRIVATE: &str = "common --registry=https://registry.example\n";
+        const IMPORT: &str = "import %workspace%/shared.bazelrc\n";
+        let cases: [(&str, Files<'_>, bool); 4] = [
+            ("root file", &[(BAZELRC, PRIVATE)], true),
+            (
+                "root file the workspace ignores",
+                &[(BAZELRC, PRIVATE), (GITIGNORE, ".bazelrc\n")],
+                true,
+            ),
+            (
+                "imported file",
+                &[(BAZELRC, IMPORT), ("shared.bazelrc", PRIVATE)],
+                true,
+            ),
+            (
+                "file the workspace ignores",
+                &[
+                    (BAZELRC, IMPORT),
+                    (GITIGNORE, "shared.bazelrc\n"),
+                    ("shared.bazelrc", PRIVATE),
+                ],
+                false,
+            ),
+        ];
+        for outer in ["/demo/\n", "/demo/*\n"] {
+            for (name, files, owned) in cases {
+                let scratch = tempdir("dx-preset-outer-");
+                let sandbox = tempdir("dx-preset-outer-git-");
+                let root = scratch.path().join("demo");
+                fs::create_dir_all(&root).expect(name);
+                dx_test_git::init_main(scratch.path(), sandbox.path());
+                fs::write(scratch.path().join(GITIGNORE), outer).expect(name);
+                for (file, text) in files {
+                    fs::write(root.join(file), text).expect(name);
+                }
+                assert_eq!(sets_registry(&root), owned, "{name}: {outer}");
+            }
+        }
     }
 
     #[test]
@@ -400,8 +527,8 @@ mod tests {
             ("/.dx/bazelrc", "/.dx/bazelrc", true),
             (".dx/bazelrc", "/.dx/bazelrc", true),
             ("/.dx/bazelrc/", "/.dx/bazelrc", false),
-            ("/.dx/local", "/.dx/local/", true),
-            ("/.dx/local/", "/.dx/local/", true),
+            ("/.cache/dx", "/.cache/dx/", true),
+            ("/.cache/dx/", "/.cache/dx/", true),
             ("bazel-*", "/bazel-*", true),
             ("dx/", "/.dx/bazelrc", false),
             (".dx/bazel", "/.dx/bazelrc", false),

@@ -4,7 +4,7 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use std::path::Path;
 
 use documentation_ir::escape_segment;
@@ -25,81 +25,34 @@ const ROOT_SEGMENT: &str = "__init__";
 
 type SourceMap<'map> = &'map dyn Fn(&str) -> Result<(String, bool), PythonExtractError>;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum PythonExtractError {
+    #[error("griffe JSON module '{module}' is not package '{package}'")]
     ForeignModule { module: String, package: String },
+    #[error("griffe JSON describes package '{found}', expected '{package}'")]
     ForeignPackage { found: String, package: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
+    #[error(transparent)]
     Io(PathIoError),
-    Malformed(serde_json::Error),
+    #[error("griffe JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("griffe JSON has no '{key}'")]
     MissingHeader { key: String },
+    #[error("griffe JSON has no module")]
     NoModule,
+    #[error("griffe JSON lists no public Python API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error("source '{staged}' is not in the srcs manifest")]
     UnmappedSource { staged: String },
+    #[error("griffe JSON format {found:?} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: Option<Value> },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for PythonExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ForeignModule {
-                ref module,
-                ref package,
-            } => write!(
-                f,
-                "griffe JSON module '{module}' is not package '{package}'"
-            ),
-            Self::ForeignPackage {
-                ref found,
-                ref package,
-            } => write!(
-                f,
-                "griffe JSON describes package '{found}', expected '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Io(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "griffe JSON is malformed: {error}"),
-            Self::MissingHeader { ref key } => write!(f, "griffe JSON has no '{key}'"),
-            Self::NoModule => f.write_str("griffe JSON has no module"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "griffe JSON lists no public Python API of package '{package}'"
-            ),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::UnmappedSource { ref staged } => {
-                write!(f, "source '{staged}' is not in the srcs manifest")
-            }
-            Self::UnsupportedFormat { ref found } => write!(
-                f,
-                "griffe JSON format {found:?} is not supported, expected {FORMAT}"
-            ),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for PythonExtractError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::ForeignModule { .. }
-            | Self::ForeignPackage { .. }
-            | Self::InvalidIr(_)
-            | Self::InvalidPackage { .. }
-            | Self::MissingHeader { .. }
-            | Self::NoModule
-            | Self::NoPublicApi { .. }
-            | Self::UnmappedSource { .. }
-            | Self::UnsupportedFormat { .. } => None,
-        }
-    }
 }
 
 struct Draft {

@@ -1,0 +1,40 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
+
+python_binary(
+    name = "supported_surface_bin",
+    srcs = ["supported_surface.py"],
+    main = "supported_surface.py",
+    visibility = ["//docs:__pkg__"],
+)
+
+exports_files(
+    ["upstream.json"],
+    visibility = [
+        "//docs:__pkg__",
+        "//tools/docs/site:__pkg__",
+    ],
+)
+
+python_test(
+    name = "supported_surface_test",
+    size = "small",
+    srcs = [
+        "supported_surface.py",
+        "supported_surface_test.py",
+    ],
+    dep_group = "hello",
+    imports = ["."],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

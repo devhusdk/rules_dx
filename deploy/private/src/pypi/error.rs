@@ -1,7 +1,5 @@
 use crate::api_compat::ApiCheckError;
-use alloc::fmt;
 use alloc::string::FromUtf8Error;
-use core::error::Error;
 use dx_atomic_fs::path_io::PathIoError;
 use dx_process_core::capture::RunError;
 use std::io;
@@ -17,259 +15,100 @@ pub(crate) struct PairMismatch {
     pub(super) wheel: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum PypiError {
-    ApiCheck(ApiCheckError),
-    Basename(io::Error),
-    BuildOnlyFile {
-        name: String,
-        path: String,
-    },
-    Copy {
-        path: PathBuf,
-        source: io::Error,
-    },
+    #[error("{0}")]
+    ApiCheck(#[source] ApiCheckError),
+    #[error("{0}")]
+    Basename(#[source] io::Error),
+    #[error("wheel {name} ships build-only file {path}")]
+    BuildOnlyFile { name: String, path: String },
+    #[error("cannot stage {}: {source}", .path.display())]
+    Copy { path: PathBuf, source: io::Error },
+    #[error(
+        "PyPI trusted publishing does not accept a reusable workflow from another repository ({workflow_ref}); set PYPI_API_TOKEN or publish from a workflow in {repository}"
+    )]
     CrossRepo {
         workflow_ref: String,
         repository: String,
     },
-    Exchange(dx_http::Error),
-    ExchangeRefused {
-        status: u16,
-        detail: String,
-    },
-    Griffe(RunError),
-    HttpClient(dx_http::Error),
+    #[error("token exchange failed: {0}")]
+    Exchange(#[source] dx_http::Error),
+    #[error("token exchange failed with HTTP {status}: {detail}")]
+    ExchangeRefused { status: u16, detail: String },
+    #[error("griffe: {0}")]
+    Griffe(#[source] RunError),
+    #[error("{0}")]
+    HttpClient(#[source] dx_http::Error),
+    #[error("CI identity token response has no value")]
     IdentityNoValue,
-    IdentityRequest(dx_http::Error),
+    #[error("CI identity token request failed: {0}")]
+    IdentityRequest(#[source] dx_http::Error),
+    #[error("invalid api_baseline '{0}'")]
     InvalidBaseline(String),
+    #[error("invalid distribution name or version in {0:?}")]
     InvalidIdentity(String),
+    #[error("invalid sdist filename {0:?}: want name-version.tar.gz")]
     InvalidSdistName(String),
+    #[error("invalid wheel filename {0:?}: want name-version-python-abi-platform.whl")]
     InvalidWheelName(String),
+    #[error("cannot read {member} in wheel {name}: {source}")]
     MemberUtf8 {
         member: String,
         name: String,
         source: FromUtf8Error,
     },
+    #[error(
+        "live upload needs PYPI_API_TOKEN or a trusted-publisher identity (ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN); refusing"
+    )]
     MissingCredentials,
-    MissingMember {
-        member: String,
-        name: String,
-    },
-    NativeInNoneAny {
-        name: String,
-        path: String,
-    },
+    #[error("cannot read {member} in wheel {name}: no such member")]
+    MissingMember { member: String, name: String },
+    #[error("wheel {name} is tagged none-any but contains {path}")]
+    NativeInNoneAny { name: String, path: String },
+    #[error("pypi-attestations wrote no {}", .0.display())]
     NoAttestation(PathBuf),
+    #[error("wheel {0} has no .dist-info/RECORD")]
     NoRecord(String),
+    #[error("trusted publishing is not available for {0}; set PYPI_API_TOKEN")]
     NoTrustedPublishing(String),
-    NotZip {
-        name: String,
-        source: io::Error,
-    },
-    OpenWheel {
-        name: String,
-        source: io::Error,
-    },
+    #[error("wheel {name} is not a zip file: {source}")]
+    NotZip { name: String, source: io::Error },
+    #[error("cannot open wheel {name}: {source}")]
+    OpenWheel { name: String, source: io::Error },
+    #[error("wheel {} is {} {} but sdist {} is {} {}", .0.wheel, .0.project, .0.version, .0.sdist, .0.sdist_project, .0.sdist_version)]
     PairMismatch(Box<PairMismatch>),
+    #[error("wheel {0} has a platform tag but its WHEEL file says Root-Is-Purelib: true")]
     PurelibWithPlatform(String),
+    #[error("cannot read {member} in wheel {name}: {source}")]
     ReadMember {
         member: String,
         name: String,
         source: io::Error,
     },
+    #[error("pypi-attestations sign failed with {0}")]
     SignFailed(String),
-    SignRun(RunError),
-    TagNotListed {
-        name: String,
-        tag: String,
-    },
-    TempDir(io::Error),
+    #[error("{0}")]
+    SignRun(#[source] RunError),
+    #[error("wheel {name} is named {tag} but its WHEEL file does not list that tag")]
+    TagNotListed { name: String, tag: String },
+    #[error("{0}")]
+    TempDir(#[source] io::Error),
+    #[error("unsupported artifact {0:?}: want a .whl or .tar.gz")]
     UnsupportedArtifact(String),
-    Wheelhouse(PathIoError),
+    #[error("{0}")]
+    Wheelhouse(#[source] PathIoError),
+    #[error("wheel {name} is tagged {abi} but contains {path} built for {built}")]
     WrongAbi {
         name: String,
         abi: String,
         path: String,
         built: String,
     },
+    #[error("wheel {name} is tagged {platforms} but contains {path}")]
     WrongPlatform {
         name: String,
         platforms: String,
         path: String,
     },
-}
-
-impl fmt::Display for PypiError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::InvalidWheelName(ref base) => write!(
-                f,
-                "invalid wheel filename {base:?}: want name-version-python-abi-platform.whl"
-            ),
-            Self::InvalidSdistName(ref base) => {
-                write!(
-                    f,
-                    "invalid sdist filename {base:?}: want name-version.tar.gz"
-                )
-            }
-            Self::UnsupportedArtifact(ref base) => {
-                write!(f, "unsupported artifact {base:?}: want a .whl or .tar.gz")
-            }
-            Self::InvalidIdentity(ref base) => {
-                write!(f, "invalid distribution name or version in {base:?}")
-            }
-            Self::Basename(ref source) | Self::TempDir(ref source) => write!(f, "{source}"),
-            Self::OpenWheel {
-                ref name,
-                ref source,
-            } => write!(f, "cannot open wheel {name}: {source}"),
-            Self::NotZip {
-                ref name,
-                ref source,
-            } => {
-                write!(f, "wheel {name} is not a zip file: {source}")
-            }
-            Self::NoRecord(ref name) => write!(f, "wheel {name} has no .dist-info/RECORD"),
-            Self::ReadMember {
-                ref member,
-                ref name,
-                ref source,
-            } => write!(f, "cannot read {member} in wheel {name}: {source}"),
-            Self::MissingMember {
-                ref member,
-                ref name,
-            } => {
-                write!(f, "cannot read {member} in wheel {name}: no such member")
-            }
-            Self::MemberUtf8 {
-                ref member,
-                ref name,
-                ref source,
-            } => write!(f, "cannot read {member} in wheel {name}: {source}"),
-            Self::NativeInNoneAny { ref name, ref path } => {
-                write!(f, "wheel {name} is tagged none-any but contains {path}")
-            }
-            Self::BuildOnlyFile { ref name, ref path } => {
-                write!(f, "wheel {name} ships build-only file {path}")
-            }
-            Self::TagNotListed { ref name, ref tag } => write!(
-                f,
-                "wheel {name} is named {tag} but its WHEEL file does not list that tag"
-            ),
-            Self::PurelibWithPlatform(ref name) => write!(
-                f,
-                "wheel {name} has a platform tag but its WHEEL file says Root-Is-Purelib: true"
-            ),
-            Self::WrongPlatform {
-                ref name,
-                ref platforms,
-                ref path,
-            } => write!(f, "wheel {name} is tagged {platforms} but contains {path}"),
-            Self::WrongAbi {
-                ref name,
-                ref abi,
-                ref path,
-                ref built,
-            } => write!(
-                f,
-                "wheel {name} is tagged {abi} but contains {path} built for {built}"
-            ),
-            Self::PairMismatch(ref pair) => write!(
-                f,
-                "wheel {} is {} {} but sdist {} is {} {}",
-                pair.wheel,
-                pair.project,
-                pair.version,
-                pair.sdist,
-                pair.sdist_project,
-                pair.sdist_version
-            ),
-            Self::Wheelhouse(ref source) => write!(f, "{source}"),
-            Self::Copy {
-                ref path,
-                ref source,
-            } => {
-                write!(f, "cannot stage {}: {source}", path.display())
-            }
-            Self::NoTrustedPublishing(ref url) => write!(
-                f,
-                "trusted publishing is not available for {url}; set PYPI_API_TOKEN"
-            ),
-            Self::HttpClient(ref source) => write!(f, "{source}"),
-            Self::IdentityRequest(ref source) => {
-                write!(f, "CI identity token request failed: {source}")
-            }
-            Self::IdentityNoValue => f.write_str("CI identity token response has no value"),
-            Self::CrossRepo {
-                ref workflow_ref,
-                ref repository,
-            } => write!(
-                f,
-                "PyPI trusted publishing does not accept a reusable workflow from another \
-                 repository ({workflow_ref}); set PYPI_API_TOKEN or publish from a workflow in {repository}"
-            ),
-            Self::Exchange(ref source) => write!(f, "token exchange failed: {source}"),
-            Self::ExchangeRefused {
-                ref status,
-                ref detail,
-            } => {
-                write!(f, "token exchange failed with HTTP {status}: {detail}")
-            }
-            Self::MissingCredentials => f.write_str(
-                "live upload needs PYPI_API_TOKEN or a trusted-publisher identity \
-                 (ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN); refusing",
-            ),
-            Self::SignRun(ref source) => write!(f, "{source}"),
-            Self::SignFailed(ref exit) => write!(f, "pypi-attestations sign failed with {exit}"),
-            Self::NoAttestation(ref path) => {
-                write!(f, "pypi-attestations wrote no {}", path.display())
-            }
-            Self::InvalidBaseline(ref baseline) => write!(f, "invalid api_baseline '{baseline}'"),
-            Self::Griffe(ref source) => write!(f, "griffe: {source}"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl Error for PypiError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Basename(ref source)
-            | Self::OpenWheel { ref source, .. }
-            | Self::NotZip { ref source, .. }
-            | Self::ReadMember { ref source, .. }
-            | Self::Copy { ref source, .. }
-            | Self::TempDir(ref source) => Some(source),
-            Self::MemberUtf8 { ref source, .. } => Some(source),
-            Self::Wheelhouse(ref source) => Some(source),
-            Self::HttpClient(ref source)
-            | Self::IdentityRequest(ref source)
-            | Self::Exchange(ref source) => Some(source),
-            Self::SignRun(ref source) | Self::Griffe(ref source) => Some(source),
-            Self::ApiCheck(ref source) => Some(source),
-            Self::InvalidWheelName(_)
-            | Self::InvalidSdistName(_)
-            | Self::UnsupportedArtifact(_)
-            | Self::InvalidIdentity(_)
-            | Self::NoRecord(_)
-            | Self::MissingMember { .. }
-            | Self::NativeInNoneAny { .. }
-            | Self::BuildOnlyFile { .. }
-            | Self::TagNotListed { .. }
-            | Self::PurelibWithPlatform(_)
-            | Self::WrongPlatform { .. }
-            | Self::WrongAbi { .. }
-            | Self::PairMismatch(_)
-            | Self::NoTrustedPublishing(_)
-            | Self::IdentityNoValue
-            | Self::CrossRepo { .. }
-            | Self::ExchangeRefused { .. }
-            | Self::MissingCredentials
-            | Self::SignFailed(_)
-            | Self::NoAttestation(_)
-            | Self::InvalidBaseline(_) => None,
-        }
-    }
 }

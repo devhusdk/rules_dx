@@ -16,7 +16,7 @@ rust_library(
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "//cli/error:dx_error",
-        "//cli/os_sys_core:dx_os_sys_core",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -44,13 +44,13 @@ rust_test(
     crate_root = "src/lib.rs",
     deps = [
         "//cli/error:dx_error",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

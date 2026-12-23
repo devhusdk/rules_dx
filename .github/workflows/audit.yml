@@ -19,7 +19,7 @@ env:
 
 jobs:
   unlabelled-issues:
-    name: unlabelled-issues (open issues without a priority label)
+    name: unlabelled-issues
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -36,7 +36,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/unlabelled_issues.sh
   missing-labels:
-    name: missing-labels (documented labels missing from the repository)
+    name: missing-labels
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -52,7 +52,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/missing_labels.sh
   blocked-issues:
-    name: blocked-issues (unblock issues whose blockers are done)
+    name: blocked-issues
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -66,18 +66,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          local-cache: ${{ env.BAZEL_CONFIG == '' }}
-      - name: Build the blocker reference parser
-        run: bash tools/ci/maintenance/build_blocker_refs.sh
+          sparse-checkout: tools/ci/maintenance
       - name: Check that blocked issues name a blocker, and unblock closed ones
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/blocked_issues.sh
   dispatch:
-    name: dispatch (dx-update daily)
+    name: dispatch
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

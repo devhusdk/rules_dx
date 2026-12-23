@@ -1,6 +1,4 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error::Error as StdError;
-use core::fmt;
 use core::iter;
 use core::time::Duration;
 use std::env::consts::{ARCH, OS};
@@ -309,218 +307,82 @@ impl Verdicts {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CellError {
-    Clear {
-        path: PathBuf,
-        source: io::Error,
-    },
+    #[error("cannot clear {}: {source}", .path.display())]
+    Clear { path: PathBuf, source: io::Error },
+    #[error("{command} failed{}", failure_output(.stderr, .stdout))]
     Command {
         command: String,
         stderr: String,
         stdout: String,
     },
-    Copy {
-        from: PathBuf,
-        source: io::Error,
-    },
-    EmptyLicenseId {
-        list: String,
-    },
+    #[error("cannot copy {}: {source}", .from.display())]
+    Copy { from: PathBuf, source: io::Error },
+    #[error("--accept-licenses {} has an empty id", quoted(.list))]
+    EmptyLicenseId { list: String },
+    #[error("--{flag} needs --{requires}")]
     FlagRequires {
         flag: &'static str,
         requires: &'static str,
     },
-    GivenTwice {
-        flag: String,
-    },
-    InitWroteNoModule(PathIoError),
-    InsideCheckout {
-        checkout: PathBuf,
-        dir: PathBuf,
-    },
-    Io(PathIoError),
-    MatrixCell {
-        cell: String,
-        problem: CellProblem,
-    },
-    MatrixDuplicate {
-        cell: String,
-    },
+    #[error("{flag} given twice")]
+    GivenTwice { flag: String },
+    #[error("dx init wrote no MODULE.bazel: {0}")]
+    InitWroteNoModule(#[source] PathIoError),
+    #[error("{} is inside the checkout {}", .dir.display(), .checkout.display())]
+    InsideCheckout { checkout: PathBuf, dir: PathBuf },
+    #[error("{0}")]
+    Io(#[from] PathIoError),
+    #[error("release matrix: cell {}: {problem}", quoted(.cell))]
+    MatrixCell { cell: String, problem: CellProblem },
+    #[error("release matrix: duplicate cell {}", quoted(.cell))]
+    MatrixDuplicate { cell: String },
+    #[error("release matrix: no cells")]
     MatrixEmpty,
-    MatrixJson(serde_json::Error),
-    MatrixSchema {
-        schema: String,
-    },
-    MissingFlag {
-        name: String,
-    },
-    NeedsValue {
-        flag: String,
-    },
-    NoVersionLine {
-        stdout: String,
-    },
+    #[error("release matrix: {0}")]
+    MatrixJson(#[source] serde_json::Error),
+    #[error("release matrix: schema {}, want {}", quoted(.schema), quoted(MATRIX_SCHEMA))]
+    MatrixSchema { schema: String },
+    #[error("missing --{name}")]
+    MissingFlag { name: String },
+    #[error("{flag} needs a value")]
+    NeedsValue { flag: String },
+    #[error("no `dx <version>` line in {}", quoted(.stdout))]
+    NoVersionLine { stdout: String },
+    #[error("record {}: {source}", .path.display())]
     RecordJson {
         path: PathBuf,
         source: serde_json::Error,
     },
-    RecordSchema {
-        path: PathBuf,
-        schema: String,
-    },
-    Render(dx_fingerprint::FingerprintError),
+    #[error("record {}: schema {}, want {}", .path.display(), quoted(.schema), quoted(RECORD_SCHEMA))]
+    RecordSchema { path: PathBuf, schema: String },
+    #[error("cannot render JSON: {0}")]
+    Render(#[source] dx_fingerprint::FingerprintError),
+    #[error("dx init snippet already carries a local_path_override")]
     SnippetOverride,
-    SnippetRulesDx {
-        snippet: String,
-    },
-    Stage(Box<Self>),
-    UnknownArgument {
-        flag: String,
-    },
-    UnknownCell {
-        name: String,
-    },
+    #[error("dx init snippet must declare rules_dx exactly once: {}", quoted(.snippet))]
+    SnippetRulesDx { snippet: String },
+    #[error("stage: {0}")]
+    Stage(#[source] Box<Self>),
+    #[error("unknown argument {}", quoted(.flag))]
+    UnknownArgument { flag: String },
+    #[error("unknown cell {}", quoted(.name))]
+    UnknownCell { name: String },
 }
 
-impl fmt::Display for CellError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Clear {
-                ref path,
-                ref source,
-            } => {
-                write!(f, "cannot clear {}: {source}", path.display())
-            }
-            Self::Command {
-                ref command,
-                ref stderr,
-                ref stdout,
-            } => {
-                write!(f, "{command} failed")?;
-                if !stderr.is_empty() {
-                    write!(f, ": {stderr}")?;
-                }
-                if !stdout.is_empty() {
-                    write!(f, "\nstdout: {stdout}")?;
-                }
-                Ok(())
-            }
-            Self::Copy {
-                ref from,
-                ref source,
-            } => {
-                write!(f, "cannot copy {}: {source}", from.display())
-            }
-            Self::EmptyLicenseId { ref list } => {
-                write!(f, "--accept-licenses {} has an empty id", quoted(list))
-            }
-            Self::FlagRequires { flag, requires } => write!(f, "--{flag} needs --{requires}"),
-            Self::GivenTwice { ref flag } => write!(f, "{flag} given twice"),
-            Self::InitWroteNoModule(ref source) => {
-                write!(f, "dx init wrote no MODULE.bazel: {source}")
-            }
-            Self::InsideCheckout {
-                ref checkout,
-                ref dir,
-            } => write!(
-                f,
-                "{} is inside the checkout {}",
-                dir.display(),
-                checkout.display()
-            ),
-            Self::Io(ref source) => write!(f, "{source}"),
-            Self::MatrixCell {
-                ref cell,
-                ref problem,
-            } => {
-                write!(f, "release matrix: cell {}: {problem}", quoted(cell))
-            }
-            Self::MatrixDuplicate { ref cell } => {
-                write!(f, "release matrix: duplicate cell {}", quoted(cell))
-            }
-            Self::MatrixEmpty => f.write_str("release matrix: no cells"),
-            Self::MatrixJson(ref source) => write!(f, "release matrix: {source}"),
-            Self::MatrixSchema { ref schema } => write!(
-                f,
-                "release matrix: schema {}, want {}",
-                quoted(schema),
-                quoted(MATRIX_SCHEMA)
-            ),
-            Self::MissingFlag { ref name } => write!(f, "missing --{name}"),
-            Self::NeedsValue { ref flag } => write!(f, "{flag} needs a value"),
-            Self::NoVersionLine { ref stdout } => {
-                write!(f, "no `dx <version>` line in {}", quoted(stdout))
-            }
-            Self::RecordJson {
-                ref path,
-                ref source,
-            } => write!(f, "record {}: {source}", path.display()),
-            Self::RecordSchema {
-                ref path,
-                ref schema,
-            } => write!(
-                f,
-                "record {}: schema {}, want {}",
-                path.display(),
-                quoted(schema),
-                quoted(RECORD_SCHEMA)
-            ),
-            Self::Render(ref source) => write!(f, "cannot render JSON: {source}"),
-            Self::SnippetOverride => {
-                f.write_str("dx init snippet already carries a local_path_override")
-            }
-            Self::SnippetRulesDx { ref snippet } => write!(
-                f,
-                "dx init snippet must declare rules_dx exactly once: {}",
-                quoted(snippet)
-            ),
-            Self::Stage(ref source) => write!(f, "stage: {source}"),
-            Self::UnknownArgument { ref flag } => {
-                write!(f, "unknown argument {}", quoted(flag))
-            }
-            Self::UnknownCell { ref name } => write!(f, "unknown cell {}", quoted(name)),
-        }
+fn failure_output(stderr: &str, stdout: &str) -> String {
+    let mut output = String::new();
+    if !stderr.is_empty() {
+        output.push_str(": ");
+        output.push_str(stderr);
     }
-}
-
-impl StdError for CellError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        match *self {
-            Self::Clear { ref source, .. } | Self::Copy { ref source, .. } => Some(source),
-            Self::InitWroteNoModule(ref source) | Self::Io(ref source) => Some(source),
-            Self::MatrixJson(ref source) | Self::RecordJson { ref source, .. } => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Stage(ref source) => Some(source.as_ref()),
-            Self::Command { .. }
-            | Self::EmptyLicenseId { .. }
-            | Self::FlagRequires { .. }
-            | Self::GivenTwice { .. }
-            | Self::InsideCheckout { .. }
-            | Self::MatrixCell { .. }
-            | Self::MatrixDuplicate { .. }
-            | Self::MatrixEmpty
-            | Self::MatrixSchema { .. }
-            | Self::MissingFlag { .. }
-            | Self::NeedsValue { .. }
-            | Self::NoVersionLine { .. }
-            | Self::RecordSchema { .. }
-            | Self::SnippetOverride
-            | Self::SnippetRulesDx { .. }
-            | Self::UnknownArgument { .. }
-            | Self::UnknownCell { .. } => None,
-        }
+    if !stdout.is_empty() {
+        output.push_str("\nstdout: ");
+        output.push_str(stdout);
     }
-}
-
-impl From<PathIoError> for CellError {
-    #[inline]
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
+    output
 }
 
 fn quoted(text: &str) -> String {
@@ -578,50 +440,23 @@ pub fn parse_matrix(text: &str) -> Result<Vec<Cell>, CellError> {
     Ok(matrix.cells)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CellProblem {
+    #[error("{0}")]
     BadName(String),
+    #[error("name and arch must be non-empty")]
     EmptyNameOrArch,
-    ListedTwice {
-        kind: &'static str,
-        name: String,
-    },
-    NotTopLevel {
-        kind: &'static str,
-        name: String,
-    },
+    #[error("{kind} {} is listed twice", quoted(.name))]
+    ListedTwice { kind: &'static str, name: String },
+    #[error("{kind} {} must be a top-level name", quoted(.name))]
+    NotTopLevel { kind: &'static str, name: String },
+    #[error("{field} {}, want one of {}", quoted(.value), quoted_list(*.allowed))]
     Unknown {
         field: &'static str,
         value: String,
         allowed: &'static [&'static str],
     },
-}
-
-impl fmt::Display for CellProblem {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadName(ref reason) => f.write_str(reason),
-            Self::EmptyNameOrArch => f.write_str("name and arch must be non-empty"),
-            Self::ListedTwice { kind, ref name } => {
-                write!(f, "{kind} {} is listed twice", quoted(name))
-            }
-            Self::NotTopLevel { kind, ref name } => {
-                write!(f, "{kind} {} must be a top-level name", quoted(name))
-            }
-            Self::Unknown {
-                field,
-                ref value,
-                allowed,
-            } => write!(
-                f,
-                "{field} {}, want one of {}",
-                quoted(value),
-                quoted_list(allowed)
-            ),
-        }
-    }
 }
 
 fn names_problem<'name>(

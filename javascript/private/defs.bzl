@@ -4,11 +4,11 @@ load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_library = "js_library", _js_test = "js_test")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
 load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWasmBindgenInfo")
-load("//core:entry.bzl", "dx_entry_quality_srcs")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
@@ -23,6 +23,8 @@ _DX_JS_LIBRARY_PROVIDES = [
 ]
 
 _JS_EXTS = [".js", ".jsx", ".mjs", ".cjs"]
+
+_JS_ENTRY_EXTS = [".js", ".mjs", ".cjs"]
 
 _JS_LIBRARY_EXTS = _JS_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json", ".json5", ".jsonc"]
 
@@ -55,23 +57,6 @@ def _javascript_wrap_library(name, srcs, visibility = None, **kwargs):
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""
     return list(srcs or []) + list(data or [])
-
-def _javascript_wrap_binary(name, srcs, visibility = None, **kwargs):
-    upstream_kwargs = dx_binary_upstream_kwargs(kwargs, None)
-    upstream_kwargs.pop("aspect_hints", None)
-    if len(srcs) > 0:
-        upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, upstream_kwargs.get("data"))
-    _js_binary(
-        name = name + "_upstream",
-        **upstream_kwargs
-    )
-    _javascript_binary_forward(
-        name = name,
-        upstream = name + "_upstream",
-        srcs = srcs,
-        visibility = visibility,
-        **dx_binary_forward_kwargs(kwargs)
-    )
 
 def javascript_library(name, srcs, visibility = None, **kwargs):
     """Minimal wrapper over js_library."""
@@ -147,15 +132,27 @@ def javascript_wasm_bindgen_library(name, bindgen, deps = None, visibility = Non
         bindgen = bindgen,
         deps = deps or [],
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
+def javascript_binary_rejection(kwargs):
+    """Returns the rejection for bad javascript_binary arguments, or None."""
+    if "entry_point" in kwargs:
+        return "javascript_binary sets entry_point from main; set main instead of entry_point."
+    return None
+
 def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Minimal wrapper over js_binary. main is the entry file; srcs are added to data."""
-    effective_srcs = srcs if srcs != None else []
-    if main != None:
-        kwargs["entry_point"] = main
-    _javascript_wrap_binary(name, effective_srcs, visibility = visibility, **kwargs)
+    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data."""
+    rejection = javascript_binary_rejection(kwargs)
+    if rejection != None:
+        fail(rejection)
+    candidates = [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
+    main = dx_infer_main("javascript_binary", name, main, srcs, candidates)
+    upstream_kwargs = dict(kwargs, entry_point = main)
+    upstream_kwargs.pop("aspect_hints", None)
+    if srcs:
+        upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, kwargs.get("data"))
+    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, _DX_JS_SOURCE_SPECS)
 
@@ -193,7 +190,7 @@ def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args
         data = list(data or []) + [node_modules],
         args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )
 
 def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, visibility = None, tags = None, **kwargs):
@@ -212,5 +209,5 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
             "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),
             "fixed_args": fixed_args,
         },
-        **kwargs
+        **kwargs,
     )

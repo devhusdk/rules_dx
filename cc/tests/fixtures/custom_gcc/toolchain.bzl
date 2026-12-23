@@ -10,7 +10,7 @@ def custom_gcc_x86_64_toolchain(name, declare = native.toolchain):
         name = name,
         exec_compatible_with = platform_constraints("linux_x86_64"),
         target_compatible_with = platform_constraints("linux_x86_64"),
-        target_settings = [Label("//cc/private/toolchain:gcc_selected")],
+        target_settings = [Label("//cc:gcc_selected")],
         toolchain = Label("@custom_gcc_x86_64//:_cc_toolchain"),
         toolchain_type = Label("@bazel_tools//tools/cpp:toolchain_type"),
     )

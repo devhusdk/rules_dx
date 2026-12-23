@@ -24,6 +24,7 @@ write_file(
 
 diff_test(
     name = "dx_process_root_deps_test",
+    size = "small",
     file1 = ":dx_process_root_deps",
     file2 = ":no_root_deps",
 )
@@ -39,12 +40,13 @@ genquery(
 
 diff_test(
     name = "quality_runner_process_deps_test",
+    size = "small",
     file1 = ":quality_runner_process_deps",
     file2 = ":no_root_deps",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "clippy_tests.bzl",

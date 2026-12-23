@@ -3,16 +3,17 @@ load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 rust_library(
@@ -28,16 +29,17 @@ rust_library(
     crate_name = "collect_native",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//cli/process_core:dx_process_core"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "collect_native",
-    srcs = ["src/main.rs"],
-    crate_name = "collect_native",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":collect_native_lib"],
+    entry = "collect_native::run_process",
+    lib = ":collect_native_lib",
+    stderr = "dx coverage collector: ",
 )
 
 subcommand_binary(
@@ -115,17 +117,8 @@ rust_test(
     ) + ["//cli/test_scratch:dx_test_scratch"],
 )
 
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 exports_files(
-    [
-        "src/lib.rs",
-        "src/main.rs",
-    ],
+    ["src/lib.rs"],
     visibility = ["//core/quality:__pkg__"],
 )
 

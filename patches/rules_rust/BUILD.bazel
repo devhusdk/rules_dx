@@ -1,46 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "bootstrap_toolchain_type.patch",
-    "build_script_debug_info.patch",
-    "build_script_path_mapping.patch",
-    "build_script_file_prefix_map.patch",
-    "build_script_out_dir_filelist.patch",
-    "build_script_sorted_cfgs.patch",
-    "cargo_build_script_apple_deployment_target.patch",
-    "cc_common_bzl_library.patch",
-    "clippy_no_linker_inputs.patch",
-    "clippy_metadata_output.patch",
-    "clippy_process_wrapper.patch",
-    "crate_hash_short_path.patch",
-    "crt_static_msvc_features.patch",
-    "dep_srcs_inputs.patch",
-    "exec_scope_universal.patch",
-    "metadata_emit_obj.patch",
-    "msvc_pdb_output.patch",
-    "msvc_strip_no_pdb.patch",
-    "package_metadata.patch",
-    "private_rustc_out_dir.patch",
-    "process_wrapper_stable_deps_dir.patch",
-    "proc_macro_exec_forward.patch",
-    "prost_metadata_subdir.patch",
-    "prost_path_mapping.patch",
-    "prost_tonic_runtime_optional.patch",
-    "rust_analyzer_generated_srcs.patch",
-    "rust_analyzer_rustc_lib.patch",
-    "rust_std_staged_once.patch",
-    "rustc_memory.patch",
-    "rustc_output_diagnostics_universal.patch",
-    "static_archive_link_arg.patch",
-    "strip_debuginfo.patch",
-    "supports_path_mapping.patch",
-    "tool_runfiles_sysroot_once.patch",
-    "toolchain_linker_wrapper.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

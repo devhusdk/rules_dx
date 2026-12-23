@@ -1,0 +1,86 @@
+Upstream: bazelbuild/rules_swift#2043
+Why: The `swift` extension declares that toolchain for Windows exec platforms, and pairs the Android and WebAssembly SDKs with the Linux and macOS toolchains only (bazelbuild/rules_swift#2043; drop when a rules_swift release has it)
+diff --git a/swift/extensions.bzl b/swift/extensions.bzl
+--- a/swift/extensions.bzl
++++ b/swift/extensions.bzl
+@@ -14,7 +14,11 @@
+ 
+ """Definitions for bzlmod module extensions."""
+ 
+-load("//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
++load(
++    "//swift/internal/extensions:standalone_toolchain.bzl",
++    "WINDOWS_PLATFORMS",
++    "standalone_toolchain",
++)
+ load("//swift/internal/extensions:swift_sdk_releases.bzl", "swift_sdk_download_url")
+ load(
+     "//swift/internal/extensions:swift_sdks.bzl",
+@@ -203,7 +207,13 @@
+                 toolchain_repository = repository_name,
+             )
+ 
+-        platforms = [platform for platform, _ in toolchain_releases]
++        # The Android and WebAssembly SDKs pair with the Linux and macOS
++        # toolchains only.
++        platforms = [
++            platform
++            for platform, _ in toolchain_releases
++            if platform not in WINDOWS_PLATFORMS
++        ]
+         if android_sdk_tag:
+             toolchains_build_file_content += _setup_android_sdk(
+                 tag = android_sdk_tag,
+diff --git a/swift/internal/extensions/BUILD.bazel b/swift/internal/extensions/BUILD.bazel
+--- a/swift/internal/extensions/BUILD.bazel
++++ b/swift/internal/extensions/BUILD.bazel
+@@ -23,4 +23,5 @@
+     name = "toolchains",
+     srcs = ["toolchains.bzl"],
+     visibility = ["//swift:__subpackages__"],
++    deps = [":standalone_toolchain"],
+ )
+diff --git a/swift/internal/extensions/toolchains.bzl b/swift/internal/extensions/toolchains.bzl
+--- a/swift/internal/extensions/toolchains.bzl
++++ b/swift/internal/extensions/toolchains.bzl
+@@ -3,9 +3,11 @@
+ This module provides the `toolchains_repository` repository rule and helper functions
+ for generating Bazel toolchain declarations. It creates platform-specific toolchain
+ configurations for Swift compilation, including embedded, exec, and cross-compilation
+-toolchains with appropriate platform constraints for macOS and Linux.
++toolchains with appropriate platform constraints for macOS, Linux and Windows.
+ """
+ 
++load(":standalone_toolchain.bzl", "WINDOWS_PLATFORMS")
++
+ _TOOLCHAIN_PLATFORM = """
+ # Toolchains from repository: `{toolchain_repository}`
+ ## Embedded toolchains
+@@ -103,6 +105,11 @@
+         return [
+             "@platforms//os:osx",
+         ]
++    if platform in WINDOWS_PLATFORMS:
++        return [
++            "@platforms//os:windows",
++            "@platforms//cpu:" + WINDOWS_PLATFORMS[platform],
++        ]
+     return [
+         "@platforms//os:linux",
+         "@platforms//cpu:{}".format("aarch64" if "aarch64" in platform else "x86_64"),
+@@ -119,6 +126,15 @@
+     Returns:
+         BUILD file content declaring the Swift and C++ toolchains.
+     """
++
++    # The Windows toolchain only builds for Windows, with the host's MSVC.
++    if platform in WINDOWS_PLATFORMS:
++        return _EXEC_TOOLCHAIN_PLATFORM.format(
++            exec_compatible_with = _exec_compatible_with_for_platform(platform),
++            platform = platform,
++            toolchain_repository = toolchain_repository,
++        )
++
+     content = _TOOLCHAIN_PLATFORM.format(
+         exec_compatible_with = _exec_compatible_with_for_platform(platform),
+         platform = platform,

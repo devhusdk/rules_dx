@@ -1,2 +1,0 @@
-build:dx_build_dev --compilation_mode=fastbuild
-build:dx_build_release --compilation_mode=opt

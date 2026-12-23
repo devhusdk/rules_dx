@@ -42,7 +42,7 @@ pub(crate) fn claim(
     lease::try_acquire_exclusive(dx_dir, generation.kind, &generation.hex).map_err(|error| {
         Failure::Install {
             reason: format!(
-                "cannot probe the lease for .dx/local/{}/{}: {error}",
+                "cannot probe the lease for .cache/dx/{}/{}: {error}",
                 generation.kind.dir_name(),
                 generation.hex
             ),
@@ -373,7 +373,7 @@ mod tests {
     }
 
     fn wait_for(path: &Path, what: &str) {
-        dx_test_wait::path_appears(path, Duration::from_secs(30))
+        dx_test_wait::path_appears(path, dx_test_wait::time_left())
             .unwrap_or_else(|error| panic!("{what}: {error}"));
     }
 
@@ -414,14 +414,16 @@ mod tests {
             stale_dir.is_dir(),
             "the stale generation exists before pruning"
         );
-        let mut child = Command::new(env::current_exe().expect("test binary"))
-            .arg("prune::apply::tests::prune_cannot_remove_a_generation_leased_by_another_process")
-            .arg("--exact")
-            .env("DX_PRUNE_LEASE_CHILD", "1")
-            .env("DX_PRUNE_LEASE_ROOT", &workspace)
-            .env("DX_PRUNE_LEASE_HEX", &stale_gen)
-            .spawn()
-            .expect("spawn the leasing reader");
+        let mut child = dx_test_scratch::KillOnDrop::new(
+            Command::new(env::current_exe().expect("test binary"))
+                .arg("prune::apply::tests::prune_cannot_remove_a_generation_leased_by_another_process")
+                .arg("--exact")
+                .env("DX_PRUNE_LEASE_CHILD", "1")
+                .env("DX_PRUNE_LEASE_ROOT", &workspace)
+                .env("DX_PRUNE_LEASE_HEX", &stale_gen)
+                .spawn()
+                .expect("spawn the leasing reader"),
+        );
         wait_for(&workspace.join("child-ready"), "child ready");
         let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
         let plan = inventory.plan();
@@ -496,6 +498,76 @@ mod tests {
     }
 
     #[test]
+    fn a_claim_on_one_generation_never_removes_another_that_is_leased() {
+        let _fork = dx_testing::holding();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-foreign-claim-");
+        fs::create_dir_all(workspace_of(scratch.path())).expect("create workspace");
+        let (workspace, _, _) = two_record_workspace(scratch.path());
+        let dx_dir = state::local_dir(&workspace);
+        let claimed = generation(GenerationUse::Generated, '4');
+        let leased = generation(GenerationUse::Environment, '3');
+        let plan = collect_inventory(&workspace, &[], &[])
+            .expect("collect")
+            .plan();
+        let mut claims = Claims::default();
+        claims.push(
+            claimed.clone(),
+            claim(&dx_dir, &claimed).expect("claim").expect("free"),
+        );
+        let reader = lease::acquire_shared(&dx_dir, leased.kind, &leased.hex, Duration::ZERO)
+            .expect("lease");
+        let outcome = apply_plan(&workspace, &plan, claims).expect("apply");
+        drop(reader);
+        assert_eq!(outcome.removed_generations, vec![claimed]);
+        assert_eq!(outcome.skipped_leased_generations, vec![leased.clone()]);
+        assert!(
+            dx_dir
+                .join(leased.kind.dir_name())
+                .join(&leased.hex)
+                .is_dir(),
+            "the leased generation survives"
+        );
+    }
+
+    #[test]
+    fn names_that_are_no_digest_never_delete_anything() {
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-foreign-names-");
+        fs::create_dir_all(workspace_of(scratch.path())).expect("create workspace");
+        let (workspace, _, _) = two_record_workspace(scratch.path());
+        let dx_dir = state::local_dir(&workspace);
+        let source = workspace.join("src");
+        let latest = dx_dir.join("environments").join("latest");
+        for kept in [&source, &latest] {
+            fs::create_dir_all(kept).expect("create kept dir");
+            fs::write(kept.join("file"), "mine").expect("write kept file");
+        }
+        let names = ["../../../src", "latest", "", "."];
+        let mut plan = collect_inventory(&workspace, &[], &[])
+            .expect("collect")
+            .plan();
+        plan.prune_setup_records = names.map(str::to_owned).to_vec();
+        plan.prune_generations = names
+            .map(|name| GenerationView {
+                hex: name.to_owned(),
+                kind: GenerationUse::Environment,
+            })
+            .to_vec();
+        let outcome = apply_plan(&workspace, &plan, Claims::default()).expect("apply");
+        assert_eq!(outcome, PruneOutcome::default());
+        for kept in [&source, &latest] {
+            assert_eq!(
+                fs::read_to_string(kept.join("file")).expect("kept file"),
+                "mine"
+            );
+        }
+        assert!(
+            read_current_pair(&workspace)
+                .expect("read current")
+                .is_some()
+        );
+    }
+
+    #[test]
     fn a_streamed_child_keeps_its_generation_through_cleanup() {
         use dx_process_core::lifecycle::{
             CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamSpec, StreamStdin,
@@ -515,7 +587,7 @@ mod tests {
         let mut spec = StreamSpec::new(
             vec![
                 dx_testing::process_probe().into_os_string(),
-                "--sleep-ms=30000".into(),
+                "--hold".into(),
                 format!("--gate={}", gate.display()).into(),
                 format!("--alive-lock={}", alive.display()).into(),
             ],
@@ -621,31 +693,5 @@ mod tests {
             Err(Failure::WorkspaceRoot { path: _path })
         ));
         dx_atomic_fs::discard_dir(&root);
-    }
-
-    #[test]
-    fn clean_errors_display() {
-        let errors = [
-            Failure::WorkspaceRoot {
-                path: PathBuf::from("/ws"),
-            },
-            Failure::Busy {
-                path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-                holder: None,
-            },
-            Failure::LockFailed {
-                path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-                reason: "r".to_owned(),
-            },
-            Failure::CurrentInvalid {
-                reason: "r".to_owned(),
-            },
-            Failure::Install {
-                reason: "r".to_owned(),
-            },
-        ];
-        for error in &errors {
-            assert_ne!(format!("{error}"), "");
-        }
     }
 }

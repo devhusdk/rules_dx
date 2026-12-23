@@ -1,3 +1,5 @@
+load("@apple_support//xcode:xcode_config.bzl", "xcode_config")
+load("@apple_support//xcode:xcode_version.bzl", "xcode_version")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_bundle", "macos_framework")
@@ -7,31 +9,80 @@ load("//apple/private/ios:device.bzl", "apple_ios_export")
 load("//apple/private/ios:simulator.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
 load("//apple/private/macos:app.bzl", "apple_macos_app")
 load("//apple/private/signing:defs.bzl", "apple_macos_notarize", "apple_macos_sign")
+load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":cell_tests.bzl", "adhoc_signing_test", "cell_failure_test", "signing_probe", "signing_probe_device", "stub_library")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load(":binary_check_tests.bzl", "ios_binary_check_tests")
+load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
 load(":license_tests.bzl", "apple_license_tests")
-load(":macos_app_tests.bzl", "apple_macos_app_tests")
+load(":macos_app_tests.bzl", "apple_macos_app_tests", "entry_warnings_test")
+load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
+load(":test_runner_tests.bzl", "ios_simulator_test_runner_test")
 load(":toolchain_tests.bzl", "apple_ios_tests")
+load(":xcode_tests.bzl", "apple_xcode_tests")
 
 apple_ios_tests(
     name = "ios_metadata",
     size = "small",
 )
 
+ios_binary_check_tests(name = "ios_binary_check")
+
 apple_license_tests(
     name = "xcode_license_metadata",
     size = "small",
 )
+
+apple_xcode_tests(
+    name = "xcode_metadata",
+    size = "small",
+)
+
+xcode_version(
+    name = "xcode_16_2",
+    default_ios_sdk_version = "18.2",
+    default_macos_sdk_version = "15.2",
+    version = "16.2.0.16C5032a",
+    visibility = ["//visibility:public"],
+)
+
+xcode_config(
+    name = "older_xcodes",
+    default = ":xcode_16_2",
+    versions = [":xcode_16_2"],
+    visibility = ["//visibility:public"],
+)
+
+path_mapped_actions_test(
+    name = "layering_check_modulemap_is_path_mapped_test",
+    size = "small",
+    mnemonics = ["LayeringCheckModuleMap"],
+    target_under_test = "@apple_support//crosstool:generate_layering_check_modulemap",
+)
+
+[
+    path_mapped_actions_test(
+        name = tool + "_is_path_mapped_test",
+        size = "small",
+        mnemonics = ["UniversalTool"],
+        target_under_test = "@apple_support//crosstool:exec_%s.target_config" % tool,
+    )
+    for tool in [
+        "libtool",
+        "wrapped_clang",
+        "wrapped_clang_pp",
+    ]
+]
 
 xcode_license(
     name = "accepted_xcode_license",
@@ -53,10 +104,11 @@ failure_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "binary_check_tests.bzl",
         "cell_config_tests.bzl",
         "cell_tests.bzl",
         "coverage_tests.bzl",
@@ -65,9 +117,12 @@ real_source_target(
         "library_cell_tests.bzl",
         "license_tests.bzl",
         "macos_app_tests.bzl",
+        "macos_gate_tests.bzl",
         "platform_config_tests.bzl",
         "signing_tests.bzl",
+        "test_runner_tests.bzl",
         "toolchain_tests.bzl",
+        "xcode_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//visibility:public"],
@@ -121,7 +176,6 @@ filegroup(
 apple_ios_app(
     name = "no_bundle_id",
     bundle_id = "",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -138,7 +192,6 @@ failure_test(
 apple_ios_app(
     name = "flat_bundle_id",
     bundle_id = "share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -155,7 +208,6 @@ failure_test(
 apple_ios_app(
     name = "freeform_version",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -172,7 +224,6 @@ failure_test(
 apple_ios_app(
     name = "no_library",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
@@ -188,7 +239,6 @@ failure_test(
 apple_ios_app(
     name = "no_entry",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -206,7 +256,6 @@ apple_ios_app(
     name = "entry_and_srcs",
     srcs = ["main.m"],
     bundle_id = "com.example.share",
-    deployment = "17.0",
     entry = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -223,19 +272,17 @@ failure_test(
 apple_ios_app(
     name = "swift_entry_app",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     entry = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
     name = "swift_entry_app_on_device_test",
     size = "small",
     config = "device",
-    expected_failure_substring = "app declares simulator/arm64 but this build targets device/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_sim_arm64 but this build targets ios_arm64; build the app target, which selects its platform",
     target = ":swift_entry_app_library",
 )
 
@@ -249,25 +296,25 @@ cell_failure_test(
 )
 
 apple_ios_app(
-    name = "no_deployment",
+    name = "other_os_min_os",
     bundle_id = "com.example.share",
     library = ":share_stub",
+    min_os = {"macos": "15.0"},
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
 
 failure_test(
-    name = "no_deployment_test",
+    name = "other_os_min_os_test",
     size = "small",
-    expected_failure_substring = "srcs needs the native entry point",
-    target = ":no_deployment_selection",
+    expected_failure_substring = "apple_app: min_os names macos: use ios",
+    target = ":other_os_min_os_selection",
 )
 
 apple_ios_app(
     name = "device_no_provisioning",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_arm64"],
     tags = ["manual"],
@@ -284,7 +331,6 @@ failure_test(
 apple_ios_app(
     name = "device_plist_profile",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_arm64"],
     provisioning_profile = "share.plist",
@@ -302,7 +348,6 @@ failure_test(
 apple_ios_app(
     name = "simulator_signed",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     provisioning_profile = "share.mobileprovision",
@@ -320,7 +365,6 @@ failure_test(
 apple_ios_app(
     name = "plist_entitlements",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     entitlements = "Share.plist",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
@@ -338,19 +382,17 @@ failure_test(
 apple_ios_app(
     name = "simulator_app",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
     name = "simulator_app_on_host_test",
     size = "small",
     config = "host",
-    expected_failure_substring = "library cell simulator/arm64 builds for no iOS platform here",
+    expected_failure_substring = "library ios_sim_arm64 builds for no iOS platform here",
     target = ":simulator_app_library",
 )
 
@@ -358,7 +400,7 @@ cell_failure_test(
     name = "simulator_app_on_device_test",
     size = "small",
     config = "device",
-    expected_failure_substring = "app declares simulator/arm64 but this build targets device/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_sim_arm64 but this build targets ios_arm64; build the app target, which selects its platform",
     target = ":simulator_app_library",
 )
 
@@ -379,29 +421,17 @@ cell_failure_test(
     target = ":simulator_app_library",
 )
 
-apple_ios_app(
-    name = "older_xcode_app",
-    bundle_id = "com.example.share",
-    deployment = "17.0",
-    library = ":share_stub",
-    platforms = ["ios_sim_arm64"],
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "16.2",
-)
-
 cell_failure_test(
     name = "older_xcode_app_test",
     size = "small",
-    config = "simulator",
-    expected_failure_substring = "app selects Xcode 16.2 but Bazel resolved 16.4",
-    target = ":older_xcode_app_library",
+    config = "simulator_older_xcode",
+    expected_failure_substring = "but Bazel resolved 16.2.0.16C5032a; pass --xcode_version=",
+    target = ":simulator_app_library",
 )
 
 apple_ios_app(
     name = "device_app",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_arm64"],
     tags = ["manual"],
@@ -412,14 +442,13 @@ cell_failure_test(
     name = "device_app_on_simulator_test",
     size = "small",
     config = "simulator",
-    expected_failure_substring = "app declares device/arm64 but this build targets simulator/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_arm64 but this build targets ios_sim_arm64; build the app target, which selects its platform",
     target = ":device_app_library",
 )
 
 apple_ios_app(
     name = "files_app",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_files",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -437,7 +466,6 @@ cell_failure_test(
 ios_xctest_selection(
     name = "no_runtime_test_app_selection",
     srcs = [],
-    deployment = "",
     device_type = "",
     os_version = "",
     deps = [],
@@ -453,7 +481,6 @@ failure_test(
 ios_xctest_selection(
     name = "no_device_type_app_selection",
     srcs = [],
-    deployment = "17.0",
     device_type = "",
     os_version = "18.5",
     deps = [],
@@ -469,7 +496,6 @@ failure_test(
 ios_xctest_selection(
     name = "test_no_sources_app_selection",
     srcs = [],
-    deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
     deps = [],
@@ -494,6 +520,24 @@ failure_test(
 apple_simulator_boot(
     name = "boot_phone",
     simulator = "iPhone 16",
+)
+
+write_file(
+    name = "simulator_enter_stub",
+    out = "simulator_enter",
+)
+
+ios_simulator_test_runner(
+    name = "ios_simulator_test_runner",
+    device_type = "iPhone 16",
+    enter = ":simulator_enter_stub",
+    tags = ["manual"],
+)
+
+ios_simulator_test_runner_test(
+    name = "ios_simulator_test_runner_test",
+    size = "small",
+    target_under_test = ":ios_simulator_test_runner",
 )
 
 runtime_launcher_test(
@@ -593,19 +637,30 @@ failure_test(
     target = ":export_files",
 )
 
-signing_probe(
-    name = "signing_probe",
+app_config_probe(
+    name = "app_config_probe",
 )
 
-signing_probe_device(
-    name = "signing_probe_device",
-    probe = ":signing_probe",
+ios_app_config_subject(
+    name = "ios_app_config_subject",
+    probe = ":app_config_probe",
 )
 
-adhoc_signing_test(
-    name = "adhoc_signing_test",
+app_config_test(
+    name = "ios_app_config_test",
     size = "small",
-    target_under_test = ":signing_probe_device",
+    target_under_test = ":ios_app_config_subject",
+)
+
+macos_app_config_subject(
+    name = "macos_app_config_subject",
+    probe = ":app_config_probe",
+)
+
+app_config_test(
+    name = "macos_app_config_test",
+    size = "small",
+    target_under_test = ":macos_app_config_subject",
 )
 
 apple_ios_xcframework(
@@ -689,7 +744,6 @@ failure_test(
 apple_ios_xcframework(
     name = "no_headers",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = [
         "ios_arm64",
@@ -707,29 +761,9 @@ failure_test(
 )
 
 apple_ios_xcframework(
-    name = "no_framework_deployment",
-    hdrs = ["share_api.h"],
-    bundle_id = "com.example.share",
-    library = ":share_stub",
-    platforms = [
-        "ios_arm64",
-        "ios_sim_arm64",
-    ],
-    tags = ["manual"],
-    version = "1.0",
-)
-
-build_test(
-    name = "no_framework_deployment_test",
-    size = "small",
-    targets = [":no_framework_deployment_selection"],
-)
-
-apple_ios_xcframework(
     name = "duplicate_slice",
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = [
         "ios_arm64",
@@ -751,7 +785,6 @@ apple_ios_xcframework(
     name = "no_framework_library",
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
-    deployment = "17.0",
     platforms = [
         "ios_arm64",
         "ios_sim_arm64",
@@ -772,7 +805,6 @@ apple_ios_xcframework(
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
     bundle_name = "Share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = [
         "ios_arm64",
@@ -781,7 +813,6 @@ apple_ios_xcframework(
     ],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
@@ -796,7 +827,7 @@ cell_failure_test(
     name = "share_framework_on_host_test",
     size = "small",
     config = "host",
-    expected_failure_substring = "apple_ios_xcframework: framework slices build for no iOS platform here",
+    expected_failure_substring = "apple_ios_xcframework: the framework library builds for no iOS platform here",
     target = ":share_framework_library",
 )
 
@@ -804,7 +835,7 @@ cell_failure_test(
     name = "share_framework_outside_slices_test",
     size = "small",
     config = "simulator",
-    expected_failure_substring = "apple_ios_xcframework: this build targets simulator/arm64, outside the framework slices device/arm64",
+    expected_failure_substring = "apple_ios_xcframework: this build targets ios_sim_arm64, outside the framework platforms ios_arm64",
     target = ":device_framework_library",
 )
 
@@ -812,7 +843,6 @@ apple_ios_xcframework(
     name = "device_framework",
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_stub",
     platforms = ["ios_arm64"],
     tags = ["manual"],
@@ -826,7 +856,6 @@ stub_archive(
 apple_ios_app(
     name = "archive_app",
     bundle_id = "com.example.share",
-    deployment = "17.0",
     library = ":share_archive",
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
@@ -840,10 +869,20 @@ library_cell_test(
     target_under_test = ":archive_app_library",
 )
 
+cell_failure_test(
+    name = "archive_app_newer_than_sdk_test",
+    size = "small",
+    config = "simulator_future_os",
+    expected_failure_substring = "apple_ios_app: min_os ios 99.0 is newer than the SDK 18.5 of Xcode 16.4",
+    target = ":archive_app_library",
+)
+
 apple_macos_app_tests(
     name = "macos_app_metadata",
     size = "small",
 )
+
+apple_macos_gate_tests(name = "macos_gate")
 
 stub_library(
     name = "ledger_stub",
@@ -852,7 +891,6 @@ stub_library(
 apple_macos_app(
     name = "macos_no_bundle_id",
     srcs = ["main.m"],
-    deployment = "14.0",
     tags = ["manual"],
     version = "1.0",
 )
@@ -868,7 +906,6 @@ apple_macos_app(
     name = "macos_freeform_version",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     tags = ["manual"],
     version = "one",
 )
@@ -883,7 +920,6 @@ failure_test(
 apple_macos_app(
     name = "macos_no_entry",
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     tags = ["manual"],
     version = "1.0",
 )
@@ -896,56 +932,42 @@ failure_test(
 )
 
 apple_macos_app(
-    name = "macos_no_deployment",
+    name = "low_min_os",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
+    min_os = {"macos": "13.0"},
+    tags = ["manual"],
     version = "1.0",
 )
 
-build_test(
-    name = "macos_no_deployment_test",
+failure_test(
+    name = "low_min_os_test",
     size = "small",
+    expected_failure_substring = "apple_macos_app: min_os macos 13.0 is below 14.0",
+    target = ":low_min_os_selection",
+)
+
+apple_macos_app(
+    name = "high_min_os",
+    srcs = ["main.m"],
+    bundle_id = "com.example.ledger",
+    min_os = {"macos": "99.0"},
+    tags = ["manual"],
+    version = "1.0",
+)
+
+failure_test(
+    name = "high_min_os_test",
+    size = "small",
+    expected_failure_substring = "apple_macos_app: min_os macos 99.0 is newer than the SDK",
+    target = ":high_min_os",
     target_compatible_with = ["@platforms//os:macos"],
-    targets = [":macos_no_deployment_selection"],
-)
-
-apple_macos_app(
-    name = "low_deployment",
-    srcs = ["main.m"],
-    bundle_id = "com.example.ledger",
-    deployment = "13.0",
-    tags = ["manual"],
-    version = "1.0",
-)
-
-failure_test(
-    name = "low_deployment_test",
-    size = "small",
-    expected_failure_substring = "apple_macos_app: deployment '13.0' is below 14.0",
-    target = ":low_deployment_selection",
-)
-
-apple_macos_app(
-    name = "high_deployment",
-    srcs = ["main.m"],
-    bundle_id = "com.example.ledger",
-    deployment = "16.0",
-    tags = ["manual"],
-    version = "1.0",
-)
-
-failure_test(
-    name = "high_deployment_test",
-    size = "small",
-    expected_failure_substring = "apple_macos_app: deployment '16.0' is above the Xcode 16 'macosx' ceiling 15.0",
-    target = ":high_deployment_selection",
 )
 
 apple_macos_app(
     name = "x86_app",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     platforms = ["macos_x86_64"],
     tags = ["manual"],
     version = "1.0",
@@ -962,7 +984,6 @@ apple_macos_app(
     name = "profiled_app",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     provisioning_profile = "main.m",
     tags = ["manual"],
     version = "1.0",
@@ -979,7 +1000,6 @@ apple_macos_app(
     name = "entitled_app",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     entitlements = "main.m",
     tags = ["manual"],
     version = "1.0",
@@ -993,37 +1013,11 @@ failure_test(
 )
 
 apple_macos_app(
-    name = "old_xcode_app",
-    srcs = ["main.m"],
-    bundle_id = "com.example.ledger",
-    deployment = "14.0",
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "15.4",
-)
-
-failure_test(
-    name = "old_xcode_app_test",
-    size = "small",
-    expected_failure_substring = "apple_macos_app: xcode '15.4' is outside 16",
-    target = ":old_xcode_app_selection",
-)
-
-apple_macos_app(
     name = "stub_app",
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     library = ":ledger_stub",
     tags = ["manual"],
     version = "1.0",
-)
-
-cell_failure_test(
-    name = "stub_app_on_simulator_test",
-    size = "small",
-    config = "simulator",
-    expected_failure_substring = "library cell macos/arm64 builds for no macOS platform here",
-    target = ":stub_app_library",
 )
 
 cell_failure_test(
@@ -1043,45 +1037,42 @@ cell_failure_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-apple_macos_app(
-    name = "macos_older_xcode_app",
-    bundle_id = "com.example.ledger",
-    deployment = "14.0",
-    library = ":ledger_stub",
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "16.2",
-)
-
 cell_failure_test(
     name = "macos_older_xcode_app_test",
     size = "small",
-    config = "macos",
-    expected_failure_substring = "selects Xcode 16.2 but Bazel resolved",
-    target = ":macos_older_xcode_app_library",
+    config = "macos_older_xcode",
+    expected_failure_substring = "but Bazel resolved 16.2.0.16C5032a; pass --xcode_version=",
+    target = ":stub_app_library",
 )
 
-signing_probe(
-    name = "macos_signing_probe",
+apple_macos_app(
+    name = "macos_archive_app",
+    bundle_id = "com.example.ledger",
+    library = ":share_archive",
+    tags = ["manual"],
+    version = "1.0",
 )
 
-signing_probe_device(
-    name = "macos_signing_probe_device",
-    probe = ":macos_signing_probe",
-)
-
-adhoc_signing_test(
-    name = "macos_adhoc_signing_test",
+cell_failure_test(
+    name = "macos_archive_app_newer_than_sdk_test",
     size = "small",
-    target_under_test = ":macos_signing_probe_device",
+    config = "macos_future_os",
+    expected_failure_substring = "apple_macos_app: min_os macos 99.0 is newer than the SDK 15.5 of Xcode 16.4",
+    target = ":macos_archive_app_library",
 )
 
 apple_macos_app(
     name = "demo",
     srcs = ["main.m"],
     bundle_id = "com.example.demo",
-    deployment = "14.0",
     version = "1.0",
+)
+
+entry_warnings_test(
+    name = "demo_entry_warnings_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:macos"],
+    target_under_test = ":demo_entry",
 )
 
 objc_library(
@@ -1115,7 +1106,6 @@ apple_macos_app(
     name = "parts",
     srcs = ["main.m"],
     bundle_id = "com.example.parts",
-    deployment = "14.0",
     frameworks = [":Helper"],
     plugins = [":Extra"],
     version = "1.0",
@@ -1137,7 +1127,6 @@ apple_macos_app(
     name = "empty_plugin_app",
     srcs = ["main.m"],
     bundle_id = "com.example.emptyplugin",
-    deployment = "14.0",
     plugins = [":empty_plugin"],
     tags = ["manual"],
     version = "1.0",

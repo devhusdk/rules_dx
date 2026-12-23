@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3103
+Why: The `js_binary` bash launcher accepts a `RUNFILES_MANIFEST_FILE` at any path and builds its runfiles tree from the manifest when there is no runfiles directory beside it, with one batched `mkdir` and one `ln` per directory, and reuses it for the same manifest. On Windows, where creating a symlink needs a privilege, files are hard links (copies across volumes) and directories are junctions, and a launch after a target file changed builds a new tree; upstream still makes native symlinks there
 --- a/js/private/bash.bzl
 +++ b/js/private/bash.bzl
 @@ -29,6 +29,269 @@

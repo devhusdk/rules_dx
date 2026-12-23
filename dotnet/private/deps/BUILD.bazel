@@ -13,7 +13,7 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "extension.bzl",
@@ -25,7 +25,7 @@ real_source_target(
 module_srcs(name = "module_srcs")
 
 dx_lock_check(
-    name = "nuget_lock_check",
+    name = "dx_nuget_lock_check",
     ecosystem = "nuget",
-    set = "nuget",
+    set = "dx_nuget",
 )

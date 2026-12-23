@@ -23,8 +23,10 @@ reads that one.
 
 ### Writing targets
 
-Warnings fail the build unless a target turns that off. Other attributes pass
-through to `rules_scala`.
+Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
+`-Xlint:_`. Warnings fail the build unless a target turns that off. In Scala
+2.13, using a class from a dependency that is not in the target's own `deps` is
+such a warning. Other attributes pass through to `rules_scala`.
 
 ## Quality
 
@@ -34,10 +36,9 @@ through to `rules_scala`.
 | Lint | `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
-`scalafmt` runs the shipped config. To change it, run
-`dx config override scalafmt` and edit the `.scalafmt.conf` it writes at the
-workspace root. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+`scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
+at the workspace root. See the
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 

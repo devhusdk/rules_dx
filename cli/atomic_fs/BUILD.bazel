@@ -11,13 +11,13 @@ package(default_visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + [
     "//core/modules:__pkg__",
     "//tools/ci/fill_pins:__pkg__",
     "//tools/ci/producers:__pkg__",
+    "//tools/coverage/collect:__pkg__",
     "//tools/coverage/sancov:__pkg__",
     "//tools/docs/ir/ir:__pkg__",
     "//tools/docs/site/browser:__pkg__",
     "//tools/docs/site/build:__pkg__",
     "//tools/docs/support_matrix:__pkg__",
     "//tools/testing:__pkg__",
-    "//tools/testing/hermetic:__pkg__",
     "//tools/testing/nested:__pkg__",
 ])
 
@@ -80,13 +80,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

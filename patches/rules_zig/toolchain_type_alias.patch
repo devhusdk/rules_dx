@@ -1,4 +1,4 @@
-Upstream: none (rules_dx-only: aliases the toolchain types, the abi constraint and the mode flags to rules_dx, so naming them loads no rules_zig code)
+Upstream: none (rules_dx only: aliases the toolchain types, the abi constraint and the mode flags to rules_dx, so naming them loads no rules_zig code)
 diff --git a/zig/BUILD.bazel b/zig/BUILD.bazel
 --- a/zig/BUILD.bazel
 +++ b/zig/BUILD.bazel

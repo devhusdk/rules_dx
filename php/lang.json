@@ -22,6 +22,9 @@
         "manifest": "composer.json",
         "lock": "composer.lock.json",
         "state": "composer.lock",
+        "toolchain_inputs": [
+          "@rules_dx//php:php_version"
+        ],
         "extension": "@rules_dx//php:extensions.bzl",
         "tag": "lock",
         "hub": "composer",
@@ -42,17 +45,16 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
+    "windows_arm64",
     "windows_x86_64"
   ],
-  "unsupported": {
-    "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
-  },
   "toolchains": {
     "type": "@rules_dx//php:toolchain_type",
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "target": "@dx_php_toolchains__{platform}//:toolchain",
@@ -69,36 +71,17 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "php_library",
-    "php_binary",
-    "php_test",
-    "php_bench"
-  ],
   "quality": {
-    "bzl": "core/quality:families/php.bzl",
-    "classes": [
-      "php"
-    ],
+    "bzl": "php/private/quality:php.bzl",
     "file_extensions": [
       ".php"
     ],
-    "aspects": {
-      "lint": [
-        "real_php_lint_aspect"
-      ],
-      "typecheck": [
-        "real_php_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/php:aspect.bzl",
-    "file_extensions": [
-      ".php"
-    ],
-    "aspects": [
-      "real_php_docs_aspect"
-    ]
+    "bzl": "tools/docs/php:aspect.bzl"
   }
 }

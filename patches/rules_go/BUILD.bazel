@@ -1,19 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "builder_cc_copy_windows.patch",
-    "default_sdk_version.patch",
-    "package_metadata.patch",
-    "pure_attribute_target_scope.patch",
-    "root_sdk_toolchains.patch",
-    "stdlib_unrecorded_ldflags.patch",
-    "stdlib_without_tools.patch",
-    "tool_nogo_bootstrap.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

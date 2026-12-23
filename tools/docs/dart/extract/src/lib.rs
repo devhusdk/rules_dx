@@ -5,7 +5,6 @@ pub mod doc;
 #[cfg(test)]
 mod lib_tests;
 use alloc::collections::BTreeMap;
-use core::fmt;
 
 use documentation_ir::json::{self, JsonError};
 use documentation_ir::proto::{DocIr, Relations, Symbol, SymbolKind, Visibility};
@@ -28,59 +27,28 @@ const OBJECT_MEMBERS: [&str; 5] = [
     "toString",
 ];
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DartExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
+    #[error(transparent)]
     Io(PathIoError),
+    #[error(transparent)]
     Json(JsonError),
-    MalformedIndex(serde_json::Error),
+    #[error("dartdoc index is malformed: {0}")]
+    MalformedIndex(#[source] serde_json::Error),
+    #[error("dartdoc index lists no public Dart API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("dartdoc index is not a list")]
     NotAList,
+    #[error("{at} is not an object")]
     NotAnObject { at: String },
+    #[error("'{name}' is enclosed by unknown '{href}'")]
     UnknownParent { href: String, name: String },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for DartExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Io(ref error) => error.fmt(f),
-            Self::Json(ref error) => error.fmt(f),
-            Self::MalformedIndex(ref error) => write!(f, "dartdoc index is malformed: {error}"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "dartdoc index lists no public Dart API of package '{package}'"
-            ),
-            Self::NotAList => f.write_str("dartdoc index is not a list"),
-            Self::NotAnObject { ref at } => write!(f, "{at} is not an object"),
-            Self::UnknownParent { ref name, ref href } => {
-                write!(f, "'{name}' is enclosed by unknown '{href}'")
-            }
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for DartExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::MalformedIndex(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotAList
-            | Self::NotAnObject { .. }
-            | Self::UnknownParent { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

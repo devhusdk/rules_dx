@@ -5,11 +5,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "perl_library")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//perl:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//perl:__subpackages__"])
 
 exports_files([
     "defs.bzl",
@@ -50,7 +46,7 @@ perl_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
@@ -58,7 +54,6 @@ real_source_target(
         "platforms.bzl",
         "pod.bzl",
         "pod_dep.bzl",
-        "probe.bzl",
         "repositories.bzl",
     ],
     tags = ["corpus"],

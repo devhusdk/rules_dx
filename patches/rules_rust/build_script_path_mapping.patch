@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: `cargo_build_script` passes the environment values that name a configured file (`RUSTC`, `RUSTDOC`, `CARGO`, `TARGET`, `CARGO_MANIFEST_DIR`, the sysroot in `CARGO_ENCODED_RUSTFLAGS`, and `CC`, `CXX`, `AR`, `LD`, `CFLAGS`, `CXXFLAGS`, `LDFLAGS` and `INCLUDE` from the C++ toolchain) to the runner as `--env=KEY=VALUE` arguments, which Bazel path maps, and the action supports path mapping unless a remaining value or rustc flag names a file in the output tree. A `build_script_env` value that is exactly a make variable named in the `build_script_cc_tools` of a `toolchains` entry's `ToolchainInfo`, such as rules_dx's `$(DX_BS_HOST_CC)`, is that C++ tool passed the same way, so a generated tool such as apple_support's `wrapped_clang` keeps the action path mapped. `DEP_*` values that name the build script's `OUT_DIR` or `.crf` directory are written relative to the `.depenv` file, as the flag files already are. A build script that runs in both the target and the exec configuration of a platform now has one command line, so it runs once (upstream: hermeticbuild/rules_rust#195, without `build_script_cc_tools`; drop when a rules_rs release has both)
 The build script part of hermeticbuild/rules_rust#195 makes the same change with the same --env=KEY=VALUE runner arguments. It has no build_script_cc_tools, which passes a C++ tool that a toolchains entry names by make variable the same way.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
@@ -307,14 +308,16 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
          if platform_common.TemplateVariableInfo in target:
              variables = getattr(target[platform_common.TemplateVariableInfo], "variables", depset([]))
              known_variables.update(variables)
-@@ -713,9 +791,21 @@
+@@ -713,9 +791,23 @@
  
      if ctx.attr.build_script_env:
          _fail_on_rlocationpath_env(ctx.attr.build_script_env)
 +        build_script_env = {}
 +        for key, value in ctx.attr.build_script_env.items():
 +            cc_tool = cc_tool_variables.get(value)
-+            if cc_tool:
++            if hasattr(cc_tool, "file"):
++                env[key] = _lazy_env("path", prefix = cc_tool.prefix, file = cc_tool.file)
++            elif cc_tool:
 +                env[key] = _lazy_env(
 +                    "cc_tool",
 +                    prefix = cc_tool.prefix,
@@ -330,7 +333,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
              deduplicate(
                  ctx.attr.data +
                  getattr(ctx.attr, "compile_data", []) +
-@@ -746,7 +836,8 @@
+@@ -746,7 +838,8 @@
              map_each = _get_dirname,
              format_each = "--target_rustc_flag=--sysroot=%s",
          )
@@ -340,7 +343,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      args.add(script, format = "--script=%s")
      args.add(links, format = "--links=%s")
      args.add_all([out_dir], format_each = "--out_dir=%s", expand_directories = False)
-@@ -809,6 +900,18 @@
+@@ -809,6 +902,18 @@
      if not emit_warnings:
          env["RULES_RUST_SUPPRESS_BUILD_SCRIPT_WARNINGS"] = "1"
  
@@ -359,7 +362,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      ctx.actions.run(
          executable = ctx.executable._cargo_build_script_runner,
          arguments = [args, runfiles_args],
-@@ -830,9 +933,10 @@
+@@ -830,9 +935,10 @@
          inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
          mnemonic = "CargoBuildScriptRun",
          progress_message = "Running Cargo build script %{label}",
@@ -371,7 +374,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
      )
  
      return [
-@@ -1055,7 +1159,12 @@
+@@ -1055,7 +1161,12 @@
      """Merges suffix_dict into prefix_dict, appending rather than replacing certain env vars."""
      for key in ["CFLAGS", "CXXFLAGS", "LDFLAGS"]:
          if key in prefix_dict and key in suffix_dict and prefix_dict[key]:

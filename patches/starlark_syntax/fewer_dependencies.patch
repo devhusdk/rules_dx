@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: drops public items of the crate, such as the lsp-types conversion and the Allocative and Pagable impls, that the starlark crate needs)
+Why: Removes `allocative`, `derivative`, `derive_more`, `lsp-types`, `pagable` and `starlark_map`. The Starlark interpreter needs them; `dx` only parses files, and they brought 55 of the crates it compiled. `patched_out_dependencies.patch` of rules_rs is what drops them from the build. They stay in `Cargo.lock`, because Cargo does not see the patch.
 diff --git a/Cargo.toml b/Cargo.toml
 --- a/Cargo.toml
 +++ b/Cargo.toml

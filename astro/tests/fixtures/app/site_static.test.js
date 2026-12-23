@@ -12,6 +12,28 @@ describe("astro_build site", () => {
 		expect(html).toMatch(/\.site-header\[data-astro-cid-[a-z0-9]+\]/);
 	});
 
+	test("renders the components of another package", () => {
+		expect(html).toMatch(/<p class="badge"[^>]*>Linked package<\/p>/);
+		expect(html).toMatch(/<p class="notice"[^>]*>Relative import<\/p>/);
+	});
+
+	test("compiles a linked package without the tsconfig.json of the app", () => {
+		expect(html).toMatch(/<p class="badge"[^>]*>Typed package<\/p>/);
+	});
+
+	test("defines the declared class fields of a linked package", () => {
+		expect(html).toMatch(/<p[^>]* id="fields"[^>]*>label<\/p>/);
+	});
+
+	test("keeps the side effects of files outside the app", () => {
+		expect(html).toMatch(/<p[^>]* id="locales"[^>]*>en-GB<\/p>/);
+	});
+
+	test("generates the Tailwind classes of the app only", () => {
+		expect(html).toMatch(/text-transform:\s*uppercase/);
+		expect(html).not.toMatch(/text-decoration-line:/);
+	});
+
 	test("emits a hashed image that exists in the tree", () => {
 		const match = /src="\/(_astro\/logo\.[\w-]+\.png)"/.exec(html);
 		expect(match).not.toBeNull();

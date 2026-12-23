@@ -46,6 +46,7 @@ fn main() -> ExitCode {
         args: vec![OsString::from("--benchmark_format=csv")],
         csv: None,
         empty: "no benchmark results in the output",
+        env: Vec::new(),
         parse,
     })
 }

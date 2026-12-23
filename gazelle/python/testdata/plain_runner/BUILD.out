@@ -1,0 +1,36 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+# gazelle:resolve python pytest @pypi//pytest
+
+python_test(
+    name = "moved_test",
+    srcs = ["moved_test.py"],
+    imports = ["."],
+    deps = ["@pypi//pytest"],
+)
+
+python_test(
+    name = "script_test",
+    srcs = ["script_test.py"],
+    runner = "plain",
+)
+
+python_test(
+    name = "smoke_test",
+    srcs = ["smoke_test.py"],
+    runner = "plain",
+)
+
+python_test(
+    name = "defined_test",
+    srcs = ["defined_test.py"],
+    imports = ["."],
+    deps = ["@pypi//pytest"],
+)
+
+python_test(
+    name = "started_test",
+    srcs = ["started_test.py"],
+    imports = ["."],
+    runner = "plain",
+)

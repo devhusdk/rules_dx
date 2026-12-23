@@ -6,13 +6,13 @@ All three files live in the workspace root, the directory that holds `MODULE.baz
 
 ## `dx config`
 
-Lists the config file each tool reads and the base dx writes for it under `.dx/local/config/`.
+Lists the config file each tool reads and the base dx writes for it under `.cache/dx/config/`.
 
 ```sh
 dx config
-dx config hlint
-dx config diff hlint
-dx config override hlint
+dx config ruff
+dx config override ruff
+dx config diff ruff
 dx config --output json
 ```
 
@@ -20,7 +20,7 @@ dx config --output json
 dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 ```
 
-`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.dx/local/config/ruff/base.toml`.
+`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.cache/dx/config/ruff/base.toml`.
 
 ### Forms
 
@@ -29,17 +29,17 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config` | Prints one line per tool your workspace uses. |
 | `dx config <tool>` | Prints every file the tool reads, in order: the root file when there is one, then the base. Works for any tool with a base. |
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
-| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. A format without comments, such as JSON for Biome, gets no header, so `dx upgrade` leaves that copy alone. This is the only form that writes. |
+| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
 
 ### Output
 
 `dx config` prints one line per tool:
 
 ```text
-ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited
-taplo  -  dx base .dx/local/config/taplo/base.toml
+ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
+taplo  -  dx base .cache/dx/config/taplo/base.toml
 ```
 
 | Column | Meaning |
@@ -56,7 +56,7 @@ With `--output json`, dx prints `command_started`, one `config_file` event per f
 | `tool` | The tool id. |
 | `file` | The file path. |
 | `role` | `root` or `base`. |
-| `base` | The relation, such as `override of .dx/local/config/ruff/base.toml`, or `dx base`. |
+| `base` | The relation, such as `override of .cache/dx/config/ruff/base.toml`, or `dx base`. |
 | `edited` | `true` when the root file has the override comment. |
 | `patch` | `dx config diff` only: the unified diff as one string, empty when unchanged. |
 
@@ -87,8 +87,8 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A refused `override`, a missing base file, or a `dx.toml` dx cannot load. |
-| `2` | Usage error: an unknown tool, `diff` on a tool with no root file, a missing tool name, or an extra word. |
+| `1` | `override` when the root file already exists, a missing base file, or a `dx.toml` dx cannot load. |
+| `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
 | `3` | dx could not run git or read a file. |
 
 ## dx.toml
@@ -134,10 +134,17 @@ Replaces the curated tools of one family. A capability you leave out keeps the c
 | `lint` | array of strings | curated | Tool ids that lint the family. |
 | `format` | array of strings | curated | Tool ids that format the family. |
 | `typecheck` | array of strings | curated | Tool ids that typecheck the family. |
-| `audit` | array of strings | curated | Tool ids that audit the family, for `dx security` and `dx license`. Their policy lives in `security.toml` and `license.toml`. |
 | `disabled` | boolean | `false` | Turns the whole family off. |
 
-A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+yamllint", "-typos"]`. Mixing the two forms fails the run. An unknown tool id fails the run.
+A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+pydoclint", "-typos"]` under `[families.python]`. Mixing the two forms fails the run.
+
+Each family supports its own tools for each capability. Any other tool id fails the run, and the error lists the ones you can use:
+
+```text
+family `yaml` in dx.toml has no `format` tool `yamllint`; choose from `yamlfmt`
+```
+
+A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[scope]`
 
@@ -165,7 +172,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 
 ### dx.toml `[coverage]`
 
-`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Build, test, and coverage](build-test-coverage.md#coverage-minimums).
+`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Coverage](coverage.md#coverage-minimums).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -186,7 +193,7 @@ dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cach
 
 ## security.toml
 
-Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 `versions` uses the version range syntax of the dependency set's ecosystem.
 
@@ -195,7 +202,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted dependency sets with no advisory source. |
+| `uncovered` | array of tables | none | Accepted dependency sets, hubs and files that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 
 ### security.toml `[[exception]]`
@@ -219,13 +226,13 @@ Three `set` values are not dependency sets:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source. |
+| `set` | string | none | Dependency set with no advisory source, a hub without a lock file, or the path of a file without a dependency set. A path can be a pattern, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
 
 ## license.toml
 
-Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 A list you set here replaces the dx base's list. A list you leave out comes from the dx base. The dx base's `review` lists are empty.
 

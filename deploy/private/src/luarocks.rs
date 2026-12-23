@@ -1,15 +1,12 @@
 use crate::Env;
-use crate::archive::basename;
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
-    deploy_build_mode, exit_text, pages_redact, placeholder_refusal, print_redacted, run_publish,
-    scrubbed_command,
+    scrubbed_command, upload_with_cli,
 };
-use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
+use crate::stage::{PrivateConfigDir, plain_token_refusal, which_on_path};
 use alloc::fmt;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use std::fs;
 use std::io;
 use std::io::Write as _;
 use std::path::Path;
@@ -235,33 +232,12 @@ fn luarocks_live_upload(
         }
     };
     let mut cmd = luarocks_upload_command(env, luarocks, rockspec, &config);
-    match run_publish(&mut cmd) {
-        Ok(out) if out.success() => {
-            print_redacted(&out, key);
-            drop(writeln!(
-                io::stdout(),
-                "luarocks_deploy: uploaded {package} {version}"
-            ));
-            0
-        }
-        Ok(out) => {
-            print_redacted(&out, key);
-            drop(writeln!(
-                io::stderr(),
-                "luarocks_deploy: luarocks failed with {}",
-                exit_text(&out)
-            ));
-            1
-        }
-        Err(error) => {
-            drop(writeln!(
-                io::stderr(),
-                "luarocks_deploy: {}",
-                pages_redact(&error.to_string(), key)
-            ));
-            1
-        }
-    }
+    upload_with_cli(
+        &mut cmd,
+        ("luarocks_deploy", "luarocks"),
+        key,
+        (package, version),
+    )
 }
 
 pub(crate) fn luarocks_main(
@@ -298,16 +274,10 @@ pub(crate) fn luarocks_main(
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         let upstream = version.rsplit_once('-').map_or(version, |(value, _)| value);
-        if let Some(refusal) = placeholder_refusal("luarocks_deploy", upstream) {
-            drop(writeln!(io::stderr(), "{refusal}"));
+        let Some(secrets) =
+            LUAROCKS_GATE.live_secrets(|key: &str| env.or_empty(key), Some(upstream))
+        else {
             return 1;
-        }
-        let secrets = match LUAROCKS_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
         };
         let Some(luarocks) = which_on_path(env, "luarocks") else {
             drop(writeln!(
@@ -325,34 +295,20 @@ pub(crate) fn luarocks_main(
             version,
         );
     }
-    let staged = basename(&rockspec).and_then(|base| {
-        let dir = run.outdir().join(format!("{target_name}-rock"));
-        fs::create_dir_all(&dir)?;
-        let dest = dir.join(base);
-        let _unused2 = copy_verified(&rockspec, &dest)?;
-        Ok(dest)
-    });
-    match staged {
-        Ok(dest) => {
-            drop(writeln!(
-                io::stdout(),
-                "luarocks_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode(env)
-            ));
-            drop(writeln!(io::stdout(), "  rockspec: {}", dest.display()));
-            0
-        }
-        Err(error) => {
-            drop(writeln!(io::stderr(), "luarocks_deploy: {error}"));
-            1
-        }
-    }
+    run.stage_single(
+        &rockspec,
+        &format!("{target_name}-rock"),
+        "rockspec",
+        (package, version),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::run_publish;
     use crate::test_support::*;
+    use std::fs;
 
     const ROCKSPEC: &str = "package = \"demo\"\nversion = \"1.2.0-1\"\nsource = {\n  url = \"x\",\n}\ndescription = {\n  version = \"9\",\n}\n";
 
@@ -490,22 +446,55 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
+        let launch =
+            |env: &Env| luarocks_main(env, "demo-1.2.0-1.rockspec", "demo", "demo", "1.2.0", &argv);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env), 0i32);
+        assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
+        assert_needs_approval(
+            "luarocks::tests::default_run_stages_the_rockspec_and_live_run_needs_approval",
+            &LUAROCKS_GATE,
+            &runfiles,
+            launch,
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_uploads_the_pinned_rockspec_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let luarocks = dir.join("luarocks");
+        logging_script(&luarocks, "exit 0");
+        let approved = [
+            ("LUAROCKS_PUBLISH_APPROVED", "1"),
+            ("LUAROCKS_API_TOKEN", "fake"),
+        ];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            let rockspec = dx_testing::write_at(
+                dir,
+                &format!("demo-{version}-1.rockspec"),
+                ROCKSPEC.replace("1.2.0", version),
+            );
             luarocks_main(
-                &env,
-                "demo-1.2.0-1.rockspec",
+                env,
+                &dx_testing::path_text(&rockspec),
                 "demo",
                 "demo",
-                "1.2.0",
+                version,
                 &argv,
             )
         };
-        assert_eq!(launch(None), 0i32);
-        assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        let calls = calls_once_approved(&luarocks, dir, &approved, |env| launch("1.2.0", env));
+        let rockspec = dx_testing::path_text(&dir.join("demo-1.2.0-1.rockspec"));
+        assert_eq!(calls, [format!("upload {rockspec}")]);
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        let unsafe_token = [approved[0], ("LUAROCKS_API_TOKEN", "a\"b")];
+        assert_eq!(launch("1.2.0", &live_env(dir, dir, &unsafe_token)), 1);
+        assert_eq!(script_calls(&luarocks), calls);
+        logging_script(&luarocks, "exit 1");
+        assert_eq!(launch("1.2.0", &env), 1);
     }
 }

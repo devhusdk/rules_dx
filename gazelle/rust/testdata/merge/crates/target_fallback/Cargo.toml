@@ -6,5 +6,5 @@ edition = "2024"
 [dependencies]
 anyhow = "1"
 
-[target.'cfg(unix)'.dependencies]
+[target."cfg(unix)".dependencies]
 libc = "0.2"

@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|internal|package|private|fileprivate)[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)`)
-	mainAttr   = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*@main\b`)
+	importLine = regexp.MustCompile(`(?m)(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|internal|package|private|fileprivate)[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?\x60?([\p{L}_][\p{L}\p{N}_]*)`)
+	mainAttr   = regexp.MustCompile(`(?m)(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*@main\b`)
 )
 
 func codeOnly(content []byte) string {

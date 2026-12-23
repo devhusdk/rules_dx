@@ -1,7 +1,6 @@
 package php
 
 import (
-	"context"
 	"os"
 	"path"
 	"path/filepath"
@@ -32,12 +31,10 @@ var phpKinds = map[string]rule.KindInfo{
 
 type phpLang struct {
 	*common.SingleLang
-	excludes []string
 }
 
 func NewLanguage() language.Language {
-	l := &phpLang{}
-	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
+	return &phpLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		ExtraKinds:     []string{TestKind},
@@ -49,14 +46,8 @@ func NewLanguage() language.Language {
 		IsStdLib:       IsStdLib,
 		QualifiedIDs:   qualifiedIDs,
 		UnresolvedHint: "add a local php_library that declares the class, or a # gazelle:resolve / resolve_regexp mapping",
-		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-			return generateRules(args, kinds, rep, l.excludes)
-		},
-		ConfigureExt: func(_ *config.Config, rel string, f *rule.File, _ common.Reporter) {
-			l.excludes = common.AppendExcludes(l.excludes, rel, f)
-		},
-	})
-	return l
+		Generate:       generateRules,
+	})}
 }
 
 func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
@@ -74,18 +65,10 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
-func (l *phpLang) Before(ctx context.Context) {
-	l.excludes = nil
-	l.SingleLang.Before(ctx)
-}
-
-func qualifiedIDs(file string) []string {
-	content, err := common.ReadSource(file)
-	if err != nil {
-		return nil
-	}
+func qualifiedIDs(file string) ([]string, error) {
+	content, err := common.ReadOptional(file)
 	declares, _ := Parse(content)
-	return declares
+	return declares, err
 }
 
 func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -97,11 +80,15 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	for _, s := range specs {
 		seen[s.Imp] = true
 	}
-	for _, src := range r.AttrStrings("autoload_files") {
+	for _, src := range common.LocalSources(f, r, "autoload_files") {
 		if !isSupported(src) {
 			continue
 		}
-		for _, id := range qualifiedIDs(filepath.Join(filepath.Dir(f.Path), src)) {
+		ids, err := qualifiedIDs(filepath.Join(filepath.Dir(f.Path), src))
+		if err != nil {
+			l.FailRead(f.Pkg, src, err)
+		}
+		for _, id := range ids {
 			if !seen[id] {
 				seen[id] = true
 				specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: id})
@@ -113,11 +100,11 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, excludes []string) language.GenerateResult {
+func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
 		return language.GenerateResult{}
 	}
-	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel, Excludes: excludes}
+	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	autoload := autoloadFiles(args)
 	srcs, err := librarySources(args, tree, autoload, handwrittenSources(args))
 	if err != nil {
@@ -130,7 +117,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, ownsStale(args, ""))
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	libName, err := common.PackageTargetName(args)
 	if args.Rel != "" {
@@ -193,7 +180,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
+	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
 }
 
 type librarySplit struct {
@@ -214,7 +201,7 @@ func librarySplits(args language.GenerateArgs, libName string, candidates []stri
 		if r.Kind() != LibraryKind || r.Name() == libName {
 			continue
 		}
-		listed := r.AttrStrings("srcs")
+		listed := common.LocalSources(args.File, r, "srcs")
 		if len(listed) == 0 {
 			continue
 		}
@@ -274,31 +261,11 @@ func handwrittenSources(args language.GenerateArgs) map[string]bool {
 		if r.Kind() == LibraryKind || r.Kind() == TestKind {
 			continue
 		}
-		for _, src := range r.AttrStrings("srcs") {
+		for _, src := range common.LocalSources(args.File, r, "srcs") {
 			out[path.Clean(src)] = true
 		}
 	}
 	return out
-}
-
-func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		if r.Name() == libName {
-			return true
-		}
-		if len(r.AttrStrings("srcs")) == 0 {
-			return false
-		}
-		for _, src := range r.AttrStrings("srcs") {
-			if strings.ContainsAny(src, ":@") {
-				return false
-			}
-			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-				return false
-			}
-		}
-		return true
-	}
 }
 
 func parseImports(content []byte) []string {
@@ -328,7 +295,7 @@ func librarySources(args language.GenerateArgs, tree common.SourceTree, autoload
 		return nil, err
 	}
 	for _, name := range args.RegularFiles {
-		if keep(name) && !tree.Excluded(name) {
+		if keep(name) {
 			srcs = append(srcs, name)
 		}
 	}
@@ -340,7 +307,7 @@ func testSources(args language.GenerateArgs, tree common.SourceTree) ([]string, 
 	keep := func(name string) bool { return isSupported(name) && isTestSource(path.Base(name)) }
 	var tests []string
 	for _, name := range args.RegularFiles {
-		if keep(name) && !tree.Excluded(name) {
+		if keep(name) {
 			tests = append(tests, name)
 		}
 	}

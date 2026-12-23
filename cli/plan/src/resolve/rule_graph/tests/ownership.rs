@@ -35,13 +35,6 @@ fn near_candidates_look_through_aliases_and_include_the_whole_package() {
 }
 
 #[test]
-fn the_inputs_of_a_rule_include_its_files() {
-    let graph = sample();
-    let owners = strings(&["//a:lib"]);
-    assert!(graph.inputs_of(&owners).contains("//a:a.txt"));
-}
-
-#[test]
 fn file_owners_drop_manual_rules_that_carry_the_file_only_through_an_aspect() {
     let driver = "//tool:driver.escript";
     let graph = graph(&[
@@ -112,4 +105,201 @@ fn file_owners_keep_manual_rules_whose_own_label_attribute_names_the_file() {
         ],
         "only an aspect's private attribute marks the file as aspect-carried"
     );
+}
+
+fn forward(name: &str, upstream: &str, tags: &[&str], sets_min_os: bool) -> String {
+    let mut attributes = vec![
+        serde_json::json!({"name": "upstream", "stringValue": upstream}),
+        serde_json::json!({"name": "tags", "stringListValue": tags}),
+    ];
+    if sets_min_os {
+        attributes.push(serde_json::json!({
+            "name": "sets_min_os",
+            "type": "BOOLEAN",
+            "intValue": 1,
+            "stringValue": "true",
+            "booleanValue": true,
+        }));
+    }
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleClass": "_swift_library_forward",
+        "ruleInput": ["//a:a.swift", upstream],
+        "attribute": attributes,
+    }})
+    .to_string()
+}
+
+fn library(name: &str, tags: &[&str]) -> Vec<String> {
+    let upstream = format!("{name}_upstream");
+    vec![
+        rule(&upstream, &["//a:a.swift"], &["manual"]),
+        forward(name, &upstream, tags, false),
+    ]
+}
+
+fn library_with_min_os(name: &str, tags: &[&str]) -> Vec<String> {
+    let mut rules = library(name, &["manual"]);
+    rules.push(forward(
+        &format!("{name}_min_os"),
+        &format!("{name}_upstream"),
+        tags,
+        true,
+    ));
+    rules
+}
+
+#[test]
+fn a_file_is_owned_by_the_targets_that_build_its_library() {
+    let cases: [(&str, Vec<String>, &[&str]); 8] = [
+        ("a library", library("//a:lib", &[]), &["//a:lib"]),
+        (
+            "a manual library",
+            library("//a:lib", &["manual"]),
+            &["//a:lib", "//a:lib_upstream"],
+        ),
+        (
+            "a library over a target that is not manual",
+            vec![
+                rule("//a:lib_upstream", &["//a:a.swift"], &[]),
+                forward("//a:lib", "//a:lib_upstream", &[], false),
+            ],
+            &["//a:lib", "//a:lib_upstream"],
+        ),
+        (
+            "a library with min_os",
+            library_with_min_os("//a:lib", &[]),
+            &["//a:lib_min_os"],
+        ),
+        (
+            "a manual library with min_os",
+            library_with_min_os("//a:lib", &["manual"]),
+            &["//a:lib_min_os"],
+        ),
+        (
+            "a manual library named net_min_os",
+            library("//a:net_min_os", &["manual"]),
+            &["//a:net_min_os", "//a:net_min_os_upstream"],
+        ),
+        (
+            "a library named net_min_os with min_os",
+            library_with_min_os("//a:net_min_os", &[]),
+            &["//a:net_min_os_min_os"],
+        ),
+        (
+            "a manual library named net_min_os with min_os",
+            library_with_min_os("//a:net_min_os", &["manual"]),
+            &["//a:net_min_os_min_os"],
+        ),
+    ];
+    for (what, rules, want) in cases {
+        let graph = graph(&rules);
+        assert_eq!(
+            graph.without_forwarded(graph.file_owners(&strings(&["//a:a.swift"]))),
+            want,
+            "{what}"
+        );
+    }
+}
+
+fn borrower(name: &str, (kind, attribute): (&str, &str), of: &str, tags: &[&str]) -> String {
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleClass": kind,
+        "ruleInput": [of],
+        "attribute": [
+            {"name": attribute, "stringValue": of},
+            {"name": "tags", "stringListValue": tags},
+        ],
+    }})
+    .to_string()
+}
+
+#[test]
+fn a_file_is_also_checked_in_the_targets_that_compile_its_owner() {
+    let library = || rule("//a:lib", &["//a:a.rs"], &[]);
+    let cases: [(&str, Vec<String>, &[&str]); 8] = [
+        (
+            "a Rust test crate",
+            vec![
+                library(),
+                borrower("//a:t", ("rust_test", "crate"), "//a:lib", &[]),
+            ],
+            &["//a:lib", "//a:t"],
+        ),
+        (
+            "a Go test that embeds a library that embeds another",
+            vec![
+                library(),
+                borrower("//a:outer", ("go_library", "embed"), "//a:lib", &[]),
+                borrower("//a:t", ("go_test", "embed"), "//a:outer", &[]),
+            ],
+            &["//a:lib", "//a:outer", "//a:t"],
+        ),
+        (
+            "a wrapper around a manual test",
+            vec![
+                library(),
+                borrower(
+                    "//a:t_upstream",
+                    ("go_test", "embed"),
+                    "//a:lib",
+                    &["manual"],
+                ),
+                borrower("//a:t", ("forward", "upstream"), "//a:t_upstream", &[]),
+            ],
+            &["//a:lib", "//a:t"],
+        ),
+        (
+            "a test of the wrapper and not of the target that lists the file",
+            vec![
+                library(),
+                borrower("//a:public", ("forward", "upstream"), "//a:lib", &[]),
+                borrower("//a:t", ("rust_test", "crate"), "//a:public", &[]),
+            ],
+            &["//a:lib", "//a:t"],
+        ),
+        (
+            "a test that names the library through an alias",
+            vec![
+                library(),
+                graph_rule_of_kind("//a:name", "alias", &["//a:lib"], &[]),
+                borrower("//a:t", ("rust_test", "crate"), "//a:name", &[]),
+            ],
+            &["//a:lib", "//a:t"],
+        ),
+        (
+            "a manual test, which a directory scope leaves out too",
+            vec![
+                library(),
+                borrower("//a:t", ("rust_test", "crate"), "//a:lib", &["manual"]),
+            ],
+            &["//a:lib"],
+        ),
+        (
+            "a rule of another kind that names its input crate",
+            vec![
+                library(),
+                borrower("//a:t", ("crates_deploy", "crate"), "//a:lib", &[]),
+            ],
+            &["//a:lib"],
+        ),
+        (
+            "a dependent, which compiles only its own sources",
+            vec![
+                library(),
+                borrower("//a:t", ("rust_test", "deps"), "//a:lib", &[]),
+            ],
+            &["//a:lib"],
+        ),
+    ];
+    for (what, rules, want) in cases {
+        let graph = graph(&rules);
+        let owners = graph.file_owners(&strings(&["//a:a.rs"]));
+        assert_eq!(
+            graph.without_forwarded(graph.with_source_users(owners)),
+            want,
+            "{what}"
+        );
+    }
 }

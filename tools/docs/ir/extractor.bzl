@@ -47,12 +47,8 @@ def docs_extractor(name, all_crate_deps = None, deps = [], test_deps = []):
         ) if all_crate_deps else []),
     )
     real_source_target(
-        name = "corpus_starlark",
+        name = "corpus_sources",
         starlark_srcs = ["BUILD.bazel"],
-        tags = ["corpus"],
-    )
-    real_source_target(
-        name = "corpus_toml",
         tags = ["corpus"],
         toml_srcs = ["Cargo.toml"],
     )

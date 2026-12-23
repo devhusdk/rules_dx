@@ -342,6 +342,14 @@ EMULATED_BY = json.decode("""{
 
 GLIBC_FLOOR = "2.28"
 
+HOST_GLIBC_FLOOR = "2.35"
+
+MIN_OS_FLOOR = json.decode("""{
+  "android": "31",
+  "ios": "17.0",
+  "macos": "14.0"
+}""")
+
 HOST_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]
 
 SUPPORTED_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]

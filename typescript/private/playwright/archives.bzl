@@ -2,9 +2,10 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
-load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
 
 visibility(["//..."])
+
+CLOSURE_DIR = "closure"
 
 def _chromium_impl(rctx):
     browser = "browsers/chromium_headless_shell-" + rctx.attr.revision
@@ -16,7 +17,8 @@ def _chromium_impl(rctx):
         type = "zip",
     )
     rctx.file(browser + "/INSTALLATION_COMPLETE", "")
-    deb_closure(rctx, lambda package: package.urls, chromium_closure(rctx.attr.platform), CLOSURE_DIR)
+    packages = [struct(**package) for package in json.decode(rctx.attr.packages)]
+    deb_closure(rctx, lambda package: package.urls, packages, CLOSURE_DIR)
     rctx.file("BUILD.bazel", "\n".join([
         "filegroup(",
         '    name = "browsers",',
@@ -42,7 +44,7 @@ def _chromium_impl(rctx):
 chromium_repo = repository_rule(
     implementation = _chromium_impl,
     attrs = {
-        "platform": attr.string(mandatory = True),
+        "packages": attr.string(mandatory = True, doc = "JSON list of the .deb packages the browser loads libraries from."),
         "revision": attr.string(mandatory = True),
         "sha256": attr.string(mandatory = True),
         "urls": attr.string_list(mandatory = True),

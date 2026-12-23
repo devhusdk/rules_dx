@@ -1,12 +1,6 @@
 package zig
 
 import (
-	"fmt"
-	"maps"
-	"path"
-	"slices"
-	"strings"
-
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -85,7 +79,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return isSupported(file) && !IsTestSource(file) && !IsBuildScript(file)
 		},
 		DirName:      DirTargetName,
-		RootHint:     rootHint,
+		RootHint:     func(args language.GenerateArgs) string { return rootHint(args, rep) },
 		DefinesMain:  func(content []byte) bool { return facts(content).main },
 		MainRule:     "zig_binary",
 		MainPhrase:   "pub fn main sources",
@@ -102,8 +96,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			return r
 		},
-		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
-			return trackFileRefs(r, files, contents, facts, args.File)
+		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
+			refs := make(map[string][]string, len(contents))
+			for src, content := range contents {
+				refs[src] = facts(content).fileRefs
+			}
+			return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
 		},
 		Wrap: common.WrapImportSet,
 		Tests: &common.TestSpec{
@@ -119,60 +117,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
-}
-
-func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, facts func([]byte) fileFacts, build *rule.File) error {
-	tracked := map[string]bool{r.AttrString("main"): true}
-	for _, src := range r.AttrStrings("srcs") {
-		tracked[src] = true
-	}
-	present := make(map[string]bool, len(files))
-	for _, file := range files {
-		present[file] = true
-	}
-	genOuts := common.GenruleOutputs(build)
-	sources := slices.Sorted(maps.Keys(contents))
-	extra := make(map[string]bool)
-	for _, src := range sources {
-		for _, raw := range facts(contents[src]).fileRefs {
-			ref := path.Clean(raw)
-			switch {
-			case strings.ContainsAny(ref, "/\\"):
-				return fmt.Errorf("%s reads %q outside this directory; move it here or write this zig_library by hand and add # gazelle:exclude", src, raw)
-			case tracked[ref]:
-			case genOuts[ref]:
-				extra[ref] = true
-			case strings.HasSuffix(ref, ".zig") && present[ref]:
-				return fmt.Errorf("%s imports %q, which generation leaves out of srcs; rename it or write this zig_library by hand and add # gazelle:exclude", src, raw)
-			case !present[ref]:
-				return fmt.Errorf("%s reads %q, which is missing from this directory and is not a genrule output here", src, raw)
-			default:
-				extra[ref] = true
-			}
-		}
-	}
-	for _, old := range existingExtraSrcs(build, r.Name()) {
-		if !tracked[old] && (present[old] || genOuts[old] || strings.Contains(old, ":")) {
-			extra[old] = true
-		}
-	}
-	if len(extra) == 0 {
-		return nil
-	}
-	r.SetAttr("extra_srcs", slices.Sorted(maps.Keys(extra)))
-	return nil
-}
-
-func existingExtraSrcs(build *rule.File, name string) []string {
-	if build == nil {
-		return nil
-	}
-	for _, r := range build.Rules {
-		if r.Kind() == LibraryKind && r.Name() == name {
-			return r.AttrStrings("extra_srcs")
-		}
-	}
-	return nil
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

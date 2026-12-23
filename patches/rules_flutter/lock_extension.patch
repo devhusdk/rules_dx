@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: marks the extension not reproducible so the lockfile pins it per host)
+Why: The `flutter` extension is not reproducible, so a lockfile written on one host does not pin another. Stays rules_dx only: upstream keeps the extension reproducible
 --- a/flutter/extensions.bzl
 +++ b/flutter/extensions.bzl
 @@ -597,7 +597,7 @@ def _toolchain_extension(module_ctx):

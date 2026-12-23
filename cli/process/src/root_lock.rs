@@ -1,7 +1,10 @@
 #[cfg(test)]
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
-use crate::{BazelHead, Runner};
+use crate::{BazelHead, Runner, rc};
+use dx_error::ErrorKind;
+use dx_process_core::capture;
+use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -44,14 +47,41 @@ pub enum Tidiness {
 pub enum RefreshError {
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
+    #[error(
+        "{at} adds a --registry that is not the repository's own, and {ROOT_LOCK} would record it for everyone; list the registries this repository uses first in its .bazelrc, such as `{}`",
+        dx_rc::CENTRAL_REGISTRY_LINE
+    )]
+    OutsideRegistry { at: String },
     #[error("cannot read {path}: {message}")]
-    Read { message: String, path: String },
+    Read {
+        kind: ErrorKind,
+        message: String,
+        path: String,
+    },
     #[error("cannot restore {path}: {message}")]
     Restore { message: String, path: String },
     #[error("`{argv}` was stopped by a signal")]
     Signaled { argv: String },
     #[error("cannot run `{argv}`: {message}")]
-    Spawn { argv: String, message: String },
+    Spawn {
+        argv: String,
+        kind: ErrorKind,
+        message: String,
+    },
+}
+
+impl RefreshError {
+    #[inline]
+    #[must_use]
+    pub fn kind(&self) -> ErrorKind {
+        match *self {
+            Self::Read { kind, .. } | Self::Spawn { kind, .. } => kind,
+            Self::Restore { .. } => ErrorKind::Infra,
+            Self::Exited { .. } | Self::OutsideRegistry { .. } | Self::Signaled { .. } => {
+                ErrorKind::Failure
+            }
+        }
+    }
 }
 
 #[must_use]
@@ -71,10 +101,52 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(RefreshError::Read {
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
             path: path.display().to_string(),
         }),
     }
+}
+
+#[inline]
+pub fn require_workspace_registries(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    let env_get = |name: &str| env::var(name).ok();
+    let git_ignores = |path: &Path| capture::git_ignores_in_workspace(workspace, path);
+    rc::outside_registry(
+        &env_get,
+        workspace,
+        &rc::read_file,
+        &git_ignores,
+        head,
+        verb,
+    )
+    .map_or(Ok(()), |at| Err(RefreshError::OutsideRegistry { at }))
+}
+
+#[inline]
+pub fn require_workspace_registries_to_build(
+    workspace: &Path,
+    head: &BazelHead,
+    verb: &str,
+) -> Result<(), RefreshError> {
+    let env_get = |name: &str| env::var(name).ok();
+    if !rc::current().read_user_rc {
+        return Ok(());
+    }
+    if !workspace.join(ROOT_LOCK).exists()
+        && !rc::creates_lock(&env_get, workspace, &rc::read_file, head, verb)
+    {
+        return Ok(());
+    }
+    require_workspace_registries(workspace, head, verb)?;
+    require_workspace_registries(workspace, head, "mod")
 }
 
 #[inline]
@@ -87,12 +159,14 @@ pub fn refresh(
     let Some(before) = read(&path)? else {
         return Ok(RootLock::Absent);
     };
+    require_workspace_registries(workspace, head, "mod")?;
     let argv = argv(head);
     let joined = argv.join(" ");
     let status = runner
         .run(&argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: joined.clone(),
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
         })?;
     match status.code {
@@ -129,6 +203,7 @@ fn freshness(
         .run(argv, workspace, &[])
         .map_err(|error| RefreshError::Spawn {
             argv: joined.clone(),
+            kind: ErrorKind::of_io(&error),
             message: error.to_string(),
         })?;
     match status.code {
@@ -158,6 +233,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let files =
         dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(|error| {
             RefreshError::Read {
+                kind: ErrorKind::Failure,
                 message: error.to_string(),
                 path: root.display().to_string(),
             }
@@ -165,6 +241,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let mut paths = vec![root];
     for label in files.iter().filter_map(|entry| entry.0.as_deref()) {
         let rel = dx_module_bazel::label_path(label).map_err(|message| RefreshError::Read {
+            kind: ErrorKind::Failure,
             message,
             path: label.to_owned(),
         })?;
@@ -188,6 +265,9 @@ pub fn tidy(
     }
     if before.is_empty() {
         return Ok(Tidiness::Absent);
+    }
+    if apply {
+        require_workspace_registries(workspace, head, "mod")?;
     }
     let mut argv = head.argv("mod");
     argv.extend([
@@ -213,6 +293,7 @@ pub fn tidy(
     }
     let status = ran.map_err(|error| RefreshError::Spawn {
         argv: joined.clone(),
+        kind: ErrorKind::of_io(&error),
         message: error.to_string(),
     })?;
     match status.code {

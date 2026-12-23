@@ -1,9 +1,11 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
-    package_licenses, results_complete, run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    manifest_of, package_licenses, results_complete, run_with, uv_module,
 };
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
-use crate::test_support::{Harness, LAST_EVENT, encode_bep, write_bep_artifact};
+use crate::test_support::{
+    Harness, LAST_EVENT, UV_LOCK, encode_bep, json_events, write_bep_artifact,
+};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
 
@@ -14,6 +16,14 @@ const SMALLVEC_ADVISORY: &str = r#"[{
         "affected": [{
             "package": {"ecosystem": "crates.io", "name": "smallvec"},
             "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
+        }]
+    }]"#;
+const ANYIO_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2026-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "anyio"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "4.1.0"}]}]
         }]
     }]"#;
 
@@ -48,9 +58,15 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
+    let unowned = Ecosystem::Cargo.lockfile();
+    let mut found = findings(&out);
+    found.sort_unstable();
     assert_eq!(
-        findings(&out),
-        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
+        found,
+        [
+            ("vuln/RUSTSEC-2021-0003".to_owned(), lock),
+            ("vuln/unowned-lock".to_owned(), unowned.to_owned()),
+        ],
         "{out}"
     );
     harness.write_source(
@@ -59,10 +75,64 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
          package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
+    let spec = format!("uncovered:{unowned}");
+    let accept = [
+        "security",
+        "--output=json",
+        "crates",
+        "--accept",
+        &spec,
+        "--reason",
+        "reviewed",
+        "--expires",
+        "2999-01-01",
+    ];
+    let (accepted, accepted_out, accepted_err) = run_with(&accept, &runner, &harness);
+    assert_eq!(accepted, 0i32, "{accepted_out}{accepted_err}");
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
     assert_eq!(findings(&out_10), [], "{out_10}");
+}
+
+#[test]
+fn consumer_audit_reports_a_broken_cargo_manifest_and_checks_every_lock() {
+    let harness = cargo_harness("cargo-broken-manifest");
+    harness.write_source(
+        "MODULE.bazel",
+        &format!("{}{}", cargo_module(), uv_module()),
+    );
+    for dir in ["apps/frontend", "services/worker"] {
+        harness.write_source(&format!("{dir}/{}", Ecosystem::Uv.lockfile()), UV_LOCK);
+    }
+    let manifest = format!("apps/rs/{}", manifest_of(Ecosystem::Cargo));
+    harness.write_source(&manifest, "[workspace\n");
+    write_advisory(&harness, "cargo", SMALLVEC_ADVISORY);
+    write_advisory(&harness, "pypi", ANYIO_ADVISORY);
+    let runner = clean_runner();
+    let assert_reported = |code: i32, out: &str, err: &str| {
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(error_event(out).1.contains(&manifest), "{out}");
+        assert!(!results_complete(out), "{out}");
+    };
+    let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
+    assert_reported(code, &out, &err);
+    let mut found: Vec<String> = findings(&out).into_iter().map(|(rule, _)| rule).collect();
+    found.sort();
+    found.dedup();
+    assert_eq!(
+        found,
+        ["vuln/PYSEC-2026-0001", "vuln/RUSTSEC-2021-0003"],
+        "{out}"
+    );
+    let (license_code, licenses, license_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
+    assert_reported(license_code, &licenses, &license_err);
+    let packages: Vec<String> = package_licenses(&licenses)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(packages, ["smallvec", "anyio"], "{licenses}");
 }
 
 #[test]
@@ -173,4 +243,39 @@ fn consumer_cargo_license_is_built_through_bazel_without_a_cached_crate() {
         build.contains(&"@crates//smallvec-1.6.0".to_owned()),
         "{build:?}"
     );
+}
+
+#[test]
+fn an_audit_error_event_names_the_broken_file_and_its_line() {
+    let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
+    let expired = "\n[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\npackage = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\nreason = \"reviewed\"\nexpires = \"2000-01-01\"\n";
+    for (command, file, text, line) in [
+        ("security", lock.as_str(), "not a lock\n", None),
+        ("license", lock.as_str(), "not a lock\n", None),
+        (
+            "security",
+            "security.toml",
+            "\nextends = \"base.toml\"\n",
+            Some(2u64),
+        ),
+        ("security", "security.toml", expired, Some(2u64)),
+        ("license", "license.toml", "\nbroken\n", Some(2u64)),
+    ] {
+        let harness = cargo_harness("broken-place");
+        write_advisory(&harness, "cargo", NO_ADVISORIES);
+        harness.write_source(file, text);
+        let (code, out, err) = run_with(
+            &[command, "--output=json", "crates"],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(code, 1i32, "{command} {file}: {out}{err}");
+        let errors: Vec<serde_json::Value> = json_events(&out)
+            .into_iter()
+            .filter(|event| event["event"] == "error")
+            .collect();
+        assert_eq!(errors.len(), 1, "{command} {file}: {out}");
+        assert_eq!(errors[0]["file"], file, "{command}: {out}");
+        assert_eq!(errors[0]["line"].as_u64(), line, "{command} {file}: {out}");
+    }
 }

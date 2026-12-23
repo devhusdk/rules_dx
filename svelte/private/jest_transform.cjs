@@ -7,7 +7,7 @@ function process(src, filename, options) {
 	const req = createRequire(path.join(options.config.rootDir, "package.json"));
 	const { compile } = req("svelte/compiler");
 	const { js } = compile(src, { filename, generate: "server" });
-	const map = js.map;
+	const { map } = js;
 	map.sources = [filename];
 	map.sourcesContent = [src];
 	return { code: js.code, map };

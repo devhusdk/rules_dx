@@ -1,39 +1,25 @@
 """Dockerfile real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "hadolint": {
-        "config": real_config_flag("//config:config_hadolint"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "dockerfile",
     },
     "trivy_config": {
         "flag": "trivy",
         "classes": ["dockerfile"],
-        "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "dockerfile",
-    },
-}
-
-SHARD_SPECS = {
-    "real_dockerfile_lint": {
-        "capability": "lint",
-        "doc": "Additive Dockerfile lint family aspect (hadolint).",
-        "shard": "dockerfile",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
+    shard = "dockerfile",
 )
 
 MEMBER = real_member(_CFG)

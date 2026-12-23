@@ -1,0 +1,10 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "outer",
+    srcs = ["outer.rs"],
+    crate_name = "outer",
+    crate_root = "outer.rs",
+    edition = "2021",
+    deps = ["//crates/nested_src/src:core"],
+)

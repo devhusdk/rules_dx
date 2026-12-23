@@ -2,13 +2,15 @@
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_pick_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
 
 visibility("private")
 
 _OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
+
+_MIN_OS = {"ios": "99.0"}
 
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
@@ -19,6 +21,13 @@ _PARITY_KWARGS = {
     "data": [":d"],
     "copts": ["-Werror"],
 }
+
+_PICK_CASES = [
+    ("keeps only the named keys", {"copts": ["-O2"], "tags": ["a"]}, ["tags"], {"tags": ["a"]}),
+    ("drops none and absent keys", {"tags": None}, ["tags", "testonly"], {}),
+    ("keeps false, zero and empty values", {"deps": [], "local": False, "shard_count": 0}, ["deps", "local", "shard_count"], {"deps": [], "local": False, "shard_count": 0}),
+    ("of no keys is empty", {"tags": ["a"]}, [], {}),
+]
 
 def wrapper_forward_spec_tests(name, size):
     starlark_test(
@@ -61,7 +70,7 @@ def _forwarded_exec_groups_input():
     return kwargs
 
 def wrapper_kwarg_hooks_tests(name):
-    """Checks the append-flags and setdefaults kwargs hooks."""
+    """Checks the append-flags, setdefaults, language and pick kwargs hooks."""
     append_input = {"copts": ["-O2"], "deps": [":a"]}
     append_output = dx_append_flags(append_input, "copts", ["-Werror", "-O2", "-Wall"])
     select_output = dx_append_flags({"copts": select({"//conditions:default": ["-O2"]})}, "copts", ["-Werror"])
@@ -141,6 +150,9 @@ def wrapper_kwarg_hooks_tests(name):
                 dx_language_kwargs({"target_compatible_with": ["x"]}, [], ["y"])["target_compatible_with"],
                 ["x", "y"],
             ),
+        ] + [
+            expect_equal("pick " + what, dx_pick_kwargs(kwargs, keys), want)
+            for what, kwargs, keys, want in _PICK_CASES
         ],
     )
 
@@ -538,6 +550,20 @@ def wrapper_shape_kwargs_tests(name):
                 [False] * 3,
             ),
             expect_equal(
+                "every forward carries min_os",
+                [forward({"min_os": _MIN_OS})["min_os"] for forward in [dx_wrap_forward_kwargs, dx_binary_forward_kwargs, dx_test_forward_kwargs]],
+                [_MIN_OS] * 3,
+            ),
+            expect_equal(
+                "no upstream takes min_os",
+                ["min_os" in upstream for upstream in [
+                    dx_wrap_upstream_kwargs({"min_os": _MIN_OS}),
+                    dx_binary_upstream_kwargs({"min_os": _MIN_OS}, []),
+                    dx_test_upstream_kwargs({"min_os": _MIN_OS}),
+                ]],
+                [False] * 3,
+            ),
+            expect_equal(
                 "library forward drops none tags",
                 dx_wrap_forward_kwargs({"tags": None}),
                 {},
@@ -882,6 +908,11 @@ def wrapper_resource_tags_tests(name):
                 "nested Bazel tests may ask for enormous",
                 [nested_bazel_size("t", "large"), nested_bazel_size("t", "enormous")],
                 ["large", "enormous"],
+            ),
+            expect_equal(
+                "a large nested Bazel test stops after a moderate timeout, an enormous one after its own, and a given timeout wins",
+                [nested_bazel_timeout("large"), nested_bazel_timeout("enormous"), nested_bazel_timeout("large", "long")],
+                ["moderate", None, "long"],
             ),
             expect_equal(
                 "quality tiers are ordered by cost",

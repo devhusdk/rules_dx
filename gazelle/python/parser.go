@@ -21,9 +21,82 @@ type Import struct {
 	Optional bool
 }
 
-func ParseImports(content []byte) []Import {
+type Module struct {
+	Imports   []Import
+	RunsMain  bool
+	OnlyTests bool
+}
+
+func ParseModule(content []byte) Module {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	module := Module{Imports: parseImports(tree)}
+	if tree.Root == nil {
+		return module
+	}
+	definesTest, runsCode := false, false
+	for _, n := range tree.Root.Children() {
+		switch kind := tree.Type(n); {
+		case !n.IsNamed(), kind == "comment", kind == "type_alias_statement", strings.HasPrefix(kind, "import_"), kind == "future_import_statement":
+		case kind == "function_definition", kind == "class_definition", kind == "decorated_definition":
+			definesTest = definesTest || definesTestFunc(tree, n)
+		case kind == "if_statement" && isTypeChecking(tree, n):
+		default:
+			module.RunsMain = module.RunsMain || kind == "if_statement" && namesMain(tree, n) || callsMain(tree, n)
+			runsCode = runsCode || kind != "expression_statement" || !isBinding(tree, n)
+		}
+	}
+	module.OnlyTests = definesTest && !runsCode && !module.RunsMain
+	return module
+}
+
+func definesTestFunc(tree *treesitter.Tree, n *ts.Node) bool {
+	found := false
+	tree.Walk(n, func(c *ts.Node) bool {
+		if tree.Type(c) != "function_definition" {
+			return !found
+		}
+		name := c.ChildByFieldName("name", grammar())
+		found = found || name != nil && strings.HasPrefix(tree.Text(name), "test")
+		return false
+	})
+	return found
+}
+
+func namesMain(tree *treesitter.Tree, n *ts.Node) bool {
+	found := false
+	tree.Walk(n.ChildByFieldName("condition", grammar()), func(c *ts.Node) bool {
+		found = found || tree.Type(c) == "identifier" && tree.Text(c) == "__name__"
+		return !found
+	})
+	return found
+}
+
+func isBinding(tree *treesitter.Tree, n *ts.Node) bool {
+	return !slices.ContainsFunc(n.Children(), func(c *ts.Node) bool {
+		kind := tree.Type(c)
+		return c.IsNamed() && kind != "string" && kind != "concatenated_string" && kind != "assignment" && kind != "comment"
+	})
+}
+
+func callsMain(tree *treesitter.Tree, n *ts.Node) bool {
+	found := false
+	tree.Walk(n, func(c *ts.Node) bool {
+		if kind := tree.Type(c); found || kind == "function_definition" || kind == "class_definition" || kind == "lambda" {
+			return false
+		}
+		if tree.Type(c) == "call" {
+			if fn := c.ChildByFieldName("function", grammar()); fn != nil {
+				name := tree.Dotted(fn)
+				found = name == "main" || strings.HasSuffix(name, ".main")
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func parseImports(tree *treesitter.Tree) []Import {
 	set := make(map[string]Import)
 	optional := false
 	addImport := func(imp Import) {
@@ -43,6 +116,18 @@ func ParseImports(content []byte) []Import {
 	add := func(module string) { addImport(Import{Module: module}) }
 	if tree.Root != nil {
 		var visit func(n *ts.Node) bool
+		visitGuarded := func(guard *ts.Node) {
+			for _, c := range guard.Children() {
+				if tree.Type(c) != "block" {
+					tree.Walk(c, visit)
+					continue
+				}
+				outer := optional
+				optional = true
+				tree.Walk(c, visit)
+				optional = outer
+			}
+		}
 		visit = func(n *ts.Node) bool {
 			switch tree.Type(n) {
 			case "import_statement":
@@ -73,16 +158,12 @@ func ParseImports(content []byte) []Import {
 				}
 			case "try_statement":
 				if catchesImportError(tree, n) {
-					for _, c := range n.Children() {
-						if tree.Type(c) != "block" {
-							tree.Walk(c, visit)
-							continue
-						}
-						outer := optional
-						optional = true
-						tree.Walk(c, visit)
-						optional = outer
-					}
+					visitGuarded(n)
+					return false
+				}
+			case "with_statement":
+				if suppressesImportError(tree, n) {
+					visitGuarded(n)
 					return false
 				}
 			case "call":
@@ -306,18 +387,39 @@ func catchesImportError(tree *treesitter.Tree, try *ts.Node) bool {
 				continue
 			}
 			bare = false
-			tree.Walk(c, func(n *ts.Node) bool {
-				if tree.Type(n) == "identifier" && importErrorBases[tree.Text(n)] {
-					caught = true
-				}
-				return !caught
-			})
+			caught = caught || namesImportError(tree, c)
 		}
 		if bare || caught {
 			return true
 		}
 	}
 	return false
+}
+
+func suppressesImportError(tree *treesitter.Tree, with *ts.Node) bool {
+	clause := tree.FirstChild(with, "with_clause")
+	found := false
+	tree.Walk(clause, func(n *ts.Node) bool {
+		if tree.Type(n) == "call" {
+			if fn := n.ChildByFieldName("function", grammar()); fn != nil {
+				name := tree.Dotted(fn)
+				found = found || (name == "suppress" || name == "contextlib.suppress") &&
+					namesImportError(tree, n.ChildByFieldName("arguments", grammar()))
+			}
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+func namesImportError(tree *treesitter.Tree, n *ts.Node) bool {
+	found := false
+	tree.Walk(n, func(c *ts.Node) bool {
+		found = found || tree.Type(c) == "identifier" && importErrorBases[tree.Text(c)]
+		return !found
+	})
+	return found
 }
 
 func isTypeChecking(tree *treesitter.Tree, n *ts.Node) bool {

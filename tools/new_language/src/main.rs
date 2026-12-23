@@ -26,7 +26,7 @@ fn manifest(name: &str, title: &str) -> String {
         .collect::<Vec<_>>()
         .join(",\n");
     format!(
-        "{{\n  \"$schema\": \"../core/modules/lang.schema.json\",\n  \"name\": \"{name}\",\n  \"title\": \"{title}\",\n  \"family\": \"core\",\n  \"ecosystems\": [],\n  \"manifests\": [],\n  \"lockfiles\": [],\n  \"tools\": [],\n  \"platforms\": [\n{platforms}\n  ],\n  \"pins\": [\n    \"pins.json\"\n  ],\n  \"entry_points\": []\n}}\n"
+        "{{\n  \"$schema\": \"../core/modules/lang.schema.json\",\n  \"name\": \"{name}\",\n  \"title\": \"{title}\",\n  \"family\": \"core\",\n  \"ecosystems\": [],\n  \"manifests\": [],\n  \"lockfiles\": [],\n  \"tools\": [],\n  \"platforms\": [\n{platforms}\n  ],\n  \"pins\": [\n    \"pins.json\"\n  ]\n}}\n"
     )
 }
 

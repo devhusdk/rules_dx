@@ -1,0 +1,62 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:no_coverage_tests.bzl", "upstream_coverage_test")
+load("//go:defs.bzl", "go_binary", "go_library", "go_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+go_library(
+    name = "area",
+    srcs = ["area.go"],
+    importpath = "rules_dx/go/tests/fixtures/wasm",
+)
+
+go_binary(
+    name = "print_area",
+    srcs = ["print_area.go"],
+    platforms = ["wasip1_wasm32"],
+    deps = [":area"],
+)
+
+go_binary(
+    name = "web_area",
+    srcs = ["web_area.go"],
+    platforms = ["web_wasm32"],
+    deps = [":area"],
+)
+
+build_test(
+    name = "modules_build_test",
+    targets = [
+        ":print_area",
+        ":web_area",
+    ],
+)
+
+go_test(
+    name = "wasi_test",
+    srcs = ["wasi_test.go"],
+    data = ["input.txt"],
+    embed = [":area"],
+    env = {
+        "DX_WASI_DECLARED": "declared",
+        "DX_WASI_INPUT": "$(rlocationpath input.txt)",
+    },
+    platforms = ["wasip1_wasm32"],
+)
+
+upstream_coverage_test(
+    name = "print_area_coverage_test",
+    enabled = False,
+    target_under_test = ":print_area",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

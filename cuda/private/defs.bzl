@@ -5,9 +5,10 @@ load("@rules_cuda//cuda:defs.bzl", _cuda_library = "cuda_library", _cuda_objects
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
 load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCHAINS")
-load("//core:platform_key.bzl", "except_on", "on_windows", "only_on")
+load("//core:cells.bzl", "unsupported")
+load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//cuda/private:components.bzl", _cuda_component_library = "cuda_component_library")
@@ -66,9 +67,8 @@ _cuda_library_forward = dx_library_forward_rule(
 
 _HOST_COMPILER = on_windows("msvc", "")
 
-_MSVC_LINK_ON_WINDOWS = select({
-    Label("//cuda/private/toolchain:windows_msvc"): [],
-    Label("@platforms//os:windows"): [Label("@platforms//:incompatible")],
+MSVC_LINK_ON_WINDOWS = select({
+    Label("//cuda/private/toolchain:windows_toolchain_without_msvc"): unsupported("cuda_library_without_msvc"),
     "//conditions:default": [],
 })
 
@@ -107,29 +107,33 @@ _EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 _UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/toolchain:static_runtime_enabled")])
 
 _ALLOW_UNSUPPORTED_COMPILER = select({
-    Label("//cc/private/toolchain:gcc_selected"): [],
+    Label("//cc:gcc_selected"): [],
     "//conditions:default": ["nvcc_allow_unsupported_compiler"],
 })
 
 _STATIC_MSVCRT = on_windows(["static_link_msvcrt_no_debug", "static_link_msvcrt_debug"], [])
 
 def _cuda_features(features):
-    return (features or []) + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
+    return (features or []) + ["nvcc_relative_source_path"] + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
 
-_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-bounds", "-Wext-lambda-captures-this", "--display-error-number"]
+_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wext-lambda-captures-this", "--display-error-number"]
 
 _NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
+
+# Why: -Wpedantic is missing because every line directive nvcc writes fails it.
+_HOST_WARNINGS = on_windows([], ["-Wall", "-Wextra", "-Wshadow", "-Wconversion", "-Wcast-qual", "-Wundef"])
 
 _MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 
 def _cuda_copts(kwargs):
-    """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
+    """Returns kwargs with the dx nvcc and host compiler warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
     checked = struct(copts = kwargs.get("copts") or [], host_copts = kwargs.get("host_copts") or [])
     out = dx_warnings_flags(kwargs, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
-    return dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS), checked
+    out = dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS)
+    return dx_append_flags(out, "host_copts", _HOST_WARNINGS), checked
 
 def _cuda_library_compatible_with(target_compatible_with):
-    return cuda_target_compatible_with(target_compatible_with) + _MSVC_LINK_ON_WINDOWS
+    return cuda_target_compatible_with(target_compatible_with) + MSVC_LINK_ON_WINDOWS
 
 def cuda_target_compatible_with(target_compatible_with):
     """Returns the target constraints of a dx CUDA target."""
@@ -159,19 +163,16 @@ def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, vis
         testonly = kwargs.get("testonly", None),
         visibility = ["//visibility:private"],
     )
-    forward_kwargs = {key: kwargs[key] for key in ("aspect_hints", "testonly") if kwargs.get(key, None) != None}
-    if tags != None:
-        forward_kwargs["tags"] = tags
-    _cuda_library_forward(
+    dx_declare_library(
+        _cuda_library_forward,
         name = name,
         upstream = name + "_upstream",
         check = name + "_cuda_check",
         host_compiler = _HOST_COMPILER,
         srcs = srcs,
         hdrs = hdrs or [],
-        target_compatible_with = compatible,
         visibility = visibility,
-        **forward_kwargs
+        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags, target_compatible_with = compatible)),
     )
 
 def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, **kwargs):
@@ -189,7 +190,7 @@ def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = N
         target_compatible_with = compatible + _UPSTREAM_ONLY_UNDER_TRANSITION,
         visibility = ["//visibility:private"],
         features = features,
-        **kwargs
+        **dx_without_platform_kwargs(kwargs),
     )
     _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
@@ -208,7 +209,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
         target_compatible_with = compatible + _UPSTREAM_ONLY_UNDER_TRANSITION,
         visibility = ["//visibility:private"],
         features = features,
-        **kwargs
+        **dx_without_platform_kwargs(kwargs),
     )
     _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
@@ -252,7 +253,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         srcs = host,
         host_compiler = _HOST_COMPILER,
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def cuda_binary(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, cuda_copts = None, **kwargs):
@@ -261,7 +262,10 @@ def cuda_binary(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility =
 
 _GPU_TAGS = ["requires-gpu", "resources:gpu:1"]
 
-_GPU_DECLARED = except_on([Label("//cuda:gpu_undeclared")])
+GPU_DECLARED = select({
+    Label("//cuda:gpu_undeclared"): unsupported("cuda_without_gpu"),
+    "//conditions:default": [],
+})
 
 def cuda_gpu_env(min_compute_capability, min_driver):
     """Returns the env a GPU cuda_test binary reads its declared requirements from."""
@@ -327,5 +331,5 @@ def cuda_test(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = N
         library_tags = user_tags,
         rdc = rdc,
         cuda_copts = cuda_copts,
-        executable_compatible_with = _GPU_DECLARED,
+        executable_compatible_with = GPU_DECLARED,
     )

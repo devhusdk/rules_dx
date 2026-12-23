@@ -2,8 +2,8 @@ load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
-load("//rust/tests:host_build_test.bzl", "host_build_test")
+load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
+load("//tools/testing:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
@@ -28,7 +28,10 @@ rust_library(
     allow_unsafe_code = True,
     crate_name = "dx_os_sys",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["//cli/os_sys_core:dx_os_sys_core"],
+    deps = all_crate_deps(normal = True) + ["//cli/os_sys_core:dx_os_sys_core"] + on_windows(
+        ["//core/quality/tool_sys:dx_tool_sys"],
+        [],
+    ),
 )
 
 rust_test(
@@ -66,9 +69,10 @@ rust_test(
     ) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
     ] + on_windows(
+        ["//core/quality/tool_sys:dx_tool_sys"],
         [],
-        ["//cli/test_wait:dx_test_wait"],
     ),
 )
 
@@ -102,15 +106,10 @@ rust_test_srcs_split_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

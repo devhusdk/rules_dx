@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -32,6 +32,7 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//grammars/cpp",
         "@gazelle//config",
         "@gazelle//language",
@@ -39,24 +40,16 @@ go_library(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//v2/merger",
         "@gazelle//v2/rule",
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 go_test(
     name = "cc_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",
@@ -80,7 +73,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/android_guarded/README.md",
         "testdata/android_jni/README.md",
@@ -98,11 +91,6 @@ real_source_target(
         "testdata/split_binary/README.md",
         "testdata/well_known_headers/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

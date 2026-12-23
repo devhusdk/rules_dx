@@ -2,7 +2,7 @@ use dx_error::DxError;
 use dx_path::label::{Label, Repo};
 use dx_process::describe_scope;
 
-use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
+use super::{BuildPlan, dev_argv, rules_dx_label, with_global_policy, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
 use dx_config::conventions;
 
@@ -170,14 +170,17 @@ pub fn plan_generate(
     startup_options: &[String],
     patch: Option<&str>,
 ) -> Result<BuildPlan, DxError> {
-    let mut argv = bazel_argv(
-        "run",
-        bazel_options,
-        &[],
-        &[],
-        &[generate_target(check)],
-        startup_options,
-    )?;
+    let mut argv = with_global_policy(|policy| {
+        dev_argv(
+            policy,
+            "run",
+            bazel_options,
+            &[],
+            &[],
+            &[generate_target(check)],
+            startup_options,
+        )
+    })?;
     let extra = gazelle_args(resolved, patch.filter(|_| check));
     if !extra.is_empty() {
         argv.push("--".to_owned());

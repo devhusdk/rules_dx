@@ -4,7 +4,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
@@ -24,12 +25,6 @@ alias(
     name = "profile",
     actual = "@rules_flutter//flutter:profile",
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["README.md"],
-    tags = ["corpus"],
 )
 
 module_srcs(name = "module_srcs")

@@ -32,6 +32,10 @@ pub struct Inert {
 }
 
 impl Inert {
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.rules.contains(name)
+    }
+
     pub(crate) fn note(
         &mut self,
         name: &str,

@@ -1,0 +1,27 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY_CLI")
+
+package(default_visibility = VIS_QUALITY_CLI)
+
+rust_library(
+    name = "dx_host",
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_host",
+    crate_root = "src/lib.rs",
+)
+
+rust_test(
+    name = "dx_host_test",
+    size = "small",
+    crate = ":dx_host",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

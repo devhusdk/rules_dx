@@ -35,7 +35,7 @@ pub(crate) fn add(
             false,
         ),
     )?;
-    let slots = u64::try_from(pool.records().len()).unwrap_or(u64::MAX);
+    let slots = u64::try_from(pool.slot_count()?).unwrap_or(u64::MAX);
     let totals = summary(
         slots,
         &ops::capacity(&pool, host, host.servers()),

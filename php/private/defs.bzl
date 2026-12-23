@@ -122,5 +122,5 @@ def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
             DX_PHPBENCH = "$(rlocationpath %s)" % phar,
         ),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )

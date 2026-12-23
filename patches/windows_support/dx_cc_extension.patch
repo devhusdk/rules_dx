@@ -1,8 +1,62 @@
-Upstream: none (rules_dx only: exports the repository functions the rules_dx cc extension calls)
+Upstream: none (rules_dx only: the cc extension declares the MSVC and Windows SDK repositories from the pins file and the ids in dx_licenses)
+Why: `msvc_runtime.bzl` and `windows_sdk.bzl` export the repository functions and configure attributes that the `cc` extension calls. They read the Visual Studio installer manifest and Windows SDK integrity from the `pins` file when it is set, and are reproducible when their payloads are pinned by integrity, so `MODULE.bazel.lock` does not record them. The `msvc_runtime` repository fails unless the accepted license ids file, from the `license` tag or the `cc` extension, lists `visual-studio-build-tools`, and reads no environment variable. Stays rules_dx only: it wires the pins file, `dx_licenses` and the rules_dx `cc` extension
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl
-@@ -588,9 +588,38 @@
+@@ -6,7 +6,7 @@ _DEFAULT_ARCHITECTURES = ["x64", "arm64"]
+ _DEFAULT_VS_CHANNEL_URL = "https://aka.ms/vs/stable/channel"
+ _INSTALLER_MANIFEST_DOWNLOADS_DIR = "installer_manifest_downloads"
+ _INSTALLER_MANIFEST_FACTS_KEY = "visual_studio_installer_manifest_v1"
+-_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV = "BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA"
++_LICENSE_ID = "visual-studio-build-tools"
+ _VISUAL_STUDIO_MANIFEST_COMPONENT = "Microsoft.VisualStudio.Manifests.VisualStudio"
+ _ARCH_TO_MSVC_COMPONENT = {
+     "arm": "Microsoft.VisualStudio.Component.VC.Tools.ARM",
+@@ -24,15 +24,9 @@ _ARCH_TO_REDIST_PACKAGE = {
+ }
+ 
+ def _check_msvc_license_requirements(ctx):
+-    approval = ctx.getenv(_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV)
+-    if approval not in ["1", "yes", "y", "true"]:
+-        fail("""
+-            MSVC license check failed, to resolve that failure please:
+-              1. ensure that your machine is legally allowed to use the MSVC runtime
+-              2. set the environment variable `BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA` to `1`, e.g. via `--repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1`
+-
+-            See https://visualstudio.microsoft.com/license-terms for more information.
+-        """)
++    accepted = json.decode(ctx.read(ctx.attr.licenses)) if ctx.attr.licenses else []
++    if _LICENSE_ID not in accepted:
++        fail("dx_msvc: the Visual Studio Build Tools license (https://visualstudio.microsoft.com/license-terms/) is not accepted; add dx_licenses.accept(ids = [\"" + _LICENSE_ID + "\"]) to the root MODULE.bazel")
+ 
+ def _resolve_installer_manifest_from_module_facts(
+         module_ctx,
+@@ -550,14 +544,23 @@ _MSVC_RUNTIME_REPOSITORY_ATTRS = _MSVC_RUNTIME_ATTR | {
+         allow_single_file = True,
+         default = ":msvc_runtime.BUILD.bazel",
+     ),
++    "licenses": attr.label(
++        allow_single_file = True,
++        doc = "JSON list of the accepted license ids",
++    ),
+ }
+ 
+ _msvc_runtime_repository = repository_rule(
+     implementation = _msvc_runtime_repository_impl,
+     attrs = _MSVC_RUNTIME_REPOSITORY_ATTRS,
+-    environ = [_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV],
+ )
+ 
++def _read_licenses(module_ctx):
++    for mod in module_ctx.modules:
++        for tag in mod.tags.license:
++            return tag.accepted
++    return None
++
+ def _read_configure_tag(module_ctx):
+     non_root_tag = None
+ 
+@@ -595,30 +598,75 @@ def _read_host_tools(module_ctx):
                  return sorted(_HOST_TOOL_ARCHITECTURES)
      return sorted(hosts)
  
@@ -26,7 +80,7 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +    ),
 +}
 +
-+def msvc_runtime_repository(module_ctx, name, config, host_tools):
++def msvc_runtime_repository(module_ctx, name, config, host_tools, licenses):
 +    """Declares the MSVC runtime repository from a configure tag.
 +
 +    Args:
@@ -34,6 +88,7 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +        name: name of the repository.
 +        config: tag with the msvc_runtime.configure attributes.
 +        host_tools: host architectures whose compiler tools are kept.
++        licenses: label of the JSON list of accepted license ids, or None.
 +
 +    Returns:
 +        struct with the extension facts and whether the result is reproducible.
@@ -41,10 +96,20 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +    for host in host_tools:
 +        if host not in _HOST_TOOL_ARCHITECTURES:
 +            fail("msvc_runtime.host_tools: unsupported host {}, expected one of {}".format(host, _HOST_TOOL_ARCHITECTURES))
-     manifest_url = config.visual_studio_installer_manifest_url
-     manifest_integrity = config.visual_studio_installer_manifest_integrity
-     if config.pins:
-@@ -606,19 +635,26 @@
++    manifest_url = config.visual_studio_installer_manifest_url
++    manifest_integrity = config.visual_studio_installer_manifest_integrity
++    if config.pins:
++        pin = json.decode(module_ctx.read(config.pins))["visual_studio_installer_manifest"]
++        manifest_url = pin["url"]
++        manifest_integrity = pin["integrity"]
+ 
+     installer_manifest = _resolve_installer_manifest_from_module_facts(
+         module_ctx,
+         config.visual_studio_channel_url,
+-        config.visual_studio_installer_manifest_url,
+-        config.visual_studio_installer_manifest_integrity,
++        manifest_url,
++        manifest_integrity,
          _INSTALLER_MANIFEST_FACTS_KEY,
      )
  
@@ -55,6 +120,7 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
          msvc_version = config.msvc_version,
          architectures = config.architectures,
          host_tools = host_tools,
++        licenses = licenses,
          installer_manifest_url = installer_manifest["url"],
          installer_manifest_integrity = installer_manifest["integrity"],
      )
@@ -65,17 +131,16 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 +
 +def _msvc_runtime_extension_impl(module_ctx):
 +    repository_name = "msvc_runtime"
-+    result = msvc_runtime_repository(module_ctx, repository_name, _read_configure_tag(module_ctx), _read_host_tools(module_ctx))
++    result = msvc_runtime_repository(module_ctx, repository_name, _read_configure_tag(module_ctx), _read_host_tools(module_ctx), _read_licenses(module_ctx))
  
      metadata_kwargs = {
 -        "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
--        "reproducible": bool(manifest_url and manifest_integrity),
 +        "facts": result.facts,
 +        "reproducible": result.reproducible,
      }
      if module_ctx.root_module_has_non_dev_dependency:
          metadata_kwargs["root_module_direct_deps"] = [repository_name]
-@@ -634,22 +670,7 @@
+@@ -634,18 +682,17 @@ def _msvc_runtime_extension_impl(module_ctx):
  msvc_runtime = module_extension(
      implementation = _msvc_runtime_extension_impl,
      tag_classes = {
@@ -90,19 +155,25 @@ diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/exten
 -            "visual_studio_installer_manifest_integrity": attr.string(
 -                doc = "Optional SRI integrity for the downloaded Visual Studio installer manifest.",
 -            ),
--            "pins": attr.label(
--                allow_single_file = True,
--                doc = "JSON file whose visual_studio_installer_manifest url and integrity replace the two manifest attributes.",
--            ),
 -        }),
 +        "configure": tag_class(attrs = MSVC_RUNTIME_CONFIGURE_ATTRS),
++        "license": tag_class(
++            attrs = {
++                "accepted": attr.label(
++                    mandatory = True,
++                    allow_single_file = True,
++                    doc = "JSON list of the accepted license ids; the repository fails unless it holds visual-studio-build-tools.",
++                ),
++            },
++            doc = "Names the file of accepted license ids.",
++        ),
          "host_tools": tag_class(
              attrs = {
                  "hosts": attr.string_list(
 diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extensions/windows_sdk.bzl
 --- a/windows/private/extensions/windows_sdk.bzl
 +++ b/windows/private/extensions/windows_sdk.bzl
-@@ -356,44 +356,63 @@
+@@ -368,34 +368,63 @@ def _read_host_tools(module_ctx):
                  return sorted(_HOST_TOOL_ARCHITECTURES)
      return sorted(hosts)
  
@@ -130,16 +201,17 @@ diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extens
 +    for host in host_tools:
 +        if host not in _HOST_TOOL_ARCHITECTURES:
 +            fail("windows_sdk.host_tools: unsupported host {}, expected one of {}".format(host, _HOST_TOOL_ARCHITECTURES))
-     integrity = config.windows_sdk_integrity
-     if config.pins:
-         integrity = json.decode(module_ctx.read(config.pins))["windows_sdk_integrity"]
++    integrity = config.windows_sdk_integrity
++    if config.pins:
++        integrity = json.decode(module_ctx.read(config.pins))["windows_sdk_integrity"]
  
 -    repository_name = "windows_sdk"
      _windows_sdk_repository(
 -        name = repository_name,
 +        name = name,
          windows_sdk_version = config.windows_sdk_version,
-         windows_sdk_integrity = integrity,
+-        windows_sdk_integrity = config.windows_sdk_integrity,
++        windows_sdk_integrity = integrity,
          transformations = config.transformations,
          architectures = config.architectures,
 -        host_tools = _read_host_tools(module_ctx),
@@ -155,26 +227,19 @@ diff --git a/windows/private/extensions/windows_sdk.bzl b/windows/private/extens
          return module_ctx.extension_metadata(
              root_module_direct_deps = [repository_name],
              root_module_direct_dev_deps = [],
--            reproducible = bool(integrity),
 +            reproducible = result.reproducible,
          )
      else:
          return module_ctx.extension_metadata(
              root_module_direct_deps = [],
              root_module_direct_dev_deps = [repository_name],
--            reproducible = bool(integrity),
 +            reproducible = result.reproducible,
          )
  
  windows_sdk = module_extension(
      implementation = _windows_sdk_extension_impl,
      tag_classes = {
--        "configure": tag_class(attrs = _WINDOWS_SDK_ATTR | {
--            "pins": attr.label(
--                allow_single_file = True,
--                doc = "JSON file whose windows_sdk_integrity replaces the windows_sdk_integrity attribute.",
--            ),
--        }),
+-        "configure": tag_class(attrs = _WINDOWS_SDK_ATTR),
 +        "configure": tag_class(attrs = WINDOWS_SDK_CONFIGURE_ATTRS),
          "host_tools": tag_class(
              attrs = {

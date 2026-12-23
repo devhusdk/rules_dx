@@ -14,21 +14,16 @@ impl ModuleFile {
     pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
         const TAG: &str = "ansible.lock";
         let own = self.tags_of("//ansible:extensions.bzl", "ansible", "lock");
-        self.tags(
-            RUBY_MODULE,
-            "ansible:extensions.bzl",
-            "ansible",
-            "collections",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(AnsibleCollections {
-                line: call.line,
-                lock: required(call, TAG, "lock")?,
-                name: required(call, TAG, "name")?,
+        self.tags(RUBY_MODULE, "ansible:extensions.bzl", "ansible", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(AnsibleCollections {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     #[inline]
@@ -50,7 +45,7 @@ impl ModuleFile {
     #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
-        self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
+        self.dx_tags("php", "composer", "lock")
             .map(|call| {
                 Ok(ComposerLock {
                     line: call.line,
@@ -164,7 +159,7 @@ impl ModuleFile {
     #[inline]
     pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
         const TAG: &str = "luarocks.lock";
-        self.tags(RUBY_MODULE, "lua:extensions.bzl", "luarocks", "lock")
+        self.dx_tags("lua", "luarocks", "lock")
             .map(|call| {
                 Ok(LuaRocksLock {
                     line: call.line,

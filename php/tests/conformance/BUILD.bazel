@@ -1,14 +1,22 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
 
 # gazelle:exclude bin
+# gazelle:exclude test/IssueTest.php
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
+
+_PHPUNIT_ISSUES = [
+    "deprecation",
+    "notice",
+    "output",
+    "warning",
+]
 
 php_library(
     name = "conformance",
@@ -67,6 +75,27 @@ php_test(
     deps = [":conformance"],
 )
 
+[
+    php_test(
+        name = issue + "_subject_test",
+        size = "small",
+        testonly = True,
+        srcs = ["test/IssueTest.php"],
+        env = {"PHP_TEST_ISSUE": issue},
+        tags = ["manual"],
+    )
+    for issue in _PHPUNIT_ISSUES
+]
+
+[
+    dx_conformance_fail_test(
+        name = issue + "_fails_test",
+        subject = ":" + issue + "_subject_test",
+        text = "php test " + issue,
+    )
+    for issue in _PHPUNIT_ISSUES
+]
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -106,7 +135,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

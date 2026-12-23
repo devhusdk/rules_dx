@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -29,20 +29,11 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 go_test(
     name = "fsharp_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "parser_test.go",
@@ -50,6 +41,7 @@ go_test(
     embed = [":fsharp"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/treesitter",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",
@@ -59,7 +51,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/entries/README.md",
         "testdata/keep_handwritten_library/README.md",
@@ -72,11 +64,6 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/unqualified_ref/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

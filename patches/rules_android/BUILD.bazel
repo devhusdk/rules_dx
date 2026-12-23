@@ -1,19 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "bundle_keystore_properties.patch",
-    "create_system_jar_extract.patch",
-    "public_bzl_library.patch",
-    "python_explicit_init.patch",
-    "java8_dex_runfiles.patch",
-    "jvm_no_initial_heap.patch",
-    "r8_globals_deterministic.patch",
-    "zipper_genrules.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

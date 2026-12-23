@@ -3,6 +3,8 @@ use core::slice::SliceIndex;
 
 use crate::types::{ModuleError, Str, Value};
 
+const QUOTES: [&str; 4] = ["\"\"\"", "'''", "\"", "'"];
+
 pub(crate) fn check_safe(value: &str) -> Result<(), ModuleError> {
     if value
         .chars()
@@ -28,6 +30,58 @@ pub(crate) fn line_end(source: &str, at: usize) -> usize {
         .get(at..)
         .and_then(|rest| rest.find('\n'))
         .map_or(source.len(), |off| at + off + 1)
+}
+
+pub(crate) fn opening_quote(text: &str) -> Option<&'static str> {
+    QUOTES.into_iter().find(|quote| text.starts_with(quote))
+}
+
+pub(crate) fn spaces_for_tabs(source: &str) -> String {
+    if !source.contains('\t') {
+        return source.to_owned();
+    }
+    let mut out = String::with_capacity(source.len());
+    let mut depth = 0_usize;
+    let mut indent = true;
+    let mut rest = source;
+    while let Some(first) = rest.chars().next() {
+        let len = if let Some(quote) = opening_quote(rest) {
+            string_len(rest, quote)
+        } else if first == '#' {
+            rest.find('\n').unwrap_or(rest.len())
+        } else {
+            ["\\\r\n", "\\\n"]
+                .into_iter()
+                .find(|joined| rest.starts_with(joined))
+                .map_or_else(|| first.len_utf8(), str::len)
+        };
+        let (token, tail) = rest.split_at_checked(len).unwrap_or((rest, ""));
+        match first {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        out.push_str(if first == '\t' && (depth > 0 || !indent) {
+            " "
+        } else {
+            token
+        });
+        indent = first == '\n' || (indent && matches!(first, ' ' | '\t' | '\r'));
+        rest = tail;
+    }
+    out
+}
+
+fn string_len(text: &str, quote: &str) -> usize {
+    let mut escaped = false;
+    text.char_indices()
+        .skip(quote.len())
+        .find(|&(at, ch)| {
+            let closes = !escaped && text.get(at..).is_some_and(|rest| rest.starts_with(quote));
+            escaped = !escaped && ch == '\\';
+            closes
+        })
+        .map_or(text.len(), |(at, _)| at + quote.len())
 }
 
 pub(crate) fn splice(source: &str, at: usize, text: &str) -> Result<String, ModuleError> {

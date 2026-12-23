@@ -25,6 +25,19 @@ bicep_library(
 )
 
 bicep_library(
+    name = "trivy_no_properties_dirty",
+    srcs = ["trivy_no_properties_dirty.bicep"],
+    tags = ["manual"],
+)
+
+bicep_library(
+    name = "trivy_module_dirty",
+    srcs = ["trivy_module_dirty.bicep"],
+    tags = ["manual"],
+    deps = [":conformance"],
+)
+
+bicep_library(
     name = "format_dirty",
     srcs = ["format_dirty.bicep"],
     tags = ["manual"],
@@ -61,7 +74,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

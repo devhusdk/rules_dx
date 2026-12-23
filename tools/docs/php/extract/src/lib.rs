@@ -3,8 +3,7 @@ mod lib_tests;
 
 extern crate alloc;
 use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
@@ -24,74 +23,33 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "php.config";
 const KEY_INCOMPLETE: &str = "php.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum PhpExtractError {
+    #[error("{0} has an empty fqsen or name")]
     EmptyFqsenOrName(String),
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{0}'")]
     InvalidPackage(String),
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("php_dump JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("php_dump JSON lists no public PHP API of package '{0}'")]
     NoPublicApi(String),
+    #[error("{0} '{1}' is not a list")]
     NotList(String, &'static str),
+    #[error("{0} is not an object")]
     NotObject(String),
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{0} has unknown type '{1}'")]
     UnknownType(String, String),
+    #[error("php_dump JSON format {0} is not supported, expected {FORMAT}")]
     UnsupportedFormat(u64),
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for PhpExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage(ref package) => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "php_dump JSON is malformed: {error}"),
-            Self::NotObject(ref at) => write!(f, "{at} is not an object"),
-            Self::NotList(ref at, key) => write!(f, "{at} '{key}' is not a list"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::UnsupportedFormat(found) => write!(
-                f,
-                "php_dump JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::UnknownType(ref at, ref kind) => write!(f, "{at} has unknown type '{kind}'"),
-            Self::EmptyFqsenOrName(ref at) => write!(f, "{at} has an empty fqsen or name"),
-            Self::NoPublicApi(ref package) => write!(
-                f,
-                "php_dump JSON lists no public PHP API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for PhpExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage(_)
-            | Self::NotObject(_)
-            | Self::NotList(..)
-            | Self::UnsupportedFormat(_)
-            | Self::UnknownType(..)
-            | Self::EmptyFqsenOrName(_)
-            | Self::NoPublicApi(_)
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for PhpExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1,0 +1,181 @@
+Upstream: none (rules_dx only: rules_dx owns the Go toolchain type and registers the toolchains of the chosen SDKs through //toolchains/go)
+Why: rules_go registers `@go_toolchains//:all` only as a dev dependency and its toolchain type is an alias to `@rules_dx//go:toolchain_type`, whose toolchains `@rules_dx//toolchains/go` registers: one per platform that runs a Go SDK. Each names an alias in the hub, which picks the first SDK that `@rules_go//go/toolchain:sdk_name` and `sdk_version` accept, so a build without Go targets fetches neither the hub nor an SDK for toolchain resolution. A `go_toolchain` states the exec platform of its SDK, because a toolchain behind an alias is not told which one toolchain resolution chose. When no SDK for the chosen exec platform matches the two flags, or Go does not support the target platform, a stand-in toolchain is resolved: the Go rules fail with its message instead of trying another exec platform, and an aspect with an optional Go toolchain still analyses a target built for such a platform. An SDK for an exec platform outside `toolchains` in `go/lang.json` needs `register_toolchains("@go_toolchains//:all")` in the root module. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -51,7 +51,10 @@ use_repo(
+     "io_bazel_rules_nogo",
+ )
+ 
+-register_toolchains("@go_toolchains//:all")
++register_toolchains(
++    "@go_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ bazel_dep(name = "gazelle", version = "0.51.3")
+ 
+diff --git a/go/BUILD.bazel b/go/BUILD.bazel
+--- a/go/BUILD.bazel
++++ b/go/BUILD.bazel
+@@ -37,8 +37,9 @@ filegroup(
+     visibility = ["//visibility:public"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "toolchain",
++    actual = "@@//go:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/go/private/bazel_toolchains.bzl b/go/private/bazel_toolchains.bzl
+--- a/go/private/bazel_toolchains.bzl
++++ b/go/private/bazel_toolchains.bzl
+@@ -166,3 +166,60 @@ def declare_bazel_toolchains(
+             ],
+             toolchain = go_toolchain_repo + "//:go_" + p.name + "-impl",
+         )
++
++def _no_go_toolchain_impl(_ctx):
++    return [platform_common.ToolchainInfo(
++        missing = "No Go toolchain: Go does not support the target platform, or no Go SDK for the exec platform matches " +
++                  "@rules_go//go/toolchain:sdk_name and @rules_go//go/toolchain:sdk_version.",
++    )]
++
++_no_go_toolchain = rule(
++    implementation = _no_go_toolchain_impl,
++    doc = "Stands in for a Go toolchain that does not exist, so that only the Go rules fail and not a rule or an aspect for which the toolchain is optional.",
++)
++
++def declare_exec_platform_toolchains(sdks):
++    """Declares `exec_<goos>_<goarch>` for each exec platform that has an SDK.
++
++    It is the toolchain of the first SDK for that exec platform that
++    //go/toolchain:sdk_name and //go/toolchain:sdk_version accept, in the order
++    the toolchains above are registered in. `@rules_dx//toolchains/go` registers
++    these names, so that a build without Go loads neither this module nor the
++    repository of the SDK toolchains.
++
++    Args:
++        sdks: (prefix, goos, goarch, repository name) of each SDK, with the
++            prefix given to declare_bazel_toolchains.
++    """
++    by_exec_platform = {}
++    for prefix, goos, goarch, repo in sdks:
++        by_exec_platform.setdefault("exec_{}_{}".format(goos, goarch), []).append((prefix, repo))
++
++    _no_go_toolchain(name = "no_go_toolchain")
++
++    for exec_platform, candidates in by_exec_platform.items():
++        for i, (prefix, repo) in enumerate(candidates):
++            name = "{}_{}".format(exec_platform, i) if i else exec_platform
++            otherwise = ":{}_{}".format(exec_platform, i + 1) if i + 1 < len(candidates) else ":no_go_toolchain"
++            native.alias(
++                name = name,
++                actual = select({
++                    ":" + prefix + "sdk_name_setting": ":" + name + "_named",
++                    "//conditions:default": otherwise,
++                }),
++            )
++            native.alias(
++                name = name + "_named",
++                actual = select({
++                    ":" + prefix + "sdk_version_setting": ":" + name + "_sdk",
++                    "//conditions:default": otherwise,
++                }),
++            )
++            native.alias(
++                name = name + "_sdk",
++                actual = select({
++                    Label("//go/platform:" + p.name): "@{}//:go_{}-impl".format(repo, p.name)
++                    for p in PLATFORMS
++                    if not p.cgo
++                } | {"//conditions:default": ":no_go_toolchain"}),
++            )
+diff --git a/go/private/context.bzl b/go/private/context.bzl
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -1098,6 +1098,8 @@ def cgo_context_data_impl(ctx):
+ 
+ def _go_config_impl(ctx):
+     toolchain = ctx.toolchains[GO_TOOLCHAIN]
++    if hasattr(toolchain, "missing"):
++        fail(toolchain.missing)
+ 
+     pgo_profiles = ctx.attr.pgoprofile.files.to_list()
+     if len(pgo_profiles) > 2:
+diff --git a/go/private/go_toolchain.bzl b/go/private/go_toolchain.bzl
+--- a/go/private/go_toolchain.bzl
++++ b/go/private/go_toolchain.bzl
+@@ -101,8 +101,13 @@ go_toolchain = rule(
+     provides = [platform_common.ToolchainInfo],
+ )
+ 
+-def declare_go_toolchains(exec_goos, sdk, builder, pack, covdata):
+-    """Declares go_toolchain targets for each platform."""
++def declare_go_toolchains(exec_goos, exec_compatible_with, sdk, builder, pack, covdata):
++    """Declares go_toolchain targets for each platform.
++
++    `exec_compatible_with` holds the exec platform of the tools to the one the SDK
++    runs on: a toolchain reached through an alias is not told which exec platform
++    toolchain resolution chose.
++    """
+     for p in PLATFORMS:
+         if p.cgo:
+             # Don't declare separate toolchains for cgo_on / cgo_off.
+@@ -119,6 +124,7 @@ def declare_go_toolchains(exec_goos, sdk, builder, pack, covdata):
+             name = "go_" + p.name + "-impl",
+             goos = p.goos,
+             goarch = p.goarch,
++            exec_compatible_with = exec_compatible_with,
+             sdk = sdk,
+             builder = builder,
+             pack = pack,
+diff --git a/go/private/sdk.bzl b/go/private/sdk.bzl
+--- a/go/private/sdk.bzl
++++ b/go/private/sdk.bzl
+@@ -261,6 +261,7 @@ def go_toolchains_single_definition(ctx, *, prefix, goos, goarch, sdk_repo, sdk_
+     return struct(
+         loads = loads,
+         chunks = chunks,
++        sdk = (prefix, goos, goarch, sdk_repo),
+     )
+ 
+ def go_toolchains_build_file_content(
+@@ -275,11 +276,12 @@ def go_toolchains_build_file_content(
+         fail("all lists must have the same length")
+ 
+     loads = [
+-        """load("@io_bazel_rules_go//go/private:bazel_toolchains.bzl", "declare_bazel_toolchains")""",
++        """load("@io_bazel_rules_go//go/private:bazel_toolchains.bzl", "declare_bazel_toolchains", "declare_exec_platform_toolchains")""",
+     ]
+     chunks = [
+         """package(default_visibility = ["//visibility:public"])""",
+     ]
++    sdks = []
+ 
+     for i in range(len(geese)):
+         definition = go_toolchains_single_definition(
+@@ -293,6 +295,9 @@ def go_toolchains_build_file_content(
+         )
+         loads.extend(definition.loads)
+         chunks.extend(definition.chunks)
++        sdks.append(definition.sdk)
++
++    chunks.append("declare_exec_platform_toolchains({})\n".format(repr(sdks)))
+ 
+     return "\n".join(loads + chunks)
+ 
+diff --git a/go/private/sdk_build_defs.bzl b/go/private/sdk_build_defs.bzl
+--- a/go/private/sdk_build_defs.bzl
++++ b/go/private/sdk_build_defs.bzl
+@@ -107,6 +107,7 @@ def define_sdk_repository_targets(
+     declare_go_toolchains(
+         builder = ":builder_reset",
+         covdata = ":covdata_reset",
++        exec_compatible_with = exec_compatible_with,
+         exec_goos = goos,
+         pack = ":pack_reset",
+         sdk = ":go_sdk",

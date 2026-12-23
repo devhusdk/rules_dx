@@ -120,7 +120,7 @@ diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
  COMPILATION_MODE_TO_MODE = {
      "dbg": "debug",
      "fastbuild": "debug",
-@@ -47,6 +49,10 @@ ATTRS = {
+@@ -55,6 +57,10 @@ ATTRS = {
          doc = "The build mode setting for the host configuration.",
          mandatory = True,
      ),
@@ -131,7 +131,7 @@ diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
      "use_cc_common_link": attr.label(
          doc = "Whether to use cc_common.link to link zig binaries and shared libraries.",
          mandatory = True,
-@@ -106,6 +112,10 @@ def _resolve_mode(ctx, mode):
+@@ -130,6 +136,10 @@ def _resolve_mode(ctx, mode):
      if mode != "auto":
          return mode
  
@@ -161,7 +161,7 @@ diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
      host_mode = ":host_mode",
      host_threaded = ":host_threaded",
      host_use_cc_common_link = ":host_use_cc_common_link",
-@@ -55,6 +57,13 @@ string_flag(
+@@ -97,6 +99,13 @@ string_flag(
      visibility = ["//zig/config/mode:__pkg__"],
  )
  

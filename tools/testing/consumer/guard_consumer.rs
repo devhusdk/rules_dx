@@ -2,6 +2,8 @@ extern crate alloc;
 
 use alloc::collections::BTreeSet;
 use dx_nested::compose::compose_consumer;
+use dx_tool_sys::fs::remove_tree;
+use prebuilt_guard::{guard_aspects, wrapper_bzl};
 use serde_json::{Value, json};
 use std::env;
 use std::fs;
@@ -31,7 +33,11 @@ fn resolvers(langs: &[&str]) -> Vec<String> {
     roots.into_iter().collect()
 }
 
-fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Value, String> {
+fn guard_consumer(
+    snapshot: &str,
+    langs: &[&str],
+    scratch: &Path,
+) -> Result<(Value, BTreeSet<String>), String> {
     let composed = compose_consumer(snapshot, langs, scratch)?;
     for (rel, text) in &composed.files {
         let path = scratch.join(rel);
@@ -41,41 +47,51 @@ fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Valu
         fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     let tree = dx_adopt::SourceTree::settled(scratch);
-    let mut marks = dx_adopt::file_extensions(&tree);
-    marks.extend(dx_adopt::content_marks(&tree));
-    Ok(json!({
+    let mut marks = dx_adopt::file_extensions(&tree).map_err(|error| error.to_string())?;
+    let content = dx_adopt::content_marks(&tree).map_err(|error| error.to_string())?;
+    marks.extend(content.found);
+    let table = json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),
         "langs": langs,
-        "marks": marks,
         "resolvers": resolvers(langs),
-    }))
+    });
+    Ok((table, marks))
 }
 
-fn run(out: &str, snapshot: &str, langs: &[&str]) -> Result<(), String> {
+fn read(path: &str) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn run(
+    out: &str,
+    wrapper: &str,
+    snapshot: &str,
+    inputs: &str,
+    langs: &[&str],
+) -> Result<(), String> {
     let scratch = Path::new(out).with_extension("tree");
-    if scratch.exists() {
-        fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    }
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    let text = fs::read_to_string(snapshot).map_err(|error| format!("{snapshot}: {error}"))?;
-    let table = guard_consumer(&text, langs, &scratch)?;
-    fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))
+    let (table, marks) = guard_consumer(&read(snapshot)?, langs, &scratch)?;
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
+    fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))?;
+    let (check, docs) = guard_aspects(&read(inputs)?, &marks)?;
+    fs::write(wrapper, wrapper_bzl(&check, &docs)).map_err(|error| format!("{wrapper}: {error}"))
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [out, snapshot, langs @ ..] = args.as_slice() else {
+    let [out, wrapper, snapshot, inputs, langs @ ..] = args.as_slice() else {
         writeln!(
             io::stderr().lock(),
-            "usage: guard_consumer <out.json> <consumer.json> <lang>..."
+            "usage: guard_consumer <out.json> <wrapper.bzl> <consumer.json> <guard_inputs.json> <lang>..."
         )
         .unwrap_or_default();
         return ExitCode::FAILURE;
     };
     let names: Vec<&str> = langs.iter().map(String::as_str).collect();
-    match run(out, snapshot, &names) {
+    match run(out, wrapper, snapshot, inputs, &names) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             writeln!(io::stderr().lock(), "guard_consumer: {error}").unwrap_or_default();
@@ -134,16 +150,10 @@ mod tests {
             "go/tests/consumer/consumer.MODULE.bazel": "module(name = \"m\")\n"
         }"#;
         let dir = dx_test_scratch::tempdir("dx-guard-consumer-");
-        let table = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
-        let marks: Vec<&str> = table["marks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        assert!(marks.contains(&".go"), "{marks:?}");
-        assert!(marks.contains(&".bazel"), "{marks:?}");
-        assert!(marks.contains(&".patch"), "{marks:?}");
+        let (table, marks) = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
+        for mark in [".go", ".bazel", ".patch"] {
+            assert!(marks.contains(mark), "{mark} in {marks:?}");
+        }
         assert_eq!(table["langs"], json!(["go"]));
         assert_eq!(
             table["consumer"]["files"]["main.go"].as_str(),

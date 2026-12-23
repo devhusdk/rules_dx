@@ -1,10 +1,10 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::cmp::Ordering;
 use core::fmt;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use dx_semver::Version;
 use serde_json::{Value, json};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,107 +18,10 @@ const MEMBER_LIMIT: u64 = 8 << 20;
 const ROUNDS: usize = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Version {
-    numbers: [u64; 3],
-    pre: Option<String>,
-}
-
-impl Version {
-    fn parse(input: &str) -> Option<Self> {
-        let text = input.split('+').next()?;
-        let (core, pre) = match text.split_once('-') {
-            Some((core, pre)) => (core, Some(pre.to_owned())),
-            None => (text, None),
-        };
-        let mut numbers = [0; 3];
-        let mut parts = core.split('.');
-        for slot in &mut numbers {
-            match parts.next() {
-                Some(part) => *slot = part.parse().ok()?,
-                None => break,
-            }
-        }
-        if parts.next().is_some() {
-            return None;
-        }
-        Some(Self { numbers, pre })
-    }
-}
-
-impl Ord for Version {
-    fn clamp(self, min: Self, max: Self) -> Self
-    where
-        Self: Sized,
-    {
-        assert!(min <= max);
-        if self < min {
-            min
-        } else if self > max {
-            max
-        } else {
-            self
-        }
-    }
-
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.numbers.cmp(&other.numbers).then_with(|| {
-            match (self.pre.as_ref(), other.pre.as_ref()) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(_), None) => Ordering::Less,
-                (Some(left_value), Some(second)) => left_value.cmp(second),
-            }
-        })
-    }
-
-    fn max(self, other: Self) -> Self
-    where
-        Self: Sized,
-    {
-        if self > other { self } else { other }
-    }
-
-    fn min(self, other: Self) -> Self
-    where
-        Self: Sized,
-    {
-        if self <= other { self } else { other }
-    }
-}
-
-impl PartialOrd for Version {
-    fn ge(&self, other: &Self) -> bool {
-        matches!(
-            self.partial_cmp(other),
-            Some(Ordering::Greater | Ordering::Equal)
-        )
-    }
-
-    fn gt(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Greater))
-    }
-
-    fn le(&self, other: &Self) -> bool {
-        matches!(
-            self.partial_cmp(other),
-            Some(Ordering::Less | Ordering::Equal)
-        )
-    }
-
-    fn lt(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Less))
-    }
-
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 enum Bound {
     Any,
     Cmp(&'static str, Version),
-    Compatible(Version, usize),
+    Compatible(Version),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,17 +41,10 @@ impl Range {
                 "<" => version < wanted,
                 _ => version == wanted,
             },
-            Bound::Compatible(wanted, parts) => {
-                let keep = if *parts >= 3 { 2 } else { 1 };
-                version >= wanted && version.numbers.get(..keep) == wanted.numbers.get(..keep)
+            Bound::Compatible(wanted) => {
+                let keep = if wanted.parts() >= 3 { 2 } else { 1 };
+                version >= wanted && version.same_prefix(wanted, keep)
             }
-        })
-    }
-
-    fn names_prerelease(&self) -> bool {
-        self.bounds.iter().any(|bound| match bound {
-            Bound::Any => false,
-            Bound::Cmp(_, version) | Bound::Compatible(version, _) => version.pre.is_some(),
         })
     }
 
@@ -174,9 +70,9 @@ impl Range {
             } else {
                 rest
             };
-            let version = Version::parse(version_text).ok_or_else(bad)?;
+            let version = Version::parse(version_text).ok().ok_or_else(bad)?;
             bounds.push(match op {
-                "~>" => Bound::Compatible(version, version_text.split('.').count()),
+                "~>" => Bound::Compatible(version),
                 ">=" => Bound::Cmp(">=", version),
                 "<=" => Bound::Cmp("<=", version),
                 ">" => Bound::Cmp(">", version),
@@ -212,6 +108,7 @@ impl fmt::Debug for Dub<'_> {
 
 #[derive(Clone)]
 struct Described {
+    kept: bool,
     nested: BTreeMap<String, Vec<Range>>,
     package: Package,
 }
@@ -291,6 +188,7 @@ impl<'input> Dub<'input> {
         let extra = library_extra(&imports, &srcs, &string_imports);
         let nested = parse_dependencies(&manifest).map_err(|error| failed(error.to_string()))?;
         Ok(Described {
+            kept: false,
             nested: nested.clone(),
             package: Package {
                 name: name.to_owned(),
@@ -327,13 +225,9 @@ impl<'input> Dub<'input> {
         selected: Option<&str>,
         listed: &mut BTreeMap<String, Vec<(Version, String)>>,
     ) -> Result<String, Error> {
-        let prerelease = ranges.iter().any(Range::names_prerelease);
-        let allowed = |version: &Version| {
-            (prerelease || version.pre.is_none())
-                && ranges.iter().all(|range| range.allows(version))
-        };
+        let allowed = |version: &Version| ranges.iter().all(|range| range.allows(version));
         if let Some(text) = selected
-            && Version::parse(text).is_some_and(|version| allowed(&version))
+            && Version::parse(text).is_ok_and(|version| allowed(&version))
         {
             return Ok(text.to_owned());
         }
@@ -344,7 +238,7 @@ impl<'input> Dub<'input> {
         candidates
             .iter()
             .filter(|entry| allowed(&entry.0))
-            .max_by(|left_value, second| left_value.0.cmp(&second.0))
+            .max_by_key(|entry| (!entry.0.is_prerelease(), &entry.0))
             .map(|entry| entry.1.clone())
             .ok_or_else(|| {
                 let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
@@ -365,7 +259,7 @@ impl<'input> Dub<'input> {
             serde_json::from_slice(&body).map_err(|error| Error::new(format!("{url}: {error}")))?;
         Ok(list
             .into_iter()
-            .filter_map(|text| Some((Version::parse(&text)?, text)))
+            .filter_map(|text| Some((Version::parse(&text).ok()?, text)))
             .collect())
     }
 }
@@ -393,6 +287,7 @@ impl Resolver for Dub<'_> {
         let mut listed = BTreeMap::new();
         let mut described: BTreeMap<(String, String), Described> = BTreeMap::new();
         let mut chosen: BTreeMap<String, String> = BTreeMap::new();
+        let mut settled = false;
         for _ in 0..ROUNDS {
             let mut wanted: BTreeMap<String, Vec<Range>> = root.clone();
             let mut queue: Vec<String> = root.keys().cloned().collect();
@@ -430,6 +325,7 @@ impl Resolver for Dub<'_> {
                 if let Entry::Vacant(err) = described.entry(key) {
                     let entry = match old.and_then(|lock| unchanged(lock, name, &version)) {
                         Some(package) => Described {
+                            kept: true,
                             nested: package
                                 .deps
                                 .iter()
@@ -444,9 +340,27 @@ impl Resolver for Dub<'_> {
                 let _unused12 = next.insert(name.clone(), version);
             }
             if next == chosen {
-                break;
+                settled = true;
+                for (key, entry) in &mut described {
+                    if entry.kept
+                        && next.get(&key.0) == Some(&key.1)
+                        && old.is_some_and(|lock| dependency_moved(lock, &entry.package, &next))
+                    {
+                        entry.nested = self.describe(&key.0, &key.1)?.nested;
+                        entry.kept = false;
+                        settled = false;
+                    }
+                }
+                if settled {
+                    break;
+                }
             }
             chosen = next;
+        }
+        if !settled {
+            return Err(Error::new(
+                "the requirements do not settle on one version each",
+            ));
         }
         let state = selections_text(&chosen);
         fs::write(scratch.set().join(&self.state), state)
@@ -641,6 +555,13 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
     )
     .map_err(|error| error.to_string())?;
     Ok(members)
+}
+
+fn dependency_moved(old: &Lock, package: &Package, chosen: &BTreeMap<String, String>) -> bool {
+    package.deps.iter().any(|dep| {
+        let locked = old.packages.iter().find(|locked| locked.name == *dep);
+        locked.map(|found| &found.version) != chosen.get(dep)
+    })
 }
 
 fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {

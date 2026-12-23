@@ -4,8 +4,8 @@ load("@rules_dart//dart:providers.bzl", "DartCompileInfo")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
 visibility(["//deploy/tests/fixtures/pub_package"])
@@ -56,12 +56,14 @@ def _pub_config_impl(ctx):
             ctx.attr._dart[DefaultInfo].default_runfiles,
         ])
         flutter = ctx.toolchains[FLUTTER_TOOLCHAIN]
-        if flutter:
+        flutter_kernels = ctx.files._flutter_dart_apitool
+        if flutter and flutter_kernels:
             sdk = flutter.flutter_sdk_info
+            values["flutter_apitool_rloc"] = rlocation_path(ctx, flutter_kernels[0])
             values["flutter_dart_rloc"] = rlocation_path(ctx, sdk.dart)
             values["flutter_root_rloc"] = rlocation_path(ctx, ctx.file._flutter_version_manifest)
             runfiles = runfiles.merge(ctx.runfiles(
-                files = [ctx.file._flutter_version_manifest],
+                files = [ctx.file._flutter_version_manifest] + flutter_kernels,
                 transitive_files = depset(
                     ctx.files._flutter_root,
                     transitive = [sdk.tool_files],
@@ -93,6 +95,10 @@ _pub_config = rule(
             cfg = "exec",
             providers = [DartCompileInfo],
         ),
+        "_flutter_dart_apitool": attr.label(
+            default = Label("//dart/private/tools/dart_apitool:flutter_dart_apitool"),
+            cfg = "exec",
+        ),
         "registry_url": attr.string(
             doc = "HTTPS URL of the pub server.",
             mandatory = True,
@@ -123,23 +129,15 @@ def pub_deploy(name, srcs, package = "", version = "", registry_url = PUB_DEFAUL
     if api_error != "":
         fail(api_error + " (in " + native.package_name() + ":" + name + ")")
 
-    config_target = name + "_config"
     _pub_config(
-        name = config_target,
+        name = name + "_config",
         api_baseline = api_baseline,
         api_compat = api_compat,
         registry_url = registry_url,
         srcs = srcs,
         package_name = pkg,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, srcs) | attrs)
-    )
+    tool_deployment(name, srcs, build_mode, sbom, size_budget, attrs)

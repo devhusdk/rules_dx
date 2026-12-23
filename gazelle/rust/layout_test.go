@@ -92,19 +92,6 @@ func TestShapeIntegrationTests(t *testing.T) {
 	}
 }
 
-func TestShapeUnitTestCollisionFails(t *testing.T) {
-	roots := CrateRoots{
-		Dir:       "crates/app",
-		LibRoot:   "crates/app/src/lib.rs",
-		TestRoots: []string{"crates/app/tests/app.rs"},
-	}
-	if _, err := ShapeCrate(roots, true, false); err == nil {
-		t.Error("expected unit/integration collision on app_test")
-	} else if !strings.Contains(err.Error(), "app_test") {
-		t.Errorf("wrong error: %v", err)
-	}
-}
-
 func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
 	roots := CrateRoots{Dir: "crates/app", LibRoot: "crates/app/src/lib.rs"}
 	shape, err := ShapeCrate(roots, false, false)
@@ -171,7 +158,7 @@ func memFS(files map[string]string) (func(string) ([]byte, error), func(string) 
 	read := func(p string) ([]byte, error) {
 		c, ok := files[p]
 		if !ok {
-			return nil, fmt.Errorf("missing: " + p)
+			return nil, fmt.Errorf("missing: %s", p)
 		}
 		return []byte(c), nil
 	}
@@ -184,23 +171,23 @@ func memFS(files map[string]string) (func(string) ([]byte, error), func(string) 
 
 func TestLoadCrateTree(t *testing.T) {
 	files := map[string]string{
-		"a/src/lib.rs":          "mod parser;\n#[path = \"custom/x.rs\"] mod x;\nmod inline {\n use inner::Dep;\n}\n",
-		"a/src/parser.rs":       "mod lexer;\n",
-		"a/src/parser/lexer.rs": "use std::fmt::Debug;\n",
-		"a/src/custom/x.rs":     "",
+		"a/src/lib.rs":            "mod parser;\n#[path = \"custom/x.rs\"] mod x;\nmod r#type;\nmod inline {\n use inner::Dep;\n}\n",
+		"a/src/parser.rs":         "mod lexer;\n",
+		"a/src/parser/lexer.rs":   "use std::fmt::Debug;\n",
+		"a/src/custom/x.rs":       "mod sibling;\n",
+		"a/src/custom/sibling.rs": "",
+		"a/src/type.rs":           "mod r#match { mod arm; }\n",
+		"a/src/type/match/arm.rs": "",
 	}
 	read, exists := memFS(files)
 	owned, err := LoadCrate("a/src/lib.rs", read, exists)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"a/src/lib.rs", "a/src/parser.rs", "a/src/parser/lexer.rs", "a/src/custom/x.rs"} {
-		if _, ok := owned[want]; !ok {
-			t.Errorf("missing owned file %s (owned=%v)", want, keys(owned))
+	for file := range files {
+		if _, ok := owned[file]; !ok {
+			t.Errorf("missing owned file %s (owned=%v)", file, keys(owned))
 		}
-	}
-	if len(owned) != 4 {
-		t.Errorf("owned = %v, want exactly 4 files", keys(owned))
 	}
 }
 

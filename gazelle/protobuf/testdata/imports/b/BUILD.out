@@ -1,0 +1,22 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+
+genrule(
+    name = "gen",
+    outs = ["gen.proto"],
+    cmd = "touch $@",
+)
+
+proto_library(
+    name = "b_proto",
+    srcs = [
+        "b.proto",
+        ":gen",
+    ],
+    option_deps = [
+        # gen.proto imports it.
+        "//hand:opt",
+        "//options:options_proto",
+    ],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)

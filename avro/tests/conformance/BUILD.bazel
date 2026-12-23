@@ -54,7 +54,7 @@ dx_conformance_suite(
         "format_source": "format_dirty.avsc",
         "format_subject": avro_format_subject,
         "lint_dirty": ":lint_dirty",
-        "lint_line": 1,
+        "lint_line": 0,
         "lint_rule": "error",
         "lint_source": "lint_dirty.avsc",
     },
@@ -62,18 +62,20 @@ dx_conformance_suite(
 
 avro_cc_library(
     name = "conformance_cc",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 avro_java_library(
     name = "conformance_java",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

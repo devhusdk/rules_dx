@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -15,9 +16,9 @@ float Uniform(uint32_t* state) {
 }
 
 bool Saxpy(const char* name, int n, float a, uint32_t seed) {
-  std::vector<float> x(n);
-  std::vector<float> y(n);
-  for (int i = 0; i < n; ++i) {
+  std::vector<float> x(static_cast<size_t>(n));
+  std::vector<float> y(x.size());
+  for (size_t i = 0; i < x.size(); ++i) {
     x[i] = Uniform(&seed);
     y[i] = Uniform(&seed);
   }

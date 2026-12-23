@@ -232,9 +232,8 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)
 	}
-	for _, msg := range checkAndroid(args) {
-		l.fail(common.InPackage(args.Rel), "%s", msg)
-	}
+	checkAndroid(args, l.fail)
+	checkRemoved(args, l.fail)
 	if args.Config != nil {
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
@@ -244,4 +243,25 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 		l.manifest.Record(args, language.GenerateResult{})
 	}
 	return language.GenerateResult{}
+}
+
+func checkRemoved(args language.GenerateArgs, fail common.FailFunc) {
+	if args.File == nil {
+		return
+	}
+	kinds := make(map[string]rule.KindInfo)
+	removed := make(map[string]bool)
+	for _, r := range args.OtherEmpty {
+		kinds[r.Kind()] = rule.KindInfo{}
+		removed[r.Kind()+"\x00"+r.Name()] = true
+	}
+	defer common.OriginalKinds(args, kinds)()
+	for _, r := range args.File.Rules {
+		if !removed[r.Kind()+"\x00"+r.Name()] || r.ShouldKeep() {
+			continue
+		}
+		for _, src := range common.BrokenSourceLinks(args, r) {
+			fail(common.InPackage(args.Rel), "%s: //%s:%s lists %s, a link that leads to no file; repair the link, or delete it with the rule", languageName, args.Rel, r.Name(), src)
+		}
+	}
 }

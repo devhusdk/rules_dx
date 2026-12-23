@@ -7,7 +7,7 @@ visibility(["//core/tests", "//fortran/private", "//fortran/tests"])
 
 _PINS = DATA
 
-FLANG_VERSION = _PINS["version"]
+FLANG = _PINS["archives"]["flang"]
 
 FLANG_RT = _PINS["archives"]["flang_rt"]
 

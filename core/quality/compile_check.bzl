@@ -1,6 +1,6 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
@@ -25,7 +25,7 @@ _LDC_DROP_PREFIXES = ["-of", "-od", "-op", "-H", "-X", "-D", "-deps", "-makedeps
 _LDC_DROP = ["-c", "-lib", "-shared", "-oq", "-cov"]
 
 def _fail(message):
-    return struct(argv = [], steps = [], error = message, source = "", staged = [])
+    return struct(argv = [], error = message, source = "", staged = [])
 
 def flang_check_argv(argv, scratch):
     """Rewrites a flang compile command line into its -fsyntax-only form."""
@@ -187,15 +187,11 @@ _OCAML_FLAGS = ["-stop-after", "typing", "-error-style", "short", "-color", "nev
 def _basename(path):
     return path.rpartition("/")[2]
 
-def _stem(path):
-    return _basename(path).rpartition(".")[0]
-
 def ocaml_check_argv(argv, scratch):
-    """Rewrites an ocamlc or ocamlopt compile command line into check-only steps."""
+    """Rewrites an ocamlc or ocamlopt compile command line into its check-only form."""
     if len(argv) == 0:
         return _fail("the compile action has an empty command line")
     common = []
-    positional = []
     impl = ""
     intf = ""
     output = ""
@@ -223,7 +219,7 @@ def ocaml_check_argv(argv, scratch):
         elif arg in _OCAML_DROP:
             continue
         elif arg.endswith(".ml") or arg.endswith(".mli"):
-            positional.append(arg)
+            return _fail("the source " + arg + " has no -impl or -intf")
         else:
             common.append(arg)
     if take != "":
@@ -232,28 +228,11 @@ def ocaml_check_argv(argv, scratch):
         return _fail("expected exactly one -c in the compile action")
     if scratch == "":
         return _fail("the OCaml replay needs a scratch directory")
-    head = [argv[0]] + _OCAML_FLAGS
-    ext = ".cmx" if "ocamlopt" in _basename(argv[0]) else ".cmo"
-    if impl != "" and intf == "" and len(positional) == 0 and output != "":
-        steps = [head + common + ["-c", "-impl", impl, "-o", scratch + "/" + _basename(output)]]
-        staged = [impl]
-    elif intf != "" and impl == "" and len(positional) == 0 and output != "":
-        steps = [head + common + ["-c", "-intf", intf, "-o", scratch + "/" + _stem(output) + ".cmi"]]
-        staged = [intf]
-    elif impl == "" and intf == "" and output == "" and len(positional) == 2 and positional[0].endswith(".mli") and positional[1].endswith(".ml"):
-        mli = positional[0]
-        ml = positional[1]
-        module = _stem(ml)
-        if _stem(mli) != module:
-            return _fail("the signature " + mli + " and the implementation " + ml + " name different modules")
-        steps = [
-            head + common + ["-c", "-intf", mli, "-o", scratch + "/" + module + ".cmi"],
-            head + ["-I", scratch] + common + ["-c", "-impl", ml, "-o", scratch + "/" + module + ext],
-        ]
-        staged = [mli, ml]
-    else:
-        return _fail("the compile action has an unsupported shape (sources: %s, -impl: %s, -intf: %s, -o: %s)" % (positional, impl, intf, output))
-    return struct(argv = steps[0], steps = steps, error = "", source = staged[-1], staged = staged)
+    if (impl == "") == (intf == "") or output == "":
+        return _fail("the compile action has an unsupported shape (-impl: %s, -intf: %s, -o: %s)" % (impl, intf, output))
+    source = impl or intf
+    check = [argv[0]] + _OCAML_FLAGS + common + ["-c", "-impl" if impl else "-intf", source, "-o", scratch + "/" + _basename(output)]
+    return struct(argv = check, error = "", source = source, staged = [source])
 
 def ocaml_aliases(staged, owned):
     """Maps staged source paths in compiler messages back to the files a target owns."""
@@ -267,6 +246,12 @@ def ocaml_aliases(staged, owned):
                 break
     return out
 
+def replay_requirements(argv):
+    """Returns the execution requirements a replay of the command line argv needs."""
+
+    # Why: Bazel does not expose the requirements of an action, and the paths in a path mapped command line exist only in a path mapped replay.
+    return {"supports-path-mapping": ""} if any(["bazel-out/cfg/" in arg for arg in argv]) else {}
+
 def zig_replayable(argv):
     """Whether a Zig action compiles a root module; relink actions (e.g. bc to .a) do not."""
     for arg in argv or []:
@@ -277,7 +262,6 @@ def zig_replayable(argv):
     return False
 
 _SPECS = {
-    "CompileOCamlExecModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
     "CompileOCamlModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
     "CompileOcamlSignature": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
     "Dcompile": struct(tool = "ldc", rewrite = ldc_check_argv, scratch = ""),
@@ -346,34 +330,31 @@ def _compile_check_impl(target, ctx):
         rewritten = spec.rewrite(list(argv), scratch)
         if rewritten.error != "":
             fail("compile_check: " + str(target.label) + ": " + rewritten.error)
-        steps = getattr(rewritten, "steps", None) or [rewritten.argv]
-        command = [log.path, status.path] + options + getattr(rewritten, "options", [])
+        outs = ctx.actions.args()
+        outs.add_all([log, status])
+        command = options + getattr(rewritten, "options", [])
         source = rewritten.source
         if spec.tool == "ghc":
-            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".lhs"))]
+            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".hsc", ".lhs"))]
             if len(srcs) == 0:
-                fail("compile_check: " + str(target.label) + ": no .hs or .lhs source")
+                fail("compile_check: " + str(target.label) + ": no .hs, .hsc or .lhs source")
             source = srcs[0]
         if spec.tool == "ocaml":
             files = ctx.rule.files
             owned = [f.path for f in getattr(files, "struct", []) + getattr(files, "sig", []) + getattr(files, "src", []) if f.path.endswith(".ml") or f.path.endswith(".mli")]
             for pair in ocaml_aliases(rewritten.staged, owned):
                 command += ["--alias", pair[0], pair[1]]
-        command.append("--")
-        for n in range(len(steps)):
-            if n > 0:
-                command.append("--dx-next--")
-            command += steps[n]
+        command += ["--"] + rewritten.argv
         ctx.actions.run(
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,
             executable = ctx.executable._dx,
-            arguments = ["compile_check"] + command,
+            arguments = ["compile_check", outs] + command,
             inputs = action.inputs,
             outputs = outputs + [log, status],
             env = action.env,
-            execution_requirements = getattr(action, "execution_info", None) or {},
-            resource_set = dx_heavy_resources,
+            execution_requirements = replay_requirements(argv),
+            resource_set = dx_syntax_resources,
         )
         diagnostics.append(log)
         statuses.append(status)

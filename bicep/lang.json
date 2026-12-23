@@ -39,17 +39,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "bicep_library",
-    "bicep_registry_module"
-  ],
   "quality": {
     "bzl": "bicep/private/quality:bicep.bzl",
-    "classes": [
-      "bicep"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "bicep"
       ],
@@ -64,13 +56,9 @@
       ".bicep",
       ".bicepparam"
     ],
-    "aspects": {
-      "format": [
-        "real_bicep_format_aspect"
-      ],
-      "lint": [
-        "real_bicep_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   }
 }

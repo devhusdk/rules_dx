@@ -1,11 +1,12 @@
 use crate::bazelisk::Bazelisk;
 use crate::git;
-use crate::host::{DiskSpace, Host, Processes, Seen, Server, resolved, same_path};
+use crate::host::{DiskSpace, Host, Processes, Seen, Server, UnseenServers, resolved, same_path};
 use crate::ops::{self, AddRequest, State};
 use crate::pool::{BusyHold, Pool, Who, hold_busy_at};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use core::cell::Cell;
+use core::iter;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
@@ -14,12 +15,17 @@ use dx_atomic_fs::lease::SharedLease;
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::{SIGKILL, signal};
 use dx_path::state;
+#[cfg(target_os = "linux")]
+use dx_process_core::procs;
+use dx_test_wait::time_left;
+#[cfg(target_os = "linux")]
+use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(target_os = "linux")]
-use std::io::BufReader;
+use std::os::unix::ffi::OsStringExt as _;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -56,20 +62,26 @@ pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=1800";
 
 pub(crate) const STALE: u64 = 1_000_000;
 
+pub(crate) type Work = fn(&Path);
+
+pub(crate) type HostHook = Box<dyn FnOnce(&FakeHost) + Send>;
+
 pub(crate) struct FakeHost {
     pub alive: Mutex<BTreeSet<u32>>,
     pub base_used: Mutex<BTreeMap<PathBuf, u64>>,
     pub bazelisk: Mutex<Option<Bazelisk>>,
     pub blind: AtomicBool,
+    pub collects: AtomicBool,
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
     pub disk_cache: Mutex<Option<PathBuf>>,
     pub disk_calls: Mutex<Vec<PathBuf>>,
     pub disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
-    pub doubtful: AtomicBool,
+    pub doubtful: Arc<AtomicBool>,
     pub edit_on_scan: Mutex<Option<PathBuf>>,
     pub footprint: Mutex<BTreeMap<u32, u64>>,
+    pub hidden: Arc<Mutex<BTreeSet<u32>>>,
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
     pub linger: Mutex<Option<Duration>>,
     pub pauses: AtomicU64,
@@ -79,11 +91,15 @@ pub(crate) struct FakeHost {
     pub slot_rc: Mutex<Vec<String>>,
     pub slot_rc_reads: Mutex<Vec<String>>,
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
+    pub on_alive_check: Mutex<Option<(u32, HostHook)>>,
+    pub on_move: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub on_slot_rc: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub probed: Mutex<Vec<bool>>,
-    pub ps_missing: AtomicBool,
+    pub ps_missing: Arc<AtomicBool>,
+    pub remembered: Mutex<Vec<PathBuf>>,
     pub root_scans: AtomicU64,
     pub roots: Mutex<Vec<PathBuf>>,
     #[cfg(target_os = "linux")]
@@ -98,7 +114,8 @@ pub(crate) struct FakeHost {
     pub stop_after_shutdowns: Mutex<Option<(usize, i32)>>,
     pub stopped: Mutex<Vec<u32>>,
     pub stubborn: Mutex<BTreeSet<u32>>,
-    pub stuck: Mutex<BTreeSet<PathBuf>>,
+    pub stuck: Arc<Mutex<BTreeSet<PathBuf>>>,
+    pub unseen: Mutex<UnseenServers>,
     pub used: Mutex<BTreeMap<u32, Option<u64>>>,
 }
 
@@ -119,6 +136,14 @@ impl FakeHost {
         self.disk_calls.lock().expect("disk").clone()
     }
 
+    fn is_stuck(&self, path: &Path) -> bool {
+        self.stuck
+            .lock()
+            .expect("stuck")
+            .iter()
+            .any(|held| path.starts_with(held))
+    }
+
     pub(crate) fn kill(&self, pid: u32) {
         let _unused8 = self.alive.lock().expect("alive").remove(&pid);
     }
@@ -137,6 +162,7 @@ impl FakeHost {
             base_used: Mutex::new(BTreeMap::new()),
             bazelisk: Mutex::new(None),
             blind: AtomicBool::new(false),
+            collects: AtomicBool::new(false),
             starts: Mutex::new(BTreeMap::new()),
             boot: Mutex::new(None),
             busy_probe: Mutex::new(None),
@@ -144,7 +170,7 @@ impl FakeHost {
             shutdowns: Mutex::new(Vec::new()),
             space: Mutex::new(Vec::new()),
             disks: Mutex::new(Vec::new()),
-            doubtful: AtomicBool::new(false),
+            doubtful: Arc::new(AtomicBool::new(false)),
             #[cfg(target_os = "linux")]
             scan_as: Mutex::new(None),
             scans: AtomicU64::new(0),
@@ -156,18 +182,24 @@ impl FakeHost {
             stop_after: Mutex::new(None),
             stop_after_shutdowns: Mutex::new(None),
             stubborn: Mutex::new(BTreeSet::new()),
-            ps_missing: AtomicBool::new(false),
+            ps_missing: Arc::new(AtomicBool::new(false)),
+            remembered: Mutex::new(Vec::new()),
             shutdown_fails: AtomicBool::new(false),
-            stuck: Mutex::new(BTreeSet::new()),
+            stuck: Arc::new(Mutex::new(BTreeSet::new())),
+            unseen: Mutex::new(UnseenServers::None),
             idle: Mutex::new(BTreeMap::new()),
             used: Mutex::new(BTreeMap::new()),
             footprint: Mutex::new(BTreeMap::new()),
+            hidden: Arc::new(Mutex::new(BTreeSet::new())),
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
             occupied: Arc::new(Mutex::new(Vec::new())),
+            on_alive_check: Mutex::new(None),
+            on_move: Mutex::new(None),
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
             on_shutdown: Mutex::new(None),
+            on_slot_rc: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
             memory: Mutex::new((None, None)),
             slot_rc: Mutex::new(vec![SLOT_RC_LINE.to_owned()]),
@@ -332,6 +364,10 @@ impl Host for FakeHost {
         first
     }
 
+    fn install_roots(&self, _servers: &[Server]) -> Vec<PathBuf> {
+        self.config_output_roots()
+    }
+
     fn interrupted(&self) -> Option<i32> {
         let stop = *self.stop_after.lock().expect("stop");
         let by_disk =
@@ -367,7 +403,15 @@ impl Host for FakeHost {
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> bool {
-        !self.stuck.lock().expect("stuck").contains(from) && fs::rename(from, to).is_ok()
+        let pending = self.on_move.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
+        let moved = !self.is_stuck(from) && fs::rename(from, to).is_ok();
+        if self.collects.load(Ordering::SeqCst) {
+            collect_as_bazel(to.parent().expect("parent"));
+        }
+        moved
     }
 
     fn now(&self) -> u64 {
@@ -380,11 +424,24 @@ impl Host for FakeHost {
         if let Some(file) = edit {
             fs::write(file, "x").expect("edit");
         }
-        self.roots.lock().expect("roots").clone()
+        let remembered = self.remembered.lock().expect("remembered").clone();
+        [self.config_output_roots(), remembered].concat()
     }
 
     fn process_alive(&self, pid: u32) -> bool {
+        let pending = self
+            .on_alive_check
+            .lock()
+            .expect("hook")
+            .take_if(|(checked, _)| *checked == pid);
+        if let Some((_, hook)) = pending {
+            hook(self);
+        }
         self.alive.lock().expect("alive").contains(&pid)
+    }
+
+    fn process_hidden(&self, pid: u32) -> bool {
+        self.hidden.lock().expect("hidden").contains(&pid)
     }
 
     fn process_start(&self, pid: u32) -> Option<String> {
@@ -431,7 +488,7 @@ impl Host for FakeHost {
         if let Some(hook) = pending {
             hook();
         }
-        if self.stuck.lock().expect("stuck").contains(path) {
+        if self.is_stuck(path) {
             fs::create_dir_all(path).expect("stuck path");
             return false;
         }
@@ -450,6 +507,7 @@ impl Host for FakeHost {
                             .then(|| fs::read_to_string(path).ok())
                             .flatten()
                     },
+                    true,
                     &[],
                     dx_path::host::Os::host(),
                 )
@@ -510,9 +568,17 @@ impl Host for FakeHost {
         true
     }
 
+    fn unseen_servers(&self) -> UnseenServers {
+        *self.unseen.lock().expect("unseen")
+    }
+
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
         let read = fs::read_to_string(checkout.join("user.bazelrc")).unwrap_or_default();
         self.slot_rc_reads.lock().expect("reads").push(read);
+        let pending = self.on_slot_rc.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         self.slot_rc.lock().expect("slot rc").clone()
     }
 }
@@ -540,34 +606,33 @@ impl Fixture {
         clone
     }
 
-    #[cfg(unix)]
     pub(crate) fn linked() -> Self {
         let fixture = Self::new();
         let real = fixture.cache.with_file_name("real-cache");
         fs::create_dir_all(&real).expect("real cache");
-        symlink(&real, &fixture.cache).expect("cache link");
+        dx_os_sys_core::fs::link_dir(&real, &fixture.cache).expect("cache link");
         fixture
     }
 
     pub(crate) fn new() -> Self {
+        Self::copy_of(template())
+    }
+
+    pub(crate) fn copy_of(template: &Path) -> Self {
         let scratch = dx_test_scratch::tempdir("dx-worktree-support-");
         let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
         let origin = root.join("origin.git");
         let main = root.join("repo");
         let cache = root.join("cache");
-        let template = template();
         dx_testing::copy_tree(&template.join("origin.git"), &origin);
         dx_testing::copy_tree(&template.join("repo"), &main);
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-url", "origin", &origin.to_string_lossy()],
-        ));
-        Self {
+        let fixture = Self {
             _scratch: scratch,
             main,
             cache,
-        }
+        };
+        move_paths(&fixture.main.join(".git/config"), template, &root);
+        fixture
     }
 
     pub(crate) fn pool(&self) -> Pool {
@@ -590,44 +655,58 @@ impl Fixture {
             ],
         ));
         let main = fs::canonicalize(&sep).expect("canonical sep");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-head", "origin", "main"],
-        ));
         Self { main, ..fixture }
+    }
+
+    pub(crate) fn set_origin(&self, url: &Path) {
+        let config = self.main.join(".git").join("config");
+        let lines: Vec<String> = fs::read_to_string(&config)
+            .expect("config")
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("url = ") {
+                    format!("\turl = \"{}\"", dx_path::posix(url))
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        fs::write(&config, format!("{}\n", lines.join("\n"))).expect("config");
     }
 
     pub(crate) fn submodule() -> Self {
         let fixture = Self::new();
         let root = fixture.cache.parent().expect("root").to_path_buf();
+        let origin = root.join("origin.git").to_string_lossy().into_owned();
         let outer = root.join("super");
+        let module = outer.join("mod");
+        let modules = outer.join(".git").join("modules");
         fs::create_dir_all(&outer).expect("super dir");
         dx_test_git::init_main(&outer, &outer);
         drop(dx_test_git::git_ok(
             &outer,
             &outer,
+            &["clone", "--quiet", &origin, "mod"],
+        ));
+        fs::create_dir_all(&modules).expect("modules dir");
+        fs::rename(module.join(".git"), modules.join("mod")).expect("absorbed git dir");
+        fs::write(module.join(".git"), "gitdir: ../.git/modules/mod\n").expect("git link");
+        for args in [
             &[
-                "-c",
-                "protocol.file.allow=always",
-                "submodule",
-                "--quiet",
-                "add",
-                &root.join("origin.git").to_string_lossy(),
-                "mod",
-            ],
-        ));
-        drop(dx_test_git::git_ok(
-            &outer,
-            &outer,
+                "config",
+                "-f",
+                ".git/modules/mod/config",
+                "core.worktree",
+                "../../../mod",
+            ][..],
+            &["config", "-f", ".gitmodules", "submodule.mod.path", "mod"],
+            &["config", "-f", ".gitmodules", "submodule.mod.url", &origin],
+            &["add", ".gitmodules", "mod"],
             &["commit", "--quiet", "-m", "add mod"],
-        ));
-        let main = fs::canonicalize(outer.join("mod")).expect("canonical mod");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["checkout", "--quiet", "main"],
-        ));
+        ] {
+            drop(dx_test_git::git_ok(&outer, &outer, args));
+        }
+        let main = fs::canonicalize(module).expect("canonical mod");
         drop(dx_test_git::git_ok(
             &main,
             &main,
@@ -642,27 +721,36 @@ pub(crate) mod shell_in {
     use super::*;
 
     pub(crate) struct ShellIn {
-        pub caller: u32,
-        pub shell: process::Child,
+        _scratch: dx_test_scratch::TempDir,
+        _shell: dx_test_scratch::KillOnDrop,
+        pub(crate) caller: u32,
     }
 
     impl ShellIn {
         pub(crate) fn start(dir: &Path) -> Self {
-            use std::io::BufRead as _;
-            let mut shell = process::Command::new("sh")
-                .args(["-c", "sleep 600 & echo $!; wait"])
-                .current_dir(dir)
-                .stdin(process::Stdio::null())
-                .stdout(process::Stdio::piped())
-                .spawn()
-                .expect("shell");
-            let mut line = String::new();
-            let _read = BufReader::new(shell.stdout.take().expect("stdout"))
-                .read_line(&mut line)
-                .expect("caller pid");
+            let scratch = dx_test_scratch::tempdir("dx-worktree-shell-");
+            let armed = scratch.path().join("caller.alive");
+            let shell = dx_test_scratch::KillOnDrop::new(
+                process::Command::new(dx_testing::process_probe())
+                    .args(["--spawn-descendant", "--descendant-hold"])
+                    .arg(format!("--descendant-alive-lock={}", armed.display()))
+                    .current_dir(dir)
+                    .stdin(process::Stdio::null())
+                    .spawn()
+                    .expect("shell"),
+            );
+            dx_testing::wait_armed(&armed);
+            let caller = procs::command_line_table()
+                .into_iter()
+                .map(|(pid, _)| pid)
+                .find(|pid| {
+                    procs::parent_and_name(*pid).is_some_and(|(parent, _)| parent == shell.id())
+                })
+                .expect("the shell's child");
             Self {
-                shell,
-                caller: line.trim().parse().expect("caller pid"),
+                _scratch: scratch,
+                _shell: shell,
+                caller,
             }
         }
     }
@@ -671,8 +759,6 @@ pub(crate) mod shell_in {
         fn drop(&mut self) {
             let caller = i32::try_from(self.caller).expect("pid");
             drop(signal(caller, SIGKILL));
-            drop(self.shell.kill());
-            drop(self.shell.wait());
         }
     }
 }
@@ -709,6 +795,19 @@ pub(crate) fn template() -> &'static Path {
         .1
 }
 
+pub(crate) fn move_paths(file: &Path, from: &Path, to: &Path) {
+    let text = fs::read_to_string(file).expect("git file");
+    let moved = text.replace(&dx_path::posix(from), &dx_path::posix(to));
+    assert_ne!(
+        moved,
+        text,
+        "{} does not name {}",
+        file.display(),
+        from.display()
+    );
+    fs::write(file, moved).expect("git file");
+}
+
 pub(crate) fn build_template(root: &Path) {
     let origin = root.join("origin.git");
     let main = root.join("repo");
@@ -725,8 +824,8 @@ pub(crate) fn build_template(root: &Path) {
             repo,
             &["config", "maintenance.auto", "false"],
         ));
-        for sample in fs::read_dir(&hooks).expect("hooks") {
-            fs::remove_file(sample.expect("sample").path()).expect("drop sample hook");
+        if hooks.exists() {
+            fs::remove_dir_all(&hooks).expect("drop sample hooks");
         }
     }
     fs::write(main.join("a.txt"), "one\n").expect("write");
@@ -735,7 +834,7 @@ pub(crate) fn build_template(root: &Path) {
     drop(dx_test_git::git_ok(
         &main,
         &main,
-        &["remote", "add", "origin", &origin.to_string_lossy()],
+        &["remote", "add", "origin", &dx_path::posix(&origin)],
     ));
     drop(dx_test_git::git_ok(
         &main,
@@ -780,6 +879,13 @@ pub(crate) fn existing(branch: &str) -> AddRequest {
         create: None,
         force: false,
         unclaimed: false,
+    }
+}
+
+pub(crate) fn from_head(branch: &str) -> AddRequest {
+    AddRequest {
+        create: Some("HEAD".to_owned()),
+        ..existing(branch)
     }
 }
 
@@ -887,8 +993,12 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
     assert_eq!(gone.len(), 1, "{gone:?}");
 }
 
+pub(super) fn git_in(dir: &Path, args: &[&str]) -> String {
+    dx_test_git::git_ok(dir, dir, args)
+}
+
 pub(super) fn commit_in(path: &Path, name: &str) {
-    fs::write(path.join(name), "n\n").expect("write");
+    dx_testing::write(&path.join(name), "n\n");
     drop(dx_test_git::git_ok(path, path, &["add", name]));
     drop(dx_test_git::git_ok(
         path,
@@ -904,7 +1014,7 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
     dx_testing::write(
         &fixture.main.join(".git/info/exclude"),
-        ".dx/local/\n.dx/bazelrc\n",
+        ".cache/dx/\n.dx/bazelrc\n",
     );
 }
 
@@ -930,6 +1040,7 @@ pub(crate) fn free_slot_with_read_only_ignored_tree(
     for dir in [&tree, &tree.parent().expect("ob").to_path_buf()] {
         fs::set_permissions(dir, Permissions::from_mode(0o555)).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     first.path
 }
 
@@ -942,11 +1053,16 @@ pub(crate) fn slot_one(listing: &ops::Listing) -> &ops::Row {
 }
 
 pub(crate) fn run_dx_in(pool: &Pool, slot: u32) -> SharedLease {
-    lease::acquire_shared_at(&pool.busy_path(slot), Duration::from_secs(10)).expect("busy lock")
+    lease::acquire_shared_at(&pool.busy_path(slot), time_left()).expect("busy lock")
 }
 
 pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf {
-    let base = roots.join(name);
+    let base = bazel_dir(roots, name);
+    output_base_at(&base, workspace);
+    base
+}
+
+pub(crate) fn output_base_at(base: &Path, workspace: &Path) {
     fs::create_dir_all(base.join("external")).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),
@@ -954,7 +1070,35 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
     )
     .expect("marker");
     fs::write(base.join("lock"), "").expect("lock");
-    base
+}
+
+// Why: Bazel names an output base in its output root after a hash; the hex digits of the name keep the order of the names.
+pub(crate) fn bazel_dir(roots: &Path, name: &str) -> PathBuf {
+    fs::create_dir_all(roots.join("install")).expect("installs");
+    let hashed: String = if cfg!(windows) {
+        name.bytes()
+            .map(|byte| match byte {
+                b'a'..=b'z' => char::from(byte),
+                b'0'..=b'9' => char::from(byte - b'0' + b'k'),
+                _ => 'a',
+            })
+            .chain(iter::repeat('a'))
+            .take(8)
+            .collect()
+    } else {
+        md5_like(name)
+    };
+    roots.join(hashed)
+}
+
+fn md5_like(name: &str) -> String {
+    assert!(name.len() <= 16, "{name} is too long for a hash");
+    name.bytes()
+        .flat_map(|byte| [byte >> 4, byte & 15])
+        .filter_map(|digit| char::from_digit(digit.into(), 16))
+        .chain(iter::repeat('0'))
+        .take(32)
+        .collect()
 }
 
 pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: &Path) -> PathBuf {
@@ -967,8 +1111,20 @@ pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: 
     base
 }
 
+pub(crate) fn name_a_server(base: &Path) {
+    let server = base.join("server");
+    fs::create_dir_all(&server).expect("server dir");
+    fs::write(server.join("server.pid.txt"), "71").expect("server pid");
+}
+
+pub(crate) fn emptied(base: &Path) -> bool {
+    fs::read_dir(base)
+        .expect("output base")
+        .all(|entry| entry.expect("entry").file_name() == "lock")
+}
+
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
-    let dir = slot.join(".dx").join(name);
+    let dir = state::local_dir(slot).join(name);
     fs::create_dir_all(&dir).expect("cache dir");
     fs::write(
         dir.join("CACHEDIR.TAG"),
@@ -1015,6 +1171,19 @@ pub(crate) fn with_slot_settings(user: &str) -> String {
     format!(
         "# dx: worktree slot settings begin\n{SLOT_RC_LINE}\n# dx: worktree slot settings end\n{user}"
     )
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn odd_file(fixture: &Fixture) -> OsString {
+    let name = OsString::from_vec(b"odd\xff.txt".to_vec());
+    fs::write(fixture.main.join(&name), "n\n").expect("odd file");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "odd file");
+    drop(dx_test_git::git_ok(
+        &fixture.main,
+        &fixture.main,
+        &["push", "--quiet", "origin", "HEAD:main"],
+    ));
+    name
 }
 
 pub(crate) fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {
@@ -1162,9 +1331,8 @@ pub(crate) fn idle_slot_with_base(
     (slot, path, base)
 }
 
-#[cfg(unix)]
 pub(crate) fn physical(path: &Path) -> PathBuf {
-    fs::canonicalize(path).expect("canonical")
+    dx_path::without_verbatim(&fs::canonicalize(path).expect("canonical"))
 }
 
 pub(crate) fn two_stale_slots(pool: &Pool, host: &FakeHost) -> Vec<PathBuf> {
@@ -1240,8 +1408,24 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
     )
 }
 
+pub(crate) fn install_dir(root: &Path, name: &str) -> PathBuf {
+    root.join("install").join(md5_like(name))
+}
+
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
-    let dir = root.join("install").join(name);
+    install_at(install_dir(root, name), used)
+}
+
+fn collect_as_bazel(installs: &Path) {
+    for entry in fs::read_dir(installs).expect("installs") {
+        let dir = entry.expect("entry").path();
+        if dir.extension().is_some_and(|end| end == "deleted") {
+            fs::remove_dir_all(dir).expect("collect");
+        }
+    }
+}
+
+pub(crate) fn install_at(dir: PathBuf, used: time::SystemTime) -> PathBuf {
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
     fs::write(dir.join("A-server.jar"), "jar").expect("server jar");
     dx_test_scratch::set_modified(&dir, used).expect("age");
@@ -1290,7 +1474,7 @@ pub(crate) fn run_dx_at(pool: &Pool, host: &FakeHost, path: &Path) -> BusyHold {
         .parent()
         .expect("pool base")
         .to_path_buf();
-    hold_busy_at(&base, &record, Duration::from_secs(5), command_clock).expect("busy gate")
+    hold_busy_at(&base, &record, time_left(), command_clock).expect("busy gate")
 }
 
 pub(crate) fn finish_dx_at(host: &FakeHost, held: BusyHold) {

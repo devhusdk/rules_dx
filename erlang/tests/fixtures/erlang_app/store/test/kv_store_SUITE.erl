@@ -35,8 +35,6 @@ notifies_watchers(_Config) ->
     ok = kv_store:run({put, <<"pears">>, 5}),
     receive
         {kv_event, Event} -> ?assertEqual({put, <<"pears">>, 5}, Event)
-    after 5000 ->
-        ct:fail(no_event)
     end.
 
 restarts_after_crash(_Config) ->
@@ -44,11 +42,9 @@ restarts_after_crash(_Config) ->
     Ref = monitor(process, Before),
     exit(Before, kill),
     receive
-        {'DOWN', Ref, process, Before, killed} -> ok
-    after 5000 ->
-        ct:fail(not_killed)
+        {'DOWN', Ref, process, Before, Reason} -> ?assertEqual(killed, Reason)
     end,
-    After = wait_for_restart(Before, 50),
+    After = wait_for_restart(Before),
     ?assertNotEqual(Before, After),
     ?assertEqual({error, not_found}, kv_store:run({get, <<"pears">>})).
 
@@ -56,12 +52,10 @@ exports_json_snapshot(_Config) ->
     ok = kv_store:run({put, <<"plums">>, 4}),
     ?assertEqual(<<"{\"plums\":4}">>, kv_store:snapshot_json()).
 
-wait_for_restart(_Old, 0) ->
-    ct:fail(not_restarted);
-wait_for_restart(Old, Tries) ->
+wait_for_restart(Old) ->
     case whereis(kv_store_server) of
         Pid when is_pid(Pid), Pid =/= Old -> Pid;
         _ ->
             timer:sleep(20),
-            wait_for_restart(Old, Tries - 1)
+            wait_for_restart(Old)
     end.

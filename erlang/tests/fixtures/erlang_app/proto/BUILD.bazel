@@ -2,14 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test", "erlang_test_app", "erlang_xrl_yrl")
 load("@rules_dx//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
 
-exports_files(
-    glob(["src/*"]) + [
-        "BUILD.bazel",
-        "test/kv_proto_tests.erl",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 APPS = ["//erlang/tests/fixtures/erlang_app:__subpackages__"]
 
 GENERATED = [
@@ -62,7 +54,7 @@ erlang_eunit_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -19,9 +19,12 @@ fn schema_accepts_a_config_and_rejects_typos() {
 fn schema_lists_family_and_tool_ids() {
     let schema = validator();
     assert!(schema.is_valid(&toml_value(
-        "skip_tools = [\"typos\"]\n[families.erlang]\nlint = [\"elvis\", \"+typos\", \"-dialyzer\"]\n"
+        "skip_tools = [\"typos\"]\n[families.erlang]\nlint = [\"elvis\", \"+typos\"]\ntypecheck = [\"-dialyzer\"]\n"
     )));
     assert!(!schema.is_valid(&toml_value("[families.erlnag]\n")));
     assert!(!schema.is_valid(&toml_value("[families.erlang]\nlint = [\"elvs\"]\n")));
+    assert!(!schema.is_valid(&toml_value("[families.erlang]\nlint = [\"dialyzer\"]\n")));
+    assert!(!schema.is_valid(&toml_value("[families.rust]\nlint = [\"+yamllint\"]\n")));
+    assert!(!schema.is_valid(&toml_value("[families.rust]\nlnit = []\n")));
     assert!(!schema.is_valid(&toml_value("skip_tools = [\"nope\"]\n")));
 }

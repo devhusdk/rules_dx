@@ -1,50 +1,11 @@
-use crate::real;
-use crate::real::PathTool;
 use crate::request;
-use crate::request::{Listed, Lists, RealRequest};
-use crate::{
-    FileInput, QualityResult,
-    real::{RealBackend, RealTool, SpawnFn},
-    request::RequestTool,
-};
+use crate::request::{Listed, Lists, RealRequest, RequestTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_exec_schema::paths::directory_files;
-use quality_result::encode_validated;
-use std::env;
+use quality_plan_types::entry::{Flags, RunnerError};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum RunnerError {
-    #[error("{message}")]
-    Args { message: String },
-    #[error("invalid request: {detail}")]
-    BadRequest { detail: String },
-    #[error("exec failed: {0}")]
-    ExecFailed(String),
-    #[error("invalid result: {detail}")]
-    InvalidResult { detail: String },
-    #[error("pipeline failed: {detail}")]
-    PipelineFailed { detail: String },
-    #[error("cannot read request {path:?}: {detail}")]
-    UnreadableRequest { detail: String, path: String },
-    #[error("cannot read resolve {workspace:?}: {detail}")]
-    UnreadableResolve { detail: String, workspace: String },
-    #[error("cannot read sibling {workspace:?}: {detail}")]
-    UnreadableSibling { detail: String, workspace: String },
-    #[error("cannot read {workspace:?}: {detail}")]
-    UnreadableSource { detail: String, workspace: String },
-    #[error("cannot read tool file {rel:?} for {tool:?}: {detail}")]
-    UnreadableToolFile {
-        detail: String,
-        rel: String,
-        tool: String,
-    },
-    #[error("cannot write {output:?}: {detail}")]
-    UnwritableOutput { detail: String, output: String },
-}
 
 #[derive(Debug, Default)]
 pub(crate) struct SourcePaths<'src> {
@@ -61,17 +22,6 @@ impl<'src> SourcePaths<'src> {
         Self {
             execs: sources.iter().map(|pair| pair.1.as_str()).collect(),
             rels: sources.iter().map(|pair| pair.0.as_str()).collect(),
-        }
-    }
-}
-
-fn absolute(cwd: Option<&Path>, path: PathBuf) -> PathBuf {
-    if path.is_absolute() {
-        path
-    } else {
-        match cwd {
-            Some(base) => base.join(path),
-            None => path,
         }
     }
 }
@@ -125,24 +75,6 @@ pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, Stri
         }
     }
     Ok(out)
-}
-
-fn read_inputs(
-    mappings: &[(String, String)],
-    unreadable: fn(String, String) -> RunnerError,
-) -> Result<Vec<FileInput>, RunnerError> {
-    let mut inputs = Vec::with_capacity(mappings.len());
-    for row in mappings {
-        let workspace = &row.0;
-        let exec = &row.1;
-        let bytes =
-            fs::read(exec).map_err(|error| unreadable(workspace.clone(), error.to_string()))?;
-        inputs.push(FileInput {
-            bytes,
-            path: workspace.clone(),
-        });
-    }
-    Ok(inputs)
 }
 
 fn configuration_free(path: &str) -> String {
@@ -228,6 +160,7 @@ pub(crate) enum ClasspathRole {
     Runtime,
     Compile,
     Extra,
+    Fallback,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,6 +198,7 @@ pub(crate) fn read_classpath_list(
             "runtime" => ClasspathRole::Runtime,
             "compile" => ClasspathRole::Compile,
             "extra" => ClasspathRole::Extra,
+            "fallback" => ClasspathRole::Fallback,
             _ => return Err(malformed()),
         };
         if short_path.is_empty() || exec.is_empty() {
@@ -327,6 +261,8 @@ pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(
     }
     auxiliary
         .values()
+        .copied()
+        .chain(of(ClasspathRole::Fallback))
         .enumerate()
         .map(|(index, jar)| {
             let basename = jar
@@ -372,111 +308,6 @@ pub(crate) fn dep_entries(
     Ok(out)
 }
 
-fn real_tool(
-    tool_id: &str,
-    entry: &RequestTool,
-    cwd: Option<&Path>,
-    sources: &SourcePaths<'_>,
-) -> Result<RealTool, RunnerError> {
-    let binary = entry
-        .binary
-        .clone()
-        .map(|binary| absolute(cwd, binary))
-        .unwrap_or_default();
-    let mut tool_files = Vec::with_capacity(entry.files.len());
-    let mut staged: BTreeSet<String> = BTreeSet::new();
-    for row in &entry.files {
-        let rel = &row.0;
-        let exec = &row.1;
-        stage_tool_file(tool_id, rel, exec, &mut tool_files)?;
-        let _unused = staged.insert(rel.clone());
-    }
-    for list in &entry.file_lists {
-        for (rel, exec) in read_tool_list(tool_id, list)? {
-            if sources.rels.contains(rel.as_str()) || !staged.insert(rel.clone()) {
-                continue;
-            }
-            stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-        }
-    }
-    for (rel, exec) in dep_entries(tool_id, entry, sources, &mut staged)? {
-        stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-    }
-    Ok(RealTool {
-        binary,
-        extra_env: entry.env.clone(),
-        config_rel: entry.config_rel.clone(),
-        dll_dirs: listed_dll_dirs(entry)
-            .into_iter()
-            .map(|dir| absolute(cwd, dir))
-            .collect(),
-        edition: entry.edition.clone(),
-        dialect: entry.dialect.clone(),
-        args: entry.args.clone(),
-        tool_files,
-        upstream_diagnostics: entry
-            .upstream
-            .iter()
-            .map(|exec| absolute(cwd, exec.clone()))
-            .collect(),
-        search_paths: listed_search_paths(entry)
-            .into_iter()
-            .map(|dir| site_packages(absolute(cwd, dir)))
-            .collect(),
-        path_tools: entry
-            .path_tools
-            .iter()
-            .map(|helper| PathTool {
-                binary: absolute(cwd, helper.binary.clone()),
-                ..helper.clone()
-            })
-            .collect(),
-    })
-}
-
-#[inline]
-pub fn run_request(
-    request: &RealRequest,
-    output: &str,
-    shard: Option<&str>,
-    spawn: SpawnFn,
-) -> Result<(), RunnerError> {
-    let cwd = env::current_dir().ok();
-    let files = read_sources(&request.sources)?;
-    let sibling_files = read_inputs(&request.siblings, unreadable_sibling)?;
-    let resolves = listed_resolves(request)?;
-    let resolve_files = read_inputs(&resolves, unreadable_resolve)?;
-    let mut tools: BTreeMap<String, RealTool> = BTreeMap::new();
-    let source_paths = SourcePaths::of(&request.sources);
-    for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(
-            tool_id.clone(),
-            real_tool(tool_id, entry, cwd.as_deref(), &source_paths)?,
-        );
-    }
-    let scratch_parent = request
-        .scratch_parent
-        .as_ref()
-        .map_or_else(env::temp_dir, PathBuf::from);
-    let backend = RealBackend::new(tools, scratch_parent)
-        .with_spawn(spawn)
-        .with_shard(shard.unwrap_or_default())
-        .with_unsafe_fixes(request.unsafe_fixes);
-    let result = real::run_real_pipeline_with_resolve(
-        &request.producer,
-        &request.capability,
-        &request.stages,
-        &files,
-        &sibling_files,
-        &resolve_files,
-        &backend,
-    )
-    .map_err(|error| RunnerError::PipelineFailed {
-        detail: error.to_string(),
-    })?;
-    write_result(&result, output)
-}
-
 #[inline]
 pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
     let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
@@ -490,25 +321,15 @@ pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
 
 #[derive(Debug, Default)]
 struct Pending {
-    flags: BTreeMap<String, String>,
+    flags: Flags,
     json: String,
     lists: Lists,
 }
 
 #[derive(Debug)]
 pub struct Invocation {
-    pub flags: BTreeMap<String, String>,
+    pub flags: Flags,
     pub request: RealRequest,
-}
-
-impl Invocation {
-    #[inline]
-    pub fn flag(&self, name: &str) -> Result<&str, String> {
-        self.flags
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| format!("missing {name}"))
-    }
 }
 
 #[inline]
@@ -546,12 +367,7 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             text.push_str(line);
             text.push('\n');
         } else {
-            let value = remaining
-                .next()
-                .ok_or_else(|| format!("{arg} needs a value"))?;
-            if group.flags.insert(arg.clone(), value.clone()).is_some() {
-                return Err(format!("{arg} given twice"));
-            }
+            group.flags.take(arg, remaining.next())?;
         }
     }
     groups
@@ -565,31 +381,6 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             })
         })
         .collect()
-}
-
-pub(crate) fn read_siblings(siblings: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
-    read_inputs(siblings, unreadable_sibling)
-}
-
-pub(crate) fn read_resolves(resolves: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
-    read_inputs(resolves, unreadable_resolve)
-}
-
-#[inline]
-pub fn read_sources(sources: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
-    read_inputs(sources, unreadable_source)
-}
-
-pub(crate) fn write_result(result: &QualityResult, output: &str) -> Result<(), RunnerError> {
-    let encoded = encode_validated(result).map_err(|error| RunnerError::InvalidResult {
-        detail: error.to_string(),
-    })?;
-    dx_atomic_fs_core::write_scratch(Path::new(output), &encoded).map_err(|error| {
-        RunnerError::UnwritableOutput {
-            detail: error.to_string(),
-            output: output.to_owned(),
-        }
-    })
 }
 
 pub(crate) fn site_packages(dir: PathBuf) -> PathBuf {
@@ -619,26 +410,10 @@ pub(crate) fn stage_tool_file(
         rel: rel.to_owned(),
         tool: tool_id.to_owned(),
     };
-    if Path::new(exec).is_dir() {
-        for (child_rel, child) in directory_files(rel, Path::new(exec)).map_err(unreadable)? {
-            out.push((child_rel, fs::read(child).map_err(unreadable)?));
-        }
-    } else {
-        out.push((rel.to_owned(), fs::read(exec).map_err(unreadable)?));
+    for (name, file) in dx_tool_sys::tree::files_as(rel, Path::new(exec)).map_err(unreadable)? {
+        out.push((name, fs::read(file).map_err(unreadable)?));
     }
     Ok(())
-}
-
-const fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableResolve { detail, workspace }
-}
-
-const fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableSibling { detail, workspace }
-}
-
-const fn unreadable_source(workspace: String, detail: String) -> RunnerError {
-    RunnerError::UnreadableSource { detail, workspace }
 }
 
 #[cfg(test)]

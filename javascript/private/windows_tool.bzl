@@ -3,7 +3,7 @@
 load("//core:platform_key.bzl", "on_windows")
 load("//core:rlocation.bzl", "rlocation_path")
 
-visibility(["//astro/...", "//javascript/...", "//typescript/..."])
+visibility(["//astro/tests/fixtures/app_errors", "//javascript/...", "//typescript/..."])
 
 _LAUNCHER = "\r\n".join([
     "@echo off",
@@ -12,7 +12,7 @@ _LAUNCHER = "\r\n".join([
     "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"",
     "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run",
     "set \"RUNFILES_MANIFEST_FILE=\"",
-    "set \"RUNFILES_DIR=%~f0.runfiles\"",
+    "if exist \"%~f0.runfiles\" set \"RUNFILES_DIR=%~f0.runfiles\"",
     ":run",
     "if not exist \"%~dp0{tool}\" goto runfiles",
     "\"%~dp0{tool}\" %*",
@@ -48,7 +48,7 @@ def _windows_js_tool_launcher_impl(ctx):
 
 windows_js_tool_launcher = rule(
     implementation = _windows_js_tool_launcher_impl,
-    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles manifest, or with RUNFILES_DIR set to its runfiles directory and RUNFILES_MANIFEST_FILE unset when a sandbox stages only that directory.",
+    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles manifest, or with RUNFILES_DIR set to its runfiles directory and RUNFILES_MANIFEST_FILE unset when a sandbox stages only that directory. With neither, as in the data of a test, the caller's RUNFILES_DIR stays.",
     attrs = {
         "tool": attr.label(
             doc = "The js_binary to run.",

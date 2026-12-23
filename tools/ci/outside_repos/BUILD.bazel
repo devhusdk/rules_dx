@@ -1,0 +1,61 @@
+load("@dx_crates//ci_outside_repos:data.bzl", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+rust_library(
+    name = "outside_repos",
+    srcs = ["src/lib.rs"],
+    crate_name = "outside_repos",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/families:dx_families",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+    ],
+)
+
+rust_binary(
+    name = "outside_repos_bin",
+    srcs = ["src/main.rs"],
+    crate_name = "outside_repos_bin",
+    crate_root = "src/main.rs",
+    deps = [":outside_repos"],
+)
+
+rust_test(
+    name = "outside_repos_test",
+    size = "small",
+    srcs = ["tests/outside_repos_test.rs"],
+    compile_data = ["repos.json"],
+    crate_name = "outside_repos_test",
+    crate_root = "tests/outside_repos_test.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":outside_repos",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    [
+        "src/lib.rs",
+        "src/main.rs",
+    ],
+    visibility = ["//core/quality:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")

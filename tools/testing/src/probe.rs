@@ -1,4 +1,3 @@
-use core::time::Duration;
 use std::fs::OpenOptions;
 use std::fs::TryLockError;
 use std::path::Path;
@@ -25,7 +24,7 @@ pub fn alive_lock_held(lock: &Path) -> bool {
 #[inline]
 pub fn assert_alive_lock_released(lock: &Path) {
     assert!(lock.exists(), "the probe never armed: {}", lock.display());
-    if let Err(error) = dx_test_wait::lock_free(lock, Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::lock_free(lock, dx_test_wait::time_left()) {
         panic!("an owned process survived: {error}");
     }
 }
@@ -44,7 +43,7 @@ pub fn assert_still_held(lock: &Path) {
 #[track_caller]
 #[inline]
 pub fn wait_armed(lock: &Path) {
-    if let Err(error) = dx_test_wait::path_appears(lock, Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::path_appears(lock, dx_test_wait::time_left()) {
         panic!("probe never armed: {error}");
     }
 }

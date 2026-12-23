@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod tests {
+    use consumer_network::prebuilt_guard_test::assert_reads_only_analysis_inputs;
     use dx_nested::{Case, compose};
     use dx_testing::Run;
+    use std::path::Path;
 
     const USER_PATCHES: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
@@ -9,11 +11,8 @@ mod tests {
 
     const PUBLIC: &str = "//deploy:defs.bzl";
 
-    fn consumer() -> Case {
-        let case = dx_testing::must(
-            Case::consumer("private_bzl_visibility", USER_PATCHES),
-            "create the consumer",
-        );
+    fn consumer(rules: &Path) -> Case {
+        let case = Case::consumer_at("private_bzl_visibility", rules, USER_PATCHES);
         let _include = dx_testing::must(
             compose::write_user_patches(case.root()),
             "write the rules_dx patches",
@@ -36,13 +35,18 @@ mod tests {
 
     #[test]
     fn a_consumer_load_of_a_private_bzl_fails_and_its_public_defs_load() {
-        let case = consumer();
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
+        let case = consumer(&rules);
         let public = load_from(&case, "public", PUBLIC);
         assert!(
             public.status.success(),
             "the public defs.bzl must load:\n{}",
             public.combined()
         );
+        assert_reads_only_analysis_inputs(&case, &rules);
         let private = load_from(&case, "outside", PRIVATE);
         let output = private.combined();
         assert!(

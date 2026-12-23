@@ -55,7 +55,7 @@ def _vale_profile_case(name, family, path, text):
         binary = "@dx_tools//:vale",
         source_class = family,
         generated = {path: text},
-        **dict(_vale_profile_files(), **extra)
+        **dict(_vale_profile_files(), **extra),
     )
 
 def _clean_case():
@@ -83,7 +83,7 @@ MARKDOWN_CASES = [
         binary = _MARKDOWN_VALE_BINARIES,
         source_class = "markdown",
         src = ":real_clean.md",
-        **_VALE_TEST_CONFIG
+        **_VALE_TEST_CONFIG,
     ),
     matrix_case(
         name = "matrix_markdown_lint_fail",
@@ -94,7 +94,7 @@ MARKDOWN_CASES = [
         generated = {
             "matrix/markdown_dirty.md": "# Matrix dirty\n\n# Again\n",
         },
-        **_VALE_TEST_CONFIG
+        **_VALE_TEST_CONFIG,
     ),
     matrix_case(
         name = "matrix_markdown_lychee_pass",
@@ -125,7 +125,7 @@ MARKDOWN_CASES = [
         src = ":sibling_clean.md",
         siblings = [":sibling_license.txt"],
         platforms = ["linux_x86_64"],
-        **_VALE_TEST_CONFIG
+        **_VALE_TEST_CONFIG,
     ),
     matrix_case(
         name = "matrix_vale_rst_lint_pass",

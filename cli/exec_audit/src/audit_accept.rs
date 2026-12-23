@@ -1,6 +1,6 @@
 use dx_audit::vuln;
 use dx_config::conventions;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
 use std::fs;
@@ -54,24 +54,24 @@ pub(super) fn accept_security(
     workspace: &Path,
     accept: &Acceptance<'_>,
     candidates: &[VulnCandidate],
-    uncovered_sets: &[String],
+    uncovered: &[&str],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
-        if let Some(set) = spec.strip_prefix("uncovered:") {
-            if !uncovered_sets.iter().any(|name| name == set) {
+        if let Some(name) = spec.strip_prefix("uncovered:") {
+            if !uncovered.contains(&name) {
                 return Err(DxError::usage(format!(
-                    "--accept {spec} matches no uncovered set"
+                    "--accept {spec} matches no uncovered set, hub or file"
                 )));
             }
             entries.push(Entry {
                 table: "uncovered",
-                identity: vec![("set", set.to_owned())],
+                identity: vec![("set", name.to_owned())],
                 rest: accept.rest(),
             });
-            lines.push(format!("accepted uncovered set {set}"));
+            lines.push(format!("accepted uncovered {name}"));
             continue;
         }
         let (advisory, package) = match spec.split_once(':') {
@@ -161,23 +161,26 @@ fn write_entries(
     header: &str,
     entries: &[Entry],
 ) -> Result<(), DxError> {
+    let place = || Some(Location::new(rel));
     let path = workspace.join(rel);
     let text = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => {
-            return Err(DxError::from_io(
-                format!("could not read {rel}: {error}"),
-                &error,
-            ));
+            return Err(
+                DxError::from_io(format!("could not read {rel}: {error}"), &error)
+                    .with_location(place()),
+            );
         }
     };
     let noted_header = format!("{OWNER_NOTE}\n{header}");
     let updated = accept::append_entries(text.as_deref(), &noted_header, entries)
-        .map_err(|error| DxError::new(error.kind(), format!("{rel}: {}", error.message())))?;
+        .map_err(|error| error.with_context(rel).with_location(place()))?;
     if let Some(text_out) = updated {
-        dx_atomic_fs::write_atomic(&path, text_out.as_bytes())
-            .map_err(|error| DxError::from_io(format!("could not write {rel}: {error}"), &error))?;
+        dx_atomic_fs::write_atomic(&path, text_out.as_bytes()).map_err(|error| {
+            DxError::from_io(format!("could not write {rel}: {error}"), &error)
+                .with_location(place())
+        })?;
     }
     Ok(())
 }

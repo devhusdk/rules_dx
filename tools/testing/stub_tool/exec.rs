@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{self, Command, ExitCode};
 
 const BEP_FLAG: &str = "--build_event_binary_file=";
-const QUERY_SLEEP_MS: &str = "--sleep-ms=30000";
+const HOLD: &str = "--hold";
 
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
@@ -70,7 +70,7 @@ fn query() -> io::Result<ExitCode> {
         }
         Some("sleep") => {
             let mut args = started_args();
-            args.push(QUERY_SLEEP_MS.to_owned());
+            args.push(HOLD.to_owned());
             probe(&args)?;
             Ok(ExitCode::SUCCESS)
         }
@@ -92,7 +92,7 @@ fn findings() -> io::Result<()> {
     let gate_at = var("FAKE_GATE_AT").and_then(|text| text.parse::<usize>().ok());
     if gate_at.is_some_and(|at| builds_logged() >= at) {
         let mut args = started_args();
-        args.push("--sleep-ms=60000".to_owned());
+        args.push(HOLD.to_owned());
         args.extend(beside_log(".gate").map(|path| format!("--gate={path}")));
         probe(&args)?;
     }
@@ -124,7 +124,7 @@ fn build(beps: &Path, target: Option<&str>) -> io::Result<()> {
                 fs::write(path, "")?;
             }
             let mut args = started_args();
-            args.push(QUERY_SLEEP_MS.to_owned());
+            args.push(HOLD.to_owned());
             probe(&args)
         }
         "findings" => {

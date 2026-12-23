@@ -7,13 +7,12 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::thread;
 
-const USAGE: &str = "usage: lsp_check [--language-id ID] [--quiet-ms N] [--timeout-ms N] \
+const USAGE: &str = "usage: lsp_check [--language-id ID] [--timeout-ms N] \
 -- SERVER_COMMAND... -- FILE...";
 
 fn parse(args: &[String]) -> Result<(Options, Vec<String>, Vec<PathBuf>), String> {
     let mut options = Options {
         language_id: String::new(),
-        quiet: Duration::from_millis(1500u64),
         timeout: Duration::from_secs(45u64),
     };
     let mut remaining = args.iter();
@@ -26,13 +25,6 @@ fn parse(args: &[String]) -> Result<(Options, Vec<String>, Vec<PathBuf>), String
         };
         match arg.as_str() {
             "--language-id" => options.language_id = value("--language-id")?,
-            "--quiet-ms" => {
-                options.quiet = Duration::from_millis(
-                    value("--quiet-ms")?
-                        .parse()
-                        .map_err(|error| format!("bad --quiet-ms: {error}"))?,
-                );
-            }
             "--timeout-ms" => {
                 options.timeout = Duration::from_millis(
                     value("--timeout-ms")?

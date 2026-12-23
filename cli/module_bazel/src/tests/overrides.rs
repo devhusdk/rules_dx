@@ -1,6 +1,5 @@
 use super::parse;
 use crate::ModuleError;
-use crate::ModuleFile;
 use crate::compare_module_versions;
 use crate::label_path;
 
@@ -208,29 +207,6 @@ fn dropping_an_unlisted_override_patch_is_an_error() {
     let text = error.to_string();
     assert!(
         text.contains("does not list") && text.contains("//patches/m:a.patch"),
-        "{text}"
-    );
-}
-
-#[test]
-fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
-    let build = |text: &str| ModuleFile::parse_build(text).expect("parses");
-    let two = "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n\nfilegroup(name = \"patches\")\n";
-    assert_eq!(
-        build(two).without_exported_file("b.patch").expect("drops"),
-        "exports_files([\n    \"a.patch\",\n])\n\nfilegroup(name = \"patches\")\n",
-    );
-    let one = "exports_files([\"a.patch\"])\n\nfilegroup(name = \"patches\")\n";
-    assert_eq!(
-        build(one).without_exported_file("a.patch").expect("drops"),
-        "\nfilegroup(name = \"patches\")\n",
-    );
-    let error = build(one)
-        .without_exported_file("c.patch")
-        .expect_err("not listed");
-    let text = error.to_string();
-    assert!(
-        text.contains("does not list") && text.contains("c.patch"),
         "{text}"
     );
 }

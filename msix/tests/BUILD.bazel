@@ -280,6 +280,7 @@ msix_package(
 
 unsupported_cell_test(
     name = "x86_cell_fails",
+    size = "small",
     expected_failure_substring = "target platform is unsupported",
     target_under_test = ":cell",
 )
@@ -292,35 +293,41 @@ gate_probe(
 
 no_windows_exec_test(
     name = "no_windows_exec_incompatible",
+    size = "small",
     expected = unsupported("msix"),
     target_under_test = ":windows_only",
 )
 
 tools_resolved_test(
     name = "tools_resolved_compatible",
+    size = "small",
     expected = [],
     target_under_test = ":windows_only",
 )
 
 unaccepted_license_test(
     name = "unaccepted_license_fails",
+    size = "small",
     expected_failure_substring = "license (https://aka.ms/WinSDKLicenseURL) is not accepted",
     target_under_test = ":cell",
 )
 
 unaccepted_license_test(
     name = "signtool_unaccepted_license_fails",
+    size = "small",
     expected_failure_substring = "license (https://aka.ms/WinSDKLicenseURL) is not accepted",
     target_under_test = "//msix/private:signtool",
 )
 
 sign_build_test(
     name = "sign_build_test",
+    size = "small",
     target_under_test = ":cell_sign",
 )
 
 attribute_failure_test(
     name = "bad_version_fails",
+    size = "small",
     expected_failure_substring = "version '1.0.0' must have four parts",
     target_under_test = ":bad_version",
 )
@@ -333,6 +340,7 @@ attribute_failure_test(
 
 attribute_failure_test(
     name = "bad_max_version_fails",
+    size = "small",
     expected_failure_substring = "max_version_tested '10.0.<.0' parts must be numbers",
     target_under_test = ":bad_max_version",
 )
@@ -357,6 +365,7 @@ attribute_failure_test(
 
 attribute_failure_test(
     name = "dll_clash_fails",
+    size = "small",
     expected_failure_substring = "tests:other_dll both provide cell.dll",
     target_under_test = ":dll_clash",
 )
@@ -369,12 +378,14 @@ attribute_failure_test(
 
 attribute_failure_test(
     name = "dll_libs_clash_fails",
+    size = "small",
     expected_failure_substring = "tests:other_dll and libs ",
     target_under_test = ":dll_libs_clash",
 )
 
 data_paths_test(
     name = "root_data_test",
+    size = "small",
     expected = [
         "share/BUILD.bazel",
         "share/README.md",
@@ -384,30 +395,35 @@ data_paths_test(
 
 data_paths_test(
     name = "dup_listed_data_test",
+    size = "small",
     expected = ["share/fixtures/package/greeting.txt"],
     target_under_test = ":dup_listed",
 )
 
 x64_action_test(
     name = "x64_action_test",
+    size = "small",
     arch = "x64",
     target_under_test = ":cell",
 )
 
 arch_on_x64_test(
     name = "arch_attribute_over_x64_test",
+    size = "small",
     arch = "arm64",
     target_under_test = ":cell_arm64",
 )
 
 arch_on_arm64_test(
     name = "arch_attribute_over_arm64_test",
+    size = "small",
     arch = "x64",
     target_under_test = ":cell_x86_64",
 )
 
 arm64_action_test(
     name = "arm64_action_test",
+    size = "small",
     arch = "arm64",
     target_under_test = ":cell",
 )
@@ -603,6 +619,7 @@ powershell_test(
 
 sign_env_test(
     name = "sign_env_test",
+    size = "small",
     target_compatible_with = _WINDOWS,
     target_under_test = "//msix/tests/fixtures/msix_app/app:app_sign",
 )
@@ -663,7 +680,7 @@ msix_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

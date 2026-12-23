@@ -4,6 +4,7 @@ bazel="${BAZEL_BIN:-bazel}"
 bin="${RUNNER_TEMP:?}/dx-path"
 read -ra options <<< "${BAZEL_CONFIG-} ${BB_ARGS-}"
 read -ra extra <<< "${DX_BUILD_DX_FLAGS-}"
+read -ra later <<< "${DX_BUILD_DX_TARGETS-}"
 flags=(
   --allow_analysis_cache_discard=false
   ${extra[@]+"${extra[@]}"}
@@ -11,11 +12,11 @@ flags=(
   --@rules_dx//config:clippy_output_diagnostics=true
   --@rules_dx//config:rustc_output_diagnostics=true
 )
-targets=(//cli/cli:dx)
-if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
-  targets+=(//tools/prebuilt:release)
+if [[ -n ${DX_PROFILE_DIR-} ]]; then
+  mkdir -p "${DX_PROFILE_DIR}"
+  flags+=("--profile=${DX_PROFILE_DIR}/setup-dx.json.gz")
 fi
-"${bazel}" build "${flags[@]}" "${targets[@]}"
+"${bazel}" build "${flags[@]}" //cli/cli:dx ${later[@]+"${later[@]}"}
 mkdir -p "${bin}"
 suffix=""
 if [[ ${RUNNER_OS:-} == Windows ]]; then
@@ -23,6 +24,3 @@ if [[ ${RUNNER_OS:-} == Windows ]]; then
 fi
 cp "bazel-bin/cli/cli/dx${suffix}" "${bin}/dx${suffix}"
 echo "${bin}" >> "${GITHUB_PATH:?}"
-if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
-  "bazel-bin/tools/prebuilt/release${suffix}" distdir --repo "${GITHUB_REPOSITORY:?}" --dir "${RUNNER_TEMP}/dx-prebuilt-distdir" --rc user.bazelrc
-fi

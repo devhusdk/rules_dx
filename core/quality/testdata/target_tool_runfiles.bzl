@@ -1,8 +1,8 @@
 """Proves a target-carried tool finds its runfiles beside itself, as dart finds its snapshots."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load(":all_languages.bzl", "real_dart_format_aspect")
-load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
 

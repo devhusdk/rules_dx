@@ -4,21 +4,18 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:dx_ignore_import ruby benchmark/ips
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//ruby:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//ruby:__subpackages__"])
 
 exports_files([
     "bench_main.rb",
     "rules_dx_coverage_paths.rb",
+    "rules_dx_strict_warnings.rb",
     "defs.bzl",
     "sorbet.BUILD.bazel",
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
@@ -36,6 +33,7 @@ ruby_library(
     srcs = [
         "bench_main.rb",
         "rules_dx_coverage_paths.rb",
+        "rules_dx_strict_warnings.rb",
     ],
 )
 

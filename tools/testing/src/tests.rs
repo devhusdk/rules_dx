@@ -3,7 +3,7 @@ use crate::WebServer;
 #[cfg(unix)]
 use crate::copy_test_logs;
 use crate::http::{FakeCache, send};
-use crate::process::CommandExt as _;
+use crate::process::{CommandExt as _, run_until};
 #[cfg(unix)]
 use crate::shell_script;
 use crate::{
@@ -11,7 +11,8 @@ use crate::{
     assert_exit_code, assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
     fake_generate_bazel_path, for_each_parallel, forking, holding, parse_rootpaths, process_probe,
     read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
-    run, run_within, snapshot_diff, starlark_const, workflow_paths, write, write_at, write_json,
+    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
+    write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -118,6 +119,7 @@ fn a_manifest_resolves_escaped_keys() {
         assert_eq!(read(&resolve_runfiles("pkg/a b.txt")), "spaced\n");
         assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
         assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
+        assert_eq!(runfiles_manifest(), read(&dir.join("MANIFEST")));
         let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
         assert_eq!(
             raw.to_string(),
@@ -279,14 +281,12 @@ fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
     perms.set_readonly(true);
     fs::set_permissions(&golden, perms).expect("read-only golden");
     let out = dir.path().join("out");
-    let nogit = dir.path().join("nogit");
     in_child(
         "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
         dir.path(),
         &[
             ("UPDATE_EXPECT", Path::new("1")),
             ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
-            ("GIT_DIR", &nogit),
         ],
     );
 }
@@ -360,7 +360,7 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
             .permissions()
             .readonly()
     );
-    dx_os_sys_core::fs::make_writable(&from);
+    dx_tool_sys::fs::make_writable(&from);
 }
 
 #[test]
@@ -411,7 +411,7 @@ fn holding_waits_for_a_forking_test_to_finish() {
     );
     drop(forking);
     receiver
-        .recv_timeout(Duration::from_secs(10))
+        .recv_timeout(dx_test_wait::time_left())
         .expect("holding runs once the spawn ends");
     holder.join().expect("holder thread");
 }
@@ -489,43 +489,32 @@ fn rules_dx_source_holds_the_module_and_its_bazel_version() {
 }
 
 #[test]
-fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
-    let dir = dx_test_scratch::tempdir("dx-testing-run-within");
+fn a_child_past_its_limit_is_killed_and_its_output_reported() {
+    let dir = dx_test_scratch::tempdir("dx-testing-run-limit");
     let lock = dir.path().join("sleeper.alive");
+    let started = dir.path().join("sleeper.started");
     let probe = process_probe();
-    let error = run_within(
-        &probe,
-        &[
-            "--stdout-text=partial",
-            "--sleep-ms=60000",
-            &format!("--alive-lock={}", lock.display()),
-        ],
-        &[],
-        Duration::from_millis(500),
-    )
-    .expect_err("a sleeping child must time out");
+    let mut command = Command::new(&probe);
+    let _args = command.args([
+        "--stdout-text=partial",
+        "--hold",
+        &format!("--alive-lock={}", lock.display()),
+        &format!("--started={}", started.display()),
+    ]);
+    let error = run_until(&mut command, || {
+        wait_armed(&started);
+        Duration::ZERO
+    })
+    .expect_err("a held child must time out");
     assert_eq!(error.kind(), ErrorKind::TimedOut);
     assert_eq!(
         error.to_string(),
         format!(
-            "{} outlived 500ms and was killed\nstdout:\npartial\nstderr:\n",
+            "{} outlived 0ns and was killed\nstdout:\npartial\nstderr:\n",
             probe.display()
         )
     );
     assert_alive_lock_released(&lock);
-}
-
-#[test]
-fn run_within_leaves_a_fast_child_alone() {
-    let run = run_within(
-        &process_probe(),
-        &["--stdout-text=hi", "--exit-code=3"],
-        &[],
-        Duration::from_secs(60),
-    )
-    .expect("fast child");
-    assert_exit_code(&run, 3);
-    assert_eq!(run.stdout, "hi");
 }
 
 #[test]

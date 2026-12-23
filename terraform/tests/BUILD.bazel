@@ -42,12 +42,14 @@ terraform_library(
 
 collects_providers_test(
     name = "bare_collects_test",
+    size = "small",
     expected = [],
     target_under_test = ":bare",
 )
 
 collects_providers_test(
     name = "transitive_collects_test",
+    size = "small",
     expected = ["3.2.4"],
     target_under_test = ":root",
 )
@@ -94,6 +96,7 @@ terraform_library(
 
 collects_providers_test(
     name = "same_version_collapses_test",
+    size = "small",
     expected = ["3.2.4"],
     target_under_test = ":same_version_twice",
 )
@@ -105,12 +108,13 @@ terraform_library(
 
 collects_providers_test(
     name = "hub_resolves_test",
+    size = "small",
     expected = ["3.2.4"],
     target_under_test = ":hub_null",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

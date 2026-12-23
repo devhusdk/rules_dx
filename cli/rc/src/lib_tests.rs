@@ -228,7 +228,7 @@ fn options(host: &Host, command: &str, flags: &[&str]) -> Vec<String> {
 fn command_levels_follow_bazel_inheritance() {
     let host = Host::new().file(
         "/ws/.bazelrc",
-        "common --a=1\nbuild --a=2\ntest --a=3\nrun --a=4\ncoverage --a=5\n",
+        "common --a=1\nbuild --a=2\ntest --a=3\nrun --a=4\ncoverage --a=5\nmod --b=6\n",
     );
     let last = |command: &str| {
         let options = options(&host, command, &[]);
@@ -238,6 +238,7 @@ fn command_levels_follow_bazel_inheritance() {
     assert_eq!(last("test").as_deref(), Some("3"));
     assert_eq!(last("coverage").as_deref(), Some("5"));
     assert_eq!(last("run").as_deref(), Some("4"));
+    assert_eq!(options(&host, "mod", &[]), ["--a=1", "--b=6"]);
 }
 
 #[test]

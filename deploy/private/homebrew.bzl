@@ -1,8 +1,8 @@
 """Local-first Homebrew tap publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "deploy_attrs", "deploy_config")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "DxDeployConfigInfo", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_homebrew.bzl", "homebrew_formula_error", "homebrew_repo_error", "homebrew_text_error")
 
 visibility("private")
@@ -105,9 +105,8 @@ def homebrew_tap_deploy(
         if error != "":
             fail(error + where)
 
-    config_target = name + "_config"
     _homebrew_config(
-        name = config_target,
+        name = name + "_config",
         binary = binary or formula,
         deploy_name = name,
         desc = desc or formula,
@@ -116,14 +115,7 @@ def homebrew_tap_deploy(
         release = release,
         repo = repo,
         tap = tap,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **attrs
-    )
+    tool_deployment(name, [], build_mode, sbom, "", attrs)

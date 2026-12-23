@@ -1,66 +1,92 @@
 package common
 
 import (
-	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/rule"
 )
 
-func IsPnpmWorkspaceMember(c *config.Config, rel string) bool {
+func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
 	if rel == "" || c == nil || c.RepoRoot == "" || !IsFile(c, path.Join(rel, npmManifestFile)) {
-		return false
+		return false, nil
 	}
 	for dir := range Parents(rel) {
 		if IsFile(c, path.Join(dir, npmLockFile)) {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
-			patterns := Cached(c, "npm workspace", dir, func() []string { return workspacePatterns(c, dir) })
-			if matchesWorkspace(patterns, sub) {
-				return true
+			workspace := Cached(c, "npm workspace", dir, func() npmWorkspace { return readNpmWorkspace(c, dir) })
+			if workspace.err != nil {
+				return false, workspace.err
+			}
+			if matchesWorkspace(workspace.patterns, sub) {
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
-func workspacePatterns(c *config.Config, dir string) []string {
+func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, kind, name string) language.GenerateResult {
+	existing := ExistingRule(args.File, kind, name)
+	if existing == nil || HasComputedSources(existing) {
+		return result
+	}
+	srcs := existing.AttrStrings("srcs")
+	entries := NewEntries(args, kinds)
+	if slices.Contains(srcs, npmManifestFile) && !slices.ContainsFunc(srcs, func(src string) bool {
+		return !entries.Gone(src) && (entries.classify(src) != LabelEntry || entries.generated(src))
+	}) {
+		result.Empty = append(result.Empty, rule.NewRule(kind, name))
+	}
+	return result
+}
+
+type npmWorkspace struct {
+	patterns []string
+	err      error
+}
+
+func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 	var patterns []string
-	if data, err := ReadSource(absPath(c, path.Join(dir, "pnpm-workspace.yaml"))); err == nil {
-		inPackages := false
-		for _, line := range strings.Split(string(data), "\n") {
-			trimmed := strings.TrimSpace(line)
-			switch {
-			case strings.HasPrefix(line, "packages:"):
-				rest := strings.TrimSpace(cutComment(strings.TrimPrefix(line, "packages:")))
-				inPackages = false
-				if strings.HasPrefix(rest, "[") {
-					for _, part := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(rest, "["), "]"), ",") {
-						if item := cleanWorkspaceItem(part); item != "" {
-							patterns = append(patterns, item)
-						}
+	err := ReadManifest(c.RepoRoot, path.Join(dir, "pnpm-workspace.yaml"), func(content []byte) error {
+		patterns = workspacePatterns(string(content))
+		return nil
+	})
+	if err != nil {
+		return npmWorkspace{err: err}
+	}
+	pkg, err := readPackageJSON(c, path.Join(dir, npmManifestFile))
+	return npmWorkspace{append(patterns, pkg.Workspaces...), err}
+}
+
+func workspacePatterns(yaml string) []string {
+	var patterns []string
+	inPackages := false
+	for _, line := range strings.Split(yaml, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "packages:"):
+			rest := strings.TrimSpace(cutComment(strings.TrimPrefix(line, "packages:")))
+			inPackages = false
+			if strings.HasPrefix(rest, "[") {
+				for _, part := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(rest, "["), "]"), ",") {
+					if item := cleanWorkspaceItem(part); item != "" {
+						patterns = append(patterns, item)
 					}
-				} else {
-					inPackages = true
 				}
-			case inPackages && strings.HasPrefix(trimmed, "- "):
-				if item := cleanWorkspaceItem(trimmed[2:]); item != "" {
-					patterns = append(patterns, item)
-				}
-			case inPackages && trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(line, " "):
-				inPackages = false
+			} else {
+				inPackages = true
 			}
+		case inPackages && strings.HasPrefix(trimmed, "- "):
+			if item := cleanWorkspaceItem(trimmed[2:]); item != "" {
+				patterns = append(patterns, item)
+			}
+		case inPackages && trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(line, " "):
+			inPackages = false
 		}
-	}
-	pkg, _ := readPackageJSON(c, path.Join(dir, npmManifestFile))
-	var list []string
-	var obj struct {
-		Packages []string `json:"packages"`
-	}
-	if json.Unmarshal(pkg.Workspaces, &list) == nil {
-		patterns = append(patterns, list...)
-	} else if json.Unmarshal(pkg.Workspaces, &obj) == nil {
-		patterns = append(patterns, obj.Packages...)
 	}
 	return patterns
 }

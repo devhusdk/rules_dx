@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
+load("//cc/tests:resource_dir.bzl", "assert_resource_dir_declared")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 
 visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
@@ -17,7 +19,7 @@ def _coverage_files_impl(ctx):
 _coverage_files_test = analysistest.make(
     _coverage_files_impl,
     attrs = {"source": attr.string()},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def ocaml_coverage_files_test(name, target_under_test, source):
@@ -126,6 +128,20 @@ _dune_runs_dx_test = analysistest.make(_dune_runs_dx_impl)
 def ocaml_dune_runs_dx_test(name, target_under_test):
     """Asserts the dune step runs the ocaml_dune hub binary."""
     _dune_runs_dx_test(name = name, size = "small", target_under_test = target_under_test)
+
+def _dune_compiler_headers_impl(ctx):
+    env = analysistest.begin(ctx)
+    dune = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxDuneLibrary"]
+    asserts.equals(env, 1, len(dune))
+    words = [word.replace("$ROOT/", "") for word in dune[0].env["CONDA_OCAML_CC"].split(" ")]
+    assert_resource_dir_declared(env, words, dune[0].inputs)
+    return analysistest.end(env)
+
+_dune_compiler_headers_test = analysistest.make(_dune_compiler_headers_impl)
+
+def ocaml_dune_compiler_headers_test(name, target_under_test, **kwargs):
+    """Asserts the C compiler dune calls reads its own headers from the inputs of the dune step."""
+    _dune_compiler_headers_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
 def _dune_not_cc_impl(ctx):
     env = analysistest.begin(ctx)

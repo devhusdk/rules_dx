@@ -31,17 +31,17 @@ pub mod watch;
 pub use avro_cpp::plan_avro_cpp;
 pub use error::AdoptError;
 pub use families::{
-    FileSnapshot, SnapshotHandle, consumer_file_extensions, consumer_quality_marks, content_marks,
-    detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,
-    quality_marks,
+    FileSnapshot, QualityMarks, SnapshotHandle, consumer_file_extensions, consumer_quality_marks,
+    content_marks, detected_families, families_of, file_extensions, owned_quality_marks,
+    project_quality_marks, quality_marks,
 };
 pub use git_changes::{
     ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
     nearest_package_pattern, parse_name_status_nul,
 };
 pub use init_dir::{
-    DEFAULT_INIT_MODULE, FRESH_BAZEL_VERSION, fresh_blocker, init_dir_module, is_fresh_dir,
-    plan_fresh_files, validate_init_dir,
+    DEFAULT_INIT_MODULE, fresh_blocker, fresh_module_file, init_dir_module, is_fresh_dir,
+    validate_init_dir,
 };
 pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
@@ -67,8 +67,7 @@ pub use preset::{
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS,
     bazelignore_covers_dx, owned_file_drift, plan_init_files, plan_init_files_at,
-    preflight_destinations, refresh_scaffold, render_consumer_caller, render_consumer_module_setup,
-    render_gitlab_caller,
+    preflight_destinations, refresh_scaffold, render_consumer_caller, render_gitlab_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

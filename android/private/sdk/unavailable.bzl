@@ -3,9 +3,9 @@
 visibility("public")
 
 def _unavailable_android_sdk_impl(_ctx):
-    return [platform_common.ToolchainInfo(android_sdk_info = None)]
+    return [platform_common.ToolchainInfo(aapt2 = None, adb = None, android_sdk_info = None)]
 
 unavailable_android_sdk = rule(
     implementation = _unavailable_android_sdk_impl,
-    doc = "Resolves rules_android's SDK toolchain type to a ToolchainInfo without android_sdk_info.",
+    doc = "Resolves rules_android's SDK toolchain type to a ToolchainInfo without an SDK.",
 )

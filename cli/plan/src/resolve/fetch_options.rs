@@ -43,6 +43,16 @@ pub const MODULE_FETCH_OPTIONS: &[&str] = &[
     "tls_client_key",
 ];
 
+const RUN_OPTIONS: &[&str] = &[
+    "emit_script_path_in_exec_request",
+    "omit_run_args",
+    "portable_paths",
+    "run",
+    "run_env",
+    "run_in_cwd",
+    "script_path",
+];
+
 fn option_in(arg: &str, allowed: &[&str]) -> bool {
     let Some(name) = dx_process::flag_name(arg) else {
         return false;
@@ -80,6 +90,11 @@ fn is_fetch_option(arg: &str) -> bool {
 #[inline]
 pub fn repository_options(options: &[String]) -> Vec<String> {
     kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
+}
+
+#[must_use]
+pub(crate) fn without_run_options(options: &[String]) -> Vec<String> {
+    kept_options(options, |arg| !option_in(arg, RUN_OPTIONS))
 }
 
 #[must_use]
@@ -132,6 +147,24 @@ mod tests {
                 "--override_module",
                 "m=/p",
             ])
+        );
+    }
+
+    #[test]
+    fn a_probe_of_a_run_drops_the_options_that_only_bazel_run_knows() {
+        let options = strings(&[
+            "--copt=-g",
+            "--run_env=K=V",
+            "--run_env",
+            "K=V",
+            "--norun",
+            "--run_under=//:wrapper",
+            "--script_path=/tmp/s",
+            "--config=ci",
+        ]);
+        assert_eq!(
+            without_run_options(&options),
+            strings(&["--copt=-g", "--run_under=//:wrapper", "--config=ci"])
         );
     }
 

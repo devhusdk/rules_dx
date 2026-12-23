@@ -18,17 +18,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "rego_library",
-    "rego_test"
-  ],
   "quality": {
     "bzl": "rego/private/quality:rego.bzl",
-    "classes": [
-      "rego"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "regal",
@@ -39,16 +31,10 @@
     "file_extensions": [
       ".rego"
     ],
-    "aspects": {
-      "format": [
-        "real_rego_format_aspect"
-      ],
-      "lint": [
-        "real_rego_lint_aspect"
-      ],
-      "typecheck": [
-        "real_rego_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   }
 }

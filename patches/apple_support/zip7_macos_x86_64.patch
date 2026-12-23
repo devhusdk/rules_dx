@@ -1,4 +1,5 @@
 Upstream: bazelbuild/apple_support#721
+Why: `http_dmg` downloads the x86_64 7-Zip archive on an Intel Mac. 7-Zip 26.06 ships separate arm64 and x86_64 macOS archives, and apple_support 2.14.0 uses the arm64 one on both, so extracting a `.dmg` on an Intel Mac fails with `Bad CPU type in executable`
 --- a/tools/http_dmg/private/zip7.bzl
 +++ b/tools/http_dmg/private/zip7.bzl
 @@ -41,8 +41,9 @@ _LINUX_X86_64 = _zip7_data(

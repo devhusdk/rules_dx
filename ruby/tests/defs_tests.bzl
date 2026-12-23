@@ -24,5 +24,5 @@ def ruby_wrapper_contract_tests(name, **kwargs):
                 [_GEMS_ROOT + "/" + gem_dir(g) + "/lib" for g in RUBY_COVERAGE_GEMS],
             ),
         ],
-        **kwargs
+        **kwargs,
     )

@@ -9,7 +9,7 @@ mod tests {
         assert!(!out.status.success(), "{}", out.combined());
         assert!(
             out.stderr
-                .contains("holds only its target runtime on a host of another cpu")
+                .contains("holds only its target runtime on this host")
                 && out.stderr.contains("run this action on a linux_arm64 host"),
             "{}",
             out.combined()

@@ -1,6 +1,6 @@
 """One platform_support value per language, read by the language's compatibility select."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load(":cells.bzl", "cell_setting", "compat_cases", "unknown_cells")
 load(":platform_key.bzl", "platform_key")
 

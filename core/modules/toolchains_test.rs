@@ -37,14 +37,16 @@ mod tests {
             .iter()
             .map(|lang| format!("toolchains/{lang}={}", out.path().join(lang).display()))
             .collect();
-        let manifests: Vec<String> = langs
-            .iter()
-            .map(|lang| root.join(lang).join("lang.json").display().to_string())
-            .collect();
-        let mut args = vec![core_aspects.as_str(), platforms.as_str()];
+        let languages = format!(
+            "languages_json={}",
+            dx_testing::env_rlocation("DX_LANGUAGES_JSON").display()
+        );
+        let mut args = vec![
+            core_aspects.as_str(),
+            languages.as_str(),
+            platforms.as_str(),
+        ];
         args.extend(outputs.iter().map(String::as_str));
-        args.push("--");
-        args.extend(manifests.iter().map(String::as_str));
         let run = dx_testing::run(&generator, &args, &[]).expect("run the generator");
         assert!(run.status.success(), "{}", run.stderr);
         for lang in &langs {

@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rs)
+Why: Hubs of the `crate` extension share the spoke of a registry crate when they would generate the same one: the same version, checksum, registry settings, platform triples and annotations, the same resolved features, and dependencies that are shared the same way. The hub alias of every such hub points to the one spoke, whose visibility covers all of them, so `dx_crates` and `dx_quality_crates` build a crate like `once_cell` once instead of once per hub. Hubs with other platform triples, such as the `rules_rust` `wasm-bindgen` and `prost` hubs, keep their own spokes because their spokes select on other platforms. Each hub writes `spokes.json`, mapping the `name-version` of every registry crate to the spoke repo it uses, which `@dx_crate_licenses` reads (upstream: held, hermeticbuild/rules_rs; drop when a rules_rs release has it)
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl
@@ -32,7 +33,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
          fq = _fq_crate(name, version)
          facts_by_fq_crate[fq] = fact
          package_by_fq[fq] = package
-@@ -307,27 +302,201 @@
+@@ -307,27 +302,219 @@
          dep_label_prefix = "@%s//" % hub_name,
      )
  
@@ -125,33 +126,47 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 +    Args:
 +        resolutions: The results of _resolve_hub, in hub declaration order.
 +    """
++    candidates_by_crate = {}
++    for resolution in resolutions:
++        triples = tuple(resolution.hub.cfg.platform_triples)
++        for package in resolution.packages:
++            if package["source"].startswith("sparse+"):
++                crate = (package["name"], package["version"], triples)
++                candidates_by_crate[crate] = candidates_by_crate.get(crate, 0) + 1
++
 +    classes = {}
 +    class_by_crate = {}
 +    pending = []
 +    for resolution in resolutions:
 +        hub_name = resolution.hub.cfg.name
++        prefix = "@%s//" % hub_name
++        triples = tuple(resolution.hub.cfg.platform_triples)
 +        for package in resolution.packages:
 +            fq = _fq_crate(package["name"], package["version"])
-+            if package["source"].startswith("sparse+"):
-+                pending.append((resolution, package, fq))
-+            else:
-+                class_by_crate[(hub_name, fq)] = package["target_repo_name"]
 +
-+    for _ in range(len(pending) + 1):
-+        unresolved = []
-+        for resolution, package, fq in pending:
-+            hub_name = resolution.hub.cfg.name
-+            prefix = "@%s//" % hub_name
-+            dep_classes = {}
++            # Comparing spokes is slow, so skip the crates that no other hub could share.
++            if not package["source"].startswith("sparse+") or candidates_by_crate[(package["name"], package["version"], triples)] < 2:
++                class_by_crate[(hub_name, fq)] = package["target_repo_name"]
++                continue
++
++            dep_crates = {}
 +            for label in _spoke_dep_labels(package["spoke_kwargs"]):
 +                dep_fq = label.removeprefix(prefix)
 +                if dep_fq != label and dep_fq in resolution.package_by_fq:
-+                    dep_classes[label] = class_by_crate.get((hub_name, dep_fq))
++                    dep_crates[label] = (hub_name, dep_fq)
++            pending.append((resolution, package, fq, dep_crates))
++
++    for _ in range(len(pending) + 1):
++        unresolved = []
++        for candidate in pending:
++            resolution, package, fq, dep_crates = candidate
++            dep_classes = {label: class_by_crate.get(crate) for label, crate in dep_crates.items()}
 +            if None in dep_classes.values():
-+                unresolved.append((resolution, package, fq))
++                unresolved.append(candidate)
 +                continue
  
 -    internal_packages = list(internal_packages)
++            hub_name = resolution.hub.cfg.name
 +            kwargs = package["spoke_kwargs"]
 +            key = repr(_registry_spoke_identity(resolution, package) + [
 +                {
@@ -169,7 +184,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 +        pending = unresolved
 +
 +    # Crates in a dependency cycle keep a spoke of their own.
-+    for resolution, package, fq in pending:
++    for resolution, package, fq, _ in pending:
 +        class_by_crate[(resolution.hub.cfg.name, fq)] = package["target_repo_name"]
 +
 +    internal_packages_by_hub = {}
@@ -186,12 +201,16 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 +        internal_packages_by_hub[hub_name] = internal_packages
 +
 +    # A shared spoke must stay visible to the dependents and the aliases of every hub that uses it.
++    internal_packages_by_hubs = {}
 +    for resolution in resolutions:
 +        for package in resolution.packages:
-+            internal_packages = set()
-+            for hub_name in hubs_by_spoke[package["target_repo_name"]]:
-+                internal_packages.update(internal_packages_by_hub[hub_name])
-+            package["visibility"] = visibility_with_internal_access(package["annotation"].visibility, list(internal_packages))
++            hub_names = tuple(hubs_by_spoke[package["target_repo_name"]])
++            if hub_names not in internal_packages_by_hubs:
++                internal_packages = set()
++                for hub_name in hub_names:
++                    internal_packages.update(internal_packages_by_hub[hub_name])
++                internal_packages_by_hubs[hub_names] = list(internal_packages)
++            package["visibility"] = visibility_with_internal_access(package["annotation"].visibility, internal_packages_by_hubs[hub_names])
 +
 +def _spoke_dep_labels(kwargs):
 +    labels = list(kwargs["aliases"])
@@ -242,7 +261,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
  
          if suggested_annotation:
              print("""
-@@ -351,39 +520,9 @@
+@@ -351,39 +538,9 @@
              ))
  
          kwargs = dict(
@@ -283,7 +302,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
          )
  
          repo_name = package["target_repo_name"]
-@@ -413,6 +552,8 @@
+@@ -413,6 +570,8 @@
              patches = annotation.patches,
          )
          if source.startswith("sparse+"):
@@ -292,7 +311,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
              checksum = package["checksum"]
  
              qualifiers = {}
-@@ -584,6 +725,11 @@
+@@ -584,6 +743,11 @@
      resolved_platforms = set([platform_label(triple, use_legacy_rules_rust_platforms) for triple in platform_triples])
  
      files["BUILD.bazel"] = "\n".join(hub_contents)
@@ -304,7 +323,7 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
      files["platforms.bzl"] = "RESOLVED_PLATFORMS = select(%s)\n" % repr({
          platform: []
          for platform in resolved_platforms
-@@ -841,18 +987,26 @@
+@@ -841,18 +1005,26 @@
      facts = {}
      git_repos = {}
      platforms_by_triples = {}

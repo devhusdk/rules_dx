@@ -59,8 +59,7 @@ fn note(uri: &str, diagnostics: &Value) -> Value {
 fn options() -> Options {
     Options {
         language_id: "pkl".to_owned(),
-        quiet: Duration::from_millis(100u64),
-        timeout: Duration::from_secs(5u64),
+        timeout: dx_test_wait::time_left(),
     }
 }
 
@@ -159,6 +158,22 @@ fn later_publish_replaces_earlier_one() {
 }
 
 #[test]
+fn the_check_ends_when_every_file_has_diagnostics() {
+    let (_scratch, file) = temp_file("ends", "x = 1\n");
+    let uri = dx_path_core::uri(&file).unwrap();
+    let mut answers = Vec::new();
+    for answer in [
+        json!({"jsonrpc": "2.0", "id": 1i32, "result": {"capabilities": {}}}),
+        note(&uri, &json!([{"range": {"start": {}}, "message": "m"}])),
+    ] {
+        write_message(&mut answers, &answer).unwrap();
+    }
+    let found = check(Cursor::new(answers), Vec::new(), &[file], &options()).unwrap();
+    let messages: Vec<&str> = found.iter().map(|item| item.message.as_str()).collect();
+    assert_eq!(messages, ["m"]);
+}
+
+#[test]
 fn silent_server_fails_closed_on_timeout() {
     let (_scratch, file) = temp_file("silent", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);
@@ -207,7 +222,7 @@ fn a_server_may_spell_the_uri_of_an_open_file_its_own_way() {
 #[test]
 fn a_file_without_a_uri_is_refused_by_name() {
     let scratch = dx_test_scratch::tempdir("lsp_check_no_uri");
-    fs::create_dir(scratch.path().join("sub")).unwrap();
+    fs::create_dir_all(scratch.path().join("sub")).unwrap();
     fs::write(scratch.path().join("a.pkl"), "x = 1\n").unwrap();
     let file = scratch.path().join("sub").join("..").join("a.pkl");
     let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);
@@ -289,10 +304,8 @@ fn run_with_fake_server(text: &str) -> i32 {
     entry::run_process(&[
         "--language-id".to_owned(),
         "pkl".to_owned(),
-        "--quiet-ms".to_owned(),
-        "50".to_owned(),
         "--timeout-ms".to_owned(),
-        "20000".to_owned(),
+        dx_test_wait::time_left().as_millis().to_string(),
         "--".to_owned(),
         server.display().to_string(),
         "--".to_owned(),
@@ -313,7 +326,6 @@ fn a_bad_command_line_or_server_exits_two() {
         .join("absent");
     for args in [
         vec!["--language-id"],
-        vec!["--quiet-ms", "soon", "--", "server", "--"],
         vec!["--timeout-ms", "later", "--", "server", "--"],
         vec!["--", "server"],
         vec!["--", "--"],

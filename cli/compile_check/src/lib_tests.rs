@@ -2,7 +2,7 @@ use super::*;
 use dx_testing::cli::strings;
 
 #[test]
-fn parse_splits_options_and_steps() {
+fn parse_splits_options_and_step() {
     let replay = parse(&strings(&[
         "l",
         "s",
@@ -21,8 +21,6 @@ fn parse_splits_options_and_steps() {
         "--",
         "x",
         "1",
-        "--dx-next--",
-        "y",
     ]))
     .expect("parse");
     assert_eq!(
@@ -37,14 +35,14 @@ fn parse_splits_options_and_steps() {
             log: "l".to_owned(),
             scratch: Some("w".to_owned()),
             status: "s".to_owned(),
-            steps: vec![strings(&["x", "1"]), strings(&["y"])],
+            step: strings(&["x", "1"]),
         }
     );
 }
 
 #[test]
 fn parse_rejects_bad_command_lines() {
-    assert!(parse(&strings(&["l", "s"])).is_err(), "no steps");
+    assert!(parse(&strings(&["l", "s"])).is_err(), "no step");
     assert!(parse(&strings(&["l", "s", "x"])).is_err(), "unknown option");
     assert!(
         parse(&strings(&["l", "s", "--alias", "a"])).is_err(),
@@ -67,7 +65,7 @@ fn parse_rejects_bad_command_lines() {
 #[test]
 fn parse_keeps_an_empty_step() {
     let replay = parse(&strings(&["l", "s", "--"])).expect("parse");
-    assert_eq!(replay.steps, vec![Vec::<String>::new()]);
+    assert_eq!(replay.step, Vec::<String>::new());
 }
 
 #[test]

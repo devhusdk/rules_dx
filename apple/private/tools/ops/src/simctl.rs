@@ -46,6 +46,41 @@ pub fn list(tools: &Tools<'_>, what: &[&str], noun: &str) -> Result<String, Fail
     }
 }
 
+#[must_use]
+#[inline]
+pub fn runtime_id(version: &str) -> String {
+    format!(
+        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
+        version.replace('.', "-")
+    )
+}
+
+#[inline]
+pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<String, Failure> {
+    let name = format!("dx-template {device_type} iOS {runtime}");
+    let runtime_id = runtime_id(runtime);
+    let listing = list(tools, &["devices"], "simulators")?;
+    let found: Vec<(&str, bool)> = listing
+        .lines()
+        .filter_map(|line| {
+            let (device_name, udid) = device(line)?;
+            (device_name == name).then(|| (udid, line.trim_end().ends_with("(Booted)")))
+        })
+        .collect();
+    match found.as_slice() {
+        [(udid, true)] => Ok((*udid).to_owned()),
+        [(udid, false)] => Err(usage(format!(
+            "the simulator {name:?} ({udid}) is not booted; boot it with xcrun simctl bootstatus {udid} -b"
+        ))),
+        [] => Err(usage(format!(
+            "no simulator named {name:?} on {runtime_id}; create it with udid=$(xcrun simctl create {name:?} {device_type:?} {runtime_id}) && xcrun simctl bootstatus \"$udid\" -b"
+        ))),
+        _ => Err(usage(format!(
+            "more than one simulator is named {name:?} on {runtime_id}"
+        ))),
+    }
+}
+
 fn udid(tools: &Tools<'_>, env: Env<'_>) -> Result<String, Failure> {
     let want = env("DX_SIMCTL_DEVICE")
         .ok_or_else(|| usage("DX_SIMCTL_DEVICE names the simulator by name or UDID"))?;

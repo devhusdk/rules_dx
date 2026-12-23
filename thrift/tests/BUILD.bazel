@@ -40,6 +40,7 @@ cc_test(
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
+    size = "small",
     entries = [
         "gen/thrift/tests/fixtures/api/color.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/color.thrift",
         "gen/thrift/tests/fixtures/api/shape.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/shape.thrift",
@@ -71,6 +72,7 @@ java_test(
 
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
+    size = "small",
     entries = [
         "gen/thrift/tests/fixtures/api/api.srcjar|gen||thrift/tests/fixtures/api/_thrift_java/api.srcjar",
         "gen/thrift/tests/fixtures/base/base.srcjar|gen||thrift/tests/fixtures/base/_thrift_java/base.srcjar",
@@ -88,6 +90,7 @@ thrift_rust_library(
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
+    size = "small",
     entries = [
         "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
         "gen/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
@@ -107,7 +110,7 @@ thrift_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -115,6 +118,7 @@ real_source_target(
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
@@ -125,13 +129,6 @@ rust_test(
         ":shapes_rs",
         "@dx_thrift//:rust_runtime",
     ],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

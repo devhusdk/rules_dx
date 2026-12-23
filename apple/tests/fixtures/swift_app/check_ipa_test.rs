@@ -1,26 +1,23 @@
 #[cfg(test)]
 mod tests {
+    use dx_apple_ops::xcode::PLUTIL;
     use dx_testing::CommandExt as _;
-    use dx_testing::package::{zip_entry, zip_listing};
     use dx_testing::path_text;
+    use dx_testing_artifacts::package::{macho_facts, zip_entry, zip_listing};
     use std::path::Path;
 
-    fn tool_stdout(program: &str, args: &[&str], file: &Path) -> String {
-        let run = std::process::Command::new(program)
-            .args(args)
-            .arg(file)
+    fn plist_value(plist: &Path, key: &str) -> String {
+        let run = std::process::Command::new(PLUTIL)
+            .args(["-extract", key, "raw", "-o", "-"])
+            .arg(plist)
             .run_output()
-            .unwrap_or_else(|error| panic!("{program} runs: {error}"));
+            .unwrap_or_else(|error| panic!("{PLUTIL} runs: {error}"));
         assert!(
             run.status.success(),
-            "{program} failed: {}",
+            "{PLUTIL} failed: {}",
             String::from_utf8_lossy(&run.stderr)
         );
         String::from_utf8_lossy(&run.stdout).trim().to_owned()
-    }
-
-    fn plist_value(plist: &Path, key: &str) -> String {
-        tool_stdout("plutil", &["-extract", key, "raw", "-o", "-"], plist)
     }
 
     #[test]
@@ -28,7 +25,7 @@ mod tests {
         let ipa = dx_testing::env_file_ending("IPA", ".ipa");
         let bundle_id = dx_testing::env_text("BUNDLE_ID");
         let platform_name = dx_testing::env_text("PLATFORM_NAME");
-        let platform_id = dx_testing::env_text("LOAD_PLATFORM");
+        let load_platform = dx_testing::env_text("LOAD_PLATFORM");
         let scratch = dx_test_scratch::tempdir("check_ipa");
 
         let listing = zip_listing(&ipa);
@@ -76,24 +73,13 @@ mod tests {
 
         let exe_name = plist_value(&plist, "CFBundleExecutable");
         let exe_entry = format!("{app}{exe_name}");
-        let exe = scratch.path().join(&exe_name);
-        std::fs::write(
-            &exe,
-            zip_entry(&ipa, &exe_entry).unwrap_or_else(|| panic!("{exe_entry} missing")),
-        )
-        .expect("write executable");
-
-        assert_eq!(tool_stdout("lipo", &["-archs"], &exe), "arm64", "archs");
-        let load_commands = tool_stdout("otool", &["-l"], &exe);
-        assert!(
-            load_commands
-                .lines()
-                .any(|line| line.starts_with(' ')
-                    && line.trim() == format!("platform {platform_id}")),
-            "platform {platform_id} not found"
+        let exe = macho_facts(
+            &zip_entry(&ipa, &exe_entry).unwrap_or_else(|| panic!("{exe_entry} missing")),
         );
+        assert_eq!(exe.machine, "aarch64", "machine");
+        assert_eq!(exe.platform, load_platform, "platform");
         assert!(
-            tool_stdout("nm", &[], &exe).contains("_ledger_total"),
+            exe.symbols.iter().any(|name| name == "_ledger_total"),
             "_ledger_total not found"
         );
     }

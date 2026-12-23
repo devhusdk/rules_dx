@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
@@ -186,6 +187,17 @@ func TestWalkFollowSkipsDanglingLinks(t *testing.T) {
 	}
 }
 
+func TestWalkFollowSkipsPipesSocketsAndDevices(t *testing.T) {
+	fsys := fstest.MapFS{"src/a.txt": {}}
+	for name, mode := range map[string]fs.FileMode{"pipe": fs.ModeNamedPipe, "socket": fs.ModeSocket, "device": fs.ModeDevice | fs.ModeCharDevice} {
+		fsys["src/"+name] = &fstest.MapFile{Mode: mode}
+	}
+	fsys["src/placeholder"] = &fstest.MapFile{Mode: fs.ModeIrregular}
+	if got, want := walked(t, fsys, "src", ""), []string{"src/a.txt", "src/placeholder"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("walk = %v, want %v", got, want)
+	}
+}
+
 func TestWalkFollowDirRejectsFileRoot(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "src"), nil, 0o644); err != nil {
@@ -242,11 +254,12 @@ func sourceTreeRepo(t *testing.T) *config.Config {
 
 func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 	c := sourceTreeRepo(t)
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:exclude pkg/lib/skipped\n# gazelle:exclude gen.*\n"))
+	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:exclude pkg/lib/skipped\n# gazelle:exclude **/gen.*\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	excludes := AppendExcludes(AppendExcludes(nil, "other", nil), "", file)
+	c.Exts = map[string]interface{}{}
+	ConfigureExcludes(c, "", file)
 	isSource := func(name string) bool { return strings.HasSuffix(name, ".src") }
 	for name, tc := range map[string]struct {
 		rel, dir string
@@ -260,7 +273,7 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 		"excluded root":  {"pkg/lib", "skipped", SourceTree.Tree, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tree := SourceTree{FS: os.DirFS(filepath.Join(c.RepoRoot, tc.rel)), Config: c, Rel: tc.rel, Excludes: excludes}
+			tree := SourceTree{FS: os.DirFS(filepath.Join(c.RepoRoot, tc.rel)), Config: c, Rel: tc.rel}
 			got, err := tc.list(tree, tc.dir, isSource)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("got %v, %v, want %v", got, err, tc.want)

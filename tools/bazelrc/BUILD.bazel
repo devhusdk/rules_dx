@@ -1,16 +1,17 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//python:defs.bzl", "python_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_CLI_TEST")
+load(":clock_probe.bzl", "clock_probe", "exec_copy")
 
 package(default_visibility = VIS_TOOLS)
 
 PRESET_SETTINGS = [
     "//config:toolchains",
-    "//config:warnings_as_errors",
 ]
 
 rust_library(
@@ -28,15 +29,16 @@ rust_test(
     size = "small",
     compile_data = [
         "//:.bazelrc",
-        "//python:pins.json",
+        "//platforms:platforms.json",
     ],
     crate = ":dx_preset",
+    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
 )
 
 genquery(
     name = "preset_setting_repos",
-    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_platforms)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
+    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_lang_settings|dx_langs|dx_platforms|dx_workspace)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
     scope = PRESET_SETTINGS,
 )
 
@@ -82,16 +84,35 @@ rust_test(
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
-    deps = [
-        ":dx_preset",
-        "//tools/testing:dx_testing",
+    deps = ["//tools/testing:dx_testing"],
+)
+
+clock_probe(name = "clock_in_target")
+
+exec_copy(
+    name = "clock_in_exec",
+    src = ":clock_in_target",
+)
+
+rust_test(
+    name = "action_clock_test",
+    size = "small",
+    srcs = ["action_clock_test.rs"],
+    crate_name = "action_clock_test",
+    crate_root = "action_clock_test.rs",
+    data = [
+        ":clock_in_exec",
+        ":clock_in_target",
     ],
+    env = {
+        "DX_EXEC_PROBE": "$(rootpaths :clock_in_exec)",
+        "DX_TARGET_PROBE": "$(rootpaths :clock_in_target)",
+    },
+    deps = ["//tools/testing:dx_testing"],
 )
 
 nested_bazel_test(
     name = "contributor_remote_cache_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",
@@ -130,7 +151,11 @@ nested_bazel_test(
     srcs = ["host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
     crate_root = "host_platform_config_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -138,6 +163,7 @@ nested_bazel_test(
     }),
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -152,19 +178,21 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "clock_probe.bzl",
         "repos.bzl",
         "extensions.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")
+
+python_library(
+    name = "clock_probe",
+    srcs = ["clock_probe.py"],
+    imports = ["."],
+)

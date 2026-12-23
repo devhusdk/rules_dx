@@ -1,10 +1,13 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@dx_platforms//:host.bzl", "HOST")
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
+load("//platforms/private:min_os.bzl", "min_os_below", "min_os_value")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//php/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/ir", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
 package_relative_label = native.package_relative_label
 
@@ -29,6 +32,10 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
 PLATFORM_LABEL_PREFIXES = {
     str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
     for name, label in PLATFORM_LABELS.items()
+} | {
+    str(Label("//tools/platforms:" + name + "_" + libc)).partition("//")[2]: name + "_" + libc
+    for name in HOST_PLATFORMS
+    for libc in PLATFORMS[name]["libc"]
 }
 
 def platform_error(entry):
@@ -96,12 +103,32 @@ def platforms_transition(implementation = _no_settings, inputs = [], outputs = [
     )
 
 PLATFORMS_ATTRS = {
+    "min_os": attr.string_dict(
+        doc = "Oldest version of each OS the target runs on, such as {\"ios\": \"18.0\"}. An OS it leaves out keeps the version of the build.",
+    ),
     "platforms": attr.string_list(
         doc = "Platforms the target builds for, set by the macro. Empty uses the current target platform.",
     ),
     "platforms_move_to": attr.string(
         doc = "Label of the platform the target moves to, set by the macro. Empty when it already builds for one of platforms.",
     ),
+}
+
+LIBRARY_MIN_OS_SUFFIX = "_min_os"
+
+_LIBRARY_TOO_OLD_BUILD = Label("//platforms:library_too_old_build")
+
+LIBRARY_PLATFORMS_ATTRS = PLATFORMS_ATTRS | {
+    "sets_min_os": attr.bool(
+        doc = "Whether the library builds for its min_os on every platform, set by the macro. Otherwise it only checks min_os when it stays on the platform of its consumer.",
+    ),
+    "_library_too_old_build": attr.label(default = _LIBRARY_TOO_OLD_BUILD, providers = [BuildSettingInfo]),
+}
+
+_MIN_OS_SETTINGS = {
+    "android": str(Label("//platforms:android_api_level")),
+    "ios": "//command_line_option:ios_minimum_os",
+    "macos": "//command_line_option:macos_minimum_os",
 }
 
 def moved_platform(attr, current):
@@ -111,9 +138,87 @@ def moved_platform(attr, current):
         return []
     return [target]
 
-def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = []):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform and applies implementation(settings, attr, platforms)."""
-    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = moved_platform)
+_WASM_PLATFORMS = {str(PLATFORM_LABELS[name]): name for name in ["wasip1_wasm32", "web_wasm32"]}
+
+def wasm_error(attr, moved):
+    """Returns why a wrapper cannot build for the WebAssembly platform it moves to, or ""."""
+    if not moved or moved[0] not in _WASM_PLATFORMS or getattr(attr, "_wasm", False):
+        return ""
+    return "{}: rules_dx has no WebAssembly toolchain for this rule, so it cannot build for {}; platforms/README.md lists what builds WebAssembly".format(attr.name, _WASM_PLATFORMS[moved[0]])
+
+def _buildable_platform(attr, current):
+    moved = moved_platform(attr, current)
+    error = wasm_error(attr, moved)
+    if error:
+        fail(error)
+    return moved
+
+def platform_os(platforms):
+    """Returns the OS of the first platform, or "" when rules_dx has no name for it."""
+    text = str(platforms[0]).partition("//")[2] if platforms else ""
+    for prefix, name in PLATFORM_LABEL_PREFIXES.items():
+        if text.startswith(prefix):
+            return PLATFORMS[name]["os"]
+    return ""
+
+def min_os_settings(settings, min_os, current_os, target_os):
+    """Returns the minimum OS settings of a target for target_os below one for current_os; "" is an OS rules_dx does not know. Without min_os they keep their values, except that iOS gets its floor, since Bazel reads an unset one as the SDK version, and leaving iOS unsets it."""
+    out = {setting: settings[setting] for setting in _MIN_OS_SETTINGS.values()}
+    ios = _MIN_OS_SETTINGS["ios"]
+    if target_os == "ios" and out[ios] == None:
+        out[ios] = MIN_OS_FLOOR["ios"]
+    elif current_os == "ios" and target_os not in ["", "ios"]:
+        out[ios] = None
+    for os, version in min_os.items():
+        if target_os in ["", os]:
+            out[_MIN_OS_SETTINGS[os]] = min_os_value(os, version)
+    return out
+
+def library_too_old_build(settings, min_os, target_os):
+    """Returns the OS and version that settings build a library for when its min_os is newer, or ""."""
+    if target_os not in min_os:
+        return ""
+    current = str(settings[_MIN_OS_SETTINGS[target_os]] or MIN_OS_FLOOR[target_os])
+    return target_os + " " + current if min_os_below(target_os, current, min_os[target_os]) else ""
+
+def check_library_min_os(ctx):
+    """Fails when a library holding LIBRARY_PLATFORMS_ATTRS is built for an older OS than its min_os."""
+    too_old = ctx.attr._library_too_old_build[BuildSettingInfo].value
+    if not too_old:
+        return
+    os, _, current = too_old.partition(" ")
+    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_shared_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
+        current = current,
+        label = ctx.label,
+        os = os,
+        suffix = LIBRARY_MIN_OS_SUFFIX,
+        want = ctx.attr.min_os[os],
+    ))
+
+def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
+    too_old_build = str(_LIBRARY_TOO_OLD_BUILD)
+    if library:
+        outputs = outputs + [too_old_build]
+
+    def _impl(settings, attr, moved):
+        current_os = platform_os(settings[_PLATFORMS])
+        if not current_os and HOST in PLATFORMS and host_build(settings):
+            current_os = PLATFORMS[HOST]["os"]
+        target_os = platform_os(moved) if moved else current_os
+        min_os = getattr(attr, "min_os", {})
+        only_checks = library and not moved and not attr.sets_min_os
+        out = implementation(settings, attr, moved) | min_os_settings(settings, {} if only_checks else min_os, current_os, target_os)
+        if library:
+            out[too_old_build] = library_too_old_build(out, min_os, target_os)
+        return out
+
+    return platforms_transition(
+        _impl,
+        inputs = inputs + [_HOST_PLATFORM] + _MIN_OS_SETTINGS.values(),
+        outputs = outputs + _MIN_OS_SETTINGS.values(),
+        platforms = _buildable_platform,
+    )
 
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 

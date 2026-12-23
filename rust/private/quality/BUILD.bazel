@@ -1,10 +1,12 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":rust_clippy.bzl", "dx_clippy_flags")
 load(":target_lint.bzl", "clippy_all_hosts_settings", "cross_lint_setting")
 
 package(default_visibility = [
-    "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
     "//rust:__subpackages__",
     "//tools/ci:__pkg__",
@@ -13,6 +15,14 @@ package(default_visibility = [
 clippy_all_hosts_settings(name = "all_hosts")
 
 cross_lint_setting(name = "cross_lint")
+
+string_list_setting(
+    name = "shipped_clippy_flags",
+    build_setting_default = CLIPPY_FLAGS,
+    scope = "target",
+)
+
+dx_clippy_flags(name = "clippy_flags")
 
 rust_lint_config(
     name = "unsafe_code_allowed",
@@ -23,7 +33,7 @@ rust_lint_config(
 exports_files(["rust.bzl"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "host.bzl",

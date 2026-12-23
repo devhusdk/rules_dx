@@ -3,6 +3,7 @@ set -eo pipefail
 evidence="${RUNNER_TEMP:?}/evidence"
 log="${evidence}/evidence.log"
 covered="${evidence}/build-scripts.txt"
+graph="${RUNNER_TEMP}/build-scripts-graph.json"
 mkdir -p "${evidence}"
 : > "${log}"
 read -ra patterns <<< "${DX_SCOPE:?}"
@@ -31,29 +32,46 @@ if [[ ! -s ${covered}.tops ]]; then
   say "scope holds no targets outside manual"
   exit 2
 fi
-labels="$(sed 's/.*/"&"/' "${covered}.tops" | tr '\n' ' ')"
-universe="set(${labels})"
-scope="$(paste -sd, "${covered}.tops")"
-printf 'kind("cargo_build_script", deps(%s))\n' "${universe}" > "${covered}.query"
+universe="set($(sed 's/.*/"&"/' "${covered}.tops" | tr '\n' ' '))"
+printf 'allpaths(%s, kind("cargo_build_script", deps(%s)))\n' "${universe}" "${universe}" > "${covered}.query"
 status=0
-bazel cquery --keep_going --noshow_progress --collect_code_coverage "${flags[@]}" --query_file="${covered}.query" 2>> "${log}" > "${covered}.raw" || status=$?
+bazel cquery --keep_going --noshow_progress --collect_code_coverage "${flags[@]}" \
+  --output=jsonproto --transitions=lite --proto:output_rule_attrs= --noproto:locations --noproto:rule_inputs_and_outputs \
+  --query_file="${covered}.query" 2>> "${log}" > "${graph}" || status=$?
 if ((status != 0 && status != 3)); then
   exit "${status}"
 fi
-sort -u "${covered}.raw" | sed -n 's/^\([^ ]*\) (\([0-9a-f]*\))$/\1 \2/p' > "${covered}.instances"
-: > "${covered}.labels"
-: > "${covered}"
-while read -r label hash; do
-  on="$(bazel cquery --noshow_progress --collect_code_coverage "--universe_scope=${scope}" "${flags[@]}" "config('${label}', ${hash})" --output=starlark --starlark:expr='str(build_options(target)["//command_line_option:collect_code_coverage"])' 2>> "${log}" < /dev/null)"
-  if [[ ${on} != True ]]; then
-    continue
-  fi
-  echo "${label} ${hash}" >> "${covered}.labels"
-  echo "== ${label} (${hash})" >> "${covered}"
-  printf "somepath(%s, config('%s', %s))\n" "${universe}" "${label}" "${hash}" > "${covered}.path"
-  bazel cquery --noshow_progress --collect_code_coverage "--universe_scope=${scope}" "${flags[@]}" --query_file="${covered}.path" 2>> "${log}" >> "${covered}" < /dev/null
-done < "${covered}.instances"
-count="$(wc -l < "${covered}.labels")"
+jq -r '
+  def id($checksum): "\(.) (\(($checksum // "null")[:7]))";
+  def id_set: reduce .[] as $id ({}; .[$id] = true);
+  (reduce .configurations[]? as $configuration ({};
+    .[$configuration.checksum] = any($configuration.fragmentOptions[]?.options[]?;
+      .name == "collect_code_coverage" and .value == "true"))) as $covered
+  | [.results[]?
+      | .configuration.checksum as $checksum
+      | .target
+      | {
+          id: ((.rule // .generatedFile // .sourceFile).name | id($checksum)),
+          deps: [
+            (.rule.configuredRuleInput[]? | .configurationChecksum as $dep | .label | id($dep)),
+            (.generatedFile.generatingRule // empty | id($checksum))
+          ],
+          wanted: ($covered[$checksum] and (.rule.ruleClass // "" | test("cargo_build_script")))
+        }] as $nodes
+  | ($nodes | map(.id) | id_set) as $known
+  | (reduce $nodes[] as $node ({}; .[$node.id] = [$node.deps[] | select($known[.])])) as $deps
+  | ([$deps[][]] | id_set) as $reached
+  | {parent: {}, front: [$deps | keys[] | select($reached[.] | not)]}
+  | until(.front == [];
+      .front as $front
+      | .front = []
+      | reduce ($front[] as $from | $deps[$from][] | [$from, .]) as [$from, $to] (.;
+          if .parent[$to] then . else .parent[$to] = $from | .front[.front | length] = $to end))
+  | .parent as $parent
+  | [$nodes[] | select(.wanted).id] | unique[]
+  | "== \(.)", ([recurse($parent[.] // empty)] | reverse[])
+' "${graph}" 2>> "${log}" > "${covered}"
+count="$(grep -c '^== ' "${covered}" || true)"
 if ((status == 3)); then
   {
     echo "INCOMPLETE: targets in scope failed analysis; this list omits their deps"

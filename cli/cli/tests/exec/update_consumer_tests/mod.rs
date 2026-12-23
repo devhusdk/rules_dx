@@ -8,6 +8,7 @@ mod hex_opam;
 mod links;
 mod maven;
 mod npm;
+mod rollback;
 mod ruby;
 mod swift;
 mod uv;

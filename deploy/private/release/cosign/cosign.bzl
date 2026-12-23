@@ -20,6 +20,7 @@ def _cosign_binary_impl(ctx):
     return [
         DefaultInfo(files = depset([f]), runfiles = ctx.runfiles(files = [f])),
         CosignInfo(file = f, sha256 = ctx.attr.sha256),
+        platform_common.TemplateVariableInfo({"COSIGN_SHA256": ctx.attr.sha256}),
     ]
 
 cosign_binary = rule(

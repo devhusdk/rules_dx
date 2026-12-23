@@ -35,9 +35,13 @@ dx_wrapper_contract_tests(
             scala_version_ok("3.x.1"),
         ),
         expect_equal(
-            "empty gains fatal warnings",
+            "empty gains lint and fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
-            ["-Xfatal-warnings"],
+            [
+                "-deprecation",
+                "-feature",
+                "-Xfatal-warnings",
+            ],
         ),
         expect_equal(
             "existing flag is kept without duplication",
@@ -45,23 +49,32 @@ dx_wrapper_contract_tests(
                 _ON,
                 scalacopts = ["-Xfatal-warnings"],
             ))["scalacopts"],
-            ["-Xfatal-warnings"],
+            [
+                "-Xfatal-warnings",
+                "-deprecation",
+                "-feature",
+            ],
         ),
         expect_equal(
             "other flags are kept",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,
-                scalacopts = ["-deprecation"],
+                scalacopts = ["-explain"],
             ))["scalacopts"],
             [
+                "-explain",
                 "-deprecation",
+                "-feature",
                 "-Xfatal-warnings",
             ],
         ),
         expect_equal(
-            "turned off adds no flag",
+            "turned off keeps lint",
             scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["scalacopts"],
-            [],
+            [
+                "-deprecation",
+                "-feature",
+            ],
         ),
         expect_equal(
             "other kwargs survive",
@@ -119,7 +132,7 @@ scala_third_version_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

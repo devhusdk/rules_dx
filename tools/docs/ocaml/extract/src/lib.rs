@@ -4,8 +4,6 @@ mod html;
 #[cfg(test)]
 mod lib_tests;
 use alloc::collections::BTreeMap;
-use core::error;
-use core::fmt;
 use documentation_ir::tool;
 use std::fs;
 
@@ -26,73 +24,27 @@ const KEY_CONFIG: &str = "ocaml.config";
 
 const KEY_ITEM: &str = "ocaml.item";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum OcamlExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
-    InvalidPackage {
-        package: String,
-    },
+    #[error("invalid package '{package}'")]
+    InvalidPackage { package: String },
+    #[error(transparent)]
     Io(PathIoError),
+    #[error("odoc page '{key}' is malformed: {source}")]
     Malformed {
         key: String,
         source: serde_json::Error,
     },
-    NoPublicApi {
-        package: String,
-    },
-    NotBelowPackage {
-        key: String,
-    },
-    Stat {
-        path: PathBuf,
-        source: io::Error,
-    },
+    #[error("odoc output lists no public OCaml API of package '{package}'")]
+    NoPublicApi { package: String },
+    #[error("odoc page '{key}' is not below a package directory")]
+    NotBelowPackage { key: String },
+    #[error("cannot stat {}: {source}", .path.display())]
+    Stat { path: PathBuf, source: io::Error },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for OcamlExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::Stat {
-                ref path,
-                ref source,
-            } => write!(f, "cannot stat {}: {source}", path.display()),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed {
-                ref key,
-                ref source,
-            } => {
-                write!(f, "odoc page '{key}' is malformed: {source}")
-            }
-            Self::NotBelowPackage { ref key } => {
-                write!(f, "odoc page '{key}' is not below a package directory")
-            }
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "odoc output lists no public OCaml API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl error::Error for OcamlExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Stat { ref source, .. } => Some(source),
-            Self::Malformed { ref source, .. } => Some(source),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotBelowPackage { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

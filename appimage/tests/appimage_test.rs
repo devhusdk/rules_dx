@@ -144,7 +144,6 @@ mod tests {
         assert_eq!(identity["name"], "dxhello");
         assert_eq!(identity["version"], "1.2.3");
         assert_eq!(identity["arch"], env::consts::ARCH);
-        assert_eq!(identity["appimagetool"], "1.9.1");
         assert_eq!(
             identity["image_sha256"].as_str(),
             Some(
@@ -177,21 +176,7 @@ mod tests {
     fn image_starts_with_the_pinned_runtime() {
         let runtime = fs::read(env_file("DX_APPIMAGE_RUNTIME")).expect("runtime");
         let image = fs::read(built(".AppImage")).expect("image");
-        assert!(
-            image.len() >= runtime.len(),
-            "image is shorter than the runtime: {} < {}",
-            image.len(),
-            runtime.len()
-        );
-        let differing: Vec<usize> = (0..runtime.len())
-            .filter(|&index| image[index] != runtime[index])
-            .collect();
-        if let (Some(&first), Some(&last)) = (differing.first(), differing.last()) {
-            assert!(
-                last.saturating_sub(first) < 16,
-                "runtime bytes changed outside the reserved digest field: {first}..{last}"
-            );
-        }
+        assert!(image.starts_with(&runtime), "runtime bytes changed");
         let identity = identity();
         assert_eq!(
             identity["runtime"]["sha256"].as_str(),

@@ -1,5 +1,24 @@
-use super::{expand, plan};
-use crate::lock_hubs::LockHubs;
+use super::{MODULE, expand, plan};
+#[cfg(unix)]
+use crate::AdoptError;
+use crate::lock_hubs::{LockHubs, MODULE_FILE, plan_lock_hubs};
+use dx_test_scratch::{TempDir, tempdir, write};
+use std::fs;
+
+fn locked_web() -> TempDir {
+    let dir = tempdir("lock_hubs_excludes");
+    for (rel, text) in [
+        (MODULE_FILE, MODULE),
+        (expand("web/<npm:lock>"), ""),
+        (
+            expand("web/<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+    ] {
+        write(dir.path(), rel, text).unwrap();
+    }
+    dir
+}
 
 #[test]
 fn a_nested_exclude_resolves_from_its_package() {
@@ -56,4 +75,28 @@ fn a_bazelignored_folder_is_not_planned() {
         ),
     ]);
     assert_eq!(hubs, LockHubs::default());
+}
+
+#[test]
+fn an_exclude_counts_in_a_build_file_that_is_not_utf8() {
+    for name in ["BUILD.bazel", "BUILD"] {
+        let dir = locked_web();
+        fs::write(dir.path().join(name), b"# caf\xe9\n# gazelle:exclude web\n").expect("latin1");
+        let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+        assert_eq!(hubs, LockHubs::default(), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_file_it_cannot_read_stops_the_plan() {
+    let dir = locked_web();
+    let build = dir.path().join("BUILD.bazel");
+    std::os::unix::fs::symlink(&build, &build).expect("symlink loop");
+    write(dir.path(), "BUILD", "").unwrap();
+    let error = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect_err("unreadable");
+    assert!(
+        matches!(error, AdoptError::ReadFile { ref path, .. } if path == "BUILD.bazel"),
+        "{error}"
+    );
 }

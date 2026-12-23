@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use std::path::Path;
 
     use dx_testing::assert_exit_code;
@@ -35,17 +34,14 @@ sub run {
         let source_text = path_text(&env_file(source));
         let profile = path_text(&env_file("PERLCRITIC_CONFIG"));
         let mut command = command_for(&env_file("PERLCRITIC"), &[]).expect("command");
-        run_command(
-            command.current_dir(cwd).args([
-                "--profile",
-                &profile,
-                "--nocolor",
-                "--quiet",
-                r"--verbose=%f\t%l\t%p\t%m\n",
-                &source_text,
-            ]),
-            Duration::from_secs(120),
-        )
+        run_command(command.current_dir(cwd).args([
+            "--profile",
+            &profile,
+            "--nocolor",
+            "--quiet",
+            r"--verbose=%f\t%l\t%p\t%m\n",
+            &source_text,
+        ]))
         .expect("perlcritic runs")
     }
 
@@ -92,17 +88,14 @@ sub run {
         write(&source, text);
         let profile = path_text(&env_file("PERLCRITIC_CONFIG"));
         let mut command = command_for(&env_file("PERLCRITIC"), &[]).expect("command");
-        run_command(
-            command.current_dir(work).args([
-                "--profile",
-                &profile,
-                "--nocolor",
-                "--quiet",
-                r"--verbose=%l\t%p\n",
-                &path_text(&source),
-            ]),
-            Duration::from_secs(120),
-        )
+        run_command(command.current_dir(work).args([
+            "--profile",
+            &profile,
+            "--nocolor",
+            "--quiet",
+            r"--verbose=%l\t%p\n",
+            &path_text(&source),
+        ]))
         .expect("perlcritic runs")
     }
 

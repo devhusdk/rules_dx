@@ -73,11 +73,13 @@ swift_index_store_tests(
 
 swift_library_provider_test(
     name = "greet_providers_test",
+    size = "small",
     target_under_test = ":greet",
 )
 
 swift_binary_provider_test(
     name = "hello_providers_test",
+    size = "small",
     target_compatible_with = _POSIX,
     target_under_test = ":hello",
 )
@@ -103,11 +105,14 @@ rust_test(
     data = [":hello"],
     env = {"HELLO": "$(rlocationpath :hello)"},
     target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

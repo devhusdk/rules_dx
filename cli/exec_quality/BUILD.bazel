@@ -36,7 +36,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
-        "//cli/generate:dx_generate",
+        "//cli/generate:dx_shipped_configs",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -112,6 +112,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/generate:dx_generate",
+        "//cli/generate:dx_shipped_configs",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -121,6 +122,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/worktree:dx_worktree",
         "//core/quality/result:quality_result",
@@ -138,11 +140,13 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
@@ -150,13 +154,6 @@ exports_files(
         "Cargo.toml",
     ],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

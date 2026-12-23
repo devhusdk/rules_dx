@@ -4,11 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//tools/ci:__pkg__",
-    "//typescript:__subpackages__",
-])
+package(default_visibility = ["//typescript:__subpackages__"])
 
 exports_files(["defs.bzl"])
 
@@ -18,7 +14,7 @@ js_build_tool(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

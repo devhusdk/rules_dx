@@ -1,0 +1,6 @@
+load("//tools:java.bzl", "app_java_library")
+
+app_java_library(
+    name = "gone",
+    srcs = ["Gone.java"],
+)

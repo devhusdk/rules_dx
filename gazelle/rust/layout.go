@@ -108,14 +108,10 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		claim(target, root)
 	}
 	if libUnitTest && roots.LibRoot != "" {
-		target := common.UnitTestName(shape.LibTarget)
 		shape.LibUnitTest = true
-		claim(target, roots.LibRoot+" [unit]")
 	}
 	if binUnitTest && roots.BinRoot != "" {
-		target := common.UnitTestName(shape.BinTarget)
 		shape.BinUnitTest = true
-		claim(target, roots.BinRoot+" [unit]")
 	}
 	if err := common.CheckClaims(nil, nil, claimants); err != nil {
 		return nil, err
@@ -220,9 +216,10 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			case m.Path != "":
 				candidates = []string{joinRel(dir, m.Path)}
 			default:
+				name := moduleFileName(m.Name)
 				candidates = []string{
-					joinRel(dir, m.Name+".rs"),
-					joinRel(dir, m.Name+"/mod.rs"),
+					joinRel(dir, name+".rs"),
+					joinRel(dir, name+"/mod.rs"),
 				}
 			}
 			var found []string
@@ -237,7 +234,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 					root, m.Name, file, strings.Join(candidates, " or "))
 			case 1:
 				childDir := path.Dir(found[0])
-				if path.Base(found[0]) != "mod.rs" {
+				if m.Path == "" && path.Base(found[0]) != "mod.rs" {
 					childDir = strings.TrimSuffix(found[0], ".rs")
 				}
 				if err := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); err != nil {
@@ -255,6 +252,8 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 	}
 	return owned, nil
 }
+
+func moduleFileName(module string) string { return strings.TrimPrefix(module, "r#") }
 
 func joinRel(fileDir, rel string) string {
 	if strings.HasPrefix(rel, "/") {

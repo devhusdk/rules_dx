@@ -7,14 +7,11 @@ mod tests {
     use std::env;
     use std::fs;
     use std::path::Path;
-    use std::time::Duration;
 
     use super::preview_server::{Server, firefox_binary, search_query, user_site};
     use dx_site_browser::{Browser, wait_for};
 
     const DEPLOYED_URL: &str = "DX_PAGES_URL";
-    const READINESS_DEADLINE: Duration = Duration::from_secs(30);
-    const PROBE_TIMEOUT: u64 = 15;
     const DESKTOP: (u64, u64) = (1280, 900);
     const REPRESENTATIVE_ROUTES: [&str; 4] = [
         "docs/cli/commands/docs.html",
@@ -33,7 +30,7 @@ mod tests {
     impl Fetched {
         fn describe(&self, url: &str) -> String {
             match (self.status, self.error.as_str()) {
-                (0, "") => format!("fetch {url} got no answer within {PROBE_TIMEOUT}s"),
+                (0, "") => format!("fetch {url} got no answer"),
                 (0, error) => format!("fetch {url} failed: {error}"),
                 (status, _) => format!("fetch {url} answered status {status}"),
             }
@@ -60,7 +57,6 @@ mod tests {
         let settled = wait_for(
             browser,
             "return typeof window.__dxSmoke === 'object' && window.__dxSmoke !== null",
-            PROBE_TIMEOUT,
         )
         .unwrap_or_else(|error| panic!("poll {url}: {error}"));
         if !settled {
@@ -99,7 +95,7 @@ mod tests {
         dx_test_wait::watch_until(
             &staged.join("index.html"),
             "the site answering HTTP 200",
-            READINESS_DEADLINE,
+            dx_test_wait::time_left(),
             || {
                 if let Err(error) = browser.navigate(base) {
                     last = format!("navigate to {base} failed: {error}");
@@ -120,12 +116,8 @@ mod tests {
     }
 
     fn smoke(browser: &mut Browser, base: &str, staged: &Path) {
-        waits_for(browser, base, staged).unwrap_or_else(|error| {
-            panic!(
-                "the site at {base} answered no HTTP 200 within {}s: {error}",
-                READINESS_DEADLINE.as_secs()
-            )
-        });
+        waits_for(browser, base, staged)
+            .unwrap_or_else(|error| panic!("the site at {base} answered no HTTP 200: {error}"));
 
         let identity_routes = [
             "index.html".to_owned(),
@@ -204,8 +196,9 @@ mod tests {
     fn the_served_site_matches_the_staged_artifact_and_searches() {
         let staged = user_site();
         let profile = dx_test_scratch::tempdir("firefox-profile");
-        let mut browser = Browser::start(&firefox_binary(), profile.path())
-            .unwrap_or_else(|error| panic!("start Firefox: {error}"));
+        let mut browser =
+            Browser::start(&firefox_binary(), profile.path(), dx_test_wait::time_left())
+                .unwrap_or_else(|error| panic!("start Firefox: {error}"));
         browser
             .set_viewport(DESKTOP.0, DESKTOP.1)
             .expect("size the viewport");

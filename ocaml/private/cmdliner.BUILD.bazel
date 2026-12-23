@@ -75,6 +75,7 @@ _MODULES = {
             name = "cmdliner_{}_sig".format(name),
             src = "src/cmdliner_{}.mli".format(name),
             opts = _OPTS,
+            warnings_as_errors = False,
             deps = [":cmdliner_" + dep for dep in deps],
         ),
         ocaml_module(
@@ -82,6 +83,7 @@ _MODULES = {
             opts = _OPTS,
             sig = ":cmdliner_{}_sig".format(name),
             struct = "src/cmdliner_{}.ml".format(name),
+            warnings_as_errors = False,
             deps = [":cmdliner_" + dep for dep in deps],
         ),
     ]
@@ -92,6 +94,7 @@ ocaml_signature(
     name = "cmdliner_sig",
     src = "src/cmdliner.mli",
     opts = _OPTS,
+    warnings_as_errors = False,
 )
 
 ocaml_module(
@@ -99,6 +102,7 @@ ocaml_module(
     opts = _OPTS,
     sig = ":cmdliner_sig",
     struct = "src/cmdliner.ml",
+    warnings_as_errors = False,
     deps = [
         ":cmdliner_arg",
         ":cmdliner_cmd",

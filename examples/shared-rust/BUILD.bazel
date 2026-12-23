@@ -18,10 +18,6 @@ exports_files([
     "adler2.BUILD.bazel",
     "assets/board.txt",
     "assets/notes.txt",
-    "cli/main.rs",
-    "core/lib.rs",
-    "model/lib.rs",
-    "tests/wasi_test.rs",
 ])
 
 rust_library(
@@ -259,6 +255,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
         "@dx_crates//flate2",
         "@dx_crates//serde_json",
         "@dx_crates//tar",
@@ -341,6 +338,7 @@ rust_test(
     ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/testing:dx_testing",
     ],
@@ -393,17 +391,12 @@ failure_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//deploy:README.md",
         "//rust/tests/fixtures/shared_rust_checks:README.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "adler2.BUILD.bazel",

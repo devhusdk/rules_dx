@@ -1,6 +1,8 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:versions.bzl", "GOOGLE_JAVA_FORMAT_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,6 +14,11 @@ LINT_JVM_FLAGS = [
     "-XX:+UseSerialGC",
 ]
 
+SHORT_RUN_JVM_FLAGS = [
+    "-XX:+UseSerialGC",
+    "-XX:TieredStopAtLevel=1",
+]
+
 java_import(
     name = "google_java_format_import",
     jars = ["@jvm_google_java_format//file"],
@@ -19,15 +26,7 @@ java_import(
 
 java_binary(
     name = "google_java_format",
-    jvm_flags = [
-        "-Xmx384m",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + GOOGLE_JAVA_FORMAT_JVM_FLAGS + ["-Xmx384m"],
     main_class = "com.google.googlejavaformat.java.Main",
     runtime_deps = [":google_java_format_import"],
 )
@@ -39,6 +38,7 @@ java_import(
 
 java_binary(
     name = "avro_tools",
+    jvm_flags = SHORT_RUN_JVM_FLAGS,
     main_class = "org.apache.avro.tool.Main",
     runtime_deps = [":avro_tools_import"],
 )
@@ -47,15 +47,15 @@ java_binary(
     name = "pmd",
     jvm_flags = LINT_JVM_FLAGS,
     main_class = "net.sourceforge.pmd.cli.PmdCli",
-    runtime_deps = ["@jvm_pmd_dist//:lib"],
+    runtime_deps = [
+        "@dx_pmd//:net_sourceforge_pmd_pmd_cli",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+    ],
 )
 
 java_binary(
     name = "scalafix",
-    jvm_flags = [
-        "-Xmx384m",
-        "--sun-misc-unsafe-memory-access=allow",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
     main_class = "scalafix.cli.Cli",
     runtime_deps = ["@dx_scalafix//:ch_epfl_scala_scalafix_cli_2_13_18"],
 )
@@ -74,7 +74,7 @@ java_import(
 
 java_binary(
     name = "ktfmt",
-    jvm_flags = ["-Xmx384m"],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + ["-Xmx384m"],
     main_class = "com.facebook.ktfmt.cli.Main",
     runtime_deps = [":ktfmt_import"],
 )
@@ -86,13 +86,25 @@ java_import(
 
 java_binary(
     name = "detekt",
-    jvm_flags = [
-        "-Xmx384m",
-        "--sun-misc-unsafe-memory-access=allow",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
     main_class = "io.gitlab.arturbosch.detekt.cli.Main",
     runtime_deps = [":detekt_import"],
 )
+
+[
+    hosted_jars(
+        name = tool + "_hosted",
+        tool = ":" + tool,
+    )
+    for tool in [
+        "detekt",
+        "google_java_format",
+        "ktfmt",
+        "pmd",
+        "scalafix",
+        "spotbugs",
+    ]
+]
 
 java_runtime_files(
     name = "jdk",
@@ -106,7 +118,7 @@ filegroup(
 
 jar_lsp_tool(
     name = "pkl_lsp",
-    driver = "@dx_prebuilt//:lsp_check",
+    driver = "@dx_prebuilt//dx:lsp_check",
     jar = "@jvm_pkl_lsp//file",
     native_prefix = select({
         ":macos_x86_64": "NATIVE/org/pkl/lsp/treesitter/macos-amd64",
@@ -153,9 +165,10 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "hosted_jars.bzl",
         "jar_lsp_tool.bzl",
         "java_runtime_files.bzl",
     ],

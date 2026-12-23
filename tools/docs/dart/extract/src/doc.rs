@@ -1,4 +1,3 @@
-use core::fmt;
 use core::time::Duration;
 use std::fs;
 use std::io;
@@ -11,88 +10,33 @@ use dx_process_core::capture::{RunError, run_captured};
 
 const DART_DOC_TIMEOUT: Duration = Duration::from_secs(3600);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DartDocError {
-    Cwd(io::Error),
-    DartDocFailed {
-        output: String,
-    },
+    #[error("cannot read the cwd: {0}")]
+    Cwd(#[source] io::Error),
+    #[error("dart doc failed:\n{output}")]
+    DartDocFailed { output: String },
+    #[error(transparent)]
     Io(PathIoError),
-    MalformedRow {
-        line: String,
-        path: String,
-    },
-    Remove {
-        path: PathBuf,
-        source: io::Error,
-    },
+    #[error("malformed line '{line}' in {path}")]
+    MalformedRow { line: String, path: String },
+    #[error("cannot remove {}: {source}", .path.display())]
+    Remove { path: PathBuf, source: io::Error },
+    #[error(transparent)]
     Run(RunError),
+    #[error("cannot stage {source_path} at {}: {source}", .at.display())]
     Stage {
         at: PathBuf,
         source: io::Error,
         source_path: String,
     },
+    #[error("dart_doc_shard {label}: {first} and {path} both stage as {staged}")]
     StageClash {
         label: String,
         first: String,
         path: String,
         staged: String,
     },
-}
-
-impl fmt::Display for DartDocError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::Remove {
-                ref path,
-                ref source,
-            } => {
-                write!(f, "cannot remove {}: {source}", path.display())
-            }
-            Self::Cwd(ref error) => write!(f, "cannot read the cwd: {error}"),
-            Self::Stage {
-                ref source_path,
-                ref at,
-                ref source,
-            } => write!(
-                f,
-                "cannot stage {source_path} at {}: {source}",
-                at.display()
-            ),
-            Self::MalformedRow { ref line, ref path } => {
-                write!(f, "malformed line '{line}' in {path}")
-            }
-            Self::StageClash {
-                ref label,
-                ref first,
-                ref path,
-                ref staged,
-            } => write!(
-                f,
-                "dart_doc_shard {label}: {first} and {path} both stage as {staged}"
-            ),
-            Self::Run(ref error) => error.fmt(f),
-            Self::DartDocFailed { ref output } => write!(f, "dart doc failed:\n{output}"),
-        }
-    }
-}
-
-impl core::error::Error for DartDocError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Remove { ref source, .. }
-            | Self::Cwd(ref source)
-            | Self::Stage { ref source, .. } => Some(source),
-            Self::Run(ref error) => Some(error),
-            Self::MalformedRow { .. } | Self::StageClash { .. } | Self::DartDocFailed { .. } => {
-                None
-            }
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -162,29 +106,21 @@ pub fn run(options: &DocOptions) -> Result<(), DartDocError> {
     let srcs = rows(&options.srcs)?;
     let plan = plan(&packages, &srcs, &options.own, &options.label)?;
     let scratch = Path::new(&options.scratch);
+    remove_scratch(scratch)?;
     let stage = scratch.join("stage");
     let result = stage_tree(&plan, &stage).and_then(|()| dart_doc(options, scratch, &stage));
-    let cleaned = empty_dir(scratch);
+    let cleaned = remove_scratch(scratch);
     result.and(cleaned)
 }
 
-fn empty_dir(dir: &Path) -> Result<(), DartDocError> {
-    let unread = |source| {
-        DartDocError::Io(PathIoError::Read {
+fn remove_scratch(dir: &Path) -> Result<(), DartDocError> {
+    match fs::remove_dir_all(dir) {
+        Err(source) if source.kind() != io::ErrorKind::NotFound => Err(DartDocError::Remove {
             path: dir.to_path_buf(),
             source,
-        })
-    };
-    for entry in fs::read_dir(dir).map_err(unread)? {
-        let path = entry.map_err(unread)?.path();
-        let removed = if path.is_dir() && !path.is_symlink() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        };
-        removed.map_err(|source| DartDocError::Remove { path, source })?;
+        }),
+        Ok(()) | Err(_) => Ok(()),
     }
-    Ok(())
 }
 
 fn rows(path: &str) -> Result<Vec<(String, String)>, DartDocError> {

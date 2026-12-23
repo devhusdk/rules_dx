@@ -1,7 +1,3 @@
-extern crate alloc;
-
-use alloc::fmt;
-use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, number, string, strings};
@@ -16,84 +12,33 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "beam.config";
 const KEY_INCOMPLETE: &str = "beam.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BeamExtractError {
+    #[error("{at} has an empty module or name")]
     EmptyName { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("driver JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("driver JSON lists no public {language} API of package '{package}'")]
     NoPublicApi { language: String, package: String },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} has unknown kind '{kind}'")]
     UnknownKind { at: String, kind: String },
+    #[error("driver JSON has unknown language '{language}'")]
     UnknownLanguage { language: String },
+    #[error("driver JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for BeamExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyName { ref at } => write!(f, "{at} has an empty module or name"),
-            Self::InvalidIr(ref error) => {
-                f.write_str("invalid IR: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "driver JSON is malformed: {error}"),
-            Self::NoPublicApi {
-                ref language,
-                ref package,
-            } => write!(
-                f,
-                "driver JSON lists no public {language} API of package '{package}'"
-            ),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::UnknownKind { ref at, ref kind } => {
-                write!(f, "{at} has unknown kind '{kind}'")
-            }
-            Self::UnknownLanguage { ref language } => {
-                write!(f, "driver JSON has unknown language '{language}'")
-            }
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "driver JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for BeamExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Json(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::EmptyName { .. }
-            | Self::InvalidIr(_)
-            | Self::InvalidPackage { .. }
-            | Self::NoPublicApi { .. }
-            | Self::NotObject { .. }
-            | Self::UnknownKind { .. }
-            | Self::UnknownLanguage { .. }
-            | Self::UnsupportedFormat { .. } => None,
-        }
-    }
-}
-
-impl From<JsonError> for BeamExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[inline]

@@ -31,26 +31,30 @@ python_binary(
 
 declared_dep_test(
     name = "declared_dep_test",
+    size = "small",
     target_under_test = ":declared",
 )
 
 undeclared_dep_test(
     name = "undeclared_dep_test",
+    size = "small",
     target_under_test = ":undeclared",
 )
 
 instrumented_sources_test(
     name = "coverage_instrumented_test",
+    size = "small",
     target_under_test = "//python/tests/fixtures/python_service/ledger/core:catalog_test",
 )
 
 no_click_runfiles_test(
     name = "no_click_runfiles_test",
+    size = "small",
     target_under_test = "//python/tests/fixtures/python_service/ledger/cli:broken",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

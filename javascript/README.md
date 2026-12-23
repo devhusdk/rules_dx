@@ -11,6 +11,9 @@ the root `package.json` resolves to `//:node_modules/<package>`.
 
 ### Writing targets
 
+`javascript_binary` runs `main` with Node. Without `main`, it runs the file
+named after the target, such as `<name>.js`, or its only source.
+
 `javascript_test` runs `jest` by default and needs `node_modules`. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
 coverage uses the v8 provider.

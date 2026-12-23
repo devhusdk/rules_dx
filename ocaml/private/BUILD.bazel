@@ -1,11 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//ocaml:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//ocaml:__subpackages__"])
 
 exports_files([
     "dune.bzl",
@@ -24,7 +20,7 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "afl-persistent.BUILD.bazel",

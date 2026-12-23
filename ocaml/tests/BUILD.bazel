@@ -7,10 +7,10 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
-load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
+load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
-load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
-load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
+load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
+load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
@@ -36,9 +36,11 @@ test_suite(
         "//ocaml/tests/fixtures/native:example_ledger_test",
         "//ocaml/tests/fixtures/native:example_lexer_test",
         "//ocaml/tests/fixtures/native:greet_test",
+        "//ocaml/tests/fixtures/native:library_default_test",
         "//ocaml/tests/fixtures/native:native_coverage_test",
         "//ocaml/tests/fixtures/native:native_test",
         "//ocaml/tests/fixtures/native:stub_test",
+        "//ocaml/tests/fixtures/native:threads_test",
         "//ocaml/tests/fixtures/negative:declared_dep_is_a_compile_input_test",
         "//ocaml/tests/fixtures/negative:native_link_passes_static_stub_test",
         "//ocaml/tests/fixtures/negative:native_link_uses_hermetic_c_tools_test",
@@ -48,6 +50,9 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
+        "//ocaml/tests/fixtures/runtime:library_default_test",
+        "//ocaml/tests/fixtures/runtime:rewritten_test",
+        "//ocaml/tests/fixtures/runtime:threads_test",
     ],
 )
 
@@ -73,16 +78,19 @@ rust_test(
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
-        "//ocaml/private/quality:zanuda",
+        "//ocaml/private/quality:zanuda_tool",
     ],
     env = {
         "BISECT_DRIVER": "$(rootpath //ocaml/coverage:bisect_driver_exe)",
         "BISECT_REPORT": "$(rootpath //ocaml/private/coverage:bisect_report)",
-        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 rust_test(
@@ -93,7 +101,7 @@ rust_test(
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
         "//ocaml/private/quality:dirty_cmts",
-        "//ocaml/private/quality:zanuda",
+        "//ocaml/private/quality:zanuda_tool",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],
@@ -101,7 +109,7 @@ rust_test(
         "CLEAN_LIST": "$(rootpath //ocaml/private/quality:clean_cmts)",
         "DIRTY_LIST": "$(rootpath //ocaml/private/quality:dirty_cmts)",
         "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
-        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
         "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
@@ -124,6 +132,17 @@ rust_test(
     },
     tags = ["no-coverage"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "dune_stub_paths_test",
+    size = "small",
+    srcs = ["dune_stub_paths_test.rs"],
+    data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
+    env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -211,6 +230,7 @@ rust_test(
     data = [
         ":ocamlc",
         ":warning_opts_json",
+        "@dx_ocaml_toolchains//:runtime_libs",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],
@@ -228,7 +248,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -308,26 +328,6 @@ dx_wrapper_contract_tests(
             {},
         ),
         expect_equal(
-            "the native default builds bytecode",
-            toolchain_choice("ocamlopt.opt", "vm"),
-            "ocamlc.opt",
-        ),
-        expect_equal(
-            "an explicit toolchain is kept",
-            toolchain_choice("ocamlc.byte", "vm"),
-            "ocamlc.byte",
-        ),
-        expect_equal(
-            "the sys emitter builds native",
-            toolchain_choice("ocamlopt.opt", "sys"),
-            "ocamlopt.opt",
-        ),
-        expect_equal(
-            "the sys emitter replaces the bytecode default",
-            toolchain_choice("ocamlc.opt", "sys"),
-            "ocamlopt.opt",
-        ),
-        expect_equal(
             "owned sources are .ml and .mli files",
             owned_sources("a.ml", ":sig", None, "b.mli"),
             [
@@ -348,26 +348,6 @@ dx_wrapper_contract_tests(
         expect_equal(
             "the guard stays with an empty list",
             type(ocaml_with_defaults({"target_compatible_with": []})["target_compatible_with"]),
-            "select",
-        ),
-        expect_equal(
-            "binaries link without a runtime only for the vm emitter",
-            type(ocaml_link_kwargs({"opts": ["-g"]})["opts"]),
-            "select",
-        ),
-        expect_equal(
-            "binaries without opts get the emitter select",
-            type(ocaml_link_kwargs({})["opts"]),
-            "select",
-        ),
-        expect_equal(
-            "binaries keep the vm linkage",
-            ocaml_link_kwargs({})["vm_linkage"],
-            "dynamic",
-        ),
-        expect_equal(
-            "configurable opts stay a select",
-            type(ocaml_link_kwargs({"opts": select({"//conditions:default": ["-g"]})})["opts"]),
             "select",
         ),
         expect_equal(
@@ -470,14 +450,33 @@ dx_wrapper_contract_tests(
             ["-bin-annot"] + WARNING_OPTS,
         ),
         expect_equal(
-            "a target's own -w replaces the default warnings",
-            warning_opts([
+            "a target that opts out of warnings_as_errors may change the warnings",
+            warning_opts(
+                [
+                    "-w",
+                    "-27",
+                ],
+                warnings_as_errors = False,
+            ),
+            WARNING_OPTS + [
                 "-w",
                 "-27",
+            ],
+        ),
+        expect_equal(
+            "every flag that changes the warnings is refused",
+            own_warning_flags([
+                "-g",
+                "-w",
+                "-26",
+                "-warn-error=-a",
+                "-alert",
+                "-deprecated",
             ]),
             [
                 "-w",
-                "-27",
+                "-warn-error=-a",
+                "-alert",
             ],
         ),
         expect_equal(

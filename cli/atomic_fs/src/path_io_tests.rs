@@ -58,6 +58,29 @@ fn errors_name_the_path_and_the_cause() {
 }
 
 #[test]
+fn only_an_absent_file_reads_as_none() {
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let at = |name: &str| dir.path().join(name);
+    write_scratch(&at("text"), b"x").expect("write text");
+    write_scratch(&at("latin1"), b"caf\xe9").expect("write latin1");
+    create_dir_all(&at("dir")).expect("create dir");
+    let text = |name: &str| if_exists(fs::read_to_string(at(name))).map_err(|error| error.kind());
+    assert_eq!(text("text"), Ok(Some("x".to_owned())));
+    assert_eq!(text("missing"), Ok(None));
+    assert_eq!(text("text/below"), Ok(None));
+    assert_eq!(text("latin1"), Err(io::ErrorKind::InvalidData));
+    let _directory = text("dir").expect_err("a directory is not a missing file");
+    for kind in [
+        io::ErrorKind::PermissionDenied,
+        io::ErrorKind::Interrupted,
+        io::ErrorKind::Other,
+    ] {
+        let error = if_exists::<()>(Err(kind.into())).expect_err("not a missing file");
+        assert_eq!(error.kind(), kind);
+    }
+}
+
+#[test]
 fn write_then_read_round_trips_and_lists_sorted() {
     let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
     write_scratch(&dir.path().join("b"), b"two").expect("write b");

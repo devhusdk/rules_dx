@@ -2,6 +2,7 @@ package common
 
 import (
 	"encoding/json"
+	"errors"
 	"path"
 	"path/filepath"
 
@@ -31,41 +32,58 @@ type packageJSON struct {
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
-	Workspaces      json.RawMessage            `json:"workspaces"`
-	valid           bool
+	Workspaces      workspaceGlobs             `json:"workspaces"`
+	err             error
 }
 
-func readPackageJSON(c *config.Config, rel string) (packageJSON, bool) {
+type workspaceGlobs []string
+
+func (w *workspaceGlobs) UnmarshalJSON(data []byte) error {
+	var list []string
+	if json.Unmarshal(data, &list) == nil {
+		*w = list
+		return nil
+	}
+	var obj struct {
+		Packages []string `json:"packages"`
+	}
+	if json.Unmarshal(data, &obj) != nil {
+		return errors.New(`"workspaces" is neither a list of globs nor an object with a "packages" list`)
+	}
+	*w = obj.Packages
+	return nil
+}
+
+func readPackageJSON(c *config.Config, rel string) (packageJSON, error) {
 	pkg := Cached(c, "package.json", rel, func() (pkg packageJSON) {
-		data, err := ReadSource(absPath(c, rel))
-		pkg.valid = err == nil && json.Unmarshal(data, &pkg) == nil
+		pkg.err = ReadManifest(c.RepoRoot, rel, func(content []byte) error { return json.Unmarshal(content, &pkg) })
 		return pkg
 	})
-	return pkg, pkg.valid
+	return pkg, pkg.err
 }
 
-func IsESMPackage(c *config.Config, pkg string) bool {
+func IsESMPackage(c *config.Config, pkg string) (bool, error) {
 	owner := OwningPackageJSON(c, pkg)
 	if owner == "" {
-		return false
+		return false, nil
 	}
-	p, _ := readPackageJSON(c, owner)
-	return p.Type == "module"
+	p, err := readPackageJSON(c, owner)
+	return err == nil && p.Type == "module", err
 }
 
-func RootDeclares(c *config.Config, names ...string) bool {
-	p, ok := readPackageJSON(c, npmManifestFile)
-	if !ok {
-		return false
+func RootDeclares(c *config.Config, names ...string) (bool, error) {
+	p, err := readPackageJSON(c, npmManifestFile)
+	if err != nil {
+		return false, err
 	}
 	for _, name := range names {
 		_, dep := p.Dependencies[name]
 		_, dev := p.DevDependencies[name]
 		if !dep && !dev {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 var JestConfigs = []string{"jest.config.js", "jest.config.mjs", "jest.config.cjs", "jest.config.json"}
@@ -89,11 +107,19 @@ type JestSetup struct {
 	config string
 }
 
-func NewJestSetup(c *config.Config, pkg string) (*JestSetup, string) {
-	if !RootDeclares(c, "jest-cli", "jest-junit") {
-		return nil, `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
+func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
+	declared, err := RootDeclares(c, "jest-cli", "jest-junit")
+	if err != nil {
+		return nil, err
 	}
-	return &JestSetup{esm: IsESMPackage(c, pkg), config: JestConfig(c, pkg)}, ""
+	if !declared {
+		return nil, errors.New(`add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile)
+	}
+	esm, err := IsESMPackage(c, pkg)
+	if err != nil {
+		return nil, err
+	}
+	return &JestSetup{esm: esm, config: JestConfig(c, pkg)}, nil
 }
 
 func (s *JestSetup) Apply(r *rule.Rule) {

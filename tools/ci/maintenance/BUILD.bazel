@@ -13,27 +13,52 @@ filegroup(
 rust_test(
     name = "maintenance_scripts_test",
     size = "small",
-    srcs = ["maintenance_scripts_test.rs"],
+    srcs = [
+        "harness.rs",
+        "maintenance_scripts_test.rs",
+        "updates.rs",
+    ],
     crate_name = "maintenance_scripts_test",
     crate_root = "maintenance_scripts_test.rs",
     data = [
+        "app_token_missing.sh",
         "blocked_issues.sh",
-        "lock_pull_request.sh",
+        "check_update.sh",
+        "check_updates.sh",
+        "export_locks.sh",
+        "fake_github.sh",
+        "merge_tested.sh",
         "missing_labels.sh",
+        "nightly_issue.sh",
+        "not_merged.sh",
+        "publish_update.sh",
+        "publish_updates.sh",
+        "start_round.sh",
         "unlabelled_issues.sh",
-        "//tools/ci/producers:blocker_refs",
+        "update_paths.sh",
+        "//:MODULE.bazel",
     ],
     env = {
+        "DX_APP_TOKEN_MISSING_SH": "$(rootpath app_token_missing.sh)",
         "DX_BLOCKED_ISSUES_SH": "$(rootpath blocked_issues.sh)",
-        "DX_BLOCKER_REFS": "$(rootpath //tools/ci/producers:blocker_refs)",
-        "DX_LOCK_PULL_REQUEST_SH": "$(rootpath lock_pull_request.sh)",
+        "DX_CHECK_UPDATES_SH": "$(rootpath check_updates.sh)",
+        "DX_EXPORT_LOCKS_SH": "$(rootpath export_locks.sh)",
+        "DX_FAKE_GITHUB_SH": "$(rootpath fake_github.sh)",
+        "DX_MERGE_TESTED_SH": "$(rootpath merge_tested.sh)",
         "DX_MISSING_LABELS_SH": "$(rootpath missing_labels.sh)",
+        "DX_NIGHTLY_ISSUE_SH": "$(rootpath nightly_issue.sh)",
+        "DX_PUBLISH_UPDATES_SH": "$(rootpath publish_updates.sh)",
+        "DX_START_ROUND_SH": "$(rootpath start_round.sh)",
         "DX_UNLABELLED_ISSUES_SH": "$(rootpath unlabelled_issues.sh)",
+        "DX_ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -47,7 +72,7 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

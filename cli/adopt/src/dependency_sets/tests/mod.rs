@@ -1,7 +1,8 @@
 use crate::dependency_sets::validation::{check_conflicts, hub_set};
-use crate::dependency_sets::{DependencySetsError, Ecosystem, Registry, discover};
+use crate::dependency_sets::{DependencySetsError, Ecosystem, Registry, discover_with_dirs};
 use alloc::collections::BTreeMap;
 use dx_testing::cli::strings;
+use std::io::ErrorKind;
 
 mod audit_table;
 mod cargo_sets;
@@ -11,6 +12,7 @@ mod hubs;
 #[cfg(unix)]
 mod link_confinement;
 mod maven_sets;
+mod members;
 mod module_loading;
 mod npm_sets;
 mod nuget_sets;
@@ -64,12 +66,24 @@ pub(super) fn discovered(
         .iter()
         .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
         .collect();
-    discover(root, &|rel: &str| {
-        files_next
-            .get(rel)
-            .cloned()
-            .ok_or_else(|| format!("{rel}: missing"))
-    })
+    discover_with_dirs(
+        root,
+        &|rel: &str| {
+            files_next
+                .get(rel)
+                .cloned()
+                .ok_or_else(|| ErrorKind::NotFound.into())
+        },
+        &|_: &str| Ok(Vec::new()),
+        &|dir: &str| {
+            Ok(files_next
+                .keys()
+                .map(|rel| rel.rsplit_once('/').unwrap_or((".", rel.as_str())))
+                .filter(|entry| entry.0 == dir)
+                .map(|entry| entry.1.to_owned())
+                .collect())
+        },
+    )
 }
 
 pub(super) fn found(root: &str, files: &[(&str, &str)]) -> Registry {

@@ -100,7 +100,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_lint_pass",
         capability = "lint",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "core/quality/testdata/matrix/flatbuffers_pass/main.fbs": "include \"common.fbs\";\n\nnamespace fixtures;\n\ntable Sample {\n  common:Common;\n}\n",
@@ -113,7 +113,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_typecheck_pass",
         capability = "typecheck",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "core/quality/testdata/matrix/flatbuffers_pass/main.fbs": "include \"common.fbs\";\n\nnamespace fixtures;\n\ntable Sample {\n  common:Common;\n}\n",
@@ -126,7 +126,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_typecheck_semantic_fail",
         capability = "typecheck",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_semantic.fbs": "table Sample {\n  x:Nope;\n}\n",
@@ -136,7 +136,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_typecheck_warning_clean",
         capability = "typecheck",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_warning.fbs": "table Sample {\n  camelCase:int;\n}\n",
@@ -147,7 +147,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_lint_warning_fail",
         capability = "lint",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_warning.fbs": "table Sample {\n  camelCase:int;\n}\n",
@@ -158,7 +158,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_lint_semantic_fail",
         capability = "lint",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_semantic.fbs": "table Sample {\n  x:Nope;\n}\n",
@@ -168,7 +168,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_lint_syntax_error",
         capability = "lint",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_syntax.fbs": "table Sample {\n  x int;\n}\n",
@@ -179,7 +179,7 @@ STRUCTURED_CASES = [
         name = "matrix_flatbuffers_lint_include_undeclared",
         capability = "lint",
         tool = "flatc",
-        binary = "@dx_flatbuffers//:flatc",
+        binary = "@dx_prebuilt//:flatc",
         source_class = "flatbuffers",
         generated = {
             "matrix/flatbuffers_include.fbs": "include \"undeclared.fbs\";\n\ntable Sample {\n  x:int;\n}\n",
@@ -190,7 +190,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_pass",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "core/quality/testdata/matrix/capnp_pass/main.capnp": "@0xd0b9ad1f14bf0b37;\n\nusing Cxx = import \"/capnp/c++.capnp\";\n$Cxx.namespace(\"fixtures\");\n\nusing Base = import \"base.capnp\";\nusing Abs = import \"/core/quality/testdata/matrix/capnp_pass/base.capnp\";\n\nstruct Sample {\n  base @0 :Base.Base;\n  again @1 :Abs.Base;\n}\n",
@@ -206,7 +206,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_java_annotation_pass",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "core/quality/testdata/matrix/capnp_java/main.capnp": "@0xe3c1a4b7d9f20586;\n\nusing Java = import \"/capnp/java.capnp\";\n$Java.package(\"fixtures\");\n$Java.outerClassname(\"Sample\");\n\nstruct Item {\n  id @0 :UInt32;\n}\n",
@@ -220,7 +220,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_typecheck_pass",
         capability = "typecheck",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "core/quality/testdata/matrix/capnp_pass/main.capnp": "@0xd0b9ad1f14bf0b37;\n\nusing Cxx = import \"/capnp/c++.capnp\";\n$Cxx.namespace(\"fixtures\");\n\nusing Base = import \"base.capnp\";\nusing Abs = import \"/core/quality/testdata/matrix/capnp_pass/base.capnp\";\n\nstruct Sample {\n  base @0 :Base.Base;\n  again @1 :Abs.Base;\n}\n",
@@ -236,7 +236,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_typecheck_semantic_fail",
         capability = "typecheck",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_semantic.capnp": "@0xc0b9ad1f14bf0b38;\n\nstruct Sample {\n  x @0 :Nope;\n}\n",
@@ -246,7 +246,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_semantic_fail",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_semantic.capnp": "@0xc0b9ad1f14bf0b38;\n\nstruct Sample {\n  x @0 :Nope;\n}\n",
@@ -256,7 +256,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_syntax_error",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_syntax.capnp": "@0xc1b9ad1f14bf0b38;\n\nstruct Sample {\n  x @0 UInt8\n}\n",
@@ -266,7 +266,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_missing_id",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_missing_id.capnp": "struct Sample {\n  x @0 :UInt8;\n}\n",
@@ -276,7 +276,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_import_undeclared",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_import.capnp": "@0xc2b9ad1f14bf0b38;\n\nusing Other = import \"undeclared.capnp\";\n",
@@ -286,7 +286,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_import_escape_parent",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_escape_parent.capnp": "@0xc3b9ad1f14bf0b38;\n\nusing Other = import \"../../outside.capnp\";\n",
@@ -296,7 +296,7 @@ STRUCTURED_CASES = [
         name = "matrix_capnp_lint_import_escape_absolute",
         capability = "lint",
         tool = "capnp",
-        binary = "@dx_capnproto//src/capnp:capnp_tool",
+        binary = "@dx_prebuilt//:capnp",
         source_class = "capnp",
         generated = {
             "matrix/capnp_escape_absolute.capnp": "@0xc4b9ad1f14bf0b38;\n\nusing Other = import \"/etc/hostname\";\n",
@@ -377,7 +377,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_lint_pass",
         capability = "lint",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "core/quality/testdata/matrix/thrift_pass/main.thrift": "include \"base.thrift\"\n\nnamespace cpp fixtures\n\nstruct Sample {\n  1: base.Common common,\n}\n",
@@ -390,7 +390,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_typecheck_pass",
         capability = "typecheck",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "core/quality/testdata/matrix/thrift_pass/main.thrift": "include \"base.thrift\"\n\nnamespace cpp fixtures\n\nstruct Sample {\n  1: base.Common common,\n}\n",
@@ -403,7 +403,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_typecheck_semantic_fail",
         capability = "typecheck",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_semantic.thrift": "struct Sample {\n  1: Nope x,\n}\n",
@@ -413,7 +413,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_typecheck_warning_ignored",
         capability = "typecheck",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_warning.thrift": "const i64 Big = 5000000000\n",
@@ -423,7 +423,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_lint_warning_fail",
         capability = "lint",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_warning.thrift": "const i64 Big = 5000000000\n",
@@ -433,7 +433,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_lint_semantic_fail",
         capability = "lint",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_semantic.thrift": "struct Sample {\n  1: Nope x,\n}\n",
@@ -443,7 +443,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_lint_syntax_error",
         capability = "lint",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_syntax.thrift": "struct Sample {\n  1: i32 x\n",
@@ -453,7 +453,7 @@ STRUCTURED_CASES = [
         name = "matrix_thrift_lint_include_undeclared",
         capability = "lint",
         tool = "thrift",
-        binary = "@dx_thrift//:thrift_compiler",
+        binary = "@dx_prebuilt//:thrift",
         source_class = "thrift",
         generated = {
             "matrix/thrift_include.thrift": "include \"undeclared.thrift\"\n\nstruct Sample {\n  1: i32 x,\n}\n",
@@ -498,7 +498,9 @@ STRUCTURED_CASES = [
         binary = "//erlang/private/tools:elvis",
         source_class = "erlang",
         generated = {
+            "matrix/elvis_profile_strict/clean.erl": "-module(clean).\n-behaviour(gen_server).\n-export([run/1, wait/0]).\n-export([init/1, handle_call/3, handle_cast/2]).\n\nrun(Fun) ->\n    try Fun() of\n        Result -> {ok, Result}\n    catch\n        error:Reason -> {error, Reason}\n    end.\n\nwait() ->\n    receive\n        Message -> Message\n    after 1000 -> timeout\n    end.\n\ninit(Names) -> {ok, #{names => Names}}.\n\nhandle_call(names, _From, #{names := Names} = State) -> {reply, Names, State}.\n\nhandle_cast(clear, State) -> {noreply, State#{names := []}}.\n",
             "matrix/elvis_profile_strict/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> io:format(\"~p~n\", [X]).\n\npair(X) -> {X, <<\"a\">>}.\n",
+            "matrix/elvis_profile_strict/guards.erl": "-module(guards).\n-export([run/1, stop/0, wait/0]).\n\nrun(Fun) ->\n    _Result = (catch Fun()),\n    _Result.\n\nstop() -> throw(stop).\n\nwait() ->\n    receive\n        Message -> Message\n    end.\n",
         },
         config = "//core/quality/configs/elvis:config.config",
     ),
@@ -529,7 +531,9 @@ STRUCTURED_CASES = [
         binary = "//elixir/private/tools:credo",
         source_class = "elixir",
         generated = {
+            "matrix/credo_profile_strict/clean.ex": "defmodule CredoClean do\n  @moduledoc \"Avoids every guard check.\"\n\n  @spec label(map(), String.t()) :: String.t()\n  def label(names, key) do\n    if Map.has_key?(names, key) do\n      String.trim(Map.fetch!(names, key))\n    else\n      key |> String.trim()\n    end\n  end\nend\n",
             "matrix/credo_profile_strict/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.get(a, :key)\nend\n",
+            "matrix/credo_profile_strict/guards.ex": "defmodule CredoGuards do\n  @moduledoc \"Breaks the guard checks.\"\n\n  @spec field(map(), String.t()) :: atom()\n  def field(map, name) do\n    dbg(map)\n    IO.puts(name)\n    Enum.map(map, &elem(&1, 0))\n    String.to_atom(name)\n  end\nend\n",
         },
         config = "//core/quality/configs/credo:config.exs",
     ),
@@ -574,6 +578,19 @@ STRUCTURED_CASES = [
         source_class = "dart",
         generated = {
             "matrix/dart_lint_dirty.dart": "class bad_name {}\n\nvoid main() {\n  var unused = 1;\n}\n",
+        },
+        toolfile_tools = ["dart", "dart"],
+        toolfile_srcs = ["//core/quality/tests/testdata:dart_cfg/analysis_options.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
+        toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
+    ),
+    matrix_case(
+        name = "matrix_dart_lint_guards",
+        capability = "lint",
+        tool = "dart",
+        binary = "//dart/private/tools:dart",
+        source_class = "dart",
+        generated = {
+            "matrix/dart_lint_guards.dart": "// ignore_for_file: unused_local_variable\n\nvoid main() {\n  // ignore: type=lint\n  print(1);\n}\n",
         },
         toolfile_tools = ["dart", "dart"],
         toolfile_srcs = ["//core/quality/tests/testdata:dart_cfg/analysis_options.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],

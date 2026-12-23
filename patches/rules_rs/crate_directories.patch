@@ -1,0 +1,88 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: A crate's target names each directory of the crate as one label instead of every file in it, except the directories above a crate root, the build script or a nested Bazel package, whose entries stay separate because an action cannot take a directory and a file in it. Bazel configures one target per named file, and the crates of `dx_crates` hold about 24,000 files. A crate with extra compile data keeps the file list, because rules_rust links its sources into the output tree. Needs `build_script_directory_data.patch`
+diff --git a/rs/private/rust_crate.bzl b/rs/private/rust_crate.bzl
+--- a/rs/private/rust_crate.bzl
++++ b/rs/private/rust_crate.bzl
+@@ -11,6 +11,35 @@
+ load("//rs:rust_proc_macro.bzl", "rust_proc_macro")
+ load(":select_utils.bzl", "platform_label")
+ 
++_NON_SOURCES = [
++    "**/* *",
++    ".git",
++    ".tmp_git_root",
++    ".tmp_git_root/**",
++    "BUILD",
++    "BUILD.bazel",
++    "REPO.bazel",
++    "Cargo.toml.orig",
++    "WORKSPACE",
++    "WORKSPACE.bazel",
++]
++
++def _crate_files(root_files):
++    """Returns the files of the crate, with a directory that holds no root file and no other package as one label."""
++    packages = native.subpackages(include = ["**"], allow_empty = True)
++
++    # An action cannot take a directory and a file in it, so list what is beside each root file.
++    listed = set()
++    for file in root_files + [package + "/BUILD.bazel" for package in packages]:
++        segments = file.split("/")
++        listed.update(["/".join(segments[:end]) for end in range(1, len(segments))])
++    return native.glob(
++        include = ["*"] + [directory + "/*" for directory in listed],
++        exclude = _NON_SOURCES + list(listed),
++        allow_empty = True,
++        exclude_directories = 0,
++    )
++
+ def rust_crate(
+         name,
+         crate_name,
+@@ -77,33 +106,27 @@
+         visibility = ["//visibility:public"],
+     )
+ 
++    if extra_compile_data or crate_compile_data or build_script_compile_data:
++        # Next to generated files, rules_rust links each source into the output tree, where a directory fails.
++        crate_files = native.glob(include = ["**"], exclude = _NON_SOURCES, allow_empty = True)
++    else:
++        crate_files = _crate_files(
++            ([crate_root] if has_lib else []) +
++            ([build_script] if build_script else []) +
++            binaries.values(),
++        )
++
+     native.filegroup(
+         name = name + "_compile_data",
+-        srcs = native.glob(
+-            include = ["**"],
+-            exclude = [
+-                "**/* *",
+-                ".git",
+-                ".tmp_git_root/**/*",
+-                "BUILD",
+-                "BUILD.bazel",
+-                "REPO.bazel",
+-                "Cargo.toml.orig",
+-                "WORKSPACE",
+-                "WORKSPACE.bazel",
+-            ],
+-            allow_empty = True,
+-        ),
++        srcs = crate_files,
+     )
+ 
+     # CARGO_MANIFEST_PATH is derived via `$(execpath :Cargo.toml)`, and execpath only expands labels
+     # the target depends on directly, so specify it here even though the ** glob above covers it
+     compile_data = ["Cargo.toml", name + "_compile_data"] + extra_compile_data
+ 
+-    srcs = native.glob(
+-        include = ["**/*.rs"],
+-        allow_empty = True,
+-    )
++    # Through the filegroup, because `srcs` takes `.rs` labels only and no directory.
++    srcs = [name + "_compile_data"]
+ 
+     default_tags = [
+         "crate-name=" + name,

@@ -5,15 +5,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "checksum.mli",
-        "checksum_test.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_signature(
     name = "checksum_sig",
     src = "checksum.mli",
@@ -40,7 +31,7 @@ ocaml_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -1,6 +1,7 @@
 use crate::hook;
 use crate::ops;
 use crate::pool::Record;
+use dx_error::code::ErrorCode;
 use std::path::PathBuf;
 
 use super::*;
@@ -14,7 +15,7 @@ fn list_disk_stops_at_the_next_measure_after_a_signal() {
     host.stop_after(1, 15);
     let error = ops::list(&pool, &host, true).expect_err("stopped");
     assert_eq!(error.signal, Some(15i32));
-    assert_eq!(error.code, "cancelled");
+    assert_eq!(error.code, ErrorCode::Cancelled);
     assert_eq!(error.exit(), 143i32);
     assert_eq!(host.disk_paths().len(), 1);
 }
@@ -65,7 +66,7 @@ fn prune_apply_deletes_nothing_after_a_signal() {
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect_err("stopped");
     assert_eq!(error.signal, Some(15i32));
     assert!(paths.iter().all(|path| path.exists()));
-    assert!(base.exists());
+    assert!(!emptied(&base));
     drop(pool.lock().expect("lock is free again"));
 }
 

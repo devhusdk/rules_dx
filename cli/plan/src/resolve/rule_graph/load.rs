@@ -77,7 +77,7 @@ impl RuleGraph {
         let unloaded = if result.code == Some(0i32) {
             None
         } else {
-            let failure = QueryFailure::exited(&result);
+            let failure = QueryFailure::exited(&result, workspace);
             let packages = broken_packages(workspace, &result.stderr)
                 .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
             Some(Unloaded {
@@ -95,7 +95,10 @@ impl RuleGraph {
             manual: HashSet::new(),
             kinds: HashMap::new(),
             filter_tags: HashMap::new(),
+            sets_min_os: HashSet::new(),
+            source_users: HashMap::new(),
             unloaded,
+            upstream_users: HashMap::new(),
             upstreams: HashMap::new(),
         };
         for record in parse_records(&result.stdout, expression)?
@@ -109,6 +112,8 @@ impl RuleGraph {
                 produced,
                 manual,
                 kind,
+                sets_min_os,
+                sources_of,
                 upstream,
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
@@ -122,6 +127,12 @@ impl RuleGraph {
             for input in &inputs {
                 add_user(&mut graph.users, input, &shared);
             }
+            for source in &sources_of {
+                add_user(&mut graph.source_users, source, &shared);
+            }
+            for wrapped in &upstream {
+                add_user(&mut graph.upstream_users, wrapped, &shared);
+            }
             if !aspect_only.is_empty() {
                 let _unused = graph.aspect_only.insert(name.clone(), aspect_only);
             }
@@ -130,6 +141,9 @@ impl RuleGraph {
             }
             if manual {
                 let _unused = graph.manual.insert(name.clone());
+            }
+            if sets_min_os {
+                let _unused = graph.sets_min_os.insert(name.clone());
             }
             if let Some(Kind {
                 class,

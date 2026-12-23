@@ -45,6 +45,7 @@ fn main() -> ExitCode {
         args: Vec::new(),
         csv: None,
         empty: "no benchmark results in the test output",
+        env: Vec::new(),
         parse,
     })
 }

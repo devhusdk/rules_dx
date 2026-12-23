@@ -1,8 +1,16 @@
-load("@rules_dx//python:defs.bzl", "python_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
 python_library(
     name = "lib",
     srcs = ["lib.py"],
     aspect_hints = ["//:user_hint"],
     imports = ["."],
+)
+
+python_binary(
+    name = "main_bin",
+    aspect_hints = ["//:user_hint"],
+    imports = [".."],
+    main = "main.py",
+    deps = [":old"],
 )

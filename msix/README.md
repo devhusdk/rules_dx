@@ -40,7 +40,8 @@ when a directory holds:
 
 - a `Package.appxmanifest` whose `Logo` is a PNG path in the directory;
 - a `NOTICE`, `LICENSE` or `COPYING` file;
-- exactly one `*_binary` target.
+- exactly one `*_binary` target;
+- no other `msix_package`, unless `<binary>_msix` is already there.
 
 The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 `DisplayName` from the manifest.

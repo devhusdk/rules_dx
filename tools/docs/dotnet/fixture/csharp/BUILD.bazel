@@ -11,6 +11,7 @@ exports_files(
     [
         "core/Currency.cs",
         "ledger/Account.cs",
+        "ledger/Aliases.cs",
         "ledger/Nullable.cs",
         "ledger/Types.cs",
     ],
@@ -46,6 +47,19 @@ csharp_library(
     deps = [":core"],
 )
 
+csharp_library(
+    name = "aliases",
+    srcs = ["ledger/Aliases.cs"],
+    nullable = "enable",
+    target_frameworks = ["net10.0"],
+)
+
+csharp_doc_shard(
+    name = "aliases_docs",
+    library = ":aliases",
+    package = "Dx.Fixture.Ledger",
+)
+
 csharp_doc_shard(
     name = "ledger_docs",
     library = ":ledger",
@@ -61,16 +75,13 @@ csharp_doc_shard(
 no_build_paths_test(
     name = "csharp_api_paths_test",
     size = "small",
-    output_groups = [
-        "api_json",
-        "scratch",
-    ],
+    output_groups = ["api_json"],
     target_compatible_with = LINUX_X86_64,
     targets = [":ledger_docs"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -112,6 +112,8 @@ test_suite(
         "//javascript/tests/fixtures/hello:plain_test",
         "//javascript/tests/fixtures/hello:real_path_coverage_test",
         "//javascript/tests/fixtures/hello:real_path_test",
+        "//javascript/tests/fixtures/named_main:main_outside_srcs_quality_test",
+        "//javascript/tests/fixtures/named_main:named_main_test",
         "//javascript/tests/fixtures/nested_package:coverage_test",
         "//javascript/tests/fixtures/nested_package:greet_test",
         "//javascript/tests/fixtures/skip_tags:plain_test",
@@ -136,7 +138,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

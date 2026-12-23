@@ -25,19 +25,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "mdx_library",
-    "mdx_build",
-    "mdx_test",
-    "mdx_doc_shard"
-  ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
-    "classes": [
-      "mdx"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "remark"
       ],
@@ -56,9 +46,6 @@
   },
   "docs": {
     "bzl": "tools/docs/components:aspect.bzl",
-    "file_extensions": [
-      ".mdx"
-    ],
     "aspects": []
   }
 }

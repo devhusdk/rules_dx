@@ -39,173 +39,69 @@ pub fn bin_error(diagnostic: impl fmt::Display) -> i32 {
     1
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NoticeTextError {
+    #[error("NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}", .entry.package, .entry.version, .entry.license, .entry.text_sha256)]
     BodyDigest {
         entry: Box<NoticeEntry>,
         got: String,
     },
-    EmptyBody {
-        entry: Box<NoticeEntry>,
-    },
-    MissingHeader {
-        header: String,
-    },
+    #[error("NOTICE missing words for {}@{} ({}): entry body is empty", .entry.package, .entry.version, .entry.license)]
+    EmptyBody { entry: Box<NoticeEntry> },
+    #[error("NOTICE missing entry header '{header}' (fail closed before install)")]
+    MissingHeader { header: String },
+    #[error("notice manifest lists no packages; refusing empty NOTICE")]
     NoEntries,
+    #[error("NOTICE missing 'NOTICE for <root>' header")]
     NoRoot,
-    NoText {
-        entry: Box<NoticeEntry>,
-    },
+    #[error("missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling", .entry.package, .entry.version, .entry.license)]
+    NoText { entry: Box<NoticeEntry> },
+    #[error("NOTICE has content outside the audited entries")]
     Outside,
-    RepeatedHeader {
-        header: String,
-    },
+    #[error("NOTICE repeats entry header '{header}' (fail closed before install)")]
+    RepeatedHeader { header: String },
 }
 
-impl fmt::Display for NoticeTextError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoEntries => {
-                f.write_str("notice manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoRoot => f.write_str("NOTICE missing 'NOTICE for <root>' header"),
-            Self::NoText { entry } => write!(
-                f,
-                "missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling",
-                entry.package, entry.version, entry.license
-            ),
-            Self::RepeatedHeader { header } => write!(
-                f,
-                "NOTICE repeats entry header '{header}' (fail closed before install)"
-            ),
-            Self::MissingHeader { header } => write!(
-                f,
-                "NOTICE missing entry header '{header}' (fail closed before install)"
-            ),
-            Self::EmptyBody { entry } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): entry body is empty",
-                entry.package, entry.version, entry.license
-            ),
-            Self::BodyDigest { entry, got } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_sha256
-            ),
-            Self::Outside => f.write_str("NOTICE has content outside the audited entries"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeTextError {}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum NoticeError {
+    #[error("notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input", .entry.package, .entry.version, .entry.license, .entry.set, .entry.text_path, .paths.len(), path_list(.paths))]
     Ambiguous {
         entry: Box<NoticeEntry>,
         paths: Vec<PathBuf>,
     },
+    #[error("notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}", .entry.package, .entry.version, .entry.license, .entry.text_path, .entry.text_sha256)]
     Digest {
         entry: Box<NoticeEntry>,
         got: String,
     },
-    EmptyText {
-        path: PathBuf,
-    },
-    Io(PathIoError),
-    Manifest(DxError),
+    #[error("notice: missing-notice-text: {} is empty", .path.display())]
+    EmptyText { path: PathBuf },
+    #[error("{0}")]
+    Io(#[from] PathIoError),
+    #[error("{0}")]
+    Manifest(#[source] DxError),
+    #[error("notice: manifest lists no packages; refusing empty NOTICE")]
     NoEntries,
-    NoMatch {
-        entry: Box<NoticeEntry>,
-    },
+    #[error("notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)", .entry.package, .entry.version, .entry.license, .entry.text_path)]
+    NoMatch { entry: Box<NoticeEntry> },
+    #[error("notice: missing 'NOTICE for <root>' header")]
     NoRoot,
-    Read(PathIoError),
-    Runtimes(runtimes::RuntimesError),
-    Text(NoticeTextError),
-    TextName {
-        path: PathBuf,
-    },
+    #[error("notice: {0}")]
+    Read(#[source] PathIoError),
+    #[error("{0}")]
+    Runtimes(#[source] runtimes::RuntimesError),
+    #[error("notice: {0}")]
+    Text(#[source] NoticeTextError),
+    #[error("notice: text input {} has no UTF-8 basename", .path.display())]
+    TextName { path: PathBuf },
 }
 
-impl fmt::Display for NoticeError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TextName { path } => write!(
-                f,
-                "notice: text input {} has no UTF-8 basename",
-                path.display()
-            ),
-            Self::Read(source) => write!(f, "notice: {source}"),
-            Self::EmptyText { path } => write!(
-                f,
-                "notice: missing-notice-text: {} is empty",
-                path.display()
-            ),
-            Self::Manifest(source) => write!(f, "{source}"),
-            Self::NoEntries => {
-                f.write_str("notice: manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoMatch { entry } => write!(
-                f,
-                "notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)",
-                entry.package, entry.version, entry.license, entry.text_path
-            ),
-            Self::Ambiguous { entry, paths } => {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect();
-                write!(
-                    f,
-                    "notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input",
-                    entry.package,
-                    entry.version,
-                    entry.license,
-                    entry.set,
-                    entry.text_path,
-                    paths.len(),
-                    paths.join(", ")
-                )
-            }
-            Self::Digest { entry, got } => write!(
-                f,
-                "notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_path, entry.text_sha256
-            ),
-            Self::NoRoot => f.write_str("notice: missing 'NOTICE for <root>' header"),
-            Self::Text(source) => write!(f, "notice: {source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(source) | Self::Io(source) => Some(source),
-            Self::Manifest(source) => Some(source),
-            Self::Text(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::TextName { .. }
-            | Self::EmptyText { .. }
-            | Self::NoEntries
-            | Self::NoMatch { .. }
-            | Self::Ambiguous { .. }
-            | Self::Digest { .. }
-            | Self::NoRoot => None,
-        }
-    }
-}
-
-impl From<PathIoError> for NoticeError {
-    #[inline]
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
+fn path_list(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[must_use]

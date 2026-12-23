@@ -1,8 +1,8 @@
-load("@rules_dx//android:defs.bzl", "android_java_library")
+load("@rules_dx//java:defs.bzl", "java_library")
 
-android_java_library(
+java_library(
     name = "ui",
     srcs = ["Screen.java"],
-    custom_package = "com.example.custom",
+    platforms = ["android_arm64"],
     tags = ["local"],
 )

@@ -1,6 +1,8 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with", "tool_cases")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "cuda_qualified_cells")
@@ -27,10 +29,17 @@ config_setting(
     flag_values = {":static_runtime": "True"},
 )
 
-config_setting(
-    name = "windows_msvc",
-    constraint_values = ["@platforms//os:windows"],
-    flag_values = {"//cc:compiler": "msvc"},
+selects.config_setting_group(
+    name = "windows_toolchain_without_msvc",
+    match_all = [
+        ":windows_with_toolchain",
+        ":host_compiler_not_msvc",
+    ],
+)
+
+selects.config_setting_group(
+    name = "host_compiler_not_msvc",
+    match_any = ["//cc:{}_selected".format(compiler) for compiler in CC_COMPILERS if compiler != "msvc"],
 )
 
 write_file(
@@ -68,6 +77,12 @@ cc_library(name = "no_runtime")
 cuda_toolchain_flag(name = "toolchain_flag")
 
 config_setting(
+    name = "windows_with_toolchain",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":toolchain_flag": "true"},
+)
+
+config_setting(
     name = "windows_without_toolchain",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {":toolchain_flag": "false"},
@@ -84,7 +99,7 @@ cuda_toolkit_check(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "check.bzl",

@@ -103,7 +103,12 @@ fn cargo_lock_gets_a_crates_hub_on_the_workspace_manifest() {
     };
     assert_ne!(env.as_slice(), []);
     for (var, value) in env {
-        assert_eq!(*value, format!("$(DX_BS_{var})"));
+        let tool = if var.starts_with("AR_") {
+            "MSVC_LIB"
+        } else {
+            var
+        };
+        assert_eq!(*value, format!("$(DX_BS_{tool})"));
     }
     assert!(annotation.args.contains(&("crate".to_owned(), string("*"))));
     let from_cargo = tag(

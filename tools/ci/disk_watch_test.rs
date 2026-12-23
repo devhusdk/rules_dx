@@ -2,8 +2,13 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
+    use std::fs;
+    use std::io::{self, BufRead as _, BufReader, PipeReader, PipeWriter, Write as _};
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::fs::symlink;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::{self, Command, Output};
+    use std::thread;
 
     fn watch(roots: &str, vars: &[(&str, &str)], command: &[&str]) -> Output {
         Command::new("bash")
@@ -30,17 +35,56 @@ mod tests {
             .any(|line| line.ends_with(&format!("\t{}", dir.display())))
     }
 
-    fn fifos(dir: &Path, names: &[&str]) -> String {
-        let done = Command::new("mkfifo")
-            .args(names.iter().map(|name| dir.join(name)))
-            .run_output()
-            .expect("run mkfifo");
-        assert!(done.status.success(), "{}", text(&done));
-        dir.display().to_string()
+    fn probe() -> String {
+        dx_testing::process_probe().display().to_string()
     }
 
-    const POLL_TWICE: &str =
-        "for _ in 1 2; do echo tick > \"$0/tick\"; read -r _ < \"$0/ack\"; done";
+    fn fails_with_3(roots: &str) -> Output {
+        watch(
+            roots,
+            &[],
+            &[&probe(), "--stdout-text=ran\n", "--exit-code=3"],
+        )
+    }
+
+    // Why: Linux opens a pipe through its /proc entry the way it opens a fifo, so the test can hold both ends itself.
+    fn named_pipe(path: &Path) -> (PipeReader, PipeWriter) {
+        let (reader, writer) = io::pipe().expect("make a pipe");
+        let entry = format!("/proc/{}/fd/{}", process::id(), reader.as_raw_fd());
+        symlink(entry, path).expect("name the pipe");
+        (reader, writer)
+    }
+
+    fn watch_two_polls(dir: &Path, vars: &[(&str, &str)]) -> Output {
+        let (_ticks, mut tick) = named_pipe(&dir.join("tick"));
+        let (acks, ack) = named_pipe(&dir.join("ack"));
+        tick.write_all(b"tick\ntick\n").expect("tick twice");
+        let polled = dir.join("polled");
+        let ticks = dir.display().to_string();
+        let mut all = vec![
+            ("DX_DISK_WATCH_TICKS", ticks.as_str()),
+            ("DX_DISK_WATCH_FLOOR_GB", "0"),
+        ];
+        all.extend_from_slice(vars);
+        thread::scope(|scope| {
+            let _release = scope.spawn(|| {
+                if BufReader::new(acks).lines().take(2).count() == 2 {
+                    fs::write(&polled, "").expect("end the command");
+                }
+            });
+            let done = watch(
+                &roots(dir),
+                &all,
+                &[
+                    &probe(),
+                    "--sleep-ms=600000",
+                    &format!("--gate={}", polled.display()),
+                ],
+            );
+            drop(ack);
+            done
+        })
+    }
 
     fn roots(dir: &Path) -> String {
         format!("{} {}", dir.display(), dir.join("missing").display())
@@ -48,7 +92,7 @@ mod tests {
 
     #[test]
     fn without_roots_it_only_runs_the_command() {
-        let done = watch("", &[], &["sh", "-c", "echo ran; exit 3"]);
+        let done = fails_with_3("");
         assert_eq!(done.status.code(), Some(3), "{}", text(&done));
         assert_eq!(text(&done), "ran\n");
     }
@@ -56,7 +100,7 @@ mod tests {
     #[test]
     fn reports_the_roots_at_start_and_end_and_keeps_the_exit_code() {
         let dir = dx_test_scratch::tempdir("disk-watch");
-        let done = watch(&roots(dir.path()), &[], &["sh", "-c", "echo ran; exit 3"]);
+        let done = fails_with_3(&roots(dir.path()));
         let out = text(&done);
         assert_eq!(done.status.code(), Some(3), "{out}");
         assert!(out.contains(": start\n"), "{out}");
@@ -70,7 +114,7 @@ mod tests {
     fn reports_memory_beside_the_disk() {
         let dir = dx_test_scratch::tempdir("disk-watch-memory");
         let meminfo = dir.path().join("meminfo");
-        std::fs::write(
+        fs::write(
             &meminfo,
             "MemTotal:       16777216 kB\nMemFree:          524288 kB\nMemAvailable:    1048576 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
         )
@@ -79,7 +123,7 @@ mod tests {
         let done = watch(
             &roots(dir.path()),
             &[("DX_DISK_WATCH_MEMINFO", &meminfo)],
-            &["true"],
+            &[&probe()],
         );
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
@@ -95,47 +139,45 @@ mod tests {
     fn reports_the_largest_processes_while_memory_is_low() {
         let dir = dx_test_scratch::tempdir("disk-watch-low-memory");
         let meminfo = dir.path().join("meminfo");
-        std::fs::write(
+        fs::write(
             &meminfo,
             "MemTotal:       16777216 kB\nMemAvailable:    1048576 kB\nSwapFree:              0 kB\n",
         )
         .expect("write meminfo");
         let pressure = dir.path().join("pressure");
-        std::fs::create_dir_all(&pressure).expect("pressure dir");
-        std::fs::write(
+        fs::create_dir_all(&pressure).expect("pressure dir");
+        fs::write(
             pressure.join("memory"),
             "some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n",
         )
         .expect("write pressure");
         let bin = dir.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin dir");
-        dx_testing::shell_script(
-            &bin.join("ps"),
-            "printf '   2048 4243 sh -c true\\n10485760 4242 julia --project=. runtests.jl\\n'\n",
+        let _ps = dx_testing::sidecar_named(
+            &bin,
+            "ps",
+            "   2048 4243 sh -c true\n10485760 4242 julia --project=. runtests.jl\n",
+            "",
+            0,
         );
         let suite = dir.path().join("suite");
         let proc_root = dir.path().join("proc");
-        std::fs::create_dir_all(proc_root.join("4242")).expect("proc dir");
-        std::os::unix::fs::symlink(&suite, proc_root.join("4242/cwd")).expect("cwd link");
+        fs::create_dir_all(proc_root.join("4242")).expect("proc dir");
+        symlink(&suite, proc_root.join("4242/cwd")).expect("cwd link");
         let path = dx_testing::path_prepended([&bin])
             .into_string()
             .expect("PATH is UTF-8");
         let meminfo = meminfo.display().to_string();
         let pressure = pressure.display().to_string();
         let proc_root = proc_root.display().to_string();
-        let ticks = fifos(dir.path(), &["tick", "ack"]);
-        let done = watch(
-            &roots(dir.path()),
+        let done = watch_two_polls(
+            dir.path(),
             &[
                 ("PATH", &path),
                 ("DX_DISK_WATCH_MEMINFO", &meminfo),
                 ("DX_DISK_WATCH_PRESSURE", &pressure),
                 ("DX_DISK_WATCH_PROC", &proc_root),
                 ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
-                ("DX_DISK_WATCH_TICKS", &ticks),
-                ("DX_DISK_WATCH_FLOOR_GB", "0"),
             ],
-            &["bash", "-c", POLL_TWICE, &ticks],
         );
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
@@ -170,18 +212,14 @@ mod tests {
     fn stays_quiet_while_memory_is_above_the_floor() {
         let dir = dx_test_scratch::tempdir("disk-watch-enough-memory");
         let meminfo = dir.path().join("meminfo");
-        std::fs::write(&meminfo, "MemAvailable:    4194304 kB\n").expect("write meminfo");
+        fs::write(&meminfo, "MemAvailable:    4194304 kB\n").expect("write meminfo");
         let meminfo = meminfo.display().to_string();
-        let ticks = fifos(dir.path(), &["tick", "ack"]);
-        let done = watch(
-            &roots(dir.path()),
+        let done = watch_two_polls(
+            dir.path(),
             &[
                 ("DX_DISK_WATCH_MEMINFO", &meminfo),
                 ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
-                ("DX_DISK_WATCH_TICKS", &ticks),
-                ("DX_DISK_WATCH_FLOOR_GB", "0"),
             ],
-            &["bash", "-c", POLL_TWICE, &ticks],
         );
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
@@ -191,16 +229,7 @@ mod tests {
     #[test]
     fn reports_again_while_the_command_runs() {
         let dir = dx_test_scratch::tempdir("disk-watch-every");
-        let ticks = fifos(dir.path(), &["tick", "ack"]);
-        let done = watch(
-            &roots(dir.path()),
-            &[
-                ("DX_DISK_WATCH_SECONDS", "0"),
-                ("DX_DISK_WATCH_TICKS", &ticks),
-                ("DX_DISK_WATCH_FLOOR_GB", "0"),
-            ],
-            &["bash", "-c", POLL_TWICE, &ticks],
-        );
+        let done = watch_two_polls(dir.path(), &[("DX_DISK_WATCH_SECONDS", "0")]);
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
         assert!(out.contains(": every 0s\n"), "{out}");
@@ -209,15 +238,23 @@ mod tests {
     #[test]
     fn stops_the_whole_command_below_the_floor() {
         let dir = dx_test_scratch::tempdir("disk-watch-floor");
-        let ticks = fifos(dir.path(), &["tick", "ack", "hold"]);
-        let script = "(read -r _ < \"$0/hold\") & echo tick > \"$0/tick\"; read -r _ < \"$0/ack\"";
+        let tick = dir.path().join("tick");
+        let _tick_ends = named_pipe(&tick);
+        let descendant = dir.path().join("descendant");
         let done = watch(
             &roots(dir.path()),
             &[
-                ("DX_DISK_WATCH_TICKS", &ticks),
+                ("DX_DISK_WATCH_TICKS", &dir.path().display().to_string()),
                 ("DX_DISK_WATCH_FLOOR_GB", "1000000000"),
             ],
-            &["bash", "-c", script, &ticks],
+            &[
+                &probe(),
+                "--detached-descendant",
+                "--descendant-sleep-ms=600000",
+                &format!("--descendant-alive-lock={}", descendant.display()),
+                &format!("--started={}", tick.display()),
+                "--sleep-ms=600000",
+            ],
         );
         let out = text(&done);
         assert_ne!(done.status.code(), Some(0), "{out}");
@@ -227,5 +264,6 @@ mod tests {
         );
         assert!(sized(&out, dir.path()), "{out}");
         assert!(out.contains(": end, exit "), "{out}");
+        dx_testing::assert_alive_lock_released(&descendant);
     }
 }

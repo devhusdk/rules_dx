@@ -120,7 +120,7 @@ def wrapper_forward_fixtures(name, hint):
         args = ["--forwarded"],
         aspect_hints = [hint],
         run_env = {"DX_FORWARD": "1"},
-        run_env_inherit = ["HOME"],
+        run_env_inherit = ["DX_FORWARD_INHERITED"],
     )
     dx_wrap_test(
         name = name + "_test",
@@ -131,9 +131,9 @@ def wrapper_forward_fixtures(name, hint):
         args = ["--forwarded"],
         aspect_hints = [hint],
         run_env = {"DX_FORWARD": "1"},
-        run_env_inherit = ["HOME"],
+        run_env_inherit = ["DX_FORWARD_INHERITED"],
         env = {"DX_WRAP_ENV": "1"},
-        env_inherit = ["USER"],
+        env_inherit = ["DX_WRAP_INHERITED"],
     )
 
     _fake_binary(

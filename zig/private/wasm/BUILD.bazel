@@ -1,0 +1,23 @@
+load("@rules_zig//zig:toolchain.bzl", "zig_target_toolchain")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:public"])
+
+zig_target_toolchain(
+    name = "wasip1_wasm32",
+    target = "wasm32-wasi",
+)
+
+zig_target_toolchain(
+    name = "web_wasm32",
+    target = "wasm32-freestanding",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

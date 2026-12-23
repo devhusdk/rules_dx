@@ -1,44 +1,26 @@
 package common
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
-const (
-	ownedConfigsKey = "dx_owned_configs"
-	ToolConfigKind  = "dx_tool_config"
-)
+const ToolConfigKind = "dx_tool_config"
 
-type ownedConfigs map[string]string
+const familiesFlag = "common --repo_env=DX_FAMILIES="
 
-func ConfigureOwnedConfigs(c *config.Config, rel string) {
-	if rel == "" {
-		c.Exts[ownedConfigsKey] = ownedConfigs(InitOwnedConfigs(c.RepoRoot))
-	}
-}
-
-func OwnsRootConfig(c *config.Config, tool, file string) bool {
-	owned, _ := c.Exts[ownedConfigsKey].(ownedConfigs)
-	return owned[tool] == "//:"+file
-}
-
-func InitOwnedConfigs(repoRoot string) map[string]string {
-	f, err := rule.LoadFile(filepath.Join(repoRoot, ".dx", "BUILD.bazel"), ".dx")
+func BindsRootConfigs(c *config.Config) bool {
+	rc, err := os.ReadFile(filepath.Join(c.RepoRoot, ".dx", "bazelrc"))
 	if err != nil {
-		return nil
+		return false
 	}
-	owned := map[string]string{}
-	for _, r := range f.Rules {
-		tool := r.AttrString("tool")
-		if r.Kind() != ToolConfigKind || tool == "" {
-			continue
-		}
-		if src := r.AttrString("src"); src != "" {
-			owned[tool] = src
+	for line := range strings.Lines(string(rc)) {
+		if strings.HasPrefix(line, familiesFlag) {
+			return true
 		}
 	}
-	return owned
+	return false
 }

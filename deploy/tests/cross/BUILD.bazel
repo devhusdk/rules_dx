@@ -21,6 +21,7 @@ cc_binary(
 
 aarch64_link_test(
     name = "cross_app_link_test",
+    size = "small",
     target_under_test = ":cross_app",
 )
 
@@ -70,19 +71,13 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "cell_test.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

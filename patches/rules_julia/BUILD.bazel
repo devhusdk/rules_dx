@@ -1,25 +1,15 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "artifact_platforms.patch",
-    "cc_common_bzl_library.patch",
-    "deterministic_collector.patch",
-    "in_process_resolve_test.patch",
-    "julia_1_13.patch",
-    "locate_installed_package.patch",
-    "sysimage_memory.patch",
-    "toolchain_type_alias.patch",
-    "version_alias.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["in_process_resolve_test.patch"],
-)
+module_srcs(name = "module_srcs")

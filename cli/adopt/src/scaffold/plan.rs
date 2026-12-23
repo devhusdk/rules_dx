@@ -6,27 +6,13 @@ use super::workflow::{
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::Ownership;
 use crate::SourceTree;
 use crate::families;
 use alloc::collections::BTreeSet;
 use dx_path::state;
+use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
-
-pub(crate) const DEVCONTAINER_JSON: &str = concat!(
-    "{\n",
-    "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
-    "  \"features\": {\n",
-    "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {}\n",
-    "  },\n",
-    "  \"mounts\": [\n",
-    "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
-    "  ],\n",
-    "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
-    "  \"postCreateCommand\": \"dx sync\"\n",
-    "}\n",
-);
 
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
     "in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
@@ -38,11 +24,11 @@ pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
 
 pub(crate) const ENVRC_CONTENT: &str = concat!(
     "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
-    "PATH_add .dx/local/bin\n",
-    "watch_file .dx/local/current\n",
+    "PATH_add .cache/dx/bin\n",
+    "watch_file .cache/dx/current\n",
 );
 
-pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".cache/dx"];
 
 const GITATTRIBUTES_CONTENT: &str = concat!(
     "* text=auto eol=lf\n",
@@ -55,16 +41,29 @@ const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
 
 const ROOT_BUILD: &str = "BUILD.bazel";
 
-#[must_use]
-#[inline]
-pub(crate) fn bazelignore_content() -> String {
-    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
+pub(crate) fn devcontainer_json() -> String {
+    format!(
+        concat!(
+            "{{\n",
+            "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
+            "  \"features\": {{\n",
+            "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {{}}\n",
+            "  }},\n",
+            "  \"mounts\": [\n",
+            "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
+            "  ],\n",
+            "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
+            "  \"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
+            "}}\n",
+        ),
+        dx = dx_families::DX,
+    )
 }
 
 #[must_use]
 #[inline]
-pub fn render_consumer_module_setup() -> String {
-    format!("bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n")
+pub(crate) fn bazelignore_content() -> String {
+    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
 }
 
 #[inline]
@@ -97,7 +96,7 @@ pub fn bazelignore_covers_dx(text: &str) -> bool {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.strip_prefix("./").unwrap_or(line))
         .map(|line| line.strip_suffix('/').unwrap_or(line))
-        .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
+        .any(|line| line == state::CACHE_DIR || line == state::LOCAL_DIR)
 }
 
 #[inline]
@@ -119,21 +118,21 @@ pub fn plan_init_files_at(
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
-    let (branch, extensions, tools) = if root.is_dir() {
+    let branch = if provider == CiProvider::Github && root.is_dir() {
+        detect_default_branch(root)
+    } else {
+        DEFAULT_BRANCH_FALLBACK.to_owned()
+    };
+    let (extensions, tools) = if root.is_dir() {
         (
-            detect_default_branch(root),
-            families::file_extensions(&tree),
+            families::file_extensions(&tree).map_err(|error| AdoptError::path_io(root, &error))?,
             EditorTools::detect(&tree)?,
         )
     } else {
-        (
-            DEFAULT_BRANCH_FALLBACK.to_owned(),
-            BTreeSet::new(),
-            EditorTools::default(),
-        )
+        (BTreeSet::new(), EditorTools::default())
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
-    if !families::has_deployment(&tree) {
+    if !families::has_deployment(&tree)? {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
@@ -156,7 +155,12 @@ pub(super) fn plan_init_files_full(
     drop(validate_init_module(module_name)?);
     let mut files = vec![
         ScaffoldFile {
-            content: DEVCONTAINER_JSON.to_owned(),
+            content: format!("{PRESET_BAZEL_PIN}\n"),
+            kind: FileKind::BazelPin,
+            path: ".bazelversion".to_owned(),
+        },
+        ScaffoldFile {
+            content: devcontainer_json(),
             kind: FileKind::DevcontainerPins,
             path: ".devcontainer/devcontainer.json".to_owned(),
         },

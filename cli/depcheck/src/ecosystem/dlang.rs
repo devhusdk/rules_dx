@@ -1,7 +1,6 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use serde_json::Value;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -10,7 +9,7 @@ use super::{lock_json, normalize_lower, put};
 
 #[inline]
 pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     if path.extension().is_some_and(|ext| ext == "sdl") {
         let line_re =

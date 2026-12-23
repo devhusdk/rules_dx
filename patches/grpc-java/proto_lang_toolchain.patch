@@ -1,4 +1,5 @@
 Upstream: grpc/grpc-java@c9ee3f8a7957660cdfe387a94805aafa269cb09e
+Why: `java_grpc_library` takes protoc from the resolved proto toolchain through a `proto_lang_toolchain` instead of building `@com_google_protobuf//:protoc` (upstream: grpc/grpc-java@c9ee3f8a, released in 1.85.0; drop when the BCR has a grpc-java release with it)
 diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 --- a/compiler/BUILD.bazel
 +++ b/compiler/BUILD.bazel

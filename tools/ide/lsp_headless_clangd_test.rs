@@ -66,7 +66,7 @@ mod tests {
         let dir_arg = format!("--compile-commands-dir={}", fixture.directory.display());
         let mut session =
             Session::spawn(&clangd, &[dir_arg.as_str()], &vars).expect("clangd starts");
-        let deadline = Instant::now() + Duration::from_secs(90);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(&file_uri(&fixture.directory), "clangd initialize", deadline)
             .expect("clangd initializes");
@@ -147,7 +147,7 @@ mod tests {
         let dir_arg = format!("--compile-commands-dir={}", empty.display());
         let mut session =
             Session::spawn(&clangd, &[dir_arg.as_str()], &vars).expect("clangd starts");
-        let deadline = Instant::now() + Duration::from_secs(90);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(&file_uri(&bare), "clangd initialize", deadline)
             .expect("clangd initializes");
@@ -189,7 +189,7 @@ mod tests {
         let vars = scoped_env(&root).expect("scoped env");
         let clangd = dx_testing::env_file("DX_LSP_CLANGD");
         let mut session = Session::spawn(&clangd, &[], &vars).expect("clangd starts");
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + dx_test_wait::time_left();
         session
             .initialize(&file_uri(&root), "clangd initialize", deadline)
             .expect("clangd initializes");

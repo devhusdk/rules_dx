@@ -199,7 +199,7 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wr
         name = name,
         mode = "unit",
         checks = checks,
-        **kwargs
+        **kwargs,
     )
     if wrappers == None:
         return
@@ -219,5 +219,5 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, wr
         testonly = True,
         subjects = [":" + name + "_" + kind for kind in kinds],
         expected_observations = dx_wrapper_forward_observations(native.package_name(), name, kinds, known_gaps),
-        **kwargs
+        **kwargs,
     )

@@ -42,6 +42,7 @@ write_file(
 
 cc_test(
     name = "launcher_test",
+    size = "small",
     srcs = ["launcher.cc"],
     args = ["one"],
     data = [

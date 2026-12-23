@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(unix)]
 use crate::test_util::chmod;
+use crate::test_util::make_read_only;
 use dx_test_scratch::tempdir;
 
 fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {
@@ -120,13 +121,19 @@ fn classifies_links_and_dangling_links() {
 }
 
 #[test]
-#[cfg(unix)]
 fn classify_reports_a_path_under_a_file() {
     let scratch = tempdir("dx-fs-classify-under-file-");
     let file = scratch.path().join("file.txt");
     fs::write(&file, b"x\n").expect("file");
-    let err = classify(&file.join("child.txt")).expect_err("a file has no children");
-    assert_eq!(err.kind(), io::ErrorKind::NotADirectory);
+    let expected = if cfg!(windows) {
+        Ok(EntryKind::Missing)
+    } else {
+        Err(io::ErrorKind::NotADirectory)
+    };
+    assert_eq!(
+        classify(&file.join("child.txt")).map_err(|error| error.kind()),
+        expected
+    );
     scratch.close().expect("cleanup");
 }
 
@@ -358,18 +365,18 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 #[test]
-#[cfg(unix)]
 fn replaces_a_read_only_destination() {
     let scratch = tempdir("dx-fs-readonly-");
     let source = scratch.path().join("source.toml");
     fs::write(&source, b"config = true\n").expect("source");
     let destination = scratch.path().join("locked.toml");
     fs::write(&destination, b"stale\n").expect("existing");
-    chmod(&destination, 0o444);
+    make_read_only(&destination);
     let mechanism = materialize_file(&source, &destination, LinkPolicy::LinkOrCopy)
         .expect("a read-only destination is replaced");
     assert_eq!(mechanism, Mechanism::Copied);
     assert_eq!(fs::read(&destination).expect("bytes"), b"config = true\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&destination), 0o644);
     let mut names: Vec<_> = fs::read_dir(scratch.path())
         .expect("list")
@@ -387,21 +394,27 @@ fn replaces_a_read_only_destination() {
 }
 
 #[test]
-#[cfg(unix)]
 fn copied_read_only_sources_can_be_restaged() {
     let scratch = tempdir("dx-fs-readonly-source-");
-    let refuse = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::PermissionDenied));
-    for (source_mode, expected) in [(0o444, 0o644), (0o555, 0o755)] {
-        let source = scratch.path().join(format!("source-{source_mode:o}"));
+    for (name, executable) in [("data", false), ("tool", true)] {
+        let source = scratch.path().join(name);
         fs::write(&source, b"x\n").expect("source");
-        chmod(&source, source_mode);
-        let destination = scratch.path().join(format!("dest-{source_mode:o}"));
+        let opened = fs::File::open(&source).expect("open source");
+        dx_os_sys_core::fs::set_file_executable(&opened, executable).expect("mode");
+        make_read_only(&source);
+        let destination = scratch.path().join(format!("{name}-copy"));
         for _ in 0u8..2u8 {
             let mechanism =
-                materialize_file_with(&source, &destination, LinkPolicy::LinkOrCopy, &refuse)
+                materialize_file_with(&source, &destination, LinkPolicy::LinkOrCopy, &refuses_link)
                     .expect("copy");
             assert_eq!(mechanism, Mechanism::Copied);
-            assert_eq!(mode_of(&destination), expected);
+            let copied = fs::metadata(&destination).expect("copy");
+            assert!(!copied.permissions().readonly(), "{name}");
+            #[cfg(unix)]
+            assert_eq!(
+                mode_of(&destination),
+                if executable { 0o755 } else { 0o644 }
+            );
         }
     }
     scratch.close().expect("cleanup");
@@ -416,6 +429,7 @@ fn preserves_the_error_of_a_read_only_destination_parent() {
     let parent = scratch.path().join("locked");
     fs::create_dir_all(&parent).expect("parent");
     chmod(&parent, 0o555);
+    dx_test_scratch::obey_permissions();
     let result = materialize_file(&source, &parent.join("out.toml"), LinkPolicy::LinkOrCopy);
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -423,12 +437,8 @@ fn preserves_the_error_of_a_read_only_destination_parent() {
         assert_eq!(mode & 0o777, 0o555, "the parent mode is not forced");
         chmod(&parent, 0o755);
     }
-    if dx_test_scratch::running_as_root() {
-        let _unused = result.expect("root writes through the mode");
-    } else {
-        let err = result.expect_err("a read-only parent is not forced");
-        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-    }
+    let err = result.expect_err("a read-only parent is not forced");
+    assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
     scratch.close().expect("cleanup");
 }
 

@@ -123,7 +123,7 @@ fn a_server_near_its_limit_is_asked_once_for_a_class_histogram() {
     fs::write(base.join("server/jvm.out"), "server started\n").expect("jvm.out");
     let watch = HeapWatch::new(user_root, "1000m").expect("watch");
     append(&base.join("java.log"), &gc_line(800 << 20u32));
-    let reports = watch.finish(false, Duration::from_secs(30));
+    let reports = watch.finish(false, dx_test_wait::time_left());
     let again = watch.finish(true, Duration::ZERO);
     server.stop().expect("stop the stand-in server");
     let shown = base.display();

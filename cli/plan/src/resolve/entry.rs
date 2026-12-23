@@ -4,11 +4,12 @@ use dx_process::Scope;
 
 use super::{
     PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
-    classify_scopes, exclude, files_graph, owners_in_graph, run_label_query_file, tests_for_owners,
+    classify_scopes, exclude, files_graph, run_label_query_file, tests_for_owners,
 };
 
 #[derive(Clone, Copy)]
 enum FileTargets {
+    Checked,
     Owners,
     Tests,
 }
@@ -27,6 +28,24 @@ pub fn resolve(
         runner,
         startup_options,
         FileTargets::Owners,
+    )?;
+    exclude::apply(resolved, &excludes, scopes)
+}
+
+#[inline]
+pub fn resolve_for_check(
+    scopes: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<ResolvedScope, ResolveError> {
+    let excludes = exclude::load(workspace)?;
+    let resolved = expand(
+        scopes,
+        workspace,
+        runner,
+        startup_options,
+        FileTargets::Checked,
     )?;
     exclude::apply(resolved, &excludes, scopes)
 }
@@ -129,10 +148,11 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-        let file_owners = owners_in_graph(&classified.files, &graph)?;
+        let (graph, file_owners) =
+            files_graph(&classified.files, workspace, runner, startup_options)?;
         targets.extend(match wanted {
-            FileTargets::Owners => file_owners,
+            FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
+            FileTargets::Owners => graph.without_forwarded(file_owners),
             FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
         });
     }
@@ -268,11 +288,14 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
-            "//pkg:lib",
-            &["//pkg:a.py"],
-            &[],
-        )]))]);
+        let rules = || {
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:lib",
+                &["//pkg:a.py"],
+                &[],
+            )]))
+        };
+        let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve_for_test(
             &strings(&["pkg/a.py", "pkg/orphan.py"]),
             &workspace,
@@ -287,7 +310,7 @@ mod tests {
                 labels: strings(&["//pkg:orphan.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]
@@ -307,6 +330,64 @@ mod tests {
         let tests =
             resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
         assert_eq!(tests.targets, strings(&["//pkg:unit"]));
+    }
+
+    #[test]
+    fn a_file_of_a_library_with_min_os_builds_its_stand_in_and_runs_every_test() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-library-min-os-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.swift", "let x = 1\n").unwrap();
+        let forward = |name: &str, tags: &[&str]| {
+            serde_json::json!({"type": "RULE", "rule": {
+                "name": name,
+                "ruleClass": "_swift_library_forward",
+                "ruleInput": ["//pkg:a.swift", "//pkg:lib_upstream"],
+                "attribute": [
+                    {"name": "upstream", "stringValue": "//pkg:lib_upstream"},
+                    {"name": "tags", "stringListValue": tags},
+                ],
+            }})
+            .to_string()
+        };
+        let rules = [
+            graph_rule("//pkg:lib_upstream", &["//pkg:a.swift"], &["manual"]),
+            forward("//pkg:lib", &["manual"]),
+            forward("//pkg:lib_min_os", &[]),
+            graph_rule_of_kind("//pkg:unit", "swift_test", &["//pkg:lib"], &[]),
+        ];
+        let scope = strings(&["pkg/a.swift"]);
+        let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
+        assert_eq!(owners.targets, strings(&["//pkg:lib_min_os"]));
+        let tests =
+            resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
+        assert_eq!(tests.targets, strings(&["//pkg:unit"]));
+    }
+
+    #[test]
+    fn checking_and_testing_a_file_reach_the_test_that_compiles_its_library() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-source-users-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.rs", "\n").unwrap();
+        let rules = [
+            graph_rule("//pkg:lib", &["//pkg:a.rs"], &[]),
+            serde_json::json!({"type": "RULE", "rule": {
+                "name": "//pkg:lib_test",
+                "ruleClass": "rust_test",
+                "ruleInput": ["//pkg:lib"],
+                "attribute": [{"name": "crate", "stringValue": "//pkg:lib"}],
+            }})
+            .to_string(),
+        ];
+        let scope = strings(&["pkg/a.rs"]);
+        let query = BazelPackages::new(&rules);
+        let checked = resolve_for_check(&scope, &workspace, &query, &[]).expect("check");
+        assert_eq!(checked.targets, strings(&["//pkg:lib", "//pkg:lib_test"]));
+        let tested = resolve_for_test(&scope, &workspace, &query, &[]).expect("test");
+        assert_eq!(tested.targets, strings(&["//pkg:lib_test"]));
+        let built = resolve(&scope, &workspace, &query, &[]).expect("build");
+        assert_eq!(built.targets, strings(&["//pkg:lib"]));
     }
 
     #[test]

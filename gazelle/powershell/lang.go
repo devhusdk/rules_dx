@@ -74,13 +74,13 @@ func isModuleFile(src string) bool {
 	return strings.HasSuffix(src, ModuleExt) || strings.HasSuffix(src, ManifestExt)
 }
 
-func (l *pwshLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *pwshLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
 	}
 	seen := make(map[string]bool)
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isModuleFile(src) {
 			continue
 		}
@@ -111,7 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	sort.Strings(modules)
 	sort.Strings(tests)
 	if len(modules) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
 	var claimants []common.Claimant
 	name := ""
@@ -152,9 +152,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(modules) > 0 {
 		r := rule.NewRule(LibraryKind, name)
 		r.SetAttr("srcs", libSrcs)
-		if common.FixtureTestonly(args.Config, args.Rel) {
-			r.SetAttr("testonly", true)
-		}
+		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}
@@ -169,7 +167,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, Owns)
 }
 
 func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {

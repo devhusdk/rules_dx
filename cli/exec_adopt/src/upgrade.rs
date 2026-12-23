@@ -1,0 +1,2037 @@
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+
+use dx_error::code::ErrorCode;
+use dx_error::{DxError, ErrorKind, Location};
+use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, emit_started};
+use dx_output::{
+    FinishedCounts, NoticeEvent, StatusEvent, command_finished, command_started, notice_event,
+    status_event, write_stderr,
+};
+use dx_plan::args::Invocation;
+use dx_process::root_lock::{ROOT_LOCK, require_workspace_registries_to_build};
+use dx_process::{Runner, operational_code};
+
+use dx_output::OutputMode;
+
+use super::config;
+use super::init_files::Mode;
+use super::pinned_lock::{
+    pinned_bazel, put_back, read_lock, refresh_lock, refresh_with_pinned_bazel,
+};
+use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
+use dx_adopt::Applied;
+use dx_adopt::ownership;
+use dx_adopt::user_patches;
+use dx_atomic_fs::path_io::if_exists;
+use dx_error::notice::NoticeCode;
+use dx_exec_core::failure::{Failure, report_failure};
+use dx_generate::tools_gen::TOOL_CONFIGS;
+use dx_merge::merge3::Merge3;
+use dx_module_bazel::{ModuleFile, rules_dx_repo};
+use dx_process_core::capture;
+use dx_process_core::capture::Captured;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
+use dx_process_core::with_program;
+use dx_update::discover::Fetch;
+use dx_update::discover::bcr;
+use dx_update::discover::bcr::DEFAULT_BASE;
+use std::collections::BTreeSet;
+use std::fs;
+
+const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
+
+struct Preview<'a> {
+    edit: &'a dx_adopt::ModuleEdit,
+    invocation: &'a Invocation,
+    pin: &'a str,
+    rerun: bool,
+    to: &'a str,
+    workspace: &'a Path,
+}
+
+struct StaleOverride {
+    new_base: String,
+    new_sha: String,
+    sha: String,
+    text: String,
+}
+
+fn json_pin(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    mode: &str,
+    detail: &str,
+    notice: Option<&str>,
+) -> Result<(), i32> {
+    emit_built(out, command_started(invocation.command.name(), mode))?;
+    if let Some(message) = notice {
+        emit_built(
+            out,
+            notice_event(&NoticeEvent::warning(NoticeCode::IdeRefreshFailed, message)),
+        )?;
+    }
+    emit_built(
+        out,
+        status_event(&StatusEvent {
+            name: "pin".to_owned(),
+            severity: "info".to_owned(),
+            detail: detail.to_owned(),
+            hint: "dx status".to_owned(),
+        }),
+    )?;
+    emit_event(out, &command_finished(0, &FinishedCounts::default()))
+}
+
+fn fail(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+) -> i32 {
+    if invocation.output == OutputMode::Json
+        && let Err(exit) = emit_started(invocation, out)
+    {
+        return exit;
+    }
+    report_failure(invocation.output, out, err, failure)
+}
+
+fn upgrade_failed(message: &str, exit: i32) -> Failure {
+    Failure::new(ErrorCode::UpgradeFailed, message, exit)
+}
+
+fn module_lines(edit: &dx_adopt::ModuleEdit, to: &str) -> Vec<String> {
+    vec![format!(
+        "{}: rules_dx {} -> {to}",
+        edit.path,
+        current_version(&edit.old)
+    )]
+}
+
+fn current_version(text: &str) -> String {
+    ModuleFile::parse(text)
+        .ok()
+        .and_then(|file| {
+            file.calls()
+                .iter()
+                .find(|call| call.name == "bazel_dep" && call.str("name") == Some("rules_dx"))
+                .and_then(|call| call.str("version").map(str::to_owned))
+        })
+        .unwrap_or_else(|| "?".to_owned())
+}
+
+fn write_module(
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn Runner,
+    bazel: &str,
+    edit: &dx_adopt::ModuleEdit,
+) -> Result<(), DxError> {
+    let lock = read_lock(workspace)?;
+    dx_adopt::write_module_edit(workspace, edit).map_err(|error| from_adopt("", &error))?;
+    refresh_lock(invocation, workspace, runner, bazel, lock.is_some()).map_err(|error| {
+        put_back(
+            workspace,
+            &edit.path,
+            edit.old.as_bytes(),
+            lock.as_deref(),
+            &error,
+        )
+    })
+}
+
+fn refresh_files(
+    workspace: &Path,
+    files: &[init_files::InitFile],
+    wrote: &mut Vec<String>,
+    err: &mut dyn Write,
+) -> Result<(), DxError> {
+    let mut applied = Applied::default();
+    let refreshed = init_files::apply(
+        workspace,
+        "",
+        files,
+        Mode::Refresh,
+        &mut applied,
+        &mut Vec::new(),
+    );
+    wrote.extend(applied.wrote);
+    refreshed?;
+    let plan = dx_adopt::plan_user_patches(workspace).map_err(|error| from_adopt("", &error))?;
+    for note in &plan.notes {
+        write_stderr(err, format_args!("{note}\n"));
+    }
+    user_patches::apply(workspace, &plan, wrote).map_err(|error| from_adopt("", &error))
+}
+
+fn hand_off(
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn Runner,
+    bazel: &str,
+    to: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let repo = match rules_dx_repo(workspace) {
+        Ok(repo) => repo,
+        Err(error) => {
+            let message = format!("upgrade refused: {error}; rules_dx is at {to}");
+            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code())
+                .with_location(Some(Location::within(workspace, error.path())));
+            return fail(invocation, out, err, &failure);
+        }
+    };
+    let mut argv = with_program(bazel, invocation.bazel_head().argv("run"));
+    let label = dx_families::DX.replacen("rules_dx", &repo, 1);
+    argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
+    if invocation.output == OutputMode::Json {
+        argv.push("--output=json".to_owned());
+    }
+    match runner.run(&argv, workspace, &[]) {
+        Ok(status) => status.code.unwrap_or(1),
+        Err(error) => {
+            let message = format!(
+                "upgrade refused: cannot start rules_dx {to} ({error}); rules_dx is at {to}"
+            );
+            let next = format!(
+                "fix the error above and run `{bazel} run {label} -- upgrade --to {to} --apply`."
+            );
+            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
+            fail(invocation, out, err, &failure)
+        }
+    }
+}
+
+fn latest_release(fetch: &dyn Fetch) -> Result<String, DxError> {
+    bcr::latest_stable("rules_dx", DEFAULT_BASE, fetch)
+        .map_err(|error| DxError::infra(error.to_string()))
+}
+
+pub(crate) fn execute_upgrade(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+    let registry = env.registry;
+    upgrade_with(invocation, env, &|| latest_release(registry))
+}
+
+fn refuse(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &DxError,
+) -> i32 {
+    let message = format!("upgrade refused: {} (nothing was written)", error.message());
+    fail(
+        invocation,
+        out,
+        err,
+        &upgrade_failed(&message, error.exit_code()).with_location(error.location().cloned()),
+    )
+}
+
+fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<String>, usize) {
+    let (workspace, to, edit) = (preview.workspace, preview.to, preview.edit);
+    let edits_module = edit.old != edit.new;
+    let mut lines = Vec::new();
+    if edits_module {
+        lines.extend(module_lines(edit, to));
+    }
+    let mut counted = 0;
+    let mut notes = Vec::new();
+    if dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION) {
+        for entry in init_files::drift(workspace, files).stale {
+            let path = entry.split(" (").next().unwrap_or(&entry);
+            if path == "MODULE.bazel" {
+            } else if files
+                .iter()
+                .any(|file| file.path == path && init_files::refreshable(workspace, file))
+            {
+                lines.push(format!("{entry}: refresh"));
+                counted += 1;
+            } else {
+                notes.push(format!("note: {entry}: fix by hand"));
+            }
+        }
+    } else {
+        for file in files
+            .iter()
+            .filter(|file| init_files::refreshable(workspace, file))
+        {
+            lines.push(format!("{}: refreshed by rules_dx {to}", file.path));
+            counted += 1;
+        }
+    }
+    if edits_module || (counted > 0 && workspace.join(ROOT_LOCK).is_file()) {
+        lines.push(format!("then: {REFRESH}"));
+    }
+    lines.extend(notes);
+    (lines, counted)
+}
+
+fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let Preview {
+        invocation,
+        workspace,
+        to,
+        pin,
+        rerun,
+        edit,
+    } = *preview;
+    let is_json = invocation.output == OutputMode::Json;
+    let edits_module = edit.old != edit.new;
+    let files = match init_files::plan(workspace, "refresh", false, &[]) {
+        Ok(files) => files,
+        Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
+    };
+    let (lines, counted) = preview_lines(preview, &files);
+    if rerun && !edits_module && counted == 0 {
+        if is_json {
+            return json_pin(invocation, out, "check", to, None)
+                .map_or_else(|exit| exit, |()| 0i32);
+        }
+        if !summaries_suppressed(invocation) {
+            if let Err(exit) = check_stdout_write(writeln!(out, "upgrade current: {to}")) {
+                return exit;
+            }
+            if !lines.is_empty()
+                && let Err(exit) = check_stdout_write(writeln!(out, "{}", lines.join("\n")))
+            {
+                return exit;
+            }
+        }
+        return 0;
+    }
+    let retry = dx_adopt::upgrade_retry_command(
+        to,
+        &dx_adopt::UpgradeIntent {
+            apply: true,
+            workspace: invocation.workspace.clone(),
+        },
+    );
+    let mut message = if rerun && !edits_module {
+        format!("pin {to} has stale files")
+    } else if rerun {
+        format!("rules_dx in {} can move to {to}", edit.path)
+    } else {
+        format!("pin {pin} can move to {to}")
+    };
+    if !lines.is_empty() {
+        if is_json {
+            message = format!("{message}; {}", lines.join("; "));
+        } else if let Err(exit) = check_stdout_write(writeln!(out, "{}", lines.join("\n"))) {
+            return exit;
+        }
+    }
+    let failure = Failure::new(ErrorCode::UpgradePending, &message, operational_code())
+        .with_next(format!("run `{retry}`."));
+    fail(invocation, out, err, &failure)
+}
+
+fn print_wrote(out: &mut dyn Write, wrote: &[String]) -> Result<(), i32> {
+    for rel in wrote {
+        let entry = match rel.strip_prefix("removed:") {
+            Some(path) => format!("removed {path}"),
+            None => format!("wrote {rel}"),
+        };
+        check_stdout_write(writeln!(out, "{entry}"))?;
+    }
+    Ok(())
+}
+
+fn show_wrote(invocation: &Invocation, out: &mut dyn Write, wrote: &[String]) -> Result<(), i32> {
+    if invocation.output == OutputMode::Json || summaries_suppressed(invocation) {
+        return Ok(());
+    }
+    print_wrote(out, wrote)
+}
+
+fn print_applied(
+    out: &mut dyn Write,
+    line: &str,
+    wrote: &[String],
+    bases: Vec<String>,
+    quiet: bool,
+) -> Result<(), i32> {
+    check_stdout_write(writeln!(out, "{line}"))?;
+    if quiet {
+        return Ok(());
+    }
+    print_wrote(out, wrote)?;
+    for base in bases {
+        check_stdout_write(writeln!(out, "{base}"))?;
+    }
+    Ok(())
+}
+
+fn upgrade_with(
+    invocation: &Invocation,
+    env: AdoptEnv<'_>,
+    newest: &dyn Fn() -> Result<String, DxError>,
+) -> i32 {
+    let AdoptEnv {
+        err,
+        out,
+        query_runner,
+        refresh_ide,
+        registry: _registry,
+        runner,
+        workspace,
+    } = env;
+    let latest;
+    let to = match invocation.to.as_deref() {
+        Some(to) => to,
+        None => match newest() {
+            Ok(version) => {
+                latest = version;
+                latest.as_str()
+            }
+            Err(_) => {
+                return pre_exec(invocation.output, out, err, "upgrade needs --to <version>");
+            }
+        },
+    };
+    let intent = dx_adopt::UpgradeIntent {
+        apply: invocation.applies(),
+        workspace: invocation.workspace.clone(),
+    };
+    let Some(pin) = dx_adopt::module_rules_dx_version(workspace)
+        .or_else(|| dx_adopt::read_version_pin(workspace).ok())
+    else {
+        return refuse(
+            invocation,
+            out,
+            err,
+            &DxError::failure("no rules_dx bazel_dep; run `dx init --apply`"),
+        );
+    };
+    let rerun = dx_adopt::version_pin_matches_module(&pin, to);
+    let hands_off = !dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION);
+    let mut edit = match dx_adopt::plan_rules_dx_version(workspace, to) {
+        Ok(edit) => edit,
+        Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
+    };
+    if hands_off {
+        edit.new = user_patches::without_include(&edit.new);
+    }
+    let edits_module = edit.old != edit.new;
+    let preview = Preview {
+        invocation,
+        workspace,
+        to,
+        pin: &pin,
+        rerun,
+        edit: &edit,
+    };
+    if !invocation.applies() {
+        return preview_upgrade(&preview, out, err);
+    }
+    if (hands_off || workspace.join(ROOT_LOCK).exists())
+        && let Err(error) =
+            require_workspace_registries_to_build(workspace, &invocation.bazel_head(), "run")
+    {
+        let refusal = DxError::new(error.kind(), error.to_string());
+        return refuse(invocation, out, err, &refusal);
+    }
+    let files = match init_files::plan(workspace, "refresh", false, &[]) {
+        Ok(files) => files,
+        Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
+    };
+    let retry = dx_adopt::upgrade_retry_command(to, &intent);
+    let landed =
+        |stdout: &mut dyn Write, stderr: &mut dyn Write, wrote: &[String], what: &DxError| {
+            let _closed = show_wrote(invocation, stdout, wrote);
+            let message = format!("pinned {to} but {}", what.message());
+            let failure = upgrade_failed(&message, what.exit_code())
+                .with_location(what.location().cloned())
+                .with_next(format!("fix the error above and run `{retry}`."));
+            fail(invocation, stdout, stderr, &failure)
+        };
+    let mut wrote = Vec::new();
+    if edits_module || hands_off {
+        let bazel = match pinned_bazel(workspace, runner, query_runner) {
+            Ok(bazel) => bazel,
+            Err(error) => return refuse(invocation, out, err, &error),
+        };
+        if edits_module {
+            if let Err(error) = write_module(invocation, workspace, runner, &bazel, &edit) {
+                return refuse(invocation, out, err, &error);
+            }
+            wrote.push(edit.path.clone());
+            if workspace.join(ROOT_LOCK).is_file() {
+                wrote.push(ROOT_LOCK.to_owned());
+            }
+        }
+        if hands_off {
+            if init_files::has_generated(workspace, &files)
+                && let Err(error) = init_files::sync_generated(
+                    workspace,
+                    "",
+                    &mut Applied::default(),
+                    &mut Vec::new(),
+                )
+            {
+                write_stderr(err, format_args!("dx: warning: {}\n", error.message()));
+            }
+            if let Err(exit) = show_wrote(invocation, out, &wrote) {
+                return exit;
+            }
+            return hand_off(invocation, workspace, runner, &bazel, to, out, err);
+        }
+    }
+    let before = dx_snapshot(workspace);
+    if let Err(what) = refresh_files(workspace, &files, &mut wrote, err) {
+        return landed(out, err, &wrote, &what);
+    }
+    let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
+    let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
+    let bazel =
+        match refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote) {
+            Ok(bazel) => bazel,
+            Err(what) => return landed(out, err, &wrote, &what),
+        };
+    let ide_warning = refresh_ide(&bazel).map(|error| error.message().to_owned());
+    finish_upgrade(
+        &preview,
+        ide_warning.as_deref(),
+        conflicts,
+        &wrote,
+        bases,
+        out,
+        err,
+    )
+}
+
+fn conflicted(
+    invocation: &Invocation,
+    to: &str,
+    conflicts: usize,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let message = format!(
+        "pinned {to} but {conflicts} override(s) have merge conflicts; resolve the markers"
+    );
+    fail(
+        invocation,
+        out,
+        err,
+        &upgrade_failed(&message, operational_code()),
+    )
+}
+
+fn finish_upgrade(
+    preview: &Preview<'_>,
+    ide_warning: Option<&str>,
+    conflicts: usize,
+    wrote: &[String],
+    bases: Vec<String>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let Preview {
+        invocation,
+        to,
+        pin,
+        rerun,
+        ..
+    } = *preview;
+    if invocation.output == OutputMode::Json {
+        if conflicts > 0 {
+            return conflicted(invocation, to, conflicts, out, err);
+        }
+        return json_pin(invocation, out, "default", to, ide_warning)
+            .map_or_else(|exit| exit, |()| 0i32);
+    }
+    if let Some(message) = ide_warning.as_ref() {
+        write_stderr(
+            err,
+            format_args!("dx: {}: {message}\n", NoticeCode::IdeRefreshFailed.name()),
+        );
+    }
+    let line = if rerun {
+        format!("pinned {to} (upgrade current)")
+    } else {
+        format!("pinned {to} (upgrade from {pin})")
+    };
+    if let Err(exit) = print_applied(out, &line, wrote, bases, summaries_suppressed(invocation)) {
+        return exit;
+    }
+    if conflicts > 0 {
+        return conflicted(invocation, to, conflicts, out, err);
+    }
+    0
+}
+
+fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let bases = dx_generate::bases_dir();
+    let Ok(dirs) = fs::read_dir(workspace.join(&bases)) else {
+        return files;
+    };
+    for dir in dirs.flatten() {
+        let Ok(entries) = fs::read_dir(dir.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("base.")
+                && let Ok(bytes) = fs::read(entry.path())
+            {
+                let dir = dir.file_name().to_string_lossy().into_owned();
+                let _replaced = files.insert(format!("{bases}/{dir}/{name}"), bytes);
+            }
+        }
+    }
+    files
+}
+
+fn git(workspace: &Path, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>> {
+    match capture::run_captured_with_input(
+        capture::git(workspace).args(args),
+        input,
+        DEFAULT_TIMEOUT,
+    )
+    .and_then(Captured::into_success)
+    {
+        Ok(output) => Some(output.stdout),
+        Err(error) => {
+            tracing::info!(?args, %error, "git failed");
+            None
+        }
+    }
+}
+
+fn old_base(workspace: &Path, base: &str, before: Option<&Vec<u8>>, sha: &str) -> Option<String> {
+    let snapshot = before.filter(|bytes| {
+        git(
+            workspace,
+            &["hash-object", "--stdin", "--path", base],
+            Some(bytes),
+        )
+        .is_some_and(|out| String::from_utf8_lossy(&out).trim() == sha)
+    });
+    let bytes = match snapshot {
+        Some(bytes) => bytes.clone(),
+        None if matches!(sha.len(), 40 | 64)
+            && sha.bytes().all(|second| second.is_ascii_hexdigit()) =>
+        {
+            git(workspace, &["cat-file", "blob", sha], None)?
+        }
+        None => return None,
+    };
+    String::from_utf8(bytes).ok()
+}
+
+fn stale_override(
+    workspace: &Path,
+    root: &str,
+    base: &str,
+) -> Result<Option<StaleOverride>, String> {
+    let Some(bytes) = if_exists(fs::read(workspace.join(root)))
+        .map_err(|error| format!("cannot read the file: {error}"))?
+    else {
+        return Ok(None);
+    };
+    let Some(sha) = ownership::override_base(&String::from_utf8_lossy(&bytes)).map(str::to_owned)
+    else {
+        return Ok(None);
+    };
+    let Some(new_base) = if_exists(fs::read_to_string(workspace.join(base)))
+        .map_err(|error| format!("cannot read {base}: {error}"))?
+    else {
+        return Ok(None);
+    };
+    let new_sha = config::blob_sha(workspace, base)
+        .map_err(|error| format!("cannot hash {base}: {}", error.message()))?;
+    if sha == new_sha {
+        return Ok(None);
+    }
+    let text =
+        String::from_utf8(bytes).map_err(|error| format!("cannot read the file: {error}"))?;
+    Ok(Some(StaleOverride {
+        new_base,
+        new_sha,
+        sha,
+        text,
+    }))
+}
+
+fn merge_overrides(
+    workspace: &Path,
+    before: &BTreeMap<String, Vec<u8>>,
+    wrote: &mut Vec<String>,
+    err: &mut dyn Write,
+) -> usize {
+    let roots = config::root_names(workspace);
+    let mut done = BTreeSet::new();
+    let mut conflicts = 0;
+    for config in TOOL_CONFIGS {
+        let Some(base) = dx_generate::base_path(config) else {
+            continue;
+        };
+        let Some(root) = dx_generate::root_file(config, &roots) else {
+            continue;
+        };
+        if !done.insert(root.to_owned()) {
+            continue;
+        }
+        let StaleOverride {
+            new_base,
+            new_sha,
+            sha,
+            text,
+        } = match stale_override(workspace, root, &base) {
+            Ok(Some(stale)) => stale,
+            Ok(None) => continue,
+            Err(reason) => {
+                write_stderr(
+                    err,
+                    format_args!("{root}: base change not merged: {reason}\n"),
+                );
+                continue;
+            }
+        };
+        let Some(ancestor) = old_base(workspace, &base, before.get(&base), &sha) else {
+            let note = dx_adopt::override_missing_base_message(root, &sha, config.id);
+            write_stderr(err, format_args!("{note}\n"));
+            continue;
+        };
+        let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, &sha, &new_sha);
+        let (merged, conflict) = match merged {
+            Merge3::Merged(merged) => (merged, false),
+            Merge3::Conflicts { text: marked, .. } => (marked, true),
+        };
+        if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(root), merged.as_bytes()) {
+            write_stderr(
+                err,
+                format_args!("{root}: cannot write the merge: {error}\n"),
+            );
+            conflicts += 1;
+            continue;
+        }
+        wrote.push(root.to_owned());
+        if conflict {
+            write_stderr(
+                err,
+                format_args!("{}\n", dx_adopt::override_conflict_message(root)),
+            );
+            conflicts += 1;
+        }
+    }
+    conflicts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{
+        APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
+        invocation, json_events, run, run_with,
+    };
+    use dx_process::ChildStatus;
+    use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
+    use dx_worktree::setup::HOOK_FILES;
+    use std::io;
+    use std::path::PathBuf;
+
+    const OLD: &str = "0.0.0-alpha.1";
+    const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
+
+    const TYPOS_BASE: &str = ".cache/dx/config/typos/base.toml";
+
+    struct BlockModule {
+        code: i32,
+    }
+
+    impl Runner for BlockModule {
+        fn run(
+            &self,
+            _argv: &[String],
+            cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            fs::remove_file(cwd.join("MODULE.bazel"))?;
+            fs::create_dir_all(cwd.join("MODULE.bazel"))?;
+            Ok(ChildStatus::exited(self.code))
+        }
+    }
+
+    fn module() -> &'static str {
+        dx_adopt::MODULE_VERSION
+    }
+
+    fn pinned(prefix: &str, pin: &str) -> (impl Sized, PathBuf) {
+        let scratch = dx_test_scratch::tempdir(prefix);
+        let root = scratch.path().to_path_buf();
+        fs::write(root.join("MODULE.bazel"), dep(pin)).expect("module");
+        fs::write(root.join("MODULE.bazel.lock"), "{}\n").expect("lock");
+        (scratch, root)
+    }
+
+    fn dep(version: &str) -> String {
+        format!("bazel_dep(name = \"rules_dx\", version = \"{version}\")\n")
+    }
+
+    fn module_text(root: &Path) -> String {
+        fs::read_to_string(root.join("MODULE.bazel")).expect("module")
+    }
+
+    fn write_patches(root: &Path) {
+        let plan = dx_adopt::plan_user_patches(root).expect("plan");
+        user_patches::apply(root, &plan, &mut Vec::new()).expect("patches");
+    }
+
+    fn set_module_version(root: &Path, version: &str) {
+        fs::write(root.join("MODULE.bazel"), dep(version)).expect("module");
+    }
+
+    fn read_pin(root: &Path) -> String {
+        dx_adopt::read_version_pin(root).expect("pin")
+    }
+
+    fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).expect("dir") {
+                let path = entry.expect("entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else {
+                    files.push((path.clone(), fs::read(&path).expect("file")));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    fn wrote(out: &str) -> Vec<&str> {
+        out.lines()
+            .filter_map(|line| line.strip_prefix("wrote "))
+            .collect()
+    }
+
+    fn failed(err: &str, message: &str) {
+        assert_eq!(
+            stderr_diagnostics(err),
+            [("upgrade_failed", message)],
+            "{err}"
+        );
+    }
+
+    fn refused(err: &str, reason: &str) {
+        failed(
+            err,
+            &format!("upgrade refused: {reason} (nothing was written)"),
+        );
+    }
+
+    fn upgrade(extra: &[&str]) -> Invocation {
+        let to = format!("--to={}", module());
+        let mut words = vec!["upgrade", to.as_str()];
+        words.extend_from_slice(extra);
+        invocation(&words)
+    }
+
+    #[test]
+    fn upgrade_moves_the_pin_and_refreshes_existing_files() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-hint-", OLD);
+        set_module_version(&root, OLD);
+        write_patches(&root);
+        fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
+        let inv = invocation(&["upgrade", "--to", module(), "--apply"]);
+        let (code, out, err) = run(&inv, &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            out,
+            format!(
+                "pinned {} (upgrade from {OLD})\nwrote MODULE.bazel\nwrote MODULE.bazel.lock\nwrote AGENTS.md\n",
+                module()
+            )
+        );
+        assert_eq!(read_pin(&root), module());
+        let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
+        assert_ne!(agents, STALE_AGENTS);
+        assert!(agents.starts_with("# Mine\n") && agents.ends_with("Tail.\n"));
+        assert!(!root.join("dx").exists(), "launcher created");
+    }
+
+    #[test]
+    fn upgrade_creates_no_launcher_or_agents_md() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-absent-", OLD);
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(!root.join("tools").exists());
+        assert!(!root.join("AGENTS.md").exists());
+        assert!(!root.join(".vscode").exists());
+        assert!(!root.join(".github").exists());
+        assert!(!root.join("CLAUDE.md").exists());
+        assert!(!root.join(".dx/bazelrc").exists());
+    }
+
+    #[test]
+    fn upgrade_refreshes_a_stale_preset_hooks_and_claude_md() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-kinds-", module());
+        let plan =
+            init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
+        let mut applied = Applied::default();
+        init_files::apply(
+            &root,
+            "",
+            &plan,
+            Mode::Create,
+            &mut applied,
+            &mut Vec::new(),
+        )
+        .expect("init");
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        let stale = [
+            (".dx/bazelrc", "old\n".to_owned()),
+            (HOOK_FILES[0].path, "{}".to_owned()),
+            ("CLAUDE.md", "# Mine\n".to_owned()),
+            (BAZEL_PIN, STALE_BAZEL.to_owned()),
+        ];
+        for entry in &stale {
+            let (path, text) = (&entry.0, &entry.1);
+            fs::write(root.join(path), text).expect("stale");
+        }
+        let (code, out, err) = apply_with(&root, &Bazels::only("bazel"));
+        assert_eq!(code, 0i32, "{out}{err}");
+        for entry in &stale {
+            let (path, text) = (&entry.0, &entry.1);
+            assert_ne!(&fs::read_to_string(root.join(path)).expect("read"), text);
+            assert!(wrote(&out).contains(path), "{path}: {out}");
+        }
+        let (code_2, out_2, err_2) = run(&upgrade(&[]), &root);
+        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        assert_eq!(out_2, format!("upgrade current: {}\n", module()));
+    }
+
+    fn synced(prefix: &str, source: &str) -> (impl Sized, PathBuf) {
+        let (scratch, root) = pinned(prefix, OLD);
+        dx_test_scratch::write(&root, source, "").unwrap();
+        let _unused = dx_generate::sync(&root, dx_shipped_configs::SHIPPED_CONFIGS, &mut || {
+            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
+        })
+        .expect("sync");
+        (scratch, root)
+    }
+
+    #[test]
+    fn upgrade_refreshes_a_stale_base_and_keeps_the_root_ruff_edit() {
+        let (_scratch, root) = synced("dx-adopt-upgrade-ruff-", "pkg/a.py");
+        let base = root.join(".cache/dx/config/ruff/base.toml");
+        let fresh = fs::read(&base).expect("base");
+        fs::write(&base, "old\n").expect("stale base");
+        let ruff = "[lint]\nignore = [\"E501\"]\n";
+        fs::write(root.join("ruff.toml"), ruff).expect("ruff.toml");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            fs::read_to_string(root.join("ruff.toml")).expect("ruff.toml"),
+            ruff
+        );
+        assert_eq!(fs::read(&base).expect("base"), fresh);
+        assert!(
+            out.lines()
+                .any(|line| line == "ruff: base changed (.cache/dx/config/ruff/base.toml)"),
+            "{out}"
+        );
+    }
+
+    fn blob(root: &Path, path: &str) -> String {
+        dx_test_git::git_ok(root, root, &["hash-object", "--", path])
+    }
+
+    fn stale_typos(prefix: &str) -> (impl Sized, PathBuf, String, String) {
+        let (scratch, root) = synced(prefix, "b.hs");
+        let fresh = fs::read_to_string(root.join(TYPOS_BASE)).expect("base");
+        let stale = format!("{fresh}# old\n");
+        fs::write(root.join(TYPOS_BASE), &stale).expect("stale base");
+        (scratch, root, fresh, stale)
+    }
+
+    #[test]
+    fn upgrade_merges_a_base_change_into_an_override_copy() {
+        for base_only_in_git in [false, true] {
+            let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-merge-");
+            dx_test_git::init_main(&root, &root);
+            let old = dx_test_git::git_ok(&root, &root, &["hash-object", "-w", "--", TYPOS_BASE]);
+            if base_only_in_git {
+                fs::write(root.join(TYPOS_BASE), "another base\n").expect("later base");
+            }
+            let mine = "# mine\n";
+            let text = format!("# dx: override of base {old}\n{mine}{stale}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            let new = blob(&root, TYPOS_BASE);
+            assert_eq!(
+                fs::read_to_string(root.join("typos.toml")).expect("root"),
+                format!("# dx: override of base {new}\n{mine}{fresh}")
+            );
+            assert!(wrote(&out).contains(&"typos.toml"), "{out}");
+        }
+    }
+
+    #[test]
+    fn upgrade_leaves_markers_and_fails_on_an_override_conflict() {
+        for json in [false, true] {
+            let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-conflict-");
+            let old = blob(&root, TYPOS_BASE);
+            let edited = stale.replace("# old\n", "# edited\n");
+            let text = format!("# dx: override of base {old}\n{edited}");
+            fs::write(root.join("typos.toml"), text).expect("root");
+            let args: &[&str] = if json {
+                &["--apply", "--output=json"]
+            } else {
+                &["--apply"]
+            };
+            let (code, out, err) = run(&upgrade(args), &root);
+            assert_ne!(code, 0i32, "{out}{err}");
+            let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
+            assert!(
+                merged.lines().any(|line| line == "<<<<<<< your file"),
+                "{merged}"
+            );
+            assert_eq!(
+                err.lines().next(),
+                Some("typos.toml: merge conflict, resolve the markers"),
+                "{err}"
+            );
+            let message = format!(
+                "pinned {} but 1 override(s) have merge conflicts; resolve the markers",
+                module()
+            );
+            if json {
+                assert_eq!(event(&json_events(&out), "error")["message"], message);
+            } else {
+                failed(&err, &message);
+            }
+        }
+    }
+
+    #[test]
+    fn upgrade_notes_an_override_whose_base_is_not_in_history() {
+        dx_test_git::pin_git();
+        let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-");
+        let sha = "d".repeat(40);
+        let text = format!("# dx: override of base {sha}\n{stale}");
+        fs::write(root.join("typos.toml"), &text).expect("root");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            err,
+            format!("typos.toml: base {sha} not in history; compare with dx config diff typos\n")
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("typos.toml")).expect("root"),
+            text
+        );
+    }
+
+    #[test]
+    fn upgrade_notes_an_override_it_cannot_read() {
+        for noted in [true, false] {
+            let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-latin1-");
+            let marker = if noted { "override of" } else { "copied from" };
+            let head = format!("# dx: {marker} base {}\n", blob(&root, TYPOS_BASE));
+            let bytes = [head.as_bytes(), b"# caf\xe9\n", stale.as_bytes()].concat();
+            fs::write(root.join("typos.toml"), &bytes).expect("root");
+            let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(
+                err.starts_with("typos.toml: base change not merged: cannot read the file: "),
+                noted,
+                "{err}"
+            );
+            assert_eq!(fs::read(root.join("typos.toml")).expect("root"), bytes);
+        }
+    }
+
+    #[test]
+    fn upgrade_rewrites_an_old_pin_in_an_existing_ci_file() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-ci-", OLD);
+        let ci = root.join(".github/workflows/ci.yml");
+        fs::create_dir_all(ci.parent().expect("parent")).expect("dir");
+        let fresh = dx_adopt::render_consumer_caller();
+        let stale = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
+        fs::write(&ci, &stale).expect("stale");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(wrote(&out).contains(&".github/workflows/ci.yml"), "{out}");
+        assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
+    }
+
+    #[test]
+    fn upgrade_refreshes_only_what_exists_from_the_init_plan() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", module());
+        let (code, _out, err) = run(
+            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
+            &root,
+        );
+        assert_eq!(code, 0i32, "{err}");
+        let plan =
+            init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
+        set_module_version(&root, OLD);
+        write_patches(&root);
+        let ci = root.join(".github/workflows/ci.yml");
+        let fresh = dx_adopt::render_consumer_caller();
+        fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1")).expect("stale");
+        let mut gone = vec![
+            ".vscode/settings.json".to_owned(),
+            "AGENTS.md".to_owned(),
+            "CLAUDE.md".to_owned(),
+            HOOK_FILES[0].path.to_owned(),
+        ];
+        for path in &gone {
+            fs::remove_file(root.join(path)).expect("remove");
+        }
+        let existed: Vec<&str> = plan
+            .iter()
+            .map(|file| file.path.as_str())
+            .filter(|path| root.join(path).exists())
+            .collect();
+        let (code_3, out, err_3) = apply_with(&root, &Bazels::only("bazel"));
+        assert_eq!(code_3, 0i32, "{out}{err_3}");
+        let known: Vec<&str> = plan.iter().map(|file| file.path.as_str()).collect();
+        let written = wrote(&out);
+        let refreshed = written
+            .strip_prefix(&["MODULE.bazel", "MODULE.bazel.lock"])
+            .unwrap_or_else(|| panic!("{out}"));
+        for path in refreshed {
+            assert!(known.contains(path), "{path} is not in the plan");
+            assert!(existed.contains(path), "{path} did not exist before");
+        }
+        assert!(refreshed.contains(&".github/workflows/ci.yml"), "{out}");
+        gone.retain(|path| root.join(path).exists());
+        assert!(gone.is_empty(), "recreated {gone:?}");
+    }
+
+    #[test]
+    fn check_mode_writes_nothing_and_reports_pending_or_current() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-check-", OLD);
+        set_module_version(&root, OLD);
+        fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
+        let before = snapshot(&root);
+        let (code, _out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "upgrade_pending",
+                format!("pin {OLD} can move to {}", module()).as_str()
+            )],
+            "{err}"
+        );
+        assert_eq!(
+            next_steps(&err),
+            [format!("run `dx upgrade --to {} --apply`.", module())],
+            "{err}"
+        );
+        assert_eq!(snapshot(&root), before, "check must not write");
+        let (_scratch_2, root_2) = pinned("dx-adopt-upgrade-current-", module());
+        let (code_4, out, err_4) = run(&upgrade(&[]), &root_2);
+        assert_eq!(code_4, 0i32, "{err_4}");
+        assert_eq!(out, format!("upgrade current: {}\n", module()));
+    }
+
+    #[test]
+    fn check_mode_lists_the_stale_files_apply_would_touch() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-preview-", OLD);
+        set_module_version(&root, OLD);
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(
+            out.lines().next(),
+            Some(format!("MODULE.bazel: rules_dx {OLD} -> {}", module()).as_str()),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn check_lists_the_module_change_then_stale_files_then_the_lock_refresh() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-order-", OLD);
+        fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        let lines: Vec<&str> = out.lines().collect();
+        let at = |line: &str| {
+            lines
+                .iter()
+                .position(|got| *got == line)
+                .unwrap_or_else(|| panic!("no {line:?} line: {out}"))
+        };
+        let module_at = at(&format!("MODULE.bazel: rules_dx {OLD} -> {}", module()));
+        let refresh_at = at("AGENTS.md: refresh");
+        let then_at = at("then: bazel mod deps --lockfile_mode=update");
+        assert!(module_at < refresh_at && refresh_at < then_at, "{out}");
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "upgrade_pending",
+                format!("pin {OLD} can move to {}", module()).as_str()
+            )],
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn check_for_another_binary_lists_existing_refreshable_files() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-other-", module());
+        let before = snapshot(&root);
+        let (code, out, err) = run(&upgrade(&["--to=9.9.9"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(
+            out,
+            format!(
+                "MODULE.bazel: rules_dx {} -> 9.9.9\nthen: bazel mod deps --lockfile_mode=update\n",
+                module()
+            )
+        );
+        assert_eq!(snapshot(&root), before);
+    }
+
+    #[test]
+    fn check_does_not_stay_pending_on_a_bazelignore_without_dx() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-ignore-", module());
+        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let lines: Vec<&str> = out.lines().collect();
+        assert!(
+            lines.contains(&format!("upgrade current: {}", module()).as_str()),
+            "{out}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("note: .bazelignore: fix by hand")),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn upgrade_moves_a_newer_pin_back() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-down-", "9.9.9");
+        set_module_version(&root, "9.9.9");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            out.lines().next(),
+            Some(format!("pinned {} (upgrade from 9.9.9)", module()).as_str()),
+            "{out}"
+        );
+        assert_eq!(read_pin(&root), module());
+    }
+
+    #[test]
+    fn upgrade_changes_only_the_module_once_files_are_current() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-static-", OLD);
+        write_patches(&root);
+        let before = snapshot(&root);
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(wrote(&out), ["MODULE.bazel", "MODULE.bazel.lock"], "{out}");
+        let changed: Vec<PathBuf> = snapshot(&root)
+            .into_iter()
+            .filter(|entry| !before.contains(entry))
+            .map(|(path, _)| path)
+            .collect();
+        assert_eq!(changed, vec![root.join("MODULE.bazel")]);
+    }
+
+    #[test]
+    fn upgrade_moves_forward_and_back() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-round-", OLD);
+        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0i32);
+        assert_eq!(read_pin(&root), module());
+        set_module_version(&root, "9.9.9");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(read_pin(&root), module());
+    }
+
+    #[test]
+    fn the_pin_rewrite_hint_moves_an_empty_or_invalid_pin() {
+        let hint = dx_adopt::pin_rewrite_hint();
+        let mut words: Vec<&str> = hint.split(' ').skip(1).collect();
+        words.push("--apply");
+        for pin in ["", "v1"] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-invalid-", pin);
+            let (code, out, err) = run(&invocation(&words), &root);
+            assert_eq!(code, 0i32, "{pin:?}: {out}{err}");
+            assert_eq!(read_pin(&root), module());
+        }
+    }
+
+    #[test]
+    fn a_missing_pin_points_at_init() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-nopin-");
+        let root = scratch.path().to_path_buf();
+        let (code, _out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        refused(&err, "no rules_dx bazel_dep; run `dx init --apply`");
+        assert!(!root.join(".dx").exists());
+    }
+
+    #[test]
+    fn another_version_edits_the_dep_refreshes_and_hands_off() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-to-", "1.2.3");
+        let runner = Recorder::default();
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &runner);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(module_text(&root), dep("2.0.0"));
+        assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
+        let calls = runner.calls.borrow();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(
+            calls[0]
+                .iter()
+                .skip_while(|arg| *arg != "mod")
+                .collect::<Vec<_>>(),
+            ["mod", "deps", "--lockfile_mode=update"],
+            "{calls:?}"
+        );
+        assert!(
+            !calls[0].iter().any(|arg| arg.starts_with("--config=")),
+            "{calls:?}"
+        );
+        assert!(calls[1].contains(&"run".to_owned()), "{calls:?}");
+        assert!(
+            calls[1].ends_with(
+                &[
+                    "@rules_dx//dx/launch:dx",
+                    "--",
+                    "upgrade",
+                    "--to",
+                    "2.0.0",
+                    "--apply"
+                ]
+                .map(str::to_owned)
+            )
+        );
+    }
+
+    #[test]
+    fn a_dep_over_several_lines_moves_and_hands_off_under_its_repo_name() {
+        for (extra, repo) in [("", "rules_dx"), ("    repo_name = \"my_dx\",\n", "my_dx")] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-lines-", OLD);
+            let text = |version: &str| {
+                format!(
+                    "bazel_dep(\n    name = \"rules_dx\",\n    version = \"{version}\",\n{extra})\n"
+                )
+            };
+            fs::write(root.join("MODULE.bazel"), text(OLD)).expect("module");
+            let runner = Recorder::default();
+            let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+            let (code, out, err) = run_with(&inv, &root, &runner);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(module_text(&root), text("2.0.0"));
+            let calls = runner.calls.borrow();
+            assert!(
+                calls[1].contains(&format!("@{repo}//dx/launch:dx")),
+                "{calls:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_handoff_stops_at_a_module_file_it_cannot_read() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-handoff-unreadable-", "1.2.3");
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &BlockModule { code: 0i32 });
+        assert_eq!(code, ErrorKind::Infra.exit_code(), "{err}");
+        assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
+        let module = root.join("MODULE.bazel");
+        let blocked = fs::read(&module).expect_err("a directory");
+        failed(
+            &err,
+            &format!(
+                "upgrade refused: cannot read {}: {blocked}; rules_dx is at 2.0.0",
+                module.display()
+            ),
+        );
+    }
+
+    #[test]
+    fn a_handoff_leaves_the_old_bases_for_the_new_version_to_merge() {
+        let (_scratch, root) = synced("dx-adopt-upgrade-handoff-base-", "b.hs");
+        let base = root.join(TYPOS_BASE);
+        let old = fs::read(&base).expect("base");
+        fs::remove_file(&base).expect("fresh clone");
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &Recorder::default());
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(fs::read(&base).expect("base"), old);
+        assert!(!wrote(&out).contains(&TYPOS_BASE), "{out}");
+    }
+
+    #[test]
+    fn a_handoff_drops_the_patch_include_and_the_same_version_writes_it() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-patches-", "1.2.3");
+        let include = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+        write_patches(&root);
+        assert!(
+            module_text(&root)
+                .lines()
+                .any(|line| format!("{line}\n") == include)
+        );
+        let runner = Recorder::default();
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &runner);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(module_text(&root), dep("2.0.0"));
+        set_module_version(&root, module());
+        let (code_5, out_3, err_5) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code_5, 0i32, "{out_3}{err_5}");
+        assert!(
+            module_text(&root)
+                .lines()
+                .any(|line| format!("{line}\n") == include),
+            "{}",
+            module_text(&root)
+        );
+        assert!(
+            root.join("third_party/rules_dx/rules_dx.MODULE.bazel")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn a_json_handoff_writes_nothing_first_and_returns_its_code() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-hand-json-", "1.2.3");
+        let runner = Recorder::scripted(&[0i32, 7i32]);
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0", "--output=json"]);
+        let (code, out, _err) = run_with(&inv, &root, &runner);
+        assert_eq!(code, 7i32);
+        assert_eq!(out, "");
+        let calls = runner.calls.borrow();
+        assert_eq!(calls[1].last().map(String::as_str), Some("--output=json"));
+    }
+
+    #[test]
+    fn this_dx_with_an_older_dep_edits_refreshes_and_moves_the_pin() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-older-dep-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep("0.0.0")).expect("module");
+        let runner = Recorder::default();
+        let (code, out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            user_patches::without_include(&module_text(&root)),
+            dep(module())
+        );
+        assert_eq!(read_pin(&root), module());
+        let calls = runner.calls.borrow();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls[0], calls[1]);
+        assert!(
+            wrote(&out).starts_with(&["MODULE.bazel", "MODULE.bazel.lock"]),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_failed_refresh_puts_every_file_back() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-refresh-fails-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        let before = snapshot(&root);
+        let runner = Recorder::scripted(&[1i32]);
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 1i32, "{err}");
+        refused(
+            &err,
+            "refreshing MODULE.bazel.lock failed (exit 1); MODULE.bazel restored",
+        );
+        assert_eq!(snapshot(&root), before);
+        assert_eq!(runner.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_host_dependent_lock_puts_every_file_back() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-host-lock-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        fs::write(
+            root.join("MODULE.bazel.lock"),
+            r#"{"moduleExtensions": {"@@rules_go+//go:extensions.bzl%go_sdk": {"os:linux,arch:amd64": {}}}}"#,
+        )
+        .expect("lock");
+        let before = snapshot(&root);
+        let runner = Recorder::default();
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 1i32, "{err}");
+        refused(
+            &err,
+            &format!(
+                "refreshing MODULE.bazel.lock failed ({} locks @@rules_go+//go:extensions.bzl%go_sdk (os:linux,arch:amd64) per host; every module extension must keep one `general` entry, so read the host in a repository rule, not in the extension); MODULE.bazel restored",
+                root.join("MODULE.bazel.lock").display()
+            ),
+        );
+        assert_eq!(snapshot(&root), before);
+    }
+
+    #[test]
+    fn a_dep_in_an_included_file_is_refused() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-include-", OLD);
+        fs::write(
+            root.join("MODULE.bazel"),
+            "include(\"//:deps.MODULE.bazel\")\n",
+        )
+        .expect("module");
+        fs::write(root.join("deps.MODULE.bazel"), dep(OLD)).expect("include");
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &Recorder::default());
+        assert_eq!(code, 1i32, "{err}");
+        refused(
+            &err,
+            "deps.MODULE.bazel: the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it there",
+        );
+    }
+
+    #[test]
+    fn no_rules_dx_dep_is_refused_without_a_runner_call() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-no-dep-", OLD);
+        fs::write(root.join("MODULE.bazel"), "module(name = \"x\")\n").expect("module");
+        let before = snapshot(&root);
+        let runner = Recorder::default();
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 1i32, "{err}");
+        refused(&err, "no rules_dx bazel_dep; run `dx init --apply`");
+        assert_eq!(snapshot(&root), before);
+        assert!(runner.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_lockfile_is_refused_before_the_edit() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-lock-dir-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("lock");
+        fs::create_dir_all(root.join("MODULE.bazel.lock")).expect("lock dir");
+        let runner = Recorder::default();
+        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 3i32, "{err}");
+        let unreadable =
+            fs::read_to_string(root.join("MODULE.bazel.lock")).expect_err("a directory");
+        refused(
+            &err,
+            &format!("cannot read MODULE.bazel.lock: {unreadable}"),
+        );
+        assert_eq!(module_text(&root), dep(OLD));
+        assert!(runner.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_failed_restore_is_reported_not_claimed() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-restore-fails-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        let (code, _out, err) =
+            run_with(&upgrade(&["--apply"]), &root, &BlockModule { code: 1i32 });
+        assert_eq!(code, 1i32, "{err}");
+        let blocked = fs::write(root.join("MODULE.bazel"), "").expect_err("a directory");
+        refused(
+            &err,
+            &format!(
+                "refreshing MODULE.bazel.lock failed (exit 1); restoring MODULE.bazel failed: {blocked}"
+            ),
+        );
+    }
+
+    #[test]
+    fn check_mode_names_the_planned_module_change_and_runs_nothing() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", module());
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        let before = snapshot(&root);
+        let runner = Recorder::default();
+        let (code, out, err) = run_with(&upgrade(&[]), &root, &runner);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(
+            out,
+            format!(
+                "MODULE.bazel: rules_dx {OLD} -> {}\nthen: bazel mod deps --lockfile_mode=update\n",
+                module()
+            )
+        );
+        assert_eq!(snapshot(&root), before);
+        assert!(runner.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn no_lockfile_checks_resolution_without_writing_one() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-no-lock-", OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("lock");
+        let runner = Recorder::default();
+        let (code, out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            user_patches::without_include(&module_text(&root)),
+            dep(module())
+        );
+        let calls = runner.calls.borrow();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert!(calls[0].ends_with(&["deps".to_owned(), "--lockfile_mode=off".to_owned()]));
+    }
+
+    #[test]
+    fn no_lockfile_and_a_failed_resolution_restores_the_module() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-no-lock-fails-", "1.2.3");
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("lock");
+        let before = snapshot(&root);
+        let runner = Recorder::scripted(&[1i32]);
+        let inv = invocation(&["upgrade", "--apply", "--to=9.9.9"]);
+        let (code, _out, err) = run_with(&inv, &root, &runner);
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(snapshot(&root), before);
+        assert_eq!(runner.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_rerun_after_apply_succeeds() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-rerun-", OLD);
+        let apply = upgrade(&["--apply"]);
+        assert_eq!(run(&apply, &root).0, 0i32);
+        let (code, out, err) = run(&apply, &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(out, format!("pinned {} (upgrade current)\n", module()));
+    }
+
+    #[test]
+    fn a_workspace_without_a_rules_dx_dep_is_refused() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-nodep-", module());
+        fs::write(root.join("MODULE.bazel"), "module(name = \"x\")\n").expect("module");
+        let (code, _out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        refused(&err, "no rules_dx bazel_dep; run `dx init --apply`");
+    }
+
+    #[test]
+    fn upgrade_json_streams_the_status_envelope() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-json-", OLD);
+        let (code, out, _err) = run(&upgrade(&["--apply", "--output=json"]), &root);
+        assert_eq!(code, 0i32, "{out}");
+        let events = json_events(&out);
+        assert_eq!(
+            event_kinds(&events),
+            vec!["command_started", "status", "command_finished"]
+        );
+        assert_eq!(events[1]["name"], "pin");
+        let (_scratch_3, root_3) = pinned("dx-adopt-upgrade-json-refused-", OLD);
+        fs::remove_file(root_3.join("MODULE.bazel")).expect("module");
+        let inv = upgrade(&["--apply", "--output=json"]);
+        let (code_6, out_4, _err_2) = run(&inv, &root_3);
+        assert_eq!(code_6, 1i32);
+        let events_2 = json_events(&out_4);
+        assert_eq!(
+            event_kinds(&events_2),
+            vec!["command_started", "error", "command_finished"]
+        );
+        assert_eq!(event(&events_2, "error")["code"], "upgrade_failed");
+    }
+
+    #[test]
+    fn an_orphaned_agents_marker_after_the_pin_lands_names_recovery() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-orphan-", OLD);
+        fs::write(root.join("AGENTS.md"), "# Mine\n<!-- dx:begin -->\n").expect("agents");
+        let apply = upgrade(&["--apply"]);
+        let (code, _out, err) = run(&apply, &root);
+        assert_eq!(code, 1i32, "{err}");
+        failed(
+            &err,
+            &format!(
+                "pinned {} but AGENTS.md not refreshed: AGENTS.md has <!-- dx:begin --> without <!-- dx:end -->; add the end marker or remove the begin marker",
+                module()
+            ),
+        );
+        assert_eq!(
+            next_steps(&err),
+            [format!(
+                "fix the error above and run `dx upgrade --to {} --apply`.",
+                module()
+            )],
+            "{err}"
+        );
+        assert_eq!(read_pin(&root), module());
+        fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("fix");
+        let (code_7, out, err_6) = run(&apply, &root);
+        assert_eq!(code_7, 0i32, "{out}{err_6}");
+        assert_eq!(wrote(&out).first(), Some(&"AGENTS.md"), "{out}");
+    }
+
+    fn run_latest(
+        newest: &dyn Fn() -> Result<String, DxError>,
+        root: &Path,
+    ) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = upgrade_with(
+            &invocation(&["upgrade"]),
+            env(root, &mut out, &mut err),
+            newest,
+        );
+        (
+            code,
+            String::from_utf8(out).expect("out"),
+            String::from_utf8(err).expect("err"),
+        )
+    }
+
+    fn apply_to(to: &str, root: &Path, bazels: &Bazels) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let env = AdoptEnv {
+            query_runner: bazels,
+            refresh_ide: &|bazel: &str| {
+                bazels.ide.borrow_mut().push(bazel.to_owned());
+                None
+            },
+            runner: bazels,
+            ..env(root, &mut out, &mut err)
+        };
+        let code = execute_upgrade(&invocation(&["upgrade", "--apply", "--to", to]), env);
+        (
+            code,
+            String::from_utf8(out).expect("out"),
+            String::from_utf8(err).expect("err"),
+        )
+    }
+
+    fn apply_with(root: &Path, bazels: &Bazels) -> (i32, String, String) {
+        apply_to(module(), root, bazels)
+    }
+
+    fn bazel_pinned(prefix: &str, bazel: &str) -> (impl Sized, PathBuf) {
+        rules_and_bazel_pinned(prefix, module(), bazel)
+    }
+
+    fn rules_and_bazel_pinned(prefix: &str, rules: &str, bazel: &str) -> (impl Sized, PathBuf) {
+        let (scratch, root) = pinned(prefix, rules);
+        write_patches(&root);
+        fs::write(root.join(BAZEL_PIN), bazel).expect("bazel pin");
+        (scratch, root)
+    }
+
+    fn lock_text(root: &Path) -> String {
+        fs::read_to_string(root.join(ROOT_LOCK)).expect("lock")
+    }
+
+    #[test]
+    fn a_moved_bazel_pin_refreshes_the_lock_with_the_pinned_bazel() {
+        let bin = dx_test_scratch::tempdir("dx-adopt-upgrade-bin-");
+        let dirs = ["old", "new"].map(|dir| bin.path().join(dir));
+        for dir in &dirs {
+            fs::create_dir_all(dir).expect("dir");
+            fs::write(dir.join("bazel"), "").expect("bazel");
+        }
+        let later = dirs[1].join("bazel").display().to_string();
+        for program in ["bazel", BAZELISK, later.as_str()] {
+            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-", STALE_BAZEL);
+            let bazels = Bazels {
+                path: std::env::join_paths(&dirs).expect("path"),
+                ..Bazels::only(program)
+            };
+            let (code, out, err) = apply_with(&root, &bazels);
+            assert_eq!(code, 0i32, "{program}: {out}{err}");
+            assert_eq!(wrote(&out), [BAZEL_PIN, ROOT_LOCK], "{out}");
+            let refreshes = bazels.refreshes.borrow();
+            let &[(ref argv, ref pin)] = refreshes.as_slice() else {
+                panic!("{refreshes:?}");
+            };
+            assert_eq!(argv.first().map(String::as_str), Some(program));
+            assert!(
+                argv.ends_with(&["mod", "deps", "--lockfile_mode=update"].map(str::to_owned)),
+                "{argv:?}"
+            );
+            assert_ne!(pin, STALE_BAZEL);
+        }
+    }
+
+    #[test]
+    fn a_rerun_refreshes_the_lock_an_interrupted_run_left() {
+        for bazel in ["", "8.4.0\n", STALE_BAZEL] {
+            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-interrupted-", bazel);
+            let bazels = Bazels::only("bazel");
+            let (code, out, err) = apply_with(&root, &bazels);
+            assert_eq!(code, 0i32, "{bazel:?}: {out}{err}");
+            fs::write(root.join(ROOT_LOCK), "{}\n").expect("old lock");
+            let (code_2, out_2, err_2) = apply_with(&root, &bazels);
+            assert_eq!(code_2, 0i32, "{bazel:?}: {out_2}{err_2}");
+            assert_eq!(wrote(&out_2), [ROOT_LOCK], "{bazel:?}: {out_2}");
+            assert_eq!(lock_text(&root), APPLIED_LOCK);
+            let (_code, out_3, err_3) = apply_with(&root, &bazels);
+            assert!(wrote(&out_3).is_empty(), "{bazel:?}: {out_3}{err_3}");
+        }
+    }
+
+    #[test]
+    fn every_step_runs_the_bazel_that_the_workspace_pins() {
+        for (from, to, bazel, want) in [
+            (
+                module(),
+                module(),
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "ide")][..],
+            ),
+            (
+                OLD,
+                module(),
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "mod"), (BAZELISK, "ide")],
+            ),
+            (
+                OLD,
+                module(),
+                STALE_BAZEL,
+                &[("bazel", "mod"), (BAZELISK, "mod"), (BAZELISK, "ide")],
+            ),
+            (
+                OLD,
+                "9.9.9",
+                "8.4.0\n",
+                &[(BAZELISK, "mod"), (BAZELISK, "run")],
+            ),
+        ] {
+            let (_scratch, root) =
+                rules_and_bazel_pinned("dx-adopt-upgrade-bazel-steps-", from, bazel);
+            let bazels = Bazels::only(BAZELISK);
+            let (code, out, err) = apply_to(to, &root, &bazels);
+            assert_eq!(code, 0i32, "{from} {to} {bazel:?}: {out}{err}");
+            let refreshes = bazels.refreshes.borrow();
+            let ide = bazels.ide.borrow();
+            let ran: Vec<(&str, &str)> = refreshes
+                .iter()
+                .map(|entry| {
+                    let verb = entry.0.iter().skip(1).find(|arg| !arg.starts_with('-'));
+                    (entry.0[0].as_str(), verb.expect("verb").as_str())
+                })
+                .chain(ide.iter().map(|program| (program.as_str(), "ide")))
+                .collect();
+            assert_eq!(ran, want, "{from} {to} {bazel:?}");
+        }
+    }
+
+    #[test]
+    fn a_bazel_that_is_not_the_pinned_one_never_writes_the_lock() {
+        let wrong = || Bazels::only("missing");
+        for (pin, bazels, reason) in [
+            (
+                "8.4.0\n",
+                wrong(),
+                "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.x\n",
+                wrong(),
+                "the workspace pins Bazel 8.x, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    absent: BAZELISK,
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    absent: "bazel",
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `/opt/bazelisk` is 0.0.1-dx1; put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    version_env: "0.0.1-dx1",
+                    ..wrong()
+                },
+                "the workspace pins Bazel 8.4.0, but `bazel` is 0.0.1-dx1; unset USE_BAZEL_VERSION and put Bazelisk on PATH as `bazel`",
+            ),
+            (
+                "8.4.0\n",
+                Bazels {
+                    other: "",
+                    ..wrong()
+                },
+                "`bazel --version`: no version (could not download Bazel)",
+            ),
+        ] {
+            for (from, to) in [(module(), module()), (OLD, module()), (OLD, "9.9.9")] {
+                let case = format!("{from} {to}: {reason}");
+                let (_scratch, root) =
+                    rules_and_bazel_pinned("dx-adopt-upgrade-bazel-wrong-", from, pin);
+                let before = snapshot(&root);
+                let (code, _out, err) = apply_to(to, &root, &bazels);
+                assert_eq!(code, 1i32, "{case}: {err}");
+                if from == to {
+                    failed(
+                        &err,
+                        &format!("pinned {to} but MODULE.bazel.lock not refreshed: {reason}"),
+                    );
+                    assert_eq!(
+                        next_steps(&err),
+                        [format!(
+                            "fix the error above and run `dx upgrade --to {to} --apply`."
+                        )],
+                        "{err}"
+                    );
+                } else {
+                    refused(&err, reason);
+                    assert_eq!(snapshot(&root), before, "{case}");
+                }
+                assert!(bazels.refreshes.borrow().is_empty(), "{case}");
+                assert!(bazels.ide.borrow().is_empty(), "{case}");
+                assert_eq!(lock_text(&root), "{}\n", "{case}");
+                let (code_2, out_2, err_2) = apply_to(to, &root, &Bazels::only("bazel"));
+                assert_eq!(code_2, 0i32, "{case}: {out_2}{err_2}");
+                assert!(wrote(&out_2).contains(&ROOT_LOCK), "{case}: {out_2}");
+                assert_eq!(lock_text(&root), APPLIED_LOCK, "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_refresh_keeps_the_new_bazel_pin_and_a_rerun_refreshes_again() {
+        let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-fails-", STALE_BAZEL);
+        let failing = Bazels {
+            exit: 1,
+            ..Bazels::only("bazel")
+        };
+        let (code, _out, err) = apply_with(&root, &failing);
+        assert_eq!(code, 1i32, "{err}");
+        failed(
+            &err,
+            &format!(
+                "pinned {} but refreshing MODULE.bazel.lock failed (exit 1); MODULE.bazel.lock restored",
+                module()
+            ),
+        );
+        assert_eq!(lock_text(&root), "{}\n");
+        let (code_2, out, err_2) = apply_with(&root, &Bazels::only("bazel"));
+        assert_eq!(code_2, 0i32, "{out}{err_2}");
+        assert_eq!(wrote(&out), [ROOT_LOCK], "{out}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_blocked_refresh_lists_the_files_it_changed_and_a_rerun_finishes() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let mode = |dir: &Path, bits: u32| {
+            fs::set_permissions(dir, fs::Permissions::from_mode(bits)).expect("chmod");
+        };
+        let [claude, codex] = [HOOK_FILES[0].path, HOOK_FILES[1].path];
+        dx_test_scratch::obey_permissions();
+        for (blocked, stale, changed, left) in [
+            (
+                ".codex",
+                [claude, codex],
+                format!("wrote {claude}"),
+                format!("wrote {codex}"),
+            ),
+            (
+                ".cache/dx/config/stray",
+                [".dx/stray", ".cache/dx/config/stray/old"],
+                "removed .dx/stray".to_owned(),
+                "removed .cache/dx/config/stray/old".to_owned(),
+            ),
+        ] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-blocked-", module());
+            let init = invocation(&["init", "--apply", "--agents=claude,codex"]);
+            let (adopted, _, init_err) = run(&init, &root);
+            assert_eq!(adopted, 0i32, "{init_err}");
+            let old = module_text(&root).replacen(module(), OLD, 1);
+            fs::write(root.join("MODULE.bazel"), old).expect("old pin");
+            for path in stale {
+                dx_testing::write(&root.join(path), "{}\n");
+            }
+            mode(&root.join(blocked), 0o500);
+            let (code, out, err) = apply_with(&root, &Bazels::only("bazel"));
+            assert_ne!(code, 0i32, "{blocked}: {out}");
+            let diagnostics = stderr_diagnostics(&err);
+            assert_eq!(diagnostics.len(), 1, "{blocked}: {err}");
+            assert_eq!(diagnostics[0].0, "upgrade_failed", "{blocked}: {err}");
+            assert_eq!(
+                out.lines().collect::<Vec<_>>(),
+                ["wrote MODULE.bazel", "wrote MODULE.bazel.lock", &changed],
+                "{blocked}: {err}"
+            );
+            mode(&root.join(blocked), 0o755);
+            let (rerun, rerun_out, rerun_err) = apply_with(&root, &Bazels::only("bazel"));
+            assert_eq!(rerun, 0i32, "{blocked}: {rerun_out}{rerun_err}");
+            assert!(
+                rerun_out.lines().any(|line| line == left),
+                "{blocked}: {rerun_out}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_existing_lock_is_refreshed() {
+        for locked in [true, false] {
+            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-lock-", STALE_BAZEL);
+            if !locked {
+                fs::remove_file(root.join(ROOT_LOCK)).expect("lock");
+            }
+            let (_code, out, err) = run(&upgrade(&[]), &root);
+            assert_eq!(
+                out.lines().skip(1).collect::<Vec<_>>(),
+                vec!["then: bazel mod deps --lockfile_mode=update"; usize::from(locked)],
+                "{out}{err}"
+            );
+            let bazels = Bazels::only("bazel");
+            let (code_2, out_2, err_2) = apply_with(&root, &bazels);
+            assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+            assert_eq!(bazels.refreshes.borrow().len(), usize::from(locked));
+            assert_eq!(root.join(ROOT_LOCK).exists(), locked);
+        }
+    }
+
+    #[test]
+    fn upgrade_without_to_checks_against_the_newest_release() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-latest-", OLD);
+        let before = snapshot(&root);
+        let (code, out, err) = run_latest(&|| Ok("9.9.9".to_owned()), &root);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert_eq!(
+            out,
+            format!(
+                "MODULE.bazel: rules_dx {OLD} -> 9.9.9\nthen: bazel mod deps --lockfile_mode=update\n"
+            )
+        );
+        assert_eq!(
+            stderr_diagnostics(&err),
+            [(
+                "upgrade_pending",
+                format!("pin {OLD} can move to 9.9.9").as_str()
+            )],
+            "{err}"
+        );
+        assert_eq!(
+            next_steps(&err),
+            ["run `dx upgrade --to 9.9.9 --apply`."],
+            "{err}"
+        );
+        assert_eq!(snapshot(&root), before);
+    }
+
+    #[test]
+    fn upgrade_without_to_keeps_the_old_error_offline() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-offline-", OLD);
+        let (code, out, err) = run_latest(&|| Err(DxError::infra("offline")), &root);
+        assert_eq!(code, 2i32, "{out}{err}");
+        assert_eq!(dx_notes(&err), ["upgrade needs --to <version>"], "{err}");
+    }
+
+    #[test]
+    fn latest_release_reads_registry_metadata() {
+        let fetch = |url: &str| {
+            assert_eq!(
+                url,
+                "https://bcr.bazel.build/modules/rules_dx/metadata.json"
+            );
+            Ok(r#"{"versions":["1.0.0","1.2.0","2.0.0-rc1"],"yanked_versions":{}}"#.to_owned())
+        };
+        assert_eq!(latest_release(&fetch).as_deref(), Ok("1.2.0"));
+    }
+}

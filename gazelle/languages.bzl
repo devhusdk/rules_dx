@@ -1,6 +1,6 @@
 """Gazelle language packages composed into dispatch."""
 
-visibility(["//gazelle/..."])
+visibility(["//cli/prebuilt", "//gazelle/..."])
 
 GAZELLE_LANGUAGES = [
     "astro",

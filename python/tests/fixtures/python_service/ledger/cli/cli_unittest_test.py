@@ -21,7 +21,6 @@ class BinaryTest(unittest.TestCase):
                 cwd=cwd,
                 capture_output=True,
                 text=True,
-                timeout=60,
                 check=False,
             )
 

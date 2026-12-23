@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary")
@@ -25,12 +25,14 @@ swift_binary(
 
 swift_binary_provider_test(
     name = "ledger_providers_test",
+    size = "small",
     tags = ["block-network"],
     target_under_test = ":ledger",
 )
 
 swift_binary_dynamic_crt_test(
     name = "ledger_dynamic_crt_test",
+    size = "small",
     tags = ["block-network"],
     target_compatible_with = platform_constraints("windows_x86_64"),
     target_under_test = ":ledger",
@@ -47,16 +49,7 @@ rust_test(
     name = "usage_test",
     srcs = ["usage_test.rs"],
     data = [":ledger"],
-    env = on_windows(
-        {
-            "LEDGER": "$(rlocationpath :ledger)",
-            "WANT_EXIT": "160",
-        },
-        {
-            "LEDGER": "$(rlocationpath :ledger)",
-            "WANT_EXIT": "64",
-        },
-    ),
+    env = {"LEDGER": "$(rlocationpath :ledger)"},
     tags = ["block-network"],
     deps = ["//tools/testing:dx_testing"],
 )
@@ -82,7 +75,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

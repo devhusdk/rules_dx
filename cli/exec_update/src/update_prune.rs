@@ -94,36 +94,81 @@ mod tests {
         }
     }
 
+    type Row<'text> = (
+        &'text str,
+        &'text str,
+        &'text [(&'text str, usize)],
+        &'text [&'text str],
+        &'text str,
+    );
+
     #[test]
-    fn removes_a_crate_and_the_last_npm_entry() {
-        let dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let root = dir.path();
+    fn prune_drops_only_the_named_lines_and_keeps_the_manifest_valid() {
         let cargo = dx_ecosystems::Ecosystem::Cargo.manifest_name();
         let npm = dx_ecosystems::Ecosystem::Npm.manifest_name();
-        fs::write(
-            root.join(cargo),
-            "[dependencies]\nserde = \"1\"\nregex = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n",
-        )
-        .unwrap();
-        fs::write(
-            root.join(npm),
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
-        )
-        .unwrap();
-        let found = [
-            item("regex", cargo, 3),
-            item("big", cargo, 5),
-            item("left-pad", npm, 4),
+        let cases: [Row<'_>; 6] = [
+            (
+                cargo,
+                "[dependencies]\nserde = \"1\"\nregex = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n",
+                &[("regex", 3), ("big", 5)],
+                &["regex"],
+                "[dependencies]\nserde = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n",
+            ),
+            (
+                cargo,
+                "[dependencies]\nanyhow = \"1\"\nserde = \"1\"\nregex = \"1\"\n",
+                &[("anyhow", 2), ("regex", 4)],
+                &["anyhow", "regex"],
+                "[dependencies]\nserde = \"1\"\n",
+            ),
+            (
+                cargo,
+                "[dependencies]\nregex = {\n  version = \"1\",\n}\nserde = \"1\"\n",
+                &[("regex", 2), ("anyhow", 5), ("gone", 9)],
+                &[],
+                "[dependencies]\nregex = {\n  version = \"1\",\n}\nserde = \"1\"\n",
+            ),
+            (
+                npm,
+                "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\",\n    \"is-odd\": \"3.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
+                &[("is-odd", 4), ("left-pad", 5)],
+                &["is-odd", "left-pad"],
+                "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
+            ),
+            (
+                npm,
+                "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\",\n    \"is-odd\": \"3.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
+                &[("is-odd", 4)],
+                &["is-odd"],
+                "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
+            ),
+            (
+                npm,
+                "{\r\n  \"dependencies\": {\r\n    \"react\": \"18.0.0\",\r\n\r\n    \"left-pad\": \"1.0.0\"\r\n  }\r\n}\r\n",
+                &[("left-pad", 5)],
+                &["left-pad"],
+                "{\r\n  \"dependencies\": {\r\n    \"react\": \"18.0.0\"\r\n\r\n  }\r\n}\r\n",
+            ),
         ];
-        let removed = prune(root, &found).unwrap();
-        assert_eq!(removed.len(), 2);
-        assert_eq!(
-            fs::read_to_string(root.join(cargo)).unwrap(),
-            "[dependencies]\nserde = \"1\"\n\n[dependencies.big]\nversion = \"1\"\n"
-        );
-        assert_eq!(
-            fs::read_to_string(root.join(npm)).unwrap(),
-            "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n"
-        );
+        for (manifest, before, found, want, after) in cases {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            fs::write(root.join(manifest), before).unwrap();
+            let unused: Vec<Unused> = found
+                .iter()
+                .map(|&(name, line)| item(name, manifest, line))
+                .collect();
+            let removed = prune(root, &unused).unwrap();
+            let names: Vec<&str> = removed.iter().map(|gone| gone.name.as_str()).collect();
+            assert_eq!(names, want, "{before}");
+            assert_eq!(fs::read_to_string(root.join(manifest)).unwrap(), after);
+            let kept: Vec<Unused> = found
+                .iter()
+                .filter(|(name, _)| want.contains(name))
+                .map(|&(name, line)| item(name, manifest, line))
+                .collect();
+            assert!(prune(root, &kept).unwrap().is_empty(), "{after}");
+            assert_eq!(fs::read_to_string(root.join(manifest)).unwrap(), after);
+        }
     }
 }

@@ -6,12 +6,18 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
-const languageName = "cc"
+const (
+	languageName = "cc"
+	mocHdrs      = "moc_hdrs"
+)
 
 func libraryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
@@ -26,11 +32,20 @@ func libraryKindInfo() rule.KindInfo {
 	}
 }
 
+func qtLibraryKindInfo() rule.KindInfo {
+	info := libraryKindInfo()
+	info.MatchAttrs = append(info.MatchAttrs, mocHdrs)
+	info.NonEmptyAttrs[mocHdrs] = true
+	info.MergeableAttrs[mocHdrs] = true
+	info.MergeableAttrs["modules"] = true
+	return info
+}
+
 var ccKinds = map[string]rule.KindInfo{
 	LibraryKind:   libraryKindInfo(),
-	QtLibraryKind: libraryKindInfo(),
+	QtLibraryKind: qtLibraryKindInfo(),
 	TestKind:      common.LibraryKindInfo(),
-	QtTestKind:    common.LibraryKindInfo(),
+	QtTestKind:    common.LibraryKindInfo("modules"),
 	CudaKind: rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -63,8 +78,28 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
+type ccLang struct {
+	*common.SingleLang
+}
+
+func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	specs := l.SingleLang.Imports(c, r, f)
+	moc := r.Attr(mocHdrs)
+	if moc == nil {
+		return specs
+	}
+	headers := rule.NewRule(r.Kind(), r.Name())
+	headers.SetAttr("hdrs", moc)
+	for _, spec := range l.SingleLang.Imports(c, headers, f) {
+		if !slices.Contains(specs, spec) {
+			specs = append(specs, spec)
+		}
+	}
+	return specs
+}
+
 func NewLanguage() language.Language {
-	return common.NewSingleLang(common.SingleLangSpec{
+	return &ccLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
@@ -81,7 +116,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "hdrs",
 		Identity:       HeaderIdentity,
 		PathIdentity:   true,
-		QualifiedIDs:   HeaderBasename,
+		QualifiedIDs:   func(path string) ([]string, error) { return HeaderBasename(path), nil },
 		Lookups:        IncludeKeys,
 		WellKnown:      wellKnownHeaders,
 		IsImportSource: isCudaLibraryHeader,
@@ -89,7 +124,7 @@ func NewLanguage() language.Language {
 		IsTestSource:   IsTestSource,
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
-	})
+	})}
 }
 
 var wellKnownHeaders = map[string]string{
@@ -117,14 +152,29 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return res
 }
 
-func qtLibraryAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) error {
+func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[string][]byte, standard ...string) error {
 	modules, err := qtModules(parsed, contents)
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(modules, []string{"core"}) {
+	if file != nil {
+		if old, err := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); err == nil && old != nil {
+			if expr := old.Attr("modules"); expr != nil {
+				if _, literal := expr.(*build.ListExpr); !literal {
+					r.SetAttr("modules", expr)
+					return nil
+				}
+			}
+			modules = common.UnionStrings(modules, old.AttrStrings("modules"))
+		}
+	}
+	if !slices.Equal(modules, standard) {
 		r.SetAttr("modules", modules)
 	}
+	return nil
+}
+
+func setMocHeaders(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	var hdrs, moc []string
 	for _, h := range r.AttrStrings("hdrs") {
 		if parsed.get(contents[h]).definesQtMeta() {
@@ -134,14 +184,13 @@ func qtLibraryAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) e
 		}
 	}
 	if len(moc) > 0 {
-		r.SetAttr("moc_hdrs", moc)
+		r.SetAttr(mocHdrs, moc)
 		if len(hdrs) > 0 {
 			r.SetAttr("hdrs", hdrs)
 		} else {
 			r.DelAttr("hdrs")
 		}
 	}
-	return nil
 }
 
 func (l lexed) resolvableIncludes(c *config.Config) []string {
@@ -181,9 +230,8 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			androidAttrs(r, parsed, contents)
 			if usesQt(parsed, contents) {
 				r.SetKind(QtLibraryKind)
-				if err := qtLibraryAttrs(r, parsed, contents); err != nil {
-					return err
-				}
+				setMocHeaders(r, parsed, contents)
+				return setQtModules(args.File, r, parsed, contents, "core")
 			}
 			return nil
 		},
@@ -199,12 +247,8 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 				r := rule.NewRule(kind, name)
 				r.SetAttr("srcs", []string{src})
 				if kind == QtTestKind {
-					modules, err := qtModules(parsed, one)
-					if err != nil {
+					if err := setQtModules(args.File, r, parsed, one, "core", "test"); err != nil {
 						return nil, err
-					}
-					if !slices.Equal(modules, []string{"core", "test"}) {
-						r.SetAttr("modules", modules)
 					}
 				}
 				return r, nil

@@ -1,3 +1,4 @@
+use dx_error::notice::NoticeCode;
 use std::path::PathBuf;
 
 use dx_worktree::ops::{Added, Released, Warning};
@@ -42,8 +43,8 @@ fn hook_remove_writes_every_warning_in_order_and_none_without_warnings() {
         false,
         Some(4),
         vec![
-            Warning::new("disk_low", "low disk: 1 GiB free".to_owned()),
-            Warning::new("disk_low", "second".to_owned()),
+            Warning::new(NoticeCode::DiskLow, "low disk: 1 GiB free".to_owned()),
+            Warning::new(NoticeCode::DiskLow, "second".to_owned()),
         ],
     );
     let (code, stderr) = render_remove(Some(&released));
@@ -61,7 +62,7 @@ fn hook_remove_writes_every_warning_in_order_and_none_without_warnings() {
 fn hook_create_writes_every_warning_in_order_and_none_without_warnings() {
     let mut warned = added();
     warned.warnings.push(Warning::new(
-        "disk_low",
+        NoticeCode::DiskLow,
         "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
     ));
     let (code, text, stderr) = render_create(&warned);

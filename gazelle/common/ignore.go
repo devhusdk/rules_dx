@@ -18,12 +18,12 @@ type IgnoreEntry struct {
 }
 
 func (e *IgnoreEntry) MarkUsed(rel string) {
-	e.UsedBy = insertSorted(e.UsedBy, rel)
+	e.UsedBy = InsertSorted(e.UsedBy, rel)
 }
 
 func (e *IgnoreEntry) Used() bool { return len(e.UsedBy) > 0 }
 
-func insertSorted(list []string, value string) []string {
+func InsertSorted(list []string, value string) []string {
 	i := sort.SearchStrings(list, value)
 	if i < len(list) && list[i] == value {
 		return list
@@ -159,7 +159,7 @@ func usedImports(languageName string, entries []*IgnoreEntry) []IgnoredImport {
 
 func mergeSorted(dst, src []string) []string {
 	for _, rel := range src {
-		dst = insertSorted(dst, rel)
+		dst = InsertSorted(dst, rel)
 	}
 	return dst
 }

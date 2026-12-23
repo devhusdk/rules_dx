@@ -10,6 +10,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 )
 
 func Normalize(base string) (string, error) {
@@ -202,9 +203,20 @@ func MarkFixtureTestonly(args language.GenerateArgs, rules ...*rule.Rule) {
 		return
 	}
 	for _, r := range rules {
-		if existingRule(args.File, r) == nil {
+		if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 			r.SetAttr("testonly", true)
 		}
+	}
+}
+
+func InheritTestonly(file *rule.File, info rule.KindInfo, lib, dependent *rule.Rule) {
+	if file != nil {
+		if old, err := merger.Match(file.Rules, lib, info, nil); err == nil && old != nil && old.Attr("testonly") != nil {
+			lib = old
+		}
+	}
+	if lib.AttrBool("testonly") {
+		dependent.SetAttr("testonly", true)
 	}
 }
 
@@ -220,12 +232,20 @@ func packageDefaultTestonly(file *rule.File) bool {
 	return false
 }
 
-func existingRule(file *rule.File, r *rule.Rule) *rule.Rule {
+func CarryAttr(file *rule.File, gen *rule.Rule, attr string) {
+	if existing := ExistingRule(file, gen.Kind(), gen.Name()); existing != nil {
+		if expr := existing.Attr(attr); expr != nil {
+			gen.SetAttr(attr, expr)
+		}
+	}
+}
+
+func ExistingRule(file *rule.File, kind, name string) *rule.Rule {
 	if file == nil {
 		return nil
 	}
 	for _, e := range file.Rules {
-		if e.Kind() == r.Kind() && e.Name() == r.Name() {
+		if e.Kind() == kind && e.Name() == name {
 			return e
 		}
 	}

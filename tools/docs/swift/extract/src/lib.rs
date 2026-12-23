@@ -1,8 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error::Error;
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -22,26 +21,30 @@ const LANGUAGE: &str = "swift";
 
 type Place = (usize, usize);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SwiftExtractError {
+    #[error("bad symbol graph for {module}@{other}: {source}")]
     BadExtensionGraph {
         module: String,
         other: String,
         source: serde_json::Error,
     },
-    BadGraph(serde_json::Error),
+    #[error("bad symbol graph: {0}")]
+    BadGraph(#[source] serde_json::Error),
+    #[error("a symbol has an empty path")]
     EmptyPath,
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error(transparent)]
     Io(PathIoError),
-    SourceOutOfRange {
-        index: usize,
-    },
+    #[error("source index {index} is out of range")]
+    SourceOutOfRange { index: usize },
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error(transparent)]
     Write(WriteShardError),
-    WrongModule {
-        found: String,
-        module: String,
-    },
+    #[error("symbol graph is for module '{found}', not '{module}'")]
+    WrongModule { found: String, module: String },
 }
 
 struct Assembly<'a> {
@@ -75,49 +78,6 @@ pub struct Options {
     pub out: String,
     pub package: String,
     pub sources: String,
-}
-
-impl fmt::Display for SwiftExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::BadGraph(ref error) => write!(f, "bad symbol graph: {error}"),
-            Self::BadExtensionGraph {
-                ref module,
-                ref other,
-                ref source,
-            } => write!(f, "bad symbol graph for {module}@{other}: {source}"),
-            Self::WrongModule {
-                ref found,
-                ref module,
-            } => {
-                write!(f, "symbol graph is for module '{found}', not '{module}'")
-            }
-            Self::EmptyPath => f.write_str("a symbol has an empty path"),
-            Self::SourceOutOfRange { index } => write!(f, "source index {index} is out of range"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for SwiftExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::BadGraph(ref error) => Some(error),
-            Self::BadExtensionGraph { ref source, .. } => Some(source),
-            Self::Write(ref error) => Some(error),
-            Self::WrongModule { .. }
-            | Self::EmptyPath
-            | Self::SourceOutOfRange { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 impl Assembly<'_> {

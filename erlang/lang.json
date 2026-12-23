@@ -53,47 +53,20 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "erlang_app",
-    "erlang_bench",
-    "erlang_bytecode",
-    "erlang_ct_suite_test",
-    "erlang_erlc_opts",
-    "erlang_escript_archive",
-    "erlang_eunit_test",
-    "erlang_nif",
-    "erlang_release",
-    "erlang_test_app",
-    "erlang_xrl_yrl",
-    "erlang_doc_shard"
-  ],
   "quality": {
     "bzl": "erlang/private/quality:beam.bzl",
-    "classes": [
-      "erlang"
-    ],
     "file_extensions": [
       ".erl",
       ".hrl"
     ],
-    "aspects": {
-      "format": [
-        "real_erlang_format_aspect"
-      ],
-      "lint": [
-        "real_erlang_lint_aspect"
-      ],
-      "typecheck": [
-        "real_erlang_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/beam:aspect.bzl",
-    "file_extensions": [
-      ".erl",
-      ".hrl"
-    ],
     "aspects": [
       "real_beam_docs_aspect"
     ]

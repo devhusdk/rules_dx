@@ -1,4 +1,5 @@
 Upstream: held (JuliaLang/julia)
+Why: Removes assignments to a parameter that the half and bfloat intrinsics never read again, which GCC warns about once per intrinsic.
 --- a/src/runtime_intrinsics.c
 +++ b/src/runtime_intrinsics.c
 @@ -789,7 +789,6 @@

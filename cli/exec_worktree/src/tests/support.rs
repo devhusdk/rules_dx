@@ -1,3 +1,5 @@
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::path::PathBuf;
 
 use dx_plan::args::{self, Invocation};
@@ -43,7 +45,7 @@ pub(super) fn added() -> Added {
         false,
         3,
         vec![Warning::new(
-            "fetch_failed",
+            NoticeCode::Error(ErrorCode::FetchFailed),
             "cannot fetch origin, using local refs: offline".to_owned(),
         )],
     )

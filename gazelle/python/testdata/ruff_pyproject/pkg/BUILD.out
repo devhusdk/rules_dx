@@ -1,4 +1,4 @@
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 python_library(
     name = "lib",
@@ -11,6 +11,17 @@ python_library(
     visibility = ["//visibility:public"],
 )
 
+python_binary(
+    name = "main_bin",
+    aspect_hints = [
+        "//:user_hint",
+        "//:ruff_config",
+    ],
+    imports = ["."],
+    main = "main.py",
+    deps = [":main"],
+)
+
 python_test(
     name = "lib_test",
     srcs = ["lib_test.py"],
@@ -20,4 +31,12 @@ python_test(
         ":lib",
         "@pypi//pytest",
     ],
+)
+
+python_library(
+    name = "main",
+    srcs = ["main.py"],
+    aspect_hints = ["//:ruff_config"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
 )

@@ -27,7 +27,6 @@ exports_files(
 )
 
 _THIRD_PARTY = [
-    "no-audit",
     "no-coverage",
     "no-format",
     "no-lint",
@@ -153,7 +152,7 @@ _MSVC_NO_WX = {
 _WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 # Why: CMake links MSVC-style compilers directly, so clang-cl's /clang: link flags would reach lld-link as file names.
-_WINDOWS_X86_64_CL_EXE = _WINDOWS_X86_64 + only_on(["//cc/private/toolchain:msvc_selected"])
+_WINDOWS_X86_64_CL_EXE = _WINDOWS_X86_64 + only_on(["//cc:msvc_selected"])
 
 cmake(
     name = "zlib_msvc_static",
@@ -294,7 +293,7 @@ missing_cmake_toolchain_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "zlib.BUILD.bazel",

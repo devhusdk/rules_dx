@@ -1,12 +1,13 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//swift/private:defs.bzl", "swift_kwargs")
-load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_toolchain_repo_test", "swift_windows_repo_test")
+load("//swift/private/toolchain:tests.bzl", "swift_linux_repo_test", "swift_macos_repo_test", "swift_toolchain_repo_test", "swift_windows_repo_test")
 load(":host_swift_tests.bzl", "swift_host_descriptor_test")
 load(":hub_tests.bzl", "swift_hub_tests")
 load(":platform_config_tests.bzl", "swift_platform_config_test")
@@ -14,7 +15,7 @@ load(":resolution_tests.bzl", "swift_resolution_tests")
 load(":transition_tests.bzl", "transition_test_suite")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -56,6 +57,14 @@ dx_wrapper_contract_tests(
     },
 )
 
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//swift/tests/conformance:hello",
+        "//swift/tests/conformance:pass_subject_test",
+    ],
+)
+
 swift_hub_tests(
     name = "hub",
     size = "small",
@@ -80,6 +89,11 @@ swift_toolchain_repo_test(
 
 swift_linux_repo_test(
     name = "linux_repo_test",
+    size = "small",
+)
+
+swift_macos_repo_test(
+    name = "macos_repo_test",
     size = "small",
 )
 
@@ -143,6 +157,7 @@ test_suite(
         "//swift/tests/fixtures/cross:arm64_build_test",
         "//swift/tests/fixtures/cross:cross_runtime_aarch64_x86_64_test",
         "//swift/tests/fixtures/cross:cross_runtime_x86_64_aarch64_test",
+        "//swift/tests/fixtures/cross:macos_to_x86_64_build_test",
         "//swift/tests/fixtures/cross:target_inputs_test",
         "//swift/tests/fixtures/cross:target_only_tool_test",
         "//swift/tests/fixtures/cross:tool_inputs_aarch64_test",

@@ -1,7 +1,6 @@
 use super::test_support;
 use super::test_support::Harness;
 use dx_testing::CommandExt as _;
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -88,7 +87,7 @@ fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
         .args(words)
         .current_dir(dir)
         .env_clear()
-        .env("PATH", env::var_os("PATH").unwrap_or_default());
+        .env("PATH", dx_test_git::path_with_git([]));
     dx_testing::hermetic_env(&mut command, &home)
         .env("GIT_CEILING_DIRECTORIES", base)
         .envs(["TMPDIR", "TMP", "TEMP"].map(|name| (name, base.join("tmp"))))

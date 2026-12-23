@@ -69,10 +69,11 @@ typescript_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 typescript_config(
@@ -80,13 +81,6 @@ typescript_config(
     testonly = True,
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

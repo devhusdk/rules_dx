@@ -33,6 +33,8 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 ```starlark
 cargo.annotation(
     build_script_env = {
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
@@ -50,7 +52,7 @@ cargo.annotation(
 )
 ```
 
-- `dx init` writes this annotation with every `cargo.from_cargo` hub it writes.
+- `dx init` writes it with every hub.
 - `CC_PREFER_CLANG_CL_OVER_MSVC` is `1` when the target cc tool is clang-cl for an MSVC triple, and empty otherwise. cc-rs then looks for `clang-cl.exe` rather than `cl.exe`, so it does not give the hermetic clang-cl the `LIB`, `INCLUDE` and `PATH` of a Visual Studio installed on the host, or print that installation's `atlmfc` lib dir as a link search path, which the build script runner rejects.
 
 ## Patched dependencies
@@ -62,7 +64,7 @@ cargo.annotation(
 ## Root module
 
 - No `register_toolchains` or `register_execution_platforms` call is `dev_dependency`. A test that needs another toolchain selects it with a transition.
-- A repo that only a `dev_dependency` usage brings in is named only under `tests/`, `tools/` and `examples/`. No `<lang>/tests/consumer/` names one.
+- No public `.bzl` file, and no file it loads, names a repo that only a `dev_dependency` usage brings in. No `<lang>/tests/consumer/` names one.
 
 ## Defaults
 
@@ -107,8 +109,9 @@ What a consumer writes beyond its sources:
 
 ## Manifest
 
-- `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs` and `cc_toolchains`.
+- `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs`, `cc_toolchains` and `build_settings`.
 - `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. When the workspace has a detected language and none sets it, `.dx/bazelrc` turns off the rules_dx C and C++ toolchains and Bazel's host detection on Linux and macOS.
+- `build_settings` is true for a language whose rule set has settings that a transition shared by other languages names. When the workspace has a detected language, `.dx/bazelrc` lists every such language it does not have in `DX_LANG_SETTINGS_OFF`, and those transitions leave its settings out.
 - `hubs` holds the ecosystem entries that `locks.md` fixes.
 - `dx init` reads `setup`. No Rust file repeats an extension label, a tag name or a rule-set version.
 
@@ -120,7 +123,7 @@ What a consumer writes beyond its sources:
 
 ## Tests
 
-- Every language with `entry_points` has `<lang>/tests/consumer/`: the smallest sources that build one target and run one test, with no third-party package.
+- Every language with a rule or macro in `defs.bzl` has `<lang>/tests/consumer/`: the smallest sources that build one target and run one test, with no third-party package.
 - The directory holds the sources and the files `dx init --apply` writes for them: `BUILD.bazel`, and `MODULE.bazel`, stored as `consumer.MODULE.bazel` only when it differs from `tools/testing/consumer/consumer_module.tmpl`.
 - Its `BUILD.bazel` is a package of the main module and loads `@rules_dx//<lang>:defs.bzl`. Its targets are in-graph fixtures in the default set.
 - One unit test per language copies the sources under `TEST_TMPDIR`, runs `dx init --apply` with a fake Bazel and the Gazelle binary from runfiles, and compares every written file with the checked-in one.

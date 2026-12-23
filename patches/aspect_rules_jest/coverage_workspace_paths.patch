@@ -1,4 +1,5 @@
 Upstream: held (aspect-build/rules_jest)
+Why: The LCOV report of `jest_test` names sources relative to the workspace instead of the `chdir` directory, so a test whose `package_json` is below the root reports `app/src/a.js`, not `src/a.js`. Not reported upstream yet; drop when an aspect_rules_jest release sets `projectRoot`
 --- a/jest/private/jest_config_template.mjs
 +++ b/jest/private/jest_config_template.mjs
 @@ -308,7 +308,10 @@

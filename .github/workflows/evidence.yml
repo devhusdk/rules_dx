@@ -68,7 +68,6 @@ concurrency:
 
 env:
   MSYS2_ARG_CONV_EXCL: "//"
-  MSYS2_ENV_CONV_EXCL: "DX_SCOPE"
   GIT_CONFIG_COUNT: "2"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -78,11 +77,6 @@ env:
   DX_ANDROID_ABI: "x86_64"
 
 jobs:
-  hosts:
-    name: hosts
-    uses: ./.github/workflows/hosts.yml
-    permissions:
-      contents: read
   pending:
     name: evidence status (pending)
     runs-on: ubuntu-slim
@@ -106,7 +100,6 @@ jobs:
 
   evidence:
     name: evidence (${{ matrix.platform }})
-    needs: [hosts]
     timeout-minutes: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
     defaults:
       run:
@@ -115,12 +108,12 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] || 'ubuntu-latest' }}
     env:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Free disk space
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
@@ -131,6 +124,7 @@ jobs:
       - if: ${{ inputs.task != 'check' }}
         uses: ./.github/actions/setup-bazel
         with:
+          build-dx: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
           windows-symlinks: ${{ inputs.windows_symlinks }}
       - if: ${{ inputs.task == 'check' }}
         uses: ./.github/actions/setup-check
@@ -177,11 +171,6 @@ jobs:
         env:
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
         run: bash tools/ci/evidence/ios_template.sh
-      - name: Deny the host MSVC trees to hermetic runs
-        if: ${{ runner.os == 'Windows' && contains(steps.inputs.outputs.flags, 'compiler=msvc') }}
-        env:
-          DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: bash tools/ci/evidence/deny_host_msvc.sh
       - name: Run evidence task
         id: task
         env:

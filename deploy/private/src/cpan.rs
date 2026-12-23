@@ -1,16 +1,10 @@
 use crate::Env;
 use crate::archive::LISTING_LIMITS;
-use crate::archive::basename;
 use crate::http;
-use crate::run::{
-    DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, pages_redact,
-    placeholder_refusal,
-};
-use crate::stage::copy_verified;
+use crate::run::{DeployRun, IdentityMismatch, OwnerGate, check_package_version, pages_redact};
 use core::error;
 use core::fmt;
 use dx_atomic_fs::path_io::PathIoError;
-use std::fs;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -323,16 +317,9 @@ pub(crate) fn cpan_main(
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Some(refusal) = placeholder_refusal("cpan_deploy", version) {
-            drop(writeln!(io::stderr(), "{refusal}"));
+        let Some(secrets) = CPAN_GATE.live_secrets(|key: &str| env.or_empty(key), Some(version))
+        else {
             return 1;
-        }
-        let secrets = match CPAN_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                drop(writeln!(io::stderr(), "{error}"));
-                return 1;
-            }
         };
         let client = match http::client() {
             Ok(client) => client,
@@ -361,34 +348,19 @@ pub(crate) fn cpan_main(
             }
         };
     }
-    let staged = basename(&dist).and_then(|base| {
-        let dir = run.outdir().join(format!("{target_name}-dist"));
-        fs::create_dir_all(&dir)?;
-        let target = dir.join(base);
-        drop(copy_verified(&dist, &target)?);
-        Ok(target)
-    });
-    match staged {
-        Ok(copy) => {
-            drop(writeln!(
-                io::stdout(),
-                "cpan_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode(env)
-            ));
-            drop(writeln!(io::stdout(), "  dist: {}", copy.display()));
-            0
-        }
-        Err(error) => {
-            drop(writeln!(io::stderr(), "cpan_deploy: {error}"));
-            1
-        }
-    }
+    run.stage_single(
+        &dist,
+        &format!("{target_name}-dist"),
+        "dist",
+        (package, version),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use std::fs;
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;
@@ -486,16 +458,17 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
-            cpan_main(&env, "Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv)
-        };
-        assert_eq!(launch(None), 0i32);
+        let launch =
+            |env: &Env| cpan_main(env, "Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-dist/Demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        assert_needs_approval(
+            "cpan::tests::default_run_stages_the_dist_and_live_run_needs_approval",
+            &CPAN_GATE,
+            &runfiles,
+            launch,
+        );
     }
 
     fn fake_pause(status: &str, body: &str) -> (String, Receiver<Vec<u8>>) {

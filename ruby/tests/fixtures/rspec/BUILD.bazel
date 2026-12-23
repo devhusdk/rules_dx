@@ -32,12 +32,13 @@ ruby_test(
 
 dx_direct_sources_test(
     name = "greeter_spec_quality_test",
+    size = "small",
     expected = {"ruby": ["greeter_spec.rb"]},
     target_under_test = ":greeter_spec",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

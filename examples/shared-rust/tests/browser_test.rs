@@ -53,7 +53,7 @@ mod tests {
         );
         let wait = format!("return document.getElementById('reply').textContent === {reply:?}");
         assert!(
-            wait_for(browser, &wait, 30).expect("poll the reply"),
+            wait_for(browser, &wait).expect("poll the reply"),
             "{command:?} never replied {reply:?}, got {:?}",
             text(browser, "reply"),
         );
@@ -69,14 +69,13 @@ mod tests {
         let server = serve(relocated);
         let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
-        let mut browser =
-            Browser::start(&firefox_binary(), profile).expect("start Firefox for the shared app");
+        let mut browser = Browser::start(&firefox_binary(), profile, dx_test_wait::time_left())
+            .expect("start Firefox for the shared app");
         browser.navigate(&server.url("/")).expect("load the app");
         assert!(
             wait_for(
                 &mut browser,
                 "return document.getElementById('version').textContent !== 'loading'",
-                30,
             )
             .expect("poll the shared board"),
             "the shared application never ran",

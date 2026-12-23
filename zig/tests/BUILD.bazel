@@ -1,11 +1,16 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
+load("//core:platform_key.bzl", "except_on")
 load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
 load("//core/testing:defs.bzl", "expect_equal")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/coverage/kcov:kcov_tests.bzl", "dx_sancov_env_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//zig/private:defs.bzl", "ZIG_COVERAGE_COLLECTOR", "ZIG_QUALITY_TOOLS", "zig_import_name")
 load(":hub_tests.bzl", "zig_hub_tests")
 load(":mode_tests.bzl", "zig_mode_test", "zig_release_fast_failure_test", "zig_shared_configuration_test", "zig_zigopts_failure_test")
+load(":opt_files.bzl", "opt_files")
 load(":resolution_tests.bzl", "zig_resolution_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -122,6 +127,59 @@ zig_mode_test(
     target = "//zig/tests/fixtures/hello",
 )
 
+zig_mode_test(
+    name = "wasi_test_release_safe_test",
+    size = "small",
+    mode = "ReleaseSafe",
+    target = "//zig/tests/fixtures/wasm:wasi_test",
+)
+
+opt_files(
+    name = "opt_binaries",
+    testonly = True,
+    targets = [
+        "//zig/tests/fixtures/hello",
+        "//zig/tests/fixtures/hello:greet_test",
+        "//zig/tests/fixtures/zig_app/digest:digest_test",
+    ],
+)
+
+rebuilt_identical_test(
+    name = "opt_identical_test",
+    size = "small",
+    given_toolchains = [
+        "cc",
+        "zig",
+    ],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    targets = [":opt_binaries"],
+    unstable_mnemonics = select({
+        "@platforms//os:macos": [
+            "ZigBuildExe",
+            "ZigBuildTest",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+opt_files(
+    name = "opt_panics",
+    testonly = True,
+    targets = ["//zig/tests/fixtures/hello:panics"],
+)
+
+rust_test(
+    name = "opt_panic_trace_test",
+    size = "small",
+    srcs = ["panic_trace_test.rs"],
+    crate_name = "opt_panic_trace_test",
+    crate_root = "panic_trace_test.rs",
+    data = [":opt_panics"],
+    env = {"PANICS_BIN": "$(rlocationpath :opt_panics)"},
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = ["//tools/testing:dx_testing"],
+)
+
 zig_shared_configuration_test(
     name = "binary_shared_configuration_test",
     size = "small",
@@ -144,6 +202,12 @@ zig_release_fast_failure_test(
     name = "test_release_fast_needs_opt_in_test",
     size = "small",
     target = "//zig/tests/fixtures/hello:greet_test",
+)
+
+zig_release_fast_failure_test(
+    name = "wasi_test_release_fast_needs_opt_in_test",
+    size = "small",
+    target = "//zig/tests/fixtures/wasm:wasi_test",
 )
 
 zig_zigopts_failure_test(
@@ -177,6 +241,14 @@ zig_zigopts_failure_test(
     target = "//zig/tests/fixtures/hello:hello_response_file",
 )
 
+dx_sancov_env_test(
+    name = "windows_coverage_env_test",
+    size = "small",
+    platform = "//tools/platforms:windows_x86_64",
+    target = "//zig/tests/fixtures/calc:calc_test",
+    upstream = "calc_test_upstream.exe",
+)
+
 zig_resolution_tests(
     name = "resolution_tests",
     size = "small",
@@ -197,13 +269,15 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "hub_tests.bzl",
         "mode_tests.bzl",
+        "opt_files.bzl",
         "resolution_tests.bzl",
+        "translate_c_tests.bzl",
     ],
     tags = ["corpus"],
 )

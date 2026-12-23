@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#433
+Why: The bootstrap rustc toolchains register for `@rules_rust//rust:bootstrap_toolchain_type` from `bootstrap_toolchain_type.patch` instead of `@rules_rust//rust:toolchain_type` behind the `bootstrapping` setting
 diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl

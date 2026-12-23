@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3115, aspect-build/rules_js#3116
+Why: On Windows, `js_binary`, `js_test` and the coverage merger add the sh toolchain's `shell_runfiles` to their runfiles, so their `.bat` launcher finds the pinned MSYS2 bash
 diff --git a/js/private/coverage/merger.bzl b/js/private/coverage/merger.bzl
 index a5fe7e5..b2f7485 100644
 --- a/js/private/coverage/merger.bzl

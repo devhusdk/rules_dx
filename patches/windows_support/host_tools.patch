@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#19
+Why: Opt-in `host_tools` tag keeps the MSVC compiler tools and Windows SDK `bin` (upstream: hermeticbuild/windows_support#19, which now proposes an opt-in `include_binaries`). Consumers get this patch through `@dx_windows_support`, which the `cc` extension loads; `override_repo` points `@llvm`'s `@msvc_runtime` at `@dx_msvc_runtime` and its `@windows_sdk` at `@dx_windows_sdk`.
 diff -ruN a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/private/extensions/msvc_runtime.BUILD.bazel
 --- a/windows/private/extensions/msvc_runtime.BUILD.bazel
 +++ b/windows/private/extensions/msvc_runtime.BUILD.bazel
@@ -158,7 +159,7 @@ diff -ruN a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extens
 diff -ruN a/windows/private/extensions/windows_sdk.BUILD.bazel b/windows/private/extensions/windows_sdk.BUILD.bazel
 --- a/windows/private/extensions/windows_sdk.BUILD.bazel
 +++ b/windows/private/extensions/windows_sdk.BUILD.bazel
-@@ -189,3 +189,14 @@
+@@ -179,6 +179,17 @@
          allow_empty = True,
      ),
  )
@@ -173,6 +174,9 @@ diff -ruN a/windows/private/extensions/windows_sdk.BUILD.bazel b/windows/private
 +    )
 +    for host in ("x64", "arm64")
 +]
+ 
+ subdirectory(
+     name = "winsdk_um_lib_x64",
 diff -ruN a/windows/private/extensions/windows_sdk.bzl b/windows/private/extensions/windows_sdk.bzl
 --- a/windows/private/extensions/windows_sdk.bzl
 +++ b/windows/private/extensions/windows_sdk.bzl

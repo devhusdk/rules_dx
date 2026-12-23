@@ -62,13 +62,20 @@ pub(in crate::host) fn scan() -> Processes {
     )
 }
 
-pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Processes {
-    let own_dir = proc_root.join("self");
-    if !fs::read_link(own_dir.join("ns").join("pid"))
+pub(in crate::host) fn sees_host_processes() -> bool {
+    in_pid_namespace(Path::new("/proc"), INIT_PID_NAMESPACE.as_ref())
+}
+
+fn in_pid_namespace(proc_root: &Path, whole: &OsStr) -> bool {
+    fs::read_link(proc_root.join("self").join("ns").join("pid"))
         .is_ok_and(|namespace| namespace.as_os_str() == whole)
-    {
+}
+
+pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Processes {
+    if !in_pid_namespace(proc_root, whole) {
         return Processes::unknown();
     }
+    let own_dir = proc_root.join("self");
     let Ok(own_mountinfo) = fs::read_to_string(own_dir.join("mountinfo")) else {
         return Processes::unknown();
     };

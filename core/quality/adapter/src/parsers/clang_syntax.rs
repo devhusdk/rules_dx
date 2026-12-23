@@ -1,4 +1,6 @@
-use super::common::{FileFinding, ParseError, code_name, finding, lines};
+use alloc::collections::BTreeMap;
+
+use super::common::{FileFinding, ParseError, as_text, finding, lines, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -31,6 +33,27 @@ pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSever
         severity,
         line.get(at.saturating_add(word)..)?,
     ))
+}
+
+#[derive(Default)]
+pub(super) struct Includes<'input> {
+    known: BTreeMap<&'input str, Vec<(&'input str, u64)>>,
+    pending: Vec<(&'input str, u64)>,
+}
+
+impl<'input> Includes<'input> {
+    pub(super) fn read(&mut self, line: &'input str) -> bool {
+        let entry = include_entry(line);
+        self.pending.extend(entry);
+        entry.is_some()
+    }
+
+    pub(super) fn of(&mut self, file: &'input str) -> &[(&'input str, u64)] {
+        if !self.pending.is_empty() {
+            drop(self.known.insert(file, core::mem::take(&mut self.pending)));
+        }
+        self.known.get(file).map(Vec::as_slice).unwrap_or_default()
+    }
 }
 
 pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
@@ -72,7 +95,14 @@ pub(super) fn locate<'input>(
         outer,
         outer_line,
         1,
-        format!("{relative}:{line_no}:{column}: {message}"),
+        format!(
+            "{}: {message}",
+            TextPosition {
+                column,
+                line: line_no
+            }
+            .shown_in(relative)
+        ),
     ))
 }
 
@@ -94,18 +124,16 @@ pub fn parse_clang_syntax(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "clang_syntax";
     let mut findings = Vec::new();
-    let mut chain: Vec<(&str, u64)> = Vec::new();
-    let text = lines(TOOL, stderr)?;
-    for line in text.iter().copied() {
-        if let Some(entry) = include_entry(line) {
-            chain.push(entry);
+    let mut includes = Includes::default();
+    for line in lines(TOOL, stderr)? {
+        if includes.read(line) {
             continue;
         }
         let Some((raw_file, raw_line_no, raw_column, raw_severity, raw_message)) = diagnostic(line)
         else {
             continue;
         };
-        let included_from = core::mem::take(&mut chain);
+        let included_from = includes.of(raw_file);
         let Some(severity) = raw_severity else {
             continue;
         };
@@ -114,7 +142,7 @@ pub fn parse_clang_syntax(
             raw_line_no,
             raw_column,
             raw_message,
-            &included_from,
+            included_from,
             files,
         ) else {
             continue;
@@ -133,37 +161,8 @@ pub fn parse_clang_syntax(
             ColumnEncoding::Utf8,
         ));
     }
-    if findings.is_empty() && code != Some(0i32) {
-        return Err(ParseError::shape(
-            TOOL,
-            format!(
-                "exit {} with no diagnostics (stderr: {})",
-                code_name(code),
-                unplaced_stderr(&text)
-            ),
-        ));
-    }
+    require_error(TOOL, &findings, code, as_text(TOOL, stderr)?)?;
     Ok(findings)
-}
-
-fn unplaced_stderr(text: &[&str]) -> String {
-    const SHOWN: usize = 20;
-    let kept: Vec<&str> = text
-        .iter()
-        .map(|line| line.trim())
-        .filter(|line| !line.is_empty())
-        .collect();
-    let shown = kept
-        .iter()
-        .take(SHOWN)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" | ");
-    match kept.len() {
-        0 => "empty".to_owned(),
-        n if n > SHOWN => format!("{shown} | ... {} more lines", n.saturating_sub(SHOWN)),
-        _ => shown,
-    }
 }
 
 #[cfg(test)]
@@ -191,21 +190,24 @@ mod tests {
     }
 
     #[test]
-    fn failing_exit_without_a_diagnostic_is_an_error() {
-        assert!(parse_clang_syntax(b"", Some(1i32), &[FILE]).err().is_some());
-        let err = parse_clang_syntax(
-            b"clang: error: no such file or directory: 'x.c'\n",
-            Some(1i32),
-            &[FILE],
-        )
-        .expect_err("driver error");
-        assert!(
-            err.to_string()
-                .contains("exit 1 with no diagnostics (stderr: clang: error: no such file or directory: 'x.c')"),
-            "{err}"
-        );
-        let empty = parse_clang_syntax(b"", Some(1i32), &[FILE]).expect_err("no output");
-        assert!(empty.to_string().contains("(stderr: empty)"), "{empty}");
+    fn failing_exit_without_a_located_error_shows_the_output() {
+        let driver = "clang: error: no such file or directory: 'x.c'";
+        let warning = "cc/a.c:5:7: warning: unused variable 'y' [-Wunused-variable]";
+        let foreign = "other/b.h:1:1: error: boom";
+        for (text, shown) in [
+            (String::new(), "exit 1"),
+            (format!("{driver}\n"), driver),
+            (format!("{warning}\n{driver}\n"), driver),
+            (
+                format!("{warning}\n{foreign}\n1 warning and 1 error generated.\n"),
+                foreign,
+            ),
+        ] {
+            let message = parse_clang_syntax(text.as_bytes(), Some(1i32), &[FILE])
+                .expect_err("a failed run")
+                .to_string();
+            assert!(message.contains(shown), "{message}");
+        }
         let actual = parse_clang_syntax(b"", Some(0i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -251,6 +253,15 @@ mod tests {
         let gcc = "In file included from dep/b.h:1,\n                 from cc/a.c:7:\ndep/c.h:2:5: warning: w [-Wx]\n";
         let found_gcc = parse_clang_syntax(gcc.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(found_gcc[0].finding.start.line, 7);
+    }
+
+    #[test]
+    fn a_later_diagnostic_in_the_same_header_keeps_the_including_unit() {
+        let text = "In file included from cc/a.c:7:\ndep/b.h:2:5: warning: w [-Wx]\ndep/b.h:9:1: error: boom\ncc/a.c:8:1: error: main\ndep/b.h:12:1: error: again\n";
+        let found = parse_clang_syntax(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
+        let lines: Vec<u64> = found.iter().map(|entry| entry.finding.start.line).collect();
+        assert_eq!(lines, [7, 7, 8, 7]);
+        assert_eq!(found[1].finding.message, "dep/b.h:9:1: boom");
     }
 
     #[test]

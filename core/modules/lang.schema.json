@@ -3,7 +3,7 @@
   "title": "rules_dx language manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "title", "family", "ecosystems", "manifests", "lockfiles", "tools", "platforms", "pins", "entry_points"],
+  "required": ["name", "title", "family", "ecosystems", "manifests", "lockfiles", "tools", "platforms", "pins"],
   "properties": {
     "$schema": {"type": "string"},
     "name": {"type": "string"},
@@ -19,10 +19,16 @@
       "minProperties": 1,
       "additionalProperties": {"type": "string", "minLength": 1}
     },
+    "unmanaged_manifests": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "setup": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "build_settings": {"type": "boolean"},
         "cc_toolchains": {"type": "boolean"},
         "licenses": {
           "type": "array",
@@ -81,8 +87,20 @@
         "windows_x86_64": {"type": "string", "minLength": 1}
       }
     },
+    "limits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "reason"],
+        "properties": {
+          "title": {"type": "string", "minLength": 1},
+          "platforms": {"$ref": "#/$defs/strings"},
+          "reason": {"type": "string", "minLength": 1}
+        }
+      }
+    },
     "pins": {"$ref": "#/$defs/strings"},
-    "entry_points": {"$ref": "#/$defs/strings"},
     "quality": {
       "type": "object",
       "additionalProperties": false,
@@ -94,9 +112,8 @@
         "defaults": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["audit", "format", "lint", "typecheck"],
+          "required": ["format", "lint", "typecheck"],
           "properties": {
-            "audit": {"$ref": "#/$defs/strings"},
             "format": {"$ref": "#/$defs/strings"},
             "lint": {"$ref": "#/$defs/strings"},
             "typecheck": {"$ref": "#/$defs/strings"}
@@ -105,7 +122,17 @@
         "file_extensions": {"$ref": "#/$defs/strings"},
         "file_names": {"$ref": "#/$defs/strings"},
         "aspect_yaml_keys": {"$ref": "#/$defs/strings"},
+        "source_edges": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/strings"}
+        },
         "licenses": {"$ref": "#/$defs/strings"},
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["format", "lint", "typecheck"]}
+        },
         "aspects": {"$ref": "#/$defs/commands"}
       }
     },
@@ -197,7 +224,7 @@
     "docs": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bzl", "file_extensions", "aspects"],
+      "required": ["bzl"],
       "properties": {
         "bzl": {"type": "string", "minLength": 1},
         "file_extensions": {"$ref": "#/$defs/strings"},

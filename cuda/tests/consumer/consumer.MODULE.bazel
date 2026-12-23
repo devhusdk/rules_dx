@@ -2,6 +2,17 @@
 module(name = "my_project")
 
 bazel_dep(name = "rules_dx", version = "0.0.3")
+
 include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
-dx_licenses.accept(ids = ["cuda-eula", "visual-studio-build-tools"], terms_sha256 = {"cuda-eula": "7f8060137f1180eecd8535ced5c465efe9296520bbbd557c000c2973834d8719", "visual-studio-build-tools": "3a6b4f656ef527d164dc7d0ba1410752c1d147f2c430c1f59ddc86cc16d3a64f"})
+dx_licenses.accept(
+    ids = [
+        "cuda-eula",
+        "visual-studio-build-tools",
+    ],
+    terms_sha256 = {
+        "cuda-eula": "7f8060137f1180eecd8535ced5c465efe9296520bbbd557c000c2973834d8719",
+        "visual-studio-build-tools": "3a6b4f656ef527d164dc7d0ba1410752c1d147f2c430c1f59ddc86cc16d3a64f",
+    },
+)

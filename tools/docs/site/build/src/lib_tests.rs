@@ -440,6 +440,7 @@ fn stage_appends_the_api_summary_to_a_read_only_summary() {
     let mut readonly = fs::metadata(&summary).expect("a summary").permissions();
     readonly.set_readonly(true);
     fs::set_permissions(&summary, readonly).expect("a read-only summary");
+    dx_test_scratch::obey_permissions();
     let options = Options {
         book: write(&dir, "book.toml", "[book]\n"),
         summary,

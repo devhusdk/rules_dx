@@ -56,6 +56,7 @@ cc_test(
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
+    size = "small",
     entries = [
         "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
         "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
@@ -83,6 +84,7 @@ capnproto_rust_library(
 
 codegen_shard_argv_test(
     name = "base_rs_shard_argv_test",
+    size = "small",
     entries = [
         "gen/capnproto/tests/fixtures/base/common_capnp.rs|gen||capnproto/tests/base_rs_generated_capnp_rs/capnproto/tests/fixtures/base/common_capnp.rs",
     ],
@@ -94,6 +96,7 @@ codegen_shard_argv_test(
 
 codegen_shard_argv_test(
     name = "api_rs_shard_argv_test",
+    size = "small",
     entries = [
         "gen/capnproto/tests/fixtures/api/kind_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/kind_capnp.rs",
         "gen/capnproto/tests/fixtures/api/shape_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/shape_capnp.rs",
@@ -124,6 +127,7 @@ java_test(
 
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
+    size = "small",
     entries = [
         "gen/capnproto/tests/fixtures/api/api.srcjar|gen||capnproto/tests/fixtures/api/_capnp_java/api.srcjar",
         "gen/capnproto/tests/fixtures/base/base.srcjar|gen||capnproto/tests/fixtures/base/_capnp_java/base.srcjar",
@@ -159,7 +163,7 @@ capnp_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -167,6 +171,7 @@ real_source_target(
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
@@ -178,13 +183,6 @@ rust_test(
         ":base_rs",
         "//capnproto:runtime_rust",
     ],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

@@ -20,6 +20,7 @@ go_library(
 
 go_test(
     name = "treesitter_test",
+    size = "small",
     srcs = ["treesitter_test.go"],
     embed = [":treesitter"],
     deps = ["@com_github_odvcencio_gotreesitter//grammars/java"],

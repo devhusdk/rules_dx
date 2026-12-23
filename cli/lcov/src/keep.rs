@@ -4,7 +4,8 @@ pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in lcov.lines() {
-        if let Some(path) = line.strip_prefix("SF:") {
+        if let Some(spelled) = line.strip_prefix("SF:") {
+            let path = spelled.replace('\\', "/");
             let found = sources.iter().find(|src| path == **src).or_else(|| {
                 sources
                     .iter()

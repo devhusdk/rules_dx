@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
@@ -12,46 +12,26 @@ visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conform
 TOOLS = {
     "scalac": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "scala",
-        "split_typecheck": True,
     },
     "scalafix": {
         "capabilities": ["lint"],
-        "config": real_config_flag("//config:config_scalafix"),
-        "engine": "split",
+        "jvm_entry": "scalafix.cli.Cli.main",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "scala",
+        "resources": "jvm_lint",
     },
     "scalafmt": {
         "capabilities": ["format"],
-        "config": real_config_flag("//config:config_scalafmt"),
-        "engine": "split",
         "kind": "file",
-        "resources": "heavy",
-        "shard": "scala",
+        "resources": "light",
     },
 }
 
 SHARD_SPECS = {
-    "real_scala_format": {
-        "capability": "format",
-        "doc": "Additive Scala format family aspect (scalafmt).",
-        "shard": "scala",
-    },
-    "real_scala_lint": {
-        "capability": "lint",
-        "doc": "Additive Scala lint family aspect (Scalafix; target-coupled via SemanticdbInfo and JavaInfo).",
-        "shard": "scala",
-    },
     "real_scala_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Scala typecheck family aspect (delegated scalac over Scala 2.13 and 3.3+ rules_scala targets).",
         "requires": [scalac_check_aspect],
-        "shard": "scala",
     },
 }
 
@@ -87,6 +67,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "scala",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [],

@@ -51,12 +51,14 @@ rust_test(
         "//deploy/private:release_demo_checksum",
         "//deploy/private:release_demo_config",
         "@consumer_archive_repo//:NOTICE.txt",
+        "@dx_prebuilt//dx:deploy_tool",
     ],
     env = {
         "DX_APP": "$(rootpath //deploy/private:release_demo_app_name)",
         "DX_ARCHIVE_CONFIG": "$(rootpath //deploy/private:release_demo_config)",
         "DX_ARCHIVE_PROGRAM": "$(rootpath //deploy/private:release_demo)",
         "DX_CHECKSUM": "$(rootpath //deploy/private:release_demo_checksum)",
+        "DX_DEPLOY_TOOL": "$(rootpath @dx_prebuilt//dx:deploy_tool)",
         "DX_GITHUB_CONFIG": "$(rootpath :identity_github_config)",
         "DX_GITHUB_PROGRAM": "$(rootpath :identity_github)",
         "DX_NOTICE": "$(rootpath @consumer_archive_repo//:NOTICE.txt)",
@@ -70,15 +72,9 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

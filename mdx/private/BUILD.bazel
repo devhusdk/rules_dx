@@ -3,11 +3,7 @@ load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//mdx:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//mdx:__subpackages__"])
 
 exports_files([
     "defs.bzl",
@@ -20,7 +16,7 @@ copy_to_bin(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

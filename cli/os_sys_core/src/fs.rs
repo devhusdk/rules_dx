@@ -9,6 +9,14 @@ use std::io;
 #[cfg(unix)]
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION;
+
+const OUTPUT_BASE_LOCK: &str = "lock";
+const OUTPUT_BASE_OWNER: &str = "DO_NOT_BUILD_HERE";
+const OUTPUT_BASE_REPOSITORIES: &str = "external";
+const REMOVED_REPOSITORIES: &str = "external.removed";
+const LOCK_ATTEMPTS: u32 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -169,19 +177,143 @@ where
 
 #[inline]
 pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bool {
+    remove_install_base_after_open(dir, remove, || {})
+}
+
+pub(crate) fn remove_install_base_after_open(
+    dir: &Path,
+    remove: impl FnOnce(&Path) -> bool,
+    opened: impl FnMut(),
+) -> bool {
     let mut name = dir.as_os_str().to_os_string();
     name.push(".lock");
     let lock = PathBuf::from(name);
-    let Ok(file) = File::options()
+    let Ok(Some(_held)) = lock_current_file(&lock, opened) else {
+        return false;
+    };
+    // Why: a Bazel command that waits for the lock of an install that stays must not hold a deleted file.
+    remove(dir) && (dir.exists() || std::fs::remove_file(&lock).is_ok())
+}
+
+fn lock_current_file(path: &Path, mut opened: impl FnMut()) -> io::Result<Option<File>> {
+    for _attempt in 0..LOCK_ATTEMPTS {
+        let file = open_lock_file(path)?;
+        opened();
+        if !try_lock_exclusive(&file)? {
+            return Ok(None);
+        }
+        if is_file_at(&file, path)? {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
+fn open_lock_file(path: &Path) -> io::Result<File> {
+    File::options()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(&lock)
+        .open(path)
+}
+
+fn is_file_at(file: &File, path: &Path) -> io::Result<bool> {
+    match identity_at(path) {
+        Ok(current) => Ok(current == identity(file)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(unix)]
+fn identity(file: &File) -> io::Result<(u64, u64)> {
+    file.metadata().map(|metadata| device_and_inode(&metadata))
+}
+
+#[cfg(unix)]
+fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
+    std::fs::metadata(path).map(|metadata| device_and_inode(&metadata))
+}
+
+#[cfg(unix)]
+fn device_and_inode(metadata: &std::fs::Metadata) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt as _;
+    (metadata.dev(), metadata.ino())
+}
+
+#[cfg(windows)]
+fn identity(file: &File) -> io::Result<(u64, u64)> {
+    handle_information(file).map(|info| (u64::from(info.dwVolumeSerialNumber), file_index(&info)))
+}
+
+#[cfg(windows)]
+fn identity_at(path: &Path) -> io::Result<(u64, u64)> {
+    identity(&File::open(path)?)
+}
+
+#[inline]
+pub fn lock_output_base(dir: &Path) -> io::Result<Option<File>> {
+    let lock = open_lock_file(&dir.join(OUTPUT_BASE_LOCK))?;
+    Ok(try_lock_exclusive(&lock)?.then_some(lock))
+}
+
+#[inline]
+pub fn empty_output_base(
+    dir: &Path,
+    unused: impl FnOnce() -> bool,
+    remove: impl Fn(&Path) -> bool,
+) -> bool {
+    if is_link(dir) {
+        return false;
+    }
+    match lock_output_base(dir) {
+        Ok(Some(_lock)) => unused() && remove_contents(dir, remove),
+        Ok(None) => false,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    }
+}
+
+fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
+    let mut emptied = set_repositories_aside(dir, &remove);
+    let Ok(entries) = std::fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>)
     else {
         return false;
     };
-    try_lock_exclusive(&file).unwrap_or(false) && remove(dir) && std::fs::remove_file(&lock).is_ok()
+    for entry in entries {
+        let name = entry.file_name();
+        if [
+            OUTPUT_BASE_LOCK,
+            OUTPUT_BASE_OWNER,
+            OUTPUT_BASE_REPOSITORIES,
+        ]
+        .iter()
+        .any(|kept| name == *kept)
+        {
+            continue;
+        }
+        let path = entry.path();
+        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove(&path)
+        } else {
+            remove_entry(&path)
+        };
+    }
+    emptied && remove_entry(&dir.join(OUTPUT_BASE_OWNER))
+}
+
+fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> bool) -> bool {
+    let removed = dir.join(REMOVED_REPOSITORIES);
+    (!removed.exists() || remove(&removed))
+        && std::fs::rename(dir.join(OUTPUT_BASE_REPOSITORIES), &removed)
+            .map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
+}
+
+fn remove_entry(path: &Path) -> bool {
+    let removed = std::fs::remove_file(path);
+    #[cfg(windows)]
+    let removed = removed.or_else(|_| std::fs::remove_dir(path));
+    removed.map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
@@ -190,7 +322,8 @@ const SET_LOCK: libc::c_int = libc::F_OFD_SETLK;
 const SET_LOCK: libc::c_int = libc::F_SETLK;
 
 #[cfg(unix)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
     let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_type = short(libc::F_WRLCK)?;
@@ -208,38 +341,12 @@ pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
 }
 
 #[cfg(windows)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),
         Err(std::fs::TryLockError::WouldBlock) => Ok(false),
         Err(std::fs::TryLockError::Error(error)) => Err(error),
-    }
-}
-
-#[inline]
-pub fn make_writable(path: &Path) {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_symlink() {
-        return;
-    }
-    #[cfg(unix)]
-    let applied = {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mut permissions = metadata.permissions();
-        permissions.set_mode(permissions.mode() | 0o700);
-        std::fs::set_permissions(path, permissions).is_ok()
-    };
-    #[cfg(windows)]
-    let applied = clear_readonly(path);
-    if !applied && !metadata.is_dir() {
-        return;
-    }
-    if metadata.is_dir() {
-        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-            make_writable(&entry.path());
-        }
     }
 }
 
@@ -305,9 +412,8 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
     use std::os::windows::fs::OpenOptionsExt as _;
     use std::os::windows::io::AsRawHandle as _;
     use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo,
-        GetFileInformationByHandle, GetFileInformationByHandleEx,
+        FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo, GetFileInformationByHandleEx,
     };
     const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
 
@@ -328,18 +434,32 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
     if basic_ok == 0i32 {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: BY_HANDLE_FILE_INFORMATION is plain integers, so all zeroes is a valid value.
-    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { mem::zeroed() };
-    // SAFETY: handle stays open while file lives and info is a writable BY_HANDLE_FILE_INFORMATION.
-    let info_ok = unsafe { GetFileInformationByHandle(handle, &raw mut info) };
-    if info_ok == 0i32 {
-        return Err(io::Error::last_os_error());
-    }
+    let info = handle_information(&file)?;
     let ticks = u64::try_from(basic.ChangeTime).map_err(io::Error::other)?;
     Ok(Change {
         ctime_nanos: ticks.saturating_sub(UNIX_EPOCH_TICKS).saturating_mul(100),
-        file_id: (u64::from(info.nFileIndexHigh) << 32u32) | u64::from(info.nFileIndexLow),
+        file_id: file_index(&info),
     })
+}
+
+#[cfg(windows)]
+fn handle_information(file: &File) -> io::Result<BY_HANDLE_FILE_INFORMATION> {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows_sys::Win32::Storage::FileSystem::GetFileInformationByHandle;
+
+    // SAFETY: BY_HANDLE_FILE_INFORMATION is plain integers, so all zeroes is a valid value.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { core::mem::zeroed() };
+    // SAFETY: the handle stays open while file lives and info is a writable BY_HANDLE_FILE_INFORMATION.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &raw mut info) };
+    if ok == 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(info)
+}
+
+#[cfg(windows)]
+fn file_index(info: &BY_HANDLE_FILE_INFORMATION) -> u64 {
+    (u64::from(info.nFileIndexHigh) << 32u32) | u64::from(info.nFileIndexLow)
 }
 
 #[inline]
@@ -501,23 +621,6 @@ mod junction {
         }
         Ok(())
     }
-}
-
-#[cfg(windows)]
-fn clear_readonly(path: &Path) -> bool {
-    use std::os::windows::ffi::OsStrExt as _;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_READONLY, GetFileAttributesW, INVALID_FILE_ATTRIBUTES, SetFileAttributesW,
-    };
-
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: wide is NUL-terminated and outlives the call.
-    let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
-    if attributes == INVALID_FILE_ATTRIBUTES {
-        return false;
-    }
-    // SAFETY: wide is NUL-terminated and outlives the call.
-    unsafe { SetFileAttributesW(wide.as_ptr(), attributes & !FILE_ATTRIBUTE_READONLY) != 0i32 }
 }
 
 #[cfg(unix)]

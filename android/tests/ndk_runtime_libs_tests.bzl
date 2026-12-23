@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
-load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
+load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_TOOL_SUFFIX")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 

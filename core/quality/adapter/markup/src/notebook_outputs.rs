@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known_native, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known_native};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,28 +48,25 @@ pub fn parse_notebook_outputs(
                 tool: TOOL,
             });
         }
-        if parsed.line == 0 || parsed.column == 0 || parsed.cell == 0 {
+        if parsed.cell == 0 {
             return Err(ParseError::Shape {
-                detail: format!("zero position for {}", parsed.rule),
+                detail: format!("zero cell for {}", parsed.rule),
                 tool: TOOL,
             });
         }
         let checked = known_native(TOOL, files, &parsed.path)?;
-        let (start, end) = point(parsed.line, parsed.column);
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: parsed.rule,
-                message: parsed.message,
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            checked,
+            parsed.rule,
+            parsed.message,
+            ToolSeverity::Error,
+            TextPosition {
+                line: parsed.line,
+                column: parsed.column,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     if code == Some(0i32) && !findings.is_empty() {
         return Err(ParseError::Shape {
@@ -89,7 +86,6 @@ pub fn parse_notebook_outputs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_finding::TextPosition;
 
     const DIRTY: &str = "{\"path\":\"/w/a.ipynb\",\"cell\":2,\"line\":9,\"column\":4,\"rule\":\"cell-outputs\",\"message\":\"cell 2: code cell has saved outputs\"}\n";
 

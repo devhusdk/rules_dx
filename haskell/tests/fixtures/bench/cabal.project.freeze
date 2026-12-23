@@ -1,5 +1,6 @@
 active-repositories: hackage.haskell.org:merge
-constraints: any.ansi-terminal ==1.1.5,
+constraints: any.Win32 ==2.14.2.1,
+             any.ansi-terminal ==1.1.5,
              ansi-terminal -example,
              any.ansi-terminal-types ==1.1.3,
              any.array ==0.5.8.0,

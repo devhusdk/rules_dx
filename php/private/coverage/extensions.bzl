@@ -1,6 +1,6 @@
 """Module extension for the PHP coverage runtimes: the Windows coverage PHP and the PCOV source build."""
 
-load("//php/private/toolchain:archives.bzl", "php_archive")
+load("//core:pinned_archive.bzl", "pinned_archive")
 load(":repos.bzl", "COVERAGE_PREFIX", "php_coverage_runtime")
 
 visibility(["//php"])
@@ -22,6 +22,10 @@ def _conda_info(inner):
     """Returns the conda package's metadata archive beside its pkg- one, the only part that holds PHP's licence."""
     return "info-" + inner.removeprefix("pkg-")
 
+def _conda_version(inner):
+    """Returns the version in the name of a conda package's pkg-<name>-<version>-<build> archive."""
+    return inner.split("-")[2]
+
 def _php_coverage_impl(mctx):
     pins = json.decode(mctx.read(Label("//php:pins.json")))
     pcov = pins["pcov"]
@@ -33,8 +37,9 @@ def _php_coverage_impl(mctx):
             php = json.encode(coverage["php"]),
         )
     for cell, headers in sorted(pins["headers"].items()):
-        php_archive(
+        pinned_archive(
             name = "dx_php_headers_" + cell,
+            build_version = _conda_version(headers["inner"]),
             files = {"BUILD.bazel": HEADERS_BUILD.format(includes = repr(_PHP_INCLUDES))},
             inner = [headers["inner"], _conda_info(headers["inner"])],
             license = "PHP-3.01",
@@ -44,8 +49,9 @@ def _php_coverage_impl(mctx):
             type = "zip",
             urls = headers["urls"],
         )
-    php_archive(
+    pinned_archive(
         name = "dx_php_pcre2",
+        build_version = _conda_version(pcre2["inner"]),
         files = {"BUILD.bazel": HEADERS_BUILD.format(includes = repr(["include"]))},
         inner = [pcre2["inner"]],
         license = "BSD-3-Clause",
@@ -55,8 +61,9 @@ def _php_coverage_impl(mctx):
         type = "zip",
         urls = pcre2["urls"],
     )
-    php_archive(
+    pinned_archive(
         name = "dx_php_pcov",
+        build_version = pcov["version"],
         files = {"BUILD.bazel": mctx.read(Label("//php/private:pcov.BUILD.bazel"))},
         license = "PHP-3.01",
         license_texts = ["pcov-" + pcov["version"] + "/LICENSE"],

@@ -1,14 +1,14 @@
 use super::{
-    ArtifactReader, BTreeMap, CODE_COVERAGE_EMPTY, CODE_NO_COVERAGE_COLLECTOR, Candidate, Evidence,
-    JunitCase, NoticeEvent, OutputMode, Path, ReportError, SOURCES_OUTPUT_GROUP, SourceManifest,
-    Summaries, TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, Write,
-    account_stream, attach_log, collect_output_account, emit_built, evidence_gap,
-    final_coverage_attempts, is_coverage_file, is_coverage_output, notice_event, outcome_for,
-    parse_cases, parse_source_manifest, read_or_record, result_where, stable_exec_path,
-    tally_cases, validate_lcov,
+    ArtifactReader, BTreeMap, Candidate, Evidence, JunitCase, NoticeEvent, OutputMode, Path,
+    ReportError, SOURCES_OUTPUT_GROUP, SourceManifest, Summaries, TestCase, TestEvents,
+    TestOutcome, TestResultFile, TestResultRecord, Write, account_stream, attach_log,
+    collect_output_account, emit_built, evidence_gap, final_coverage_attempts, is_coverage_file,
+    is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest,
+    read_or_record, result_where, stable_exec_path, tally_cases, validate_lcov,
 };
 use core::str;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::report_problems;
 use dx_source_stamp::par_map;
 use std::io;
@@ -333,10 +333,13 @@ pub(super) fn announce_empty_coverage(
     if output == OutputMode::Json {
         emit_built(
             out,
-            notice_event(&NoticeEvent::info(CODE_COVERAGE_EMPTY, message)),
+            notice_event(&NoticeEvent::info(NoticeCode::CoverageEmpty, message)),
         )
     } else {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_COVERAGE_EMPTY}: {message}\n"));
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {}: {message}\n", NoticeCode::CoverageEmpty.name()),
+        );
         Ok(())
     }
 }
@@ -370,12 +373,11 @@ pub(super) fn announce_no_collector(
         }
         for (language, count) in counts {
             let noun = if count == 1 { "test" } else { "tests" };
-            let message =
-                format!("skipped {count} {language} {noun}: no coverage collector (#7298)");
+            let message = format!("skipped {count} {language} {noun}: no coverage collector");
             if output == OutputMode::Json {
                 emit_built(
                     out,
-                    notice_event(&NoticeEvent::info(CODE_NO_COVERAGE_COLLECTOR, message)),
+                    notice_event(&NoticeEvent::info(ErrorCode::NoCoverageCollector, message)),
                 )?;
             } else {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -391,7 +393,7 @@ pub(super) fn announce_no_collector(
         for message in &messages {
             emit_built(
                 out,
-                dx_output::error_event(CODE_NO_COVERAGE_COLLECTOR, message, None, None, None),
+                dx_output::error_event(ErrorCode::NoCoverageCollector, message, None, None, None),
             )?;
         }
     } else {

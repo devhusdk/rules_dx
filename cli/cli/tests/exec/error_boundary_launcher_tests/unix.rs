@@ -1,15 +1,15 @@
-use super::{Consumer, JSON_MODES, Outcome, with_mode};
+use super::{Consumer, JSON_MODES, Outcome, assert_terminal_failure, with_mode};
 use crate::test_support::{closed_pipe, hang_up};
 use alloc::sync::Arc;
 use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
-use dx_testing::Drain;
+use dx_testing::{CommandExt as _, Drain};
 use std::fs;
 use std::io;
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
@@ -127,6 +127,34 @@ fn run_hung_up_after(
 }
 
 #[test]
+fn a_deleted_working_directory_is_named_before_any_bazel_call() {
+    let consumer = Consumer::new();
+    let gone = consumer.workspace().join("gone");
+    for (flags, env) in JSON_MODES {
+        fs::create_dir_all(&gone).expect("working directory");
+        let dx = consumer.command(&with_mode(&["build", "//..."], flags), env, true);
+        let output = Command::new("/bin/sh")
+            .args(["-c", "/bin/rmdir \"$0\" && exec \"$@\""])
+            .arg(&gone)
+            .arg(dx.get_program())
+            .args(dx.get_args())
+            .env_clear()
+            .envs(dx.get_envs().filter_map(|(key, value)| Some((key, value?))))
+            .current_dir(&gone)
+            .run_output()
+            .expect("dx runs");
+        let outcome = Outcome {
+            bazel: consumer.bazel_calls(),
+            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            out: String::from_utf8(output.stdout).expect("stdout"),
+            status: output.status,
+        };
+        assert_terminal_failure(&outcome, "unreadable_working_directory", "input", 2);
+        assert!(outcome.bazel.is_empty(), "{}", outcome.context());
+    }
+}
+
+#[test]
 fn cancellation_ends_without_a_failure_event() {
     let consumer = Consumer::new();
     for signo in [SIGINT, SIGTERM] {
@@ -156,7 +184,7 @@ fn cancellation_ends_without_a_failure_event() {
 #[test]
 fn a_stopped_test_run_claims_no_results() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for signo in [SIGINT, SIGTERM] {
         fs::create_dir_all(results.parent().expect("dir")).expect("dir");

@@ -9,5 +9,13 @@ name = "appimage_arm64_test"
 path = "appimage_arm64_test.rs"
 
 [[test]]
+name = "appimage_hosts_test"
+path = "appimage_hosts_test.rs"
+
+[[test]]
 name = "appimage_test"
 path = "appimage_test.rs"
+
+[[test]]
+name = "appimage_tree_test"
+path = "appimage_tree_test.rs"

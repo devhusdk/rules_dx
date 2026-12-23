@@ -3,6 +3,7 @@
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("//apple/private/bundle:defs.bzl", "display")
 load("//apple/private/xcode:launcher.bzl", "APPLE_OPS_LAUNCHER_ATTRS", "apple_ops_launcher")
+load("//apple/private/xcode:version.bzl", "xcode_transition")
 load(":validate.bzl", "macos_bundle_errors")
 
 visibility(["//apple", "//apple/tests"])
@@ -29,6 +30,7 @@ def _launcher_impl(ctx):
 _launcher = rule(
     implementation = _launcher_impl,
     doc = "A launcher that signs or notarizes one macOS app.",
+    cfg = xcode_transition,
     attrs = {
         "app": attr.label(doc = "The macOS application.", mandatory = True),
         "op": attr.string(doc = "The operation: codesign or notarize.", mandatory = True, values = _MACROS.keys()),

@@ -12,7 +12,7 @@ pub mod host;
 #[cfg(unix)]
 pub mod job;
 #[cfg(windows)]
-pub use dx_os_sys_core::job_object;
+pub use dx_tool_sys::job_object;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(windows)]
@@ -26,7 +26,7 @@ pub mod spawn;
 #[cfg(unix)]
 pub mod tty;
 #[cfg(windows)]
-pub use dx_os_sys_core::win32;
+pub use dx_tool_sys::win32;
 
 pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
 

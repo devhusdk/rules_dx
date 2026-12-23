@@ -28,7 +28,7 @@ def _declare_jars(jars):
                 name = jar.repo,
                 downloaded_file_path = jar.asset,
                 sha256 = jar.sha256,
-                urls = [jar.url],
+                urls = jar.urls,
             )
 
 def declare_downloads(assets):
@@ -42,12 +42,12 @@ def declare_downloads(assets):
                 downloaded_file_path = asset.exe,
                 executable = asset.executable,
                 sha256 = asset.sha256,
-                urls = [asset.url],
+                urls = asset.urls,
             )
 
 _BUNDLE_BUILD = """filegroup(
     name = "files",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "WORKSPACE"]),
+    srcs = glob(["**"], exclude = ["**/__pycache__/**", "BUILD.bazel", "REPO.bazel", "WORKSPACE"]),
     visibility = ["//visibility:public"],
 )
 """
@@ -62,7 +62,7 @@ def _declare_bundles(assets):
                 build_file_content = _BUNDLE_BUILD,
                 sha256 = asset.sha256,
                 type = "tar.gz",
-                urls = [asset.url],
+                urls = asset.urls,
             )
 
 def _dx_prebuilt_impl(module_ctx):
@@ -78,6 +78,7 @@ def _dx_prebuilt_impl(module_ctx):
     _declare_bundles(hub.bundles)
     hub_repo(name = "dx_prebuilt", files = hub.files)
     return module_ctx.extension_metadata(
+        facts = hub.facts,
         reproducible = True,
         root_module_direct_deps = ["dx_prebuilt"] if plan.root else [],
         root_module_direct_dev_deps = [],

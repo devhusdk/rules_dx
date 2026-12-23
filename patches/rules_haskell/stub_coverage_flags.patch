@@ -1,0 +1,33 @@
+GHC compiles the C stubs that hpc generates with the cc toolchain's coverage flags. The objects then name GHC's temporary directory (/tmp/ghc<pid>_0/*.gcda), which differs between builds, and the program writes .gcda files there on exit. No .gcno file is kept, so the data is never read. Leave the coverage features out of the compile flags and keep them for linking, because an instrumented cc_library needs the profile runtime.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -94,12 +94,26 @@
+         requested_features = ctx.features,
+         unsupported_features = ctx.disabled_features + unsupported_features,
+     )
++
++    # No .gcno file is an output, so C coverage of what GHC compiles can't be
++    # read. The coverage flags would only put GHC's temporary directory into the
++    # objects of its C stubs, as the place to write .gcda files to.
++    compile_feature_configuration = cc_common.configure_features(
++        ctx = real_ctx,
++        cc_toolchain = cc_toolchain,
++        requested_features = ctx.features,
++        unsupported_features = ctx.disabled_features + unsupported_features + [
++            "coverage",
++            "gcc_coverage_map_format",
++            "llvm_coverage_map_format",
++        ],
++    )
+     compile_variables = cc_common.create_compile_variables(
+-        feature_configuration = feature_configuration,
++        feature_configuration = compile_feature_configuration,
+         cc_toolchain = cc_toolchain,
+     )
+     compiler_flags = cc_common.get_memory_inefficient_command_line(
+-        feature_configuration = feature_configuration,
++        feature_configuration = compile_feature_configuration,
+         action_name = C_COMPILE_ACTION_NAME,
+         variables = compile_variables,
+     )

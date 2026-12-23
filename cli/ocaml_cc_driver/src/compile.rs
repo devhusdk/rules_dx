@@ -1,4 +1,4 @@
-use crate::dune::encode_prefix;
+use crate::dune::{FIXED_LIBRARY_DEFAULT, encode_prefix};
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -19,15 +19,37 @@ pub(crate) fn prefix_map(existing: Option<String>, cwd: &Path) -> String {
     }
 }
 
-pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
+pub(crate) fn drivers_dir(argv0: &OsStr) -> &Path {
+    Path::new(argv0).parent().unwrap_or_else(|| Path::new(""))
+}
+
+pub(crate) fn split_env(args: Vec<OsString>) -> (Vec<(String, String)>, Vec<OsString>) {
+    let mut rest = args.into_iter().peekable();
+    let mut vars = Vec::new();
+    while let Some((name, value)) = rest
+        .peek()
+        .and_then(|arg| arg.to_str()?.strip_prefix("--env=")?.split_once('='))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    {
+        vars.push((name, value));
+        let _parsed = rest.next();
+    }
+    (vars, rest.collect())
+}
+
+pub(crate) fn run(argv0: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let compiler = env::var_os("DX_OCAML_COMPILER")
         .ok_or_else(|| format!("{NAME}: DX_OCAML_COMPILER is not set"))?;
     let cwd =
         env::current_dir().map_err(|error| format!("{NAME}: no working directory: {error}"))?;
     let map = prefix_map(env::var("BUILD_PATH_PREFIX_MAP").ok(), &cwd);
+    let (vars, args) = split_env(args);
     let exit = run_command_streamed(
         Command::new(&compiler)
+            .args(FIXED_LIBRARY_DEFAULT)
             .args(args)
+            .envs(vars)
+            .env("PATH", drivers_dir(argv0))
             .env("BUILD_PATH_PREFIX_MAP", map),
     )
     .map_err(|error| format!("{NAME}: cannot run {}: {error}", compiler.to_string_lossy()))?;

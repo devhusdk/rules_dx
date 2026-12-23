@@ -1,17 +1,18 @@
 """Conformance suite: one language's build, test, coverage, lint, format and lock checks over a fixture."""
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DxProfileToolsInfo")
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
-load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
@@ -141,7 +142,7 @@ def _case(name, runner, data, env, **kwargs):
         args = ["--ignored", "--exact", CASE_FILTER],
         data = data,
         env = env,
-        **kwargs
+        **kwargs,
     )
 
 def dx_cross_case(name, subject, platform, **kwargs):
@@ -154,7 +155,7 @@ def dx_cross_case(name, subject, platform, **kwargs):
             "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % subject,
             "DX_CONFORMANCE_TEXT": platform,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _env(mode, subject, text, pattern):
@@ -163,16 +164,6 @@ def _env(mode, subject, text, pattern):
         "DX_CONFORMANCE_PATTERN": pattern,
         "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % subject,
         "DX_CONFORMANCE_TEXT": text,
-    }
-
-COVERAGE_INSTRUMENTATION_FILTER = "^//"
-
-def coverage_subject_settings():
-    """Returns the build settings of a coverage subject."""
-    return {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
     }
 
 def _coverage_transition_impl(_settings, _attr):
@@ -375,7 +366,7 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
             DX_CONFORMANCE_TEXT = covered_source,
         ),
         size = size,
-        **kwargs
+        **kwargs,
     )
     _coverage_subject(
         name = name + "_subject",
@@ -394,7 +385,7 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
             DX_CONFORMANCE_TEXT = covered_source,
         ),
         size = size,
-        **kwargs
+        **kwargs,
     )
 
 def _quality_kinds(lang, quality, not_applicable):
@@ -440,7 +431,7 @@ def _quality_case(name, lang, kind, mode, fixture, source, text, subject_rule, s
         },
         size = size,
         target_compatible_with = compatible,
-        **kwargs
+        **kwargs,
     )
 
 def _lint_text(quality, kind):
@@ -515,8 +506,28 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             kwargs,
         )
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms:", size = "small", **kwargs):
-    """Declares the conformance tests of one language."""
+def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
+    """Checks that the test subject fails and prints text."""
+    _coverage_off_subject(
+        name = name + "_subject",
+        subject = subject,
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
+    _case(
+        name = name,
+        runner = _RUNNER,
+        data = [":" + name + "_subject"],
+        env = _env("fail", ":" + name + "_subject", text, "{case}"),
+        size = size,
+        **kwargs,
+    )
+
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+    """Declares the conformance tests of one language.
+
+    cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
+    """
     if lang not in LANGS:
         fail("unknown lang %r" % lang)
     if _all_pending(lang):
@@ -601,10 +612,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
                 name = prefix + test,
                 runner = _CROSS_RUNNER,
                 data = _cross_select(lambda _target: [subject], []),
-                env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}),
+                env = _cross_select(lambda target: _env(mode, subject, cross_runfile_platforms.get(target, target), failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}),
                 size = size,
                 target_compatible_with = _compatible_with(lang, test, not_applicable) + cross_tests_compatible_with(runner = None),
-                **kwargs
+                **kwargs,
             )
             continue
         _case(
@@ -614,7 +625,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             env = _env(mode, subject, text, failing_pattern),
             size = size,
             target_compatible_with = _compatible_with(lang, test, not_applicable),
-            **kwargs
+            **kwargs,
         )
 
     _case(
@@ -624,7 +635,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         env = _env("coverage_off", ":" + prefix + "coverage_off_subject", covered_source, failing_pattern),
         size = size,
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
-        **kwargs
+        **kwargs,
     )
 
     if lock:
@@ -645,7 +656,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             },
             size = size,
             target_compatible_with = _compatible_with(lang, "lock_test", not_applicable),
-            **kwargs
+            **kwargs,
         )
 
     if runfiles:
@@ -664,5 +675,5 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             }) if "tree_only" in runfiles else {}),
             size = size,
             target_compatible_with = _compatible_with(lang, "runfiles_test", not_applicable),
-            **kwargs
+            **kwargs,
         )

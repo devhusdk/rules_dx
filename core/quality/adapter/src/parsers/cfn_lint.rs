@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, json_text, known_spelled, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, json_text, known_spelled};
+use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "cfn_lint";
 
@@ -7,18 +7,13 @@ const EXIT_ERROR: i32 = 2;
 const EXIT_WARNING: i32 = 4;
 const EXIT_INFO: i32 = 8;
 
-fn place(value: &serde_json::Value, key: &str) -> Result<(u64, u64), ParseError> {
-    let at = value
-        .get("Location")
-        .and_then(|location| location.get(key))
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing Location.{key}")))?;
+fn position(entry: &serde_json::Value, end: &str) -> TextPosition {
     let number = |name: &str| {
-        at.get(name)
+        entry
+            .pointer(&format!("/Location/{end}/{name}"))
             .and_then(serde_json::Value::as_u64)
-            .map(|number| number.max(1))
-            .ok_or_else(|| ParseError::shape(TOOL, format!("missing Location.{key}.{name}")))
     };
-    Ok((number("LineNumber")?, number("ColumnNumber")?))
+    TextPosition::reported(number("LineNumber"), number("ColumnNumber"))
 }
 
 #[inline]
@@ -84,14 +79,6 @@ pub fn parse_cfn_lint(
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing Message"));
         }
-        let (line, column) = place(entry, "Start")?;
-        let (start, _) = point(line, column);
-        let end = place(entry, "End")
-            .ok()
-            .map(|(end_line, end_column)| crate::TextPosition {
-                column: end_column,
-                line: end_line,
-            });
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -99,8 +86,8 @@ pub fn parse_cfn_lint(
                 rule_id: rule_id.to_owned(),
                 message: message.to_owned(),
                 severity,
-                start,
-                end,
+                start: position(entry, "Start"),
+                end: Some(position(entry, "End")),
                 suggestions: Vec::new(),
                 encoding: ColumnEncoding::Scalars,
                 related: Vec::new(),

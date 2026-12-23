@@ -129,7 +129,7 @@ func importNames(specs []resolve.ImportSpec) string {
 }
 
 func TestResolveSameNamedHeadersByPath(t *testing.T) {
-	l := NewLanguage().(*common.SingleLang)
+	l := NewLanguage().(*ccLang)
 	l.Before(context.Background())
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, lib := range []struct{ pkg, hdr string }{{"a", "config.h"}, {"b", "config.h"}, {"a/sub", "x.h"}} {

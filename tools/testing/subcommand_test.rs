@@ -9,6 +9,7 @@ mod tests {
         let output = Command::new(env_file("DX_SUBCOMMAND_BINARY"))
             .args(args)
             .current_dir(dir.path())
+            .env_remove("COVERAGE_DIR")
             .run_output()
             .expect("run the binary");
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();

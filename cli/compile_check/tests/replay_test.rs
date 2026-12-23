@@ -20,21 +20,16 @@ impl Env {
         read(&self.tmp.join(name))
     }
 
-    fn run(&self, name: &str, options: &[&str], steps: &[&[&str]]) -> i32 {
+    fn run(&self, name: &str, options: &[&str], step: &[&str]) -> i32 {
         let mut args = vec![
             self.path(&format!("{name}.log")),
             self.path(&format!("{name}.exit")),
         ];
         args.extend(options.iter().map(|&option| option.to_owned()));
         args.push("--".to_owned());
-        for (index, step) in steps.iter().enumerate() {
-            if index > 0 {
-                args.push("--dx-next--".to_owned());
-            }
-            args.push(self.me.clone());
-            args.push("--fake".to_owned());
-            args.extend(step.iter().map(|&part| part.to_owned()));
-        }
+        args.push(self.me.clone());
+        args.push("--fake".to_owned());
+        args.extend(step.iter().map(|&part| part.to_owned()));
         dx_compile_check::run_process(&args)
     }
 }
@@ -100,10 +95,10 @@ fn aliases(env: &Env) -> Result<(), String> {
             "a.b[1]*",
             "X",
         ],
-        &[&[
+        &[
             "File \"bazel-out/k8/bin/p/__obazl/M.ml\", line 2, a.b[1]* and aXb",
             "1",
-        ]],
+        ],
     );
     ensure_eq(
         &env.read("c.log")?,
@@ -124,7 +119,7 @@ fn appends(env: &Env) -> Result<(), String> {
             &[
                 "--append", "4", &flags_out, "--line", "-c", "--line", "-d e",
             ],
-            &[&["x", "0", &flags]],
+            &["x", "0", &flags],
         ),
         &0i32,
         "append exits 0",
@@ -146,7 +141,7 @@ fn appends(env: &Env) -> Result<(), String> {
     let _unused = env.run(
         "e",
         &["--append", "4", &none_out, "--line", "-c"],
-        &[&["x", "0", &missing]],
+        &["x", "0", &missing],
     );
     ensure_eq(
         &env.read("e.exit")?,
@@ -164,7 +159,7 @@ fn appends(env: &Env) -> Result<(), String> {
 fn scratch_replays(env: &Env) -> Result<(), String> {
     let dir = env.path("h/scratch");
     ensure_eq(
-        &env.run("h", &["--scratch", &dir], &[&["x", "0"]]),
+        &env.run("h", &["--scratch", &dir], &["x", "0"]),
         &0i32,
         "a scratch replay exits 0",
     )?;
@@ -177,7 +172,7 @@ fn scratch_replays(env: &Env) -> Result<(), String> {
 
     fs::write(env.tmp.join("blocker"), "").map_err(|error| format!("write blocker: {error}"))?;
     let blocked = env.path("blocker/scratch");
-    let _unused = env.run("i", &["--scratch", &blocked], &[&["step ran", "0"]]);
+    let _unused = env.run("i", &["--scratch", &blocked], &["step ran", "0"]);
     ensure_eq(
         &env.read("i.exit")?,
         &"2",
@@ -194,22 +189,18 @@ fn scratch_replays(env: &Env) -> Result<(), String> {
 
 fn basics(env: &Env) -> Result<(), String> {
     ensure_eq(
-        &env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
+        &env.run("a", &[], &["one", "3"]),
         &0i32,
         "the replay exits 0",
     )?;
-    ensure_eq(&env.read("a.exit")?, &"3", "status is the last exit code")?;
-    ensure_eq(&env.read("a.log")?, &"one\ntwo", "both steps log")?;
-
-    let _unused = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
-    ensure_eq(&env.read("b.exit")?, &"1", "first failure is the status")?;
-    ensure_eq(&env.read("b.log")?, &"one", "later steps do not run")?;
+    ensure_eq(&env.read("a.exit")?, &"3", "status is the exit code")?;
+    ensure_eq(&env.read("a.log")?, &"one", "the step logs")?;
     Ok(())
 }
 
 fn failures(env: &Env) -> Result<(), String> {
     ensure_eq(
-        &env.run("f", &["--bogus"], &[&["x", "0"]]),
+        &env.run("f", &["--bogus"], &["x", "0"]),
         &2i32,
         "unknown option must fail",
     )?;

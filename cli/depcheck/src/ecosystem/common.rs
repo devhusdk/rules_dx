@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use std::{fs, path::Path};
+use std::path::Path;
 
 use regex::Regex;
 use serde_json::Value;
@@ -7,12 +7,12 @@ use serde_json::Value;
 use crate::{DepInfo, DepcheckError, LockVersions};
 
 pub(crate) fn manifest_json(path: &Path) -> Result<Value, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)
 }
 
 pub(crate) fn lock_json(path: &Path) -> Result<Value, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     serde_json::from_str(&text).map_err(DepcheckError::LockJson)
 }
 
@@ -86,7 +86,7 @@ pub fn normalize_snake(name: &str) -> String {
 
 #[inline]
 pub fn parse_paren_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let pattern =
         Regex::new(r"^    ([A-Za-z0-9_.\-]+) \(([^)]+)\)").map_err(DepcheckError::LockRegex)?;
     let mut pkgs = BTreeMap::new();

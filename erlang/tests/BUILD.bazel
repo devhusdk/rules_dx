@@ -4,7 +4,7 @@ load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_wrapper_contract_tests")
+load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_nif_min_os_test", "erlang_wrapper_contract_tests")
 load(":elixirc_logs.bzl", "elixirc_logs")
 load(":elixirc_script_tests.bzl", "elixirc_script_test_suite")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
@@ -14,6 +14,11 @@ package(default_visibility = ["//visibility:private"])
 
 erlang_wrapper_contract_tests(
     name = "wrapper_contract_tests",
+    size = "small",
+)
+
+erlang_nif_min_os_test(
+    name = "nif_min_os_test",
     size = "small",
 )
 
@@ -46,7 +51,7 @@ erlang_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -120,8 +125,9 @@ dialyzer_plt(
 rebuilt_identical_test(
     name = "plt_identical_test",
     size = "small",
-    target = ":small_plt",
+    given_toolchains = ["coreutils"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":small_plt"],
 )
 
 elixirc_logs(
@@ -134,6 +140,7 @@ elixirc_logs(
 rebuilt_identical_test(
     name = "elixirc_logs_identical_test",
     size = "small",
-    target = ":warns_elixirc_logs",
+    given_toolchains = ["coreutils"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":warns_elixirc_logs"],
 )

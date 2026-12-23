@@ -2,11 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//haskell:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//haskell:__subpackages__"])
 
 exports_files([
     "bench_run.rs",
@@ -16,7 +12,7 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

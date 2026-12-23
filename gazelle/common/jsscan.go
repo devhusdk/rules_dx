@@ -55,6 +55,10 @@ func Scan(src []byte, add func(string)) {
 			if s := n.ChildByFieldName("source", lang); s != nil && !n.HasError() && s.Type(lang) == "string" {
 				emit(s)
 			}
+		case "import_type":
+			if s := firstNamed(n, lang); s != nil && s.Type(lang) == "string" {
+				emit(s)
+			}
 		case "call_expression":
 			if s := callSpec(n, src, lang); s != nil {
 				emit(s)
@@ -67,14 +71,23 @@ func Scan(src []byte, add func(string)) {
 func callSpec(n *treesitter.Node, src []byte, lang *ts.Language) *treesitter.Node {
 	fn := n.ChildByFieldName("function", lang)
 	args := n.ChildByFieldName("arguments", lang)
-	if fn == nil || args == nil || args.HasError() || args.NamedChildCount() != 1 {
+	if fn == nil || args == nil || args.HasError() {
 		return nil
 	}
 	if t := fn.Type(lang); t != "import" && (t != "identifier" || treesitter.Text(fn, src) != "require") {
 		return nil
 	}
-	if a := args.NamedChild(0); a.Type(lang) == "string" {
+	if a := firstNamed(args, lang); a != nil && a.Type(lang) == "string" {
 		return a
+	}
+	return nil
+}
+
+func firstNamed(n *treesitter.Node, lang *ts.Language) *treesitter.Node {
+	for i := range n.NamedChildCount() {
+		if c := n.NamedChild(i); c.Type(lang) != "comment" {
+			return c
+		}
 	}
 	return nil
 }

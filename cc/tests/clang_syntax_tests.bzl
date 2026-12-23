@@ -47,10 +47,10 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "CUDA: separated host flags keep their value from the next -Xcompiler argument",
                 [
                     _runs(argv, run)
-                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
-                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["--sysroot=/dev/null"]]
+                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-stdlib++-isystemlibcxx/include/c++/v1", "-Xcompiler", "-Xclang", "-Xcompiler", "-internal-externc-isystem", "-Xcompiler", "-Xclang", "-Xcompiler", "glibc/include", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
+                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["-stdlib++-isystemlibcxx/include/c++/v1"], ["-Xclang", "-internal-externc-isystem", "-Xclang", "glibc/include"], ["--sysroot=/dev/null"]]
                 ],
-                [True, True, True, True],
+                [True, True, True, True, True, True],
             ),
             expect_equal(
                 "CUDA: extra header directories become -isystem flags",
@@ -110,6 +110,16 @@ def clang_syntax_unit_tests(name, **kwargs):
             expect_equal(
                 "clang-tidy keeps the resource dir of the compile command",
                 [arg for arg in clang_tidy_argv("tidy", [_CLANG, "-resource-dir=r", "-c", "a.c"], "a.c", _LLVM, resource_dir = "t").argv if arg.startswith("-resource-dir")],
+                ["-resource-dir=r"],
+            ),
+            expect_equal(
+                "CUDA: clang-tidy gets its own resource dir when the compile command names none",
+                [arg for arg in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cuh"], "a.cuh", resource_dir = "t").argv if arg.startswith("-resource-dir")],
+                ["-resource-dir=t"],
+            ),
+            expect_equal(
+                "CUDA: clang-tidy keeps the resource dir of the compile command",
+                [arg for arg in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-resource-dir=r", "-c", "a.cu"], "a.cu", resource_dir = "t").argv if arg.startswith("-resource-dir")],
                 ["-resource-dir=r"],
             ),
             expect_equal(
@@ -316,5 +326,5 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "",
             ),
         ],
-        **kwargs
+        **kwargs,
     )

@@ -8,6 +8,7 @@ mod tests {
 
     const PREFIX: &str = "csharp:Dx.Fixture.Ledger:Dx.Fixture.Ledger.";
     const ACCOUNT: &str = "tools/docs/dotnet/fixture/csharp/ledger/Account.cs";
+    const ALIASES: &str = "tools/docs/dotnet/fixture/csharp/ledger/Aliases.cs";
 
     fn symbols<'shard>(shard: &'shard DocIr, name: &str) -> Vec<&'shard Symbol> {
         let id = format!("{PREFIX}{name}");
@@ -101,6 +102,25 @@ mod tests {
             account.relations.as_ref().expect("relations").implements,
             vec![format!("{PREFIX}IAuditable")]
         );
+    }
+
+    #[test]
+    fn a_nullable_library_keeps_its_annotations_and_lines() {
+        let shard = shard("DX_FIXTURE_ALIASES_SHARD").unwrap();
+        for (name, signature, line) in [
+            ("Aliases.Find", "public static string? Find(string key)", 9),
+            ("Aliases.Echo", "public static string Echo(string key)", 18),
+            (
+                "Aliases.Last",
+                "public static string? Last(string? key)",
+                27,
+            ),
+        ] {
+            let found = symbol(&shard, name);
+            assert_eq!(found.signature_text, signature);
+            let source = found.source.as_ref().expect("a source");
+            assert_eq!((source.file.as_str(), source.line), (ALIASES, line));
+        }
     }
 
     #[test]

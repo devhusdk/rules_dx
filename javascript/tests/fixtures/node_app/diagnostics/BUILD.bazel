@@ -38,12 +38,14 @@ dx_diagnostics_test(
         "unformatted.ts",
         ":biome",
         "//:biome.json",
+        "//core/quality/configs/biome:config.json",
         "//javascript/private/quality/typescript:tsc",
     ],
     env = {
         "DX_BIOME": "$(rootpath :biome)",
         "DX_CLEAN": "$(rootpath clean.ts)",
         "DX_CONFIG": "$(rootpath //:biome.json)",
+        "DX_CONFIG_BASE": "$(rootpath //core/quality/configs/biome:config.json)",
         "DX_OTHER_CONFIG": "$(rootpath spaces/biome.json)",
         "DX_FORMAT": "$(rootpath unformatted.ts)",
         "DX_ISOLATED": "$(rootpath isolated_declarations.ts)",
@@ -76,11 +78,12 @@ dx_format_test(
         "{src}",
     ],
     config = "//:biome.json",
+    config_data = ["//core/quality/configs/biome:config.json"],
     tool = ":biome",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

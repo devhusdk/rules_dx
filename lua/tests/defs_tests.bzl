@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "target_test")
 load("//lua/private:defs.bzl", "LuaEntryInfo")
 load(
     "//lua/private:lua.bzl",
@@ -92,10 +92,10 @@ def lua_wrapper_contract_tests(name, **kwargs):
             ),
         ],
         file_classes = ["lua"],
-        **kwargs
+        **kwargs,
     )
 
-_COVERAGE_ON = {"//command_line_option:collect_code_coverage": True}
+_COVERAGE_ON = coverage_subject_settings()
 
 def _upstream_entry_impl(env, target):
     asserts.true(env, LuaEntryInfo in target, "the core lua_test returns LuaEntryInfo")

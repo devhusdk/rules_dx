@@ -1,0 +1,12 @@
+load("@rules_dx//qt:defs.bzl", "qt_cc_library")
+
+qt_cc_library(
+    name = "moc",
+    hdrs = ["panel.h"],
+    moc_hdrs = ["removed.h"],
+    modules = [
+        "core",
+        "quick",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -27,10 +27,18 @@ pub(crate) struct SharedBuild {
     main: PathBuf,
 }
 
+fn main_of(root: &Path) -> Option<PathBuf> {
+    let real = fs::canonicalize(main_checkout(root).ok()?).ok()?;
+    Some(dx_path::without_verbatim(&real))
+}
+
+pub(crate) fn is_slot(root: &Path) -> bool {
+    main_of(root).is_some_and(|main| !same_path(root, &main))
+}
+
 impl SharedBuild {
     pub(crate) fn of(root: &Path, cache: &Path) -> Option<Self> {
-        let real = fs::canonicalize(main_checkout(root).ok()?).ok()?;
-        let main = dx_path::without_verbatim(&real);
+        let main = main_of(root)?;
         let key = sha256_hex(main.as_os_str().as_encoded_bytes());
         Some(Self {
             dir: cache.join("source").join(key.get(..16).unwrap_or(&key)),

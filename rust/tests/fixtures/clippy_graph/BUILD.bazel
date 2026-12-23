@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
-load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "lint_shares_clippy_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics", "clippy_graph_test", "clippy_lint_flags_test", "lint_shares_clippy_test")
 
 package(
     default_testonly = True,
@@ -15,6 +15,7 @@ exports_files(
 
 rust_library(
     name = "base",
+    testonly = False,
     srcs = ["base.rs"],
     crate_name = "clippy_graph_base",
     crate_root = "base.rs",
@@ -80,6 +81,37 @@ clippy_graph_test(
     size = "small",
     target_under_test = ":mixed",
 )
+
+clippy_lint_flags_test(
+    name = "base_clippy_lint_flags_test",
+    size = "small",
+    flags = [
+        "-Dclippy::panic",
+        "-Dclippy::todo",
+        "-Dclippy::unwrap_used",
+        "-Dclippy::try_err",
+        "-Wclippy::exit",
+        "-Wclippy::use_self",
+    ],
+    target_under_test = ":base",
+)
+
+[
+    clippy_lint_flags_test(
+        name = crate + "_clippy_lint_flags_test",
+        size = "small",
+        flags = [
+            "-Dclippy::todo",
+            "-Dclippy::try_err",
+            "-Wclippy::use_self",
+        ],
+        target_under_test = ":" + crate,
+    )
+    for crate in [
+        "linted",
+        "linted_test",
+    ]
+]
 
 lint_binary(
     name = "linted_test_lint",

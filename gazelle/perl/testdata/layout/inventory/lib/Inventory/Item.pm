@@ -1,4 +1,4 @@
 package Inventory::Item;
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 1;

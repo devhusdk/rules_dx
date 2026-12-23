@@ -4,7 +4,7 @@ use super::fixtures::{
 };
 use super::plan_parse::bind_config;
 use super::tools::{NOTEBOOK_OUTPUTS, TAPLO};
-use quality_exec::schema::{Capture, Convergence, ParsePlan, Plan, Run, SCRATCH};
+use quality_exec::schema::{Capture, Convergence, ParsePlan, Plan, Run, SCRATCH, SCRATCH_JSON};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -239,6 +239,7 @@ fn a_notebook_the_tool_cannot_read_fails_the_plan() {
     for (tool, capability, text, refused) in [
         (&NOTEBOOK_OUTPUTS, "lint", "{ not json", true),
         (&NOTEBOOK_OUTPUTS, "lint", r_kernel.as_str(), false),
+        (&ruff, "format", "{ not json", true),
         (&ruff, "format", r_kernel.as_str(), true),
         (&ruff, "lint", r_kernel.as_str(), true),
         (&ruff, "lint", NOTEBOOK, false),
@@ -485,6 +486,18 @@ fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
         },
         PreflightCase {
             capability: "lint",
+            config: ("cfg/.cfnlintrc.yaml", ""),
+            files: &[("b.yaml", "plain: 1\n")],
+            flagged: &["b.yaml"],
+            outputs: Vec::new(),
+            tool: Tool {
+                class: "cloudformation",
+                file: "b.yaml",
+                id: "cfn_lint",
+            },
+        },
+        PreflightCase {
+            capability: "lint",
             config: (
                 "cfg/bound.kubeconform.json",
                 r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#,
@@ -571,6 +584,33 @@ fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
 }
 
 #[test]
+fn planning_refuses_a_bad_cfn_lint_config_when_no_template_reaches_the_tool() {
+    let tool = Tool {
+        class: "cloudformation",
+        file: "b.yaml",
+        id: "cfn_lint",
+    };
+    let (_dir, root, request) = tool_request(&tool, "lint", "plain: 1\n");
+    let mirror = "cfg/.cfnlintrc.yaml";
+    let bound = root.join("bound.cfg");
+    fs::write(&bound, "bogus: 1\n").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"][tool.id];
+        entry["config"] = json!(mirror);
+        entry["files"] = json!([{"mirror_rel": mirror, "exec": bound.to_str().unwrap()}]);
+    });
+    let error = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("cfn_lint config key `bogus` is not allowed"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_schema_tool_reads_the_run_of_each_file_from_the_plan() {
     let files = [
         ("pkg/a.capnp", "@0x1;\nstruct A { b @0 :Nope; }\n"),
@@ -653,8 +693,8 @@ fn fortitude_reads_its_run_over_the_free_form_files_it_checked() {
         .collect();
     assert_eq!(checked, [Some(vec!["src/a.f90".to_owned()])]);
     let stdout = format!(
-        r#"[{{"code":"C001","name":"implicit-typing","severity":"error","end_location":{{"column":1,"row":2}},"filename":"{}","fix":null,"location":{{"column":1,"row":1}},"message":"program uses implicit typing","url":null}}]"#,
-        scratch_path(SCRATCH, "src/a.f90")
+        r#"[{{"code":"C001","name":"implicit-typing","severity":"error","end_location":{{"column":1,"row":2}},"filename":{},"fix":null,"location":{{"column":1,"row":1}},"message":"program uses implicit typing","url":null}}]"#,
+        json!(scratch_path(SCRATCH_JSON, "src/a.f90"))
     );
     let mut clean = capture(vec![Run {
         batch: vec!["src/a.f90".to_owned()],
@@ -789,7 +829,7 @@ fn sqlfluff_reads_the_run_of_each_config_over_the_files_it_checked() {
             let report: Vec<serde_json::Value> = batch
                 .iter()
                 .map(|rel| {
-                    json!({"filepath": scratch_path(SCRATCH, rel), "violations": [{
+                    json!({"filepath": scratch_path(SCRATCH_JSON, rel), "violations": [{
                         "start_line_no": 1,
                         "start_line_pos": 9,
                         "code": "LT01",

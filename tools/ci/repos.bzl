@@ -20,7 +20,7 @@ def ignored_paths(bazelignore):
 def skipped(path, entry, ignored):
     """True when the walk leaves out the entry at the root-relative path."""
 
-    if path in ignored or path == ".dx/local" or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
+    if path in ignored or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
         return True
     return entry.is_dir and entry.is_link
 
@@ -54,11 +54,9 @@ def _data(path, name):
         return True
     if name == "lang.json":
         return path.count("/") == 1
-    if name == "pins.json" or path in (".bazelrc", ".bazelignore"):
+    if name == "pins.json" or path in (".bazelrc", ".bazelignore", ".dx/bazelrc"):
         return True
-    if path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml")):
-        return True
-    return path == "docs/cli/commands/README.md"
+    return path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml"))
 
 def consumer_fixture_paths(paths):
     """Returns the text files among the consumer fixture paths, grouped by language."""

@@ -1,12 +1,12 @@
 package rust
 
 import (
-	"errors"
-	"io/fs"
-	"os"
+	"fmt"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -51,12 +51,9 @@ func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
 		return lock, nil
 	}
 	lockPath := path.Join(rel, cargoLockFile)
-	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(lockPath)))
-	if errors.Is(err, fs.ErrNotExist) {
-		content, err = nil, nil
-	}
+	content, err := common.ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(lockPath)))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("rust: %s: %w", lockPath, err)
 	}
 	var lock *cargoLock
 	if content != nil {

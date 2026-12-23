@@ -84,7 +84,7 @@ diff --git a/haskell/private/cc_wrapper.bzl b/haskell/private/cc_wrapper.bzl
      py_binary(
          name = name + "-python",
          srcs = [name + ".py"],
-@@ -123,23 +113,8 @@ def cc_wrapper(name, **kwargs):
+@@ -124,23 +114,8 @@ def cc_wrapper(name, **kwargs):
          **kwargs
      )
  
@@ -132,7 +132,7 @@ diff --git a/haskell/private/haskell_impl.bzl b/haskell/private/haskell_impl.bzl
 diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
 --- a/haskell/toolchain.bzl
 +++ b/haskell/toolchain.bzl
-@@ -388,7 +388,7 @@ def _haskell_toolchain_impl(ctx):
+@@ -373,7 +373,7 @@ def _haskell_toolchain_impl(ctx):
      ghc_pkg = tools_struct_args["ghc_pkg"]
      pkgdb_file = ctx.actions.declare_file("ghc-global-pkgdb")
      ctx.actions.run_shell(
@@ -141,7 +141,7 @@ diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
          outputs = [pkgdb_file],
          mnemonic = "HaskellPackageDatabaseDump",
          command = "{ghc_pkg} dump --global > {output}".format(
-@@ -414,7 +414,11 @@ def _haskell_toolchain_impl(ctx):
+@@ -399,7 +399,11 @@ def _haskell_toolchain_impl(ctx):
          path_for_run_ghc = default_tools_config.path_for_run_ghc,
          tools_for_ghc = default_tools_config.tools_for_ghc,
          path_for_cabal = default_tools_config.path_for_cabal,

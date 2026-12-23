@@ -1,0 +1,78 @@
+"""Runs the built ansible-lint tool on files a test writes."""
+
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import types
+from collections.abc import Mapping, Sequence
+
+VIOLATIONS_FOUND = 2
+PLAYBOOK = """---
+- name: Report
+  hosts: all
+  become: true
+  become_method: {method}
+  tasks:
+    - name: Report readiness
+      ansible.builtin.debug:
+        msg: ready
+"""
+TASKS = """---
+- name: Report
+  hosts: all
+  tasks:
+{tasks}
+"""
+
+
+def lint(
+    files: Mapping[str, str],
+    args: Sequence[str] = (),
+    targets: Sequence[str] = ("site.yml",),
+    environ: Mapping[str, str] = types.MappingProxyType({}),
+) -> tuple[int, list[tuple[str, str, str]]]:
+    """Lint targets among files and return the exit code and (rule, path, text) findings."""
+    with tempfile.TemporaryDirectory() as root:
+        for name, text in files.items():
+            path = pathlib.Path(root, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        scratch = pathlib.Path(root, "scratch")
+        scratch.mkdir()
+        tool = pathlib.Path(os.environ["TEST_SRCDIR"], os.environ["ANSIBLE_LINT"])
+        run = subprocess.run(
+            [
+                tool,
+                "--offline",
+                "--nocolor",
+                "-f",
+                "sarif",
+                "--project-dir",
+                root,
+                *args,
+                *targets,
+            ],
+            cwd=root,
+            env={
+                **os.environ,
+                "HOME": str(scratch),
+                "RUNFILES_DIR": os.environ["TEST_SRCDIR"],
+                "TMPDIR": str(scratch),
+                **environ,
+            },
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+        )
+    if not run.stdout:
+        raise RuntimeError(run.stderr)
+    return run.returncode, [
+        (
+            result["ruleId"],
+            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            result["message"]["text"],
+        )
+        for result in json.loads(run.stdout)["runs"][0]["results"]
+    ]

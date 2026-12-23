@@ -283,7 +283,7 @@ fn a_truthful_app_writes_its_identity_and_publishes_the_zip() {
         )),
     );
     let expected = format!(
-        "{{\n  \"identity\": {{\n    \"bundle_id\": \"com.example.ledger\",\n    \"executable\": \"Ledger\",\n    \"version\": \"1.0\",\n    \"deployment\": \"14.0\"\n  }},\n  \"target\": {{\n    \"arch\": \"arm64\",\n    \"platform\": \"macosx\",\n    \"sdk_version\": \"15.5\",\n    \"xcode\": \"16.4.0.16F6\",\n    \"minos\": \"14.0\"\n  }},\n  \"linkage\": {{\n    \"rpaths\": [\"@executable_path/../Frameworks\"],\n    \"loads\": [\"/System/Library/Frameworks/Foundation.framework/Foundation\", \"/usr/lib/libSystem.B.dylib\", \"/usr/lib/libc++.1.dylib\", \"@rpath/Core.framework/Core\"]\n  }},\n  \"contents\": {{\n    \"frameworks\": [\"Core\"],\n    \"plugins\": [\"Share.appex\"],\n    \"resources\": [\"rates.txt\"]\n  }},\n  \"signing\": {{\n    \"signature\": \"adhoc\",\n    \"executable_sha256\": \"{}\"\n  }}\n}}\n",
+        "{{\n  \"identity\": {{\n    \"bundle_id\": \"com.example.ledger\",\n    \"executable\": \"Ledger\",\n    \"version\": \"1.0\",\n    \"min_os\": \"14.0\"\n  }},\n  \"target\": {{\n    \"arch\": \"arm64\",\n    \"platform\": \"macosx\",\n    \"sdk_version\": \"15.5\",\n    \"xcode\": \"16.4.0.16F6\",\n    \"minos\": \"14.0\"\n  }},\n  \"linkage\": {{\n    \"rpaths\": [\"@executable_path/../Frameworks\"],\n    \"loads\": [\"/System/Library/Frameworks/Foundation.framework/Foundation\", \"/usr/lib/libSystem.B.dylib\", \"/usr/lib/libc++.1.dylib\", \"@rpath/Core.framework/Core\"]\n  }},\n  \"contents\": {{\n    \"frameworks\": [\"Core\"],\n    \"plugins\": [\"Share.appex\"],\n    \"resources\": [\"rates.txt\"]\n  }},\n  \"signing\": {{\n    \"signature\": \"adhoc\",\n    \"executable_sha256\": \"{}\"\n  }}\n}}\n",
         dx_digest::sha256_hex(&executable)
     );
     assert_eq!(json(&checked), expected);
@@ -435,7 +435,7 @@ fn a_plist_mismatch_or_a_bad_platform_or_minos_fails() {
     );
     rejects(
         &check(&bundle),
-        "Ledger.app/Contents/MacOS/Ledger needs macOS 15.0, above the app deployment 14.0",
+        "Ledger.app/Contents/MacOS/Ledger needs macOS 15.0, above the app min_os 14.0",
     );
 }
 

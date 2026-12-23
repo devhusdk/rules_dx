@@ -2,17 +2,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const target = process.argv[2];
+const [, , target] = process.argv;
 if (!target) {
-	console.error("usage: bench_driver.mjs <bench module>");
+	process.stderr.write("usage: bench_driver.mjs <bench module>\n");
 	process.exit(2);
 }
 
 const mod = await import(pathToFileURL(path.resolve(target)).href);
 const bench = mod.default ?? mod.bench;
 if (!bench || typeof bench.run !== "function") {
-	console.error(
-		`${target} must export a tinybench Bench as its default export`,
+	process.stderr.write(
+		`${target} must export a tinybench Bench as its default export\n`,
 	);
 	process.exit(2);
 }
@@ -21,9 +21,11 @@ await bench.run();
 
 const results = [];
 for (const task of bench.tasks) {
-	const result = task.result;
+	const { result } = task;
 	if (result?.state !== "completed") {
-		console.error(`benchmark ${task.name} did not complete: ${result?.state}`);
+		process.stderr.write(
+			`benchmark ${task.name} did not complete: ${result?.state}\n`,
+		);
 		process.exit(1);
 	}
 	results.push({
@@ -43,4 +45,8 @@ if (dir) {
 		JSON.stringify({ schema: "dx-bench/v1", results }),
 	);
 }
-console.table(results);
+for (const { name, unit, mean, stddev, iterations } of results) {
+	process.stdout.write(
+		`${name}: mean ${mean} ${unit}, stddev ${stddev} ${unit}, ${iterations} iterations\n`,
+	);
+}

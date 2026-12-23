@@ -5,7 +5,7 @@ stage cue classes=cue sources=matrix/cue_dirty.cue
 completed_rounds 2
 convergence STABLE
 initial 1
-initial WARNING cue - matrix/cue_dirty.cue 0 0 fixable=true "file is not formatted"
+initial WARNING cue - matrix/cue_dirty.cue - - fixable=true "file is not formatted"
 terminal 0
 replacements 1
 replacement matrix/cue_dirty.cue 23 25 ""

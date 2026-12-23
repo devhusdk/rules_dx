@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use std::path::{self, Path};
     use std::process::Command;
 
@@ -29,7 +28,6 @@ mod tests {
             Command::new(&launcher)
                 .env_remove("COVERAGE_DIR")
                 .envs(envs),
-            Duration::from_secs(120),
         )
         .expect("the launcher runs")
     }

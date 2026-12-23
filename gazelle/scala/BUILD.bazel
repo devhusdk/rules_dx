@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -33,21 +33,14 @@ exports_files(
     visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-    visibility = ["//gazelle/scala/tests:__pkg__"],
-)
-
-gazelle_generation_test(
+language_generation_test(
     name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
+    testdata_visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
 go_test(
     name = "scala_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "parser_test.go",
@@ -77,7 +70,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/compile_external/README.md",
         "testdata/entries/README.md",
@@ -86,11 +79,6 @@ real_source_target(
         "testdata/selector_imports/README.md",
         "testdata/source_only/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

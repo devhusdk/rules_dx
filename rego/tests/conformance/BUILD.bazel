@@ -4,6 +4,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:exclude lint_dirty.rego
 # gazelle:exclude format_dirty.rego
+# gazelle:exclude strict_dirty.rego
 # gazelle:exclude type_dirty.rego
 
 package(
@@ -35,6 +36,12 @@ rego_test(
 rego_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.rego"],
+    tags = ["manual"],
+)
+
+rego_library(
+    name = "strict_dirty",
+    srcs = ["strict_dirty.rego"],
     tags = ["manual"],
 )
 
@@ -80,7 +87,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

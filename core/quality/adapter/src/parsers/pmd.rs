@@ -19,7 +19,7 @@ mod tests {
 
     #[test]
     fn pmd_reports_sarif_ranges() {
-        let findings = parse_pmd(SARIF.as_bytes(), Some(1i32), &["/s/Dirty.java"]).expect("parsed");
+        let findings = parse_pmd(SARIF.as_bytes(), Some(4i32), &["/s/Dirty.java"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "UnusedLocalVariable");
         let end = findings[0].finding.end.expect("extent");

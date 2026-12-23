@@ -1,8 +1,9 @@
 # gazelle:resolve rust quick_xml @dx_crates//quick-xml
 
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -29,18 +30,16 @@ rust_test(
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
-rust_binary(
+subcommand_binary(
     name = "quality_xml",
-    srcs = ["src/main.rs"],
-    crate_name = "quality_xml",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":quality_xml_check"],
+    entry = "quality_xml_check::run_process",
+    lib = ":quality_xml_check",
 )
 
 binary_exit_test(
     name = "quality_xml_exit_test",
     args = [
+        "quality_xml",
         "--bogus",
     ],
     binary = ":quality_xml",
@@ -50,23 +49,14 @@ binary_exit_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
-    allowed = [
-        "itoa",
-        "memchr",
-        "quality_xml_check",
-        "quick_xml",
-        "serde",
-        "serde_core",
-        "serde_derive",
-        "serde_json",
-        "zmij",
-    ],
+    size = "small",
+    allowed = ["quality_xml_check"],
     required = ["quality_xml_check"],
     target_under_test = ":quality_xml",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

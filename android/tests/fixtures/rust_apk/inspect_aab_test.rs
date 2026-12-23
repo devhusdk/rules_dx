@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use dx_testing::package::{abi_machine, elf_facts, zip_entry, zip_listing};
     use dx_testing::path_text;
+    use dx_testing_artifacts::package::{abi_machine, elf_facts, zip_entry, zip_listing};
     use std::path::Path;
 
     fn xpath(aab: &Path, tmp: &Path, query: &str) -> String {

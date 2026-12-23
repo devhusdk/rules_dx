@@ -1,3 +1,5 @@
 FROM scratch
 COPY hello /hello
+USER 1000
+HEALTHCHECK NONE
 ENTRYPOINT ["/hello"]

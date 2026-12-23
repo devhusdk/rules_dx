@@ -34,18 +34,13 @@ rust_test(
     crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
-        "//.github:workflows/ci.yml",
-        "//.github:workflows/evidence.yml",
-        "//.github:workflows/hosts.yml",
-        "//.github:workflows/release.yml",
-        "//.github:workflows/release-cells.yml",
-        "//.github:workflows/release-consumer.yml",
-        "//.github:workflows/reusable-consumer.yml",
+        "//.github:workflows",
         "//tools/ci/input_validation:input_validation_bin",
     ],
     env = {
         "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
         "DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -57,20 +52,16 @@ rust_test(
 )
 
 rust_test(
-    name = "evidence_inputs_test",
+    name = "evidence_workflow_test",
     size = "small",
-    srcs = [
-        "evidence_inputs_test.rs",
-        "evidence_rules/status.rs",
-    ],
-    crate_name = "evidence_inputs_test",
-    crate_root = "evidence_inputs_test.rs",
+    srcs = ["evidence_workflow_test.rs"],
+    crate_name = "evidence_workflow_test",
+    crate_root = "evidence_workflow_test.rs",
     data = [
         "//.github:workflows/evidence.yml",
     ],
     deps = [
         "//tools/ci/ci_workflow",
-        "//tools/ci/evidence_inputs",
         "@dx_crates//serde_json",
     ],
 )
@@ -82,27 +73,27 @@ E2E_CONSUMER_DATA = [
 ]
 
 E2E_ANALYSIS_DATA = [
-    "//cli/cli:dx",
     "//tools/testing/consumer:guard_module_srcs",
     "//tools/testing/consumer:guard_placeholder",
-    "@dx_consumer_fixtures//:e2e.json",
 ]
 
 E2E_CONSUMER_ENV = {
     "DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)",
 }
 
-E2E_ANALYSIS_ENV = dict(
-    E2E_CONSUMER_ENV,
-    DX_ANALYSIS_PLACEHOLDER = "$(rlocationpath //tools/testing/consumer:guard_placeholder)",
-)
+E2E_ANALYSIS_ENV = {
+    "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)",
+}
 
-E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + ["@dx_gazelle//:gazelle"]
+E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
+    "//cli/cli:dx",
+    "@dx_consumer_fixtures//:e2e.json",
+    "@dx_gazelle//:gazelle",
+]
 
-E2E_PREBUILT_ENV = dict(
-    E2E_ANALYSIS_ENV,
-    DX_E2E_GAZELLE = "$(rlocationpath @dx_gazelle//:gazelle)",
-)
+E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
+    "DX_E2E_GAZELLE": "$(rlocationpath @dx_gazelle//:gazelle)",
+}
 
 E2E_CONSUMER_DEPS = [
     "//cli/path:dx_path",
@@ -125,12 +116,12 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    heap_mb = 4096,
     deps = E2E_CONSUMER_DEPS,
 )
 
 nested_bazel_test(
     name = "e2e_prebuilt_test",
+    timeout = "long",
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
@@ -149,12 +140,29 @@ nested_bazel_test(
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
+        "tests::the_source_dx_analyses_in_a_consumer",
         "tests::upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action",
     ],
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",
-    data = ["//tools/testing/consumer:guard_module_srcs"],
+    data = E2E_ANALYSIS_DATA,
+    env = E2E_ANALYSIS_ENV,
     deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "consumer_checks_step_test",
+    srcs = ["consumer_checks_step_test.rs"],
+    crate_name = "consumer_checks_step_test",
+    crate_root = "consumer_checks_step_test.rs",
+    data = ["//.github:workflows/reusable-consumer.yml"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
+    ],
 )
 
 nested_bazel_test(
@@ -162,10 +170,49 @@ nested_bazel_test(
     srcs = ["private_bzl_visibility_test.rs"],
     crate_name = "private_bzl_visibility_test",
     crate_root = "private_bzl_visibility_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
+    ],
+)
+
+genquery(
+    name = "release_archive_targets",
+    testonly = True,
+    expression = r"""
+        let targets = kind("source file| rule$", siblings(deps(//:module_srcs))) in
+        $targets
+        except attr(testonly, 1, $targets)
+        except attr(tags, "[\[ ]corpus[,\]]", $targets)
+        except filter(":module_srcs$", $targets)
+        except //:MODULE.bazel.lock
+    """,
+    opts = [
+        "--output=streamed_jsonproto",
+        "--noproto:locations",
+        "--proto:output_rule_attrs=",
+    ],
+    scope = ["//:module_srcs"],
+)
+
+rust_test(
+    name = "release_archive_test",
+    size = "small",
+    srcs = ["release_archive_test.rs"],
+    crate_name = "release_archive_test",
+    crate_root = "release_archive_test.rs",
+    data = [":release_archive_targets"],
+    env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
+    deps = [
+        "//deploy/private/release:dx_release_tools",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -186,6 +233,7 @@ rust_test(
     deps = [
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/ci/docs_scope",
         "//tools/testing:dx_testing",
     ],
@@ -200,6 +248,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -213,6 +262,9 @@ rust_test(
         "DX_DENY_TOML": "$(rootpath deny.toml)",
     },
     deps = [
+        "//cli/archive:dx_archive",
+        "//cli/http:dx_http",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -229,6 +281,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -247,6 +300,9 @@ rust_test(
         "requires-network",
     ],
     deps = [
+        "//cli/archive:dx_archive",
+        "//cli/http:dx_http",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -278,6 +334,7 @@ rust_test(
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
+        "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
@@ -342,11 +399,13 @@ rust_test(
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
+        "//tools/testing/process_probe",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -444,10 +503,12 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//:ruff.toml",
+        "//:tool_configs",
         "//cli:clippy.toml",
         "//cli/cli:BUILD.bazel",
         "//core/quality:corpus_styles/Dx/Markers.yml",
         "//core/quality:corpus_vale.ini",
+        "//core/quality/configs/biome:config.json",
         "//core/quality/configs/qmllint:config.qmllint.ini",
         "//core/quality/configs/ruff:config.toml",
         "//core/quality/configs/vale:config.ini",
@@ -465,6 +526,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/generate:dx_tool_configs",
         "//cli/path:dx_path",
         "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",
@@ -491,21 +553,6 @@ rust_test(
 )
 
 rust_test(
-    name = "workflow_pins_test",
-    size = "small",
-    srcs = ["workflow_pins_test.rs"],
-    crate_name = "workflow_pins_test",
-    crate_root = "workflow_pins_test.rs",
-    data = [
-        "starter_pin.sha256",
-        "//.github:workflows/reusable-consumer.yml",
-        "//.github:workflows/reusable-docs.yml",
-        "//.github:workflows/reusable-release.yml",
-    ],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
     name = "tool_policy_test",
     size = "small",
     srcs = ["tool_policy_test.rs"],
@@ -524,7 +571,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "foreign_repos.bzl",
@@ -532,11 +579,6 @@ real_source_target(
         "repos_tests.bzl",
         "test_tags_sources.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
@@ -573,6 +615,8 @@ rust_test(
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
+        "//tools/prebuilt:release_repo.sh",
+        "//tools/prebuilt:resolve.sh",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
@@ -592,7 +636,7 @@ rust_test(
     data = [
         "//.github:rulesets/main.json",
         "//.github:workflows",
-        "//tools/docs/site:user/api.bzl",
+        "//tools/api:public_labels.txt",
     ],
     env = {
         "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",
@@ -640,9 +684,15 @@ rust_test(
     srcs = ["disk_watch_test.rs"],
     crate_name = "disk_watch_test",
     crate_root = "disk_watch_test.rs",
-    data = ["disk_watch.sh"],
+    data = [
+        "disk_watch.sh",
+        "//tools/testing/process_probe",
+        "//tools/testing/stub_tool",
+    ],
     env = {
         "DX_DISK_WATCH_SCRIPT": "$(rootpath disk_watch.sh)",
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

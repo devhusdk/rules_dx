@@ -8,11 +8,12 @@ on:
       - "docs/**"
       - "examples/**/README.md"
       - "tools/docs/**"
-      # The API reference of PUBLIC_RUST_CRATES in tools/docs/site/user/api.bzl.
-      - "cli/tool_resolve/src/**"
-      - "deploy/private/src/**"
-      - "deploy/private/offline/bootstrap/src/**"
-      - "javascript/private/quality/launcher/src/**"
+      # Why: the site has the API reference of every public .bzl file.
+      - "**/*.bzl"
+      # Why: dx_man writes the command flags and error codes pages from the command and code definitions.
+      - "cli/cli/src/bin_man.rs"
+      - "cli/error/src/**"
+      - "cli/plan/src/**"
       - ".github/workflows/docs.yml"
       - ".github/workflows/reusable-docs.yml"
 
@@ -27,7 +28,7 @@ jobs:
       pages: write
       id-token: write
     with:
-      docs_scope: "//docs/... //tools/docs/..."
+      docs_scope: ""
       site: "//tools/docs/site:user_site"
       site_check: "//tools/docs/site:user_site_check"
       landing: true

@@ -20,8 +20,15 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
         path = sources,
         config = config,
         platforms = _NO_PLATFORMS,
-        **extra
+        **extra,
     )
+
+_ROOT_BIOME = {
+    "toolfile_tools": ["biome", "biome"],
+    "toolfile_srcs": ["//:biome.json", "//core/quality/configs/biome:config.json"],
+    "config_tools": ["biome"],
+    "config_files": ["//:biome.json"],
+}
 
 _HADOLINT_CLEAN = {"matrix/hadolint_config/Dockerfile": "FROM scratch\nCOPY hello /hello\nENTRYPOINT [\"/hello\"]\n"}
 _HADOLINT_GUARD = {"matrix/hadolint_guard/Dockerfile": "FROM alpine:latest\nUSER root\n"}
@@ -45,7 +52,7 @@ def _lint_case(name, generated, source_class, tool, binary, config, **extra):
         source_class = source_class,
         generated = generated,
         config = config,
-        **extra
+        **extra,
     )
 
 def _lint_cases():
@@ -89,7 +96,7 @@ def _lint_cases():
             _SELENE_CLEAN,
             "lua",
             "selene",
-            "//rust/private/quality/tools:selene",
+            "//rust/private/quality/tools:selene_tool",
             "//core/quality/configs/selene:config.toml",
             platforms = _NO_PLATFORMS,
         ),
@@ -98,7 +105,7 @@ def _lint_cases():
             _SELENE_COMPLEX,
             "lua",
             "selene",
-            "//rust/private/quality/tools:selene",
+            "//rust/private/quality/tools:selene_tool",
             "//core/quality/configs/selene:config.toml",
             platforms = _NO_PLATFORMS,
         ),
@@ -144,9 +151,9 @@ CONFIGS_CASES = _lint_cases() + [
         "@dx_tools//:hadolint",
         "//core/quality/configs/hadolint:config.yaml",
     ),
-    _fixpoint_case("matrix_configs_javascript_format_pass", "biome", "@dx_tools//:biome", "javascript", CONFIG_JAVASCRIPT, "//:biome.json"),
-    _fixpoint_case("matrix_configs_json_format_pass", "biome", "@dx_tools//:biome", "json", CONFIG_JSON, "//:biome.json"),
-    _fixpoint_case("matrix_configs_toml_format_pass", "taplo", "@dx_tools//:taplo", "toml", CONFIG_TOML),
+    _fixpoint_case("matrix_configs_javascript_format_pass", "biome", "@dx_tools//:biome", "javascript", CONFIG_JAVASCRIPT, **_ROOT_BIOME),
+    _fixpoint_case("matrix_configs_json_format_pass", "biome", "@dx_tools//:biome", "json", CONFIG_JSON, **_ROOT_BIOME),
+    _fixpoint_case("matrix_configs_toml_format_pass", "taplo", "//core/quality/tools/taplo:taplo", "toml", CONFIG_TOML),
     _fixpoint_case("matrix_configs_toml_tombi_format_pass", "tombi", "@dx_tools//:tombi", "toml", CONFIG_TOML),
     _fixpoint_case("matrix_configs_yaml_format_pass", "yamlfmt", "@dx_tools//:yamlfmt", "yaml", CONFIG_YAML, args_tool = "yamlfmt", args_values = ["document_start"]),
 ]

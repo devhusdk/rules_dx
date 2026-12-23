@@ -44,14 +44,13 @@ mod tests {
         let server = serve(relocated);
         let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
-        let mut browser =
-            Browser::start(&firefox_binary(), profile).expect("start Firefox for the web app");
+        let mut browser = Browser::start(&firefox_binary(), profile, dx_test_wait::time_left())
+            .expect("start Firefox for the web app");
         browser.navigate(&server.url("/")).expect("load the app");
         assert!(
             wait_for(
                 &mut browser,
                 "return document.getElementById('proof').textContent !== 'loading' && document.getElementById('asset').textContent !== 'loading'",
-                30,
             )
             .expect("poll the wasm proof"),
             "the wasm application or asset fetch never finished",

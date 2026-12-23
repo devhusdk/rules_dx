@@ -1,11 +1,19 @@
 producer //core/quality/testdata:matrix_erlang_lint_profile
 capability LINT
 stages 1
-stage elvis classes=erlang sources=matrix/elvis_profile_strict/dirty.erl
+stage elvis classes=erlang sources=matrix/elvis_profile_strict/clean.erl,matrix/elvis_profile_strict/dirty.erl,matrix/elvis_profile_strict/guards.erl
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 5
 initial WARNING elvis no_debug_call matrix/elvis_profile_strict/dirty.erl 55 55 fixable=false "an unexpected debug call to 'io:format/2' was found."
-terminal 1
+initial WARNING elvis no_catch_expressions matrix/elvis_profile_strict/guards.erl 79 79 fixable=false "an unexpected 'catch' expression was found; prefer a 'try' expression."
+initial WARNING elvis no_used_ignored_variables matrix/elvis_profile_strict/guards.erl 97 97 fixable=false "an unexpected use of an ignored variable was found."
+initial WARNING elvis no_throw matrix/elvis_profile_strict/guards.erl 117 117 fixable=false "an avoidable call to 'throw/1' was found; prefer 'exit/1' or 'error/1'."
+initial WARNING elvis no_receive_without_timeout matrix/elvis_profile_strict/guards.erl 145 145 fixable=false "a 'receive' expression was found without an 'after' clause; prefer to include 'after' in 'receive' expressions."
+terminal 5
 terminal WARNING elvis no_debug_call matrix/elvis_profile_strict/dirty.erl 55 55 fixable=false "an unexpected debug call to 'io:format/2' was found."
+terminal WARNING elvis no_catch_expressions matrix/elvis_profile_strict/guards.erl 79 79 fixable=false "an unexpected 'catch' expression was found; prefer a 'try' expression."
+terminal WARNING elvis no_used_ignored_variables matrix/elvis_profile_strict/guards.erl 97 97 fixable=false "an unexpected use of an ignored variable was found."
+terminal WARNING elvis no_throw matrix/elvis_profile_strict/guards.erl 117 117 fixable=false "an avoidable call to 'throw/1' was found; prefer 'exit/1' or 'error/1'."
+terminal WARNING elvis no_receive_without_timeout matrix/elvis_profile_strict/guards.erl 145 145 fixable=false "a 'receive' expression was found without an 'after' clause; prefer to include 'after' in 'receive' expressions."
 replacements 0

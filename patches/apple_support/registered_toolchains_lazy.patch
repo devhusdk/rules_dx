@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the apple_genrule toolchain type and registers its toolchain through //apple/private/toolchain)
+Why: apple_support registers `@local_config_apple_cc_toolchains//:all` and the `apple_genrule` toolchain only as dev dependencies, and its `apple_genrule` toolchain type is an alias to `@rules_dx//apple/private/toolchain`, which registers the genrule toolchain; the `dx_cc_toolchains` hub registers the same Xcode cc toolchain for the Apple platforms, so a build without Apple targets does not fetch rules_apple for toolchain resolution (apple_support itself stays, because `@bazel_tools` depends on it). Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 --- a/MODULE.bazel
 +++ b/MODULE.bazel

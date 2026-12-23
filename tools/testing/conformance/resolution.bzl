@@ -54,14 +54,14 @@ def resolution_suite(name, resolved, forward, test, cases, size):
             resolved = ":" + name + "_resolved",
             tags = ["manual"],
             testonly = True,
-            **case["subject"]
+            **case["subject"],
         )
         test(
             name = label + "_test",
             size = size,
             target_compatible_with = case.get("compatible_with", []),
             target_under_test = ":" + label + "_subject",
-            **case["test"]
+            **case["test"],
         )
         tests.append(":" + label + "_test")
     native.test_suite(name = name, tests = tests)

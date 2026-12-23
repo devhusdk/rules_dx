@@ -2,16 +2,24 @@ use super::RESOLVER_LOCKS;
 use super::lookup::{lock_of, manifest_of};
 use super::paths::root_match;
 use crate::AdoptError;
+use crate::module_pin::{parse_error, read_if_exists, read_listed};
+use dx_error::line_at;
+use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-pub(super) fn declares_dependency(path: &Path) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
-        return false;
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return false;
-    };
+pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| parse_error(rel, Some(error.line()))(error))
+}
+
+pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptError> {
+    read_listed(root, rel)?.map_or(Ok(false), |text| {
+        package_json(rel, &text).map(|json| lists_dependency(&json))
+    })
+}
+
+fn lists_dependency(json: &Value) -> bool {
     [
         "dependencies",
         "devDependencies",
@@ -38,43 +46,67 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
     {
         out.push(manifest_of("cargo")?);
     }
-    let pyproject = fs::read_to_string(root.join(manifest_of("uv")?))
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
-    if let Some(table) = pyproject {
-        let tool = table.get("tool").and_then(|tool| tool.as_table());
-        let other =
-            tool.is_some_and(|tool| tool.contains_key("poetry") || tool.contains_key("pdm"));
-        if table.contains_key("project") && !other && !root.join(lock_of("uv")?).exists() {
-            out.push(manifest_of("uv")?);
-        }
+    if wants_uv_lock(root)? {
+        out.push(manifest_of("uv")?);
     }
     if wants_pnpm_lock(root)? {
         out.push(manifest_of("npm")?);
     }
     for ecosystem in RESOLVER_LOCKS {
-        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
-            && root_match(root, lock_of(ecosystem)?).is_none()
-            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
-        {
+        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
+            Ok(Some(manifest)) => {
+                ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest))
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        };
+        if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {
             out.push(manifest_of(ecosystem)?);
         }
     }
     Ok(out)
 }
 
-fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
-    let Ok(text) = fs::read_to_string(root.join(manifest_of("npm")?)) else {
+fn wants_uv_lock(root: &Path) -> Result<bool, AdoptError> {
+    if root.join(lock_of("uv")?).exists() {
+        return Ok(false);
+    }
+    let manifest = manifest_of("uv")?;
+    let Some(text) = read_if_exists(root, manifest)? else {
         return Ok(false);
     };
-    let declared = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|json| json.get("packageManager")?.as_str().map(str::to_owned))
-        .is_some_and(|manager| manager.starts_with("pnpm@"));
-    let other_lock = ["package-lock.json", "yarn.lock", lock_of("npm")?]
+    let table = text.parse::<toml::Table>().map_err(|error| {
+        let line = error.span().map(|span| line_at(&text, span.start));
+        parse_error(manifest, line)(error)
+    })?;
+    let other = table
+        .get("tool")
+        .and_then(|tool| tool.as_table())
+        .is_some_and(|tool| tool.contains_key("poetry") || tool.contains_key("pdm"));
+    Ok(table.contains_key("project") && !other)
+}
+
+fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
+    let locked = ["package-lock.json", "yarn.lock", lock_of("npm")?]
         .iter()
         .any(|lock| root.join(lock).exists());
-    let workspace = root.join("pnpm-workspace.yaml").is_file();
-    let depends = declares_dependency(&root.join(manifest_of("npm")?));
-    Ok(((declared && depends) || workspace) && !other_lock)
+    if locked {
+        return Ok(false);
+    }
+    let manifest = manifest_of("npm")?;
+    let Some(text) = read_listed(root, manifest)? else {
+        return Ok(false);
+    };
+    if root.join("pnpm-workspace.yaml").is_file() {
+        return Ok(true);
+    }
+    if !text.contains("pnpm@") {
+        return Ok(false);
+    }
+    let json = package_json(manifest, &text)?;
+    let declared = json
+        .get("packageManager")
+        .and_then(Value::as_str)
+        .is_some_and(|manager| manager.starts_with("pnpm@"));
+    Ok(declared && lists_dependency(&json))
 }

@@ -27,9 +27,9 @@ fn out_dir(label: &str) -> String {
     let (package, name) =
         Label::parse(label).map_or(("", label), |parsed| (parsed.package, parsed.name));
     if package.is_empty() {
-        format!(".dx/local/fuzz/{name}/")
+        format!(".cache/dx/fuzz/{name}/")
     } else {
-        format!(".dx/local/fuzz/{package}/{name}/")
+        format!(".cache/dx/fuzz/{package}/{name}/")
     }
 }
 
@@ -95,7 +95,7 @@ fn report_crash(
         crash.clone(),
     ];
     let failure = Failure::new(
-        ErrorCode::FuzzCrash.name(),
+        ErrorCode::FuzzCrash,
         &format!("{label} crashed"),
         operational_code(),
     )
@@ -124,7 +124,7 @@ fn report_runner_failure(
         Some(signo) => format!("{run} terminated by signal {signo}"),
         None => format!("{run} exited {code}"),
     };
-    let failure = Failure::new(ErrorCode::FuzzFailed.name(), &message, code);
+    let failure = Failure::new(ErrorCode::FuzzFailed, &message, code);
     if output != OutputMode::Json {
         return Ok(report_failure(output, out, err, &failure));
     }
@@ -148,7 +148,7 @@ fn fuzz_targets(
         Ok(scope) => scope,
         Err(error) => return Err(resolve_failed(invocation.output, out, err, &error)),
     };
-    let expression = format!("attr(tags, \"dx-fuzz\", {})", exclude::query_set(&scope));
+    let expression = exclude::tagged_query(&scope, "dx-fuzz", str::to_owned);
     let labels = match run_label_query_file(
         &expression,
         "dx-fuzz targets",
@@ -168,7 +168,7 @@ fn fuzz_targets(
         let dir = out_dir(label);
         if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
             let failure = Failure::new(
-                ErrorCode::FuzzFailed.name(),
+                ErrorCode::FuzzFailed,
                 &format!("cannot create {dir}: {error}"),
                 operational_code(),
             );
@@ -237,10 +237,10 @@ mod tests {
 
     #[test]
     fn out_dirs_follow_the_package_and_name() {
-        assert_eq!(out_dir("//pkg:parser"), ".dx/local/fuzz/pkg/parser/");
-        assert_eq!(out_dir("//a/b:c"), ".dx/local/fuzz/a/b/c/");
-        assert_eq!(out_dir("//:x"), ".dx/local/fuzz/x/");
-        assert_eq!(out_dir("//parser:parser"), ".dx/local/fuzz/parser/parser/");
+        assert_eq!(out_dir("//pkg:parser"), ".cache/dx/fuzz/pkg/parser/");
+        assert_eq!(out_dir("//a/b:c"), ".cache/dx/fuzz/a/b/c/");
+        assert_eq!(out_dir("//:x"), ".cache/dx/fuzz/x/");
+        assert_eq!(out_dir("//parser:parser"), ".cache/dx/fuzz/parser/parser/");
         assert_ne!(out_dir("//parser:parser"), out_dir("//:parser"));
     }
 
@@ -252,7 +252,7 @@ mod tests {
             .outputs
             .borrow_mut()
             .push(labels("//fixture:x\n"));
-        harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
+        harness.write_source(".cache/dx/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
         let run = harness.probe_streams(&inv, &[Some(77i32)], &mut Vec::new(), &mut err);
@@ -266,13 +266,13 @@ mod tests {
         assert_eq!(
             next_steps(&err_3),
             [
-                "run `dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc` to replay the crash."
+                "run `dx run //fixture:x_run -- --repro .cache/dx/fuzz/fixture/x/crash-abc` to replay the crash."
             ],
             "{err_3}"
         );
         let argv = &run.argv[0];
         assert!(argv.contains(&"//fixture:x_run".to_owned()), "{argv:?}");
-        for arg in ["--time", "1", "--out", ".dx/local/fuzz/fixture/x/"] {
+        for arg in ["--time", "1", "--out", ".cache/dx/fuzz/fixture/x/"] {
             assert!(argv.contains(&arg.to_owned()), "{argv:?}");
         }
     }
@@ -285,7 +285,7 @@ mod tests {
             .outputs
             .borrow_mut()
             .push(labels("//fixture:x\n"));
-        harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
+        harness.write_source(".cache/dx/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--output", "json"]);
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(crash["code"], "fuzz_crash");
         assert_eq!(crash["target"], "//fixture:x");
         assert_eq!(crash["runner"], "//fixture:x_run");
-        assert_eq!(crash["crash_path"], ".dx/local/fuzz/fixture/x/crash-abc");
+        assert_eq!(crash["crash_path"], ".cache/dx/fuzz/fixture/x/crash-abc");
         assert_eq!(
             crash["repro"],
             serde_json::json!([
@@ -318,12 +318,12 @@ mod tests {
                 "//fixture:x_run",
                 "--",
                 "--repro",
-                ".dx/local/fuzz/fixture/x/crash-abc"
+                ".cache/dx/fuzz/fixture/x/crash-abc"
             ])
         );
         assert_eq!(
             crash["next"],
-            "run `dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc` to replay the crash."
+            "run `dx run //fixture:x_run -- --repro .cache/dx/fuzz/fixture/x/crash-abc` to replay the crash."
         );
         assert!(!out_2.contains("bazel"), "{out_2}");
         assert_eq!(events[2]["exit_code"], 1i32);
@@ -393,7 +393,7 @@ mod tests {
             .outputs
             .borrow_mut()
             .push(labels("//fixture:x\n"));
-        harness.write_source(".dx/local/fuzz/fixture", "a file");
+        harness.write_source(".cache/dx/fuzz/fixture", "a file");
         let inv = invocation(&["fuzz", "//fixture:x", "--output=json"]);
         let mut out = Vec::new();
         let run = harness.probe_streams(&inv, &[], &mut out, &mut Vec::new());
@@ -405,6 +405,26 @@ mod tests {
             ["command_started", "error", "command_finished"]
         );
         assert_eq!(events[1]["code"], "fuzz_failed");
+    }
+
+    #[test]
+    fn a_pattern_leaves_out_manual_targets_and_a_label_does_not() {
+        let fuzz = r#"attr(tags, "[\[ ]dx-fuzz[,\]]", "#;
+        let manual = r#"attr(tags, "[\[ ]manual[,\]]", "#;
+        let cases = [
+            (
+                "//...",
+                format!(r#"{fuzz}set("//...")) except {manual}set("//..."))"#),
+            ),
+            ("//fixture:x", format!(r#"{fuzz}set("//fixture:x"))"#)),
+        ];
+        for (scope, want) in cases {
+            let harness = Harness::new("fuzz-manual");
+            harness.query.outputs.borrow_mut().push(labels(""));
+            let run = harness.probe_with(&invocation(&["fuzz", scope]), &[]);
+            assert_eq!(run.code, 0i32, "{run:?}");
+            assert_eq!(*harness.query.expressions.borrow(), [want]);
+        }
     }
 
     #[test]

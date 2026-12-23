@@ -1,6 +1,7 @@
-use crate::rc;
+use crate::{bazel_place, rc};
 use alloc::collections::VecDeque;
 use core::fmt;
+use dx_error::Location;
 #[cfg(unix)]
 use dx_os_sys::tty;
 use dx_path::host::Os;
@@ -8,11 +9,13 @@ use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
 const KEEP_BYTES: usize = 256 * 1024;
 
+static CWD: Mutex<PathBuf> = Mutex::new(PathBuf::new());
 static TAIL: Mutex<VecDeque<u8>> = Mutex::new(VecDeque::new());
 
 pub(crate) struct Tee;
@@ -53,8 +56,16 @@ impl Write for Tee {
     }
 }
 
-pub(crate) fn clear() {
+pub(crate) fn start(cwd: &Path) {
+    cwd.clone_into(&mut CWD.lock().unwrap_or_else(PoisonError::into_inner));
     TAIL.lock().unwrap_or_else(PoisonError::into_inner).clear();
+}
+
+#[inline]
+#[must_use]
+pub fn last_bazel_error() -> Option<Location> {
+    let cwd = CWD.lock().unwrap_or_else(PoisonError::into_inner);
+    bazel_place::first_error(&last_bazel_stderr(), &cwd)
 }
 
 #[inline]
@@ -151,7 +162,7 @@ mod tests {
     #[test]
     fn keeps_only_the_last_bytes() {
         let _tail = dx_testing::serial();
-        clear();
+        start(Path::new("/w"));
         push(b"first ");
         push(&vec![b'x'; KEEP_BYTES]);
         let kept = last_bazel_stderr();
@@ -163,8 +174,14 @@ mod tests {
         assert!(rolled.ends_with("xlast"));
         push(&[b"head".as_slice(), &vec![b'y'; KEEP_BYTES]].concat());
         assert_eq!(last_bazel_stderr(), "y".repeat(KEEP_BYTES));
-        clear();
+        push(b"\nERROR: /w/app/BUILD:3:1: syntax error\n");
+        assert_eq!(
+            last_bazel_error(),
+            Some(Location::new("app/BUILD").with_line(Some(3)))
+        );
+        start(Path::new("/w"));
         assert_eq!(last_bazel_stderr(), "");
+        assert_eq!(last_bazel_error(), None);
     }
 
     #[test]

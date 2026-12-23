@@ -41,6 +41,7 @@ swift_test(
 
 swift_library_provider_test(
     name = "core_providers_test",
+    size = "small",
     srcs = ["ledger.swift"],
     tags = ["block-network"],
     target_under_test = ":core",
@@ -67,7 +68,7 @@ failure_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

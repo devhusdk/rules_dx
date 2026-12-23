@@ -234,6 +234,7 @@ A live run refuses, with exit code 1, when:
 
 - `NPM_API_TOKEN` is missing, or holds whitespace or control characters.
 - `NPM_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 - `provenance` is `required` and there is no CI OIDC identity.
 
 Every run refuses when `NPM_PUBLISH_DRY_RUN` is set. For a dry run, leave out
@@ -452,7 +453,7 @@ native_runtime(
   prefix.
 
 The build also checks which libraries the app and each shipped runtime file
-load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import) must be
+load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
 `<member>: not shipped and not a system import: [...]`. Files that are not
@@ -972,7 +973,7 @@ on the source, the push is skipped. The run prints
 
 A live run refuses, with exit code 1, when:
 
-- The nuspec version is `0.0.0`.
+- The nuspec version is `0.0.0` or `0.0.0-dryrun`.
 - `NUGET_API_TOKEN` is missing.
 - `NUGET_PUBLISH_APPROVED=1` is missing.
 
@@ -1587,6 +1588,7 @@ and exits 1.
 A live run refuses, with exit code 1, when:
 
 - `PYPI_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0`.
 - Neither `PYPI_API_TOKEN` nor a trusted-publisher identity is set.
 - Trusted publishing runs from a reusable workflow of another repository:
   the `job_workflow_ref` claim names a repository other than the
@@ -1904,6 +1906,7 @@ A live run refuses, with exit code 1, when:
 
 - `OPAM_API_TOKEN` is missing.
 - `OPAM_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 
 ## packagist_deploy
 
@@ -1991,6 +1994,13 @@ the breaking changes.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
+
+griffe reads Python source with Python 3.12. A public module that it cannot
+parse, for example because of newer syntax, is not compared. If its source
+changed, `fail` prints `could not check` with the module and line, and refuses
+the run unless the major version goes up. Compare the module's public names by
+hand, then deploy with `warn`. A private module counts only if a public name
+comes from it.
 
 | Rule | Tool | `registry` reads | `git` reads |
 | --- | --- | --- | --- |

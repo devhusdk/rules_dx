@@ -1,0 +1,8 @@
+excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"]
+
+[versions]
+pmd = "7.29.0"
+
+[libraries]
+net-sourceforge-pmd-pmd-cli = { module = "net.sourceforge.pmd:pmd-cli", version.ref = "pmd" }
+net-sourceforge-pmd-pmd-java = { module = "net.sourceforge.pmd:pmd-java", version.ref = "pmd" }

@@ -46,5 +46,5 @@ def corpus_coverage_test(name, subject, owned, **kwargs):
         name = name,
         owned = owned,
         target_under_test = subject,
-        **kwargs
+        **kwargs,
     )

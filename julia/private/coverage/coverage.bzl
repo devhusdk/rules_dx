@@ -36,7 +36,7 @@ def dx_julia_coverage_attrs():
         "_dx_julia_coverage_runner": attr.label(
             default = Label("//julia/private/coverage:runner"),
             executable = True,
-            cfg = "target",
+            cfg = config.exec(exec_group = "test"),
         ),
     }
 

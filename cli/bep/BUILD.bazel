@@ -19,6 +19,7 @@ rust_library(
         "src/log_tail.rs",
         "src/metrics.rs",
         "src/outputs.rs",
+        "src/shards.rs",
         "src/test_outputs/mod.rs",
     ],
     crate_name = "dx_bep",
@@ -41,6 +42,7 @@ rust_test(
         "src/log_tail.rs",
         "src/metrics.rs",
         "src/outputs.rs",
+        "src/shards.rs",
         "src/test_outputs/mod.rs",
         "src/test_outputs/tests/bytestream.rs",
         "src/test_outputs/tests/events.rs",
@@ -63,13 +65,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

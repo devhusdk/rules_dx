@@ -1,11 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//java:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//java:__subpackages__"])
 
 exports_files([
     "defs.bzl",
@@ -13,7 +9,7 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
@@ -21,7 +17,6 @@ real_source_target(
         "jmh.bzl",
         "kwargs.bzl",
         "jazzer.bzl",
-        "pmd_dist.BUILD.bazel",
         "spotbugs_dist.BUILD.bazel",
         "tree_sitter.BUILD.bazel",
         "tree_sitter_pkl.BUILD.bazel",

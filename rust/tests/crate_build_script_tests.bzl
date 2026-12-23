@@ -1,6 +1,7 @@
 """Analysis tests of the cargo_build_script actions: coverage env and the execroot prefix map."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 
 visibility(["//rust/tests/fixtures/native_call"])
 
@@ -48,7 +49,7 @@ def _raw_impl(ctx):
 _raw_build_script_coverage_env_test = analysistest.make(
     _raw_impl,
     extra_target_under_test_aspects = [build_script_runs_aspect],
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def raw_build_script_coverage_env_test(name, target_under_test, size, **kwargs):

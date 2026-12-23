@@ -4,16 +4,13 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "kotlin_warnings_as_errors_opts")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//kotlin:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//kotlin:__subpackages__"])
 
 kt_kotlinc_options(
     name = "base_opts",
     api_version = "2.3",
     language_version = "2.3",
+    x_jsr_305 = "strict",
 )
 
 kotlin_warnings_as_errors_opts(
@@ -34,7 +31,7 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

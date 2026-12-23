@@ -1,9 +1,9 @@
 """Module extension for tools/docs/site/browser."""
 
 load("@apple_support//tools/http_dmg:http_dmg.bzl", "http_dmg")
+load("//core:pinned_archive.bzl", "pinned_archive")
 load("//core:repo.bzl", "hub_repo")
-load(":archives.bzl", "firefox_repo", "tool_build")
-load(":repos.bzl", "artifact_errors", "hub_build", "repository_name")
+load(":repos.bzl", "artifact_errors", "hub_build", "repository_name", "tool_build")
 
 visibility("private")
 
@@ -28,11 +28,13 @@ def _firefox_impl(module_ctx):
                 urls = cell["urls"],
             )
             continue
-        firefox_repo(
+        pinned_archive(
             name = repository_name(platform),
-            archive_format = cell["type"],
-            binary = cell["binary"],
+            extract_to = "extracted",
+            files = {"BUILD.bazel": tool_build(cell["binary"])},
+            required = ["extracted/" + cell["binary"]],
             sha256 = cell["sha256"],
+            type = cell["type"],
             urls = cell["urls"],
         )
     hub_repo(name = _HUB_NAME, files = {"BUILD.bazel": hub_build(pins)})

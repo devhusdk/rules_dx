@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -30,17 +31,21 @@ final class JavacErrorProneCases {
   /** The flag that turns warnings into errors. */
   private static final String WERROR = "-Werror";
 
+  /** The severity of a diagnostic that fails a build under {@link #WERROR}; a note does not. */
+  private static final Pattern FAILING_SEVERITY =
+      Pattern.compile("\"severity\":\"(?:error|warning)\"");
+
   /** The request line prefix of one annotation processor jar. */
   private static final String PROCESSORPATH = "processorpath=";
 
+  /** The checks for mocks of final classes and methods, which the shipped config leaves off. */
+  private static final List<String> MOCKITO_FINALS =
+      List.of("CannotMockFinalClass", "CannotMockMethod");
+
   private JavacErrorProneCases() {}
 
-  private static String errorProneCheck(final Path source, final List<String> javacopts)
-      throws IOException {
-    return errorProneCheck(List.of(source), javacopts);
-  }
-
-  private static String errorProneCheck(final List<Path> sources, final List<String> javacopts)
+  private static String errorProneCheck(
+      final List<Path> sources, final List<Path> consumerProcessors, final String... javacopts)
       throws IOException {
     final List<String> request = new ArrayList<>();
     for (final Path source : sources) {
@@ -51,68 +56,172 @@ final class JavacErrorProneCases {
     }
     request.add(PROCESSORPATH + runfile("ERROR_PRONE_JAR"));
     request.add(PROCESSORPATH + runfile("ERROR_PRONE_DATAFLOW_JAR"));
+    for (final Path processor : consumerProcessors) {
+      request.add(PROCESSORPATH + processor);
+    }
     request.add("errorprone=" + runfile("ERROR_PRONE_CONFIG"));
     return JavacCheck.check(request);
   }
 
-  static void errorProne(final Path dir) throws IOException {
+  private static boolean failsUnderWerror(final String log, final Path source, final String check) {
+    final String file = "\"" + source.toString().replace('\\', '/') + "\"";
+    for (final String entry : log.split(Pattern.quote("{\"file\":"), -1)) {
+      if (entry.startsWith(file)
+          && entry.contains(check)
+          && FAILING_SEVERITY.matcher(entry).find()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void errorProneAcceptsCleanCode(final Path dir) throws IOException {
     final Path clean =
         write(
             dir,
             "ep_clean/p/Clean.java",
             "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    String log = errorProneCheck(clean, List.of(WERROR));
-    expect(log.contains(EXIT_OK), "Error Prone accepts clean code", log);
+    final String log = errorProneCheck(List.of(clean), List.of(oldGuava(dir)), WERROR);
+    expect(log.contains(EXIT_OK), "Error Prone accepts clean code ahead of an old Guava", log);
     expect(log.contains(NO_DIAGNOSTICS), "Error Prone is silent on clean code", log);
-    final String[][] cases = {
-      {"bug", "void f() {\n    \"s\".trim();\n  }", "ReturnValueIgnored"},
-      {"style", "void f(boolean b) {\n    if (b) return;\n  }", "MissingBraces"},
-    };
-    for (final String[] row : cases) {
-      final Path source =
-          write(
-              dir,
-              "ep_" + row[0] + "/p/Dirty.java",
-              "package p;\nfinal class Dirty {\n  " + row[1] + "\n}\n");
-      log = errorProneCheck(source, List.of(WERROR));
-      expect(log.contains(EXIT_FAILED), "Error Prone fails " + row[2], log);
-      expect(log.contains(row[2]), "Error Prone reports " + row[2], log);
-    }
   }
 
-  static void errorProneLibraryCheck(final Path dir) throws IOException {
+  private static Path oldGuava(final Path dir) throws IOException {
     final Path stub =
         write(
             dir,
-            "ep_library/javax/inject/Inject.java",
-            "package javax.inject;\npublic @interface Inject {}\n");
-    final Path source =
-        write(
-            dir,
-            "ep_library/p/Injected.java",
-            """
-            package p;
-            import javax.inject.Inject;
-            final class Injected {
-              @Inject
-              public Injected() {}
-            }
-            """);
-    final String log = errorProneCheck(List.of(stub, source), List.of(WERROR));
-    expect(log.contains(EXIT_FAILED), "Error Prone fails UnnecessarilyVisible", log);
-    expect(log.contains("UnnecessarilyVisible"), "Error Prone reports UnnecessarilyVisible", log);
+            "old_guava/com/google/common/collect/ImmutableList.java",
+            "package com.google.common.collect;\npublic final class ImmutableList {}\n");
+    final Path classes = Files.createDirectories(dir.resolve("old_guava_classes"));
+    final int status =
+        ToolProvider.getSystemJavaCompiler()
+            .run(null, null, null, "-d", classes.toString(), stub.toString());
+    expect(status == 0, "the stub Guava compiles", String.valueOf(status));
+    final Path jar = dir.resolve("old_guava.jar");
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+      out.putNextEntry(new JarEntry("com/google/common/collect/ImmutableList.class"));
+      out.write(
+          Files.readAllBytes(classes.resolve("com/google/common/collect/ImmutableList.class")));
+      out.closeEntry();
+    }
+    return jar;
   }
 
-  static void errorProneMockitoFinals(final Path dir) throws IOException {
+  static void errorProneFindings(final Path dir) throws IOException {
+    final Path style = style(dir);
+    final Path inject =
+        write(
+            dir,
+            "ep/javax/inject/Inject.java",
+            "package javax.inject;\npublic @interface Inject {}\n");
+    final Map<Path, String> findings =
+        Map.of(
+            write(
+                dir,
+                "ep/bug/Bug.java",
+                "package bug;\nfinal class Bug {\n  void f() {\n    \"s\".trim();\n  }\n}\n"),
+            "ReturnValueIgnored",
+            style,
+            "MissingBraces",
+            write(
+                dir,
+                "ep/nullarg/NullArg.java",
+                """
+                package nullarg;
+                final class NullArg {
+                  Object f = java.util.Optional.of(null);
+                }
+                """),
+            "NullArgumentForNonNullParameter",
+            write(
+                dir,
+                "ep/library/Injected.java",
+                """
+                package library;
+                import javax.inject.Inject;
+                final class Injected {
+                  @Inject
+                  public Injected() {}
+                }
+                """),
+            "UnnecessarilyVisible",
+            write(
+                dir,
+                "ep/dataflow/Nulls.java",
+                """
+                package dataflow;
+                final class Nulls {
+                  int f(boolean b) {
+                    return (b ? null : "s").length();
+                  }
+                  String g(boolean b) {
+                    String s = b ? null : "s";
+                    return s;
+                  }
+                }
+                """),
+            "DereferenceWithNullBranch");
+    final List<Path> mocked = mocked(dir);
+    final List<Path> sources = new ArrayList<>(findings.keySet());
+    sources.add(inject);
+    sources.addAll(mocked);
+    String log = errorProneCheck(sources, List.of(), WERROR);
+    expect(log.contains(EXIT_FAILED), "Error Prone findings fail the build", log);
+    expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
+    for (final Map.Entry<Path, String> finding : findings.entrySet()) {
+      expect(
+          failsUnderWerror(log, finding.getKey(), finding.getValue()),
+          "Error Prone fails " + finding.getValue(),
+          log);
+    }
+    for (final String check : MOCKITO_FINALS) {
+      expect(!log.contains(check), "the shipped config leaves " + check + " off", log);
+    }
+    final List<Path> flagged = new ArrayList<>(mocked);
+    flagged.add(style);
+    log =
+        errorProneCheck(
+            flagged,
+            List.of(),
+            "-Xep:MissingBraces:ERROR",
+            "-Xep:CannotMockFinalClass:WARN",
+            "-Xep:CannotMockMethod:WARN");
+    expect(log.contains(EXIT_FAILED), "a consumer -Xep:Check:ERROR is respected", log);
+    for (final String check : MOCKITO_FINALS) {
+      expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
+    }
+  }
+
+  static void errorProneConsumerOff(final Path dir) throws IOException {
+    final String log =
+        errorProneCheck(List.of(style(dir)), List.of(), "-Xep:MissingBraces:OFF", WERROR);
+    expect(log.contains(EXIT_OK), "a consumer -Xep:Check:OFF is respected", log);
+  }
+
+  private static Path style(final Path dir) throws IOException {
+    return write(
+        dir,
+        "ep/style/Style.java",
+        """
+        package style;
+        final class Style {
+          void f(boolean b) {
+            if (b) return;
+          }
+        }
+        """);
+  }
+
+  private static List<Path> mocked(final Path dir) throws IOException {
     final Path stubbing =
         write(
             dir,
-            "ep_mockito/org/mockito/stubbing/OngoingStubbing.java",
+            "ep/org/mockito/stubbing/OngoingStubbing.java",
             "package org.mockito.stubbing;\npublic interface OngoingStubbing<T> {}\n");
     final Path runWith =
         write(
             dir,
-            "ep_mockito/org/junit/runner/RunWith.java",
+            "ep/org/junit/runner/RunWith.java",
             """
             package org.junit.runner;
             import java.lang.annotation.Retention;
@@ -125,12 +234,12 @@ final class JavacErrorProneCases {
     final Path junit4 =
         write(
             dir,
-            "ep_mockito/org/junit/runners/JUnit4.java",
+            "ep/org/junit/runners/JUnit4.java",
             "package org.junit.runners;\npublic final class JUnit4 {}\n");
     final Path mockAnnotation =
         write(
             dir,
-            "ep_mockito/org/mockito/Mock.java",
+            "ep/org/mockito/Mock.java",
             """
             package org.mockito;
             import java.lang.annotation.Retention;
@@ -141,7 +250,7 @@ final class JavacErrorProneCases {
     final Path mockito =
         write(
             dir,
-            "ep_mockito/org/mockito/Mockito.java",
+            "ep/org/mockito/Mockito.java",
             """
             package org.mockito;
             import org.mockito.stubbing.OngoingStubbing;
@@ -158,7 +267,7 @@ final class JavacErrorProneCases {
     final Path source =
         write(
             dir,
-            "ep_mockito/p/Mocked.java",
+            "ep/p/Mocked.java",
             """
             package p;
             import org.mockito.Mock;
@@ -179,88 +288,7 @@ final class JavacErrorProneCases {
               }
             }
             """);
-    final List<Path> sources = List.of(stubbing, runWith, junit4, mockAnnotation, mockito, source);
-    final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
-    String log =
-        errorProneCheck(
-            sources, List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
-    for (final String check : checks) {
-      expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
-    }
-    log = errorProneCheck(sources, List.of(WERROR));
-    for (final String check : checks) {
-      expect(!log.contains(check), "the shipped config leaves " + check + " off", log);
-    }
-  }
-
-  static void errorProneConsumerFlags(final Path dir) throws IOException {
-    final Path style =
-        write(
-            dir,
-            "ep_off/p/Style.java",
-            "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
-    String log = errorProneCheck(style, List.of("-Xep:MissingBraces:OFF", WERROR));
-    expect(log.contains(EXIT_OK), "a consumer -Xep:Check:OFF is respected", log);
-    log = errorProneCheck(style, List.of("-Xep:MissingBraces:ERROR"));
-    expect(log.contains(EXIT_FAILED), "a consumer -Xep:Check:ERROR is respected", log);
-  }
-
-  static void errorProneDataflowCheck(final Path dir) throws IOException {
-    final Path nulls =
-        write(
-            dir,
-            "ep_dataflow/p/Nulls.java",
-            """
-            package p;
-            final class Nulls {
-              int f(boolean b) {
-                return (b ? null : "s").length();
-              }
-              String g(boolean b) {
-                String s = b ? null : "s";
-                return s;
-              }
-            }
-            """);
-    final String log = errorProneCheck(nulls, List.of(WERROR));
-    expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
-    expect(log.contains(EXIT_FAILED), "the dataflow finding fails the build", log);
-    expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
-  }
-
-  static void errorProneBeforeConsumerProcessors(final Path dir) throws IOException {
-    final Path stub =
-        write(
-            dir,
-            "old_guava/com/google/common/collect/ImmutableList.java",
-            "package com.google.common.collect;\npublic final class ImmutableList {}\n");
-    final Path classes = Files.createDirectories(dir.resolve("old_guava_classes"));
-    final int status =
-        ToolProvider.getSystemJavaCompiler()
-            .run(null, null, null, "-d", classes.toString(), stub.toString());
-    expect(status == 0, "the stub Guava compiles", String.valueOf(status));
-    final Path jar = dir.resolve("old_guava.jar");
-    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
-      out.putNextEntry(new JarEntry("com/google/common/collect/ImmutableList.class"));
-      out.write(
-          Files.readAllBytes(classes.resolve("com/google/common/collect/ImmutableList.class")));
-      out.closeEntry();
-    }
-    final Path clean =
-        write(
-            dir,
-            "ep_old/p/Clean.java",
-            "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    final String log =
-        JavacCheck.check(
-            List.of(
-                SOURCE + clean,
-                PROCESSORPATH + runfile("ERROR_PRONE_JAR"),
-                PROCESSORPATH + runfile("ERROR_PRONE_DATAFLOW_JAR"),
-                PROCESSORPATH + jar,
-                "errorprone=" + runfile("ERROR_PRONE_CONFIG")));
-    expect(log.contains(EXIT_OK), "Error Prone runs ahead of an old Guava", log);
-    expect(log.contains(NO_DIAGNOSTICS), "no crash diagnostics", log);
+    return List.of(stubbing, runWith, junit4, mockAnnotation, mockito, source);
   }
 
   static void errorProneConfigAccountsForEveryCheck() throws IOException {

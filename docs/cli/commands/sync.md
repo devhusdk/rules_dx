@@ -2,7 +2,7 @@
 
 Use `dx sync` to put the managed tools, env values and generated source in place, and to refresh your editor files.
 
-dx selects them all in one Bazel build: tools land in `.dx/local/bin`, generated source under `.dx/local/setups/current/generated`. It upgrades nothing. It always writes, so run `dx status` first to see drift.
+dx selects them all in one Bazel build: tools land in `.cache/dx/bin`, generated source under `.cache/dx/setups/current/generated`. It upgrades nothing. It always writes, so run `dx status` first to see drift.
 
 ```sh
 dx sync
@@ -35,11 +35,11 @@ With no scope, `dx sync` selects the whole repository. One exact `//` or `@` lab
 
 ## What it does
 
-Run `dx sync` after you edit a `.capnp`, `.fbs`, or OpenAPI spec that a codegen rule reads. A second run with nothing changed reports the setup is already selected and writes nothing. Managed state lives under `.dx/local/`. After a new selection commits, `dx sync` prunes the setups it replaced, except generations a lease or a running process still holds through its working directory, executable, open files or mapped libraries. Processes dx may not read, such as another user's, are skipped. If one of your own processes cannot be read, nothing is pruned. Where it cannot observe processes at all, as on macOS and Windows, it keeps the current and the previous setup and prunes the rest. A prune failure prints one warning and does not change the exit code.
+Run `dx sync` after you edit a `.capnp`, `.fbs`, or OpenAPI spec that a codegen rule reads. A second run with nothing changed reports the setup is already selected and writes nothing. Managed state lives under `.cache/dx/`. After a new selection commits, `dx sync` prunes the setups it replaced, except generations a lease or a running process still holds through its working directory, executable, open files or mapped libraries. Processes dx may not read, such as another user's, are skipped. If one of your own processes cannot be read, nothing is pruned. Where it cannot observe processes at all, as on macOS and Windows, it keeps the current and the previous setup and prunes the rest. A prune failure prints one warning and does not change the exit code.
 
-`dx sync` records its targets in `.dx/local/sync.targets`. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` run the sync again with those targets after they succeed; see [build, test, and coverage](build-test-coverage.md#keeping-dxlocal-in-step).
+`dx sync` records its targets in `.cache/dx/sync.targets`. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` run the sync again with those targets after they succeed; see [Build](build.md#keeping-cachedx-in-step).
 
-`dx sync` refreshes `.dx/local/ide/`: the TypeScript `lib` link, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+`dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
 ## Bazel args
 
@@ -65,6 +65,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | `0` | Success. |
 | `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
 | `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
+| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |
 
 ## Codegen pairs

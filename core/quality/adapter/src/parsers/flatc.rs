@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, finding};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";
 
@@ -120,7 +120,7 @@ pub fn parse_flatc(
                 format!("unreadable line: {trimmed}"),
             ));
         };
-        if found.message.is_empty() || found.line == 0 {
+        if found.message.is_empty() {
             return Err(ParseError::shape(
                 TOOL,
                 format!("malformed finding: {trimmed}"),
@@ -140,23 +140,18 @@ pub fn parse_flatc(
         } else {
             "warning"
         };
-        findings.push(FileFinding {
-            file: (*file).to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: rule.to_owned(),
-                message: found.message.to_owned(),
-                severity: found.severity,
-                start: TextPosition {
-                    line: found.line,
-                    column: found.column.max(1),
-                },
-                end: None,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Utf8,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            file,
+            rule.to_owned(),
+            found.message.to_owned(),
+            found.severity,
+            TextPosition {
+                line: found.line,
+                column: found.column,
             },
-        });
+            ColumnEncoding::Utf8,
+        ));
     }
     match code {
         Some(0i32) if errors > 0usize => {
@@ -243,10 +238,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_file_error_has_column_one() {
+    fn empty_file_error_is_kept() {
         let err = b"error:\n  /s/a.fbs:1: 0: error: input file is empty\n";
         let report = parse_flatc(b"", err, Some(1i32), &[FILE]).expect("empty");
-        assert_eq!(report.findings[0].finding.start.column, 1);
+        assert_eq!(report.findings[0].finding.message, "input file is empty");
     }
 
     #[test]

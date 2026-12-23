@@ -1,7 +1,3 @@
-extern crate alloc;
-
-use alloc::fmt;
-use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, number, string};
@@ -17,87 +13,35 @@ const KEY_CONFIG: &str = "perl.config";
 const KEY_INCOMPLETE: &str = "perl.incomplete";
 const LANGUAGE: &str = "perl";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum PerlExtractError {
+    #[error("{at} has an empty path")]
     EmptyPath { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("POD JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("POD JSON lists no public Perl API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error("POD JSON 'objects' is not a list")]
     ObjectsNotList,
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} has unknown type '{kind}'")]
     UnknownType { at: String, kind: String },
+    #[error("{at} has unknown visibility '{visibility}'")]
     UnknownVisibility { at: String, visibility: String },
+    #[error("POD JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for PerlExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyPath { ref at } => write!(f, "{at} has an empty path"),
-            Self::InvalidIr(ref error) => {
-                f.write_str("invalid IR: ")?;
-                fmt::Display::fmt(error, f)
-            }
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "POD JSON is malformed: {error}"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "POD JSON lists no public Perl API of package '{package}'"
-            ),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::ObjectsNotList => f.write_str("POD JSON 'objects' is not a list"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::UnknownType { ref at, ref kind } => {
-                write!(f, "{at} has unknown type '{kind}'")
-            }
-            Self::UnknownVisibility {
-                ref at,
-                ref visibility,
-            } => {
-                write!(f, "{at} has unknown visibility '{visibility}'")
-            }
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "POD JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for PerlExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Json(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::EmptyPath { .. }
-            | Self::InvalidIr(_)
-            | Self::InvalidPackage { .. }
-            | Self::NoPublicApi { .. }
-            | Self::NotObject { .. }
-            | Self::ObjectsNotList
-            | Self::UnknownType { .. }
-            | Self::UnknownVisibility { .. }
-            | Self::UnsupportedFormat { .. } => None,
-        }
-    }
-}
-
-impl From<JsonError> for PerlExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[inline]

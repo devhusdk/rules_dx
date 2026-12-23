@@ -1,10 +1,10 @@
 use super::{
-    BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
-    execution,
+    BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec_schema::env_key;
-use quality_exec_schema::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_plan_types::cue;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -143,6 +143,10 @@ const ROWS: &[Row] = &[
             Op::Set("TFLINT_LOG", Value::Text("")),
         ],
         tool: "tflint",
+    },
+    Row {
+        ops: &[Op::Unset("SOURCE_DATE_EPOCH")],
+        tool: "tinymist",
     },
     Row {
         ops: &[
@@ -284,25 +288,123 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
-pub(super) fn result_codes(tool_id: &str) -> Vec<i32> {
-    match tool_id {
-        "psscriptanalyzer" => vec![0],
-        _ => Vec::new(),
+pub(super) fn subcommand(argv: &[OsString]) -> &str {
+    argv.iter()
+        .skip(1)
+        .filter_map(|arg| arg.to_str())
+        .find(|arg| !arg.starts_with('-'))
+        .unwrap_or_default()
+}
+
+fn results(codes: &[i32], phrases: &[&str], report: Report) -> Results {
+    Results {
+        codes: codes.to_vec(),
+        phrases: phrases.iter().map(|&phrase| phrase.to_owned()).collect(),
+        report,
     }
 }
 
+pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
+    let codes: &[i32] = match tool_id {
+        "bicep" if subcommand == "format" => &[0],
+        "terraform" if subcommand == "fmt" => &[0, 2, 3],
+        "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
+        | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
+        | "xml_check" | "zanuda" => &[0],
+        "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
+        | "perltidy" | "stylelint" | "swiftlint" | "typos" => &[0, 2],
+        "buf" | "sorbet" => &[0, 100],
+        "erlfmt" => &[0, 1, 4],
+        "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
+        "chktex" | "phpcs" => &[0, 1, 2, 3],
+        "dart" => &[0, 1, 2, 3, 65],
+        "fantomas" => &[0, 1, 99],
+        "gersemi" => &[0, 1, 123],
+        "jsonnetfmt" | "opa" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
+        "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
+        "pkl" => &[0, 1, 11],
+        "pmd" => &[0, 4, 5],
+        "qmllint" => &[-1, 0, 255],
+        "regal" => &[0, 2, 3],
+        "scalafix" => &[0, 32, 64, 96],
+        "weeder" => &[0, 228],
+        "zizmor" => &[0, 10, 11, 12, 13, 14],
+        _ => &[0, 1],
+    };
+    let report = match tool_id {
+        "bicep" if subcommand == "lint" => Report::Json,
+        "bicep" | "cue" | "ty" => Report::Located,
+        "helm" if subcommand == "lint" => Report::Dirs,
+        "terraform" if subcommand == "fmt" => Report::Files,
+        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
+        | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
+        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "nixfmt" | "opa"
+        | "ormolu" | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "shfmt" | "stylua"
+        | "taplo" | "yamlfmt" | "yamllint" => Report::Files,
+        "ast_grep" | "biome" | "credo" | "eslint" | "fantomas" | "gplint" | "graphql_eslint"
+        | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp" | "qmllint" | "redocly"
+        | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck" | "swiftlint"
+        | "terraform" | "tflint" | "vale" => Report::Json,
+        _ => Report::None,
+    };
+    let phrases = match tool_id {
+        "cue" => [
+            ["\n    .", "\n+++ "].as_slice(),
+            &cue::MODULE_ERRORS,
+            &cue::VALUE_ERRORS,
+        ]
+        .concat(),
+        "helm" if subcommand == "lint" => vec!["Error: failed to parse "],
+        "redocly" => vec![
+            "Failed to parse API description at ",
+            "Something went wrong when processing ",
+        ],
+        _ => Vec::new(),
+    };
+    results(codes, &phrases, report)
+}
+
+pub(super) fn fix_results(tool_id: &str) -> Results {
+    let (codes, report): (&[i32], Report) = match tool_id {
+        "ansible_lint" => (&[0, 2, 8], Report::None),
+        "bicep" => (&[0], Report::None),
+        "csharpier" | "google_java_format" | "julia_format" | "ktfmt" | "mix_format"
+        | "rubocop" | "sqlfluff" => (&[0, 1], Report::Files),
+        "dart" => (&[0, 65], Report::Files),
+        "djlint" => (&[0, 1], Report::None),
+        "erlfmt" => (&[0, 1, 4], Report::Files),
+        "eslint" => (&[0, 1], Report::Json),
+        "gersemi" => (&[0, 1, 123], Report::Files),
+        "ormolu" => (&[0, 3, 4, 5, 6, 11, 102], Report::Files),
+        "perltidy" | "prettier" | "remark" => (&[0, 2], Report::Files),
+        "scalafix" => (&[0, 2, 16, 18, 64, 66, 80, 82], Report::Files),
+        "typos" => (&[0, 2], Report::None),
+        _ => (&[0, 1, 2], Report::Files),
+    };
+    let phrases: &[&str] = match tool_id {
+        "sqlfluff" => &[" unfixable linting violations found]"],
+        _ => &[],
+    };
+    results(codes, phrases, report)
+}
+
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    tool_id == "lychee"
+    matches!(tool_id, "luals" | "lychee")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
+        "cfn_lint" => &[r#"Id": "*-*-*-*-*""#],
         "checkmake" => &["#/#/# #:#:# ", "Running rule '*'..."],
         "container_structure_test" => &[r#"time="*""#],
+        "csharpier" => &["files in #ms."],
         "dart" => &["in #.# seconds"],
+        "dialyzer" => &["done in #m#.#s"],
         "lychee" => &[r#""secs": #"#, r#""nanos": #"#],
         "redocly" => &["validated in #ms"],
+        "sqlfluff" => &[r#""timings": {*}"#],
+        "terraform" => &[r#""@timestamp":"*""#],
         "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
         _ => &[],
     };
@@ -344,48 +446,6 @@ fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) 
     }
 }
 
-pub(super) fn apply(
-    tool_id: &str,
-    tool: &RealTool,
-    program: Option<&Path>,
-    scratch: &Scratch,
-    env: &mut Vec<(OsString, OsString)>,
-    os: Os,
-) -> Result<(), RunnerError> {
-    let changes = changes(tool_id, tool, program, os)?;
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let exec_root =
-        std::env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
-    let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
-    for change in &changes {
-        let (key, value, planned) = match *change {
-            Change::MakeDir(rel) => {
-                let dir = scratch.root().join(rel);
-                std::fs::create_dir_all(&dir)
-                    .map_err(|err| execution(tool_id, format!("{}: {err}", dir.display())))?;
-                continue;
-            }
-            Change::Set(key, value, ref planned) => (key, value, planned),
-            Change::Absolute(_) | Change::Unset(_) | Change::UnsetPrefix(_) => {
-                edit(env, change, &exec_root);
-                continue;
-            }
-        };
-        let resolved = match planned.as_deref() {
-            Some(text) => PathBuf::from(quality_exec_schema::expanded(text, roots.0, roots.1)),
-            None => match host_value(value) {
-                Some(found) => found,
-                None => continue,
-            },
-        };
-        prepare(tool_id, value, &resolved)?;
-        env_key::set(env, key, resolved.into_os_string());
-    }
-    Ok(())
-}
-
 fn host_value(value: Value) -> Option<PathBuf> {
     match value {
         Value::System32 => {
@@ -398,18 +458,6 @@ fn host_value(value: Value) -> Option<PathBuf> {
         | Value::TexLiveConfig
         | Value::Text(_) => None,
     }
-}
-
-fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> {
-    let made = match value {
-        Value::BesideScratchDir(_) | Value::ScratchDir(_) => std::fs::create_dir_all(path),
-        Value::ScratchFile(_) => path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(path, b"")),
-        Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => Ok(()),
-    };
-    made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
 }
 
 pub(super) fn plan(

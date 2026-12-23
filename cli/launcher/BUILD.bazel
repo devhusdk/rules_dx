@@ -47,6 +47,7 @@ rust_test(
     },
     deps = [
         "//cli/error:dx_error",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/test_scratch:dx_test_scratch",
@@ -115,7 +116,7 @@ off_tool_stub_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

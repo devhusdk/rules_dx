@@ -71,6 +71,27 @@ cc_binary(
     deps = [":native_lib_rust"],
 )
 
+cc_binary(
+    name = "native_lib_cfi",
+    srcs = [
+        "native.c",
+        "native.h",
+    ],
+    copts = [
+        "-DNATIVE_OFFSET=7",
+        "-flto",
+        "-fsanitize=cfi",
+        "-fvisibility=hidden",
+    ],
+    linkopts = [
+        "-flto",
+        "-fsanitize=cfi",
+    ],
+    linkshared = True,
+    platforms = ["android_arm64"],
+    tags = ["manual"],
+)
+
 ndk_stages_runtime_libs_test(
     name = "ndk_link_runtime_libs_test",
     mnemonics = ["CppLink"],
@@ -113,11 +134,14 @@ rust_test(
         "DX_EMULATOR_SO": "$(rlocationpath :native_lib_emulator)",
     },
     target_compatible_with = platform_constraints("linux_x86_64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

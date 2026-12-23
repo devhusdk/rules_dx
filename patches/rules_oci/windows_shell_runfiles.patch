@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_oci#925, bazel-contrib/rules_oci#926
+Why: On a Windows exec platform the actions that run a shell script, and `oci_push`, take the runfiles of the sh toolchain's `shell` file as tools or runfiles when the toolchain has one. `windows_script_command.patch` replaces the `.bat` wrapper this patch points at that file.
 diff --git a/oci/private/image.bzl b/oci/private/image.bzl
 index d8fdbf8..4e4ebe7 100644
 --- a/oci/private/image.bzl

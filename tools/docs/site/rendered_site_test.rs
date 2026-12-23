@@ -19,19 +19,7 @@ mod tests {
     const DEMO_POLYGLOT_SITE: &str = "DX_DEMO_POLYGLOT_SITE";
     const SITE_CHECK: &str = "DX_SITE_CHECK";
     const CONSUMER_SITE: &str = "DX_CONSUMER_SITE";
-    const PUBLIC_RUST_CRATES: [&str; 11] = [
-        "dx_tool_resolve",
-        "dx_bootstrap",
-        "dx_deploy_tools",
-        "dx_js_launcher",
-        "dx_docs_rust_extract",
-        "dx_site_aggregate",
-        "dx_site_browser",
-        "dx_site_build",
-        "dx_site_check",
-        "dx_docs_typescript_extract",
-        "dx_docs_component_extract",
-    ];
+    const PUBLISHED_SITE: &str = "https://devhusdk.github.io/rules_dx/";
 
     static USER_PAGES: LazyLock<BTreeMap<String, Page>> =
         LazyLock::new(|| site_pages(&site(USER_SITE)));
@@ -122,17 +110,6 @@ mod tests {
         main_of(&page)
             .unwrap_or_else(|| panic!("{route} has no <main>: {page}"))
             .0
-    }
-
-    fn child_elements(parent: &Element) -> Vec<&Element> {
-        parent
-            .children
-            .iter()
-            .filter_map(|node| match *node {
-                Node::Element(ref child) => Some(child),
-                Node::Text(_) => None,
-            })
-            .collect()
     }
 
     fn prose_with_backticks(parent: &Element, out: &mut Vec<String>) {
@@ -300,8 +277,12 @@ mod tests {
         let root = site(USER_SITE);
         let routes = every_html(&root);
         for page in [
-            "docs/cli/commands/build-test-coverage.html",
+            "docs/cli/commands/build.html",
+            "docs/cli/commands/coverage.html",
+            "docs/cli/commands/run.html",
+            "docs/cli/commands/test.html",
             "docs/cli/commands/quality.html",
+            "docs/cli/commands/quality-tools.html",
             "docs/cli/commands/check.html",
             "docs/cli/commands/clean.html",
             "docs/cli/commands/lock.html",
@@ -316,7 +297,9 @@ mod tests {
             "docs/cli/commands/watch.html",
             "docs/cli/commands/completion.html",
             "docs/cli/commands/scope-defaults.html",
-            "docs/cli/commands/audit-update.html",
+            "docs/cli/commands/audit.html",
+            "docs/cli/commands/dependency-sets.html",
+            "docs/cli/commands/update.html",
             "docs/cli/commands/sync.html",
         ] {
             assert!(
@@ -404,7 +387,6 @@ mod tests {
             "css/general.css",
             "css/chrome.css",
             "css/variables.css",
-            "css/print.css",
             "book.js",
             "toc.js",
             "highlight.js",
@@ -419,9 +401,13 @@ mod tests {
                 panic!("{error}");
             }
         }
-        for exact in ["print.html", "404.html", ".nojekyll"] {
+        for exact in ["404.html", ".nojekyll"] {
             assert!(root.join(exact).is_file(), "missing asset {exact}");
         }
+        assert!(
+            !root.join("print.html").exists(),
+            "the site ships one page that repeats the whole book"
+        );
         assert!(
             fs::read_dir(root.join("fonts")).expect("fonts dir").count() >= 2,
             "the site must ship its font files"
@@ -471,6 +457,25 @@ mod tests {
     }
 
     #[test]
+    fn links_to_the_published_site_name_a_page_the_build_renders() {
+        let root = site(USER_SITE);
+        let missing: BTreeSet<(&str, &str)> = USER_PAGES
+            .iter()
+            .flat_map(|(route, page)| page.links.iter().map(move |link| (route.as_str(), link)))
+            .filter_map(|(route, link)| Some((route, link.strip_prefix(PUBLISHED_SITE)?)))
+            .filter(|&(_, target)| {
+                let (path, _) = split_target(target);
+                !root.join(page_name(&root, &path)).is_file()
+            })
+            .collect();
+        assert_eq!(
+            missing,
+            BTreeSet::new(),
+            "links to pages of the published site that this build does not render"
+        );
+    }
+
+    #[test]
     fn internal_links_stay_relative_so_the_site_serves_from_any_base() {
         for (route, page) in &*USER_PAGES {
             for value in page.assets.iter().filter(|value| is_internal(value)) {
@@ -513,7 +518,7 @@ mod tests {
         }
         assert_eq!(
             page(&USER_PAGES, "docs/cli/commands/docs.html").title,
-            "Docs - rules_dx"
+            "dx docs - rules_dx"
         );
     }
 
@@ -824,68 +829,61 @@ mod tests {
     }
 
     #[test]
-    fn the_user_site_publishes_one_api_section_per_public_crate() {
+    fn the_api_reference_leads_from_the_landing_page_to_each_attribute() {
         let root = site(USER_SITE);
-        let sections: BTreeSet<&str> = page(&USER_PAGES, "api.html")
-            .headings
-            .iter()
-            .filter_map(|heading| heading.strip_prefix("Rust crate "))
-            .collect();
-        assert_eq!(sections, BTreeSet::from(PUBLIC_RUST_CRATES));
+        for (from, to) in [
+            ("index.html", "api.html"),
+            ("api.html", "api/common-attributes.html"),
+            ("api.html", "api/rust.html"),
+            ("api/rust.html", "api/rust/rust_library.html"),
+            ("api/rust/rust_library.html", "api/rust.html"),
+            ("api/rust/rust_library.html", "docs/languages/rust.html"),
+        ] {
+            assert!(
+                linked_routes(&root, page(&USER_PAGES, from)).contains(to),
+                "{from} does not link {to}"
+            );
+        }
+        let main = main_element(&root, "api/rust/rust_library.html");
+        let code: Vec<String> = main.named("pre").iter().map(|pre| pre.text()).collect();
         assert!(
-            linked_routes(&root, page(&USER_PAGES, "index.html")).contains("api.html"),
-            "the landing page never links the API reference"
+            code.first()
+                .is_some_and(|usage| usage
+                    .starts_with("load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n")),
+            "{code:?}"
+        );
+        let anchors = main.named("a");
+        for attribute in ["srcs", "deps"] {
+            assert!(
+                anchors
+                    .iter()
+                    .any(|anchor| anchor.attribute("id") == Some(attribute)),
+                "the {attribute} row has no anchor"
+            );
+        }
+        assert!(
+            anchors
+                .iter()
+                .any(|anchor| anchor.attribute("href") == Some("../common-attributes.html#srcs")),
+            "srcs does not link its shared description"
         );
     }
 
     #[test]
-    fn every_user_fn_page_renders_its_signature_and_source() {
+    fn every_api_table_cell_says_something() {
         let root = site(USER_SITE);
-        let fn_pages: Vec<(&String, Element)> = USER_PAGES
+        let mut cells = 0usize;
+        for route in USER_PAGES
             .keys()
-            .filter(|route| route.starts_with("api/rust/dx_site_build/"))
-            .map(|route| (route, main_element(&root, route)))
-            .filter(|(_, main)| {
-                child_elements(main).get(1).is_some_and(|pre| {
-                    pre.named("code").first().is_some_and(|code| {
-                        code.attribute("class") == Some("language-rust noplayground")
-                            && code.text().starts_with("pub fn ")
-                    })
-                })
-            })
-            .collect();
-        assert!(
-            !fn_pages.is_empty(),
-            "no dx_site_build page renders a pub fn"
-        );
-        for (route, main) in fn_pages {
-            let children = child_elements(&main);
-            let names: Vec<&str> = children.iter().map(|child| child.name.as_str()).collect();
-            assert_eq!(names, ["h1", "pre", "p", "p"], "{route}");
-            assert_eq!(children[2].text(), "Undocumented.", "{route}");
-            let anchors = children[3].named("a");
-            let [source] = anchors.as_slice() else {
-                panic!("{route}: the source line holds {} links", anchors.len());
-            };
-            let shown = source.text();
-            assert_eq!(children[3].text(), format!("Source: {shown}"), "{route}");
-            let (file, line) = shown
-                .rsplit_once(':')
-                .unwrap_or_else(|| panic!("{route}: source {shown:?} has no line"));
-            assert_eq!(
-                Path::new(file).parent(),
-                Some(Path::new("tools/docs/site/build/src")),
-                "{route}"
-            );
-            assert_eq!(
-                source.attribute("href"),
-                Some(
-                    format!("https://github.com/devhusdk/rules_dx/blob/main/{file}#L{line}")
-                        .as_str()
-                ),
-                "{route}"
-            );
+            .filter(|route| *route == "api.html" || route.starts_with("api/"))
+        {
+            let main = main_element(&root, route);
+            for cell in main.named("td") {
+                cells += 1;
+                assert_ne!(cell.text().trim(), "", "{route} has an empty table cell");
+            }
         }
+        assert_ne!(cells, 0, "no API page has a table");
     }
 
     #[test]

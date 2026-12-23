@@ -117,7 +117,7 @@ dx_conformance_suite(
         "format_dirty": ":format_dirty",
         "format_source": "quality/format_dirty.erl",
         "lint_dirty": ":lint_dirty",
-        "lint_line": 5,
+        "lint_line": 6,
         "lint_rule": "no_debug_call",
         "lint_source": "quality/lint_dirty.erl",
     },
@@ -129,7 +129,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

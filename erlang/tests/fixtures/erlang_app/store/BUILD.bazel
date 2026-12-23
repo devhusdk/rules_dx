@@ -1,14 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_suite_test", "erlang_test_app")
 
-exports_files(
-    glob(["src/*"]) + [
-        "BUILD.bazel",
-        "test/kv_store_SUITE.erl",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 APPS = ["//erlang/tests/fixtures/erlang_app:__subpackages__"]
 
 DEPS = [
@@ -40,7 +32,7 @@ erlang_ct_suite_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

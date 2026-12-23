@@ -1,9 +1,7 @@
 package lua
 
 import (
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -61,7 +59,7 @@ func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 		pkg = f.Pkg
 	}
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if name, ok := ModuleName(pkg, src, r.AttrString("strip_import_prefix"), r.AttrString("import_prefix")); ok {
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: name})
 		}
@@ -73,11 +71,11 @@ const benchKind = "lua_bench"
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-func mainOf(r *rule.Rule, files []string) string {
+func mainOf(f *rule.File, r *rule.Rule, files []string) string {
 	if main := r.AttrString("main"); main != "" {
-		return main
+		return strings.TrimPrefix(main, ":")
 	}
-	srcs := r.AttrStrings("srcs")
+	srcs := common.LocalSources(f, r, "srcs")
 	named := path.Base(r.Name()) + sourceExt
 	if len(srcs) != 1 || slices.Contains(files, named) {
 		return named
@@ -94,8 +92,8 @@ func claimedByBinary(f *rule.File, files []string) map[string]bool {
 		if r.Kind() != BinaryKind && r.Kind() != benchKind {
 			continue
 		}
-		claimed[mainOf(r, files)] = true
-		for _, src := range r.AttrStrings("srcs") {
+		claimed[mainOf(f, r, files)] = true
+		for _, src := range common.LocalSources(f, r, "srcs") {
 			claimed[src] = true
 		}
 	}
@@ -120,7 +118,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	sort.Strings(srcs)
 	sort.Strings(tests)
 	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, ownsStale(args, ""))
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	libName, err := common.PackageTargetName(args)
 	if args.Rel != "" {
@@ -181,7 +179,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
+	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
 }
 
 func handwrittenTests(f *rule.File, files []string) map[string]*rule.Rule {
@@ -193,36 +191,12 @@ func handwrittenTests(f *rule.File, files []string) map[string]*rule.Rule {
 		if r.Kind() != TestKind {
 			continue
 		}
-		main := mainOf(r, files)
+		main := mainOf(f, r, files)
 		if byMain[main] == nil {
 			byMain[main] = r
 		}
 	}
 	return byMain
-}
-
-func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		if libName != "" && r.Name() == libName {
-			return true
-		}
-		files := r.AttrStrings("srcs")
-		if main := r.AttrString("main"); main != "" {
-			files = append(files, main)
-		}
-		if len(files) == 0 {
-			return false
-		}
-		for _, src := range files {
-			if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, "//") {
-				return false
-			}
-			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-				return false
-			}
-		}
-		return true
-	}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

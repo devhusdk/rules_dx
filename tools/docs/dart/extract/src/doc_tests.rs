@@ -153,14 +153,13 @@ fn rows_name_the_bad_line_and_the_unread_file() {
 }
 
 #[test]
-fn empty_dir_keeps_the_directory_and_drops_its_entries() {
-    let scratch = dx_test_scratch::tempdir("dart_doc_empty_dir");
-    let dir = scratch.path();
+fn remove_scratch_drops_the_directory_and_accepts_an_absent_one() {
+    let parent = dx_test_scratch::tempdir("dart_doc_scratch");
+    let dir = parent.path().join("home");
+    remove_scratch(&dir).unwrap();
     fs::create_dir_all(dir.join("stage/pkg/lib")).unwrap();
     fs::write(dir.join("stage/pkg/lib/a.dart"), "").unwrap();
-    fs::create_dir_all(dir.join("pub")).unwrap();
     fs::write(dir.join(".dartServer"), "").unwrap();
-    empty_dir(dir).unwrap();
-    assert!(dir.is_dir());
-    assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+    remove_scratch(&dir).unwrap();
+    assert!(!dir.exists());
 }

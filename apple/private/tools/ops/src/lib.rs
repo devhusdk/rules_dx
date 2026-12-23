@@ -10,6 +10,7 @@ pub mod notarize;
 pub mod run_macos;
 pub mod signing;
 pub mod simctl;
+pub mod spawn;
 pub mod swift;
 pub mod test_sim;
 pub mod util;
@@ -18,6 +19,7 @@ pub mod xcode;
 
 use dx_error::tool::{report, usage};
 use dx_os_sys_core::process::{Presence, own_group, probe};
+use dx_path_resolve::launched_test_binary;
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -47,6 +49,20 @@ pub fn run(args: &[String]) -> u8 {
                     runner: &System,
                 };
                 simctl::run(&tools, rest, &process_env)
+            }),
+        ),
+        "spawn-test" => report(
+            spawn::PREFIX,
+            xcode::for_launcher(&process_env).and_then(|developer_dir| {
+                let tools = Tools {
+                    developer_dir: Some(developer_dir),
+                    runner: &System,
+                };
+                let binary = launched_test_binary().map_err(usage)?;
+                let directory = env::current_dir().map_err(|error| {
+                    usage(format!("cannot read the working directory: {error}"))
+                })?;
+                spawn::run(&tools, &binary, &directory, rest, env::vars_os())
             }),
         ),
         "swift" | "llvm-cov" | "llvm-profdata" => report(
@@ -119,7 +135,7 @@ pub fn run(args: &[String]) -> u8 {
         _ => report(
             "dx-apple-ops",
             Err(usage(
-                "usage: apple_ops <simctl|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
+                "usage: apple_ops <simctl|spawn-test|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
             )),
         ),
     }

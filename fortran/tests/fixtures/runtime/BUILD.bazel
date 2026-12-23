@@ -1,8 +1,10 @@
 # gazelle:ignore
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
-load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH")
+load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "FORTRAN_EXTENSIONS")
 
 fortran_library(
     name = "greet",
@@ -51,6 +53,34 @@ cc_test(
     deps = [":dot"],
 )
 
+# Why: a case-insensitive disk cannot hold one name with both .f90 and .F90.
+[
+    write_file(
+        name = "extension_%d_src" % index,
+        out = "extension_%d.%s" % (index, ext),
+        content = [
+            "      integer function answer()",
+            "      answer = 1",
+            "      end function",
+            "",
+        ],
+        newline = "unix",
+    )
+    for index, ext in enumerate(FORTRAN_EXTENSIONS)
+]
+
+fortran_library(
+    name = "extensions",
+    testonly = True,
+    srcs = ["extension_%d.%s" % (index, ext) for index, ext in enumerate(FORTRAN_EXTENSIONS)],
+)
+
+build_test(
+    name = "extensions_test",
+    target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+    targets = [":extensions"],
+)
+
 fortran_test(
     name = "io_test",
     srcs = ["io_test.F90"],
@@ -68,7 +98,7 @@ fortran_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

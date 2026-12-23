@@ -1,4 +1,7 @@
-import { strict as assert } from "node:assert";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { shared } from "./shared.js";
 
-assert.equal(shared, "shared");
+test("reads the shared module", () => {
+	assert.equal(shared, "shared");
+});

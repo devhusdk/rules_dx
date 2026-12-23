@@ -53,18 +53,20 @@ dx_conformance_suite(
 
 capnproto_cc_library(
     name = "conformance_cc",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 capnproto_java_library(
     name = "conformance_java",
+    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -3,17 +3,6 @@ load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("@rules_dx//elixir/tests:defs_tests.bzl", "elixir_cover_sources_test")
 
-exports_files(
-    glob([
-        "lib/**",
-        "test/*",
-    ]) + [
-        "BUILD.bazel",
-        "units.txt",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 APPS = ["//elixir/tests/fixtures/elixir_app:__subpackages__"]
 
 genrule(
@@ -60,7 +49,7 @@ elixir_cover_sources_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

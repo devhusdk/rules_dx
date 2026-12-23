@@ -8,9 +8,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "NOTICE.txt",
-    "greeting.txt",
     "logo.png",
-    "main.c",
 ])
 
 cc_binary(
@@ -47,7 +45,7 @@ msix_sign(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

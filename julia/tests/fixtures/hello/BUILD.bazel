@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//julia/tests:defs_tests.bzl", "julia_coverage_test")
-load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_forwarded_info_test", "julia_precompile_test")
+load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_forwarded_info_test", "julia_precompile_cpu_target_test", "julia_precompile_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
 package(
@@ -33,6 +33,11 @@ julia_precompile_test(
     name = "flat_precompiles_test",
     package = "Flat",
     target = ":Flat_upstream",
+)
+
+julia_precompile_cpu_target_test(
+    name = "default_cpu_target_test",
+    target = ":Greet_upstream",
 )
 
 julia_forwarded_info_test(
@@ -72,15 +77,9 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Project.toml"],
 )

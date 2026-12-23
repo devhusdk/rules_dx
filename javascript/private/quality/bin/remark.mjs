@@ -96,7 +96,7 @@ const bare = (node) => {
     return node;
   }
   const out = {};
-  for (const key of Object.keys(node).sort()) {
+  for (const key of Object.keys(node).sort((a, b) => (a < b ? -1 : 1))) {
     if (key !== "position" && key !== "data") {
       out[key] = bare(node[key]);
     }
@@ -105,7 +105,7 @@ const bare = (node) => {
 };
 
 const located = (file, error) => {
-  const reason = String(error?.reason ?? error?.message ?? error).split("\n")[0];
+  const [reason] = String(error?.reason ?? error?.message ?? error).split("\n");
   const spelled = /\((\d+):(\d+)(?:-\d+:\d+)?\)/.exec(reason);
   const start = error?.place?.start ?? error?.place;
   const line = error?.line ?? start?.line ?? (spelled ? Number(spelled[1]) : 1);
@@ -167,10 +167,12 @@ if (errors.length > 0) {
 }
 if (mode === "--check") {
   process.stdout.write(`${JSON.stringify(results.map(({ file, formatted }) => ({ file, formatted })))}\n`);
-  process.exit(errors.length > 0 ? 2 : results.every((result) => result.formatted) ? 0 : 1);
 }
 if (errors.length > 0) {
   process.exit(2);
+}
+if (mode === "--check") {
+  process.exit(results.every((result) => result.formatted) ? 0 : 1);
 }
 for (const result of results) {
   if (!result.formatted) {

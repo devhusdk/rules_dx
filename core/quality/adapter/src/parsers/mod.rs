@@ -77,6 +77,7 @@ pub mod staticcheck;
 pub mod swift_format;
 pub mod swift_lint;
 pub mod swiftc;
+pub mod swiftlint;
 pub mod terraform;
 pub mod terraform_validate;
 pub mod tflint;

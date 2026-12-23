@@ -20,7 +20,3 @@ serde_json = "1"
 [lib]
 name = "quality_markdown"
 path = "src/lib.rs"
-
-[[bin]]
-name = "quality_markdown"
-path = "src/main.rs"

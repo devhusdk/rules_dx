@@ -146,16 +146,12 @@ fn stale_stage_in_a_read_only_directory_reports_without_clearing() {
     let stage = guarded.join("current.next");
     fs::write(&stage, "stale").expect("staged file");
     fs::set_permissions(&guarded, fs::Permissions::from_mode(0o555)).expect("chmod");
+    dx_test_scratch::obey_permissions();
     let result = clear_stale_stage(&stage);
     fs::set_permissions(&guarded, fs::Permissions::from_mode(0o755)).expect("chmod");
-    if dx_test_scratch::running_as_root() {
-        result.expect("root clears the stage");
-        assert!(!stage.exists(), "stage cleared");
-    } else {
-        let error = result.expect_err("unremovable stage fails");
-        assert!(matches!(error, CommitError::Install { reason: _reason }));
-        assert_eq!(fs::read(&stage).expect("refused stage survives"), b"stale");
-    }
+    let error = result.expect_err("unremovable stage fails");
+    assert!(matches!(error, CommitError::Install { reason: _reason }));
+    assert_eq!(fs::read(&stage).expect("refused stage survives"), b"stale");
     scratch.close().expect("cleanup");
 }
 
@@ -298,7 +294,7 @@ fn publish_stage_failure_keeps_the_prior_pointer() {
 fn commit_errors_display() {
     let errors = [
         CommitError::Foreign {
-            path: PathBuf::from("/ws/.dx/local/current.next"),
+            path: PathBuf::from("/ws/.cache/dx/current.next"),
             reason: "r".to_owned(),
         },
         CommitError::Install {
@@ -310,7 +306,7 @@ fn commit_errors_display() {
     }
     let busy = LockError::Busy {
         holder: None,
-        path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+        path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
     };
     assert_ne!(format!("{busy}"), "");
 }

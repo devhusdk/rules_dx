@@ -1,0 +1,56 @@
+# gazelle:ignore
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+zig_library(
+    name = "area",
+    main = "area.zig",
+)
+
+zig_binary(
+    name = "print_area",
+    platforms = ["wasip1_wasm32"],
+    deps = [":area"],
+)
+
+zig_binary(
+    name = "web_area",
+    platforms = ["web_wasm32"],
+    zigopts = [
+        "-fno-entry",
+        "-rdynamic",
+    ],
+    deps = [":area"],
+)
+
+build_test(
+    name = "modules_build_test",
+    targets = [
+        ":print_area",
+        ":web_area",
+    ],
+)
+
+zig_test(
+    name = "wasi_test",
+    data = ["input.txt"],
+    env = {
+        "DX_WASI_DECLARED": "declared",
+        "DX_WASI_INPUT": "$(rlocationpath input.txt)",
+    },
+    platforms = ["wasip1_wasm32"],
+    deps = [":area"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

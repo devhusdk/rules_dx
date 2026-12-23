@@ -88,8 +88,22 @@ build_test(
     targets = [":arm64_tools"],
 )
 
+platform_transition_filegroup(
+    name = "x86_64_binary",
+    srcs = [":cross_link"],
+    target_compatible_with = cross_tests_compatible_with(runner = "macos_arm64"),
+    target_platform = "//tools/platforms:linux_x86_64",
+)
+
+build_test(
+    name = "macos_to_x86_64_build_test",
+    size = "small",
+    target_compatible_with = cross_tests_compatible_with(runner = "macos_arm64"),
+    targets = [":x86_64_binary"],
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -43,21 +43,12 @@ pub(crate) fn plan_module_bazel(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
-        WidenVersion::GitTag(_)
-        | WidenVersion::GitCommit(_)
-        | WidenVersion::Gem(_)
-        | WidenVersion::Cpan(_)
-        | WidenVersion::Opam(_)
-        | WidenVersion::Release(_)
-        | WidenVersion::Digest(_) => {
-            return Err(EditError::UnsupportedManifest {
-                manifest: "MODULE.bazel".to_owned(),
-                reason: "expected exact semver".to_owned(),
-            });
-        }
-    };
+    let new = version
+        .exact()
+        .ok_or_else(|| EditError::UnsupportedManifest {
+            manifest: "MODULE.bazel".to_owned(),
+            reason: "expected an exact version".to_owned(),
+        })?;
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
         Ok(edited) => ModuleFile::parse(&edited).map_err(module_error(package))?,
@@ -163,21 +154,12 @@ pub(crate) fn plan_maven_module_bazel(
     version: &WidenVersion,
     install: Option<&str>,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
-        WidenVersion::GitTag(_)
-        | WidenVersion::GitCommit(_)
-        | WidenVersion::Gem(_)
-        | WidenVersion::Cpan(_)
-        | WidenVersion::Opam(_)
-        | WidenVersion::Release(_)
-        | WidenVersion::Digest(_) => {
-            return Err(EditError::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: "expected exact semver".to_owned(),
-            });
-        }
-    };
+    let new = version
+        .exact()
+        .ok_or_else(|| EditError::UnsupportedManifest {
+            manifest: manifest.to_owned(),
+            reason: "expected an exact version".to_owned(),
+        })?;
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let artifacts = install
         .map_or_else(

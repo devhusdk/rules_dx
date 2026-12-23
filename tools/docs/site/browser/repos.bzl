@@ -32,6 +32,25 @@ def artifact_errors(pins):
             errors.append("cell '" + platform + "' url is '" + cell["urls"][0] + "', want a Firefox " + pins["version"] + " ." + cell["type"] + " file")
     return errors
 
+def tool_build(binary):
+    """Returns the BUILD file exposing one acquired Firefox tree and its `binary`."""
+    return "\n".join([
+        "filegroup(",
+        '    name = "binary",',
+        '    srcs = ["extracted/%s"],' % binary,
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+        "filegroup(",
+        '    name = "tool",',
+        "    srcs = glob([",
+        '        "extracted/**",',
+        "    ]),",
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+    ])
+
 def hub_build(pins):
     """Returns the hub BUILD file selecting one pinned artifact per platform."""
     platforms = sorted(pins["cells"].keys())

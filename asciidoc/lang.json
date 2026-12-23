@@ -7,6 +7,7 @@
   "manifests": [],
   "lockfiles": [],
   "tools": [
+    "asciidoctor",
     "lychee",
     "vale"
   ],
@@ -18,14 +19,8 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "asciidoc_library"
-  ],
   "quality": {
     "bzl": "core/quality:families/core.bzl",
-    "classes": [
-      "asciidoc"
-    ],
     "file_extensions": [
       ".adoc",
       ".asc",

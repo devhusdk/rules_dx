@@ -1,0 +1,54 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust/tests:path_mapping_tests.bzl", "path_mapping_exec_pair_test", "path_mapping_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+[
+    cc_library(
+        name = copy + "/native",
+        srcs = [copy + ".c"],
+        hdrs = [copy + ".h"],
+        features = ["treat_warnings_as_errors"],
+    )
+    for copy in ("first", "second")
+]
+
+rust_binary(
+    name = "ambiguous_libs",
+    srcs = ["main.rs"],
+    allow_unsafe_code = True,
+    crate_root = "main.rs",
+    edition = "2024",
+    link_deps = [
+        ":first/native",
+        ":second/native",
+    ],
+)
+
+rust_test(
+    name = "ambiguous_libs_test",
+    size = "small",
+    allow_unsafe_code = True,
+    crate = ":ambiguous_libs",
+    edition = "2024",
+    link_deps = [
+        ":first/native",
+        ":second/native",
+    ],
+)
+
+path_mapping_test(
+    name = "path_mapping_test",
+    size = "small",
+    target_under_test = ":ambiguous_libs_upstream",
+)
+
+path_mapping_exec_pair_test(
+    name = "path_mapping_exec_test",
+    size = "small",
+    crate = ":ambiguous_libs_upstream",
+)

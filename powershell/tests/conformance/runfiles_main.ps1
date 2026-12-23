@@ -1,5 +1,8 @@
 param([string]$Rlocation = '')
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
 Import-Module BazelRunfiles
 
 $path = if ($Rlocation) { Resolve-BazelRunfile $Rlocation } else { $null }

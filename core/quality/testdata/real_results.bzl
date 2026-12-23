@@ -2,10 +2,10 @@
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//core:native_test.bzl", "native_test")
-load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:real_aspect_subject.bzl", "REAL_SUBJECT_BY_CLASS")
 load("//core/quality/testdata:real_typecheck_subject.bzl", "real_typecheck_subject")
 load("//core/quality/testdata:runner_matrix_tests.bzl", "compatible")
+load("//core/testing:config_subject.bzl", "config_results")
 
 visibility("private")
 

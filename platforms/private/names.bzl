@@ -3,7 +3,7 @@
 load("//core:host.bzl", "host_cell_of")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 
-visibility(["//platforms/..."])
+visibility(["//core/modules", "//platforms/..."])
 
 PLATFORMS = {
     name: struct(os = row["os"], cpu = row["cpu"], owner = row["owner"], constraints = row["constraints"])

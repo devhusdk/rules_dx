@@ -1,3 +1,4 @@
+use dx_error::notice::NoticeCode;
 use dx_output::SummaryEvent;
 use dx_worktree::ops::{Added, Warning};
 
@@ -180,7 +181,7 @@ fn add_path_writes_every_warning_to_stderr_in_order() {
     let invocation = parsed(&["worktree", "add", "x", "--path-only"]);
     let mut added = added();
     added.warnings.push(Warning::new(
-        "disk_low",
+        NoticeCode::DiskLow,
         "low disk: 1 GiB free; removed 2 output bases; 9 GiB free now".to_owned(),
     ));
     let mut out = Vec::new();

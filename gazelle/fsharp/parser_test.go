@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
 func TestParseImportsSingleType(t *testing.T) {
@@ -223,6 +224,29 @@ func TestTopModuleRec(t *testing.T) {
 	}
 }
 
+func TestGrammarReadsRecAndOpenType(t *testing.T) {
+	src := []byte("module rec Acme.Demo\n\nopen type System.Math\n\nlet x = 1\n")
+	tree := treesitter.Parse(grammar(), src)
+	defer tree.Release()
+	if tree.HasError {
+		t.Fatal("parse has errors")
+	}
+	module := tree.FirstChild(tree.Root, "named_module")
+	if module == nil {
+		t.Fatal("no named_module at the top of the tree")
+	}
+	if got := tree.Dotted(tree.FirstChild(module, "long_identifier")); got != "Acme.Demo" {
+		t.Errorf("module name = %q, want Acme.Demo", got)
+	}
+	open := tree.FirstChild(module, "import_decl")
+	if open == nil {
+		t.Fatal("no import_decl in the module")
+	}
+	if got := tree.Dotted(tree.FirstChild(open, "long_identifier")); got != "System.Math" {
+		t.Errorf("open type path = %q, want System.Math", got)
+	}
+}
+
 func TestParseImportsOpenType(t *testing.T) {
 	got := Parse([]byte("namespace Demo\n\nopen type Acme.Core.Math\nopen type System.Math\nopen System.Text\n")).Imports
 	want := []string{"Acme.Core.Math", "System.Math", "System.Text"}
@@ -233,6 +257,19 @@ func TestParseImportsOpenType(t *testing.T) {
 	want = []string{"System.Collections.Generic.List", "System.Math"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("generic localOpens = %v, want %v", got, want)
+	}
+}
+
+func TestParseGenericOpenTypeKeepsTheRestOfTheFile(t *testing.T) {
+	src := "module Demo.App\n\nopen type Acme.Table<string, List<int>>\nopen Acme.Core\n\n[<EntryPoint>]\nlet main argv = 0\n"
+	for _, source := range []string{src, "\xef\xbb\xbf" + src} {
+		got := Parse([]byte(source))
+		if want := []string{"Acme.Core", "Acme.Table"}; !reflect.DeepEqual(got.Imports, want) {
+			t.Errorf("%q: Imports = %v, want %v", source, got.Imports, want)
+		}
+		if !got.Main {
+			t.Errorf("%q: Main = false, want true", source)
+		}
 	}
 }
 

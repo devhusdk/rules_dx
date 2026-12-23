@@ -3,9 +3,11 @@ use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path};
 
 use url::Url;
 
-use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
+use dx_sarif::{
+    ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif, SarifResult,
+};
 
-use super::common::{FileFinding, ParseError, code_name, uri_path};
+use super::common::{FileFinding, ParseError, code_name, unplaced, uri_path};
 use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };
@@ -181,68 +183,28 @@ fn resolve_file<'input>(
     })
 }
 
-fn start_position(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError> {
-    let line = region.start_line.ok_or_else(|| ParseError::Shape {
-        detail: "location without start line".to_owned(),
-        tool,
-    })?;
-    let column = region.start_column.unwrap_or(1);
-    if line < 1 || column < 1 {
-        return Err(ParseError::Shape {
-            detail: format!("bad start position {line}:{column}"),
-            tool,
-        });
-    }
-    Ok(TextPosition {
-        line: line.unsigned_abs(),
-        column: column.unsigned_abs(),
-    })
-}
-
-fn end_position(
-    tool: &'static str,
-    region: &Region,
-    start: TextPosition,
-) -> Result<Option<TextPosition>, ParseError> {
-    if region.end_line.is_none() && region.end_column.is_none() {
-        return Ok(None);
-    }
-    let line = region
-        .end_line
-        .unwrap_or_else(|| i64::try_from(start.line).unwrap_or(i64::MAX));
-    if let Some(column) = region.end_column
-        && (line < 1 || column < 1)
-    {
-        return Err(ParseError::Shape {
-            detail: format!("bad end position {line}:{column}"),
-            tool,
-        });
-    }
-    if line < 1 || line.unsigned_abs() < start.line {
-        return Err(ParseError::Shape {
-            detail: format!("end line {line} precedes start line {}", start.line),
-            tool,
-        });
-    }
-    Ok(Some(TextPosition {
-        line: line.unsigned_abs(),
-        column: region.end_column.map_or(LINE_END, i64::unsigned_abs),
-    }))
+fn region_position(region: Option<&Region>) -> (TextPosition, Option<TextPosition>) {
+    let Some(region) = region else {
+        return (TextPosition::FILE, None);
+    };
+    let start = TextPosition::reported(region.start_line, region.start_column);
+    let stated = region.end_line.is_some() || region.end_column.is_some();
+    let end = stated.then(|| {
+        let last = TextPosition::reported(region.end_line.or(region.start_line), region.end_column);
+        TextPosition {
+            column: region.end_column.map_or(LINE_END, |_| last.column),
+            line: last.line,
+        }
+    });
+    (start, end)
 }
 
 fn column_encoding(
     tool: &'static str,
-    kind: Option<&impl serde::Serialize>,
+    kind: Option<&str>,
     absent: ColumnEncoding,
 ) -> Result<ColumnEncoding, ParseError> {
-    let value = kind
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|err| ParseError::Shape {
-            detail: err.to_string(),
-            tool,
-        })?;
-    match value.as_ref().and_then(|value| value.as_str()) {
+    match kind {
         None => Ok(absent),
         Some("utf16CodeUnits") => Ok(ColumnEncoding::Utf16),
         Some("unicodeCodePoints") => Ok(ColumnEncoding::Scalars),
@@ -262,9 +224,7 @@ fn error_notifications(invocation: &Invocation) -> Vec<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|note: &&Notification| {
-            note.level.as_ref().and_then(|value| value.as_str()) == Some("error")
-        })
+        .filter(|note: &&Notification| note.level.as_deref() == Some("error"))
         .map(|note| note.message.text.clone().unwrap_or_default())
         .collect()
 }
@@ -311,13 +271,11 @@ pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, Par
     })
 }
 
-pub(super) fn suppressed<'input>(
-    statuses: impl IntoIterator<Item = Option<&'input serde_json::Value>>,
-) -> bool {
+pub(super) fn suppressed<'input>(statuses: impl IntoIterator<Item = Option<&'input str>>) -> bool {
     let mut any = false;
     for status in statuses {
         any = true;
-        if status.is_some_and(|status| status.as_str() != Some("accepted")) {
+        if status.is_some_and(|status| status != "accepted") {
             return false;
         }
     }
@@ -326,7 +284,7 @@ pub(super) fn suppressed<'input>(
 
 fn related_locations(
     tool: &'static str,
-    result: &serde_sarif::sarif::Result,
+    result: &SarifResult,
     files: &FileIndex<'_>,
     bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
 ) -> Vec<Related> {
@@ -341,9 +299,7 @@ fn related_locations(
         item.location = location.physical_location.as_ref().and_then(|physical| {
             let artifact = physical.artifact_location.as_ref()?;
             let uri = artifact.uri.as_deref().filter(|uri| !uri.is_empty())?;
-            let region = physical.region.as_ref()?;
-            let start = start_position(tool, region).ok()?;
-            let end = end_position(tool, region, start).ok()?;
+            let (start, end) = region_position(physical.region.as_ref());
             let file =
                 resolve_file(tool, files, uri, artifact.uri_base_id.as_deref(), bases).ok()?;
             Some(RelatedLocation {
@@ -372,7 +328,7 @@ pub(super) fn sarif_findings(
     let mut findings = Vec::new();
     for run in &log.runs {
         check_invocations(tool, run.invocations.as_deref().unwrap_or_default())?;
-        let encoding = column_encoding(tool, run.column_kind.as_ref(), absent)?;
+        let encoding = column_encoding(tool, run.column_kind.as_deref(), absent)?;
         let base_ids = run.original_uri_base_ids.as_ref();
         let empty = alloc::collections::BTreeMap::new();
         let bases = base_ids.unwrap_or(&empty);
@@ -389,52 +345,27 @@ pub(super) fn sarif_findings(
                     .suppressions
                     .iter()
                     .flatten()
-                    .map(|suppression| suppression.status.as_ref()),
+                    .map(|suppression| suppression.status.as_deref()),
             ) {
                 continue;
             }
             let severity = sarif_severity(result.level);
             let rule_id = result.rule_id.clone().unwrap_or_default();
-            let locations = result.locations.as_deref().unwrap_or_default();
-            if locations.is_empty() {
-                return Err(ParseError::Shape {
-                    detail: "result with no locations".to_owned(),
-                    tool,
-                });
-            }
             let related = related_locations(tool, result, &index, bases);
-            for location in locations {
-                let physical =
-                    location
-                        .physical_location
-                        .as_ref()
-                        .ok_or_else(|| ParseError::Shape {
-                            detail: "location without physicalLocation".to_owned(),
-                            tool,
-                        })?;
-                let artifact = physical.artifact_location.as_ref();
-                let uri = artifact
-                    .and_then(|artifact| artifact.uri.as_deref())
-                    .unwrap_or_default();
-                if uri.is_empty() {
-                    return Err(ParseError::Shape {
-                        detail: "location without artifact uri".to_owned(),
-                        tool,
-                    });
-                }
-                let region = physical.region.as_ref().ok_or_else(|| ParseError::Shape {
-                    detail: "location without region".to_owned(),
-                    tool,
-                })?;
-                let start = start_position(tool, region)?;
-                let end = end_position(tool, region, start)?;
-                let checked = resolve_file(
-                    tool,
-                    &index,
-                    uri,
-                    artifact.and_then(|artifact| artifact.uri_base_id.as_deref()),
-                    bases,
-                )?;
+            let mut placed = false;
+            for location in result.locations.iter().flatten() {
+                let named = location.physical_location.as_ref().and_then(|physical| {
+                    let artifact = physical.artifact_location.as_ref()?;
+                    let uri = artifact.uri.as_deref().filter(|uri| !uri.is_empty())?;
+                    Some((physical, artifact, uri))
+                });
+                let Some((physical, artifact, uri)) = named else {
+                    continue;
+                };
+                placed = true;
+                let (start, end) = region_position(physical.region.as_ref());
+                let checked =
+                    resolve_file(tool, &index, uri, artifact.uri_base_id.as_deref(), bases)?;
                 findings.push(FileFinding {
                     file: checked.to_owned(),
                     finding: Finding {
@@ -450,6 +381,11 @@ pub(super) fn sarif_findings(
                     },
                 });
             }
+            if !placed {
+                let mut found = unplaced(tool, files, rule_id, text.to_owned(), severity)?;
+                found.finding.related = related;
+                findings.push(found);
+            }
         }
     }
     if findings.is_empty() && code != Some(0i32) {
@@ -464,6 +400,7 @@ pub(super) fn sarif_findings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const TOOL: &str = "sarif-test";
 
@@ -902,13 +839,6 @@ mod tests {
         .expect("relative resolves");
         assert_eq!(findings[0].file, "/scratch/src/a.java");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
-        assert_eq!(
-            (
-                findings[0].finding.start.line,
-                findings[0].finding.start.column
-            ),
-            (1, 1)
-        );
         let note = log(
             r#"{"ruleId":"R","level":"note","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
         );
@@ -967,53 +897,45 @@ mod tests {
             .err()
             .is_some()
         );
-        let no_loc = log(r#"{"ruleId":"R","message":{"text":"m"},"locations":[]}"#);
-        assert!(
-            parse_sarif(
-                TOOL,
-                &no_loc,
-                Some(1i32),
-                &["/s/a.java"],
-                ColumnEncoding::Utf16
-            )
-            .err()
-            .is_some()
-        );
-        let bad_line = log(
-            r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":0,"startColumn":1}}}]}"#,
-        );
-        assert!(
-            parse_sarif(
-                TOOL,
-                &bad_line,
-                Some(1i32),
-                &["/s/a.java"],
-                ColumnEncoding::Utf16
-            )
-            .err()
-            .is_some()
-        );
-        for region in [
-            r#"{"startLine":3,"endLine":2}"#,
-            r#"{"startLine":3,"endLine":0}"#,
-            r#"{"startLine":3,"endLine":4,"endColumn":0}"#,
-            r#"{"startLine":3,"endColumn":-1}"#,
+    }
+
+    #[test]
+    fn every_way_to_leave_out_a_place_keeps_the_finding() {
+        let files = ["/s/a.java", "/s/b.java"];
+        let at = |physical: &str| format!(r#","locations":[{{"physicalLocation":{physical}}}]"#);
+        let in_b = |region: &str| {
+            at(&format!(
+                r#"{{"artifactLocation":{{"uri":"/s/b.java"}}{region}}}"#
+            ))
+        };
+        let line = |line: u64| Place::Range {
+            start: TextPosition { line, column: 1 },
+            end: None,
+        };
+        for (locations, file, place) in [
+            (String::new(), files[0], Place::File),
+            (r#","locations":[]"#.to_owned(), files[0], Place::File),
+            (r#","locations":[{}]"#.to_owned(), files[0], Place::File),
+            (at("{}"), files[0], Place::File),
+            (at(r#"{"artifactLocation":{}}"#), files[0], Place::File),
+            (in_b(""), files[1], Place::File),
+            (in_b(r#","region":{}"#), files[1], Place::File),
+            (in_b(r#","region":{"startLine":0}"#), files[1], Place::File),
+            (in_b(r#","region":{"startLine":3}"#), files[1], line(3)),
+            (
+                in_b(r#","region":{"startLine":3,"endLine":0}"#),
+                files[1],
+                line(3),
+            ),
         ] {
-            let bad = log(&format!(
-                r#"{{"ruleId":"R","message":{{"text":"m"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"/s/a.java"}},"region":{region}}}}}]}}"#
+            let stdout = log(&format!(
+                r#"{{"ruleId":"R","message":{{"text":"m"}}{locations}}}"#
             ));
-            assert!(
-                parse_sarif(
-                    TOOL,
-                    &bad,
-                    Some(1i32),
-                    &["/s/a.java"],
-                    ColumnEncoding::Utf16
-                )
-                .err()
-                .is_some(),
-                "{region}"
-            );
+            let found = parse_sarif(TOOL, &stdout, Some(1i32), &files, ColumnEncoding::Utf16)
+                .expect(&locations);
+            assert_eq!(found.len(), 1, "{locations}");
+            assert_eq!(found[0].file, file, "{locations}");
+            assert_eq!(found[0].finding.place(), place, "{locations}");
         }
     }
 
@@ -1064,12 +986,17 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let inverted = one_region(r#"{"startLine":3,"startColumn":5,"endColumn":2}"#);
-        assert!(
-            crate::place_finding(&inverted, "a.java", "ab\ncd\nefghij\n")
-                .err()
-                .is_some()
-        );
+        for region in [
+            r#"{"startLine":3,"startColumn":5,"endColumn":2}"#,
+            r#"{"startLine":3,"endLine":2}"#,
+        ] {
+            assert!(
+                crate::place_finding(&one_region(region), "a.java", "ab\ncd\nefghij\n")
+                    .err()
+                    .is_some(),
+                "{region}"
+            );
+        }
     }
 
     #[test]
@@ -1146,7 +1073,7 @@ mod tests {
         .expect("parsed");
         assert_eq!(found.len(), 1);
         let related = &found[0].finding.related;
-        assert_eq!(related.len(), 2);
+        assert_eq!(related.len(), 3);
         assert_eq!(related[0].role, "related");
         assert_eq!(related[0].message, "declared here");
         assert_eq!(
@@ -1158,5 +1085,8 @@ mod tests {
         );
         assert_eq!(related[1].message, "outside");
         assert!(related[1].location.is_none());
+        let whole_file = related[2].location.as_ref().expect("a file");
+        assert_eq!(whole_file.file, "/s/b.java");
+        assert_eq!(whole_file.place(), Place::File);
     }
 }

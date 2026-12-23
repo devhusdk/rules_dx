@@ -1,0 +1,8 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "user",
+    srcs = ["user.cc"],
+    visibility = ["//visibility:public"],
+    deps = ["//pkg/moc"],
+)

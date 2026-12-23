@@ -24,5 +24,5 @@ def dx_hello_output_test(name, binary, expected, exit_code = 0, size = "small", 
         env = env,
         size = size,
         timeout = timeout,
-        **kwargs
+        **kwargs,
     )

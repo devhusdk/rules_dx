@@ -1,4 +1,4 @@
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_module_bazel::ModuleFile;
 use std::path::Path;
 
@@ -8,8 +8,10 @@ pub(super) fn main_repo_names(workspace: &Path) -> Result<Vec<String>, DxError> 
     let Some(source) = read(workspace, "MODULE.bazel")? else {
         return Ok(Vec::new());
     };
-    let file = ModuleFile::parse(&source)
-        .map_err(|error| DxError::failure(format!("MODULE.bazel: {error}")))?;
+    let file = ModuleFile::parse(&source).map_err(|error| {
+        DxError::failure(format!("MODULE.bazel: {error}"))
+            .with_location(Some(Location::new("MODULE.bazel").with_line(error.line())))
+    })?;
     Ok(own_names(&file))
 }
 

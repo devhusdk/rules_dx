@@ -138,6 +138,7 @@ mod tests {
 
     fn run_binary(argv: &[String]) -> Output {
         Command::new(dx_testing::env_file("DX_ENV_SHARD_WRITER"))
+            .arg(EnvKind::PROGRAM)
             .args(argv)
             .run_output()
             .expect("run env_shard_writer")

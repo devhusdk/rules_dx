@@ -66,6 +66,13 @@ fn well_formed_scopes_are_decided_in_every_ecosystem() {
         ("dub", "=1.0.1", "1.0.0", Unaffected),
         ("dub", "*", "1.0.0", Affected),
         ("dub", "", "1.0.0", Unaffected),
+        ("composer", ">=1.0, <2.0", "1.5.0", Affected),
+        ("composer", ">=1.0, <2.0", "2.0.0", Unaffected),
+        ("cabal", ">=0.3, <0.4", "0.3.21", Affected),
+        ("swiftpm", "<1.5.0", "v1.4.0", Affected),
+        ("uv", "*", "", Affected),
+        ("julia", "*", "", Affected),
+        ("composer", "*", "dev-main", Affected),
     ] {
         assert_eq!(
             version_assess(set, scope, version),

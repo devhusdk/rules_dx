@@ -1,0 +1,143 @@
+"""Unit tests of what @dx_workspace holds for a workspace."""
+
+load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":tools.bzl", "TOOLS")
+load(":workspace_repo.bzl", "config_candidates", "flag_tools", "normalized", "off_flags", "referenced_paths", "selected_tools", "workspace_build", "workspace_defs")
+
+visibility(["//core/quality/tests"])
+
+_DEFAULTS = {
+    "python": {"format": ["ruff"], "lint": ["ruff", "typos"], "typecheck": ["ty"]},
+    "shell": {"format": ["shfmt"], "lint": ["shellcheck"], "typecheck": []},
+}
+
+_BUILD = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
+
+package(default_visibility = ["//visibility:public"])
+
+dx_tool_config(
+    name = "ruff",
+    src = "ruff.toml",
+    data = ["lint/base.toml"],
+    tool = "ruff",
+)
+
+dx_tool_config(
+    name = "vale",
+    src = ".vale.ini",
+    allow_generated = True,
+    data = ["vale_unbound"],
+    tool = "vale",
+)
+
+unbound_reference(
+    name = "vale_unbound",
+    message = "no \\"styles\\"\\nno `more`",
+)
+
+filegroup(
+    name = "clippy_config",
+    srcs = ["clippy.toml"],
+)
+
+dx_generated_policy(
+    name = "policy",
+    disabled = ["shell"],
+    families = {
+        "python": {
+            "disabled": [
+                "format",
+                "typecheck",
+            ],
+            "lint": ["ruff"],
+        },
+    },
+)
+"""
+
+_TOML = """# extend = "comment.toml"
+extend = "lint/base.toml"
+
+[lint]
+extend = "table.toml"
+"""
+
+def workspace_repo_unit_tests(name):
+    ids = [tool.id for tool in TOOLS]
+    configs = {tool.id: config_candidates(tool.config) for tool in TOOLS}
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "every tool flag names tools of the table or is never off",
+                [flag for flag in TOOL_DEFAULTS if [tool for tool in flag_tools(flag) or [] if tool not in ids]],
+                [],
+            ),
+            expect_equal(
+                "a detected family runs its default tools",
+                selected_tools(["python"], {}, _DEFAULTS),
+                ["ruff", "ty", "typos"],
+            ),
+            expect_equal(
+                "dx.toml replaces the tools of a family, adds one and turns one off",
+                selected_tools(["extra", "python", "shell"], {"disabled": ["shell"], "families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}}}, _DEFAULTS),
+                ["ruff", "vale"],
+            ),
+            expect_equal(
+                "a tool flag is off only when no selected tool runs its binary",
+                [flag in off_flags(["errcheck", "ruff"]) for flag in ["tool_golint", "tool_helm", "tool_ruff", "tool_trivy", "tool_ty"]],
+                [False, False, False, True, True],
+            ),
+            expect_equal(
+                "a tool binds root files of its own suffix, never a shared manifest",
+                [configs["ruff"], configs["clippy"]],
+                [["ruff.toml", ".ruff.toml"], []],
+            ),
+            expect_equal(
+                "TOML references count above the first table, outside comments",
+                referenced_paths("toml:extend", _TOML),
+                ["lint/base.toml"],
+            ),
+            expect_equal(
+                "INI references are comma lists with keys of any case",
+                referenced_paths("ini:StylesPath", "; StylesPath = old\nstylespath = styles, more\n"),
+                ["styles", "more"],
+            ),
+            expect_equal(
+                "JSON references are a string or a list and leave out packages",
+                [
+                    referenced_paths("json:extends", text)
+                    for text in [
+                        "{\"extends\": \"./configs/base.json\"}",
+                        "{\"extends\": [\"configs/base.jsonc\", \"@acme/biome\", \"../up\"]}",
+                        "{\"extends\": \"//\"}",
+                        "{\"files\": {\"extends\": \"./nested.json\"}}",
+                        "not json",
+                    ]
+                ],
+                [["./configs/base.json"], ["configs/base.jsonc", "../up"], [], [], []],
+            ),
+            expect_equal(
+                "references resolve from the workspace root and never leave it",
+                [normalized(value) for value in ["./a//b/../c.toml", "a\\b.toml", "../up.toml", "/abs.toml", "C:/abs.toml", "."]],
+                ["a/c.toml", "a/b.toml", None, None, None, None],
+            ),
+            expect_equal(
+                "the BUILD file binds each config with what it references, and with an error for what it cannot",
+                workspace_build(
+                    {"ruff": ("ruff.toml", ["lint/base.toml"], []), "vale": (".vale.ini", [], ["no \"styles\"", "no `more`"])},
+                    {"disabled": ["shell"], "families": {"python": {"lint": ["ruff"]}}},
+                    "clippy.toml",
+                ),
+                _BUILD,
+            ),
+            expect_equal(
+                "defs.bzl names the bound tools and the unused flags",
+                [line for line in workspace_defs({"ruff": ("ruff.toml", [], [])}, ["tool_trivy", "tool_ty"]).splitlines() if line.startswith("CONFIG_TOOLS") or "tool_" in line],
+                ["CONFIG_TOOLS = [\"ruff\"]", "    \"tool_trivy\",", "    \"tool_ty\","],
+            ),
+        ],
+    )

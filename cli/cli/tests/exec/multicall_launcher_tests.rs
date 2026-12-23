@@ -3,13 +3,14 @@ use std::path::Path;
 use std::process::Command;
 
 const UNKNOWN_FLAG: &str = "--dx-unknown-flag";
-const UNIX_ONLY: [&str; 2] = ["apple_ops", "appimage_packer"];
+const UNIX_ONLY: &str = "apple_ops";
 const OTHER_SIGNATURES: [(&str, &str); 22] = [
     ("ansible_lock", "ansible.lock.json: "),
     ("api_spec_preflight", "openapi codegen preflight: "),
     ("appimage_packer", "dx_appimage: "),
     ("bicep_lock", "bicep.lock.json: "),
     ("buf_diff", "usage: diff -u "),
+    ("collect_native", "dx coverage collector: "),
     ("d_lock", "dub.lock.json: "),
     ("elixir_lock", "hex.lock.json: "),
     ("fortran_lock", "fpm.lock.json: "),
@@ -18,7 +19,6 @@ const OTHER_SIGNATURES: [(&str, &str); 22] = [
     ("ocaml_dune", "ocaml_cc_driver: unknown mode "),
     ("ocaml_lock", "opam.lock.json: "),
     ("perl_lock", "cpan.lock.json: "),
-    ("php_lock", "composer.lock.json: "),
     ("powershell_lock", "powershell.lock.json: "),
     ("ruby_lock", "ruby.lock.json: "),
     ("symbols_dsym", "dsym: "),
@@ -56,7 +56,7 @@ fn every_subcommand_runs_its_own_tool() {
     let names: Vec<&str> = hub
         .lines()
         .filter(|name| !name.is_empty())
-        .filter(|name| cfg!(unix) || !UNIX_ONLY.contains(name))
+        .filter(|&name| cfg!(unix) || name != UNIX_ONLY)
         .chain(["tool_resolve"])
         .collect();
     assert!(names.len() > OTHER_SIGNATURES.len(), "{names:?}");
@@ -87,26 +87,13 @@ fn every_program_name_runs_its_own_tool() {
     let scratch = dx_test_scratch::tempdir("dx-multicall-names-");
     let dx = dx_testing::dx_binary();
     for (name, signature) in [
-        ("codegen_shard_writer", None),
-        ("collect_native", Some("dx coverage collector: ")),
         ("conda-ocaml-cc", Some("ocaml_cc_driver: conda-ocaml-cc: ")),
-        ("deploy_tool", None),
         (
             "dx-ocaml-compile",
             Some("ocaml_cc_driver: dx-ocaml-compile: "),
         ),
-        ("env_shard_writer", None),
-        ("file", Some("dx_appimage: ")),
         ("ghc", Some("ghc_musl: ")),
-        ("lsp_check", None),
         ("msvc_lib", None),
-        ("quality_exec", None),
-        ("quality_markdown", None),
-        ("quality_notebook", None),
-        ("quality_parse", None),
-        ("quality_plan", None),
-        ("quality_runner", None),
-        ("quality_xml", None),
     ] {
         assert_refused_by(
             name,

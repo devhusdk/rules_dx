@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -12,7 +13,7 @@ namespace {
 int run(int argc, char *const *argv) {
   using rules_cc::cc::runfiles::Runfiles;
   std::string error;
-  std::unique_ptr<Runfiles> runfiles(
+  const std::unique_ptr<Runfiles> runfiles(
       Runfiles::Create(argv[0], BAZEL_CURRENT_REPOSITORY, &error));
   if (runfiles == nullptr || argc < 2) {
     std::cerr << error << "\n";
@@ -35,9 +36,10 @@ int main(int argc, char *const *argv) {
   try {
     return run(argc, argv);
   } catch (const std::exception &e) {
-    std::cerr << e.what() << "\n";
+    (void)std::fputs(e.what(), stderr);
+    (void)std::fputc('\n', stderr);
   } catch (...) {
-    std::cerr << "unknown error\n";
+    (void)std::fputs("unknown error\n", stderr);
   }
   return 1;
 }

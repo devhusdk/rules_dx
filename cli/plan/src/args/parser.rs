@@ -231,7 +231,13 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
         other => return Err(unsupported(command, other)),
     };
     if targets.len() < min {
-        return Err(missing_positional(command));
+        return Err(ArgsError::MissingValue {
+            option: if sub == "hook" {
+                format!("<{}>", Kind::names().replace(", ", "|"))
+            } else {
+                "<branch>".to_owned()
+            },
+        });
     }
     if let Some(extra) = targets.get(max) {
         return Err(extra_positional(command, extra));
@@ -314,6 +320,7 @@ where
         unsafe_fixes,
         online,
         platform,
+        all_platforms,
         platforms,
         breaking_against,
         debug,
@@ -343,6 +350,7 @@ where
         min_age,
         allow_major,
         max_prs,
+        export,
         reason,
         accept,
         expires,
@@ -558,6 +566,7 @@ where
             (min_age.is_some(), "--min-age"),
             (allow_major, "--allow-major"),
             (max_prs.is_some(), "--max-prs"),
+            (export.is_some(), "--export"),
         ];
         if let Some(&(_, name)) = stray.iter().find(|&&(set, _)| set) {
             return Err(unsupported(command, name));
@@ -718,6 +727,13 @@ where
             option: "--include-edits",
         });
     }
+    if all_platforms
+        && bazel_options
+            .iter()
+            .any(|option| option == "--platforms" || option.starts_with("--platforms="))
+    {
+        return Err(ArgsError::AllPlatformsWithPlatforms);
+    }
     if !platforms.is_empty() && (apply || diff) {
         return Err(ArgsError::PlatformsNeedCheck);
     }
@@ -755,6 +771,7 @@ where
         unsafe_fixes,
         online,
         platform,
+        all_platforms,
         platforms: listed_platforms,
         coverage_minimums: dx_config::CoverageConfig::default(),
         targets,
@@ -785,6 +802,7 @@ where
         min_age,
         allow_major,
         max_prs,
+        export,
         reason,
         accept,
         expires,
@@ -830,25 +848,19 @@ mod scope_flag_tests;
 #[cfg(test)]
 #[path = "strict_tests.rs"]
 mod strict_tests;
-#[cfg(test)]
-#[path = "tutorial_tests.rs"]
-mod tutorial_tests;
 
 #[cfg(test)]
 mod startup_tests {
     use super::*;
     use crate::args::help;
     use dx_testing::cli::strings;
-    #[cfg(unix)]
     use std::ffi::OsString;
 
-    #[cfg(unix)]
     #[test]
     fn early_output_flag_reads_past_a_non_utf8_word() {
-        use std::os::unix::ffi::OsStringExt as _;
         let args = [
             OsString::from("lint"),
-            OsString::from_vec(vec![0xff]),
+            dx_test_scratch::non_utf8_name("", ""),
             OsString::from("--output"),
             OsString::from("json"),
         ];

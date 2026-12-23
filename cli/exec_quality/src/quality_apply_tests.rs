@@ -103,6 +103,34 @@ fn stale_source_untouched_while_valid_file_applies() {
 }
 
 #[test]
+fn a_source_edited_while_an_earlier_file_is_written_keeps_the_edit() {
+    let workspace = write_workspace(
+        "apply-race",
+        &[("src/a.rs", b"BAD\n"), ("src/b.rs", b"ALSO\n")],
+    );
+    let first = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
+    let second = full_replace("src/b.rs", b"ALSO\n", "FINE\n");
+    let edited = workspace.path().join("src/b.rs");
+    let raced = edited.clone();
+    let write = move |path: &std::path::Path, bytes: &[u8]| {
+        fs::write(&raced, b"MINE\n")?;
+        dx_atomic_fs::write_atomic(path, bytes)
+    };
+    let outcome = apply_collected_changes(&write, workspace.path(), true, true, &[first, second]);
+    assert_eq!(
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        b"GOOD\n"
+    );
+    assert_eq!(fs::read(&edited).expect("read back"), b"MINE\n");
+    assert_eq!(outcome.applied.get("src/a.rs"), Some(&true));
+    assert_eq!(outcome.applied.get("src/b.rs"), Some(&false));
+    assert_eq!(
+        outcome.not_applied,
+        vec![("src/b.rs".to_owned(), REASON_STALE_SOURCE)]
+    );
+}
+
+#[test]
 fn failed_write_leaves_source_untouched() {
     let workspace = write_workspace("apply-write-fails", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");

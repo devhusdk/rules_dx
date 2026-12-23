@@ -21,7 +21,7 @@ Upstream: none (rules_dx only: LLVM backend tied to hermetic LLVM)
  
      compile_flags_file = hs.actions.declare_file("compile_flags_%s_%s_%s" % (hs.name, extra_name, mnemonic))
      extra_args_file = hs.actions.declare_file("extra_args_%s_%s_%s" % (hs.name, extra_name, mnemonic))
-@@ -407,6 +420,13 @@ def _haskell_toolchain_impl(ctx):
+@@ -392,6 +405,13 @@ def _haskell_toolchain_impl(ctx):
          for lib in ctx.attr.libraries
      }
  
@@ -35,7 +35,7 @@ Upstream: none (rules_dx only: LLVM backend tied to hermetic LLVM)
      cc_wrapper_info = ctx.attr._cc_wrapper[DefaultInfo]
      cc_wrapper_files_to_run = cc_wrapper_info.files_to_run
  
-@@ -457,6 +477,7 @@ def _haskell_toolchain_impl(ctx):
+@@ -442,6 +462,7 @@ def _haskell_toolchain_impl(ctx):
              new_libraries = _haskell_toolchain_libraries(ctx, libraries),
              is_darwin = ctx.attr.is_darwin,
              is_windows = ctx.attr.is_windows,
@@ -43,7 +43,7 @@ Upstream: none (rules_dx only: LLVM backend tied to hermetic LLVM)
              static_runtime = ctx.attr.static_runtime,
              fully_static_link = ctx.attr.fully_static_link,
              version = ctx.attr.version,
-@@ -502,6 +523,16 @@ common_attrs = {
+@@ -487,6 +508,16 @@ common_attrs = {
      ),
      "static_runtime": attr.bool(),
      "fully_static_link": attr.bool(),

@@ -1,4 +1,5 @@
 Upstream: briansmith/ring#2803
+Why: The `ring` 0.17.14 of the `wasm-bindgen` crates gets `ring_clang_cl_aarch64_windows.patch`, so its build on Windows on Arm compiles with the hermetic clang-cl instead of looking for `clang` on `PATH` (briansmith/ring#2803; drop when rules_rs builds wasm-bindgen with a ring that has it)
 diff --git a/MODULE.bazel b/MODULE.bazel
 index a6c0e92..fd4970f 100644
 --- a/MODULE.bazel

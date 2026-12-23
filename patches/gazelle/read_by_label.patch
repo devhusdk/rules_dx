@@ -1,0 +1,216 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: `go_deps` reads the `go.mod` and `go.work` files of other modules by label, resolves their path only for a local `replace`, and looks for a `go.work.sum` only when a sum is in no `go.sum`. A path in a repository that came from the remote repo contents cache writes the whole repository to disk, so `go_deps` wrote five modules one after the other before analysis could start, 10.6 s on a Windows runner and 1.4 s on Linux (held for bazel-contrib/bazel-gazelle)
+--- a/internal/bzlmod/go_deps.bzl
++++ b/internal/bzlmod/go_deps.bzl
+@@ -376,6 +376,7 @@
+     module_ctx = _wrap_module_ctx_for_testability(module_ctx)
+     module_resolutions = {}
+     sums = {}
++    go_work_labels = []
+     replace_map = {}
+     bazel_go_modules = {}
+     all_tools = []
+@@ -457,9 +458,7 @@
+                     for tag in go_work.module_tags
+                 ]
+ 
+-                for entry, new_sum in sums_from_go_work(module_ctx, from_file_tag.go_work).items():
+-                    _safe_insert_sum(sums, entry, new_sum)
+-
++                go_work_labels.append(from_file_tag.go_work)
+                 replace_map.update(go_work.replace_map)
+                 from_file_tags = from_file_tags + go_work.from_file_tags
+             else:
+@@ -805,7 +804,7 @@
+                 "version": "v" + module.raw_version,
+             }
+ 
+-            sum = _get_sum_from_module(path, module, sums)
++            sum = _get_sum_from_module(module_ctx, path, module, sums, go_work_labels)
+             if sum:
+                 repo_args["sum"] = sum
+ 
+@@ -895,12 +894,21 @@
+         reproducible = True,
+     )
+ 
+-def _get_sum_from_module(path, module, sums):
++def _get_sum_from_module(module_ctx, path, module, sums, go_work_labels):
+     entry = (path, module.raw_version)
+     if hasattr(module, "replace"):
+         entry = (module.replace, module.raw_version)
+ 
+     if entry not in sums:
++        # The go command only writes sums to go.work.sum that are in none of the
++        # workspace's go.sum files. Look there last since checking whether the file
++        # exists can make Bazel write the entire repository to disk.
++        for go_work_label in go_work_labels:
++            for go_work_entry, go_work_sum in sums_from_go_work(module_ctx, go_work_label).items():
++                _safe_insert_sum(sums, go_work_entry, go_work_sum)
++        go_work_labels.clear()
++
++    if entry not in sums:
+         if module.raw_version == COMPARES_HIGHEST_SENTINEL:
+             # replacement have no sums, so we can skip this
+             return None
+--- a/internal/bzlmod/go_mod.bzl
++++ b/internal/bzlmod/go_mod.bzl
+@@ -50,11 +50,10 @@
+ 
+ def go_work_from_label(module_ctx, go_work_label):
+     """Loads deps from a go.work file"""
+-    go_work_path = module_ctx.path(go_work_label)
+-    go_work_content = module_ctx.read(go_work_path)
++    go_work_content = module_ctx.read(go_work_label)
+     go_work = parse_go_work(go_work_content, go_work_label)
+ 
+-    return _relativize_replace_paths(go_work, go_work_path)
++    return _relativize_replace_paths(module_ctx, go_work, go_work_label)
+ 
+ def parse_go_work(content, go_work_label):
+     # see: https://go.dev/ref/mod#go-work-file
+@@ -131,7 +130,7 @@
+ 
+ # this exists because we are unable to create a path object in unit tests, we
+ # must do this as a post-process step or we cannot unit test go_mod parsing
+-def _relativize_replace_paths(go_mod, go_mod_path):
++def _relativize_replace_paths(module_ctx, go_mod, go_mod_label):
+     new_replace_map = {}
+ 
+     for key in go_mod.replace_map:
+@@ -140,8 +139,10 @@
+         local_path = value.local_path
+ 
+         if local_path:
+-            # drop the go.mod from the path, to get the directory
+-            directory = go_mod_path.dirname
++            # drop the go.mod from the path, to get the directory. The path is only
++            # resolved when it is needed since this can make Bazel write the entire
++            # repository to disk.
++            directory = module_ctx.path(go_mod_label).dirname
+ 
+             # now that we have the directory, we can use the use replace directive to get the full path
+             local_path = str(directory.get_child(local_path))
+@@ -176,10 +177,9 @@
+     """
+     _check_go_mod_name(go_mod_label.name)
+ 
+-    go_mod_path = module_ctx.path(go_mod_label)
+-    go_mod_content = module_ctx.read(go_mod_path)
+-    go_mod = parse_go_mod(go_mod_content, go_mod_path)
+-    go_mod = _relativize_replace_paths(go_mod, go_mod_path)
++    go_mod_content = module_ctx.read(go_mod_label)
++    go_mod = parse_go_mod(go_mod_content, go_mod_label)
++    go_mod = _relativize_replace_paths(module_ctx, go_mod, go_mod_label)
+ 
+     if go_mod.go[0] != 1 or go_mod.go[1] < 17:
+         # go.mod files only include entries for all transitive dependencies as
+--- /dev/null
++++ b/tests/bzlmod/read_by_label/BUILD.bazel
+@@ -0,0 +1,5 @@
++load(":read_by_label_test.bzl", "read_by_label_test_suite")
++
++package(default_visibility = ["//visibility:public"])
++
++read_by_label_test_suite(name = "read_by_label_test")
+--- /dev/null
++++ b/tests/bzlmod/read_by_label/read_by_label_test.bzl
+@@ -0,0 +1,98 @@
++load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
++load("//internal/bzlmod:go_deps.bzl", "go_deps_impl")
++
++_GO_MOD = Label("//:go.mod")
++_GO_SUM = Label("//:go.sum")
++_GO_WORK = Label("//:go.work")
++_GO_WORK_SUM = Label("//:go.work.sum")
++
++_GO_MOD_CONTENT = """module example.com/a
++go 1.24
++require example.com/b v1.2.3
++require example.com/c v1.2.3
++"""
++_GO_WORK_CONTENT = "go 1.24\nuse .\n"
++_B_SUM = "example.com/b v1.2.3 h1:b\n"
++_C_SUM = "example.com/c v1.2.3 h1:c\n"
++
++def _go_repositories(files, directories = {}):
++    """Maps each Go module of a go.work file to the attributes go_deps gives its go_repository. Resolving a path outside directories fails."""
++    repos = {}
++    from_file = struct(fail_on_version_conflict = True, go_mod = None, go_work = _GO_WORK)
++    go_deps_impl(struct(
++        declare_repo = lambda _rule, name, **attrs: repos.update({name: attrs}),
++        getenv = {}.get,
++        is_dev_dependency = lambda _tag: False,
++        modules = [struct(
++            is_root = True,
++            name = "main",
++            tags = struct(
++                archive_override = [],
++                config = [],
++                from_file = [from_file],
++                gazelle_default_attributes = [],
++                gazelle_override = [],
++                module = [],
++                module_override = [],
++            ),
++            version = "",
++        )],
++        path = lambda label: struct(dirname = directories[label]),
++        read = lambda label: files[label],
++    ))
++    return {attrs["importpath"]: attrs for attrs in repos.values() if "importpath" in attrs}
++
++def _sums(repos):
++    return {path: attrs.get("sum") for path, attrs in repos.items()}
++
++def _no_path_test_impl(ctx):
++    env = unittest.begin(ctx)
++    repos = _go_repositories({
++        _GO_MOD: _GO_MOD_CONTENT,
++        _GO_SUM: _B_SUM + _C_SUM,
++        _GO_WORK: _GO_WORK_CONTENT,
++    })
++    asserts.equals(env, {"example.com/b": "h1:b", "example.com/c": "h1:c"}, _sums(repos))
++    return unittest.end(env)
++
++no_path_test = unittest.make(_no_path_test_impl)
++
++def _go_work_sum_test_impl(ctx):
++    env = unittest.begin(ctx)
++    repos = _go_repositories(
++        {
++            _GO_MOD: _GO_MOD_CONTENT,
++            _GO_SUM: _B_SUM,
++            _GO_WORK: _GO_WORK_CONTENT,
++            _GO_WORK_SUM: _C_SUM,
++        },
++        {_GO_WORK: struct(get_child = {"go.work.sum": struct(exists = True)}.get)},
++    )
++    asserts.equals(env, {"example.com/b": "h1:b", "example.com/c": "h1:c"}, _sums(repos))
++    return unittest.end(env)
++
++go_work_sum_test = unittest.make(_go_work_sum_test_impl)
++
++def _local_replace_test_impl(ctx):
++    env = unittest.begin(ctx)
++    repos = _go_repositories(
++        {
++            _GO_MOD: _GO_MOD_CONTENT + "replace example.com/b => ./b\n",
++            _GO_SUM: _C_SUM,
++            _GO_WORK: _GO_WORK_CONTENT,
++        },
++        {_GO_MOD: struct(get_child = "/module/{}".format)},
++    )
++    asserts.equals(env, "/module/./b", repos["example.com/b"]["local_path"])
++    asserts.equals(env, {"example.com/b": None, "example.com/c": "h1:c"}, _sums(repos))
++    return unittest.end(env)
++
++local_replace_test = unittest.make(_local_replace_test_impl)
++
++def read_by_label_test_suite(name):
++    unittest.suite(
++        name,
++        no_path_test,
++        go_work_sum_test,
++        local_replace_test,
++    )

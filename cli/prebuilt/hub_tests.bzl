@@ -1,9 +1,10 @@
 """Tests for the @dx_prebuilt plan, pins and hub BUILD text."""
 
 load("//core:pins.bzl", "is_sha256")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -20,7 +21,7 @@ _PINNED = {"dx": {
 _ALL_PINNED = {"dx": {key: _HASH for key in TOOLS["dx"].platforms}}
 
 def _override(url, os = "", cpu = ""):
-    return struct(cpu = cpu, os = os, sha256 = _HASH, url = url)
+    return struct(cpu = cpu, os = os, sha256 = _HASH, urls = [url])
 
 def _mod(name, is_root, assets = []):
     return struct(name = name, is_root = is_root, tags = struct(asset = assets))
@@ -80,14 +81,14 @@ def _checks():
     twice = plan_root([_mod("app", True, assets = [_tag(), _tag()])])
     rooted = plan_root([_mod("rules_dx", True)])
     pinned_root = plan_root([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
-    unpinned = plan_assets("dx", "1.2.3", {}, URL_TEMPLATE, {})
-    pinned = plan_assets("dx", "1.2.3", _PINNED, URL_TEMPLATE, {})
+    unpinned = plan_assets("dx", "1.2.3", {}, [URL_TEMPLATE], {})
+    pinned = plan_assets("dx", "1.2.3", _PINNED, [URL_TEMPLATE], {})
     pinned_build = consumer_build(pinned)
-    all_pinned_build = consumer_build(plan_assets("dx", "1.2.3", _ALL_PINNED, URL_TEMPLATE, {}))
+    all_pinned_build = consumer_build(plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {}))
     linux = [a for a in pinned if a.key == "linux_x86_64"][0]
     windows = [a for a in pinned if a.key == "windows_x86_64"][0]
     windows_arm = [a for a in pinned if a.key == "windows_aarch64"][0]
-    mirrored = plan_assets("dx", "1.2.3", PINS, URL_TEMPLATE, {
+    mirrored = plan_assets("dx", "1.2.3", PINS, [URL_TEMPLATE], {
         "linux_riscv64": _override("file:///dx", os = "linux", cpu = "riscv64"),
         "macos_aarch64": _override("https://mirror/dx", os = "macos", cpu = "aarch64"),
     })
@@ -99,10 +100,10 @@ def _checks():
     both_build = with_native_tools(pinned_build, launchers, consumer = True)
     launcher_root = plan_root([_mod("app", True, assets = [_tag(), _tag(name = "launcher")])], tools = ["dx"] + NATIVE_TOOLS)
     go_root = plan_root([_mod("app", True, assets = [_tag(name = "go")])], tools = ["dx", "go"])
-    go_assets = plan_assets("go", "1.2.3", {}, URL_TEMPLATE, go_root.overrides["go"], exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
+    go_assets = plan_assets("go", "1.2.3", {}, [URL_TEMPLATE], go_root.overrides["go"], exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
     go_build = consumer_build(unpinned, go_assets)
     go_linux = [a for a in go_assets if a.key == "linux_x86_64"][0]
-    go_all_pinned = plan_assets("go", "1.2.3", {"go": {key: _HASH for key in TOOLS["go"].platforms}}, URL_TEMPLATE, {}, exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
+    go_all_pinned = plan_assets("go", "1.2.3", {"go": {key: _HASH for key in TOOLS["go"].platforms}}, [URL_TEMPLATE], {}, exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
     go_windows_arm = [a for a in go_all_pinned if a.key == "windows_aarch64"][0]
     source_jars = with_jars(alias_build(SOURCE_LABEL), plan_jars("1.2.3", {}, URL_TEMPLATE))
     pinned_jars = plan_jars("1.2.3", {"javac_check": {"any": _HASH}}, URL_TEMPLATE)
@@ -128,7 +129,7 @@ def _checks():
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
-    all_pinned = plan_assets("dx", "1.2.3", _ALL_PINNED, URL_TEMPLATE, {})
+    all_pinned = plan_assets("dx", "1.2.3", _ALL_PINNED, [URL_TEMPLATE], {})
     consumer_dx = dx_subcommand_build(True, all_pinned)
     partial_dx = dx_subcommand_build(True, pinned)
     unpinned_dx = dx_subcommand_build(True, unpinned)
@@ -165,12 +166,11 @@ def _checks():
         expect_contains("downloads.bzl lists each platform a tool has a download for in @platforms spelling", downloads_bzl(native), '"topiary": ["linux_x86_64", "windows_aarch64", "windows_x86_64"],'),
         expect_equal("a tool asset defaults from its name", asset_name("ldoc_main", "linux_x86_64"), "dx-ldoc-main-linux-x86_64"),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),
-        expect_equal("a python tool downloads its own registry asset", [a.url for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-linux-x86_64.tar.gz")]),
+        expect_equal("a python tool downloads its own registry asset", [a.urls for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [[URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-cp" + PYTHON_VERSION.replace(".", "") + "-linux-x86_64.tar.gz")]]),
         expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "windows_aarch64"], []),
-        expect_true("a pinned bundle loads the bundle rules", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
-        expect_false("an unpinned bundle loads no bundle rules", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
-        expect_equal("a pinned python tool links its own archive", (python_targets["python_tools_yamllint_linux_x86_64"].kind, python_targets["python_tools_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tree", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
-        expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["launcher"], python_targets["python_tool_yamllint_linux_x86_64"].kwargs["tree"]), ("dx_bundle_tool", "bin/yamllint", ":python_tools_yamllint_linux_x86_64")),
+        expect_true("a pinned bundle loads the bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
+        expect_false("an unpinned bundle loads no bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
+        expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tool", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
         expect_equal("pinning one python tool links no other archive", _repo_labels(yamllint_only, "dx_cfn_lint_prebuilt_"), []),
         expect_equal("pinning one python tool leaves the others on source", _actual(build_targets(yamllint_only), "python_tool_cfn_lint"), "@rules_dx//core/quality/tools/python:cfn_lint"),
         expect_equal("each python platform gets one config_setting", _declared(python_build, "python_linux_x86_64"), ["config_setting"]),
@@ -178,11 +178,10 @@ def _checks():
         expect_equal("a pinned python tool is unavailable elsewhere", _actual(python_targets, "python_tool_yamllint")["//conditions:default"], ":python_tool_yamllint_unavailable"),
         expect_equal("the unavailable stub names the tool", (python_targets["python_tool_ansible_lint_tool_unavailable"].kind, python_targets["python_tool_ansible_lint_tool_unavailable"].kwargs["tool"]), ("dx_unavailable_tool", "ansible_lint")),
         expect_equal("an unpinned bundle declares no unavailable stub", _of_kind(python_unpinned_targets, "dx_unavailable_tool"), []),
-        expect_equal("a linux launcher is a shell script", python_targets["python_tool_sqlfluff_linux_x86_64"].kwargs["launcher"], "bin/sqlfluff"),
-        expect_equal("a windows launcher is a cmd script", python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["launcher"], "bin/sqlfluff.cmd"),
+        expect_equal("a python tool runs its launcher's main script on every host", [python_targets["python_tool_ansible_lint_tool_linux_x86_64"].kwargs["main"], python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["main"]], ["site-packages/ansible_lint_main.py", "site-packages/sqlfluff_main.py"]),
         expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_windows_aarch64" in python_targets),
         expect_equal("a tool released for a platform serves its archive", _actual(python_targets, "python_tool_yamllint")[":python_windows_aarch64"], ":python_tool_yamllint_windows_aarch64"),
-        expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.url) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", "https://mirror/dx")]),
+        expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.urls) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", ["https://mirror/dx"])]),
         expect_equal("a consumer hub with no kcov pin serves no kcov", _actual(build_targets(consumer_source), "kcov"), "@rules_dx//tools/coverage/kcov:none"),
         expect_false("a consumer hub never names the kcov source build", "@rules_dx//tools/coverage/kcov:kcov" in build_strings(consumer_source) + build_strings(consumer_pinned)),
         expect_equal("a pinned consumer kcov serves no kcov on other platforms", _actual(consumer_pinned_targets, "kcov")["//conditions:default"], "@rules_dx//tools/coverage/kcov:none"),
@@ -199,7 +198,7 @@ def _checks():
         expect_equal("a source hub selects no native download", _repo_labels(source_native, "dx_topiary_prebuilt_"), []),
         expect_true("a pinned native tool loads native_binary", _NATIVE_BINARY_BZL in _loads(with_native_tools(alias_build(SOURCE_LABEL), native))),
         expect_equal("a jar is one any asset", [t for t in JAR_TOOLS if len(TOOLS[t].platforms) != 1 or not asset_name(t, TOOLS[t].platforms[0]).endswith("-any.jar")], []),
-        expect_equal("a pinned jar downloads its release", javac.url, "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-javac-check-any.jar"),
+        expect_equal("a pinned jar downloads its release", javac.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-javac-check-any.jar"]),
         expect_equal("unpinned jars download nothing", [j.tool for j in pinned_jars if j.tool != "javac_check" and j.repo], []),
         expect_equal("an unpinned jar tool and its deploy jar build from source", [t for t in JAR_TOOLS if (_actual(source_jars_targets, t), _actual(source_jars_targets, t + "_deploy.jar")) != (TOOLS[t].source, "@rules_dx" + deploy_jar(t))], []),
         expect_equal("a source hub loads no java rules", [label for label in _loads(source_jars) if label.startswith("@rules_java//")], []),
@@ -221,12 +220,12 @@ def _checks():
         expect_true("the version is semver", len(DX_VERSION.split(".")) == 3),
         expect_equal("repo names", windows.repo, "dx_prebuilt_windows_x86_64"),
         expect_equal("unpinned assets get no repo", [a.key for a in unpinned if a.repo], []),
-        expect_equal("unpinned assets get no url", [a.key for a in unpinned if a.url], []),
-        expect_equal("a pinned asset downloads its release", linux.url, "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64"),
+        expect_equal("unpinned assets get no url", [a.key for a in unpinned if a.urls], []),
+        expect_equal("a pinned asset downloads its release", linux.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64"]),
         expect_equal("a pinned asset keeps its hash", linux.sha256, _HASH),
         expect_equal("linux runs dx", linux.exe, "dx"),
         expect_equal("windows runs dx.exe", windows.exe, "dx.exe"),
-        expect_equal("an override replaces the url", mirror.url, "https://mirror/dx"),
+        expect_equal("an override replaces the url", mirror.urls, ["https://mirror/dx"]),
         expect_equal("an override pins its hash", mirror.repo, "dx_prebuilt_macos_aarch64"),
         expect_equal("a new asset takes its platform", riscv.key, "linux_riscv64"),
         expect_equal("the hub selects a platform", _actual(pinned_targets, "dx")[":linux_x86_64"], ":dx_linux_x86_64"),
@@ -238,12 +237,9 @@ def _checks():
         expect_equal("a release with no pins builds dx from source", unpinned_build, alias_build(SOURCE_LABEL)),
         expect_equal("an unpinned asset builds dx from source", _actual(pinned_targets, "dx")[":linux_aarch64"], "@rules_dx//cli/cli:dx"),
         expect_equal("an unpinned asset downloads nothing", _repo_labels(pinned_build, "dx_prebuilt_linux_aarch64"), []),
-        expect_equal("a fully pinned hub reaches the source dx and tools only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL] + SOURCE_TOOLS.values()), []),
-        expect_equal("a pinned platform runs dx as the runner", _actual(pinned_targets, "quality_runner")[":linux_x86_64"], ":quality_runner_linux_x86_64"),
-        expect_equal("a windows tool keeps .exe", pinned_targets["quality_notebook_windows_x86_64"].kwargs["out"], "windows_x86_64/quality_notebook.exe"),
-        expect_equal("every rule helper is the downloaded dx", [t for t in SOURCE_TOOLS if _binary(pinned_targets, t + "_linux_x86_64") != ("@dx_prebuilt_linux_x86_64//file:dx", "linux_x86_64/" + t)], []),
-        expect_equal("an unpinned platform builds every rule helper from source", [t for t, source in SOURCE_TOOLS.items() if _actual(pinned_targets, t)[":linux_aarch64"] != source], []),
-        expect_equal("an unpinned hub aliases every rule helper and go tool to its source", [t for t, source in (SOURCE_TOOLS | GO_TOOLS).items() if _actual(source_targets, t) != source], []),
+        expect_equal("a fully pinned hub reaches the source dx only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL]), []),
+        expect_equal("a pinned hub holds one file of dx per platform", [name for name in _of_kind(pinned_targets, "native_binary") if pinned_targets[name].kwargs["src"] == "@dx_prebuilt_linux_x86_64//file:dx"], ["dx_linux_x86_64"]),
+        expect_equal("an unpinned hub aliases every go tool to its source", [t for t, source in GO_TOOLS.items() if _actual(source_targets, t) != source], []),
         expect_equal("an unpinned bundle aliases every python tool to its source", [t for t, tool in PYTHON_BUNDLE_TOOLS.items() if _actual(python_unpinned_targets, "python_tool_" + t) != tool.source], []),
         expect_equal("the consumer hub loads nothing from rules_rust", [label for label in all_pinned_strings if label.startswith("@rules_rust")], []),
         expect_equal("the root hub aliases the source dx", _actual(source_targets, "dx"), "@rules_dx//cli/cli:dx"),
@@ -255,7 +251,7 @@ def _checks():
         expect_equal("a jar asset takes any os and cpu", (jar_root.error, jar_root.overrides["javac_check"].keys()), ("", ["any"])),
         expect_contains("a jar asset rejects a native os", jar_linux.error, 'dx_prebuilt.asset(name = "javac_check", os = "linux", cpu = "x86_64"): a jar tool takes os = "any" and cpu = "any"'),
         expect_contains("a native asset rejects any", dx_any.error, "os must be one of"),
-        expect_equal("an overridden jar keeps its asset and downloads the override", (overridden_javac.asset, overridden_javac.repo, overridden_javac.url), ("dx-javac-check-any.jar", "dx_prebuilt_javac_check", "https://mirror/dx")),
+        expect_equal("an overridden jar keeps its asset and downloads the override", (overridden_javac.asset, overridden_javac.repo, overridden_javac.urls), ("dx-javac-check-any.jar", "dx_prebuilt_javac_check", ["https://mirror/dx"])),
         expect_true("rules_dx as root builds from source", rooted.root),
         expect_false("a consumer root is not rules_dx", pinned_root.root),
         expect_equal("a root asset is an override", pinned_root.overrides["dx"].keys(), ["linux_x86_64"]),
@@ -310,8 +306,13 @@ def _plan(mods):
 
 _EVERY_PREBUILT = {tool: {"release": tool + "-1a2b", "sha256": {key: _HASH for key in TOOLS[tool].platforms}} for tool in PREBUILT_TOOLS}
 
+_PREBUILT_URLS = ["https://one/{release}/{asset}", "https://two/{asset}?of={release}"]
+
+def _read(tools, urls = _PREBUILT_URLS):
+    return read_prebuilt({"tools": tools, "urls": urls})
+
 def _hub(mods, prebuilt = _EVERY_PREBUILT):
-    return plan_hub(_plan(mods), "1.2.3", _EVERY_PIN, URL_TEMPLATE, read_prebuilt(prebuilt))
+    return plan_hub(_plan(mods), "1.2.3", _EVERY_PIN, URL_TEMPLATE, _read(prebuilt))
 
 def _repos(hub):
     return [a.repo for a in hub.downloads + hub.jars + hub.bundles]
@@ -324,7 +325,7 @@ def _served(name, assets, host):
 
 def _python_checks():
     plan = _plan([_mod("app", True), _mod("rules_dx", False)])
-    build = plan_hub(plan, "1.2.3", _EVERY_PIN, URL_TEMPLATE, read_prebuilt(_EVERY_PREBUILT)).files["BUILD.bazel"]
+    build = plan_hub(plan, "1.2.3", _EVERY_PIN, URL_TEMPLATE, _read(_EVERY_PREBUILT)).files["BUILD.bazel"]
     python_tools = plan_python_tools("1.2.3", release_pins(plan, _EVERY_PIN), URL_TEMPLATE, plan.overrides)
     targets = build_targets(build)
     served = {(name, host): _served(name, assets, host) for name, assets in python_tools.items() for host in _HOSTS}
@@ -348,37 +349,58 @@ def _hub_checks():
     rooted = _hub([_mod("rules_dx", True)])
     rooted_unpinned = _hub([_mod("rules_dx", True)], prebuilt = {})
     rooted_with_asset = plan_root([_mod("rules_dx", True, assets = [_tag()])], tools = _EVERY_TOOL)
-    rooted_downloads = {a.repo: a.url for a in rooted.downloads}
-    rooted_jars = {j.repo: j.url for j in rooted.jars}
+    rooted_downloads = {a.repo: a.urls for a in rooted.downloads}
+    rooted_jars = {j.repo: j.urls for j in rooted.jars}
+    overridden = _hub([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
+    dx_assets = ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]
     return [
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("a consumer takes no prebuilt tool from the version release", _prebuilt_repos(consumer_unpinned), []),
         expect_equal("rules_dx as root downloads nothing without prebuilt pins however full the release pins", _repos(rooted_unpinned), []),
         expect_equal("rules_dx as root downloads exactly the prebuilt tools", sorted(_repos(rooted)), _prebuilt_repos(rooted)),
         expect_equal("rules_dx as root downloads the prebuilt tools a consumer downloads", _prebuilt_repos(rooted), _prebuilt_repos(consumer)),
-        expect_equal("a prebuilt tool downloads from its own release", rooted_downloads["dx_topiary_prebuilt_linux_x86_64"], "https://github.com/devhusdk/rules_dx/releases/download/topiary-1a2b/dx-topiary-linux-x86_64"),
-        expect_equal("a prebuilt jar downloads from its own release", rooted_jars["dx_prebuilt_maven_resolver"], "https://github.com/devhusdk/rules_dx/releases/download/maven_resolver-1a2b/dx-maven-resolver-any.jar"),
+        expect_equal("a prebuilt tool downloads its own release from each URL in order", rooted_downloads["dx_topiary_prebuilt_linux_x86_64"], ["https://one/topiary-1a2b/dx-topiary-linux-x86_64", "https://two/dx-topiary-linux-x86_64?of=topiary-1a2b"]),
+        expect_equal("a prebuilt jar downloads its own release from each URL in order", rooted_jars["dx_prebuilt_maven_resolver"], ["https://one/maven_resolver-1a2b/dx-maven-resolver-any.jar", "https://two/dx-maven-resolver-any.jar?of=maven_resolver-1a2b"]),
         expect_equal("rules_dx as root aliases the source dx", _actual(build_targets(rooted.files["BUILD.bazel"]), "dx"), "@rules_dx//cli/cli:dx"),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
+        expect_equal("a consumer's lock pins the dx binary of every platform", consumer.facts, {"1.2.3": {asset: _HASH for asset in dx_assets}}),
+        expect_equal("a consumer's lock leaves out a dx binary its root module replaces", overridden.facts, {"1.2.3": {asset: _HASH for asset in dx_assets if asset != "dx-linux-x86_64"}}),
+        expect_equal("the lock of rules_dx as root pins no dx binary", rooted.facts, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
     ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK["kcov"]) + _source_mode_checks(rooted, TOOLS["kcov"].source) + _prebuilt_file_checks()
 
 def _prebuilt_error(prebuilt):
-    return read_prebuilt(prebuilt).error
+    return _read(prebuilt).error
 
 def _prebuilt_file_checks():
     good = {"release": "topiary-1a2b", "sha256": {"linux_x86_64": _HASH}}
     archive = {"key": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
+    urls = "urls is a non-empty list of https URLs with {release} and {asset}"
+    shape = "takes tools, an entry by tool, and urls"
     return [
-        expect_equal("a prebuilt.json entry pins its tool", read_prebuilt({"topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
-        expect_equal("a prebuilt.json entry names its release", read_prebuilt({"topiary": good}).releases, {"topiary": "topiary-1a2b"}),
+        expect_contains("prebuilt.json is an object", read_prebuilt([]).error, shape),
+        expect_contains("prebuilt.json names its urls", read_prebuilt({"tools": {}}).error, shape),
+        expect_contains("prebuilt.json names its tools", read_prebuilt({"urls": _PREBUILT_URLS}).error, shape),
+        expect_contains("prebuilt.json tools is an object", _read([]).error, shape),
+        expect_contains("prebuilt.json takes no other key", read_prebuilt({"tools": {}, "topiary": good, "urls": _PREBUILT_URLS}).error, shape),
+        expect_equal("prebuilt.json takes only lists of https templates of both names", [bad for bad in [
+            [],
+            _PREBUILT_URLS[0],
+            [1],
+            _PREBUILT_URLS + ["http://one/{release}/{asset}"],
+            ["https://one/{asset}"],
+            ["https://one/{release}"],
+            ["https://one/{release}/{asset}/{version}"],
+        ] if not _read({}, bad).error.endswith(urls)], []),
+        expect_equal("a prebuilt.json entry pins its tool", _read({"topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
+        expect_equal("a prebuilt.json entry names its release", _read({"topiary": good}).urls, {"topiary": ["https://one/topiary-1a2b/{asset}", "https://two/{asset}?of=topiary-1a2b"]}),
         expect_contains("prebuilt.json pins only prebuilt tools", _prebuilt_error({"dx": good}), "prebuilt.json: dx: not a prebuilt tool"),
         expect_contains("prebuilt.json names a release", _prebuilt_error({"topiary": {"sha256": good["sha256"]}}), "topiary: takes a release name"),
         expect_contains("prebuilt.json pins at least one platform", _prebuilt_error({"topiary": {"release": "r", "sha256": {}}}), "topiary: takes a release name"),
         expect_contains("prebuilt.json keys are the tool's platforms", _prebuilt_error({"kcov": {"release": "r", "sha256": {"macos_arm64": _HASH}}}), "kcov: platform keys are among"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
-        expect_equal("an archive entry is checked but pins no hub tool", read_prebuilt({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
-        expect_equal("an archive entry names no hub release", read_prebuilt({"llvm_runtimes": archive}).releases, {}),
+        expect_equal("an archive entry is checked but pins no hub tool", _read({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
+        expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names its key", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes a key, a release name"),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
@@ -387,7 +409,7 @@ def _source_mode_checks(hub, kcov):
     """Source mode: every alias of a fully pinned hub reaches its source, kcov the given label, and every platform setting needs prebuilt tools."""
     targets = build_targets(hub.files["BUILD.bazel"])
     dx_targets = build_targets(hub.files["dx/BUILD.bazel"])
-    sources = {"dx": SOURCE_LABEL} | SOURCE_TOOLS | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
+    sources = {"dx": SOURCE_LABEL} | GO_TOOLS | {tool: TOOLS[tool].source for tool in NATIVE_TOOLS if tool not in DEV_SOURCE_FALLBACK}
     sources = sources | {tool: TOOLS[tool].source for tool in JAR_TOOLS} | {tool + "_deploy.jar": "@rules_dx" + deploy_jar(tool) for tool in JAR_TOOLS}
     sources = sources | {"python_tool_" + name: tool.source for name, tool in PYTHON_BUNDLE_TOOLS.items()}
     settings = [call for call in targets.values() if call.kind == "config_setting"]

@@ -10,6 +10,7 @@ load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
     "//qt/private/toolchain:archives.bzl",
+    "VCRUNTIME_FILES",
     "canonical_id_for",
     "cell_build",
     "cell_from_json",
@@ -20,18 +21,13 @@ load(
     "runtime_url_for",
     "target_module",
     "url_for",
+    "vcruntime_dlls",
 )
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")
-load(
-    "//qt/private/toolchain:pins.bzl",
-    "CELLS",
-    "IDENTITIES",
-    "QT_LIBRARY_LICENSE",
-    "QT_TOOL_LICENSE",
-    "RUNTIME_REPOSITORIES",
-)
+load("//qt/private/toolchain:modules.bzl", "LAYOUTS", "MODULES")
+load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load(
     "//qt/private/toolchain:repos.bzl",
     "HUB_NAME",
@@ -50,7 +46,7 @@ load(
     "request_errors",
     "unsupported_hosts",
 )
-load("//qt/private/toolchain:sdk.bzl", "LAYOUTS", "MODULES", "QT_VERSION", "RUNTIME_MIRROR")
+load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
 
 visibility("private")
@@ -69,46 +65,9 @@ def _package(cell, name):
             return package
     fail("no runtime package " + name)
 
-def _closure_packages(cell, closure):
-    return [package.name for package in CELLS[cell].runtime.packages if package.closure == closure]
-
 def _pin_checks():
     return [
-        expect_equal("x86_64 runtime", [CELLS["linux_x86_64"].runtime.arch, CELLS["linux_x86_64"].runtime.release], ["x86_64", "9.6"]),
-        expect_equal("x86_64 glibc floor", CELLS["linux_x86_64"].runtime.glibc, "2.34"),
-        expect_equal("x86_64 libstdc++ version", CELLS["linux_x86_64"].runtime.libstdcxx, "11.5.0"),
-        expect_equal("x86_64 font", CELLS["linux_x86_64"].runtime.font.file, "dejavu-sans-fonts-2.37-18.el9.noarch.rpm"),
-        expect_equal("arm64 runtime", [CELLS["linux_arm64"].runtime.arch, CELLS["linux_arm64"].runtime.release], ["aarch64", "10.1"]),
-        expect_equal("arm64 glibc floor", CELLS["linux_arm64"].runtime.glibc, "2.39"),
-        expect_equal("arm64 libstdc++ version", CELLS["linux_arm64"].runtime.libstdcxx, "14.3.0"),
-        expect_equal("arm64 font", CELLS["linux_arm64"].runtime.font.file, "dejavu-sans-fonts-2.37-25.el10.noarch.rpm"),
-        expect_equal("arm64 core runtime packages", _closure_packages("linux_arm64", "core"), [
-            "glib2",
-            "libbrotli",
-            "libgcc",
-            "libstdc++",
-            "libzstd",
-            "pcre2",
-            "zlib-ng-compat",
-        ]),
-        expect_equal("arm64 display runtime packages", _closure_packages("linux_arm64", "display"), [
-            "libICE",
-            "libSM",
-            "libX11-xcb",
-            "libffi",
-            "libuuid",
-            "libwayland-client",
-            "libwayland-cursor",
-            "libwayland-egl",
-            "libxkbcommon-x11",
-            "xcb-util",
-            "xcb-util-cursor",
-            "xcb-util-image",
-            "xcb-util-keysyms",
-            "xcb-util-renderutil",
-            "xcb-util-wm",
-        ]),
-        expect_false("arm64 gui closure skips krb5", "krb5-libs" in _closure_packages("linux_arm64", "gui")),
+        expect_equal("arm64 gui closure skips krb5", [package.name for package in CELLS["linux_arm64"].runtime.packages if package.closure == "gui" and package.name == "krb5-libs"], []),
         expect_equal("blocked cells carry no runtime", [cell for cell in CELLS if CELLS[cell].blocker != "" and CELLS[cell].runtime != None], []),
         expect_equal("qualified cells have an identity", [cell for cell in qualified_cells() if IDENTITIES[cell] == None], []),
         expect_equal("blocked cells have no identity", [cell for cell in CELLS if CELLS[cell].blocker != "" and IDENTITIES[cell] != None], []),
@@ -147,173 +106,13 @@ def _pin_checks():
             [],
         ),
         expect_equal("windows cells build with msvc", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "windows" and (CELLS[cell].layout.compiler != "msvc" or "@llvm//constraints/windows/abi:msvc" not in PINNED_CONSTRAINTS[cell])], []),
-        expect_equal("other layouts declare no compiler", [LINUX_LAYOUT.compiler, MACOS_LAYOUT.compiler], ["", ""]),
         expect_equal("linux cells share the linux layout", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "linux" and CELLS[cell].layout != LINUX_LAYOUT], []),
         expect_equal("windows layout names import libraries", [WINDOWS_LAYOUT.library("Core"), WINDOWS_LAYOUT.shared("Core")], ["Qt6Core.lib", "bin/Qt6Core.dll"]),
         expect_equal("windows layout runs tools from bin", [WINDOWS_LAYOUT.tool("libexec/moc"), WINDOWS_LAYOUT.tool("bin/lrelease")], ["bin/moc.exe", "bin/lrelease.exe"]),
         expect_equal("linux layout names libraries by soname", LINUX_LAYOUT.library("Core"), "libQt6Core.so.6"),
         expect_equal("macos layout names libraries by framework binary", MACOS_LAYOUT.library("Core"), "QtCore.framework/Versions/A/QtCore"),
-        expect_equal("layouts name their link kind", [LINUX_LAYOUT.link, MACOS_LAYOUT.link], ["srcs", "framework"]),
-        expect_equal("runtime mirror is the vault root", RUNTIME_MIRROR, "https://vault.almalinux.org"),
-        expect_equal("library license", QT_LIBRARY_LICENSE, "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"),
-        expect_equal("tool license", QT_TOOL_LICENSE, "LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0"),
         expect_equal("pin errors", pin_errors(), []),
-        expect_equal("qualified cells", qualified_cells(), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
-        expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("blocked cells pass the pin checks", [cell for cell in CELLS if CELLS[cell].blocker != "" and cell_errors(cell, CELLS[cell]) != []], []),
-        expect_equal("modules", sorted(MODULES.keys()), ["qtbase", "qtdeclarative", "qttools"]),
-        expect_equal("qttools keeps lrelease only", MODULES["qttools"].files, ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-" + QT_VERSION + ".spdx.json"]),
-        expect_equal("platform plugins", LINUX_LAYOUT.platform_plugins, ["libqminimal.so", "libqoffscreen.so"]),
-        expect_equal("display plugins", LINUX_LAYOUT.display_plugins, {
-            "wayland": [
-                "plugins/platforms/libqwayland.so",
-                "plugins/wayland-decoration-client/libbradient.so",
-                "plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so",
-                "plugins/wayland-shell-integration/libxdg-shell.so",
-            ],
-            "xcb": [
-                "plugins/platforms/libqxcb.so",
-                "plugins/xcbglintegrations/libqxcb-egl-integration.so",
-                "plugins/xcbglintegrations/libqxcb-glx-integration.so",
-            ],
-        }),
-        expect_equal("runtime plugins", LINUX_LAYOUT.runtime_plugins, {
-            "imageformats": [
-                "plugins/imageformats/libqgif.so",
-                "plugins/imageformats/libqico.so",
-                "plugins/imageformats/libqjpeg.so",
-            ],
-            "platformthemes": ["plugins/platformthemes/libqxdgdesktopportal.so"],
-            "tls": [
-                "plugins/tls/libqcertonlybackend.so",
-                "plugins/tls/libqopensslbackend.so",
-            ],
-        }),
-        expect_equal("display runtime packages", _closure_packages("linux_x86_64", "display"), [
-            "libX11-xcb",
-            "libffi",
-            "libwayland-client",
-            "libwayland-cursor",
-            "libwayland-egl",
-            "libxkbcommon-x11",
-            "xcb-util",
-            "xcb-util-cursor",
-            "xcb-util-image",
-            "xcb-util-keysyms",
-            "xcb-util-renderutil",
-            "xcb-util-wm",
-        ]),
-        expect_equal("display closure sonames", closure_libraries(CELLS["linux_x86_64"], "display"), [
-            "libX11-xcb.so.1",
-            "libffi.so.8",
-            "libwayland-client.so.0",
-            "libwayland-cursor.so.0",
-            "libwayland-egl.so.1",
-            "libxcb-cursor.so.0",
-            "libxcb-glx.so.0",
-            "libxcb-icccm.so.4",
-            "libxcb-image.so.0",
-            "libxcb-keysyms.so.1",
-            "libxcb-randr.so.0",
-            "libxcb-render-util.so.0",
-            "libxcb-render.so.0",
-            "libxcb-shape.so.0",
-            "libxcb-shm.so.0",
-            "libxcb-sync.so.1",
-            "libxcb-util.so.1",
-            "libxcb-xfixes.so.0",
-            "libxcb-xkb.so.1",
-            "libxkbcommon-x11.so.0",
-        ]),
-        expect_equal("runtime repositories", RUNTIME_REPOSITORIES, ["AppStream", "BaseOS"]),
-        expect_equal("icu libraries", LINUX_LAYOUT.icu_libraries, ["libicudata.so.73", "libicui18n.so.73", "libicuuc.so.73"]),
-        expect_equal("core runtime packages", _closure_packages("linux_x86_64", "core"), [
-            "glib2",
-            "keyutils-libs",
-            "krb5-libs",
-            "libbrotli",
-            "libcom_err",
-            "libgcc",
-            "libselinux",
-            "libstdc++",
-            "libzstd",
-            "openssl-libs",
-            "pcre",
-            "pcre2",
-            "zlib",
-        ]),
-        expect_equal("gui runtime packages", _closure_packages("linux_x86_64", "gui"), [
-            "bzip2-libs",
-            "dbus-libs",
-            "fontconfig",
-            "freetype",
-            "graphite2",
-            "harfbuzz",
-            "libX11",
-            "libXau",
-            "libXext",
-            "libcap",
-            "libgcrypt",
-            "libglvnd",
-            "libglvnd-egl",
-            "libglvnd-glx",
-            "libgpg-error",
-            "libpng",
-            "libxcb",
-            "libxkbcommon",
-            "libxml2",
-            "lz4-libs",
-            "systemd-libs",
-            "xz-libs",
-        ]),
-        expect_equal("gui closure sonames", closure_libraries(CELLS["linux_x86_64"], "gui"), [
-            "libEGL.so.1",
-            "libGL.so.1",
-            "libGLX.so.0",
-            "libGLdispatch.so.0",
-            "libX11.so.6",
-            "libXau.so.6",
-            "libXext.so.6",
-            "libbz2.so.1",
-            "libcap.so.2",
-            "libdbus-1.so.3",
-            "libfontconfig.so.1",
-            "libfreetype.so.6",
-            "libgcrypt.so.20",
-            "libgpg-error.so.0",
-            "libgraphite2.so.3",
-            "libharfbuzz.so.0",
-            "liblz4.so.1",
-            "liblzma.so.5",
-            "libpng16.so.16",
-            "libsystemd.so.0",
-            "libxcb.so.1",
-            "libxkbcommon.so.0",
-            "libxml2.so.2",
-        ]),
-        expect_equal("core closure sonames", closure_libraries(CELLS["linux_x86_64"], "core"), [
-            "libbrotlicommon.so.1",
-            "libbrotlidec.so.1",
-            "libcom_err.so.2",
-            "libcrypto.so.3",
-            "libgcc_s.so.1",
-            "libglib-2.0.so.0",
-            "libgssapi_krb5.so.2",
-            "libgthread-2.0.so.0",
-            "libicudata.so.73",
-            "libicui18n.so.73",
-            "libicuuc.so.73",
-            "libk5crypto.so.3",
-            "libkeyutils.so.1",
-            "libkrb5.so.3",
-            "libkrb5support.so.0",
-            "libpcre.so.1",
-            "libpcre2-8.so.0",
-            "libselinux.so.1",
-            "libstdc++.so.6",
-            "libz.so.1",
-            "libzstd.so.1",
-        ]),
     ]
 
 def _layout(**kwargs):
@@ -344,8 +143,26 @@ def _cell(layout, runtime = None):
         runtime = runtime,
     )
 
+_CLOSURE_CELL = _cell(
+    _layout(icu_libraries = ["libicuuc.so.73"], os = "linux"),
+    struct(packages = [
+        struct(closure = "gui", display_libraries = ["usr/lib64/libxcb-glx.so.0"], libraries = ["usr/lib64/libxcb.so.1", "usr/lib64/libX11.so.6"]),
+        struct(closure = "display", libraries = ["usr/lib64/libxcb-util.so.1"]),
+        struct(closure = "core", libraries = ["usr/lib64/libz.so.1"]),
+    ]),
+)
+
 def _seam_checks():
     return [
+        expect_equal(
+            "a runtime closure holds the sonames of its own packages, core adds ICU and display adds the display libraries of every package",
+            {closure: closure_libraries(_CLOSURE_CELL, closure) for closure in ["core", "gui", "display"]},
+            {
+                "core": ["libicuuc.so.73", "libz.so.1"],
+                "display": ["libxcb-glx.so.0", "libxcb-util.so.1"],
+                "gui": ["libX11.so.6", "libxcb.so.1"],
+            },
+        ),
         expect_equal(
             "qt_tool descriptor scrubs host Qt paths",
             qt_tool_descriptor("dx_qt_x/bin/moc.exe"),
@@ -371,7 +188,7 @@ def _url_checks():
     return [
         expect_equal(
             "qtbase url",
-            url_for(CELLS["linux_x86_64"], "qtbase"),
+            url_for(CELLS["linux_x86_64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_64/" +
             "6.12.0-0-202609280346qtbase-Linux-RHEL_9_6-GCC-Linux-RHEL_9_6-X86_64.7z",
         ),
@@ -383,7 +200,7 @@ def _url_checks():
         ),
         expect_equal(
             "runtime url escapes plus",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libstdc++")),
+            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libstdc++"), default_request().runtime_mirror),
             "https://vault.almalinux.org/9.6/BaseOS/x86_64/os/Packages/libstdc%2B%2B-11.5.0-5.el9_5.alma.1.x86_64.rpm",
         ),
         expect_equal(
@@ -393,23 +210,23 @@ def _url_checks():
         ),
         expect_equal(
             "AppStream runtime url",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libX11")),
+            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libX11"), default_request().runtime_mirror),
             "https://vault.almalinux.org/9.6/AppStream/x86_64/os/Packages/libX11-1.7.0-11.el9.x86_64.rpm",
         ),
         expect_equal(
             "arm64 qtbase url",
-            url_for(CELLS["linux_arm64"], "qtbase"),
+            url_for(CELLS["linux_arm64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/linux_arm64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_arm64/" +
             "6.12.0-0-202609280346qtbase-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z",
         ),
         expect_equal(
             "arm64 runtime url",
-            runtime_url_for(CELLS["linux_arm64"].runtime, _package("linux_arm64", "libstdc++")),
+            runtime_url_for(CELLS["linux_arm64"].runtime, _package("linux_arm64", "libstdc++"), default_request().runtime_mirror),
             "https://vault.almalinux.org/10.1/BaseOS/aarch64/os/Packages/libstdc%2B%2B-14.3.1-2.1.el10.alma.1.aarch64.rpm",
         ),
         expect_equal(
             "macos qtbase url",
-            url_for(CELLS["macos_arm64"], "qtbase"),
+            url_for(CELLS["macos_arm64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.clang_64/" +
             "6.12.0-0-202609280346qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z",
         ),
@@ -495,6 +312,7 @@ def _build_checks():
             "plugins_tls",
             "qml",
             "qml_imports",
+            "qml_meta",
             "qmlformat",
             "qmllint",
             "qmltyperegistrar",
@@ -526,53 +344,144 @@ def _build_checks():
 
 _REQUIRED = "@required_module//:BUILD.bazel"
 
-def _module_fake(cell, module):
+_MIRROR = "https://mirror.example.com/qt"
+
+def _module_fake(cell, module, unpacked = []):
     calls = []
+    deleted = []
     present = {}
+    programs = []
+
+    def below(p):
+        return [file for file in present if file.startswith(p + "/")]
 
     def path(p):
         if p == _REQUIRED:
             calls.append("wait for the required module")
-            return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib")))
-        return struct(exists = p in present or p.startswith("_extract/"), realpath = p)
+            return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib", is_dir = False)))
+        return struct(
+            exists = p in present or len(below(p)) > 0 or p.startswith("_extract/"),
+            readdir = lambda: [struct(basename = file.removeprefix(p + "/"), realpath = file) for file in below(p)],
+            realpath = p,
+        )
+
+    def remove(p):
+        name = p if type(p) == "string" else p.realpath
+        for file in [name] + below(name):
+            present.pop(file, None)
+        return name
+
+    def delete(p):
+        deleted.append(remove(p))
+
+    def rename(source, target):
+        remove(source)
+        present[target] = True
+
+    def download(url, **_options):
+        calls.append("download " + url[0])
+        return struct(wait = lambda: None)
 
     def execute(command):
+        programs.append(command[0])
         calls.append("unpack " + command[-1].rpartition("/")[2])
+        present.update({file: True for file in unpacked})
         return struct(return_code = 0)
 
     return struct(
         attr = struct(
             cell = cell,
             entry = json.encode({"layout": CELLS[cell].layout.os, "spec": cell_spec(CELLS[cell])}),
-            mirror = "",
+            mirror = _MIRROR,
             module = module,
             prefix = cell_repository_name(cell),
             requires = [_REQUIRED],
+            seven_zip = json.encode({"linux_x86_64": {"archive": "7z.tar.xz", "binary": "7zzs", "sha256": "0" * 64, "url": "https://example.com/7z.tar.xz"}}),
         ),
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
-        delete = lambda _path: None,
-        download = lambda **_options: struct(wait = lambda: None),
-        download_and_extract = lambda **_options: None,
+        delete = delete,
+        deleted = deleted,
+        download = download,
+        download_and_extract = lambda **options: calls.append("fetch " + options["url"]),
         execute = execute,
         file = lambda *_content, **_options: None,
         name = "fake",
         os = struct(arch = "amd64", name = "linux"),
         path = path,
+        present = present,
+        programs = programs,
         read = lambda _path: json.encode({"version": QT_VERSION}),
-        rename = lambda _source, target: present.update({target: True}),
+        rename = rename,
         repo_metadata = lambda reproducible: reproducible,
     )
 
 def _module_checks():
     ctx = _module_fake("linux_x86_64", "qttools")
     qt_cell(ctx)
+    sbom = "sbom/qtdeclarative-" + QT_VERSION
+    unpacked = [
+        "lib/libQt6Qml.so",
+        "lib/libQt6Qml.so.6",
+        "lib/libQt6Qml.so." + QT_VERSION,
+        "lib/libz.so.1",
+        "modules/Qml.json",
+        sbom + ".cdx.json",
+        sbom + ".source.spdx",
+        sbom + ".spdx",
+        sbom + ".spdx.json",
+    ]
+    trimmed = _module_fake("linux_x86_64", "qtdeclarative", unpacked)
+    qt_cell(trimmed)
     return [
-        expect_equal("a module unpacks its own archive before it waits for the module it requires", ctx.calls, [
+        expect_equal("a linux module keeps each library under one name and only the sbom it serves", sorted(trimmed.present), [
+            "lib/libQt6Qml.so.6",
+            "lib/libz.so.1",
+            "modules/Qml.json",
+            sbom + ".spdx.json",
+        ]),
+        expect_equal("a module fetches the 7-Zip and the mirror its attributes name and unpacks its own archive before it waits for the module it requires", ctx.calls, [
+            "fetch https://example.com/7z.tar.xz",
+            "download " + url_for(CELLS["linux_x86_64"], "qttools", _MIRROR),
             "unpack " + CELLS["linux_x86_64"].archives["qttools"].archive,
             "wait for the required module",
             "copy lib",
         ]),
+        expect_true("a module deletes its scratch directory", "_extract" in ctx.deleted),
+        expect_equal("a module deletes no directory that holds a program it ran", [
+            path
+            for path in ctx.deleted
+            if [program for program in ctx.programs if "\"" + path + "/" in program]
+        ], []),
+        expect_contains("the program a module ran is the 7-Zip it fetched", ctx.programs[0], "\"_dx_7zip/7zzs\""),
+    ]
+
+def _vcruntime_names(cell, shipped, versions = "VC_REDIST_VERSION = \"14.44.35112\"\n"):
+    """Returns the DLL names vcruntime_dlls finds, and its error, in an MSVC repository that ships the shipped DLL paths."""
+
+    def redist(relative):
+        names = [path.removeprefix(relative + "/crt/") for path in shipped if path.startswith(relative + "/")]
+        return struct(exists = len(names) > 0, readdir = lambda: [struct(readdir = lambda: [struct(basename = name) for name in names])])
+
+    dlls, error = vcruntime_dlls(
+        struct(
+            attr = struct(cell = cell),
+            path = lambda _label: struct(dirname = struct(get_child = lambda child: redist(child.removeprefix("sysroot/Contents/VC/Redist/MSVC/")))),
+            read = lambda _label: versions,
+        ),
+        Label("//qt/tests:BUILD.bazel"),
+    )
+    return [dll.basename for dll in dlls], error
+
+def _vcruntime_checks():
+    x64 = ["14.44.35112/x64/crt/" + name for name in VCRUNTIME_FILES]
+    arm64 = ["14.44.35112/arm64/crt/" + name.upper() for name in VCRUNTIME_FILES]
+    return [
+        expect_equal("the redist version comes from the selected MSVC", _vcruntime_names("windows_x86_64", x64 + arm64), (VCRUNTIME_FILES, "")),
+        expect_equal("an arm64 cell takes the arm64 DLLs", _vcruntime_names("windows_arm64", x64 + arm64), ([name.upper() for name in VCRUNTIME_FILES], "")),
+        expect_contains("an MSVC without the architecture fails", _vcruntime_names("windows_arm64", x64)[1], "lacks " + ", ".join(VCRUNTIME_FILES)),
+        expect_contains("a redist directory without one DLL fails", _vcruntime_names("windows_x86_64", x64[1:])[1], "lacks " + VCRUNTIME_FILES[0]),
+        expect_contains("an MSVC without a redist version fails", _vcruntime_names("windows_x86_64", x64, "")[1], "names 0 VC_REDIST_VERSION values"),
     ]
 
 _CUSTOM = [str(Label(constraint)) for constraint in ["@platforms//os:linux", "@platforms//cpu:x86_64", "//qt/private/toolchain:custom"]]
@@ -706,4 +615,4 @@ def _consumer_checks():
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
     ]
 
-qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _module_checks, _hardening_checks, _consumer_checks)
+qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _module_checks, _vcruntime_checks, _hardening_checks, _consumer_checks)

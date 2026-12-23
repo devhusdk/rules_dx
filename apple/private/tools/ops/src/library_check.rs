@@ -62,14 +62,14 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
         sdk,
         platform,
         arch,
-        deployment,
+        min_os,
         xcode,
         sdk_version,
         inputs @ ..,
     ] = args
     else {
         return Err(usage(
-            "usage: apple_ops library-check <kind> <report> <cell> <sdk> <platform> <arch> <deployment> <xcode> <sdk-version> <input>...",
+            "usage: apple_ops library-check <kind> <report> <cell> <sdk> <platform> <arch> <min-os> <xcode> <sdk-version> <input>...",
         ));
     };
     let owner = kind.rsplit('_').next().unwrap_or(kind);
@@ -77,13 +77,15 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let version_min = if arch == "x86_64" { "7" } else { "2" };
 
     let mut text = format!(
-        "cell={cell}\nsdk={sdk}\nsdk_version={sdk_version}\ndeployment={deployment}\nxcode={xcode}\n"
+        "cell={cell}\nsdk={sdk}\nsdk_version={sdk_version}\nmin_os={min_os}\nxcode={xcode}\n"
     );
     for input in inputs {
         let name = Path::new(input)
             .file_name()
             .map_or_else(|| input.clone(), |file| file.to_string_lossy().into_owned());
-        let (what, key) = if has_extension(&name, "a") {
+        let (what, key) = if owner == "binary" {
+            (format!("binary {name}"), "binary")
+        } else if has_extension(&name, "a") {
             (format!("library archive {name}"), "archive")
         } else {
             (format!("framework binary {name}"), "framework")
@@ -125,9 +127,9 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
             }
         }
         let newest = newest(&versions);
-        if !newest.is_empty() && components(newest) > components(deployment) {
+        if !newest.is_empty() && components(newest) > components(min_os) {
             return Err(reject(format!(
-                "{what} needs {os} {newest}, above the {owner} deployment {deployment}"
+                "{what} needs {os} {newest}, above the {owner} min_os {min_os}"
             )));
         }
         writeln!(

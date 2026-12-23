@@ -347,7 +347,7 @@ fn yarn_alias_target(range: &str) -> Option<String> {
 
 #[inline]
 pub fn parse_yarn_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut out = Vec::new();
     for stanza in yarn_stanzas(text) {
         let head = stanza.lines().next().unwrap_or_default();

@@ -64,13 +64,13 @@ fn scan_yaml(text: &str) -> Result<Vec<Raw>, Problem> {
 fn decode(bytes: &[u8]) -> Result<(&str, usize), Problem> {
     if bytes.len() > MAX_MANIFEST_BYTES {
         return Err(syntax(
-            1,
+            0,
             0,
             &format!("the file is larger than {MAX_MANIFEST_BYTES} bytes"),
         ));
     }
     let text = core::str::from_utf8(bytes)
-        .map_err(|error| syntax(1, 0, &format!("the file is not UTF-8: {error}")))?;
+        .map_err(|error| syntax(0, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(match text.strip_prefix(BOM) {
         Some(rest) => (rest, BOM.len_utf8()),
         None => (text, 0),
@@ -78,7 +78,7 @@ fn decode(bytes: &[u8]) -> Result<(&str, usize), Problem> {
 }
 
 fn finish(raw: Raw, start: usize, end: usize, text: &str, bom: usize) -> Option<Document> {
-    let (line, column) = raw.root.unwrap_or((1, 1));
+    let (line, column) = raw.root.unwrap_or_default();
     let mut slice = text.get(start..end)?;
     if raw.explicit {
         slice = slice.strip_prefix("---").unwrap_or(slice);
@@ -118,7 +118,7 @@ fn yaml_documents(text: &str, bom: usize) -> Result<Vec<(Document, bool)>, Probl
             finish(raw, start, end.max(start), text, bom).map(|document| (document, empty))
         })
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| syntax(1, 0, "the document offsets are out of range"))
+        .ok_or_else(|| syntax(0, 0, "the document offsets are out of range"))
 }
 
 fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
@@ -135,12 +135,9 @@ fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
     };
     let mut document = match scan_yaml(text) {
         Ok(mut raws) if raws.len() == 1 => finish(raws.remove(0), 0, text.len(), text, bom)
-            .ok_or_else(|| syntax(1, 0, "the document offsets are out of range"))?,
+            .ok_or_else(|| syntax(0, 0, "the document offsets are out of range"))?,
         _ => Document {
-            column: 1,
             end: text.len() + bom,
-            line: 1,
-            pointers: BTreeMap::from([(String::new(), (1, 1))]),
             start: bom,
             ..Document::default()
         },
@@ -302,6 +299,10 @@ mod tests {
         let tabs = "{\n\t\"apiVersion\": \"v1\",\n\t\"kind\": \"Pod\"\n}\n";
         let tabs_checked = check_file("p.json", tabs.as_bytes());
         assert_eq!(tabs_checked.documents[0].kind.as_deref(), Some("Pod"));
+        let json_only = "{\"apiVersion\": \"v1\", \"kind\": \"Pod\", \"immutable\":\ttrue}";
+        let unindexed = check_file("p.json", json_only.as_bytes());
+        assert_eq!(unindexed.documents[0].kind.as_deref(), Some("Pod"));
+        assert_eq!(unindexed.documents[0].locate("/immutable"), (0, 0));
         let plain = check_file("p.json", br#"{"name":"x"}"#);
         assert_eq!(plain.problems[0].rule, RULE_NOT_MANIFEST);
     }
@@ -314,16 +315,21 @@ mod tests {
         let json = check_file("p.json", b"{\n  \"a\": }");
         assert_eq!(json.problems[0].rule, RULE_SYNTAX);
         assert_eq!(json.problems[0].line, 2);
+        assert!(
+            json.problems[0].shown_in("p.json").starts_with("p.json:2:"),
+            "{json:?}"
+        );
         let flow = check_file("m.yaml", b"? [a]\n: b\n");
         assert_eq!(flow.problems[0].rule, RULE_SYNTAX);
     }
 
     #[test]
     fn invalid_utf8_and_oversize_fail() {
-        let checked = check_file("m.yaml", &[0xff, 0xfe, 0x00]);
-        assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
-        let big = vec![b'a'; MAX_MANIFEST_BYTES + 1];
-        assert_eq!(check_file("m.yaml", &big).problems[0].rule, RULE_SYNTAX);
+        for bytes in [vec![0xff, 0xfe, 0x00], vec![b'a'; MAX_MANIFEST_BYTES + 1]] {
+            let checked = check_file("m.yaml", &bytes);
+            assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
+            assert_eq!(checked.problems[0].shown_in("m.yaml"), "m.yaml");
+        }
     }
 
     #[test]

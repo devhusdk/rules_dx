@@ -1,5 +1,7 @@
 use super::clang_syntax::{diagnostic, include_entry, split_rule};
-use super::common::{FileFinding, ParseError, finding, lines, missing, require_findings};
+use super::common::{
+    FileFinding, ParseError, finding, last_lines, lines, missing, require_findings,
+};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 fn is_count_trailer(line: &str) -> bool {
@@ -85,26 +87,6 @@ fn outside_user_sources(path: &str) -> bool {
     }
 }
 
-const CONTEXT_LINES: usize = 20;
-const CONTEXT_BYTES: usize = 2048;
-
-fn bounded_context(context: &[&str]) -> String {
-    let joined = context
-        .iter()
-        .skip(context.len().saturating_sub(CONTEXT_LINES))
-        .copied()
-        .collect::<Vec<_>>()
-        .join("\n");
-    let total = joined.len();
-    let tail = joined
-        .char_indices()
-        .map(|(offset, _)| offset)
-        .find(|&offset| total - offset <= CONTEXT_BYTES)
-        .and_then(|offset| joined.get(offset..))
-        .filter(|tail| tail.len() < total);
-    tail.map_or_else(|| joined.clone(), |tail| format!("...{tail}"))
-}
-
 #[inline]
 pub fn parse_clang_tidy(
     stderr: &[u8],
@@ -187,13 +169,16 @@ pub fn parse_clang_tidy(
         }
         return Err(missing(TOOL, "location", line));
     }
-    if failed && findings.is_empty() {
+    let explained = findings
+        .iter()
+        .any(|entry| entry.finding.severity == ToolSeverity::Error);
+    if failed && !explained {
         return Err(missing(
             TOOL,
             "location",
             &format!(
                 "clang-tidy failed to process the file\n{}",
-                bounded_context(&context)
+                last_lines(&context.join("\n"))
             ),
         ));
     }
@@ -218,31 +203,18 @@ mod tests {
             message.contains("Error while processing C:/x.cu."),
             "{message}"
         );
-        let flood = format!(
-            "{}Error while processing a.cc.\n",
-            "error: unknown argument: 'x' [clang-diagnostic-unknown-argument]\n".repeat(100)
+    }
+
+    #[test]
+    fn a_failed_run_with_only_a_warning_reports_the_compiler_error() {
+        let error = "error: cannot find CUDA installation [clang-diagnostic-error]";
+        let log = format!(
+            "cuda/a.cu:6:5: warning: do not use 'else' after 'return' [readability-else-after-return]\n{error}\nError while processing cuda/a.cu.\n"
         );
-        let capped = parse_clang_tidy(flood.as_bytes(), Some(1i32), &["a.cc"])
+        let message = parse_clang_tidy(log.as_bytes(), Some(1i32), &["cuda/a.cu"])
             .expect_err("a failed run")
             .to_string();
-        assert!(capped.contains("Error while processing a.cc."), "{capped}");
-        assert!(capped.lines().count() <= CONTEXT_LINES + 1, "{capped}");
-        let wide = format!(
-            "{}Error while processing b.cc.\n",
-            format!(
-                "error: unknown argument: '{}' [clang-diagnostic-unknown-argument]\n",
-                "x".repeat(200)
-            )
-            .repeat(20)
-        );
-        let trimmed = parse_clang_tidy(wide.as_bytes(), Some(1i32), &["b.cc"])
-            .expect_err("a failed run")
-            .to_string();
-        assert!(
-            trimmed.contains("Error while processing b.cc."),
-            "{trimmed}"
-        );
-        assert!(trimmed.contains("..."), "{trimmed}");
+        assert!(message.contains(error), "{message}");
     }
 
     #[test]

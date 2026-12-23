@@ -1,6 +1,7 @@
 """The platforms the Swift wrappers build for, from swift/lang.json plus iOS."""
 
 load("//core:platform_support.bzl", "compatible_with", "lang_platforms", "platform_support")
+load("//core/platforms:limits.bzl", "limit_by_os")
 
 visibility(["//swift/private"])
 
@@ -18,4 +19,4 @@ PLATFORM_SUPPORT = platform_support(
 
 SWIFT_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-SWIFT_FUZZ_COMPATIBLE_WITH = ["@platforms//os:linux"]
+SWIFT_FUZZ_COMPATIBLE_WITH = limit_by_os("swift_fuzz")

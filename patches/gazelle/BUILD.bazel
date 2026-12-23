@@ -1,13 +1,18 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files([
-    "package_metadata_license.patch",
-    "sdk_path_host_cache_only.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
+
+test_suite(
+    name = "read_by_label_test",
+    tests = ["@gazelle//tests/bzlmod/read_by_label:read_by_label_test"],
+)
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

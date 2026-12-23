@@ -4,6 +4,7 @@ use dx_process::{ChildStatus, PinnedVar, Runner};
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -86,6 +87,10 @@ impl Runner for ByHost {
 
     fn tool_version(&self, path: &Path) -> Option<String> {
         self.first().tool_version(path)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.first().vars()
     }
 }
 

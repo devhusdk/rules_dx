@@ -28,10 +28,19 @@ WARNING_OPTS = ["-w", "+a-4-42-70"]
 
 WARNINGS_AS_ERRORS_OPTS = ["-warn-error", "+a"]
 
-def warning_opts(opts):
-    """Returns opts with the default warning set added unless the target sets its own -w."""
-    if type(opts) == "list" and "-w" in opts:
-        return opts
+_WARNING_FLAGS = ["-alert", "-w", "-warn-error"]
+
+def own_warning_flags(opts):
+    """Returns the options in opts that change which warnings the compiler reports or fails on."""
+    return [opt for opt in opts if opt.split("=")[0] in _WARNING_FLAGS]
+
+def warning_opts(opts, warnings_as_errors = None):
+    """Returns opts with the warning set last; a target with warnings_as_errors = False gets it first and may change it."""
+    if warnings_as_errors == False:
+        return WARNING_OPTS + opts
+    own = own_warning_flags(opts) if type(opts) == "list" else []
+    if own:
+        fail("opts sets %s, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags." % ", ".join(own))
     return opts + WARNING_OPTS
 
 def bin_annot_opts(opts):

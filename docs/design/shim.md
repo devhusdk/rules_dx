@@ -12,6 +12,14 @@ This page fixes how the global `dx` shim builds dx inside a rules_dx checkout.
 - `dx worktree` runs one shared dx in every checkout of the repo, because leasing and releasing slots does not depend on the sources in a slot. The shim copies the main checkout's `HEAD` tree to `<cache>/source/<key>/src`, reads `shim.json` there, runs `bazel --max_idle_secs=600 build <target>` without a flags file, copies the binary to `<cache>/source/<key>/bin/<tree>/dx`, and then writes the tree id to `<cache>/source/<key>/tree`.
 - The main checkout builds the shared dx again when its `HEAD` tree changes. Any other checkout runs the copy as it is, and builds only when there is none. So a `HEAD` that does not build, or a pruned output base, never stops you from releasing a slot.
 - Each tree has its own copy, so a new build never replaces a dx that runs, which Windows refuses. The copy a build replaces stays until the next one, for a command that has just read the old tree id.
+- `dx --version` in a worktree prints the version in that worktree's `MODULE.bazel` and builds nothing. In the main checkout, and so in a fresh clone, it builds dx from source and runs it.
 - A checkout without a main checkout, such as a worktree of a bare repository, builds dx in place for `dx worktree` too.
 - The contract only grows. A key is never renamed, removed or given a new meaning, and the shim ignores keys it does not know. A change to the target, the binary path or the flags is made in the repo, never in the shim.
 - A workspace that uses a released dx never reads `shim.json`. The shim fetches that release and checks its sha256.
+
+## Trust in a released dx
+
+- The expected sha256 never comes from the server that serves the binary. It comes from `MODULE.bazel.lock`, from `DX_SHA256`, or from the shim itself for the version it was released with.
+- `dx_prebuilt` records the sha256 of each dx binary as a fact in `MODULE.bazel.lock`. It takes them from the pins in the rules_dx source archive, which Bazel verifies against the registry.
+- With no sha256 to compare, the shim runs dx through Bazel or stops. It never runs an unchecked binary.
+- The shim hashes a cached binary only when the file's size, times or file id differ from its stamp, so a warm start reads no binary.

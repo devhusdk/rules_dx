@@ -459,7 +459,7 @@ with zipfile.ZipFile(path, "w") as z:
                 "frontend",
                 ">=3.9",
                 Some(&consumer.index.url),
-                &[WHEEL, EXTRA_WHEEL],
+                &[EXTRA_WHEEL],
             ),
         );
         let stale = consumer.dx(&["update"], None);
@@ -478,7 +478,7 @@ with zipfile.ZipFile(path, "w") as z:
                 1,
                 &FRONTEND_STALE.replacen("pypi-worker\n", "pypi-worker (offline, cache-only)\n", 1),
                 &format!(
-                    "error: Failed to download `dxprobe @ <index>/{WHEEL}`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: <index>/{WHEEL}\n{FRONTEND_OFFLINE_CHECK_FAILED}"
+                    "error: Failed to download `dxextra @ <index>/{EXTRA_WHEEL}`\n  cause: Network connectivity is disabled, but the requested data wasn't found in the cache: <index>/{EXTRA_WHEEL}\n{FRONTEND_OFFLINE_CHECK_FAILED}"
                 )
             )
         );

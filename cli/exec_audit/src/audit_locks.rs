@@ -12,7 +12,7 @@ use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::VULN_RULE_PREFIX;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
@@ -38,11 +38,6 @@ impl AuditTarget<'_> {
         }
     }
 
-    pub(crate) const fn lock_covered(&self) -> bool {
-        match *self {
-            AuditTarget::Configured(_) => true,
-        }
-    }
     pub(crate) const fn name(&self) -> &str {
         match *self {
             AuditTarget::Configured(set) => set.name.as_str(),
@@ -73,6 +68,10 @@ fn set_package(set: &DependencySet) -> String {
     }
 }
 
+pub(crate) fn is_excluded(set: &DependencySet, excludes: &[String]) -> bool {
+    exclude::covered(excludes, &set_package(set))
+}
+
 #[inline]
 pub fn resolve_configured_audit_sets(
     registry: &Registry,
@@ -95,7 +94,7 @@ pub fn resolve_configured_audit_sets(
         for name in owners {
             let is_covered = registry
                 .find(name)
-                .is_some_and(|set| exclude::covered(excludes, &set_package(set)));
+                .is_some_and(|set| is_excluded(set, excludes));
             if !is_covered {
                 union.extend([name.to_owned()]);
             }
@@ -193,8 +192,10 @@ fn parse_one_lock(
         },
         Ecosystem::Pub => locks::parse_pubspec_lock(text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
-        Ecosystem::Fpm => locks::parse_fpm_lock(text),
-        Ecosystem::Zig | Ecosystem::Bazel | Ecosystem::Ansible | Ecosystem::Bicep => Ok(Vec::new()),
+        Ecosystem::Fpm | Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep => {
+            locks::parse_dx_lock(ecosystem.name(), text)
+        }
+        Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
                 locks::parse_dub_selections(text)
@@ -259,7 +260,7 @@ fn parse_one_lock(
     }
     .map_err(|detail| AuditError::LockParse {
         rel: rel.to_owned(),
-        detail: detail.to_string(),
+        detail,
     })
 }
 
@@ -319,6 +320,11 @@ pub(crate) fn lock_texts_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<Vec<(String, String)>, AuditError> {
+    if set.ecosystem == Ecosystem::Opam
+        && let Some(rel) = dependency_sets::missing_opam_lock(set)
+    {
+        return Err(AuditError::LockMissing { rel });
+    }
     let mut out = Vec::new();
     let files = if set.ecosystem == Ecosystem::Go {
         &set.manifests
@@ -347,18 +353,18 @@ pub(crate) fn bazel_inputs_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<(BazelInventory, String), AuditError> {
-    let find = |files: &[String], suffix: &str, what: &str| -> Result<String, AuditError> {
+    let find = |files: &[String], suffix: &'static str| -> Result<String, AuditError> {
         files
             .iter()
             .find(|rel| rel.rsplit('/').next() == Some(suffix))
             .cloned()
-            .ok_or_else(|| AuditError::LockParse {
-                rel: set.name.clone(),
-                detail: format!("dependency set {} declares no {what}", set.name),
+            .ok_or_else(|| AuditError::LockUnsupported {
+                set: set.name.clone(),
+                expected: suffix,
             })
     };
-    let module_rel = find(&set.manifests, "MODULE.bazel", "MODULE.bazel manifest")?;
-    let lock_rel = find(&set.locks, "MODULE.bazel.lock", "MODULE.bazel.lock lock")?;
+    let module_rel = find(&set.manifests, "MODULE.bazel")?;
+    let lock_rel = find(&set.locks, "MODULE.bazel.lock")?;
     let module_text = read_workspace_text(workspace, &module_rel)?;
     let lock_text = read_workspace_text(workspace, &lock_rel).map_err(|failure| {
         if let AuditError::Read { rel, error } = failure {
@@ -370,16 +376,22 @@ pub(crate) fn bazel_inputs_for_configured(
         failure
     })?;
     let module_dir = module_rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let prefix = module_rel.strip_suffix("MODULE.bazel").unwrap_or_default();
     let read_include = |label: &str| -> Result<String, DxError> {
         let rel = dx_module_bazel::include_rel(module_dir, label).map_err(DxError::failure)?;
-        read_workspace_text(workspace, &rel)
-            .map_err(|error| DxError::failure(format!("cannot read included {label}: {error}")))
+        read_workspace_text(workspace, &rel).map_err(|error| {
+            let place = rel.strip_prefix(prefix).map(Location::new);
+            DxError::failure(format!("cannot read included {label}: {error}")).with_location(place)
+        })
     };
     let inventory =
         locks::parse_bazel_inputs(&module_text, &lock_text, &read_include).map_err(|detail| {
+            let place = detail.location().map(|place| place.clone().under(prefix));
             AuditError::LockParse {
-                rel: lock_rel.clone(),
-                detail: detail.to_string(),
+                rel: place
+                    .as_ref()
+                    .map_or_else(|| lock_rel.clone(), |place| place.file().to_owned()),
+                detail: detail.with_location(place),
             }
         })?;
     Ok((inventory, lock_rel))

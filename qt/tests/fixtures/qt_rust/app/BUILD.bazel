@@ -7,18 +7,6 @@ load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    [
-        "NOTICE",
-        "ledger_test.cc",
-        "ledger_test.h",
-        "licenses/apache/LICENSE",
-        "licenses/llvm/LICENSE.TXT",
-        "main.cc",
-    ],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 _QML_META = on_os(
     ["@dx_qt//:quick"],
     linux = [],
@@ -86,7 +74,7 @@ qt_consumer_archive(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     shell_srcs = ["ledger_symbols_test.sh"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

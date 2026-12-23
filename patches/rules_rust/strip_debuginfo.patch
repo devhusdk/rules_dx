@@ -1,7 +1,8 @@
 Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild/rules_rust#4605, bazelbuild/rules_rust#4606
+Why: A `bin` or `proc-macro` crate with `debug_info` `0` and `strip_level` `none` gets `-Cstrip=debuginfo`, unless a rustc flag or `--fission` sets a debuginfo level, as Cargo does, so under `--host_compilation_mode=fastbuild` build scripts and proc macros no longer carry the standard library's debuginfo. The target and exec builds of a crate get the same flag, so under path mapping their Rustc actions still share a cache entry
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -1530,7 +1530,15 @@
+@@ -1491,7 +1491,15 @@
      compilation_mode = get_compilation_mode_opts(ctx, toolchain)
      rustc_flags.add(compilation_mode.opt_level, format = "--codegen=opt-level=%s")
      rustc_flags.add(compilation_mode.debug_info, format = "--codegen=debuginfo=%s")
@@ -18,7 +19,7 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
  
      # For determinism to help with build distribution and such
      if remap_path_prefix != None:
-@@ -1970,6 +1978,15 @@
+@@ -1939,6 +1947,15 @@
  
      return False
  
@@ -36,7 +37,7 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
  
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -921,7 +921,9 @@
+@@ -962,7 +962,9 @@
          "strip_level": attr.string_dict(
              doc = (
                  "Rustc strip levels. For all potential options, see " +

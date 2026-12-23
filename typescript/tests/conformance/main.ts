@@ -1,3 +1,5 @@
 import { greet } from "./greet.js";
 
-console.log(greet("world"));
+declare const process: { stdout: { write: (text: string) => void } };
+
+process.stdout.write(`${greet("world")}\n`);

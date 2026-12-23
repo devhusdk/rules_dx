@@ -1,7 +1,7 @@
 """Hermetic Elixir acquisition and toolchain registration."""
 
 load("//core:fetch.bzl", "fetch_pin")
-load("//elixir/private:hex.bzl", "hex_extract")
+load("//elixir/private:hex.bzl", "hex_extract", "hex_tarball_url")
 
 visibility(["//elixir/tests"])
 
@@ -120,9 +120,16 @@ def credo_build(package, version):
     return _CREDO_BUILD.format(package = package, version = version, deps = deps)
 
 def _credo_impl(rctx):
-    for package, pin in json.decode(rctx.attr.packages).items():
+    packages = json.decode(rctx.attr.packages)
+    hex_extract(rctx, [struct(
+        output = package,
+        package = package,
+        sha256 = pin["sha256"],
+        urls = [hex_tarball_url(package, pin["version"])],
+        version = pin["version"],
+    ) for package, pin in packages.items()])
+    for package, pin in packages.items():
         version = pin["version"]
-        hex_extract(rctx, package, version, pin["sha256"], output = package)
         for path in CREDO_REWRITES.get(package, {}):
             rctx.file(package + "/" + path, credo_rewrites(package, path, rctx.read(package + "/" + path), version))
         rctx.file(package + "/BUILD.bazel", credo_build(package, version))

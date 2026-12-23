@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "LANGS")
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
-load("//core:pins.bzl", "lock_tag")
+load("//core:pins.bzl", "create_hubs", "lock_tag")
 load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 load(":seven_zip.bzl", "ruby_seven_zip")
@@ -22,10 +22,6 @@ def _ruby_impl(module_ctx):
     direct_dev = []
     toolchains = []
     for mod in module_ctx.modules:
-        for tag in mod.tags.lock:
-            hub = ruby_gems_repos(module_ctx, tag, _GEMFILE)
-            if mod.is_root:
-                (direct_dev if module_ctx.is_dev_dependency(tag) else direct).append(hub)
         for toolchain in mod.tags.toolchain:
             if toolchain.name in toolchains:
                 continue
@@ -45,10 +41,12 @@ def _ruby_impl(module_ctx):
             resolved_version = RUBY_VERSION,
             seven_zip = "@dx_ruby_seven_zip//:7z.exe",
         )
-    return module_ctx.extension_metadata(
-        reproducible = True,
-        root_module_direct_deps = direct,
-        root_module_direct_dev_deps = direct_dev,
+    return create_hubs(
+        module_ctx,
+        "ruby",
+        lambda tag: [ruby_gems_repos(module_ctx, tag, _GEMFILE)],
+        direct = direct,
+        dev = direct_dev,
     )
 
 ruby = module_extension(

@@ -227,7 +227,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         local_defines = kwargs.get("local_defines", []),
         copts = cuda_copts or [],
         warnings_as_errors = kwargs.get("warnings_as_errors", None),
-        tags = dx_upstream_tags(library_tags if library_tags != None else tags),
+        tags = library_tags if library_tags != None else tags,
         target_compatible_with = compatible,
         testonly = kwargs.get("testonly", None),
         visibility = ["//visibility:private"],

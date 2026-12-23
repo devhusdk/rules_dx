@@ -1,5 +1,6 @@
 package dx.quality.scalac;
 
+import static dx.quality.checktest.CheckTestSupport.EXIT_FAILED;
 import static dx.quality.checktest.CheckTestSupport.SOURCE;
 import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.occurrences;
@@ -40,7 +41,6 @@ final class ScalacInputsCases {
       final List<String> jars,
       final String main,
       final String macro,
-      final String extraWarts,
       final List<String> extra)
       throws IOException {
     final Path held = Files.createDirectories(dir.resolve("held"));
@@ -52,7 +52,7 @@ final class ScalacInputsCases {
             CLASSPATH + jar(held, "macros", jars, main, macro),
             "plugin=" + runfile("WARTREMOVER_JAR"),
             "warts=" + runfile("WARTS_CONFIG"),
-            "warts=" + runfile(extraWarts));
+            "warts=" + runfile("WARTS_EXTRA"));
     return HeldInputs.releasedBy(ScalacCheck::check, held, with(with(request, extra), jars));
   }
 
@@ -61,11 +61,7 @@ final class ScalacInputsCases {
    * analyzer has to find the jars of its options among those the compiler opened.
    */
   static void dependenciesAreMatched(
-      final Path dir,
-      final List<String> jars,
-      final String main,
-      final String macro,
-      final String extraWarts)
+      final Path dir, final List<String> jars, final String main, final String macro)
       throws IOException {
     final Path held = Files.createDirectories(dir.resolve("dependencies"));
     final String used = jar(held, "Used", jars, main, function("Used")).toString();
@@ -94,7 +90,7 @@ final class ScalacInputsCases {
             "unused-deps-ignored-targets://:library")) {
       request.add("scalacopt=-P:dependency-analyzer:" + option);
     }
-    final String log = inputsAreReleased(dir, jars, main, macro, extraWarts, request);
+    final String log = inputsAreReleased(dir, jars, main, macro, request);
     expect(
         occurrences(log, ScalacCheck.UNUSED_DEP_CODE) == 1 && log.contains("Target '//:unused'"),
         "only the unused dependency is reported as unused",
@@ -103,6 +99,27 @@ final class ScalacInputsCases {
         occurrences(log, ScalacCheck.MISSING_DEP_CODE) == 1 && log.contains("Target '//:missing'"),
         "only the undeclared dependency is reported as missing",
         log);
+  }
+
+  /** Checks that a wart name that does not load fails the check instead of being skipped. */
+  static void bogusWartFails(final Path dir, final List<String> jars) throws IOException {
+    final Path warts = write(dir, "wart_bogus/warts.txt", "NoSuchWart\n");
+    final Path source = write(dir, "wart_bogus/Clean.scala", "object Clean { def f: Int = 1 }\n");
+    String failure;
+    try {
+      failure =
+          ScalacCheck.check(
+              with(
+                  List.of(
+                      SOURCE + source, "plugin=" + runfile("WARTREMOVER_JAR"), "warts=" + warts),
+                  jars));
+    } catch (IOException err) {
+      failure = "failed: " + err.getMessage();
+    }
+    expect(
+        failure.startsWith("failed: ") || failure.contains(EXIT_FAILED),
+        "a wart name that does not load fails the check",
+        failure);
   }
 
   private static String function(final String name) {

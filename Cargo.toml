@@ -140,6 +140,7 @@ members = [
   "cli/tool_resolve",
   "cli/tree_digest",
   "cli/update",
+  "cli/version_order",
   "cli/worktree",
   "core/env/private/tools/env_shard",
   "core/env/private/stubs",

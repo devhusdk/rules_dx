@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -217,13 +218,19 @@ bzl_srcs(
     ],
 )
 
+bzl_srcs(
+    name = "language_free_bzl",
+    srcs = [":repo_bzl"],
+    exclude_dirs = sorted(LANGS | NON_LANGUAGES),
+)
+
 [
     starlark_doc_extract(
         name = name,
         src = src,
         render_main_repo_name = True,
         deps = [
-            ":repo_bzl",
+            ":language_free_bzl" if src.startswith("//core:") else ":repo_bzl",
             "@bazel_tools//tools:bzl_srcs",
         ] + _UPSTREAM_BZL,
     )

@@ -101,4 +101,4 @@ def build_file(package):
         ]
     return "\n".join(lines)
 
-swiftpm = lock_extension(build_file)
+swiftpm = lock_extension("swiftpm", build_file)

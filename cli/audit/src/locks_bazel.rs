@@ -1,9 +1,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cmp::Ordering;
 use dx_error::{DxError, Location};
 use dx_process::root_lock::ROOT_LOCK;
 
-use dx_module_bazel::{Call, MODULE_BAZEL, ModuleFile, Value};
+use dx_module_bazel::{Call, MODULE_BAZEL, ModuleFile, Value, compare_module_versions};
 
 use crate::vuln::LockedPackage;
 
@@ -202,7 +201,7 @@ pub fn parse_bazel_inputs(
         let picks: Vec<&Selected> = selected.iter().filter(|pick| &pick.name == name).collect();
         let Some(best) = picks
             .iter()
-            .max_by(|left, right| bazel_version_cmp(&left.version, &right.version))
+            .max_by(|left, right| compare_module_versions(&left.version, &right.version))
         else {
             return Err(in_lock(DxError::failure(format!(
                 "bazel_dep {name} is not selected in MODULE.bazel.lock; refresh the lock with `bazel mod deps`"
@@ -212,7 +211,7 @@ pub fn parse_bazel_inputs(
             .get(name)
             .and_then(|over| over.version.as_deref())
             .unwrap_or(dep_version);
-        if !floor.is_empty() && bazel_version_cmp(&best.version, floor) == Ordering::Less {
+        if !floor.is_empty() && compare_module_versions(&best.version, floor).is_lt() {
             return Err(in_lock(DxError::failure(format!(
                 "bazel_dep {name} declares {floor} but MODULE.bazel.lock selects {}; refresh the lock with `bazel mod deps`",
                 best.version
@@ -781,56 +780,6 @@ fn lock_str<'a>(
         Some(_) => Err(DxError::failure(format!(
             "invalid MODULE.bazel.lock: {label} has a {key} that is not a string"
         ))),
-    }
-}
-
-#[must_use]
-pub(crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
-    fn split(version: &str) -> (&str, &str) {
-        let main = version.split('+').next().unwrap_or_default();
-        match main.split_once('-') {
-            Some((release, pre)) => (release, pre),
-            None => (main, ""),
-        }
-    }
-    let (left_release, left_pre) = split(left);
-    let (right_release, right_pre) = split(right);
-    match (left_release.is_empty(), right_release.is_empty()) {
-        (true, true) => return Ordering::Equal,
-        (true, false) => return Ordering::Greater,
-        (false, true) => return Ordering::Less,
-        _ => {}
-    }
-    compare_identifiers(left_release, right_release).then_with(|| {
-        match (left_pre.is_empty(), right_pre.is_empty()) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            _ => compare_identifiers(left_pre, right_pre),
-        }
-    })
-}
-
-fn compare_identifiers(left: &str, right: &str) -> Ordering {
-    let mut left_parts = left.split('.');
-    let mut right_parts = right.split('.');
-    loop {
-        match (left_parts.next(), right_parts.next()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(left_part), Some(right_part)) => {
-                let ordering = match (left_part.parse::<u128>(), right_part.parse::<u128>()) {
-                    (Ok(left_num), Ok(right_num)) => left_num.cmp(&right_num),
-                    (Ok(_), Err(_)) => Ordering::Less,
-                    (Err(_), Ok(_)) => Ordering::Greater,
-                    (Err(_), Err(_)) => left_part.cmp(right_part),
-                };
-                if ordering != Ordering::Equal {
-                    return ordering;
-                }
-            }
-        }
     }
 }
 

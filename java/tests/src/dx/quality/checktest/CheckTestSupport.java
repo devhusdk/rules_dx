@@ -76,6 +76,28 @@ public final class CheckTestSupport {
     }
   }
 
+  /** The log a build action wrote for {@code name}, one of the {@code CHECK_LOGS} files. */
+  public static String log(final String name) throws IOException {
+    final String logs = System.getenv("CHECK_LOGS");
+    if (logs == null || logs.isBlank()) {
+      throw new AssertionError("CHECK_LOGS is not set");
+    }
+    for (final String path : SPACE.splitAsStream(logs).toList()) {
+      if (path.endsWith("/" + name + ".json")) {
+        return Files.readString(Path.of(System.getenv("TEST_SRCDIR"), path));
+      }
+    }
+    throw new AssertionError("no log for " + name + " in " + logs);
+  }
+
+  /** Whether {@code log} names the {@code source} of {@code name} relative to the action's root. */
+  public static boolean namesRelative(final String log, final String name, final String source) {
+    return Pattern.compile(
+            "\"file\":\"bazel-out/[^\"]*/" + Pattern.quote(name + "/" + source) + "\"")
+        .matcher(log)
+        .find();
+  }
+
   /** Counts non-overlapping occurrences of {@code what}. */
   public static int occurrences(final String text, final String what) {
     return text.split(Pattern.quote(what), -1).length - 1;

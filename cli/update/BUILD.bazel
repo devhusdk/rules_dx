@@ -105,6 +105,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
+        "//cli/version_order:dx_version_order",
     ],
 )
 
@@ -227,6 +228,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/version_order:dx_version_order",
     ],
 )
 

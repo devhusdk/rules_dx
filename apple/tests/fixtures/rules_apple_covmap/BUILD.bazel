@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_apple//apple:ios.bzl", "ios_application")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")

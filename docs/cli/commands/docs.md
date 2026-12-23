@@ -132,8 +132,8 @@ dx docs //lib:site
 | Perl | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` | `lib`, `package` |
 | Julia | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` | `lib`, `module`, `package` |
 | Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` | `lib`, `package` |
-| PHP | `@rules_dx//core:defs.bzl` | `php_doc_shard` | `lib`, `package` |
-| Lua | `@rules_dx//core:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
+| PHP | `@rules_dx//php:defs.bzl` | `php_doc_shard` | `lib`, `package` |
+| Lua | `@rules_dx//lua:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
 | Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `app`, `package` |
 | Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `app`, `package` |
 | Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `library`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |

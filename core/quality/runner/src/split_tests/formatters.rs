@@ -1,9 +1,11 @@
 use super::analyzers::{bound, found, json_file, seen};
 use super::core_tools::{checked, refused, staged};
 use super::fixtures::{
-    Request, Tool, batched_request, edited, joined, parsed, plan_fixture, scratch_path, stable,
+    Request, Tool, batched_request, edited, joined, parsed, plan_fixture, slashed, stable,
     stage_tool_files, tool_request,
 };
+use super::shard::{env_value, made_file};
+use super::tool_case::arguments;
 use quality_exec::schema::{EXECROOT, Run};
 use quality_result::proto::{Diagnostic, Severity};
 use serde_json::json;
@@ -140,7 +142,7 @@ const OTHER_TREE: &str = "dx-zanuda/impl/pkg/other.ml.cmt";
 #[test]
 fn zanuda_lists_the_typed_trees_of_its_batch_only() {
     let row = |kind: &str, source: &str, tree: &str| {
-        format!("{kind}\t{}\t{}\n", staged(source), staged(tree))
+        format!("{kind}\t${{scratch}}/{source}\t${{scratch}}/{tree}")
     };
     let implementation = row("impl", "pkg/a.ml", IMPL_TREE);
     let interface = row("intf", "pkg/a.mli", INTF_TREE);
@@ -153,37 +155,35 @@ fn zanuda_lists_the_typed_trees_of_its_batch_only() {
             plan_fixture(zanuda_request(files, &[IMPL_TREE, INTF_TREE, OTHER_TREE]));
         let command = &planned.stages[0].checks[0].command;
         assert_eq!(command.make_files.len(), 1);
-        assert_eq!(command.make_files[0].0, staged("dx-zanuda/list.tsv"));
-        let mut rows: Vec<String> = command.make_files[0]
-            .1
+        let mut rows: Vec<String> = made_file(command, "${scratch}/dx-zanuda/list.tsv")
             .lines()
-            .map(|line| format!("{line}\n"))
+            .map(slashed)
             .collect();
         rows.sort();
         assert_eq!(rows.iter().collect::<Vec<_>>(), want);
+        let args = arguments(command);
         assert_eq!(
-            command.argv[1..5],
+            args[..4],
             [
-                "-cmt-list".to_owned(),
-                staged("dx-zanuda/list.tsv"),
-                "-no-top_file_license".to_owned(),
-                "-no-check-filesystem".to_owned(),
+                "-cmt-list",
+                "${scratch}/dx-zanuda/list.tsv",
+                "-no-top_file_license",
+                "-no-check-filesystem",
             ]
         );
         assert_eq!(
-            command.argv[command.argv.len() - 2..],
-            ["-ordjsonl".to_owned(), staged(ZANUDA_REPORT)]
+            args[args.len() - 2..],
+            [
+                "-ordjsonl".to_owned(),
+                format!("${{scratch}}/{ZANUDA_REPORT}")
+            ]
         );
         for kept in ["-no-camel_cased_types", "-no-exc_error_swallowing"] {
             assert!(!command.argv.iter().any(|arg| arg == kept), "{kept}");
         }
-        assert!(
-            command.env.contains(&(
-                "OCAMLLIB".to_owned(),
-                scratch_path(EXECROOT, "external/ocaml/lib/ocaml")
-            )),
-            "{:?}",
-            command.env
+        assert_eq!(
+            env_value(command, "OCAMLLIB").as_deref(),
+            Some("${execroot}/external/ocaml/lib/ocaml")
         );
     }
 }
@@ -383,11 +383,15 @@ fn pkl_lsp_starts_java_with_a_pinned_home_and_class_path() {
             command.env
         );
     }
-    let argv = &command.argv;
+    let argv = arguments(command);
     let at = argv.iter().position(|arg| arg == "--").unwrap();
-    let java = scratch_path(EXECROOT, "jdk/bin/java");
-    assert_eq!(argv[at + 1], java);
-    assert_eq!(command.resolve_args, [java]);
+    assert_eq!(argv[at + 1], "${execroot}/jdk/bin/java");
+    let resolved: Vec<String> = command
+        .resolve_args
+        .iter()
+        .map(|arg| slashed(arg))
+        .collect();
+    assert_eq!(resolved, [argv[at + 1].as_str()]);
     assert!(argv[at + 2].starts_with("-Duser.home="), "{argv:?}");
     assert_eq!(
         argv[at + 3..at + 7],
@@ -400,7 +404,7 @@ fn pkl_lsp_starts_java_with_a_pinned_home_and_class_path() {
     );
     for jar in ["jars/pkl-lsp.jar", "jars/natives.jar"] {
         assert!(
-            argv[at + 7].contains(&scratch_path(EXECROOT, jar)),
+            argv[at + 7].contains(&format!("{EXECROOT}/{jar}")),
             "{argv:?}"
         );
     }

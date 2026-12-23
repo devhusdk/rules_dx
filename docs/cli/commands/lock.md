@@ -20,7 +20,7 @@ dx lock [--check]
 
 ### Registries
 
-The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and files that git ignores do not count.
+The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and imported files that git ignores do not count. If an outer repository ignores the whole workspace, only the ignore rules of the workspace itself decide.
 
 A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line. Then these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
 

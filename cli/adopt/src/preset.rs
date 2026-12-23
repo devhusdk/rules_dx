@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
 use dx_preset::PresetError;
-use dx_process_core::capture::git_ignores;
+use dx_process_core::capture::git_ignores_in_workspace;
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
@@ -188,7 +188,9 @@ fn sets_registry(root: &Path) -> bool {
         let text = fs::read_to_string(path).ok()?;
         Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
     };
-    let lines = dx_rc::own_rc(root, &read_file, &|path| git_ignores(root, path));
+    let lines = dx_rc::own_rc(root, &read_file, &|path| {
+        git_ignores_in_workspace(root, path)
+    });
     dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG])
 }
 
@@ -373,6 +375,48 @@ mod tests {
         let add = ["add", "--force", "local.bazelrc"];
         drop(dx_test_git::git_ok(root, sandbox.path(), &add));
         assert!(sets_registry(root));
+    }
+
+    #[test]
+    fn a_workspace_that_an_outer_repository_ignores_still_owns_its_files() {
+        const PRIVATE: &str = "common --registry=https://registry.example\n";
+        const IMPORT: &str = "import %workspace%/shared.bazelrc\n";
+        let cases: [(&str, Files<'_>, bool); 4] = [
+            ("root file", &[(BAZELRC, PRIVATE)], true),
+            (
+                "root file the workspace ignores",
+                &[(BAZELRC, PRIVATE), (GITIGNORE, ".bazelrc\n")],
+                true,
+            ),
+            (
+                "imported file",
+                &[(BAZELRC, IMPORT), ("shared.bazelrc", PRIVATE)],
+                true,
+            ),
+            (
+                "file the workspace ignores",
+                &[
+                    (BAZELRC, IMPORT),
+                    (GITIGNORE, "shared.bazelrc\n"),
+                    ("shared.bazelrc", PRIVATE),
+                ],
+                false,
+            ),
+        ];
+        for outer in ["/demo/\n", "/demo/*\n"] {
+            for (name, files, owned) in cases {
+                let scratch = tempdir("dx-preset-outer-");
+                let sandbox = tempdir("dx-preset-outer-git-");
+                let root = scratch.path().join("demo");
+                fs::create_dir_all(&root).expect(name);
+                dx_test_git::init_main(scratch.path(), sandbox.path());
+                fs::write(scratch.path().join(GITIGNORE), outer).expect(name);
+                for (file, text) in files {
+                    fs::write(root.join(file), text).expect(name);
+                }
+                assert_eq!(sets_registry(&root), owned, "{name}: {outer}");
+            }
+        }
     }
 
     #[test]

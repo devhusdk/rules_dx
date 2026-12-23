@@ -414,6 +414,24 @@ fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
 }
 
 #[test]
+fn init_works_in_a_folder_that_an_outer_repository_ignores() {
+    let (_guard, root, home) = setup("adopt-ignored-workspace");
+    let base = home.parent().expect("base");
+    dx_test_git::init_main(base, &home);
+    write(&base.join(".gitignore"), "/app/\n");
+    let path = dx_test_git::path_with_git([base.join("fake-bin")]);
+    let path_text = path.to_str().expect("utf-8 PATH");
+    let ceiling = base.parent().and_then(Path::to_str).expect("utf-8 base");
+    let env = [
+        ("BAZEL_TEST", ""),
+        ("GIT_CEILING_DIRECTORIES", ceiling),
+        ("PATH", path_text),
+    ];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
+}
+
+#[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
     for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));

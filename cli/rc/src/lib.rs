@@ -165,10 +165,12 @@ pub fn own_rc(
     read_file: &dyn Fn(&Path) -> Option<String>,
     git_ignores: &dyn Fn(&Path) -> bool,
 ) -> Vec<Line> {
+    let root_rc = workspace.join(".bazelrc");
     let read_own = |path: &Path| {
-        let own = path.starts_with(workspace)
-            && path.file_name() != Some(OsStr::new(USER_BAZELRC))
-            && !git_ignores(path);
+        let own = path == root_rc
+            || (path.starts_with(workspace)
+                && path.file_name() != Some(OsStr::new(USER_BAZELRC))
+                && !git_ignores(path));
         own.then(|| read_file(path)).flatten()
     };
     load_rc(&|_| None, workspace, &read_own, false, &[])

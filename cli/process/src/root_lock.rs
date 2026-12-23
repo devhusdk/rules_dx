@@ -118,7 +118,7 @@ pub fn require_workspace_registries(
         return Ok(());
     }
     let env_get = |name: &str| env::var(name).ok();
-    let git_ignores = |path: &Path| capture::git_ignores(workspace, path);
+    let git_ignores = |path: &Path| capture::git_ignores_in_workspace(workspace, path);
     rc::outside_registry(
         &env_get,
         workspace,

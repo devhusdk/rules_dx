@@ -1,0 +1,16 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
+
+kotlin_library(
+    name = "app",
+    srcs = [
+        "Greet.kt",
+        "app.kt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_binary(
+    name = "app_bin",
+    main_class = "app.AppKt",
+    runtime_deps = [":app"],
+)

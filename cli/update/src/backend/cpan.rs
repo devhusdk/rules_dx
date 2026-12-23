@@ -1,31 +1,21 @@
 use super::resolver::{self, resolver};
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
-    carton_argv, carton_env,
+    BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, carton_argv, carton_env,
 };
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
-        Selection::Full => resolver::plan(workspace, set, request, offline, frozen, head),
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
+        Selection::Full => resolver::plan(request),
         Selection::Packages(ref modules) => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
+            request.unfrozen()?;
             let dir = workspace.join(&set.dir);
             let mut command = vec!["update"];
             command.extend(modules.iter().map(String::as_str));
@@ -47,21 +37,17 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
             Ok(CheckPlan::Run {
                 argv: carton_argv(workspace, set, head, &["install", "--deployment"])?,
                 env: carton_env(set)?,

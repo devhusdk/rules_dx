@@ -78,7 +78,9 @@ impl AdoptError {
         }
     }
 
-    pub(crate) fn path_io(root: &Path, error: &PathIoError) -> Self {
+    #[inline]
+    #[must_use]
+    pub fn path_io(root: &Path, error: &PathIoError) -> Self {
         Self::PathIo {
             detail: DxError::failure(error.to_string())
                 .with_location(Some(Location::within(root, error.path()))),

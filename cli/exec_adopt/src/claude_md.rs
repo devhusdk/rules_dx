@@ -1,9 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
+
 use super::agents::{FILE as AGENTS, eol, followed};
 use std::fs;
-use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = "CLAUDE.md";
 const NESTED: &str = ".claude/CLAUDE.md";
@@ -56,14 +57,6 @@ fn has_token(text: &str, tokens: &[&str]) -> bool {
     false
 }
 
-fn read(path: &Path) -> io::Result<Option<String>> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
 fn links_to_agents(workspace: &Path, link: &Path) -> bool {
     let target = workspace.join(link);
     let agents = workspace.join(AGENTS);
@@ -85,8 +78,8 @@ fn state_of(workspace: &Path, link: Option<&Path>) -> io::Result<State> {
     if link.is_some_and(|link| links_to_agents(workspace, link)) {
         return Ok(State::Linked);
     }
-    let top = read(&followed(workspace.join(FILE), link)?)?;
-    let nested = read(&workspace.join(NESTED))?;
+    let top = read_to_string_if_exists(&followed(workspace.join(FILE), link)?)?;
+    let nested = read_to_string_if_exists(&workspace.join(NESTED))?;
     if top
         .as_deref()
         .is_some_and(|text| has_token(text, &[IMPORT, "@./AGENTS.md"]))
@@ -113,7 +106,7 @@ fn write_to(workspace: &Path, link: Option<&Path>) -> io::Result<bool> {
         State::Missing | State::Absent => {}
     }
     let file = followed(workspace.join(FILE), link)?;
-    let text = read(&file)?.unwrap_or_default();
+    let text = read_to_string_if_exists(&file)?.unwrap_or_default();
     let eol = eol(&text);
     let mut out = text.clone();
     if !out.is_empty() && !out.ends_with('\n') {

@@ -72,6 +72,35 @@ func TestResolvePathRefs(t *testing.T) {
 	}
 }
 
+func TestResolveKeepsWrittenDepsOfPathRefs(t *testing.T) {
+	for name, c := range map[string]struct {
+		written, refs, want []string
+		failure             string
+	}{
+		"a crate of a hub":              {written: []string{"@crates//:tar", "@crates//:other"}, refs: []string{"other", "tar"}, want: []string{"@crates//:other", "@crates//:tar"}},
+		"a crate with a hyphen":         {written: []string{"@crates//:yaml-serde"}, refs: []string{"yaml_serde"}, want: []string{"@crates//:yaml-serde"}},
+		"a macro of this repository":    {written: []string{"//gen:wire"}, refs: []string{"wire"}, want: []string{"//gen:wire"}},
+		"an unused dep":                 {written: []string{"@crates//:tar"}},
+		"a crate under another name":    {written: []string{"@crates//:md-5"}, refs: []string{"digest_md5"}, failure: `no import needs dep "@crates//:md-5", but no known crate provides the path root digest_md5; add "# gazelle:resolve rust <crate> @crates//:md-5"`},
+		"a path that is not a crate":    {refs: []string{"local"}},
+		"a repository dep with no user": {written: []string{"//gen:wire"}, refs: []string{"local"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.Exts[languageName] = &rustConfig{}
+			r := rule.NewRule(testKind, "a_test")
+			l.Resolve(cfg, resolverIndex(l), nil, r, targetImports{pathRefs: c.refs, writtenDeps: c.written}, label.New("", "app", "a_test"))
+			if got := r.AttrStrings("deps"); !slices.Equal(got, c.want) {
+				t.Errorf("deps = %q, want %q", got, c.want)
+			}
+			if c.failure == "" && len(l.errors) != 0 || c.failure != "" && (len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, c.failure)) {
+				t.Errorf("errors = %v, want %q", l.errors, c.failure)
+			}
+		})
+	}
+}
+
 func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")

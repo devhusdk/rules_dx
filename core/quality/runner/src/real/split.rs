@@ -1,6 +1,6 @@
 use super::explicit_steps::{self, Explicit, Surroundings};
 use super::read_sources;
-use super::real_fix::{FixFiles, split_fix};
+use super::real_fix::{FixInput, split_fix};
 use super::{
     Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec, execution,
     scripting, staging, tool_env,
@@ -430,16 +430,12 @@ fn split_stage_in(
         .iter()
         .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))
         .collect();
-    let fix_files = FixFiles {
-        batch: &refs,
-        dirs: Some(FILE_DIRS),
-        names: &read_files,
-        staged: Some(&staged),
+    let fix_input = FixInput {
+        check: &input,
+        unsafe_fixes: backend.unsafe_fixes,
     };
     let mut placeholders = Vec::new();
-    let fix = match split_fix(
-        backend, tool_id, tool, capability, fix_files, known, scratch,
-    )? {
+    let fix = match split_fix(tool_id, &fix_input, &read_files, known)? {
         Some(_) if !tool.upstream_diagnostics.is_empty() => {
             return Err(execution(tool_id, format!("{tool_id} has no split plan")));
         }

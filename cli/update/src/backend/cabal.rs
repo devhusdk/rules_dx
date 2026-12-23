@@ -1,5 +1,5 @@
 use super::resolver::resolver;
-use super::{BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure, bazel};
+use super::{BackendError, BackendPlan, CheckPlan, Path, Request, ResolvedSet, Selection, bazel};
 
 fn resolver_argv(
     workspace: &Path,
@@ -16,27 +16,18 @@ fn resolver_argv(
     Ok(bazel(head, "run", &args))
 }
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
+            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: resolver_argv(workspace, set, head, false)?,
                 env: Vec::new(),
@@ -49,21 +40,17 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
             Ok(CheckPlan::Run {
                 argv: resolver_argv(workspace, set, head, true)?,
                 env: Vec::new(),

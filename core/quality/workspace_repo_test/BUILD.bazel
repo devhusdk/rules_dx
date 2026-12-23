@@ -7,6 +7,7 @@ _SOURCES = [
     "//core/modules:lang_data.bzl",
     "//core/modules:lang_json",
     "//core/modules:langs_repo.bzl",
+    "//core/modules:module_file_repo.bzl",
     "//core/modules:platforms.bzl",
     "//core/quality:core_aspects.json",
     "//core/quality:curated_defaults.bzl",

@@ -32,7 +32,11 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	class, launchable := treeMainClass(tree)
+	if class != "" {
+		class = common.JoinDot(pkg, class)
+	}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: class != "", MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -100,7 +104,7 @@ func importerIDs(tree *treesitter.Tree, group []*treesitter.Node, add func(strin
 		for _, sel := range tail.Children() {
 			switch tree.Type(sel) {
 			case "identifier":
-				add(normalizeImport(joinDot(pkg, strings.Trim(tree.Text(sel), "`")), false))
+				add(normalizeImport(common.JoinDot(pkg, strings.Trim(tree.Text(sel), "`")), false))
 			case "as_renamed_identifier", "arrow_renamed_identifier":
 				renamed(tree, pkg, sel, add)
 			case "namespace_wildcard", "type_identifier", "generic_type":
@@ -122,14 +126,7 @@ func renamed(tree *treesitter.Tree, pkg string, n *treesitter.Node, add func(str
 			return
 		}
 	}
-	add(normalizeImport(joinDot(pkg, first), false))
-}
-
-func joinDot(a, b string) string {
-	if a == "" {
-		return b
-	}
-	return a + "." + b
+	add(normalizeImport(common.JoinDot(pkg, first), false))
 }
 
 func treePackage(tree *treesitter.Tree) (string, error) {
@@ -192,63 +189,79 @@ func errSeparatePackage(first, second string) error {
 	return &separatePackageError{first: first, second: second}
 }
 
-func treeDefinesMain(tree *treesitter.Tree) bool {
-	found := false
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		if found {
-			return false
+func treeMainClass(tree *treesitter.Tree) (string, []string) {
+	main := ""
+	var launchable []string
+	add := func(name string, isMain, mayInherit bool) {
+		if isMain && main == "" {
+			main = name
 		}
-		if tree.Type(n) == "function_definition" {
-			if a := tree.FirstChild(n, "annotation"); a != nil {
-				if t := tree.FirstChild(a, "type_identifier"); t != nil && tree.Text(t) == "main" {
-					found = true
+		if isMain || mayInherit {
+			launchable = append(launchable, name)
+		}
+	}
+	var visit func(scope *treesitter.Node, inObject bool)
+	visit = func(scope *treesitter.Node, inObject bool) {
+		for _, n := range scope.Children() {
+			body := tree.FirstChild(n, "template_body")
+			switch tree.Type(n) {
+			case "package_clause":
+				if body != nil {
+					visit(body, false)
+				}
+			case "function_definition":
+				if hasMainAnnotation(tree, n) {
+					add(defName(tree, n), true, false)
+				}
+			case "object_definition":
+				if !inObject {
+					defines := body != nil && slices.ContainsFunc(body.Children(), func(m *treesitter.Node) bool {
+						return tree.Type(m) == "function_definition" && isMainDef(tree, m)
+					})
+					add(defName(tree, n), defines || extendsApp(tree, n), tree.FirstChild(n, "extends_clause") != nil)
+				}
+				if body != nil {
+					visit(body, true)
 				}
 			}
 		}
-		return !found
-	})
-	if found {
-		return true
 	}
-	for _, n := range topLevel(tree, tree.Root) {
-		switch tree.Type(n) {
-		case "function_definition", "function_declaration":
-			if isMainDef(tree, n) {
-				return true
-			}
-		case "object_definition":
-			if extendsApp(tree, n) {
-				return true
-			}
-			if body := tree.FirstChild(n, "template_body"); body != nil {
-				for _, m := range body.Children() {
-					if tree.Type(m) == "function_definition" && isMainDef(tree, m) {
-						return true
-					}
-				}
-			}
-		}
+	if tree.Root != nil {
+		visit(tree.Root, false)
 	}
-	return false
+	return main, launchable
 }
 
-func topLevel(tree *treesitter.Tree, root *treesitter.Node) []*treesitter.Node {
-	var out []*treesitter.Node
-	for _, n := range root.Children() {
-		out = append(out, n)
-		if tree.Type(n) == "package_clause" {
-			if body := tree.FirstChild(n, "template_body"); body != nil {
-				out = append(out, body.Children()...)
-			}
-		}
+func defName(tree *treesitter.Tree, n *treesitter.Node) string {
+	if id := tree.FirstChild(n, "identifier"); id != nil {
+		return strings.Trim(tree.Text(id), "`")
 	}
-	return out
+	return ""
+}
+
+func hasMainAnnotation(tree *treesitter.Tree, fn *treesitter.Node) bool {
+	return slices.ContainsFunc(fn.Children(), func(a *treesitter.Node) bool {
+		if tree.Type(a) != "annotation" {
+			return false
+		}
+		t := tree.FirstChild(a, "type_identifier")
+		return t != nil && tree.Text(t) == "main"
+	})
+}
+
+func isPublic(tree *treesitter.Tree, fn *treesitter.Node) bool {
+	modifiers := tree.FirstChild(fn, "modifiers")
+	return modifiers == nil || tree.FirstChild(modifiers, "access_modifier") == nil
+}
+
+func returnsUnit(tree *treesitter.Tree, fn *treesitter.Node) bool {
+	result := tree.Following(fn, ":")
+	return result == nil || slices.Contains([]string{"Unit", "scala.Unit"}, tree.Text(result))
 }
 
 func isMainDef(tree *treesitter.Tree, fn *treesitter.Node) bool {
-	id := tree.FirstChild(fn, "identifier")
 	params := tree.FirstChild(fn, "parameters")
-	if id == nil || params == nil || tree.Text(id) != "main" {
+	if params == nil || defName(tree, fn) != "main" || !isPublic(tree, fn) || !returnsUnit(tree, fn) {
 		return false
 	}
 	var ps []*treesitter.Node

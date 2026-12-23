@@ -67,6 +67,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude lua/private/runtime
 # gazelle:exclude avro/tests/fixtures/closure
 # gazelle:exclude capnproto/tests/fixtures/closure
+# gazelle:exclude capnproto/tests/fixtures/naming
 # gazelle:exclude thrift/tests/fixtures/closure
 # gazelle:exclude thrift/tests/fixtures/naming
 # gazelle:exclude ocaml/tests/fixtures/runtime

@@ -1,7 +1,7 @@
 use super::{abs, dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, UvClosure, cargo_tool_labels,
-    check_configured, null_device, plan_configured, runs_bazel, strings,
+    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Request, UvClosure,
+    cargo_tool_labels, check_configured, null_device, plan_configured, runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_error::code::ErrorCode;
@@ -56,15 +56,15 @@ fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<S
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
     let workspace = PathBuf::from(dx_test_scratch::non_utf8_name("/ws", ""));
     let set = npm_set("frontend", "apps/web");
-    let err = plan_configured(
-        &workspace,
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let err = plan_configured(&Request {
+        workspace: &workspace,
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect_err("non-UTF-8 dir");
     assert_eq!(err.code(), ErrorCode::InvalidPath);
     let shown = PathBuf::from("/ws\u{fffd}").join("apps/web");
@@ -78,15 +78,15 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
 fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     let set = npm_set("frontend", "apps/web");
     let head = BazelHead::new(vec![], vec![], vec!["--output_base=/ob".to_owned()]);
-    let planned = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &head,
-        &UvClosure::default(),
-    )
+    let planned = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &UvClosure::default(),
+    })
     .expect("npm update");
     assert_eq!(
         planned,
@@ -100,15 +100,15 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     };
     assert!(runs_bazel(&argv));
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
-    let planned_2 = plan_configured(
-        ws(),
-        &set,
-        &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let planned_2 = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("npm selective update");
     assert_eq!(
         planned_2,
@@ -129,15 +129,15 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
     let set = npm_set("frontend", "apps/web");
     for frozen in [false, true] {
         assert_eq!(
-            check_configured(
-                ws(),
-                &set,
-                &Selection::Full,
-                false,
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
+                offline: false,
                 frozen,
-                &no_head(),
-                &UvClosure::default()
-            )
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            })
             .expect("npm check"),
             CheckPlan::Run {
                 argv: npm_run(
@@ -151,15 +151,15 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
             "frozen {frozen}"
         );
     }
-    let checked = check_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        true,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let checked = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: true,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("npm offline check");
     assert_eq!(
         checked,
@@ -182,15 +182,15 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
         panic!("npm check runs pnpm");
     };
     assert!(runs_bazel(&argv));
-    let error = check_configured(
-        ws(),
-        &set,
-        &Selection::Packages(vec!["react".to_owned()]),
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let error = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Packages(vec!["react".to_owned()]),
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect_err("selective check");
     assert!(
         matches!(error, BackendError::Unsupported { set: ref unsupported, .. } if unsupported == "frontend"),
@@ -205,15 +205,15 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
         Selection::Full,
         Selection::Packages(vec!["react".to_owned()]),
     ] {
-        let error = plan_configured(
-            ws(),
-            &set,
-            &request,
-            true,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+        let error = plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &request,
+            offline: true,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
         .expect_err("offline update");
         assert_eq!(
             error,
@@ -221,15 +221,15 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
                 set: "frontend".to_owned()
             }
         );
-        let error_2 = plan_configured(
-            ws(),
-            &set,
-            &request,
-            false,
-            true,
-            &no_head(),
-            &UvClosure::default(),
-        )
+        let error_2 = plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &request,
+            offline: false,
+            frozen: true,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
         .expect_err("frozen update");
         assert_eq!(
             error_2,
@@ -243,15 +243,15 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
 #[test]
 fn configured_npm_root_set_runs_in_the_workspace_root() {
     let set = npm_set("root", ".");
-    match plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    ) {
+    match plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    }) {
         Ok(BackendPlan::Run { argv, .. }) => {
             let dir = argv
                 .iter()
@@ -323,15 +323,15 @@ fn configured_cargo_update_runs_the_toolchain_cargo_without_loading_the_hub() {
         (cargo_set("crates", "apps/rs", "crates"), "apps/rs"),
         (cargo_set("root", ".", "crates"), "."),
     ] {
-        let planned = plan_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            false,
-            false,
-            &no_head(),
-            &cargo_tools(),
-        )
+        let planned = plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &cargo_tools(),
+        })
         .expect("cargo update");
         assert_eq!(
             planned,
@@ -351,18 +351,18 @@ fn configured_cargo_update_runs_the_toolchain_cargo_without_loading_the_hub() {
 
 #[test]
 fn configured_cargo_update_without_resolved_tools_names_the_missing_cargo() {
-    let error = plan_configured(
-        ws(),
-        &cargo_set("crates", ".", "crates"),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure {
+    let error = plan_configured(&Request {
+        workspace: ws(),
+        set: &cargo_set("crates", ".", "crates"),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure {
             cargo_detail: Some("exit 1: no toolchain".to_owned()),
             ..Default::default()
         },
-    )
+    })
     .expect_err("no cargo");
     let text = error.to_string();
     assert!(text.contains("DX_CARGO_BIN"), "{text}");
@@ -392,15 +392,15 @@ fn configured_cargo_check_fetches_the_hub() {
     let set = cargo_set("tools", "tools/rs", "tool_crates");
     for frozen in [false, true] {
         assert_eq!(
-            check_configured(
-                ws(),
-                &set,
-                &Selection::Full,
-                false,
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
+                offline: false,
                 frozen,
-                &no_head(),
-                &UvClosure::default()
-            )
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            })
             .expect("cargo check"),
             CheckPlan::Run {
                 argv: cargo_fetch(&no_head(), &["--repo=@tool_crates"]),
@@ -410,15 +410,15 @@ fn configured_cargo_check_fetches_the_hub() {
         );
     }
     assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            true,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        )
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
         .expect("cargo offline check"),
         CheckPlan::Run {
             argv: cargo_fetch(
@@ -450,15 +450,15 @@ fn configured_cargo_refuses_offline_frozen_and_package_updates() {
         ),
     ] {
         assert_eq!(
-            plan_configured(
-                ws(),
-                &set,
-                &Selection::Full,
+            plan_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
                 offline,
                 frozen,
-                &no_head(),
-                &UvClosure::default()
-            ),
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            }),
             Err(want)
         );
     }
@@ -480,28 +480,28 @@ fn configured_cargo_refuses_offline_frozen_and_package_updates() {
         ),
     ] {
         assert_eq!(
-            plan_configured(
-                ws(),
-                &set,
-                &packages,
+            plan_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &packages,
                 offline,
                 frozen,
-                &no_head(),
-                &UvClosure::default()
-            ),
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            }),
             Err(want)
         );
     }
     assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &packages,
-            false,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        ),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
         Err(BackendError::Unsupported {
             set: "crates".to_owned(),
             reason: CARGO_CHECK_SELECTIVE,
@@ -513,15 +513,15 @@ fn configured_cargo_refuses_offline_frozen_and_package_updates() {
 fn configured_cargo_package_update_names_each_crate() {
     let set = cargo_set("crates", "apps/rs", "crates");
     assert_eq!(
-        plan_configured(
-            ws(),
-            &set,
-            &Selection::Packages(vec!["serde".to_owned(), "full".to_owned()]),
-            false,
-            false,
-            &no_head(),
-            &cargo_tools()
-        )
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Packages(vec!["serde".to_owned(), "full".to_owned()]),
+            offline: false,
+            frozen: false,
+            head: &no_head(),
+            closure: &cargo_tools(),
+        })
         .expect("cargo package plan"),
         BackendPlan::Run {
             argv: cargo_run("apps/rs", &["update", "-p", "serde", "-p", "full"]),

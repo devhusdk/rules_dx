@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_atomic_fs::path_io::{if_exists, read_to_string_if_exists};
 use dx_source_stamp::par_map;
 use serde::Deserialize;
 use std::ffi::OsStr;
@@ -78,23 +79,12 @@ fn is_host_input(input: &str) -> bool {
 }
 
 fn read(path: &Path) -> io::Result<String> {
-    match fs::read_to_string(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        text => text,
-    }
+    Ok(read_to_string_if_exists(path)?.unwrap_or_default())
 }
 
 fn state(kind: &str, path: &Path) -> io::Result<String> {
-    let meta = match fs::metadata(path) {
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return Ok("ENOENT".to_owned());
-        }
-        meta => meta?,
+    let Some(meta) = if_exists(fs::metadata(path))? else {
+        return Ok("ENOENT".to_owned());
     };
     match kind {
         "FILE" if meta.is_dir() => Ok("DIR".to_owned()),

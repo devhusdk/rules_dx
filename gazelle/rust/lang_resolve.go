@@ -626,6 +626,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if r.Kind() == testKind {
 		softRefs = append(softRefs, imports.pathRefsTest...)
 	}
+	var unknown []string
 	for _, name := range softRefs {
 		if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 			ignore.MarkUsed(from.Pkg)
@@ -636,10 +637,19 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
-		if matches := lookup(name); len(matches) == 1 && matches[0].Label != from {
-			addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
-			noteAlias(name, matches[0])
+		matches := lookup(name)
+		if len(matches) == 1 {
+			if matches[0].Label != from {
+				addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
+				noteAlias(name, matches[0])
+			}
+			continue
 		}
+		if i := slices.IndexFunc(imports.writtenDeps, func(dep string) bool { return labelNamesCrate(from, dep, name) }); i >= 0 {
+			addDep(name, imports.writtenDeps[i])
+			continue
+		}
+		unknown = append(unknown, name)
 	}
 	for _, dep := range imports.inheritedDeps {
 		if target := common.CanonicalLabel(from, dep); target.Repo == "" && target.Pkg == from.Pkg && !target.Relative {
@@ -667,6 +677,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	listed := make(map[label.Label]bool, len(labels))
 	for _, dep := range labels {
 		listed[common.CanonicalLabel(from, dep)] = true
+	}
+	if len(unknown) > 0 {
+		l.failLostDeps(from, imports.writtenDeps, listed, unknown)
 	}
 	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(androidDeps, inList)
@@ -701,6 +714,19 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		r.SetAttr("deps", depsConcatExpr{extra: common.UnionLabels(from, r.AttrStrings("deps"), labels), policy: policy})
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
+	}
+}
+
+func labelNamesCrate(from label.Label, dep, crate string) bool {
+	name := common.CanonicalLabel(from, dep).Name
+	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
+}
+
+func (l *rustLang) failLostDeps(from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
+	for _, dep := range written {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] {
+			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
+		}
 	}
 }
 

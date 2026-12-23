@@ -12,7 +12,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
-load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
+load("//core:no_coverage.bzl", "WASM_COVERAGE_KWARGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
@@ -23,7 +23,7 @@ load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
-load(":upstream.bzl", "CRT_INPUTS", "CRT_OUTPUTS", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_settings", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
+load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
 
@@ -54,25 +54,11 @@ _MSVC_OPT_LINK_FLAGS = [
     "-Clinker=$(execpath {})".format(_MSVC_LINK),
     "-Clinker-flavor=lld-link",
 ]
-_COVERAGE = "//command_line_option:collect_code_coverage"
-
-_WASM32 = Label("@platforms//cpu:wasm32")
-
-def _rust_binary_transition_impl(settings, attr):
-    """Turns off static C++ runtime linking, and coverage on Wasm."""
-    coverage = coverage_settings(settings, not attr.wasm)
-    return cpp_runtime_settings(settings, attr, coverage[_COVERAGE]) | coverage
-
-_rust_binary_transition = transition(
-    implementation = _rust_binary_transition_impl,
-    inputs = CRT_INPUTS,
-    outputs = CRT_OUTPUTS + COVERAGE_SETTINGS,
-)
 
 def _libstdcxx_forward(rustc_flags = None):
-    """Returns the forwarder kwargs that mark libstdc++ platforms and static CRT targets."""
+    """Returns the forwarder kwargs that mark libstdc++ platforms, WebAssembly and static CRT targets."""
     crt_static = type(rustc_flags) == "list" and any([msvc_crt_static_flag(flag) for flag in rustc_flags])
-    return {
+    return WASM_COVERAGE_KWARGS | {
         "libstdcxx": select({_LIBSTDCXX: True, "//conditions:default": False}),
         "msvc": select({_MSVC: True, "//conditions:default": False}),
         "crt_static": crt_static,
@@ -220,8 +206,8 @@ _rust_forward_binary = dx_executable_forward_rule(
             [_rust_common.crate_info],
             [_rust_common.test_crate_info],
         ],
-        extra_attrs = RUST_LIBSTDCXX_ATTRS | dx_runtime_dlls_attr() | {"wasm": attr.bool(doc = "Whether the target builds for Wasm.")},
-        upstream_cfg = _rust_binary_transition,
+        extra_attrs = RUST_LIBSTDCXX_ATTRS | dx_runtime_dlls_attr(),
+        upstream_cfg = cpp_runtime_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         toolchains = binary_check_toolchains(),
@@ -370,7 +356,7 @@ def rust_binary(
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     if srcs == None:
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
-    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"wasm": select({_WASM32: True, "//conditions:default": False})} | ({"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}))
+    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
 
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""

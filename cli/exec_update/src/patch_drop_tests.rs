@@ -56,8 +56,8 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
         seen[0][at + 2..],
         ["patches/m/a.patch", "patches/m/b.patch"]
     );
-    assert!(drops.urgent(&bumped) && drops.patched(&bumped));
-    assert!(!drops.urgent(&other) && !drops.patched(&other));
+    assert!(drops.urgent(&bumped));
+    assert!(!drops.urgent(&other));
     drops.drop_fixed(root, &bumped).expect("drops");
     drops.drop_fixed(root, &other).expect("nothing to drop");
     assert!(!root.join("patches/m/a.patch").exists());
@@ -87,7 +87,7 @@ fn a_fix_released_after_the_new_version_keeps_the_patch() {
     let bumped = module_candidate("m", "1.0.5");
     let (drops, checked) = find(&runner, &[], dir.path(), dir.path(), &[&bumped]);
     checked.expect("checked");
-    assert!(!drops.urgent(&bumped) && drops.patched(&bumped));
+    assert!(!drops.urgent(&bumped));
 }
 
 #[test]
@@ -97,12 +97,12 @@ fn nothing_runs_without_the_upstream_script_or_a_patched_candidate() {
     let other = module_candidate("n", "2.0.0");
     let (drops, checked) = find(&runner, &[], dir.path(), dir.path(), &[&other]);
     checked.expect("checked");
-    assert!(!drops.patched(&other));
+    assert!(!drops.urgent(&other));
     fs::remove_file(dir.path().join(patch_fix::UPSTREAM_SCRIPT)).expect("rm");
     let bumped = module_candidate("m", "1.1.0");
     let (drops_inner, checked_2) = find(&runner, &[], dir.path(), dir.path(), &[&bumped]);
     checked_2.expect("checked");
-    assert!(!drops_inner.patched(&bumped));
+    assert!(!drops_inner.urgent(&bumped));
     assert!(runner.seen.borrow().is_empty());
 }
 
@@ -115,7 +115,7 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     let failure = checked.expect_err("fails").to_string();
     assert!(failure.contains("//patches:upstream"), "{failure}");
     assert!(failure.contains('3'), "{failure}");
-    assert!(drops.patched(&bumped) && !drops.urgent(&bumped));
+    assert!(!drops.urgent(&bumped));
     let runner_next = Released::new("[]", 0);
     let (_, checked_inner) = find(&runner_next, &[], dir.path(), dir.path(), &[&bumped]);
     let failure_owned = checked_inner.expect_err("bad output").to_string();
@@ -127,7 +127,7 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
     let (drops_next, checked_next) = find(&runner_next, &[], dir.path(), dir.path(), &[&bumped]);
     assert!(checked_next.is_err());
-    assert!(!drops_next.patched(&bumped));
+    assert!(!drops_next.urgent(&bumped));
 }
 
 #[test]

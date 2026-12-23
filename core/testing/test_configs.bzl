@@ -42,10 +42,12 @@ _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_zig_fmt": "//config:tool_zig_fmt_fallback",
 })
 
-def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, configs = {}, breaking_against = "//config:buf_breaking_none"):
+def _config(policy, compiler = "", clippy_flags = [], tools = {}, configs = {}, breaking_against = "//config:buf_breaking_none"):
     """Returns the full settings of one configuration."""
     settings = {
-        "//cc:compiler": compiler,
+        "//cc:compiler": "llvm",
+        # Why: //cc:compiler reaches the exec configuration, so each other compiler would build every quality tool again.
+        "//cc:target_compiler": compiler,
         "//config:buf_breaking_against": str(Label(breaking_against)),
         "//config:workspace": str(Label(policy)),
         "//rust/private/quality:shipped_clippy_flags": clippy_flags,

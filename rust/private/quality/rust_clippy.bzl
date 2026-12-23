@@ -19,6 +19,7 @@ DxClippyInfo = provider(
     fields = {
         "deps": "dict of Label to DxClippyInfo: the info of each library the crate depends on, by crate owner",
         "diagnostics": "list of File",
+        "sources": "list of File: the srcs of the target and of a test's crate as declared; rules_rust compiles links to them when a source or compile_data file is generated",
         "plain_only": "bool: the crate's rustc metadata was built against a library that has a variant, so a dependent's Clippy reads every library's rustc metadata",
         "variant": "DepVariantInfo or None: the library with the .rmeta its Clippy writes as metadata, built against the variants of its dependencies",
     },
@@ -112,6 +113,14 @@ def _library_infos(ctx):
             infos[dep[rust_common.crate_info].owner] = dep[DxClippyInfo]
     return infos
 
+def _declared_sources(ctx):
+    """Returns the srcs of the target, then those of a test's crate, whose crate_info may only name links to them."""
+    sources = list(getattr(ctx.rule.files, "srcs", []))
+    crate = single_target(getattr(ctx.rule.attr, "crate", None))
+    if crate != None and DxClippyInfo in crate:
+        sources += crate[DxClippyInfo].sources
+    return sources
+
 def _reaches_variant(infos):
     return any([info.variant != None or info.plain_only for info in infos.values()])
 
@@ -148,7 +157,8 @@ def _dx_clippy_aspect_impl(target, ctx):
     if forwarded != None:
         return [forwarded]
     infos = _library_infos(ctx)
-    unlinted = DxClippyInfo(deps = infos, diagnostics = [], plain_only = _reaches_variant(infos), variant = None)
+    sources = _declared_sources(ctx)
+    unlinted = DxClippyInfo(deps = infos, diagnostics = [], plain_only = _reaches_variant(infos), sources = sources, variant = None)
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):
         return [unlinted]
     crate_info = rust_clippy_action.get_clippy_ready_crate_info(target, ctx)
@@ -194,6 +204,7 @@ def _dx_clippy_aspect_impl(target, ctx):
         deps = infos,
         diagnostics = [diagnostics],
         plain_only = metadata == None and _reaches_variant(infos) and crate_info.type != "proc-macro",
+        sources = sources,
         variant = _variant(target, crate_info, deps, metadata) if metadata else None,
     )]
 

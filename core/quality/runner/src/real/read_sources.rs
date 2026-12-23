@@ -2,7 +2,7 @@ use super::python::{is_notebook, notebook_text};
 use super::{RunnerError, execution};
 use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
-use quality_preflight::cloudformation_preflight;
+use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
 use std::path::Path;
 
 const READERS: &[&str] = &[
@@ -14,6 +14,7 @@ const READERS: &[&str] = &[
     "notebook_outputs",
     "pkl",
     "ruff",
+    "sqlfluff",
     "taplo",
     "ty",
 ];
@@ -81,6 +82,17 @@ pub(super) fn facts(
         "notebook_outputs" | "ruff" => {
             for file in files.iter().filter(|file| is_notebook(Path::new(file))) {
                 let _unused = notebook_text(tool_id, file, bytes_of(file)?.to_vec())?;
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                files,
+                spawns: true,
+            })
+        }
+        "sqlfluff" => {
+            for file in &files {
+                sqlfluff_preflight::check_inline_config(bytes_of(file)?)
+                    .map_err(|error| execution(tool_id, format!("{error} (in {file})")))?;
             }
             Ok(Facts {
                 documents: Vec::new(),

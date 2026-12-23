@@ -623,7 +623,9 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
             ("packagist", "d/dev", "0.5.1"),
         ]
     );
-    drop(parse_composer_lock("[").unwrap_err());
+    for broken in ["[", "[]", "{}"] {
+        drop(parse_composer_lock(broken).expect_err(broken));
+    }
 }
 
 #[test]

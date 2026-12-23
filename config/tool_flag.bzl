@@ -18,6 +18,15 @@ TOOL_FALLBACKS = {
     "tool_zig_fmt": "//zig/private/tools:zig",
 }
 
+TOOL_HOSTED_JARS = {
+    "tool_detekt": "//java/private/quality/tools:detekt_hosted",
+    "tool_google_java_format": "//java/private/quality/tools:google_java_format_hosted",
+    "tool_ktfmt": "//java/private/quality/tools:ktfmt_hosted",
+    "tool_pmd": "//java/private/quality/tools:pmd_hosted",
+    "tool_scalafix": "//java/private/quality/tools:scalafix_hosted",
+    "tool_spotbugs": "//java/private/quality/tools:spotbugs_hosted",
+}
+
 def shipped_tool(name):
     """The dx_quality_tool of the TOOL_DEFAULTS binary of the tool flag name."""
     return Label("//config:" + name + "_default")

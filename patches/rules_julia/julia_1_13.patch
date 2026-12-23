@@ -7,10 +7,49 @@ diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
  """
  
 -JULIA_DEFAULT_VERSION = "1.12.5"
-+JULIA_DEFAULT_VERSION = "1.13.4"
++JULIA_DEFAULT_VERSION = "1.13.5"
  
  JULIA_VERSIONS = {
      "1.10.0": {
+@@ -1350,4 +1350,38 @@
+             "url": "https://julialang-s3.julialang.org/bin/winnt/x64/1.13/julia-1.13.4-win64.tar.gz",
+         },
+     },
++    "1.13.5": {
++        "aarch64-apple-darwin": {
++            "integrity": "sha256-TsjPNDOEk1V5BawcZLKQG3wUMpP6j7itueVTHPf8uY8=",
++            "url": "https://julialang-s3.julialang.org/bin/mac/aarch64/1.13/julia-1.13.5-macaarch64.tar.gz",
++        },
++        "aarch64-linux-gnu": {
++            "integrity": "sha256-66Y702R4Ktlv4nREyprisE9dCdD7gd11BATFF2kpoh0=",
++            "url": "https://julialang-s3.julialang.org/bin/linux/aarch64/1.13/julia-1.13.5-linux-aarch64.tar.gz",
++        },
++        "i686-linux-gnu": {
++            "integrity": "sha256-er+TRTb1m4XKtWRN1+o2Me3RQZIXuctaVQXFqdUxYeU=",
++            "url": "https://julialang-s3.julialang.org/bin/linux/x86/1.13/julia-1.13.5-linux-i686.tar.gz",
++        },
++        "i686-w64-mingw32": {
++            "integrity": "sha256-i8rAqzgwLqAALgCc26idexQ45C1oL5oE3XOHZbnTK/Q=",
++            "url": "https://julialang-s3.julialang.org/bin/winnt/x86/1.13/julia-1.13.5-win32.tar.gz",
++        },
++        "x86_64-apple-darwin": {
++            "integrity": "sha256-Z+l6Vssa9uNXtRaTOqOH1l7qUp/MmNBSQyp1H47cL1A=",
++            "url": "https://julialang-s3.julialang.org/bin/mac/x64/1.13/julia-1.13.5-mac64.tar.gz",
++        },
++        "x86_64-linux-gnu": {
++            "integrity": "sha256-PkO1EOQXTSz3EdGB7raYD4cRYiTqydjJoOwh1uyKytE=",
++            "url": "https://julialang-s3.julialang.org/bin/linux/x64/1.13/julia-1.13.5-linux-x86_64.tar.gz",
++        },
++        "x86_64-unknown-freebsd": {
++            "integrity": "sha256-4qLRgeGXhd0916gdUHVDpYLor52T1Zooeo6tJXKBc30=",
++            "url": "https://julialang-s3.julialang.org/bin/freebsd/x64/1.13/julia-1.13.5-freebsd-x86_64.tar.gz",
++        },
++        "x86_64-w64-mingw32": {
++            "integrity": "sha256-30bX4yTy0C1tTrfmgWwzEAVxw0o9gpxSm2X/5pM+4QU=",
++            "url": "https://julialang-s3.julialang.org/bin/winnt/x64/1.13/julia-1.13.5-win64.tar.gz",
++        },
++    },
+ }
 diff --git a/julia/pkg/private/pkg.bzl b/julia/pkg/private/pkg.bzl
 --- a/julia/pkg/private/pkg.bzl
 +++ b/julia/pkg/private/pkg.bzl

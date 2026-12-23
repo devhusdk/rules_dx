@@ -558,6 +558,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part9() {
         &perltidy_fix(Path::new(BIN), &[pm], None),
         &[
             "--noprofile",
+            "-nst",
             "-b",
             "-bext=/",
             "--standard-error-output",

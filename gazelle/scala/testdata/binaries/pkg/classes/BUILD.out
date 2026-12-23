@@ -1,0 +1,22 @@
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
+
+scala_library(
+    name = "classes",
+    srcs = [
+        "Server.scala",
+        "Tasks.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_binary(
+    name = "Server",
+    main_class = "classes.Server",
+    runtime_deps = [":classes"],
+)
+
+scala_binary(
+    name = "Tasks",
+    main_class = "classes.run",
+    runtime_deps = [":classes"],
+)

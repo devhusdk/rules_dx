@@ -373,9 +373,12 @@ dx_conformance_manifest = rule(
     doc = "Writes one JSON with the entries of every language and the platforms of each.",
 )
 
-def dx_coverage_test(name, subject, covered_source, args = [], size = "small", **kwargs):
-    """Declares a coverage test that requires covered_source to be fully executed."""
+def dx_coverage_test(name, subject, covered_source, args = [], size = "small", split_postprocessing = False, uncovered_lines = [], **kwargs):
+    """Declares a coverage test that requires every line of covered_source to run except uncovered_lines, which must be reported with no hits. With split_postprocessing the subject's own COVERAGE_OUTPUT_FILE is dropped, as Bazel does when it post-processes coverage in a second spawn."""
     args_env = {"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}
+    coverage_env = {"DX_CONFORMANCE_UNCOVERED": " ".join([str(line) for line in uncovered_lines])} if uncovered_lines else {}
+    if split_postprocessing:
+        coverage_env["DX_CONFORMANCE_SPLIT_POSTPROCESSING"] = "1"
     _coverage_off_subject(
         name = name + "_off_subject",
         subject = subject,
@@ -406,7 +409,7 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
         runner = _RUNNER,
         data = [":" + name + "_subject"],
         env = dict(
-            args_env,
+            args_env | coverage_env,
             DX_CONFORMANCE_MODE = "coverage",
             DX_CONFORMANCE_SUBJECT = "$(rlocationpaths :%s_subject)" % name,
             DX_CONFORMANCE_TEXT = covered_source,

@@ -94,6 +94,9 @@ mod tests {
 
     fn check_coverage(case: &Case, run: &Run, mode: &str, text: &str) {
         assert_exit(run, "coverage subject failed");
+        if env::var_os("DX_CONFORMANCE_SPLIT_POSTPROCESSING").is_some() && case.out.exists() {
+            fs::remove_file(&case.out).expect("coverage output must be removable");
+        }
         if let Some((collector, words)) = case.script.split_first() {
             let args: Vec<&str> = words.iter().map(String::as_str).collect();
             let collector_envs: Vec<(&str, &str)> = borrowed(&case.envs)
@@ -136,9 +139,11 @@ mod tests {
             "no covered lines in {text}:\n{report}"
         );
         let missed = misses(&report, &source);
-        assert!(
-            missed.is_empty(),
-            "lines {missed:?} of {text} never ran:\n{report}"
+        let uncovered = env::var("DX_CONFORMANCE_UNCOVERED").unwrap_or_default();
+        let expected: Vec<&str> = uncovered.split_whitespace().collect();
+        assert_eq!(
+            missed, expected,
+            "lines of {text} that never ran:\n{report}"
         );
     }
 

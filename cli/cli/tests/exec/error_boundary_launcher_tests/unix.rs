@@ -256,6 +256,14 @@ fn check_cancellation_stops_before_any_later_phase() {
     }
 }
 
+fn builds_and_tests(outcome: &Outcome) -> usize {
+    outcome
+        .bazel
+        .iter()
+        .filter(|line| line.contains(" build ") || line.contains(" test "))
+        .count()
+}
+
 #[test]
 fn check_cancellation_during_the_shared_build_stops_before_any_later_phase() {
     let consumer = Consumer::new();
@@ -279,12 +287,7 @@ fn check_cancellation_during_the_shared_build_stops_before_any_later_phase() {
         );
         assert!(!outcome.out.contains("check/lint"), "{context}");
         assert!(!outcome.out.contains("check/typecheck"), "{context}");
-        let builds = outcome
-            .bazel
-            .iter()
-            .filter(|line| line.contains(" build "))
-            .count();
-        assert_eq!(builds, 1, "{context}");
+        assert_eq!(builds_and_tests(&outcome), 1, "{context}");
     }
 }
 
@@ -305,10 +308,5 @@ fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_
     let context = outcome.context();
     assert_eq!(outcome.status.code(), Some(141i32), "{context}");
     assert!(!outcome.out.contains("check/format"), "{context}");
-    let builds = outcome
-        .bazel
-        .iter()
-        .filter(|line| line.contains(" build "))
-        .count();
-    assert_eq!(builds, 1, "{context}");
+    assert_eq!(builds_and_tests(&outcome), 1, "{context}");
 }

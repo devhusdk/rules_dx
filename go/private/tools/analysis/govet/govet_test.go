@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/shadow"

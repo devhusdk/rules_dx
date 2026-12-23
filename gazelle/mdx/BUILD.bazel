@@ -25,11 +25,6 @@ go_library(
         "@com_github_yuin_goldmark//text",
         "@com_github_yuin_goldmark//util",
         "@gazelle//language",
-        "@gazelle//repo",
-        "@gazelle//resolve",
-        "@gazelle//rule",
-        "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -54,6 +49,7 @@ real_source_target(
         "testdata/merge/README.md",
         "testdata/relative_imports/README.md",
         "testdata/source_only/README.md",
+        "testdata/wrapped_import/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

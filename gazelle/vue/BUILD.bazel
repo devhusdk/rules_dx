@@ -19,11 +19,6 @@ go_library(
     deps = [
         "//gazelle/common",
         "@gazelle//language",
-        "@gazelle//repo",
-        "@gazelle//resolve",
-        "@gazelle//rule",
-        "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 

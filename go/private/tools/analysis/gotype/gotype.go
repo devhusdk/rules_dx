@@ -14,8 +14,9 @@ import (
 	"io"
 	"log"
 	"os"
-	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
 )
 
 type diagnostic struct {

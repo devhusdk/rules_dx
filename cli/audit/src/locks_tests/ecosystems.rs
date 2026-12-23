@@ -509,16 +509,26 @@ fn dx_lock_lists_the_versions_of_its_set() {
 
 #[test]
 fn dub_selections_list_versions() {
-    let text =
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}}}"#;
+    let text = r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}, "near": {"path": "../near"}, "forked": {"version": "0123abc", "repository": "git+https://example.com/forked.git"}}}"#;
     let packages = parse_dub_selections(text).expect("parses");
     let pairs: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+        .map(|pkg| {
+            (
+                pkg.set.as_str(),
+                pkg.name.as_str(),
+                pkg.version.as_str(),
+                pkg.is_git,
+            )
+        })
         .collect();
     assert_eq!(
         pairs,
-        [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
+        [
+            ("dub", "forked", "0123abc", true),
+            ("dub", "semver", "0.8.0", false),
+            ("dub", "vibe-d", "0.9.6", false)
+        ]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
         drop(parse_dub_selections(case).expect_err(case));

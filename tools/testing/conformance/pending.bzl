@@ -7,16 +7,16 @@ android identical_test linux_x86_64 #19942 Javac:libconformance_upstream.jdeps J
 android identical_test macos_arm64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
 android identical_test windows_arm64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
 android identical_test windows_x86_64 #19942 Javac:libconformance_upstream.jdeps Javac:libjava_app_upstream.jdeps Javac:libjava_screen_upstream.jdeps unseen:dexfiles/jvm_app_bin
-avro identical_test linux_arm64 #19942 AvroCpp:conformance_cc.hh
-avro identical_test linux_x86_64 #19942 AvroCpp:conformance_cc.hh
-avro identical_test macos_arm64 #19942 AvroCpp:conformance_cc.hh
-avro identical_test windows_arm64 #19942 AvroCpp:conformance_cc.hh
-avro identical_test windows_x86_64 #19942 AvroCpp:conformance_cc.hh
-capnproto identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
-capnproto identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
-capnproto identical_test macos_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
-capnproto identical_test windows_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
-capnproto identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_capnp_java/conformance.srcjar unseen:clean.capnp.c++ unseen:clean.capnp.h
+avro identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+avro identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
+avro identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+avro identical_test windows_arm64 #19942 CppCompile:.d Javac:.jdeps Turbine:.jdeps
+avro identical_test windows_x86_64 #19942 CppCompile:.d Javac:.jdeps Turbine:.jdeps
+capnproto identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+capnproto identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
+capnproto identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+capnproto identical_test windows_arm64 #19942 CppCompile:.d Javac:.jdeps Turbine:.jdeps
+capnproto identical_test windows_x86_64 #19942 CppCompile:.d Javac:.jdeps Turbine:.jdeps
 cc identical_test windows_arm64 #19942 CppCompile:.d
 cc identical_test windows_x86_64 #19942 CppCompile:.d
 cuda identical_test windows_arm64 #19942 CppArchive:.lib CppCompile:.obj CppLink:.pdb CudaCompile:.obj CudaDeviceLink:.obj
@@ -26,11 +26,11 @@ d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
 elixir cross_test windows_x86_64 #13111
 erlang cross_test windows_x86_64 #13111
-flatbuffers identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
-flatbuffers identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
-flatbuffers identical_test macos_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
-flatbuffers identical_test windows_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
-flatbuffers identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_fbs_java/conformance.srcjar unseen:clean_generated.h
+flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
+flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
+flatbuffers identical_test windows_arm64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
+flatbuffers identical_test windows_x86_64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
 fortran cross_test * #13558
 fortran identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello FortranArchive:libgreet_upstream.a FortranArchive:libhello_upstream_fortran.a FortranCompile:greet_f90.o FortranCompile:hello_f90.o
 haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellBuildBinary:Main.hi HaskellLinkBinary:hello_upstream.exe
@@ -50,9 +50,9 @@ qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppComp
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o
 swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o
-thrift identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
-thrift identical_test linux_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
-thrift identical_test macos_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
-thrift identical_test windows_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
-thrift identical_test windows_x86_64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift
+thrift identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test windows_arm64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib CppCompile:.d Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
+thrift identical_test windows_x86_64 #19942 CppArchive:api_schema_cc.lib CppArchive:base_schema_cc.lib CppCompile:.d Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 """

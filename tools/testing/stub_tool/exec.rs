@@ -83,7 +83,8 @@ fn builds_logged() -> usize {
         .and_then(|log| fs::read_to_string(log).ok())
         .map_or(0, |text| {
             text.lines()
-                .filter(|line| format!(" {line} ").contains(" build "))
+                .map(|line| format!(" {line} "))
+                .filter(|line| [" build ", " test "].iter().any(|verb| line.contains(verb)))
                 .count()
         })
 }

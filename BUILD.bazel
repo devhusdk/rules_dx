@@ -23,6 +23,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:resolve rust dx_platforms //core/modules:dx_platforms
 # gazelle:dx_rust_corpus true
+# gazelle:dx_module_srcs true
 # gazelle:dx_rust_crates_hub dx_crates
 # gazelle:dx_external maven java/private/deps/maven_install.json maven
 # gazelle:dx_external maven java/private/deps/rules_android_maven_install.json rules_android_maven
@@ -30,9 +31,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
 # gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
 # gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
-# gazelle:exclude gazelle/rust/testdata
-# gazelle:exclude go/private/tools/modfmt
-# gazelle:exclude go/private/tools/gofumpt
+# gazelle:resolve go github.com/bazelbuild/rules_go/go/runfiles @rules_go//go/runfiles
+# gazelle:dx_external go go/private/deps/go.mod
+# gazelle:exclude gazelle/*/testdata
+# gazelle:exclude gazelle/protobuf/tests
 # gazelle:exclude tools/docs/components/fixture
 # gazelle:exclude d/tests/fixtures
 # gazelle:exclude android/tests
@@ -55,9 +57,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude tools/docs/go/fixture
 # gazelle:exclude tools/docs/julia/fixture
 # gazelle:exclude tools/docs/avro/fixture
-# gazelle:exclude tools/docs/go/godoc
 # gazelle:exclude cli/depcheck/testdata
-# gazelle:exclude go/private/tools/analysis
 # gazelle:exclude cc/tests/fixtures
 # gazelle:exclude qt/tests/fixtures
 # gazelle:exclude lua/private/runtime
@@ -67,43 +67,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude thrift/tests/fixtures/naming
 # gazelle:exclude ocaml/tests/fixtures/runtime
 # gazelle:exclude ocaml/tests/fixtures/native
-# gazelle:exclude gazelle/astro
-# gazelle:exclude gazelle/avro
-# gazelle:exclude gazelle/capnproto
-# gazelle:exclude gazelle/cc
-# gazelle:exclude gazelle/common
-# gazelle:exclude gazelle/csharp
-# gazelle:exclude gazelle/d
-# gazelle:exclude gazelle/dart
-# gazelle:exclude gazelle/dispatch
-# gazelle:exclude gazelle/elixir
-# gazelle:exclude gazelle/erlang
-# gazelle:exclude gazelle/flatbuffers
-# gazelle:exclude gazelle/fsharp
-# gazelle:exclude gazelle/go
-# gazelle:exclude gazelle/haskell
-# gazelle:exclude gazelle/java
-# gazelle:exclude gazelle/javascript
-# gazelle:exclude gazelle/julia
-# gazelle:exclude gazelle/kotlin
-# gazelle:exclude gazelle/lua
-# gazelle:exclude gazelle/mdx
-# gazelle:exclude gazelle/ocaml
-# gazelle:exclude gazelle/ownership
-# gazelle:exclude gazelle/perl
-# gazelle:exclude gazelle/php
-# gazelle:exclude gazelle/powershell
-# gazelle:exclude gazelle/protobuf
-# gazelle:exclude gazelle/python
-# gazelle:exclude gazelle/rego
-# gazelle:exclude gazelle/ruby
-# gazelle:exclude gazelle/scala
-# gazelle:exclude gazelle/svelte
-# gazelle:exclude gazelle/swift
-# gazelle:exclude gazelle/thrift
-# gazelle:exclude gazelle/typescript
-# gazelle:exclude gazelle/vue
-# gazelle:exclude gazelle/zig
 # gazelle:exclude examples/shared-rust
 # gazelle:exclude swift/tests/fixtures/swift_app
 # gazelle:exclude haskell/tests/fixtures/haskell_app

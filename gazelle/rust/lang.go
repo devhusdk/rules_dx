@@ -54,10 +54,13 @@ func isLibraryKind(kind string) bool {
 	return false
 }
 
+var registeredKinds = map[string]rule.KindInfo{moduleSrcsKind: {}}
+
 func init() {
 	for kind, info := range corpusKinds() {
 		rustKinds[kind] = info
 	}
+	maps.Copy(registeredKinds, rustKinds)
 }
 
 func kindInfo() rule.KindInfo {
@@ -91,8 +94,9 @@ type rustLang struct {
 
 type rustConfig struct {
 	common.IgnoreConfig
-	corpus    bool
-	cratesHub string
+	corpus     bool
+	moduleSrcs bool
+	cratesHub  string
 }
 
 type targetImports struct {
@@ -134,16 +138,18 @@ func (l *rustLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 }
 
 func (*rustLang) KnownDirectives() []string {
-	return []string{"dx_ignore_import", corpusDirective, cratesHubDirective}
+	return []string{"dx_ignore_import", corpusDirective, moduleSrcsDirective, cratesHubDirective}
 }
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	common.ConfigureExcludes(c, rel, file)
 	corpus := false
+	moduleSrcs := false
 	cratesHub := ""
 	if raw, ok := c.Exts[languageName]; ok {
 		parent := raw.(*rustConfig)
 		corpus = parent.corpus
+		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
 	}
 	if file != nil {
@@ -156,14 +162,17 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 				cratesHub = directive.Value
 				continue
 			}
-			if directive.Key == corpusDirective {
+			if directive.Key == corpusDirective || directive.Key == moduleSrcsDirective {
 				enabled, err := common.ParseBoolDirective(directive.Value)
 				if err != nil {
-					l.fail(common.InPackage(rel), "rust: malformed # gazelle:%s: %v", corpusDirective, err)
+					l.fail(common.InPackage(rel), "rust: malformed # gazelle:%s: %v", directive.Key, err)
 					continue
 				}
-				corpus = enabled
-				continue
+				if directive.Key == corpusDirective {
+					corpus = enabled
+				} else {
+					moduleSrcs = enabled
+				}
 			}
 		}
 	}
@@ -173,7 +182,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, cratesHub: cratesHub}
+	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub}
 }
 
 func corpusEnabled(c *config.Config) bool {
@@ -182,6 +191,11 @@ func corpusEnabled(c *config.Config) bool {
 	}
 	cfg, ok := c.Exts[languageName].(*rustConfig)
 	return ok && cfg.corpus
+}
+
+func moduleSrcsEnabled(c *config.Config) bool {
+	cfg, ok := c.Exts[languageName].(*rustConfig)
+	return ok && cfg.moduleSrcs
 }
 
 func cratesHub(c *config.Config) string {
@@ -205,7 +219,7 @@ func (l *rustLang) AfterResolvingDeps(context.Context) {
 
 func (*rustLang) Name() string { return languageName }
 
-func (*rustLang) Kinds() map[string]rule.KindInfo { return rustKinds }
+func (*rustLang) Kinds() map[string]rule.KindInfo { return registeredKinds }
 
 func (*rustLang) Loads() []rule.LoadInfo {
 	return rustLoads("rules_dx")
@@ -224,6 +238,7 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{binaryKind, libraryKind, testKind, benchmarkKind, procMacroKind, sharedKind, staticKind}},
 		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{scriptKind}},
 		corpusLoads(rulesRepo),
+		moduleSrcsLoads(),
 	}
 }
 
@@ -293,7 +308,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	if !cargo && args.File == nil && ownedByAncestorCrate(args.Config, args.Rel) {
 		return l.finish(args, nil, rulesDxEdition, language.GenerateResult{})
 	}
-	walked, err := sourceFiles(args.Config, args.Rel, func(match func(src string) bool) bool { return common.Lists(args.File, l.Kinds(), match) })
+	walked, err := sourceFiles(args.Config, args.Rel, func(match func(src string) bool) bool { return common.Lists(args.File, rustKinds, match) })
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -443,6 +458,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	if corpusEnabled(args.Config) {
 		corpus = planCorpus(args, hasOtherGen)
 		l.errors = append(l.errors, corpus.errs...)
+	}
+	if moduleSrcsEnabled(args.Config) {
+		corpus.gen = append(corpus.gen, planModuleSrcs(args, append(result.Gen, corpus.gen...))...)
 	}
 	result.Gen = append(result.Gen, corpus.gen...)
 	for range corpus.gen {

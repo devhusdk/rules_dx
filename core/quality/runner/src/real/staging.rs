@@ -8,7 +8,7 @@ use super::{
     StagedScratch, execution, missing_base, parent_rel, write_all,
 };
 
-pub(super) const BASE_TOOLS: &[&str] = &[
+pub(crate) const BASE_TOOLS: &[&str] = &[
     "bicep",
     "biome",
     "checkmake",
@@ -62,10 +62,10 @@ pub(super) struct ScalafixClasspath {
 impl RealBackend {
     pub(super) fn ansible_collection_dirs(
         tool_id: &str,
-        tool: &RealTool,
+        staged: &[&str],
         scratch: &Scratch,
     ) -> Result<Vec<PathBuf>, RunnerError> {
-        let roots = ansible_collections_roots(tool.tool_files.iter().map(|entry| entry.0.as_str()))
+        let roots = ansible_collections_roots(staged.iter().copied())
             .map_err(|detail| execution(tool_id, detail))?;
         roots
             .iter()

@@ -1,16 +1,6 @@
 use super::super::real_fixtures::*;
 use super::super::*;
 
-pub(super) fn fake_check(ok: bool, message: &str) -> io::Result<()> {
-    if ok {
-        Ok(())
-    } else {
-        Err(io::Error::other(message))
-    }
-}
-
-pub(super) type SpawnLog = std::sync::Mutex<Vec<(bool, PathBuf, usize)>>;
-
 pub(super) fn file_args(argv: &[OsString], extension: &str) -> Vec<PathBuf> {
     argv.iter()
         .skip(1)
@@ -42,9 +32,4 @@ pub(super) fn ok_output(code: i32, stdout: String) -> io::Result<ChildOutput> {
         stdout: stdout.into_bytes(),
         stderr: Vec::new(),
     })
-}
-
-pub(super) fn read_text(path: &Path) -> String {
-    use std::fs;
-    fs::read_to_string(path).expect("ignore file")
 }

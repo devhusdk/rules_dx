@@ -129,6 +129,7 @@ rust_test(
     name = "unwind_test",
     size = "small",
     srcs = ["unwind_test.rs"],
+    crate_root = "unwind_test.rs",
 )
 
 rust_test(

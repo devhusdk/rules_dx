@@ -54,7 +54,9 @@ compile_failures_test(
 
 rust_test(
     name = "diagnostics_test",
+    size = "small",
     srcs = ["diagnostics_test.rs"],
+    crate_root = "diagnostics_test.rs",
     data = [
         "clean.jl",
         "julia_rlocationpath.txt",

@@ -1,6 +1,14 @@
 use super::RuleGraph;
+use alloc::sync::Arc;
 use dx_path::label::{Label, Repo};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+fn users_in<'graph>(
+    edges: &'graph HashMap<String, Vec<Arc<str>>>,
+    rule: &str,
+) -> impl Iterator<Item = &'graph Arc<str>> {
+    edges.get(rule).into_iter().flatten()
+}
 
 impl RuleGraph {
     fn direct_users<'a>(&'a self, rules: &HashSet<&str>) -> HashSet<&'a str> {
@@ -69,6 +77,35 @@ impl RuleGraph {
             let chosen = if direct.is_empty() { fixtures } else { direct };
             owners.extend(chosen.into_iter().map(str::to_owned));
         }
+        owners.sort();
+        owners.dedup();
+        owners
+    }
+
+    pub(crate) fn with_source_users(&self, mut owners: Vec<String>) -> Vec<String> {
+        let mut pending: Vec<(&str, bool)> =
+            owners.iter().map(|owner| (owner.as_str(), false)).collect();
+        let mut seen: HashSet<(&str, bool)> = HashSet::new();
+        while let Some((rule, compiles)) = pending.pop() {
+            if !seen.insert((rule, compiles)) {
+                continue;
+            }
+            pending.extend(users_in(&self.source_users, rule).map(|user| (&**user, true)));
+            pending.extend(users_in(&self.upstream_users, rule).map(|user| (&**user, compiles)));
+            pending.extend(
+                users_in(&self.users, rule)
+                    .filter(|user| self.is_kind(user, "alias"))
+                    .map(|user| (&**user, compiles)),
+            );
+        }
+        let reached: HashSet<&str> = seen
+            .into_iter()
+            .filter_map(|(rule, compiles)| compiles.then_some(rule))
+            .collect();
+        let found = self.keep(reached, |rule| {
+            !self.manual.contains(rule) && !self.is_kind(rule, "alias")
+        });
+        owners.extend(found);
         owners.sort();
         owners.dedup();
         owners

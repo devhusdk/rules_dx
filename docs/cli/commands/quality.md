@@ -60,7 +60,8 @@ dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options .
 
 A scope is a Bazel target, a pattern, a file or a directory. A target is something Bazel can build, named by a label such as `//cli:dx`. A pattern such as `//cli/...` means every target under `cli`. With no scope, the commands run on `//...`, the whole workspace.
 
-- A file checks the targets that use it. dx reports the findings of those targets in all of their files, and `--apply` fixes them too.
+- A file checks the targets in its own package that use it, and the targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports the findings of all these targets in all of their files, and `--apply` fixes them too.
+- When none of these targets checks the file, dx warns with `files_unchecked` and names `dx check //...`.
 - A file that no target uses exits `2`.
 - Targets that do not fit the target platform are skipped.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.

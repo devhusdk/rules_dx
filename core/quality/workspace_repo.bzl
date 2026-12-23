@@ -86,9 +86,20 @@ def _values(syntax, value):
     inner, closed, _ = value[1:].partition(quote)
     return [inner] if closed else []
 
+def _json_paths(key, text):
+    config = json.decode(text, default = None)
+    value = config.get(key) if type(config) == "dict" else None
+    return [
+        item
+        for item in (value if type(value) == "list" else [value])
+        if type(item) == "string" and (item.startswith(".") or item.endswith(".json") or item.endswith(".jsonc"))
+    ]
+
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>` or `ini:<key>` reference spec in a config file; TOML keys count above the first table."""
+    """Lists the values of a `toml:<key>`, `ini:<key>` or `json:<key>` reference spec in a config file; TOML keys count above the first table, JSON values that name a package do not count."""
     syntax, _, key = spec.partition(":")
+    if syntax == "json":
+        return _json_paths(key, text)
     found = []
     for line in text.splitlines():
         line = line.strip()

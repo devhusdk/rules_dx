@@ -51,6 +51,12 @@ struct Pin {
 
 type Pins = BTreeMap<String, Pin>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PinFile {
+    tools: Pins,
+    urls: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Release {
     assets: BTreeSet<String>,
@@ -97,11 +103,22 @@ fn parse_registry(text: &str) -> Result<Vec<Asset>, String> {
         .collect()
 }
 
-fn parse_pins(text: &str) -> Result<Pins, String> {
+fn parse_pins(text: &str) -> Result<PinFile, String> {
     let bad = |what: &str| format!("{PINS}: {what}");
     let value: Value = serde_json::from_str(text).map_err(|err| bad(&err.to_string()))?;
-    let tools = value.as_object().ok_or_else(|| bad("not an object"))?;
-    tools
+    let urls = value
+        .get("urls")
+        .and_then(Value::as_array)
+        .and_then(|urls| {
+            urls.iter()
+                .map(|url| url.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| bad("urls is not a list of strings"))?;
+    let tools = value
+        .get("tools")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad("tools is not an object"))?
         .iter()
         .map(|(tool, entry)| {
             let release = entry.get("release").and_then(Value::as_str);
@@ -129,11 +146,13 @@ fn parse_pins(text: &str) -> Result<Pins, String> {
                 },
             ))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(PinFile { tools, urls })
 }
 
-fn render_pins(pins: &Pins) -> String {
+fn render_pins(pins: &PinFile) -> String {
     let tools: Map<String, Value> = pins
+        .tools
         .iter()
         .map(|(tool, pin)| {
             let sha256: Map<String, Value> = pin
@@ -150,7 +169,11 @@ fn render_pins(pins: &Pins) -> String {
             (tool.clone(), Value::Object(entry))
         })
         .collect();
-    let text = serde_json::to_string_pretty(&Value::Object(tools)).unwrap_or_default();
+    let file = Map::from_iter([
+        ("tools".to_owned(), Value::Object(tools)),
+        ("urls".to_owned(), Value::from(pins.urls.clone())),
+    ]);
+    let text = serde_json::to_string_pretty(&Value::Object(file)).unwrap_or_default();
     format!("{text}\n")
 }
 
@@ -356,7 +379,12 @@ fn publish(gh: &mut dyn GitHub, pins: &Pins, target: &str) -> Result<Vec<String>
 fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
     let mut referenced = BTreeSet::new();
     for text in gh.open_pins()? {
-        referenced.extend(parse_pins(&text)?.into_values().map(|pin| pin.release));
+        referenced.extend(
+            parse_pins(&text)?
+                .tools
+                .into_values()
+                .map(|pin| pin.release),
+        );
     }
     let mut deleted = Vec::new();
     for (tag, release) in gh.releases()? {
@@ -607,7 +635,7 @@ fn required<'a>(options: &BTreeMap<&str, &'a str>, name: &str) -> Result<&'a str
         .ok_or_else(|| format!("missing --{name}\n{USAGE}"))
 }
 
-fn read_pins() -> Result<Pins, String> {
+fn read_pins() -> Result<PinFile, String> {
     parse_pins(&fs::read_to_string(PINS).map_err(|err| format!("{PINS}: {err}"))?)
 }
 
@@ -624,25 +652,31 @@ fn run(args: &[String]) -> Result<String, String> {
         "upload" => {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let notes = built_for(required(&options, "built-for")?);
+            let mut pins = read_pins()?;
             let mut gh = github()?;
             upload(&mut gh, &built, &notes)?;
-            fs::write(PINS, render_pins(&built.pins)).map_err(|err| format!("{PINS}: {err}"))?;
+            pins.tools = built.pins;
+            fs::write(PINS, render_pins(&pins)).map_err(|err| format!("{PINS}: {err}"))?;
             let pushed = match options.get("push") {
                 Some(branch) => push(Path::new("."), branch)?,
                 None => false,
             };
             let published = match options.get("publish") {
-                Some(target) => publish(&mut gh, &built.pins, target)?,
+                Some(target) => publish(&mut gh, &pins.tools, target)?,
                 None => Vec::new(),
             };
             Ok(format!(
                 "pinned {} tools; pushed new pins: {pushed}; published: {}",
-                built.pins.len(),
+                pins.tools.len(),
                 published.join(" ")
             ))
         }
         "publish" => {
-            let published = publish(&mut github()?, &read_pins()?, required(&options, "target")?)?;
+            let published = publish(
+                &mut github()?,
+                &read_pins()?.tools,
+                required(&options, "target")?,
+            )?;
             Ok(format!("published: {}", published.join(" ")))
         }
         "prune" => {
@@ -655,7 +689,7 @@ fn run(args: &[String]) -> Result<String, String> {
         "verify" => {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let manifest = required(&options, "manifest")?;
-            let subjects = verify(&registry, &built, &read_pins()?)?;
+            let subjects = verify(&registry, &built, &read_pins()?.tools)?;
             fs::write(manifest, subjects).map_err(|err| format!("{manifest}: {err}"))?;
             Ok(format!(
                 "the rebuild matches every pin of {PINS}; wrote {manifest}"

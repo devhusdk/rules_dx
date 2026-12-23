@@ -5,12 +5,17 @@ extern crate alloc;
 use alloc::collections::BTreeSet;
 use core::mem;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use dx_path::host::Os;
-use dx_path::state::PRESET;
+use dx_path::state::{PRESET, USER_BAZELRC};
 
 pub const MAX_IMPORT_DEPTH: usize = 16;
+
+pub const REGISTRY_FLAG: &str = "--registry";
+
+pub const CENTRAL_REGISTRY_LINE: &str = "common --registry=https://bcr.bazel.build";
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
@@ -84,6 +89,7 @@ fn levels(command: &str) -> &'static [&'static [&'static str]] {
         "test" => &[&["common", "always"], &["build"], &["test"]],
         "coverage" => &[&["common", "always"], &["build"], &["test"], &["coverage"]],
         "run" => &[&["common", "always"], &["build"], &["run"]],
+        "mod" => &[&["common", "always"], &["mod"]],
         _ => &[&["common", "always"], &["build"]],
     }
 }
@@ -150,6 +156,24 @@ pub fn load_rc(
         load(&path, workspace, read_file, false, &mut seen, 0, &mut lines);
     }
     lines
+}
+
+#[must_use]
+#[inline]
+pub fn own_rc(
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    git_ignores: &dyn Fn(&Path) -> bool,
+) -> Vec<Line> {
+    let root_rc = workspace.join(".bazelrc");
+    let read_own = |path: &Path| {
+        let own = path == root_rc
+            || (path.starts_with(workspace)
+                && path.file_name() != Some(OsStr::new(USER_BAZELRC))
+                && !git_ignores(path));
+        own.then(|| read_file(path)).flatten()
+    };
+    load_rc(&|_| None, workspace, &read_own, false, &[])
 }
 
 #[must_use]

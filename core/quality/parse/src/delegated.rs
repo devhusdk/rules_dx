@@ -1,4 +1,5 @@
 use super::{Batch, Failure, failure, place};
+use crate::clippy_fixes::ClippyFixes;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
@@ -179,6 +180,7 @@ pub fn diagnose(
     planned: &UpstreamReports,
     files: &BTreeMap<String, String>,
     scratch: &Scratch,
+    clippy_fixes: &ClippyFixes,
 ) -> Result<Vec<Diagnostic>, Failure> {
     let tool_files = planned
         .files
@@ -218,7 +220,7 @@ pub fn diagnose(
         subject: None,
         texts: &texts,
     };
-    let found = findings(tool_id, capability, &upstream, &batch)?;
+    let found = findings(tool_id, capability, &upstream, &batch, clippy_fixes)?;
     let mut diagnostics = place(tool_id, &found, &pairs, files)?;
     diagnostics.extend(build_dep_diagnostics(tool_id, &upstream)?);
     Ok(diagnostics)
@@ -239,6 +241,7 @@ pub fn findings(
     capability: &str,
     upstream: &Upstream<'_>,
     batch: &Batch<'_>,
+    clippy_fixes: &ClippyFixes,
 ) -> Result<Vec<FileFinding>, Failure> {
     let rels = batch.rels;
     let compile_check = |parse: LogParser| {
@@ -269,7 +272,7 @@ pub fn findings(
             supplied(tool_id, upstream)?;
             upstream.each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels))
         }
-        "clippy" => clippy(tool_id, upstream, rels),
+        "clippy" => clippy(tool_id, upstream, rels).map(|found| clippy_fixes.remaining(found)),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
         "deadnix" => upstream.each(tool_id, |bytes| parse_deadnix(bytes, &[], Some(0i32), rels)),
         "djlint" if capability != "format" => {

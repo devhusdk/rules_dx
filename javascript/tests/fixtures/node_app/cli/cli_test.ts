@@ -11,6 +11,9 @@ const PACKAGES = JSON.stringify([
 	{ name: "edge", versions: ["0.1.0-alpha.1"] },
 ]);
 
+const UNREADABLE = 3;
+const NOT_FOUND = 4;
+
 interface Run {
 	code: number;
 	out: string[];
@@ -78,18 +81,18 @@ test("usage mistakes exit 2", () => {
 });
 
 test("missing data exits 3 or 4", () => {
-	expect(exec(["list"], new Error("gone")).code).toBe(3);
+	expect(exec(["list"], new Error("gone")).code).toBe(UNREADABLE);
 	expect(exec(["list"], "nope").err).toEqual([
 		"registry: registry file is not valid JSON",
 	]);
 	expect(exec(["latest", "absent"]).err).toEqual([
 		"registry: no package absent",
 	]);
-	expect(exec(["latest", "absent"]).code).toBe(4);
-	expect(exec(["latest", "edge"]).code).toBe(4);
-	expect(exec(["next", "edge", "patch"]).code).toBe(4);
+	expect(exec(["latest", "absent"]).code).toBe(NOT_FOUND);
+	expect(exec(["latest", "edge"]).code).toBe(NOT_FOUND);
+	expect(exec(["next", "edge", "patch"]).code).toBe(NOT_FOUND);
 	const noMatch = exec(["satisfy", "core", ">=9.0.0"]);
-	expect(noMatch.code).toBe(4);
+	expect(noMatch.code).toBe(NOT_FOUND);
 	expect(noMatch.err).toEqual([
 		"registry: no version of core satisfies >=9.0.0",
 	]);

@@ -1,3 +1,5 @@
+use crate::clippy_fixes::ClippyFixes;
+use crate::delegated::Upstream;
 use crate::outcome::{FileInput, RunnerError, StageSpec, assemble, stage_subset, validate_request};
 use crate::{Failure, delegated, diagnose};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -11,6 +13,12 @@ use std::path::{Path, PathBuf};
 
 pub type Converged = (BTreeMap<String, String>, u32, Convergence);
 
+pub type SessionInputs<'input> = (
+    &'input [FileInput],
+    &'input [FileInput],
+    &'input [FileInput],
+);
+
 #[derive(Debug, Clone, Copy)]
 pub struct StageCall<'call> {
     pub files: &'call BTreeMap<String, String>,
@@ -23,6 +31,7 @@ pub struct StageCall<'call> {
 
 #[derive(Debug)]
 pub struct ParseSession<'plan> {
+    clippy_fixes: RefCell<ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
     plan: &'plan ParsePlan,
     scratch_parent: &'plan Path,
@@ -31,6 +40,38 @@ pub struct ParseSession<'plan> {
 }
 
 impl<'plan> ParseSession<'plan> {
+    fn apply_clippy_fixes(
+        &self,
+        initial: &BTreeMap<String, String>,
+        unsafe_fixes: bool,
+    ) -> Result<Converged, RunnerError> {
+        let mut terminal = initial.clone();
+        for stage in &self.plan.stages {
+            let Some(planned) = stage
+                .upstream
+                .as_ref()
+                .filter(|_| stage.tool == "clippy" && self.plan.capability != "typecheck")
+            else {
+                continue;
+            };
+            let paths: Vec<PathBuf> = planned.reports.iter().map(PathBuf::from).collect();
+            let targets: BTreeSet<String> = stage.files.iter().cloned().collect();
+            let fixed = Upstream::read(&stage.tool, &paths, &[])
+                .and_then(|upstream| {
+                    self.clippy_fixes.borrow_mut().apply(
+                        &upstream,
+                        &terminal,
+                        &targets.into_iter().collect::<Vec<_>>(),
+                        unsafe_fixes,
+                    )
+                })
+                .map_err(failed)?;
+            terminal.extend(fixed);
+        }
+        let rounds = if terminal == *initial { 1 } else { 2 };
+        Ok((terminal, rounds, Convergence::Stable))
+    }
+
     fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {
         let scratch = Scratch::create(self.scratch_parent)
             .map_err(|err| execution(tool_id, format!("scratch: {err}")))?;
@@ -60,12 +101,9 @@ impl<'plan> ParseSession<'plan> {
 
     #[inline]
     #[must_use]
-    pub const fn new(
-        plan: &'plan ParsePlan,
-        shard: &'plan str,
-        scratch_parent: &'plan Path,
-    ) -> Self {
+    pub fn new(plan: &'plan ParsePlan, shard: &'plan str, scratch_parent: &'plan Path) -> Self {
         Self {
+            clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
             plan,
             scratch_parent,
@@ -113,6 +151,7 @@ impl<'plan> ParseSession<'plan> {
             reports,
             call.files,
             &scratch,
+            &self.clippy_fixes.borrow(),
         )
         .map_err(failed)?;
         cleaned(tool_id, scratch, diagnostics)
@@ -121,11 +160,40 @@ impl<'plan> ParseSession<'plan> {
     #[inline]
     pub fn run(
         &self,
-        inputs: (&[FileInput], &[FileInput], &[FileInput]),
+        inputs: SessionInputs<'_>,
         converged: Converged,
         runs: Vec<Run>,
     ) -> Result<QualityResult, RunnerError> {
         let (changed, rounds, convergence) = converged;
+        self.run_with(inputs, runs, |initial| {
+            let mut terminal = initial.clone();
+            for (path, text) in changed {
+                if !terminal.contains_key(&path) {
+                    return Err(RunnerError::MissingFile { path });
+                }
+                let _unused = terminal.insert(path, text);
+            }
+            Ok((terminal, rounds, convergence))
+        })
+    }
+
+    #[inline]
+    pub fn run_upstream(
+        &self,
+        inputs: SessionInputs<'_>,
+        unsafe_fixes: bool,
+    ) -> Result<QualityResult, RunnerError> {
+        self.run_with(inputs, Vec::new(), |initial| {
+            self.apply_clippy_fixes(initial, unsafe_fixes)
+        })
+    }
+
+    fn run_with(
+        &self,
+        inputs: SessionInputs<'_>,
+        runs: Vec<Run>,
+        converge: impl FnOnce(&BTreeMap<String, String>) -> Result<Converged, RunnerError>,
+    ) -> Result<QualityResult, RunnerError> {
         let stages: Vec<StageSpec> = self
             .plan
             .stages
@@ -143,16 +211,7 @@ impl<'plan> ParseSession<'plan> {
             &stages,
             inputs,
             |_tool| true,
-            |initial, _known| {
-                let mut terminal = initial.clone();
-                for (path, text) in changed {
-                    if !terminal.contains_key(&path) {
-                        return Err(RunnerError::MissingFile { path });
-                    }
-                    let _unused = terminal.insert(path, text);
-                }
-                Ok((terminal, rounds, convergence))
-            },
+            |initial, _known| converge(initial),
             |call| {
                 let planned = self.plan.stages.get(call.index).ok_or_else(|| {
                     execution(

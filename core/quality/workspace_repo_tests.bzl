@@ -107,6 +107,20 @@ def workspace_repo_unit_tests(name):
                 ["styles", "more"],
             ),
             expect_equal(
+                "JSON references are a string or a list and leave out packages",
+                [
+                    referenced_paths("json:extends", text)
+                    for text in [
+                        "{\"extends\": \"./configs/base.json\"}",
+                        "{\"extends\": [\"configs/base.jsonc\", \"@acme/biome\", \"../up\"]}",
+                        "{\"extends\": \"//\"}",
+                        "{\"files\": {\"extends\": \"./nested.json\"}}",
+                        "not json",
+                    ]
+                ],
+                [["./configs/base.json"], ["configs/base.jsonc", "../up"], [], [], []],
+            ),
+            expect_equal(
                 "references resolve from the workspace root and never leave it",
                 [normalized(value) for value in ["./a//b/../c.toml", "a\\b.toml", "../up.toml", "/abs.toml", "C:/abs.toml", "."]],
                 ["a/c.toml", "a/b.toml", None, None, None, None],

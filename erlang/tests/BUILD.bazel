@@ -8,8 +8,8 @@ load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_nif_min_os_test", "erlang_wrapper_contract_tests")
 load(":elixirc_logs.bzl", "elixirc_logs")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
-load(":warnings_path_mapping_tests.bzl", "elixirc_path_mapping_test", "erlc_path_mapping_test")
 load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
+load(":warnings_path_mapping_tests.bzl", "elixirc_path_mapping_test", "erlc_path_mapping_test")
 
 package(default_visibility = ["//visibility:private"])
 

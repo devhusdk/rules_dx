@@ -618,6 +618,7 @@ rust_test(
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
+        "//tools/prebuilt:release_repo.sh",
         "//tools/prebuilt:resolve.sh",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},

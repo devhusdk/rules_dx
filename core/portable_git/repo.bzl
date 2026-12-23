@@ -10,6 +10,7 @@ visibility("private")
 _ARCHIVE = "git.7z.exe"
 
 _PATHS = [
+    "cmd/git.exe",
     "etc/fstab",
     "etc/gitconfig",
     "usr/bin/msys-2.0.dll",

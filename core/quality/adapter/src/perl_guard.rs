@@ -1,6 +1,6 @@
-use quality_finding::common::FileFinding;
+use quality_finding::common::{FileFinding, finding};
 
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "perlcritic";
 
@@ -45,7 +45,7 @@ pub fn perl_guard(file: &str, source: &str) -> Vec<FileFinding> {
         }
         let (code, comment) = split_comment(text);
         if comment.is_some_and(reasonless_no_critic) {
-            findings.push(finding(
+            findings.push(guard_finding(
                 file,
                 line,
                 code.len(),
@@ -65,7 +65,7 @@ pub fn perl_guard(file: &str, source: &str) -> Vec<FileFinding> {
                 };
                 used.args.push_str(args);
                 if !fatal_all(&used.args) {
-                    findings.push(finding(
+                    findings.push(guard_finding(
                         file,
                         used.line,
                         used.column,
@@ -178,25 +178,20 @@ fn is_word(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_'
 }
 
-fn finding(file: &str, line: usize, column: usize, rule: &str, message: &str) -> FileFinding {
+fn guard_finding(file: &str, line: usize, column: usize, rule: &str, message: &str) -> FileFinding {
     let one_based = |index: usize| u64::try_from(index).unwrap_or(u64::MAX - 1) + 1;
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.to_owned(),
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                column: one_based(column),
-                line: one_based(line),
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
+    finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        ToolSeverity::Error,
+        TextPosition {
+            column: one_based(column),
+            line: one_based(line),
         },
-    }
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[cfg(test)]

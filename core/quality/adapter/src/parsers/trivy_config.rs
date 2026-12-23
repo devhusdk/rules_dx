@@ -1,5 +1,6 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
-use crate::{ColumnEncoding, Finding, RelatedLocation, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, json_text, known_spelled};
+use super::trivy::{entries, report, severity, text};
+use crate::{ColumnEncoding, Finding, RelatedLocation, TextPosition};
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -9,14 +10,6 @@ const TOOL: &str = "trivy_config";
 pub struct Reported {
     pub calls: Vec<Result<RelatedLocation, ParseError>>,
     pub found: FileFinding,
-}
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .filter(|text| !text.is_empty())
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
 fn span(place: Option<&serde_json::Value>) -> (TextPosition, Option<TextPosition>) {
@@ -34,13 +27,13 @@ fn span(place: Option<&serde_json::Value>) -> (TextPosition, Option<TextPosition
 }
 
 fn module_call(occurrence: &serde_json::Value) -> Result<Option<RelatedLocation>, ParseError> {
-    if !text(occurrence, "Resource")?.starts_with("module.") {
+    if !text(TOOL, occurrence, "Resource")?.starts_with("module.") {
         return Ok(None);
     }
     let (start, end) = span(occurrence.get("Location"));
     Ok(Some(RelatedLocation {
         end,
-        file: text(occurrence, "Filename")?.to_owned(),
+        file: text(TOOL, occurrence, "Filename")?.to_owned(),
         start,
     }))
 }
@@ -94,52 +87,17 @@ fn parse_report(
     code: Option<i32>,
     file_of: impl Fn(&str) -> Result<String, ParseError>,
 ) -> Result<Vec<Reported>, ParseError> {
-    if code != Some(0i32) {
-        return Err(ParseError::shape(
-            TOOL,
-            format!(
-                "exit {}: {}",
-                code_name(code),
-                String::from_utf8_lossy(stderr).trim()
-            ),
-        ));
-    }
-    let report: serde_json::Value =
-        serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            detail: err.to_string(),
-            tool: TOOL,
-        })?;
-    let results = match report.get("Results") {
-        None | Some(&serde_json::Value::Null) => return Ok(Vec::new()),
-        Some(results) => results
-            .as_array()
-            .ok_or_else(|| ParseError::shape(TOOL, "Results is not an array"))?,
-    };
+    let report = report(TOOL, stdout, stderr, code)?;
+    let results = entries(TOOL, &report, "Results")?.unwrap_or_default();
     let mut findings = Vec::new();
     for result in results {
-        let target = result
-            .get("Target")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| ParseError::shape(TOOL, "missing Target"))?;
-        let misconfigurations = match result.get("Misconfigurations") {
-            None | Some(&serde_json::Value::Null) => continue,
-            Some(list) => list
-                .as_array()
-                .ok_or_else(|| ParseError::shape(TOOL, "Misconfigurations is not an array"))?,
+        let target = json_text(TOOL, result, "Target")?;
+        let Some(misconfigurations) = entries(TOOL, result, "Misconfigurations")? else {
+            continue;
         };
         let file = file_of(target)?;
         for entry in misconfigurations {
-            let severity = match text(entry, "Severity")? {
-                "CRITICAL" | "HIGH" => ToolSeverity::Error,
-                "MEDIUM" => ToolSeverity::Warning,
-                "LOW" | "UNKNOWN" => ToolSeverity::Info,
-                other => {
-                    return Err(ParseError::shape(
-                        TOOL,
-                        format!("unknown severity {other:?}"),
-                    ));
-                }
-            };
+            let severity = severity(TOOL, entry)?;
             let cause = entry.get("CauseMetadata");
             let (start, end) = span(cause);
             findings.push(Reported {
@@ -148,8 +106,8 @@ fn parse_report(
                     file: file.clone(),
                     finding: Finding {
                         tool_id: TOOL.to_owned(),
-                        rule_id: text(entry, "ID")?.to_owned(),
-                        message: text(entry, "Title")?.trim().to_owned(),
+                        rule_id: text(TOOL, entry, "ID")?.to_owned(),
+                        message: text(TOOL, entry, "Title")?.trim().to_owned(),
                         severity,
                         start,
                         end,
@@ -167,7 +125,7 @@ fn parse_report(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Place;
+    use crate::{Place, ToolSeverity};
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
 

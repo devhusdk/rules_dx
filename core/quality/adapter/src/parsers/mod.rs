@@ -83,6 +83,7 @@ pub mod terraform_validate;
 pub mod tflint;
 pub mod thrift;
 pub mod topiary;
+mod trivy;
 pub mod trivy_config;
 pub mod trivy_image_config;
 pub mod weeder;

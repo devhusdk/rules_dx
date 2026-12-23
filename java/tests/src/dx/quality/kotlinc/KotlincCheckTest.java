@@ -47,13 +47,22 @@ public final class KotlincCheckTest {
   private static void inputsAreReleased(final Path dir) throws IOException {
     final Path held = dir.resolve("held");
     final Path source =
-        write(held, "Held.kt", "annotation class Open\n@Open class Held\nclass Kept : Held()\n");
+        write(
+            held,
+            "Held.kt",
+            """
+            annotation class Open
+            @Open class Held
+            class Kept : Held()
+            val used = org.jetbrains.kotlin.allopen.AllOpenPluginNames.PLUGIN_ID
+            """);
     HeldInputs.releasedBy(
         KotlincCheck::check,
         held,
         with(
             List.of(
                 SOURCE + source,
+                "classpath=" + CompilerChecks.runfile("ALLOPEN_JAR"),
                 "plugin=" + CompilerChecks.runfile("ALLOPEN_JAR"),
                 "pluginopt=plugin:org.jetbrains.kotlin.allopen:annotation=Open"),
             COMPILER));

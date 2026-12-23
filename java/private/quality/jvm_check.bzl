@@ -95,22 +95,14 @@ def jvm_check_args(target, ctx, tool, sources, srcjars, classpath):
     args.add_all(classpath, format_each = "classpath=%s")
     return (log, args)
 
-def run_jvm_check(ctx, tool, log, args, inputs, compiler = depset(), compiler_jar = None):
-    """Runs the check worker of one JVM compiler; its attribute is `_<tool>_check`.
-
-    The worker loads the compiler from the jars among the compiler files, those compiler_jar
-    returns a path for when it is set, and keeps them open between requests. The files are tools
-    of the action: Bazel deletes the other inputs of a worker before its next request, and Windows
-    deletes no open file.
-    """
-    args.add_all(compiler, map_each = compiler_jar, format_each = "compiler=%s")
+def run_jvm_check(ctx, tool, log, args, inputs):
+    """Runs the check worker of one JVM compiler; its attribute is `_<tool>_check`."""
     ctx.actions.run(
         mnemonic = tool.capitalize() + "Check",
         progress_message = tool + " check %{label}",
         executable = getattr(ctx.attr, "_%s_check" % tool).files_to_run,
         arguments = [args],
         inputs = inputs,
-        tools = [compiler],
         outputs = [log],
         execution_requirements = _JVM_CHECK_WORKER,
         resource_set = dx_heavy_resources,

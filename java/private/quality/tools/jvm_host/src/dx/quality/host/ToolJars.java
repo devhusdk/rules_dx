@@ -4,14 +4,11 @@ import dx.quality.worker.Request;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -19,7 +16,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Writes a tool's jars for the host, with every call of {@link System#exit} bound to {@link
- * ExitCall#throwExit} and every file, jar and class loader it opens closed when its run ends.
+ * ExitCall#throwExit} and every {@link FileInputStream} it creates or extends made a {@link
+ * ToolFile}.
  */
 public final class ToolJars {
   /** The signature files of a jar, which no longer match once a class of it changes. */
@@ -105,22 +103,12 @@ public final class ToolJars {
 
   private static byte[] rebound(final byte[] bytes) throws IOException {
     return ClassFile.rebound(
-        closing(bytes), "java/lang/System", "exit", "(I)V", internal(ExitCall.class), "throwExit");
-  }
-
-  /** The class file {@code bytes}, with what it opens closed when the run ends. */
-  static byte[] closing(final byte[] bytes) throws IOException {
-    byte[] moved = bytes;
-    final Map<Class<?>, Class<?>> closing =
-        Map.of(
-            FileInputStream.class, ToolFile.class,
-            JarFile.class, ToolJar.class,
-            URLClassLoader.class, ToolLoader.class,
-            ZipFile.class, ToolZip.class);
-    for (final Map.Entry<Class<?>, Class<?>> closed : closing.entrySet()) {
-      moved = Creations.moved(moved, internal(closed.getKey()), internal(closed.getValue()));
-    }
-    return moved;
+        Creations.moved(bytes, internal(FileInputStream.class), internal(ToolFile.class)),
+        "java/lang/System",
+        "exit",
+        "(I)V",
+        internal(ExitCall.class),
+        "throwExit");
   }
 
   /** The name of {@code type} as class files spell it. */

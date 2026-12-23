@@ -171,6 +171,7 @@ def _scalac_check(target, ctx, attrs):
     analyzer_jars = analyzer.jars if analyzer else depset()
 
     (log, args) = jvm_check_args(target, ctx, "scalac", sources, srcjars, classpath)
+    args.add_all(jars.compiler, format_each = "compiler=%s")
     args.add_all(plugin_jars, format_each = "plugin=%s")
     args.add_all(wart_jars, format_each = "plugin=%s")
     args.add_all(wart_files, format_each = "warts=%s")
@@ -178,7 +179,7 @@ def _scalac_check(target, ctx, attrs):
     args.add_all(options, format_each = "scalacopt=%s")
     if analyzer:
         _add_analyzer_options(args, analyzer)
-    run_jvm_check(ctx, "scalac", log, args, depset(sources + srcjars + wart_files, transitive = [classpath, plugin_jars, wart_jars, analyzer_jars]), compiler = jars.compiler)
+    run_jvm_check(ctx, "scalac", log, args, depset(sources + srcjars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, wart_jars, analyzer_jars]))
     unused_deps = [unused_deps_map(target, ctx, attrs, [library])] if analyzer and "dx-keep" not in attrs.tags else []
     return [JvmCheckInfo(log = log, tool = "scalac", unused_deps = unused_deps)]
 

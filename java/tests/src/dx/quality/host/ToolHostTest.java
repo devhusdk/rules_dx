@@ -1,5 +1,6 @@
 package dx.quality.host;
 
+import dx.quality.worker.JarCopies;
 import dx.quality.worker.Request;
 import dx.quality.worker.Worker;
 import java.io.ByteArrayInputStream;
@@ -106,14 +107,6 @@ public final class ToolHostTest {
         closedOnce.toString());
     Files.delete(source);
 
-    final HostedTool archives = HostedTool.of("dx.quality.host.FixtureTool.archives", List.of(jar));
-    run(archives, jar);
-    final Ran again = run(archives, jar);
-    expect(
-        again.stdout().equals("[] 3"),
-        "an archive or a class loader a run leaves open is closed at its end",
-        again.toString());
-
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));
     final Ran once = run(leaky, "set");
     final Ran twice = run(leaky, "set");
@@ -151,6 +144,7 @@ public final class ToolHostTest {
         new ByteArrayInputStream(calls.getBytes(StandardCharsets.UTF_8)),
         answers,
         tools,
+        JarCopies.none(),
         new CompletableFuture<>());
     final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n" + "ran 0 10 0\nelse/where";
     final String answered = answers.toString(StandardCharsets.UTF_8);

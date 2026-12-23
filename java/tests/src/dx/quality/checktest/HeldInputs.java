@@ -3,17 +3,19 @@ package dx.quality.checktest;
 import static dx.quality.checktest.CheckTestSupport.EXIT_OK;
 import static dx.quality.checktest.CheckTestSupport.expect;
 
+import dx.quality.worker.JarCopies;
 import dx.quality.worker.JsonText;
 import dx.quality.worker.Worker;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -25,24 +27,32 @@ public final class HeldInputs {
   /** The requests one worker answers with the same paths, as a cached jar would serve the next. */
   private static final int REQUESTS = 2;
 
+  /** Separates the jars of one request line. */
+  private static final Pattern TAB = Pattern.compile("\t");
+
   private HeldInputs() {}
 
   /**
-   * Has one worker run {@code check} on {@code request} twice, with a copy of every jar but the
-   * compiler's, and expects it to hold none of the copies after either.
+   * Has one worker run {@code check} on {@code request} twice, with every jar staged as an input,
+   * and expects it to hold none of them after either and to name none of its own copies.
    */
   public static void releasedBy(
       final Worker.Check check, final Path dir, final List<String> request) throws IOException {
     final Path inputs = Files.createDirectories(dir.resolve("inputs")).toRealPath();
     final Path log = dir.resolve("log.json");
+    final Path copies = Files.createDirectories(dir.resolve("copies"));
+    final JarCopies jars = JarCopies.in(copies);
     for (int i = 0; i < REQUESTS; i++) {
-      expectAnswer(check, log, staged(request, inputs));
+      expectAnswer(check, jars, log, staged(request, inputs));
+      final String found = Files.readString(log);
+      expect(!found.contains(copies.toString()), "the log names the inputs", found);
       release(ProcessHandle.current().pid(), inputs);
     }
   }
 
   private static void expectAnswer(
-      final Worker.Check check, final Path log, final List<String> request) throws IOException {
+      final Worker.Check check, final JarCopies jars, final Path log, final List<String> request)
+      throws IOException {
     final List<String> lines = new ArrayList<>(request);
     lines.add("output=" + log);
     final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -50,6 +60,7 @@ public final class HeldInputs {
         "held_inputs",
         new ByteArrayInputStream(message(lines).getBytes(StandardCharsets.UTF_8)),
         bytes,
+        jars,
         check);
     final String answer = bytes.toString(StandardCharsets.UTF_8);
     expect(answer.contains("\"exitCode\":0"), "the worker answers", answer);
@@ -57,11 +68,18 @@ public final class HeldInputs {
     expect(found.contains(EXIT_OK), "the check passes", found);
   }
 
-  /** A work request with {@code lines} as its arguments. */
+  /** A work request with {@code lines} as its arguments and the jars they name as its inputs. */
   public static String message(final List<String> lines) {
+    final String inputs =
+        lines.stream()
+            .filter(line -> !line.startsWith("arg="))
+            .flatMap(line -> TAB.splitAsStream(line.substring(line.indexOf('=') + 1)))
+            .filter(path -> path.endsWith(".jar"))
+            .map(path -> "{\"path\":" + JsonText.quote(path) + ",\"digest\":\"same\"}")
+            .collect(Collectors.joining(",", "\"inputs\":[", "]"));
     return lines.stream()
         .map(JsonText::quote)
-        .collect(Collectors.joining(",", "{\"arguments\":[", "]}\n"));
+        .collect(Collectors.joining(",", "{\"arguments\":[", "]," + inputs + "}\n"));
   }
 
   /** Expects {@code process} to hold no file under {@code inputs}, then deletes them. */
@@ -98,7 +116,7 @@ public final class HeldInputs {
       throws IOException {
     final List<String> lines = new ArrayList<>();
     for (final String line : request) {
-      if (line.startsWith("compiler=") || !line.endsWith(".jar")) {
+      if (!line.endsWith(".jar")) {
         lines.add(line);
       } else {
         final int value = line.indexOf('=') + 1;
@@ -112,9 +130,12 @@ public final class HeldInputs {
 
   /** Copies {@code file} to {@code directory} as Bazel stages an input, and returns the copy. */
   public static Path stage(final Path file, final Path directory) throws IOException {
-    return Files.copy(
-        file,
-        Files.createDirectories(directory).resolve(file.getFileName()),
-        StandardCopyOption.COPY_ATTRIBUTES);
+    final Path staged = Files.createDirectories(directory).resolve(file.getFileName());
+    // Why: a copy of the file itself would keep the read-only flag of Bazel's outputs, and Windows
+    // would refuse to delete it whether or not it is open.
+    try (InputStream in = Files.newInputStream(file)) {
+      Files.copy(in, staged);
+    }
+    return Files.setLastModifiedTime(staged, Files.getLastModifiedTime(file));
   }
 }

@@ -92,6 +92,7 @@ def _kotlinc_check(target, ctx, attrs):
     flags += [flag for flag in KOTLINC_STRICT_FLAGS if flag not in flags]
 
     (log, args) = jvm_check_args(target, ctx, "kotlinc", sources, srcjars, classpath)
+    args.add_all(kotlin_home, map_each = _kotlinc_jar, format_each = "compiler=%s")
     args.add_all(plugin_jars, format_each = "plugin=%s")
     args.add_all(plugin_options, format_each = "pluginopt=%s")
     args.add_all(friends, format_each = "friend=%s")
@@ -99,8 +100,8 @@ def _kotlinc_check(target, ctx, attrs):
     args.add(target[KtJvmInfo].module_name, format = "module=%s")
     run_jvm_check(ctx, "kotlinc", log, args, depset(
         sources + srcjars,
-        transitive = [classpath, plugin_jars, friends],
-    ), compiler = kotlin_home, compiler_jar = _kotlinc_jar)
+        transitive = [kotlin_home, classpath, plugin_jars, friends],
+    ))
     known = [android_sdk_jars(target), toolchain.jvm_stdlibs.transitive_compile_time_jars]
     return [JvmCheckInfo(log = log, tool = "kotlinc", unused_deps = unused_deps_files(target, ctx, attrs, known))]
 

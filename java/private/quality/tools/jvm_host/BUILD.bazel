@@ -6,25 +6,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 java_library(
-    name = "class_loaders",
-    srcs = [
-        "src/dx/quality/host/Opened.java",
-        "src/dx/quality/host/RewritingLoader.java",
-        "src/dx/quality/host/ToolLoader.java",
-    ],
-    javacopts = [
-        "-Xep:AvoidObjectArrays:OFF",
-        "-Xep:BanClassLoader:OFF",
-        "-Xep:InconsistentOverloads:OFF",
-    ],
-    visibility = ["//visibility:private"],
-)
-
-java_library(
     name = "jvm_host_lib",
     srcs = [
         "src/dx/quality/host/ClassFile.java",
-        "src/dx/quality/host/CompilerRun.java",
         "src/dx/quality/host/Creations.java",
         "src/dx/quality/host/ExitCall.java",
         "src/dx/quality/host/ExitCallLoader.java",
@@ -32,14 +16,9 @@ java_library(
         "src/dx/quality/host/Instructions.java",
         "src/dx/quality/host/ToolFile.java",
         "src/dx/quality/host/ToolHost.java",
-        "src/dx/quality/host/ToolJar.java",
         "src/dx/quality/host/ToolJars.java",
-        "src/dx/quality/host/ToolZip.java",
     ],
-    deps = [
-        ":class_loaders",
-        "//java/private/quality/tools/worker",
-    ],
+    deps = ["//java/private/quality/tools/worker"],
 )
 
 java_binary(

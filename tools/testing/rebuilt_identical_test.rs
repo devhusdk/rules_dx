@@ -37,7 +37,13 @@ mod tests {
         ("PENDING_REPLAY_ERROR", &["it cannot be replayed"]),
         (
             "PENDING_STABLE",
-            &["both builds are identical: remove the pending line that names #1"],
+            &[
+                "no difference RebuiltIdenticalToy:.txt: remove it from the pending line that names #1",
+            ],
+        ),
+        (
+            "PENDING_VANISHED",
+            &["no difference RebuiltIdenticalToy:_gone.txt: remove it"],
         ),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
         ("RUNFILE", &["_random_random.txt (", REPLAY]),
@@ -109,8 +115,12 @@ mod tests {
         }
     }
     #[test]
-    fn a_pending_target_that_differs_passes_and_shows_the_difference() {
-        for (toy, shown) in [("PENDING", REPLAY), ("PENDING_UNSEEN", UNSEEN)] {
+    fn a_pending_target_passes_and_shows_its_differences() {
+        for (toy, shown) in [
+            ("PENDING", REPLAY),
+            ("PENDING_INTERMITTENT", " this time: a reason"),
+            ("PENDING_UNSEEN", UNSEEN),
+        ] {
             let (passed, stderr) = run(toy);
             assert!(passed, "{toy}: {stderr}");
             assert!(stderr.contains(shown), "{toy}: {stderr}");

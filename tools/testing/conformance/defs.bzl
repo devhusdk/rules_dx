@@ -233,6 +233,17 @@ _coverage_subject = _subject_rule(
     "Forwards a subject built with code coverage on.",
 )
 
+def _differences(line, issue, fields):
+    """Returns the arguments of rebuilt_identical_test from the fields of a pending line after the issue."""
+    if "intermittent" not in fields:
+        return struct(expected = fields, intermittent = {}, issue = issue)
+    start = fields.index("intermittent")
+    end = fields.index("because") if "because" in fields else len(fields)
+    reason = " ".join(fields[end + 1:])
+    if end <= start + 1 or not reason:
+        fail("pending.bzl: want 'intermittent <difference>... because <reason>', got %r" % line)
+    return struct(expected = fields[:start], intermittent = {difference: reason for difference in fields[start + 1:end]}, issue = issue)
+
 def _pending():
     result = {}
     for line in PENDING.splitlines():
@@ -244,7 +255,7 @@ def _pending():
         lang, test, platform, issue = fields[:4]
         if bool(fields[4:]) != (test == "identical_test"):
             fail("pending.bzl: a line of identical_test, and no other, names the differences: %r" % line)
-        result.setdefault(lang, {}).setdefault(test, {})[platform] = struct(expected = fields[4:], issue = issue)
+        result.setdefault(lang, {}).setdefault(test, {})[platform] = _differences(line, issue, fields[4:])
     return result
 
 def _all_pending(lang):
@@ -290,9 +301,10 @@ def _identical_pending(lang):
     """Returns the arguments of rebuilt_identical_test from the pending line on the target platform."""
     pending = _pending().get(lang, {}).get("identical_test", {})
     lines = {Label("//tools/testing/conformance:" + platform): line for platform, line in pending.items() if platform != "*"}
-    lines["//conditions:default"] = pending.get("*", struct(expected = [], issue = ""))
+    lines["//conditions:default"] = pending.get("*", struct(expected = [], intermittent = {}, issue = ""))
     return {
         "expected": select({condition: line.expected for condition, line in lines.items()}),
+        "intermittent": select({condition: line.intermittent for condition, line in lines.items()}),
         "pending": select({condition: line.issue for condition, line in lines.items()}),
     }
 

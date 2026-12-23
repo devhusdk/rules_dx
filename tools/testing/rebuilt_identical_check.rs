@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -55,9 +56,8 @@ impl Problem {
         }
     }
 
-    fn is_expected(&self, expected: &[String]) -> bool {
+    fn is_expected<'a>(&self, expected: impl Iterator<Item = &'a String>) -> bool {
         expected
-            .iter()
             .filter_map(|difference| difference.split_once(':'))
             .any(|(kind, file)| {
                 !self.kind.is_empty() && self.kind == kind && self.file.ends_with(file)
@@ -182,20 +182,35 @@ fn texts(problems: Vec<Problem>) -> Vec<String> {
 fn verdict(
     pending: &str,
     expected: &[String],
+    intermittent: &BTreeMap<String, String>,
     problems: Vec<Problem>,
 ) -> Result<Vec<String>, Vec<String>> {
-    if problems.is_empty() && !pending.is_empty() {
-        return Err(vec![format!(
-            "both builds are identical: remove the pending line that names {pending}"
-        )]);
-    }
-    let (known, unknown): (Vec<_>, Vec<_>) = problems
-        .into_iter()
-        .partition(|problem| !pending.is_empty() && problem.is_expected(expected));
-    if unknown.is_empty() {
-        Ok(texts(known))
+    let (known, unknown): (Vec<_>, Vec<_>) = problems.into_iter().partition(|problem| {
+        !pending.is_empty() && problem.is_expected(expected.iter().chain(intermittent.keys()))
+    });
+    let absent = |difference: &String| {
+        !known
+            .iter()
+            .any(|problem| problem.is_expected(iter::once(difference)))
+    };
+    let vanished: Vec<String> = expected
+        .iter()
+        .filter(|difference| !pending.is_empty() && absent(difference))
+        .map(|difference| {
+            format!(
+                "no difference {difference}: remove it from the pending line that names {pending}"
+            )
+        })
+        .collect();
+    let tolerated: Vec<String> = intermittent
+        .iter()
+        .filter(|(difference, _)| absent(difference))
+        .map(|(difference, reason)| format!("no difference {difference} this time: {reason}"))
+        .collect();
+    if unknown.is_empty() && vanished.is_empty() {
+        Ok([texts(known), tolerated].concat())
     } else {
-        Err(texts(unknown))
+        Err([texts(unknown), vanished].concat())
     }
 }
 
@@ -206,7 +221,18 @@ fn run() -> Result<Vec<String>, Vec<String>> {
     let scratch = dx_test_scratch::tempdir("rebuilt");
     let problems = check_all(&manifest, scratch.path(), kept.as_deref()).map_err(failed)?;
     let expected: Vec<String> = list(&manifest["expected"]).iter().map(text).collect();
-    verdict(&text(&manifest["pending"]), &expected, problems)
+    let intermittent: BTreeMap<String, String> = manifest["intermittent"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(difference, reason)| (difference.clone(), text(reason)))
+        .collect();
+    verdict(
+        &text(&manifest["pending"]),
+        &expected,
+        &intermittent,
+        problems,
+    )
 }
 
 fn manifest() -> Result<Value, String> {
@@ -234,6 +260,7 @@ mod tests {
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing_action_replay::Outputs;
     use serde_json::{Value, json};
+    use std::collections::BTreeMap;
 
     const FIRST: &str = "bazel-out/k8-fastbuild/bin/pkg/out";
     const SECOND: &str = "bazel-out/k8-fastbuild-ST-1/bin/pkg/out";
@@ -316,18 +343,30 @@ mod tests {
     #[test]
     fn a_test_without_a_pending_line_fails_on_every_problem() {
         let found = || vec![difference("Make", "pkg/a.o")];
-        assert_eq!(verdict("", &[], Vec::new()), Ok(Vec::new()));
         assert_eq!(
-            verdict("", &["Make:a.o".to_owned()], found()),
+            verdict("", &[], &BTreeMap::new(), Vec::new()),
+            Ok(Vec::new())
+        );
+        assert_eq!(
+            verdict("", &["Make:a.o".to_owned()], &BTreeMap::new(), found()),
             Err(texts(found()))
         );
     }
 
     #[test]
-    fn a_pending_test_passes_only_with_the_differences_its_line_names() {
+    fn a_pending_test_passes_only_with_exactly_the_differences_its_line_names() {
         let expected = ["Make:a.o".to_owned(), "Link:.exe".to_owned()];
-        let known = || vec![difference("Make", "pkg/a.o")];
-        assert_eq!(verdict("#1", &expected, known()), Ok(texts(known())));
+        let never = BTreeMap::new();
+        let known = || {
+            vec![
+                difference("Make", "pkg/a.o"),
+                difference("Link", "pkg/a.exe"),
+            ]
+        };
+        assert_eq!(
+            verdict("#1", &expected, &never, known()),
+            Ok(texts(known()))
+        );
         for other in [
             difference("Make", "pkg/b.o"),
             difference("Link", "pkg/a.o"),
@@ -335,12 +374,45 @@ mod tests {
         ] {
             let mut found = known();
             found.push(other.clone());
-            assert_eq!(verdict("#1", &expected, found), Err(vec![other.text]));
+            assert_eq!(
+                verdict("#1", &expected, &never, found),
+                Err(vec![other.text])
+            );
         }
+        let vanished = ["Make:a.o", "Link:.exe"].map(|difference| {
+            format!("no difference {difference}: remove it from the pending line that names #1")
+        });
         assert_eq!(
-            verdict("#1", &expected, Vec::new()),
+            verdict("#1", &expected, &never, vec![difference("Make", "pkg/a.o")]),
+            Err(vec![vanished[1].clone()])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &never, Vec::new()),
+            Err(vanished.to_vec())
+        );
+    }
+
+    #[test]
+    fn only_an_intermittent_difference_may_be_absent() {
+        let expected = ["Make:a.o".to_owned()];
+        let intermittent = BTreeMap::from([("Pack:.zip".to_owned(), "file times".to_owned())]);
+        let made = difference("Make", "a.o");
+        let packed = difference("Pack", "a.zip");
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![made.clone()]),
+            Ok(vec![
+                "a.o differs".to_owned(),
+                "no difference Pack:.zip this time: file times".to_owned(),
+            ])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![made, packed.clone()]),
+            Ok(vec!["a.o differs".to_owned(), "a.zip differs".to_owned()])
+        );
+        assert_eq!(
+            verdict("#1", &expected, &intermittent, vec![packed]),
             Err(vec![
-                "both builds are identical: remove the pending line that names #1".to_owned()
+                "no difference Make:a.o: remove it from the pending line that names #1".to_owned()
             ])
         );
     }
@@ -361,7 +433,8 @@ mod tests {
         manifest["staged"] = json!(scratch.path());
         let found = check_all(&manifest, &scratch.path().join("runs"), None).unwrap();
         assert_eq!(found.len(), 1);
-        let _unexpected = verdict("#1", &["Make:out".to_owned()], found).unwrap_err();
+        let _unexpected =
+            verdict("#1", &["Make:out".to_owned()], &BTreeMap::new(), found).unwrap_err();
     }
 
     #[test]
@@ -372,11 +445,16 @@ mod tests {
         };
         let found = Problem::all(&unseen);
         assert_eq!(
-            verdict("#1", &expected(&["a.h", "b.h"]), found.clone()),
+            verdict(
+                "#1",
+                &expected(&["a.h", "b.h"]),
+                &BTreeMap::new(),
+                found.clone()
+            ),
             Ok(vec!["no writer".to_owned()])
         );
         assert_eq!(
-            verdict("#1", &expected(&["a.h"]), found),
+            verdict("#1", &expected(&["a.h"]), &BTreeMap::new(), found),
             Err(vec!["no writer".to_owned()])
         );
     }

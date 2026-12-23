@@ -9,6 +9,14 @@ mod tests {
         fs::read_to_string(path).expect("file must be readable")
     }
 
+    fn split_at_word<'a, 'b>(
+        fields: &'a [&'b str],
+        word: &str,
+    ) -> (&'a [&'b str], Option<&'a [&'b str]>) {
+        let mut parts = fields.splitn(2, |field| *field == word);
+        (parts.next().unwrap_or_default(), parts.next())
+    }
+
     fn problems(pending_body: &str, manifest: &Value) -> Vec<String> {
         let mut out = Vec::new();
         let platforms = manifest["platforms"].as_object().expect("platforms map");
@@ -37,8 +45,18 @@ mod tests {
             {
                 out.push(format!("want an issue such as #123: {line}"));
             }
+            let (always, sometimes) = split_at_word(differences, "intermittent");
+            if let Some(sometimes) = sometimes {
+                let (named, reason) = split_at_word(sometimes, "because");
+                if lang != "msix" || named.is_empty() || reason.is_none_or(<[_]>::is_empty) {
+                    out.push(format!(
+                        "want intermittent <difference>... because <reason>, for msix only: {line}"
+                    ));
+                }
+            }
+            let named = sometimes.map_or(&[][..], |rest| split_at_word(rest, "because").0);
             if differences.is_empty() == (test == "identical_test")
-                || !differences.iter().all(|difference| {
+                || !always.iter().chain(named).all(|difference| {
                     difference
                         .split_once(':')
                         .is_some_and(|(kind, file)| !kind.is_empty() && !file.is_empty())
@@ -94,7 +112,7 @@ mod tests {
 
     fn manifest() -> Value {
         json!({
-            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "qt": []},
+            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "msix": ["windows_x86_64"], "qt": []},
             "entries": [
                 {"lang": "go", "capability": "pass_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "pass_test", "platform": "macos_arm64", "status": "run"},
@@ -103,6 +121,7 @@ mod tests {
                 {"lang": "go", "capability": "identical_test", "platform": "linux_x86_64", "status": "pending"},
                 {"lang": "go", "capability": "fail_test", "platform": "linux_x86_64", "status": "n/a"},
                 {"lang": "go", "capability": "fail_test", "platform": "macos_arm64", "status": "n/a"},
+                {"lang": "msix", "capability": "identical_test", "platform": "windows_x86_64", "status": "pending"},
                 {"lang": "qt", "capability": "build_test", "platform": "*", "status": "pending"},
             ],
         })
@@ -142,6 +161,31 @@ mod tests {
         assert!(bad(&format!("{line} Make:")));
         assert!(bad(&format!("{line} :.o")));
         assert!(bad("go pass_test linux_x86_64 #1 Make:.o"));
+    }
+
+    #[test]
+    fn only_an_msix_line_names_intermittent_differences_and_gives_the_reason() {
+        let line = "msix identical_test windows_x86_64 #1";
+        for good in [
+            "Make:.d intermittent Pack:.msix because of time",
+            "intermittent Pack:.msix Pack:.json because of time",
+        ] {
+            assert_eq!(
+                problems(&format!("{line} {good}"), &manifest()),
+                Vec::<String>::new()
+            );
+        }
+        assert!(bad(&format!("{line} Make:.d intermittent Pack:.msix")));
+        assert!(bad(&format!(
+            "{line} Make:.d intermittent Pack:.msix because"
+        )));
+        assert!(bad(&format!("{line} Make:.d intermittent because of time")));
+        assert!(bad(&format!(
+            "{line} Make:.d intermittent Pack because of time"
+        )));
+        assert!(bad(
+            "go identical_test linux_x86_64 #1 intermittent Make:.o because of time"
+        ));
     }
 
     #[test]

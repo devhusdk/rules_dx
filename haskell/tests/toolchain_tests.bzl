@@ -579,6 +579,22 @@ def hsc2hs_inputs_test(name, library, **kwargs):
     """Asserts the hsc2hs action takes all of GHC."""
     _action_ghc_inputs_test(name = name, mnemonic = "HaskellHsc2hs", profiling = False, target_under_test = library, **(_GHC_INPUTS_KWARGS | kwargs))
 
+def _hsc_coverage_source_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "HaskellBuildLibrary")
+    if action:
+        asserts.equals(env, ["hsc"], [f.extension for f in action.inputs.to_list() if f.basename.startswith("CharBits.") and f.is_source])
+    return analysistest.end(env)
+
+_hsc_coverage_source_test = analysistest.make(
+    _hsc_coverage_source_test_impl,
+    config_settings = {"//command_line_option:collect_code_coverage": True},
+)
+
+def hsc_coverage_source_test(name, library, **kwargs):
+    """Asserts GHC gets the .hsc source under coverage, where hpc reads its modification time."""
+    _hsc_coverage_source_test(name = name, size = "small", target_under_test = library, **kwargs)
+
 def ghc_libdir_inputs_tests(name, library, **kwargs):
     """Asserts a Cabal action and its runghc take all of GHC as whole directories, on Windows as single files, and its profiling files only in dbg."""
     kwargs = _GHC_INPUTS_KWARGS | kwargs

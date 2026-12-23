@@ -1,4 +1,4 @@
-"""Suite tests that do not pass yet: one `<lang> <test> <platform|*> #<issue>` line each. A line of `identical_test` goes on with the differences it expects, in the form of the attribute `expected` of `rebuilt_identical_test`."""
+"""Suite tests that do not pass yet: one `<lang> <test> <platform|*> #<issue>` line each. A line of `identical_test` goes on with the differences it expects, in the form of the attribute `expected` of `rebuilt_identical_test`, and may end with `intermittent <difference>... because <reason>` for those that only some runs show."""
 
 visibility("private")
 
@@ -33,8 +33,8 @@ javascript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/h
 julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
-msix identical_test windows_arm64 #19942 CppCompile:.d DxMsix:conformance.msix DxMsix:conformance.msix.identity.json
-msix identical_test windows_x86_64 #19942 CppCompile:.d DxMsix:conformance.msix DxMsix:conformance.msix.identity.json
+msix identical_test windows_arm64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
+msix identical_test windows_x86_64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 scala identical_test linux_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps

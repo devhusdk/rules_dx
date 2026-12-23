@@ -9,8 +9,10 @@ package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 rust_library(
     name = "dx_lockfiles",
     srcs = [
+        "src/cpanfile.rs",
         "src/dub.rs",
         "src/lib.rs",
+        "src/perl.rs",
         "src/pnpm.rs",
         "src/scan.rs",
         "src/zon.rs",

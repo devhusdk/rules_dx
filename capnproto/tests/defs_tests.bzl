@@ -1,13 +1,15 @@
 """Analysis tests for capnproto_library."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//capnproto/private:codegen.bzl", "capnproto_cc_library")
+load("//capnproto/private:codegen.bzl", "capnproto_cc_aspect", "capnproto_cc_library", "capnproto_java_aspect", "capnproto_rust_library")
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/codegen:codegen_tests.bzl", "codegen_shared_schema_test")
+load("//core:stage.bzl", "schema_root")
+load("//core/codegen:codegen_tests.bzl", "codegen_files_test", "codegen_shared_schema_test")
 load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule", "path_mapped_actions_test")
 
 visibility("private")
 
@@ -31,9 +33,14 @@ def _chain_impl(env, target):
     asserts.equals(env, ["leaf.capnp"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     own = [f for f in info.staged.to_list() if "/_capnp_stage/" in f.path]
     asserts.equals(env, ["base.capnp", "leaf.capnp", "top.capnp"], sorted([f.basename for f in own]))
-    asserts.equals(env, [info.stage_root], [r for r in info.stage_roots.to_list() if not r.endswith("/_capnp_std")])
+    roots = {schema_root(entry): None for entry in info.transitive_imports.to_list()}.keys()
+    asserts.equals(env, [schema_root(entry) for entry in info.direct_imports], [r for r in roots if not r.endswith("/_capnp_std")])
 
 _chain_test = target_test(_chain_impl)
+
+_cc_path_mapping_test = path_mapped_actions_rule(aspects = [capnproto_cc_aspect])
+
+_java_path_mapping_test = path_mapped_actions_rule(aspects = [capnproto_java_aspect])
 
 def capnp_library_tests(name):
     """Instantiates the capnproto_library analysis tests."""
@@ -47,4 +54,13 @@ def capnp_library_tests(name):
     codegen_shared_schema_test(name = name + "_shared_schema_test", target_under_test = ":" + name + "_shared_cc", output = "capnproto/tests/fixtures/closure/base.capnp.h", size = "small")
     capnproto_library(name = name + "_external", srcs = ["//capnproto:std"], tags = ["manual"])
     failure_test(name = name + "_external_test", size = "small", target = ":" + name + "_external", expected_failure_substring = "cross-repo capnp schemas are unsupported")
-    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test"])
+    capnproto_library(name = name + "_dashed", srcs = ["fixtures/naming/two-factor.capnp"], tags = ["manual"])
+    capnproto_rust_library(name = name + "_dashed_rs", library = ":" + name + "_dashed", tags = ["manual"])
+    codegen_files_test(name = name + "_dashed_module_test", target_under_test = ":" + name + "_dashed_rs_generated", files = ["lib.rs", "two_factor_capnp.rs"], size = "small")
+    capnproto_library(name = name + "_digit", srcs = ["fixtures/naming/2fa.capnp"], tags = ["manual"])
+    capnproto_rust_library(name = name + "_digit_rs", library = ":" + name + "_digit", tags = ["manual"])
+    failure_test(name = name + "_digit_module_test", size = "small", target = ":" + name + "_digit_rs_generated", expected_failure_substring = "generates module 2fa_capnp, which is not a Rust identifier")
+    _cc_path_mapping_test(name = name + "_cc_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpCpp"], size = "small")
+    _java_path_mapping_test(name = name + "_java_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpJava", "CapnpJavaSrcjar"], size = "small")
+    path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_dashed_rs_generated", mnemonics = ["CapnpRust"], size = "small")
+    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_dashed_module_test", ":" + name + "_digit_module_test", ":" + name + "_cc_path_mapping_test", ":" + name + "_java_path_mapping_test", ":" + name + "_rs_path_mapping_test"])

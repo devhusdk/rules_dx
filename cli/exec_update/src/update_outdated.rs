@@ -611,10 +611,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Cpan => {
             let _unused6 = acc.registries.insert(name.to_owned(), Registry::Metacpan);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let cpanfiles = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::cpanfile::requirements,
+            );
             acc.found.merge(cpan::outdated(
                 name,
-                &texts,
+                &cpanfiles,
                 only,
                 prereleases,
                 cpan::DEFAULT_BASE,
@@ -895,7 +901,7 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.ends_with(lock_name))
         .cloned()
         .collect();
-    let selections = read_locks(
+    let selections = read_files(
         workspace,
         name,
         &locks,
@@ -1041,23 +1047,23 @@ fn read_texts(
     texts
 }
 
-fn read_locks<T>(
+fn read_files<T>(
     workspace: &Path,
     set: &str,
-    locks: &[String],
+    files: &[String],
     reads: &mut Findings,
     parse: fn(&str) -> Result<T, dx_lockfiles::Error>,
 ) -> Vec<T> {
     let mut parsed = Vec::new();
-    for lock in locks {
-        for text in read_texts(workspace, set, slice::from_ref(lock), reads) {
+    for file in files {
+        for text in read_texts(workspace, set, slice::from_ref(file), reads) {
             match parse(&text) {
                 Ok(value) => parsed.push(value),
                 Err(error) => reads.fail(
                     set,
-                    lock,
-                    &DxError::failure(format!("cannot read {lock}: {error}"))
-                        .with_location(Some(Location::new(lock.as_str()).with_line(error.line()))),
+                    file,
+                    &DxError::failure(format!("cannot read {file}: {error}"))
+                        .with_location(Some(Location::new(file.as_str()).with_line(error.line()))),
                 ),
             }
         }

@@ -153,6 +153,31 @@ fn is_path_mapped(argv: &[String], outputs: &Value) -> bool {
         })
 }
 
+fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
+    if Path::new(argv.first().map_or("", String::as_str))
+        .file_stem()
+        .is_none_or(|name| name != "zipper")
+    {
+        return Ok(argv);
+    }
+    let mut expanded = Vec::with_capacity(argv.len());
+    for arg in argv {
+        let tree = root.join(&arg);
+        if !tree.is_dir() {
+            expanded.push(arg);
+            continue;
+        }
+        let mut files = Outputs::new();
+        read_output(&tree, String::new(), &mut files)?;
+        expanded.extend(
+            files
+                .keys()
+                .map(|file| format!("{}={arg}{file}", file.trim_start_matches('/'))),
+        );
+    }
+    Ok(expanded)
+}
+
 fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
     for tree in list(&action["runfiles_trees"]) {
         let tool = text(tree);
@@ -390,6 +415,7 @@ pub fn replay(
             fs::create_dir_all(dir).map_err(|err| format!("{out}: {err}"))?;
         }
     }
+    let argv = zip_entries(root, argv).map_err(|err| format!("list the zipped trees: {err}"))?;
     let (program, rest) = argv.split_first().ok_or("empty argv")?;
     let mut command = program_command(root, program);
     let tmp = root.join("tmp");

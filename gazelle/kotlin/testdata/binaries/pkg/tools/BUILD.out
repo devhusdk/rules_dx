@@ -1,0 +1,23 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
+
+kotlin_library(
+    name = "tools",
+    srcs = [
+        "One.kt",
+        "Two.kt",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//pkg/app"],
+)
+
+kotlin_binary(
+    name = "One",
+    main_class = "tools.OneKt",
+    runtime_deps = [":tools"],
+)
+
+kotlin_binary(
+    name = "Two",
+    main_class = "tools.TwoKt",
+    runtime_deps = [":tools"],
+)

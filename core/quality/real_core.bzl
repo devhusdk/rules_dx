@@ -419,9 +419,9 @@ def _real_attrs_for(table, tools):
         if takes_config(tool)
     }
 
-def real_resolve_list(files, extensions = [], map_each = None, strip_roots = None):
-    """A depset the runner resolves as map_each `workspace<TAB>exec` lines, less the longest strip_roots prefix."""
-    return struct(files = files, extensions = extensions, map_each = map_each or _resolve_line, strip_roots = strip_roots)
+def real_resolve_list(files, extensions = [], map_each = None, strip_roots = None, entries = None):
+    """A depset the runner resolves as map_each `workspace<TAB>exec` lines, less the longest strip_roots prefix; map_each reads entries, a depset describing the files, when given."""
+    return struct(files = files, entries = entries or files, extensions = extensions, map_each = map_each or _resolve_line, strip_roots = strip_roots)
 
 def real_search_list(values, map_each, keys = None):
     """A depset the runner reads as search paths: map_each, which may be a closure, makes `path` lines, and `key<TAB>path` lines kept for the strings in the keys depset, in its order."""
@@ -942,7 +942,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 continue
             resolve_pairs[ws_path] = f
         for entry in found.resolve_lists:
-            request_list = {"extensions": entry.extensions, "list": _resolve_list(lists, entry.files, entry.map_each)}
+            request_list = {"extensions": entry.extensions, "list": _resolve_list(lists, entry.entries, entry.map_each)}
             if entry.strip_roots != None:
                 request_list["strip_roots"] = _resolve_list(lists, entry.strip_roots, _root_line)
             request_resolve_lists.append(request_list)

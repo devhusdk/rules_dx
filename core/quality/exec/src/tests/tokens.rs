@@ -147,7 +147,9 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/private/var/tmp/_bazel/execroot/_main"),
         Root::scratch("/private/var/folders/T/dx-scratch-1"),
     ];
-    let cases: [TokenCase<'_>; 14] = [
+    let escaped = [Root::scratch("/w/a+b@c d/dx-scratch-1")];
+    let escaped_replay = [Root::scratch("/w/e+f/dx-scratch-7")];
+    let cases: [TokenCase<'_>; 16] = [
         (
             &macos,
             &unix_replay,
@@ -196,6 +198,20 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
             r#"{"artifactLocation":{"uri":"file:///C:/s/dx-scratch-1/A.java"},"base":"file:///c:/e/execroot/_main/","file":"C:\\s\\dx-scratch-1\\A.java"}"#,
             r#"{"artifactLocation":{"uri":"file:///${scratch_fwd}/A.java"},"base":"file:///${execroot_fwd}/","file":"${scratch_json}\\A.java"}"#,
             r#"{"artifactLocation":{"uri":"file:///D:/t/dx-scratch-9/A.java"},"base":"file:///D:/x/","file":"D:\\t\\dx-scratch-9\\A.java"}"#,
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r#"{"file:///c%3A/s/dx-scratch-1/a.lua":[],"file:///C%3A/e/execroot/_main":[]}"#,
+            r#"{"file:///${scratch_uri}/a.lua":[],"file:///${execroot_uri}":[]}"#,
+            r#"{"file:///D%3A/t/dx-scratch-9/a.lua":[],"file:///D%3A/x":[]}"#,
+        ),
+        (
+            &escaped,
+            &escaped_replay,
+            r#"{"file:///w/a%2Bb%40c%20d/dx-scratch-1/a.lua":"/w/a+b@c d/dx-scratch-1"}"#,
+            r#"{"file://${scratch_uri}/a.lua":"${scratch}"}"#,
+            r#"{"file:///w/e%2Bf/dx-scratch-7/a.lua":"/w/e+f/dx-scratch-7"}"#,
         ),
         (
             &unix,

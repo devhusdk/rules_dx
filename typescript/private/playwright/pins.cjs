@@ -9,7 +9,7 @@ function installed(from) {
   const test = require.resolve("@playwright/test/package.json", { paths: [from] });
   const playwright = require.resolve("playwright/package.json", { paths: [path.dirname(test)] });
   const core = require.resolve("playwright-core/package.json", { paths: [path.dirname(playwright)] });
-  const browsers = JSON.parse(fs.readFileSync(path.join(path.dirname(core), "browsers.json"), "utf8")).browsers;
+  const { browsers } = JSON.parse(fs.readFileSync(path.join(path.dirname(core), "browsers.json"), "utf8"));
   const shell = browsers.find((browser) => browser.name === SHELL);
   return {
     version: JSON.parse(fs.readFileSync(test, "utf8")).version,

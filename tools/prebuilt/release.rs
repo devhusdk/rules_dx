@@ -32,7 +32,6 @@ const TIMEOUT: Duration = Duration::from_mins(30);
 
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
-       release distdir --repo OWNER/NAME --dir DIR --rc FILE
        release prune --repo OWNER/NAME --built-for SOURCE
        release verify --assets DIR --manifest FILE";
 
@@ -51,6 +50,12 @@ struct Pin {
 }
 
 type Pins = BTreeMap<String, Pin>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PinFile {
+    tools: Pins,
+    urls: Vec<String>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Release {
@@ -79,7 +84,6 @@ trait GitHub {
     fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String>;
     fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String>;
     fn publish(&mut self, tag: &str, target: &str) -> Result<(), String>;
-    fn download(&mut self, tag: &str, names: &[String], dir: &Path) -> Result<(), String>;
     fn delete(&mut self, tag: &str) -> Result<(), String>;
     fn open_pins(&mut self) -> Result<Vec<String>, String>;
 }
@@ -99,11 +103,22 @@ fn parse_registry(text: &str) -> Result<Vec<Asset>, String> {
         .collect()
 }
 
-fn parse_pins(text: &str) -> Result<Pins, String> {
+fn parse_pins(text: &str) -> Result<PinFile, String> {
     let bad = |what: &str| format!("{PINS}: {what}");
     let value: Value = serde_json::from_str(text).map_err(|err| bad(&err.to_string()))?;
-    let tools = value.as_object().ok_or_else(|| bad("not an object"))?;
-    tools
+    let urls = value
+        .get("urls")
+        .and_then(Value::as_array)
+        .and_then(|urls| {
+            urls.iter()
+                .map(|url| url.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| bad("urls is not a list of strings"))?;
+    let tools = value
+        .get("tools")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad("tools is not an object"))?
         .iter()
         .map(|(tool, entry)| {
             let release = entry.get("release").and_then(Value::as_str);
@@ -131,11 +146,13 @@ fn parse_pins(text: &str) -> Result<Pins, String> {
                 },
             ))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(PinFile { tools, urls })
 }
 
-fn render_pins(pins: &Pins) -> String {
+fn render_pins(pins: &PinFile) -> String {
     let tools: Map<String, Value> = pins
+        .tools
         .iter()
         .map(|(tool, pin)| {
             let sha256: Map<String, Value> = pin
@@ -152,7 +169,11 @@ fn render_pins(pins: &Pins) -> String {
             (tool.clone(), Value::Object(entry))
         })
         .collect();
-    let text = serde_json::to_string_pretty(&Value::Object(tools)).unwrap_or_default();
+    let file = Map::from_iter([
+        ("tools".to_owned(), Value::Object(tools)),
+        ("urls".to_owned(), Value::from(pins.urls.clone())),
+    ]);
+    let text = serde_json::to_string_pretty(&Value::Object(file)).unwrap_or_default();
     format!("{text}\n")
 }
 
@@ -355,42 +376,15 @@ fn publish(gh: &mut dyn GitHub, pins: &Pins, target: &str) -> Result<Vec<String>
     Ok(published)
 }
 
-fn distdir(
-    gh: &mut dyn GitHub,
-    registry: &[Asset],
-    pins: &Pins,
-    dir: &Path,
-) -> Result<Vec<String>, String> {
-    if pins.is_empty() {
-        return Ok(Vec::new());
-    }
-    let releases = gh.releases()?;
-    let mut downloaded = Vec::new();
-    for (tool, pin) in pins {
-        let release = releases.get(&pin.release).ok_or_else(|| {
-            format!(
-                "{PINS} names release {}, which this token cannot see; reading a draft takes contents: write",
-                pin.release
-            )
-        })?;
-        if !release.draft {
-            continue;
-        }
-        let names: Vec<String> = registry
-            .iter()
-            .filter(|asset| &asset.tool == tool && pin.sha256.contains_key(&asset.key))
-            .map(|asset| asset.name.clone())
-            .collect();
-        gh.download(&pin.release, &names, dir)?;
-        downloaded.push(pin.release.clone());
-    }
-    Ok(downloaded)
-}
-
 fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
     let mut referenced = BTreeSet::new();
     for text in gh.open_pins()? {
-        referenced.extend(parse_pins(&text)?.into_values().map(|pin| pin.release));
+        referenced.extend(
+            parse_pins(&text)?
+                .tools
+                .into_values()
+                .map(|pin| pin.release),
+        );
     }
     let mut deleted = Vec::new();
     for (tag, release) in gh.releases()? {
@@ -582,15 +576,6 @@ impl GitHub for GhCli {
         .map(drop)
     }
 
-    fn download(&mut self, tag: &str, names: &[String], dir: &Path) -> Result<(), String> {
-        let mut command = self.gh(&["release", "download", tag, "--clobber", "--dir"]);
-        let _dir: &mut Command = command.arg(dir);
-        for name in names {
-            let _pattern: &mut Command = command.args(["--pattern", name]);
-        }
-        checked(command).map(drop)
-    }
-
     fn delete(&mut self, tag: &str) -> Result<(), String> {
         checked(self.gh(&["release", "delete", tag, "--yes"])).map(drop)
     }
@@ -650,7 +635,7 @@ fn required<'a>(options: &BTreeMap<&str, &'a str>, name: &str) -> Result<&'a str
         .ok_or_else(|| format!("missing --{name}\n{USAGE}"))
 }
 
-fn read_pins() -> Result<Pins, String> {
+fn read_pins() -> Result<PinFile, String> {
     parse_pins(&fs::read_to_string(PINS).map_err(|err| format!("{PINS}: {err}"))?)
 }
 
@@ -667,40 +652,32 @@ fn run(args: &[String]) -> Result<String, String> {
         "upload" => {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let notes = built_for(required(&options, "built-for")?);
+            let mut pins = read_pins()?;
             let mut gh = github()?;
             upload(&mut gh, &built, &notes)?;
-            fs::write(PINS, render_pins(&built.pins)).map_err(|err| format!("{PINS}: {err}"))?;
+            pins.tools = built.pins;
+            fs::write(PINS, render_pins(&pins)).map_err(|err| format!("{PINS}: {err}"))?;
             let pushed = match options.get("push") {
                 Some(branch) => push(Path::new("."), branch)?,
                 None => false,
             };
             let published = match options.get("publish") {
-                Some(target) => publish(&mut gh, &built.pins, target)?,
+                Some(target) => publish(&mut gh, &pins.tools, target)?,
                 None => Vec::new(),
             };
             Ok(format!(
                 "pinned {} tools; pushed new pins: {pushed}; published: {}",
-                built.pins.len(),
+                pins.tools.len(),
                 published.join(" ")
             ))
         }
         "publish" => {
-            let published = publish(&mut github()?, &read_pins()?, required(&options, "target")?)?;
+            let published = publish(
+                &mut github()?,
+                &read_pins()?.tools,
+                required(&options, "target")?,
+            )?;
             Ok(format!("published: {}", published.join(" ")))
-        }
-        "distdir" => {
-            let dir = PathBuf::from(required(&options, "dir")?);
-            fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
-            let downloaded = distdir(&mut github()?, &registry, &read_pins()?, &dir)?;
-            let rc = required(&options, "rc")?;
-            let line = format!("common --distdir={}\n", dir.display()).replace('\\', "/");
-            fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(rc)
-                .and_then(|mut file| file.write_all(line.as_bytes()))
-                .map_err(|err| format!("{rc}: {err}"))?;
-            Ok(format!("downloaded the drafts: {}", downloaded.join(" ")))
         }
         "prune" => {
             let notes = built_for(required(&options, "built-for")?);
@@ -712,7 +689,7 @@ fn run(args: &[String]) -> Result<String, String> {
         "verify" => {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let manifest = required(&options, "manifest")?;
-            let subjects = verify(&registry, &built, &read_pins()?)?;
+            let subjects = verify(&registry, &built, &read_pins()?.tools)?;
             fs::write(manifest, subjects).map_err(|err| format!("{manifest}: {err}"))?;
             Ok(format!(
                 "the rebuild matches every pin of {PINS}; wrote {manifest}"

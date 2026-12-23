@@ -9,6 +9,8 @@ function equal(actual: unknown, expected: unknown): void {
 	}
 }
 
+const sum = 6;
+
 test("totals small lists", () => {
-	equal(total([1, 2, 3]), 6);
+	equal(total([1, 2, 2, 1]), sum);
 });

@@ -1,5 +1,5 @@
 use super::{
-    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked, distdir,
+    Asset, Built, GitHub, Pin, PinFile, Pins, Release, Releases, built, built_for, checked,
     parse_pins, parse_registry, pin_texts, prune, publish, push, release_name, render_pins, upload,
     verify,
 };
@@ -42,12 +42,6 @@ impl GitHub for Fake {
 
     fn publish(&mut self, tag: &str, target: &str) -> Result<(), String> {
         self.calls.push(format!("publish {tag} {target}"));
-        Ok(())
-    }
-
-    fn download(&mut self, tag: &str, names: &[String], _dir: &Path) -> Result<(), String> {
-        self.calls
-            .push(format!("download {tag} {}", names.join(" ")));
         Ok(())
     }
 
@@ -379,54 +373,6 @@ fn publish_publishes_the_pinned_drafts_and_fails_on_a_missing_release() {
 }
 
 #[test]
-fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
-    let pins: Pins = [
-        (
-            "deadnix".to_owned(),
-            pin(
-                "prebuilt-deadnix-1",
-                &[("linux_x86_64", "s"), ("macos_arm64", "s")],
-            ),
-        ),
-        (
-            "maven_resolver".to_owned(),
-            pin("prebuilt-maven_resolver-1", &[("any", "s")]),
-        ),
-    ]
-    .into();
-    let mut gh = Fake::default();
-    drop(
-        gh.releases
-            .insert("prebuilt-deadnix-1".to_owned(), release(true, "", &[])),
-    );
-    drop(gh.releases.insert(
-        "prebuilt-maven_resolver-1".to_owned(),
-        release(false, "", &[]),
-    ));
-    let downloaded = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect("distdir");
-    assert_eq!(downloaded, ["prebuilt-deadnix-1"]);
-    assert_eq!(
-        gh.calls,
-        [
-            "releases",
-            "download prebuilt-deadnix-1 dx-deadnix-linux-x86_64 dx-deadnix-macos-arm64"
-        ]
-    );
-    drop(gh.releases.remove("prebuilt-deadnix-1"));
-    let error = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect_err("unseen");
-    assert!(
-        error.contains("prebuilt-deadnix-1, which this token cannot see"),
-        "{error}"
-    );
-    let mut idle = Fake::default();
-    assert_eq!(
-        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d")).expect("empty"),
-        Vec::<String>::new()
-    );
-    assert_eq!(idle.calls, Vec::<String>::new());
-}
-
-#[test]
 fn prune_deletes_the_drafts_of_the_closed_branch_that_no_open_branch_pins() {
     let mut gh = Fake::default();
     let mine = built_for("topic");
@@ -443,13 +389,15 @@ fn prune_deletes_the_drafts_of_the_closed_branch_that_no_open_branch_pins() {
         );
     }
     gh.open = vec![
-        render_pins(&[("a".to_owned(), pin("prebuilt-a-2", &[]))].into()),
-        "{}".to_owned(),
+        render_pins(&pin_file(
+            [("a".to_owned(), pin("prebuilt-a-2", &[]))].into(),
+        )),
+        render_pins(&pin_file(Pins::new())),
     ];
     assert_eq!(prune(&mut gh, &mine).expect("prune"), ["prebuilt-a-1"]);
     assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
     gh.open = vec!["[]".to_owned()];
-    drop(prune(&mut gh, &mine).expect_err("a pins file that is not an object"));
+    drop(prune(&mut gh, &mine).expect_err("a pins file without tools"));
 }
 
 #[test]
@@ -467,26 +415,30 @@ fn pins_round_trip_and_reject_a_bad_entry() {
         key: Some("k1".to_owned()),
         ..pin("prebuilt-llvm_runtimes-1", &[("macos_aarch64", "s3")])
     };
-    let pins: Pins = [
-        (
-            "deadnix".to_owned(),
-            pin(
-                "prebuilt-deadnix-1",
-                &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+    let pins = pin_file(
+        [
+            (
+                "deadnix".to_owned(),
+                pin(
+                    "prebuilt-deadnix-1",
+                    &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+                ),
             ),
-        ),
-        ("llvm_runtimes".to_owned(), keyed),
-    ]
-    .into();
+            ("llvm_runtimes".to_owned(), keyed),
+        ]
+        .into(),
+    );
     let text = render_pins(&pins);
     assert_eq!(parse_pins(&text).expect("parse"), pins);
-    assert_eq!(render_pins(&Pins::new()), "{}\n");
     assert!(text.ends_with("}\n"));
     for bad in [
         "[]",
-        "{\"a\": {\"release\": 1, \"sha256\": {}}}",
-        "{\"a\": {\"release\": \"r\", \"sha256\": {\"k\": 1}}}",
-        "{\"a\": {\"key\": 1, \"release\": \"r\", \"sha256\": {}}}",
+        r#"{"tools": {}}"#,
+        r#"{"urls": []}"#,
+        r#"{"tools": {}, "urls": [1]}"#,
+        r#"{"tools": {"a": {"release": 1, "sha256": {}}}, "urls": []}"#,
+        r#"{"tools": {"a": {"release": "r", "sha256": {"k": 1}}}, "urls": []}"#,
+        r#"{"tools": {"a": {"key": 1, "release": "r", "sha256": {}}}, "urls": []}"#,
     ] {
         assert!(parse_pins(bad).is_err(), "{bad}");
     }
@@ -505,6 +457,16 @@ fn the_registry_names_each_prebuilt_asset_once() {
         parse_registry("deadnix linux_x86_64\n"),
         Err("registry: bad line \"deadnix linux_x86_64\"".to_owned())
     );
+}
+
+fn pin_file(tools: Pins) -> PinFile {
+    PinFile {
+        tools,
+        urls: vec![
+            "https://b/{release}/{asset}".to_owned(),
+            "https://a/{release}/{asset}".to_owned(),
+        ],
+    }
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {

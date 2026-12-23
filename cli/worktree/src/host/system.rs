@@ -15,9 +15,10 @@ use super::{
     REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
 };
 use crate::bazelisk::Bazelisk;
-use crate::ops::{USER_BAZELRC, without_slot_block};
+use crate::ops::without_slot_block;
 use dx_os_sys::exit;
 use dx_path::host::Os;
+use dx_path::state::USER_BAZELRC;
 use dx_process::{rc, slot_pool};
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec, run_within_until,

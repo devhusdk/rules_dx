@@ -82,6 +82,7 @@ rules_rust.patch(
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
         "//patches/rules_rust:linkopts_path_mapping.patch",
+        "//patches/rules_rust:clippy_config_remap.patch",
     ],
     strip = 1,
 )

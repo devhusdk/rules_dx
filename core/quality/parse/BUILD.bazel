@@ -21,7 +21,6 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
-        "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
         "//cli/path_core:dx_path_core",
         "//core/quality/adapter:quality_adapter",
@@ -56,7 +55,6 @@ rust_test(
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",

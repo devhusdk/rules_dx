@@ -1,7 +1,7 @@
 "use strict";
 
-const childProcess = require("child_process");
-const process = require("process");
+const childProcess = require("node:child_process");
+const process = require("node:process");
 
 function fail(message) {
   process.stdout.write(`::error::${message}\n`);

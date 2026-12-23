@@ -4,6 +4,12 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 
 visibility(["//capnproto/private", "//flatbuffers/private", "//thrift/private"])
 
+def schema_rust_module(rule, path, module):
+    """Returns module, the Rust module rule generates from the schema at path, and fails when it is not a Rust identifier."""
+    if module[:1].isdigit() or not module.replace("_", "a").isalnum():
+        fail(rule + ": " + path + " generates module " + module + ", which is not a Rust identifier; rename the schema")
+    return module
+
 def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, codegen_path, kwargs, srcs_attrs = {}):
     """Declares NAME_generated, the crate sources srcs_rule generates from library with srcs_attrs, and the rust_library compiling them against runtime."""
     generated = name + "_generated"

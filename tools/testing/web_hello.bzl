@@ -47,7 +47,7 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
         rebuilt_identical_test(
             name = built + "_rebuilt_identical_test",
             size = size,
-            target = ":" + built,
+            targets = [":" + built],
             target_compatible_with = ["@platforms//os:linux"],
         )
     javascript_web_server(

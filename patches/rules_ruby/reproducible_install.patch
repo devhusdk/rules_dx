@@ -94,3 +94,25 @@ index 78e060b..bd8b21f 100644
 +exit "$binstubs_status"
  
  # vim: ft=bash
+--- a/ruby/private/gem_install/gem_install.cmd.tpl
++++ b/ruby/private/gem_install/gem_install.cmd.tpl
+@@ -9,7 +9,7 @@
+   --ignore-dependencies ^
+   --local ^
+   --no-document ^
+-  --no-env-shebang ^
++  --env-shebang ^
+   --install-dir {install_dir} ^
+   --bindir {install_dir}/bin
+ 
+--- a/ruby/private/gem_install/gem_install.sh.tpl
++++ b/ruby/private/gem_install/gem_install.sh.tpl
+@@ -9,7 +9,7 @@
+   --ignore-dependencies \
+   --local \
+   --no-document \
+-  --no-env-shebang \
++  --env-shebang \
+   --install-dir {install_dir} \
+   --bindir {install_dir}/bin
+ 

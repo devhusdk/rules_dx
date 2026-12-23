@@ -22,6 +22,18 @@ public final class ScalacCheckTest {
   /** The jars. */
   private static final List<String> JARS = new ArrayList<>();
 
+  /** A macro, whose implementation the compiler loads from the classpath. */
+  private static final String MACRO =
+      """
+      package macros
+      import scala.language.experimental.macros
+      import scala.reflect.macros.blackbox.Context
+      object Hello {
+        def hello: String = macro impl
+        def impl(c: Context): c.Tree = { import c.universe._; Literal(Constant("hi")) }
+      }
+      """;
+
   private ScalacCheckTest() {}
 
   /** Runs the program. */
@@ -41,6 +53,9 @@ public final class ScalacCheckTest {
         () -> ScalacWarningCases.unused(dir),
         () -> ScalacWarningCases.unusedOverridesInfo(dir),
         () -> ScalacWarningCases.guards(dir),
+        () ->
+            ScalacInputsCases.dependenciesAreMatched(
+                dir, JARS, "scala.tools.nsc.Main", MACRO, "WARTS_SCALA2"),
         () -> srcjar(dir),
         () -> javaSource(dir),
         ScalacCheckTest::malformed,

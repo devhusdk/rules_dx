@@ -8,6 +8,7 @@ load(":action_replay.bzl", "action_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
+load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
 load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -507,15 +508,28 @@ rust_binary(
     crate_name = "rebuilt_identical_check",
     crate_root = "rebuilt_identical_check.rs",
     visibility = VIS_TOOLS_PUBLIC,
-    deps = ["//cli/path_resolve:dx_path_resolve"],
+    deps = [
+        ":dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/action_replay:dx_testing_action_replay",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(
     name = "rebuilt_identical_check_test",
     size = "small",
     crate = ":rebuilt_identical_check",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
+
+rust_binary(
+    name = "rebuilt_identical_toy",
+    srcs = ["rebuilt_identical_toy.rs"],
+    crate_name = "rebuilt_identical_toy",
+    crate_root = "rebuilt_identical_toy.rs",
+)
+
+rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
 
 rust_binary(
     name = "locks",
@@ -628,7 +642,9 @@ real_source_target(
         "no_build_paths.bzl",
         "path_mapping.bzl",
         "rebuilt_identical.bzl",
+        "rebuilt_identical_tests.bzl",
         "platform_config.bzl",
+        "prost_crate.bzl",
         "stub_target.bzl",
         "test.bzl",
         "test_macros.bzl",

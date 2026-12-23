@@ -1,7 +1,7 @@
-use super::fixtures::scratch_path;
-use super::shard::{CLEAN, Shard, commands, exit, staged};
+use super::fixtures::{scratch_path, slashed};
+use super::shard::{CLEAN, Shard, commands, exit, made_dirs, made_file, staged};
 use super::tool_case::arguments;
-use quality_exec::schema::{Command, FILES, SCRATCH};
+use quality_exec::schema::{FILES, SCRATCH};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -32,17 +32,6 @@ const SELENE: Shard = Shard {
 
 const EDITORCONFIG: &str = "${scratch}/.editorconfig";
 
-fn made_file<'command>(command: &'command Command, path: &str) -> &'command str {
-    let made: Vec<&str> = command
-        .make_files
-        .iter()
-        .filter(|file| file.0.replace('\\', "/") == path)
-        .map(|file| file.1.as_str())
-        .collect();
-    assert_eq!(made.len(), 1, "{path}");
-    made[0]
-}
-
 #[test]
 fn a_tool_without_a_bound_config_reads_the_one_the_plan_makes() {
     for (shard, flag) in [
@@ -70,7 +59,7 @@ fn a_tool_without_a_bound_config_reads_the_one_the_plan_makes() {
     ] {
         let planned = shard.planned();
         let args = arguments(planned.check());
-        let made = &planned.check().make_files[0].0.replace('\\', "/");
+        let made = slashed(&planned.check().make_files[0].0);
         assert!(args.contains(&format!("{flag}{made}")), "{args:?}");
     }
 }
@@ -187,16 +176,13 @@ fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home()
         for command in commands(&planned.plan) {
             let config: Value =
                 serde_json::from_str(made_file(command, "${scratch}/bicepconfig.json")).unwrap();
+            assert_eq!(config.as_object().unwrap().len(), 2);
+            assert_eq!(config["bound-marker"], 1i32);
             assert_eq!(
-                config,
-                json!({"bound-marker": 1i32, "cacheRootDirectory": "${scratch_json}/dx-bicep/home/.bicep"})
+                slashed(config["cacheRootDirectory"].as_str().unwrap()),
+                "${scratch_json}/dx-bicep/home/.bicep"
             );
-            assert!(
-                command
-                    .make_dirs
-                    .iter()
-                    .any(|dir| dir.replace('\\', "/") == "${scratch}/dx-bicep/home")
-            );
+            assert!(made_dirs(command).contains(&"${scratch}/dx-bicep/home".to_owned()));
         }
         assert_eq!(planned.tool_files(), [MODULE], "{capability}");
     }

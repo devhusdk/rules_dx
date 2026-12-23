@@ -1,4 +1,5 @@
-use super::shard::{Out, Planned, Shard, exit};
+use super::fixtures::slashed;
+use super::shard::{Out, Planned, Shard, exit, made_file};
 use super::tool_case::{arguments, found_in};
 use quality_result::proto::Severity;
 use serde_json::json;
@@ -90,15 +91,9 @@ fn listed_beams(planned: &Planned) -> Vec<String> {
     };
     assert_eq!(flag, "--input_list_file");
     assert!(!args.iter().any(|arg| arg == "--"), "{args:?}");
-    planned
-        .check()
-        .make_files
-        .iter()
-        .find(|file| file.0.replace('\\', "/") == *list)
-        .unwrap()
-        .1
+    made_file(planned.check(), list)
         .lines()
-        .map(|line| line.replace('\\', "/"))
+        .map(slashed)
         .collect()
 }
 
@@ -300,8 +295,8 @@ fn container_structure_test_reports_failed_tests_on_the_build_file() {
     let [(source, config)] = check.make_copies.as_slice() else {
         panic!("{:?}", check.make_copies);
     };
-    assert_eq!(layout.replace('\\', "/"), "${execroot}/image");
-    assert_eq!(source.replace('\\', "/"), "${execroot}/tests/test.yaml");
+    assert_eq!(slashed(layout), "${execroot}/image");
+    assert_eq!(slashed(source), "${execroot}/tests/test.yaml");
     for wanted in [
         ["--driver", "tar"],
         ["--image", archive],

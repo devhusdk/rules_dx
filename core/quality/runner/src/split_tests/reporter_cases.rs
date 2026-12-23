@@ -1,5 +1,5 @@
 use super::check_runs::CHECK_ONLY;
-use super::fixtures::scratch_path;
+use super::fixtures::{scratch_path, slashed};
 use super::shard::{Shard, exit, wrote};
 use super::tool_case::ToolCase;
 use quality_exec::schema::SCRATCH;
@@ -209,7 +209,7 @@ fn a_made_config_names_the_dependencies_and_the_limits_of_the_run() {
         let [(_, text)] = planned.check().make_files.as_slice() else {
             panic!("{}: one config", case.shard.id);
         };
-        let text = text.replace("\\\\", "/").replace('\\', "/");
+        let text = slashed(&text.replace("\\\\", "\\"));
         for part in wanted {
             assert!(text.contains(part), "{part}: {text}");
         }

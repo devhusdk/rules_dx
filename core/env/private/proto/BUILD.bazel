@@ -3,6 +3,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:prost_crate.bzl", "prost_crate")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -34,10 +35,20 @@ rust_prost_library(
     proto = ":plan_proto",
 )
 
+prost_crate(
+    name = "plan_proto_crate",
+    testonly = True,
+    proto = ":plan_proto",
+)
+
 rebuilt_identical_test(
     name = "plan_proto_rs_rebuilt_identical_test",
     size = "small",
-    target = ":plan_proto_rs",
+    given_toolchains = [
+        "prost",
+        "rust",
+    ],
+    targets = [":plan_proto_crate"],
 )
 
 module_srcs(name = "module_srcs")

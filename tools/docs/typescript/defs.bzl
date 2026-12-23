@@ -1,8 +1,9 @@
 """TypeScript API reference shards built from the pinned TypeDoc JSON."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
-load(":shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
+load(":shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typedoc_inputs_file", "typescript_shard_action")
 
 visibility(["//..."])
 
@@ -34,6 +35,23 @@ docs_typescript_shard = rule(
     provides = [DocsShardInfo],
 )
 
+def _typedoc_inputs_impl(ctx):
+    inputs = depset(ctx.files.srcs, transitive = [js_lib_helpers.gather_files_from_js_infos(
+        targets = ctx.attr.srcs,
+        include_sources = True,
+        include_types = False,
+        include_transitive_sources = True,
+        include_transitive_types = False,
+        include_npm_sources = False,
+    )])
+    return [DefaultInfo(files = depset([typedoc_inputs_file(ctx, ctx.label.name + ".txt", inputs)]))]
+
+typedoc_inputs = rule(
+    doc = "Lists the files that a TypeDoc run may see.",
+    implementation = _typedoc_inputs_impl,
+    attrs = {"srcs": attr.label_list(allow_files = True, doc = "The declared inputs.")},
+)
+
 def _check_options(where, options):
     for option in options:
         if not option.startswith("--"):
@@ -50,10 +68,17 @@ def typescript_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [],
     if package == "":
         fail(where + ": package is required")
     _check_options(where, options)
-    arguments = typedoc_arguments(tsconfig, package, name + ".typedoc.json", entry_points, options)
+    inputs = srcs + [tsconfig] + deps
+    typedoc_inputs(
+        name = name + "_typedoc_inputs",
+        srcs = inputs,
+        tags = kwargs.get("tags", []),
+    )
+    root = "/".join([".."] * len(native.package_name().split("/"))) if native.package_name() else "."
+    arguments = typedoc_arguments(tsconfig, package, name + ".typedoc.json", entry_points, options, name + "_typedoc_inputs.txt", root)
     js_run_binary(
         name = name + "_typedoc",
-        srcs = srcs + [tsconfig] + deps,
+        srcs = inputs + [":" + name + "_typedoc_inputs"],
         args = arguments,
         chdir = native.package_name(),
         mnemonic = "DxTypedoc",

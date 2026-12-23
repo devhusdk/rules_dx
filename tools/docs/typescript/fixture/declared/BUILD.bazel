@@ -1,0 +1,111 @@
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_doc_shard")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
+
+_BESIDE = [
+    "README.md",
+    "notes.md",
+    "package.json",
+]
+
+typescript_doc_shard(
+    name = "declared_docs",
+    srcs = ["src/index.ts"] + _BESIDE,
+    entry_points = ["src/index.ts"],
+    options = ["--includeVersion"],
+    package = "declared",
+    tsconfig = "tsconfig.json",
+)
+
+js_run_binary(
+    name = "unexported",
+    srcs = [
+        "src/unexported.ts",
+        "tsconfig.json",
+        ":unexported_inputs",
+    ] + _BESIDE,
+    args = [
+        "unexported_inputs.txt",
+        "../../../../..",
+        "--tsconfig",
+        "tsconfig.json",
+        "--entryPoints",
+        "src/unexported.ts",
+        "--json",
+        "unexported.json",
+        "--treatValidationWarningsAsErrors",
+    ],
+    chdir = package_name(),
+    exit_code_out = "unexported.exit",
+    mnemonic = "DxTypedoc",
+    stderr = "unexported.stderr",
+    stdout = "unexported.stdout",
+    tool = "//javascript/private/quality/bin:typedoc_tool",
+)
+
+typedoc_inputs(
+    name = "unexported_inputs",
+    srcs = [
+        "src/unexported.ts",
+        "tsconfig.json",
+    ] + _BESIDE,
+)
+
+typedoc_inputs(
+    name = "linked_inputs",
+    srcs = [
+        "src/linked.ts",
+        "tsconfig.json",
+    ],
+)
+
+[
+    js_run_binary(
+        name = name,
+        srcs = [
+            "src/linked.ts",
+            "tsconfig.json",
+            ":linked_inputs",
+        ] + beside,
+        outs = [name + ".json"],
+        args = [
+            "linked_inputs.txt",
+            "../../../../..",
+            "--tsconfig",
+            "tsconfig.json",
+            "--entryPoints",
+            "src/linked.ts",
+            "--json",
+            name + ".json",
+            "--name",
+            "linked",
+            "--includeVersion",
+            "--disableGit",
+            "--sourceLinkTemplate",
+            "{path}",
+        ],
+        chdir = package_name(),
+        mnemonic = "DxTypedoc",
+        tool = "//javascript/private/quality/bin:typedoc_tool",
+    )
+    for name, beside in {
+        "alone": [],
+        "undeclared": _BESIDE,
+    }.items()
+]
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = [
+        "README.md",
+        "notes.md",
+    ],
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

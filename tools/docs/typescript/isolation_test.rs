@@ -10,7 +10,7 @@ mod tests {
     ];
 
     fn read(var: &str) -> String {
-        fs::read_to_string(dx_testing::env_file(var)).expect("read the TypeDoc JSON")
+        fs::read_to_string(dx_testing::env_file(var)).expect("read the TypeDoc output")
     }
 
     #[test]
@@ -34,13 +34,31 @@ mod tests {
     }
 
     #[test]
-    fn the_rule_takes_nothing_from_a_package_json_or_its_readme() {
-        let stock = read("DX_HOSTILE_CONTROL_BASE");
-        let docs = read("DX_HOSTILE_TYPEDOC");
-        for text in ["DX_SENTINEL_README", "\"packageName\": \"hostile\""] {
-            assert!(stock.contains(text), "control lacks {text}");
-            assert!(!docs.contains(text), "the docs hold {text}");
+    fn a_declared_package_json_readme_and_link_reach_the_docs() {
+        let docs = read("DX_DECLARED_TYPEDOC");
+        for text in [
+            "\"packageName\": \"declared-pkg\"",
+            "\"packageVersion\": \"1.2.3\"",
+            "DX_DECLARED_README",
+            "\"2\": \"notes.md\"",
+        ] {
+            assert!(docs.contains(text), "the docs lack {text}: {docs}");
         }
+    }
+
+    #[test]
+    fn a_signature_with_an_unexported_type_fails() {
+        assert_eq!(read("DX_UNEXPORTED_EXIT").trim(), "4");
+        let output = [read("DX_UNEXPORTED_STDERR"), read("DX_UNEXPORTED_STDOUT")].concat();
+        assert!(
+            output.contains("referenced by reveal but not included in the documentation"),
+            "{output}"
+        );
+    }
+
+    #[test]
+    fn undeclared_files_change_nothing() {
+        assert_eq!(read("DX_UNDECLARED"), read("DX_ALONE"));
     }
 
     #[test]

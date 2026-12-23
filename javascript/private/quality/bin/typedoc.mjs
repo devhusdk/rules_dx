@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { basename, isAbsolute, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { inspect } from "node:util";
 import * as td from "typedoc";
 
@@ -54,17 +54,41 @@ class FilteredTSConfigReader {
   }
 }
 
-// Why: TypeDoc takes a name and a README from any package.json above the sources, and without a sandbox those are files of other targets. TypeScript keeps the original function, since it reads package.json to resolve modules.
-function hidePackageJson() {
-  const { readFileSync } = fs;
-  fs.readFileSync = (file, ...rest) => {
-    if (basename(String(file)) === "package.json") {
-      throw new Error(`TypeDoc may not read ${file}`);
+function declaredPaths(list, root) {
+  const files = new Set(fs.readFileSync(list, "utf8").split("\n").filter(Boolean));
+  const directories = new Set([""]);
+  for (const file of files) {
+    for (let end = file.lastIndexOf("/"); end > 0; end = file.lastIndexOf("/", end - 1)) {
+      directories.add(file.slice(0, end));
     }
-    return readFileSync(file, ...rest);
+  }
+  return (path) => {
+    const segments = relative(root, String(path)).split(sep);
+    return (
+      segments.includes("node_modules") ||
+      directories.has(segments.join("/")) ||
+      segments.some((_, index) => files.has(segments.slice(0, index + 1).join("/")))
+    );
   };
+}
+
+// Why: without a sandbox TypeDoc finds the files of other targets, such as a package.json or README above the sources or a file a comment links to. TypeScript keeps the original functions, since tsc resolves modules the same way.
+function hideUndeclaredFiles(isDeclared) {
+  const { existsSync, readFileSync, readdirSync, statSync } = fs;
+  const original = { existsSync, readFileSync, readdirSync, statSync };
+  const refusing = (read) => (path, ...rest) => {
+    if (!isDeclared(path)) {
+      throw Object.assign(new Error(`ENOENT: ${path} is not an input of this action`), { code: "ENOENT" });
+    }
+    return read(path, ...rest);
+  };
+  fs.existsSync = (path) => isDeclared(path) && existsSync(path);
+  fs.readFileSync = refusing(readFileSync);
+  fs.statSync = refusing(statSync);
+  fs.readdirSync = (path, ...rest) =>
+    refusing(readdirSync)(path, ...rest).filter((entry) => isDeclared(join(String(path), entry.name ?? entry)));
   syncBuiltinESMExports();
-  fs.readFileSync = readFileSync;
+  Object.assign(fs, original);
 }
 
 function relativeSymbolPaths(json, cwd) {
@@ -131,7 +155,8 @@ async function run(app) {
 
 async function main() {
   let app;
-  hidePackageJson();
+  const [list, root] = process.argv.splice(2, 2);
+  hideUndeclaredFiles(declaredPaths(list, root));
   try {
     app = await td.Application.bootstrap({}, [
       new td.ArgumentsReader(0),

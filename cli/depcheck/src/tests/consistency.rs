@@ -640,7 +640,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
     dx_testing::write(
         &dir.join("pnpm-lock.yaml"),
-        "importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
     );
     dx_testing::write(
         &dir.join("go.mod"),

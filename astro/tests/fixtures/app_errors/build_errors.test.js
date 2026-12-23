@@ -31,3 +31,9 @@ test("astro_build does not see a file that is not an input", () => {
 	expect(status).toBe(1);
 	expect(stderr).toMatch(/: found \.\.\/notes\/declared\.js$/m);
 });
+
+test("the bundler of astro_build does not report timings", () => {
+	const { status, stderr } = recordedBuild("bundler_checks");
+	expect(status).toBe(1);
+	expect(stderr).toMatch(/: timings false and false$/m);
+});

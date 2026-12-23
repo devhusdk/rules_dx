@@ -10,6 +10,7 @@ exports_files(
     [
         "build.sh",
         "release.sh",
+        "resolve.sh",
     ],
     visibility = ["//tools/ci:__pkg__"],
 )
@@ -77,9 +78,25 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    crate_name = "resolve_test",
+    crate_root = "resolve_test.rs",
+    data = ["resolve.sh"],
+    env = {"DX_RESOLVE": "$(rootpath resolve.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -141,6 +158,7 @@ real_source_target(
     shell_srcs = [
         "build.sh",
         "release.sh",
+        "resolve.sh",
     ],
     tags = [
         "corpus",

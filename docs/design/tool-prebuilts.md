@@ -61,15 +61,18 @@ Each tool and host takes the first rule that applies.
 
 ## Prebuilt releases
 
-`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step. Only a dispatch builds: dispatch it on `main` to pin what `main` builds, or on a branch to pin there first.
+The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `rules_dx` stay a short list. `.github/workflows/prebuilt.yml` builds the recipes of a branch, publishes their assets there and pushes the pins to the branch: `gh workflow run prebuilt.yml --ref main -f branch=<branch>`. The run uses the workflow of `main`, and `//tools/prebuilt:release` does each step.
 
-- The `app` job runs before any build and fails when the update App is not configured.
-- The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
-- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. Each tool has a release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The job creates a missing one as a draft and adds the files that an existing one lacks, also when the pins do not change, so a new dispatch completes a half-uploaded release and restores a deleted one. The job then pushes the new pins on top of the branch it built, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
-- A check downloads a pinned file only from its public URL, with a token that can only read. A draft is not served there, so a check that needs a pinned draft fails until the draft is published.
-- A push to `main` that changes the pins publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. A dispatch on `main` pushes the pins and publishes them itself. Nothing repeats a failed `publish`, and until it succeeds consumers cannot download the pinned files: run that job again, or dispatch on `main`.
-- Closing a pull request that changes the pins deletes the drafts created for its branch, unless `main` or another open pull request pins them.
-- `upload` and `prune` jobs of all branches run one at a time, so no draft is created twice or deleted while another job pins it. GitHub keeps one waiting job and cancels an older waiting one: run a cancelled `upload` again, its build is kept.
+- `resolve` turns the branch into one commit, which every later job uses. It refuses a run on another ref than `main`.
+- `app` stops the run before any build when the update App cannot write the prebuilt repository, and names the setting to change.
+- `build` runs the branch's code on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
+- `gather` runs `release plan` of the branch. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
+- `publish` is the only job that writes. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` computes every hash and release name again and stops at the first difference.
+  - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
+  - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces.
+  - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
+- Only `app` and `publish` name the App secrets, in the `update-app` environment. No job that runs the branch's code does.
+- Pins name public files only, so a pull request, `main` and a consumer download the same bytes from the same URL without a token.
 - A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `tools/prebuilt/build.sh` on every host with a fresh output base and no remote cache.
 - The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
@@ -78,7 +81,7 @@ Each tool and host takes the first rule that applies.
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and passes its `prebuilt_reproducible_test` like a tool.
-- `prebuilt.yml` uploads and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
+- `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
 
 ## Rule-set tools

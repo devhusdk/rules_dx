@@ -177,7 +177,9 @@ each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
 `server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
 build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
-`kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
+`kept external worktree <branch> (<reason>): <path>`. While dx cannot read a file of
+Bazelisk's download list, it deletes no Bazel version and prints `kept every Bazel version (unreadable): <path>`.
+An unused Bazel install that a process dx cannot see may
 use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
 container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
 `dx init`, Bazel itself deletes installs unused for 7 days.

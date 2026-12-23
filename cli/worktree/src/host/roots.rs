@@ -1,10 +1,9 @@
 use super::Server;
 use super::output_bases::link_targets;
 use super::paths::resolved;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io;
 use dx_path::host::Os;
 use dx_process::rc;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
@@ -56,7 +55,7 @@ pub(super) fn remember_roots(
 }
 
 pub(super) fn remember_dirs(file: &Path, found: &[PathBuf]) -> Vec<PathBuf> {
-    let stored = if_exists(fs::read_to_string(file));
+    let stored = path_io::read_to_string_if_exists(file);
     let listed: Vec<PathBuf> = stored
         .iter()
         .flatten()

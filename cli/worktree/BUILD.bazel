@@ -55,6 +55,7 @@ rust_library(
         "src/setup.rs",
         "src/written.rs",
     ],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_worktree",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -162,6 +163,7 @@ rust_test(
         "src/tests/written.rs",
         "src/written.rs",
     ],
+    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_worktree",
     crate_name = "dx_worktree",
     crate_root = "src/lib.rs",

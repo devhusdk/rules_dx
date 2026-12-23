@@ -267,13 +267,28 @@ pub(super) fn quality_members_bzl(
             .and_then(|inert| inert.get(group))
             .and_then(Value::as_array)
             .ok_or_else(|| format!("core_aspects inert.{group} is not a list"))?;
-        writeln!(text, "    \"{group}\": [").map_err(|error| error.to_string())?;
-        for name in names {
-            writeln!(text, "        \"{}\",", str_at(name, "inert entry")?)
-                .map_err(|error| error.to_string())?;
-        }
-        text.push_str("    ],\n");
+        push_list(&mut text, group, names)?;
     }
+    text.push_str("}\n\nQUALITY_CARRIERS = {\n");
+    let languages = manifests
+        .values()
+        .map(|manifest| manifest["name"].clone())
+        .collect::<Vec<Value>>();
+    push_list(&mut text, "languages", &languages)?;
+    let carriers = core["carriers"]
+        .as_array()
+        .ok_or("core_aspects carriers is not a list")?;
+    push_list(&mut text, "rule_files", carriers)?;
     text.push_str("}\n");
     Ok(text)
+}
+
+fn push_list(text: &mut String, group: &str, names: &[Value]) -> Result<(), String> {
+    writeln!(text, "    \"{group}\": [").map_err(|error| error.to_string())?;
+    for name in names {
+        writeln!(text, "        \"{}\",", str_at(name, group)?)
+            .map_err(|error| error.to_string())?;
+    }
+    text.push_str("    ],\n");
+    Ok(())
 }

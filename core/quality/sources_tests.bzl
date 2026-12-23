@@ -1,7 +1,7 @@
 """Tests of the semantic file classes: name matchers, extension lookup and the aspect admission predicates."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "named_source_class_error", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -37,13 +37,12 @@ _CMAKE_ACCEPTED = ["CMakeLists.txt", "helpers.cmake", "FindFoo.cmake"]
 
 _CMAKE_REJECTED = ["CMakeLists.txt.in", "config.cmake.in", "cmakelists.txt", "CMakeCache.txt", ".cmake", "CMakeLists.TXT", "README.md"]
 
-def _kind(file_label, rule_name):
-    return struct(rule = struct(qualified_kind = struct(file_label = file_label, rule_name = rule_name)))
+def _kind(file_label, rule_name, target = "//pkg:subject"):
+    return struct(rule = struct(label = Label(target), qualified_kind = struct(file_label = file_label, rule_name = rule_name)))
 
 _ADMITTED_KINDS = [
-    _kind(Label("//apple/private/ios:app.bzl"), "_device_app"),
-    _kind(Label("//apple/private/ios:app.bzl"), "_simulator_app"),
-    _kind(Label("//apple/private/macos:app.bzl"), "_macos_app_check"),
+    _kind(Label("//flutter/private:defs.bzl"), "flutter_app"),
+    _kind(Label("//core/quality:source_libraries.bzl"), "latex_library"),
     _kind(Label("@rules_cc//cc/private/rules_impl:cc_import.bzl"), "cc_import"),
     _kind(Label("@rules_cc//cc/private/rules_impl:objc_import.bzl"), "objc_import"),
     _kind(Label("//erlang/private:defs.bzl"), "_escript_binary"),
@@ -68,6 +67,14 @@ _INERT_KINDS = [
     _kind(Label("//platforms/tests:subject.bzl"), "_value_upstream"),
     _kind(Label("//platforms/tests:subject.bzl"), "platform_subject"),
 ]
+
+_UNREGISTERED_KINDS = [
+    _kind(Label("//apple/private/ios:app.bzl"), "_device_app"),
+    _kind(Label("//newlang/private:rules.bzl"), "newlang_library"),
+    _kind(Label("//core/quality:sources_tests.bzl"), "_subject"),
+]
+
+_UNREGISTERED_UPSTREAM = _kind(Label("//newlang/private:rules.bzl"), "newlang_library", "//pkg:lib_upstream")
 
 _SOURCE_FIXTURE_KINDS = [
     _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
@@ -151,6 +158,31 @@ def sources_registry_tests(name):
             expect_equal(
                 "bundle aspects skip native and harness kinds that carry no sources",
                 [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if quality_admits(k)],
+                [],
+            ),
+            expect_equal(
+                "bundle and quality helper aspects skip rules_dx kinds that no registry lists, and the guard aspect visits them",
+                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if quality_admits(k) or quality_helper_admits("rust")(k) or not unregistered_kind(k)],
+                [],
+            ),
+            expect_equal(
+                "the guard aspect leaves out registered, inert and other repositories' kinds",
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _SOURCE_FIXTURE_KINDS + _RUST_KINDS + _CC_INFO_KINDS + _NO_CC_INFO_KINDS if unregistered_kind(k)],
+                [],
+            ),
+            expect_equal(
+                "a quality helper visits what its language helper does among the registered and foreign kinds",
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _INERT_KINDS + _RUST_KINDS + _OTHER_LANGUAGE_KINDS if quality_helper_admits("rust")(k) != language_helper_admits("rust")(k)],
+                [],
+            ),
+            expect_equal(
+                "a quality helper still visits the upstream target of a forwarder",
+                quality_helper_admits("rust")(_UNREGISTERED_UPSTREAM),
+                True,
+            ),
+            expect_equal(
+                "docs aspects still visit unregistered kinds",
+                [k.rule.qualified_kind.rule_name for k in _UNREGISTERED_KINDS if not language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(

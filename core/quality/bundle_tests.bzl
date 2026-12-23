@@ -1,7 +1,9 @@
 """Tests that a bundle aspect matches the member shard aspects it replaces."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
+load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality/testdata:request_args.bzl", "config_free")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
@@ -9,7 +11,8 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
-load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":sources.bzl", "quality_sources_info")
 
 visibility(["//core/quality/..."])
 
@@ -223,6 +226,54 @@ def _classified_impl(expected):
 _classified_test = target_test(_classified_impl(True), extra_target_under_test_aspects = [_classified_probe])
 _unclassified_test = target_test(_classified_impl(False), extra_target_under_test_aspects = [_classified_probe])
 
+_GUARD = real_make_guard_aspect([_RUST_MEMBER, _CC_MEMBER])
+
+def _unregistered_subject_impl(ctx):
+    if ctx.attr.carries == "sources":
+        return [quality_sources_info({"rust": ctx.files.srcs}, str(ctx.label))]
+    return [CcInfo()] if ctx.attr.carries == "cc_info" else []
+
+_unregistered_subject = rule(
+    implementation = _unregistered_subject_impl,
+    attrs = {
+        "carries": attr.string(doc = "How the target shows its sources to the quality aspects.", values = ["cc_info", "nothing", "sources"]),
+        "srcs": attr.label_list(allow_files = True, doc = "The sources the target owns."),
+    },
+    doc = "A rule of a .bzl file that no registry of quality carriers lists.",
+)
+
+def _guard_fails_impl(ctx):
+    env = analysistest.begin(ctx)
+    for part in ["rule kind _unregistered_subject owns quality sources that no check visits: " + ctx.attr.path, "carriers in core/quality/core_aspects.json"]:
+        asserts.expect_failure(env, part)
+    return analysistest.end(env)
+
+_guard_fails_test = analysistest.make(
+    _guard_fails_impl,
+    attrs = {"path": attr.string(doc = "The source the failure names.")},
+    expect_failure = True,
+    extra_target_under_test_aspects = [_GUARD],
+)
+
+def _guard_passes_impl(env, target):
+    asserts.true(env, DefaultInfo in target)
+
+_guard_passes_test = target_test(_guard_passes_impl, extra_target_under_test_aspects = [_GUARD])
+
+def _guard_tests(name):
+    source = "core/quality/testdata/clean.rs"
+    tests = []
+    for carries in ["cc_info", "nothing", "sources"]:
+        subject = name + "_" + carries
+        _unregistered_subject(name = subject, srcs = ["//core/quality/testdata:plain"], carries = carries, tags = ["manual"])
+        tests.append(subject + "_test")
+        if carries == "nothing":
+            _guard_passes_test(name = subject + "_test", size = "small", target_under_test = ":" + subject)
+        else:
+            _guard_fails_test(name = subject + "_test", size = "small", path = source, target_under_test = ":" + subject)
+    _guard_passes_test(name = name + "_registered_test", size = "small", target_under_test = "//core/quality/testdata:fixture_real_mixed")
+    return tests + [name + "_registered_test"]
+
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
     target = "//core/quality/testdata:fixture_real_mixed"
@@ -234,4 +285,5 @@ def bundle_analysis_tests(name):
     _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
-    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    guard_tests = _guard_tests(name + "_guard")
+    native.test_suite(name = name, tests = guard_tests + [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

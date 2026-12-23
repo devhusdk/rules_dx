@@ -19,18 +19,20 @@ _MEMBERS = {
     "biome": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint"], "member": "BIOME_MEMBER"},
 }
 
-_HEAD = '"""Quality bundles of DX_QUALITY_SET=rust,text."""\n\nload("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect")\n'
+_HEAD = '"""Quality bundles of DX_QUALITY_SET=rust,text."""\n\nload("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect", "real_make_guard_aspect")\n'
 
 _RUST_TEXT = _HEAD + """load("@rules_dx//rust/private/quality:rust.bzl", _member_0 = "MEMBER")
 load("@rules_dx//core/quality:families/text.bzl", _member_1 = "MEMBER")
 
 members = [_member_0, _member_1]
 
-format = real_make_bundle_aspect("format", [_member_0])
+guard = real_make_guard_aspect(members)
 
-lint = real_make_bundle_aspect("lint", [_member_0, _member_1])
+format = real_make_bundle_aspect("format", [_member_0], guard)
 
-typecheck = real_make_bundle_aspect("typecheck", [_member_0])
+lint = real_make_bundle_aspect("lint", [_member_0, _member_1], guard)
+
+typecheck = real_make_bundle_aspect("typecheck", [_member_0], guard)
 """
 
 def dx_quality_unit_tests(name):

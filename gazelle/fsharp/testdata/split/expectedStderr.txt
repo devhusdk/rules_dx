@@ -1,4 +1,3 @@
 Generation failed:
-fsharp: pkg/function: Program.fs defines main and gets its own fsharp_binary, which cannot use the internal count of Greeter.fs; make count public, or list the files in a fsharp_binary you write
-fsharp: pkg/nested: Program.fs defines main and gets its own fsharp_binary, which cannot use the internal Options of Greeter.fs; make Options public, or list the files in a fsharp_binary you write
-fsharp: pkg/tested: Program.fs defines main and gets its own fsharp_binary, but the test ServerTest.fs uses its Program; move what the test needs to a file without a main
+//pkg/function: fsharp: pkg/function: Program.fs defines main and gets its own fsharp_binary, which cannot use the internal count of Greeter.fs; make count public, or list the files in a fsharp_binary you write
+//pkg/nested: fsharp: pkg/nested: Program.fs defines main and gets its own fsharp_binary, which cannot use the internal Options of Greeter.fs; make Options public, or list the files in a fsharp_binary you write

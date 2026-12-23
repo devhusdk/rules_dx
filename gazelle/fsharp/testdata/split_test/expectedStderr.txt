@@ -1,0 +1,2 @@
+Generation failed:
+//pkg/tested: fsharp: pkg/tested: Program.fs defines main and gets its own fsharp_binary, but the test ServerTest.fs uses its Program; move what the test needs to a file without a main

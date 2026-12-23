@@ -1,5 +1,4 @@
 Generation failed:
-csharp: pkg/extension: Program.cs defines main and gets its own csharp_binary, which cannot use the extension method Shout of the internal type Text of Text.cs; make Text public, or list the files in a csharp_binary you write
-csharp: pkg/member: Program.cs defines main and gets its own csharp_binary, which cannot use the internal member Reset of Greeter.cs; make Reset public, or list the files in a csharp_binary you write
-csharp: pkg/nested: Program.cs defines main and gets its own csharp_binary, which cannot use the internal member Options of Greeter.cs; make Options public, or list the files in a csharp_binary you write
-csharp: pkg/tested: Program.cs defines main and gets its own csharp_binary, but the test ServerTest.cs uses its type Program; move what the test needs to a file without a main
+//pkg/extension: csharp: pkg/extension: Program.cs defines main and gets its own csharp_binary, which cannot use the extension method Shout of the internal type Text of Text.cs; make Text public, or list the files in a csharp_binary you write
+//pkg/member: csharp: pkg/member: Program.cs defines main and gets its own csharp_binary, which cannot use the internal member Reset of Greeter.cs; make Reset public, or list the files in a csharp_binary you write
+//pkg/nested: csharp: pkg/nested: Program.cs defines main and gets its own csharp_binary, which cannot use the internal member Options of Greeter.cs; make Options public, or list the files in a csharp_binary you write

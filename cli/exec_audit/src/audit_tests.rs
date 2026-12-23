@@ -163,6 +163,56 @@ fn opam_set_audits_the_opam_locked_files_only() {
 }
 
 #[test]
+fn a_malformed_paket_lock_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Nuget,
+        locks: vec!["app/paket.lock".to_owned()],
+        manifests: Vec::new(),
+        name: "app_nuget".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/paket.lock".to_owned(),
+        "NUGET\n  remote: x\n   A (1.0)\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some(
+            "could not parse app/paket.lock: invalid paket.lock: cannot read the line \"A (1.0)\" on line 3"
+        )
+    );
+}
+
+#[test]
+fn a_malformed_julia_manifest_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Julia,
+        locks: vec!["app/Manifest.toml".to_owned()],
+        manifests: Vec::new(),
+        name: "app_julia".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Manifest.toml".to_owned(),
+        "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.0.0\"\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("could not parse app/Manifest.toml: invalid lock: A has no uuid on line 2")
+    );
+}
+
+#[test]
 fn a_malformed_opam_locked_file_is_named_with_its_line() {
     let set = ResolvedSet {
         dir: String::new(),

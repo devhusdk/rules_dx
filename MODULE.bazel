@@ -1809,6 +1809,7 @@ dx_pins.archive(
     name = "rules_julia",
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
+        "//patches/rules_julia:link_runfiles.patch",
         "//patches/rules_julia:locate_installed_package.patch",
         "//patches/rules_julia:rules_dx_aliases.patch",
         "//patches/rules_julia:cc_common_bzl_library.patch",

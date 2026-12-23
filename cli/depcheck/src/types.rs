@@ -24,12 +24,6 @@ pub enum DepcheckError {
     LockParse(String),
     #[error("unreadable lock: {0}")]
     LockRegex(#[source] regex::Error),
-    #[error("unreadable lock: {source}")]
-    LockToml {
-        line: Option<usize>,
-        #[source]
-        source: TomlError,
-    },
     #[error("unreadable manifest: {0}")]
     ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
@@ -106,7 +100,7 @@ impl DepcheckError {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
             Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
-            Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
+            Self::ManifestToml { line, .. } => line,
             _ => None,
         }
     }
@@ -121,15 +115,7 @@ impl DepcheckError {
                 | Self::LockJson(_)
                 | Self::LockParse(_)
                 | Self::LockRegex(_)
-                | Self::LockToml { .. }
         )
-    }
-
-    pub(crate) fn lock_toml(text: &str) -> impl Fn(TomlError) -> Self {
-        move |source| Self::LockToml {
-            line: toml_line(text, &source),
-            source,
-        }
     }
 
     pub(crate) fn manifest_toml(text: &str) -> impl Fn(TomlError) -> Self {
@@ -159,7 +145,6 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
             | DepcheckError::ManifestVersion(_)
-            | DepcheckError::LockToml { .. }
             | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
             | DepcheckError::LockRegex(_)

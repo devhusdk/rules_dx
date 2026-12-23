@@ -65,7 +65,7 @@ function lcov_records(workspace, sources)
     records = FileCoverage[]
     for source in sources
         copies = source_copies("$workspace/$source")
-        isempty(copies) && continue
+        isempty(copies) && error("instrumented source not in runfiles: $source")
         found = [process_file(file) for file in copies]
         counts = reduce(CoverageTools.merge_coverage_counts, [record.coverage for record in found])
         any(count -> count !== nothing && count > 0, counts) ||
@@ -84,7 +84,7 @@ function main()
     upstream === nothing && error("not in runfiles: $(config["upstream"])")
     process = run(ignorestatus(`$upstream $ARGS`))
     records = lcov_records(config["workspace"], config["source"])
-    LCOV.writefile(ENV["COVERAGE_OUTPUT_FILE"], records)
+    LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
     exit(process.exitcode)
 end
 

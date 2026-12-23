@@ -255,7 +255,6 @@ PREBUILT_GUARD_DATA = [
     "//cli/prebuilt:python_hub_targets",
     "//cli/prebuilt:registry",
     "//cli/prebuilt:target_tools",
-    "//core/quality/testdata:prebuilt_guard",
 ]
 
 PREBUILT_GUARD_DEPS = [":consumer_network"]

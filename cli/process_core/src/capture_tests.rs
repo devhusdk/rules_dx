@@ -264,10 +264,28 @@ fn combined_text_joins_stdout_then_stderr() {
 #[test]
 fn a_directory_is_outside_a_repository_until_one_surrounds_it() {
     let scratch = dx_test_scratch::tempdir("dx-capture-outside-");
-    let dir = scratch.path().join("repo/sub");
+    let base = scratch.path().canonicalize().expect("scratch");
+    let repo = base.join("repo");
+    let dir = repo.join("sub");
     dx_testing::write(&dir.join("kept"), "");
-    assert!(outside_repository(&dir));
+    // Why: Bazel links the checkout's .git into the execroot, and without a sandbox the scratch directory is below it.
+    let around = repository_above(&base).expect("above the scratch directory");
+    assert!(
+        around
+            .as_ref()
+            .is_none_or(|found| !found.starts_with(&base)),
+        "{around:?}"
+    );
+    assert_eq!(repository_above(&dir).expect("before init"), around);
+    assert_eq!(outside_repository(&dir), around.is_none());
     dx_test_git::init_main(&scratch.path().join("repo"), scratch.path());
+    assert_eq!(repository_above(&dir).expect("after init"), Some(repo));
     assert!(!outside_repository(&dir));
-    assert!(outside_repository(scratch.path()));
+    assert_eq!(
+        repository_above(&base).expect("beside the repository"),
+        around
+    );
+    assert!(!outside_repository(&base.join("absent")));
+    let top = base.ancestors().last().expect("a file system root");
+    assert!(outside_repository(top));
 }

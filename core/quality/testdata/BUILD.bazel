@@ -118,14 +118,6 @@ copy_file(
     out = "vale_profile/.vale.ini",
 )
 
-copy_file(
-    name = "prebuilt_guard",
-    testonly = True,
-    src = "//tools/testing/consumer:generated/prebuilt_guard.bzl",
-    out = "prebuilt_guard.bzl",
-    visibility = ["//tools/testing/consumer:__pkg__"],
-)
-
 genrule(
     name = "sqlfluff_profile",
     srcs = ["//core/quality/configs/sqlfluff:config.cfg"],
@@ -2280,6 +2272,13 @@ write_source_files(
     name = "update_all_languages",
     testonly = True,
     files = {"all_languages.bzl": "//core/modules:generated/all_languages.bzl"},
+    visibility = ["//core/modules:__pkg__"],
+)
+
+write_source_files(
+    name = "update_prebuilt_guard",
+    testonly = True,
+    files = {"prebuilt_guard.bzl": "//tools/testing/consumer:generated/prebuilt_guard.bzl"},
     visibility = ["//core/modules:__pkg__"],
 )
 

@@ -128,7 +128,7 @@ pub(crate) const HUBS: &[Hub] = &[
         ecosystem: Ecosystem::Julia,
         locks: &[
             ("Manifest.bazel.json", "{}"),
-            ("Manifest.toml", "manifest_format = \"2.1\"\n"),
+            ("Manifest.toml", "manifest_format = \"2.1\"\n[deps]\n"),
         ],
         module: [
             r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")"#,

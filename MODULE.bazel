@@ -3218,6 +3218,7 @@ single_version_override(
     patches = [
         "//patches/aspect_rules_jest:coverage_workspace_paths.patch",
         "//patches/aspect_rules_jest:coverage_configuration.patch",
+        "//patches/aspect_rules_jest:coverage_data_deps.patch",
     ],
     version = "0.26.0",
 )

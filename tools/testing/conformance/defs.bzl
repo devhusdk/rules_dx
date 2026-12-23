@@ -192,7 +192,7 @@ def _forward_subject(ctx, subject):
     manifest = ctx.actions.declare_file(ctx.label.name + ".coverage_manifest")
     ctx.actions.write(manifest, "".join(
         [f.path + "\n" for f in instrumented] +
-        [runfiles_path(ctx.workspace_name, f.short_path) + "\n" for f in metadata.to_list()],
+        [(f.path if f.is_source else runfiles_path(ctx.workspace_name, f.short_path)) + "\n" for f in metadata.to_list()],
     ))
     profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(

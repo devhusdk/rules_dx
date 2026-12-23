@@ -72,7 +72,7 @@ pub(super) fn check_cabal_layout(
     Ok(())
 }
 
-fn project_packages(project: &str) -> BTreeSet<&str> {
+pub(super) fn project_packages(project: &str) -> BTreeSet<&str> {
     let mut sources = BTreeSet::new();
     let mut inside = false;
     for line in project.lines() {

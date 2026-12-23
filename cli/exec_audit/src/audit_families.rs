@@ -42,7 +42,6 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
     pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
-    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
     pub(crate) workspace: &'input Path,
 }
 
@@ -137,7 +136,6 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
         uncovered: audit.uncovered,
-        unowned: audit.unowned,
         today: audit.today,
         offline: invocation.offline,
         query_runner: audit.query_runner,

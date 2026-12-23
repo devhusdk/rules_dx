@@ -118,7 +118,11 @@ Both commands share these.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). dx also parses `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
-- A lock file without a dependency set (`Cargo.lock`, `poetry.lock`, `powershell.lock.json` and others) is a warning finding with the rule `vuln/unowned-lock`, which fails the run by default. An `[[uncovered]]` entry whose `set` is the file path, or a pattern that matches it, silences it. The search skips the same directories as the one in [Scopes](#scopes).
+- Beside dependency sets, these are warning findings, which fail the run by default:
+  - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
+  - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
+  - `vuln/unlocked-hub`: a hub without a lock file, such as `maven.install` without `lock_file`.
+- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, the file path, or a pattern that matches the path. The search is the one in [Scopes](#scopes). A link counts only if dx does not already audit or report the file it points to.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
@@ -238,7 +242,7 @@ dx security --accept uncovered:rocks --reason "No advisory source." --expires 20
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, or the path of a lock file without a set. With no dependency set, it is the file or hub that dx names.
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.

@@ -4,6 +4,7 @@ mod file_checks;
 mod hubs;
 mod layouts;
 mod lock_files;
+mod members;
 mod npm;
 mod selectors;
 mod types;
@@ -25,6 +26,7 @@ pub use self::lock_files::{
     cabal_freeze, cargo_lock, composer_lock, cpanfile_snapshot, dub_selections, gemfile_lock,
     julia_manifest, luarocks_lock, mix_lock, package_resolved, paket_lock,
 };
+pub use self::members::locked_members;
 pub use self::npm::npm_ignore_workspace;
 pub use self::selectors::{owning_sets, resolve};
 pub use self::types::{

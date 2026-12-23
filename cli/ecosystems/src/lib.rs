@@ -112,8 +112,6 @@ struct Row {
     #[serde(skip)]
     id: Option<Ecosystem>,
     lock_required: bool,
-    #[serde(default)]
-    pinned_manifest: bool,
     lockfiles: Option<Vec<String>>,
     #[serde(skip)]
     locks: Vec<String>,
@@ -527,16 +525,6 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
                 .find(|known| name_matches(known.0, name))
                 .map(|known| known.1)
         })
-}
-
-#[must_use]
-#[inline]
-pub fn pin_owner(name: &str) -> Option<&'static str> {
-    lock_owner(name).or_else(|| {
-        manifest_ecosystems(name)
-            .find(|ecosystem| ecosystem.row().is_some_and(|row| row.pinned_manifest))
-            .map(Ecosystem::name)
-    })
 }
 
 #[inline]

@@ -243,14 +243,12 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     assert!(results_complete(&out_11), "{out_11}");
 }
 
+const DUB_MODULE: &str = "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n";
+
 fn dub_harness(name: &str) -> Harness {
-    let harness = consumer_harness(
-        name,
-        "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n",
-        false,
-    );
+    let harness = consumer_harness(name, DUB_MODULE, false);
     for (path, text) in [
-        ("d/dub.sdl", ""),
+        ("d/dub.sdl", "dependency \"vibe-d\" version=\"0.9.6\"\n"),
         ("d/dub.lock.json", "{}"),
         (
             "d/dub.selections.json",
@@ -309,4 +307,70 @@ fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
     );
     let (named_scope, named_out, named_err) = security_accepting(&harness, "dub_deps", &stale);
     assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
+}
+
+fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, name: &str) {
+    let (open, open_out, _) = security_accepting(harness, "//...", &["dub_deps"]);
+    assert_eq!(open, 1i32, "{name}: {open_out}");
+    assert_eq!(
+        findings(&open_out),
+        [(rule.to_owned(), path.to_owned())],
+        "{name}: {open_out}"
+    );
+    assert!(open_out.contains(name), "{name}: {open_out}");
+    let (code, out, err) = security_accepting(harness, "//...", &["dub_deps", name]);
+    assert_eq!(code, 0i32, "{name}: {out}{err}");
+    assert_eq!(findings(&out), [], "{name}: {out}");
+}
+
+#[test]
+fn a_hub_without_a_lock_beside_a_set_is_reported_until_accepted() {
+    let harness = dub_harness("unlocked-hub");
+    let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = [\"junit:junit:4.13.2\"])\n";
+    harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{maven}"));
+    assert_reported_until_accepted(&harness, "vuln/unlocked-hub", "MODULE.bazel", "jars");
+}
+
+#[test]
+fn a_manifest_beside_a_set_is_reported_until_accepted() {
+    for (path, text) in [
+        ("tools/requirements.txt", "requests==2.32.0\n"),
+        ("web/package.json", "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}"),
+        ("web/package.json", "{\n"),
+    ] {
+        let harness = dub_harness("unowned-manifest");
+        harness.write_source(path, text);
+        assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, path);
+    }
+    let harness = dub_harness("empty-manifest");
+    harness.write_source("tools/requirements.txt", "# nothing yet\n");
+    let (code, out, err) = security_accepting(&harness, "//...", &["dub_deps"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_reported_unless_its_target_is_audited_or_reported() {
+    use std::os::unix::fs::symlink;
+    let lock = Ecosystem::Cargo.lockfile();
+    let harness = dub_harness("linked-lock");
+    harness.write_source("locks/rust.lock", "");
+    let link = |target: &str, name: &str| {
+        symlink(
+            harness.workspace.join(target),
+            harness.workspace.join(name),
+        )
+        .expect("link");
+    };
+    link("d/dub.selections.json", "dub.selections.json");
+    link("locks/rust.lock", lock);
+    assert_reported_until_accepted(&harness, "vuln/unowned-lock", lock, lock);
+    harness.write_source(&format!("app/{lock}"), "");
+    link(&format!("app/{lock}"), &format!("locks/{lock}"));
+    let (_, out, _) = security_accepting(&harness, "//...", &["dub_deps", lock]);
+    assert_eq!(
+        findings(&out),
+        [("vuln/unowned-lock".to_owned(), format!("app/{lock}"))],
+        "{out}"
+    );
 }

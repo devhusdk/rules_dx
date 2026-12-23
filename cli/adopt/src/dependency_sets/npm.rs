@@ -45,7 +45,7 @@ fn nearest_parent_pnpm_workspace(
     for dir in parent_dirs(&set.dir).into_iter().skip(1) {
         let config = in_dir(dir, PNPM_WORKSPACE);
         if let Some(text) = listed_text(&workspace.join(&config)).map_err(read_failed(&config))? {
-            let root_only = pnpm_workspace_packages(&text) == [".".to_owned()];
+            let root_only = yaml_list(&text, "packages:") == [".".to_owned()];
             return Ok(Some((config, root_only)));
         }
     }
@@ -62,7 +62,7 @@ pub fn npm_ignore_workspace(
         && nearest_parent_pnpm_workspace(workspace, set)?.is_some_and(|(_, root_only)| root_only))
 }
 
-fn pnpm_workspace_packages(text: &str) -> Vec<String> {
+pub(super) fn yaml_list(text: &str, key: &str) -> Vec<String> {
     let clean = |item: &str| {
         item.split(" #")
             .next()
@@ -74,7 +74,7 @@ fn pnpm_workspace_packages(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
-        let Some(rest) = line.strip_prefix("packages:") else {
+        let Some(rest) = line.strip_prefix(key) else {
             continue;
         };
         let rest_text = rest.split(" #").next().unwrap_or("").trim();

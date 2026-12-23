@@ -63,7 +63,7 @@ pub(super) fn accept_security(
         if let Some(name) = spec.strip_prefix("uncovered:") {
             if !uncovered.contains(&name) {
                 return Err(DxError::usage(format!(
-                    "--accept {spec} matches no uncovered set or file"
+                    "--accept {spec} matches no uncovered set, hub or file"
                 )));
             }
             entries.push(Entry {

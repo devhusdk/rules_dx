@@ -50,7 +50,7 @@ use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
-use crate::audit_uncovered::{AuditTree, Unaudited, Uncovered};
+use crate::audit_uncovered::{AuditTree, Uncovered};
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -74,13 +74,13 @@ use dx_plan::reports::PlannedReport;
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, exclude};
 use std::io::Write;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 struct LoadedAudit {
     configured_sets: Vec<ResolvedSet>,
     excludes: Vec<String>,
     uncovered: Vec<Uncovered>,
-    unowned: Vec<audit_uncovered::UnownedLock>,
 }
 
 #[derive(Clone, Copy)]
@@ -89,7 +89,7 @@ struct OutputFlags {
     verbose: bool,
 }
 
-fn check_unaudited(workspace: &Path, found: &[Unaudited], today: &str) -> Result<(), Failure> {
+fn check_uncovered(workspace: &Path, found: &[Uncovered], today: &str) -> Result<(), Failure> {
     if found.is_empty() {
         return Ok(());
     }
@@ -103,14 +103,13 @@ fn check_unaudited(workspace: &Path, found: &[Unaudited], today: &str) -> Result
         .iter()
         .filter(|entry| validate_uncovered(entry, today).is_ok())
         .collect();
-    let open = found.iter().find(|unaudited| {
-        !accepted
-            .iter()
-            .any(|entry| unaudited.item.is_accepted(entry))
-    });
-    open.map_or(Ok(()), |unaudited| {
-        Err(Failure::invalid_arguments(&unaudited.error.to_string())
-            .with_location(unaudited.error.location().cloned()))
+    let open = found
+        .iter()
+        .find(|item| !accepted.iter().any(|entry| item.is_accepted(entry)));
+    open.map_or(Ok(()), |item| {
+        let error = item.without_sets();
+        Err(Failure::invalid_arguments(&error.to_string())
+            .with_location(error.location().cloned()))
     })
 }
 
@@ -129,45 +128,39 @@ fn load_audit(
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
         }
         let tree = AuditTree::new(workspace, &excludes, query_runner);
-        let found = audit_uncovered::find_unaudited(&tree)
+        let uncovered = audit_uncovered::find_uncovered(&tree, &BTreeSet::new())
             .map_err(|error| Failure::dependency_sets(&error))?;
         let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
         if !accepting {
-            check_unaudited(workspace, &found, today)?;
+            check_uncovered(workspace, &uncovered, today)?;
         }
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),
             excludes,
-            uncovered: found.into_iter().map(|unaudited| unaudited.item).collect(),
-            unowned: Vec::new(),
+            uncovered,
         });
     };
     let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
         .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
-    let owned: Vec<&str> = registry
-        .sets
-        .iter()
-        .flat_map(|set| set.locks.iter().chain(&set.manifests))
-        .map(String::as_str)
-        .collect();
-    let (unowned, hubs) = if invocation.command == Command::Security {
+    let uncovered = if invocation.command == Command::Security {
+        let members = dependency_sets::locked_members(workspace, &registry);
+        let owned: BTreeSet<&str> = registry
+            .sets
+            .iter()
+            .flat_map(|set| set.locks.iter().chain(&set.manifests))
+            .chain(&members)
+            .map(String::as_str)
+            .collect();
         let tree = AuditTree::new(workspace, &excludes, query_runner);
-        audit_uncovered::find_unowned(&tree, &owned)
-            .and_then(|locks| Ok((locks, dependency_sets::unlocked_hubs(workspace)?)))
+        audit_uncovered::find_uncovered(&tree, &owned)
             .map_err(|error| Failure::dependency_sets(&error))?
     } else {
-        (Vec::new(), Vec::new())
+        Vec::new()
     };
-    let uncovered = unowned
-        .iter()
-        .map(|lock| Uncovered::File(lock.path.clone()))
-        .chain(hubs.into_iter().map(|hub| Uncovered::Hub(hub.name)))
-        .collect();
     Ok(LoadedAudit {
         configured_sets,
         excludes,
         uncovered,
-        unowned,
     })
 }
 
@@ -242,7 +235,6 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         temp_dir,
         today: &today,
         uncovered: &loaded.uncovered,
-        unowned: &loaded.unowned,
         workspace,
     };
     let run = run_families(invocation, &request, &inputs);

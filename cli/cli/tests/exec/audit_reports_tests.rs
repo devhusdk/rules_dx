@@ -981,7 +981,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
         stderr_diagnostics(&err),
         [(
             "audit_failed",
-            "audit security: 1 secret finding, 0 vulnerability findings, 0 lock files without a dependency set"
+            "audit security: 1 secret finding, 0 vulnerability findings, 0 uncovered files or hubs"
         )]
     );
     let events = json_events(&out);
@@ -1110,7 +1110,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 "dx security/license: 0 clean, 1 failed".to_owned()
             ],
             vec![
-                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 lock files without a dependency set",
+                "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs",
                 ErrorCode::AuditFailed.next()
             ]
         )

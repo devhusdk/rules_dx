@@ -48,6 +48,27 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
 }
 
 #[test]
+fn cargo_members_outside_the_workspace_directory_have_plain_paths() {
+    let module = format!(
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs/app:Cargo.lock\", cargo_toml = \"//rs/app:Cargo.toml\")\n"
+    );
+    let registry = found(
+        &module,
+        &[
+            (
+                "rs/app/Cargo.toml",
+                "[workspace]\nmembers = [\"../lib\", \"../app/../lib\"]\n",
+            ),
+            ("rs/lib/Cargo.toml", "[package]\nname = \"lib\"\n"),
+        ],
+    );
+    assert_eq!(
+        registry.find("crates").expect("set").manifests,
+        ["rs/app/Cargo.toml", "rs/lib/Cargo.toml"]
+    );
+}
+
+#[test]
 fn cargo_member_globs_expand_and_skip_excluded_matches() {
     let scratch = dx_test_scratch::tempdir("dx-dependency-sets-globs-");
     let root = scratch.path();

@@ -71,7 +71,6 @@ pub(crate) struct SecurityInputs<'input> {
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
     pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
-    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
     pub(crate) workspace: &'input Path,
 }
 
@@ -439,9 +438,9 @@ fn status_and_detail(
     has_incomplete: bool,
     secrets: usize,
     vulns: usize,
-    unowned: Option<usize>,
+    uncovered: Option<usize>,
 ) -> (FamilyStatus, String) {
-    let failing = secrets > 0 || vulns > 0 || unowned.is_some();
+    let failing = secrets > 0 || vulns > 0 || uncovered.is_some();
     if has_incomplete {
         return (
             FamilyStatus::Incomplete,
@@ -452,32 +451,28 @@ fn status_and_detail(
         return (
             FamilyStatus::Findings,
             format!(
-                "{}, {}, {} without a dependency set",
+                "{}, {}, {}",
                 counted(secrets, "secret finding", "secret findings"),
                 counted(vulns, "vulnerability finding", "vulnerability findings"),
-                counted(unowned.unwrap_or(0), "lock file", "lock files")
+                counted(
+                    uncovered.unwrap_or(0),
+                    "uncovered file or hub",
+                    "uncovered files or hubs"
+                )
             ),
         );
     }
     (FamilyStatus::Clean, "clean".to_owned())
 }
 
-fn unowned_diagnostics(
-    unowned: &[audit_uncovered::UnownedLock],
-    accepted_uncovered: &[&UncoveredAcceptance],
+fn uncovered_diagnostics(
+    uncovered: &[audit_uncovered::Uncovered],
+    accepted: &[&UncoveredAcceptance],
 ) -> Vec<DiagnosticEvent> {
-    unowned
+    uncovered
         .iter()
-        .filter(|lock| {
-            !accepted_uncovered
-                .iter()
-                .any(|entry| entry.covers_file(&lock.path))
-        })
-        .map(|lock| DiagnosticEvent {
-            rule: Some(format!("{VULN_RULE_PREFIX}/unowned-lock")),
-            path: Some(lock.path.clone()),
-            ..DiagnosticEvent::new(Severity::Warning, "vuln", lock.message())
-        })
+        .filter(|item| !accepted.iter().any(|entry| item.is_accepted(entry)))
+        .map(audit_uncovered::Uncovered::diagnostic)
         .collect()
 }
 
@@ -501,7 +496,6 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     let workspace = inputs.workspace;
     let sets = inputs.sets;
     let fail_on = inputs.fail_on;
-    let unowned = inputs.unowned;
     let today = inputs.today;
     let offline = inputs.offline;
     let bazel = inputs.bazel();
@@ -550,11 +544,11 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     if acc.incomplete.is_none() {
         acc.incomplete = images.incomplete;
     }
-    let unowned_events = unowned_diagnostics(unowned, &accepted_uncovered);
-    let unowned_count = unowned_events.len();
-    acc.diagnostics.extend(unowned_events);
-    let failing_unowned =
-        dx_output::meets_threshold(Severity::Warning, fail_on) && unowned_count > 0;
+    let uncovered_events = uncovered_diagnostics(inputs.uncovered, &accepted_uncovered);
+    let uncovered_count = uncovered_events.len();
+    acc.diagnostics.extend(uncovered_events);
+    let failing_uncovered =
+        dx_output::meets_threshold(Severity::Warning, fail_on) && uncovered_count > 0;
     let failing_vuln_count = acc
         .vuln_findings
         .iter()
@@ -569,7 +563,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         has_incomplete,
         secret_findings.len(),
         failing_vuln_count,
-        failing_unowned.then_some(unowned_count),
+        failing_uncovered.then_some(uncovered_count),
     );
     let mut detail = coverage_detail(base_detail, &uncovered);
     for row in &images.rows {

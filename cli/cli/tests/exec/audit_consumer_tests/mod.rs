@@ -42,14 +42,12 @@ fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
     harness.write_source("MODULE.bazel", module);
     harness.write_source("dx.toml", "");
     seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
-    harness.write_source(
-        &format!("apps/frontend/{}", manifest_of(Ecosystem::Uv)),
-        PYPROJECT,
-    );
-    harness.write_source(
-        &format!("services/worker/{}", manifest_of(Ecosystem::Uv)),
-        PYPROJECT,
-    );
+    if module.contains("uv.project(") {
+        for dir in ["apps/frontend", "services/worker"] {
+            let manifest = format!("{dir}/{}", manifest_of(Ecosystem::Uv));
+            harness.write_source(&manifest, PYPROJECT);
+        }
+    }
     if with_locks {
         harness.write_source(
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),

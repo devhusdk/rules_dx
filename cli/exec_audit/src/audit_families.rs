@@ -41,6 +41,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) sets: &'input [AuditTarget<'input>],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
+    pub(crate) uncovered: &'input [String],
     pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
     pub(crate) workspace: &'input Path,
 }
@@ -143,6 +144,12 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
+        let uncovered: Vec<&str> = result
+            .uncovered_sets
+            .iter()
+            .chain(audit.uncovered)
+            .map(String::as_str)
+            .collect();
         run.accepted = Some(accept_security(
             audit.workspace,
             &Acceptance {
@@ -152,7 +159,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 today: audit.today,
             },
             &result.candidates,
-            &result.uncovered_sets,
+            &uncovered,
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {

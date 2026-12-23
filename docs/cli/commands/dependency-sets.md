@@ -214,7 +214,7 @@ use_repo(julia, "julia_app_pkgs")
 ```
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
-- `dx security` reads the versioned packages of `Manifest.toml` (format 2.0, stdlibs skipped) and matches them against the `Julia` advisories.
+- `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories.
 - `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. Without the target the set is unsupported. `<set>:<Package>` with `--apply` updates only that package.
 - `--offline` fails with `offline_required`, and `--apply --frozen` with `frozen_locked`.
 - `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.

@@ -10,15 +10,15 @@ pub fn parse_julia_manifest(input: &str) -> Result<Vec<LockedPackage>, DxError> 
     let table: toml::Table =
         toml::from_str(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     match table.get("manifest_format").and_then(toml::Value::as_str) {
-        Some("2.0") => {}
+        Some("2.0" | "2.1") => {}
         Some(other) => {
             return Err(DxError::failure(format!(
-                "unsupported lock format {other}; regenerate it with Julia 1.7 or newer (format 2.0)"
+                "unsupported lock format {other}; regenerate it with Julia 1.7 or newer (format 2.0 or 2.1)"
             )));
         }
         None => {
             return Err(DxError::failure(
-                "unsupported lock format 1.0; regenerate it with Julia 1.7 or newer (format 2.0)",
+                "unsupported lock format 1.0; regenerate it with Julia 1.7 or newer (format 2.0 or 2.1)",
             ));
         }
     }

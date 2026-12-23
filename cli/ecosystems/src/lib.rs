@@ -341,6 +341,12 @@ impl Ecosystem {
 
     #[must_use]
     #[inline]
+    pub fn is_audited(self) -> bool {
+        self.row().is_some_and(|row| row.audit)
+    }
+
+    #[must_use]
+    #[inline]
     pub fn lock_required(self) -> bool {
         self.row().is_some_and(|row| row.lock_required)
     }
@@ -525,16 +531,23 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
+pub fn audited_lock_owner(name: &str) -> Option<&'static str> {
+    lock_owner(name).filter(|owner| Ecosystem::parse(owner).is_none_or(Ecosystem::is_audited))
+}
+
+#[must_use]
+#[inline]
 pub fn pin_owner(name: &str) -> Option<&'static str> {
-    let owner = lock_owner(name).or_else(|| {
-        manifest_ecosystems(name)
+    audited_lock_owner(name).or_else(|| {
+        audited_manifest_ecosystems(name)
             .find(|ecosystem| ecosystem.row().is_some_and(|row| row.pinned_manifest))
             .map(Ecosystem::name)
-    })?;
-    rows()
-        .iter()
-        .all(|row| row.audit || row.name != owner)
-        .then_some(owner)
+    })
+}
+
+#[inline]
+pub fn audited_manifest_ecosystems(name: &str) -> impl Iterator<Item = Ecosystem> {
+    manifest_ecosystems(name).filter(|ecosystem| ecosystem.is_audited())
 }
 
 #[inline]

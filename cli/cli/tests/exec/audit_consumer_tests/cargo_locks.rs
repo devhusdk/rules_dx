@@ -71,13 +71,24 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     );
     harness.write_source(
         "security.toml",
-        &format!(
-            "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
-             package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
-             reason = \"reviewed\"\nexpires = \"2999-01-01\"\n\
-             [[uncovered]]\nset = \"{unowned}\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
-        ),
+        "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
+         package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
+         reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
+    let spec = format!("uncovered:{unowned}");
+    let accept = [
+        "security",
+        "--output=json",
+        "crates",
+        "--accept",
+        &spec,
+        "--reason",
+        "reviewed",
+        "--expires",
+        "2999-01-01",
+    ];
+    let (accepted, accepted_out, accepted_err) = run_with(&accept, &runner, &harness);
+    assert_eq!(accepted, 0i32, "{accepted_out}{accepted_err}");
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");

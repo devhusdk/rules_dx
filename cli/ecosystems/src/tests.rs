@@ -245,4 +245,9 @@ fn pin_owner_covers_pinned_manifests_and_skips_unaudited_ecosystems() {
     ] {
         assert_eq!(pin_owner(name), owner, "{name}");
     }
+    assert_eq!(
+        lock_owner(Ecosystem::PowerShell.lockfile()),
+        Some(Ecosystem::PowerShell.name())
+    );
+    assert_eq!(audited_lock_owner(Ecosystem::PowerShell.lockfile()), None);
 }

@@ -62,10 +62,11 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
 - With no dependency set in `MODULE.bazel`, a run on `//...` passes only if dx finds none of the files and hubs below. `dx security` still scans for secrets. If dx finds one, both commands exit `2` and name it. Any other scope exits `2` too.
-  - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), or `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
-  - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it.
+  - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md) (not `powershell`), or `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
+  - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md) (not `powershell`), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
   - A Maven, Cargo or npm hub without a lock file.
-- That search skips git-ignored files, `node_modules` and the packages in `exclude` of [`dx.toml`](config.md). It does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
+- An [`[[uncovered]]`](#securitytoml) entry in `security.toml` that names the file or the hub makes both commands pass over it.
+- That search skips git-ignored files, `node_modules`, the packages in `exclude` of [`dx.toml`](config.md) and nested Bazel modules. A nested module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Run dx in that directory to check it. It does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
 
 ## Output
 
@@ -117,7 +118,7 @@ Both commands share these.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). dx also parses `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
-- A lock file without a dependency set (`Cargo.lock`, `poetry.lock`, `composer.lock` and others) is a warning finding with the rule `vuln/unowned-lock`, which fails the run by default. An `[[uncovered]]` entry whose `set` is the file path silences it.
+- A lock file without a dependency set (`Cargo.lock`, `poetry.lock`, `composer.lock` and others) is a warning finding with the rule `vuln/unowned-lock`, which fails the run by default. An `[[uncovered]]` entry whose `set` is the file path, or a pattern that matches it, silences it. The search skips the same directories as the one in [Scopes](#scopes).
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
@@ -179,7 +180,7 @@ expires = "2027-04-24"
 ```
 
 - An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `set`, `reason` and `expires`.
+- An `[[uncovered]]` entry needs `set`, `reason` and `expires`. `set` is a set or hub name, a file path, or a path pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`. A pattern never matches a set or hub name.
 - An expired entry fails the run.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
@@ -236,7 +237,7 @@ dx security --accept uncovered:rocks --reason "No advisory source." --expires 20
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<set>` appends an `[[uncovered]]` entry.
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, or the path of a lock file without a set. With no dependency set, it is the file or hub that dx names.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.

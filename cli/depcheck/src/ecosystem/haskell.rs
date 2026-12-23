@@ -1,13 +1,36 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::mem;
 use regex::Regex;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-pub(crate) const COMPILER_PACKAGE: &str = "base";
+const PINS: &str = include_str!("../../../../haskell/pins.json");
+
+pub(crate) fn ships_with_ghc(name: &str) -> bool {
+    static PACKAGES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    PACKAGES.get_or_init(boot_packages).contains(name)
+}
+
+fn boot_packages() -> BTreeSet<String> {
+    serde_json::from_str::<serde_json::Value>(PINS)
+        .ok()
+        .and_then(|pins| {
+            Some(
+                pins.get("boot_packages")?
+                    .as_object()?
+                    .values()
+                    .filter_map(serde_json::Value::as_object)
+                    .flat_map(serde_json::Map::keys)
+                    .cloned()
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
+}
 
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {

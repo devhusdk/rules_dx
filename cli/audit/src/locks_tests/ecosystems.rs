@@ -583,6 +583,16 @@ fn julia_manifest_format_one_is_refused() {
 }
 
 #[test]
+fn julia_manifest_formats_of_version_two_are_read() {
+    for (format, read) in [("2.0", true), ("2.1", true), ("3.0", false)] {
+        let text = format!(
+            "manifest_format = \"{format}\"\n[[deps.HTTP]]\nregistries = \"General\"\nversion = \"1.10.4\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n"
+        );
+        assert_eq!(parse_julia_manifest(&text).is_ok(), read, "{format}");
+    }
+}
+
+#[test]
 fn hex_lock_lists_packages() {
     let text = r#"{"ecosystem":"hex","packages":[{"name":"plug","version":"1.15.0"},{"name":"jason","version":"1.4.1"}]}"#;
     let packages = parse_hex_lock(text).expect("parses");

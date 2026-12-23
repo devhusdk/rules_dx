@@ -50,13 +50,15 @@ use crate::audit_reports::run_summary_line;
 use crate::audit_reports::severity_counts;
 use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
-use crate::audit_uncovered::AuditTree;
+use crate::audit_uncovered::{AuditTree, Unaudited};
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::DEFAULT_SCOPE;
+use dx_audit::exception::{UncoveredAcceptance, validate_uncovered};
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
+use dx_error::{DxError, EXIT_FAILURE};
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::Env;
 use dx_exec_core::common::check_stdout_write;
@@ -77,6 +79,7 @@ use std::path::Path;
 struct LoadedAudit {
     configured_sets: Vec<ResolvedSet>,
     excludes: Vec<String>,
+    uncovered: Vec<String>,
     unowned: Vec<audit_uncovered::UnownedLock>,
 }
 
@@ -86,11 +89,35 @@ struct OutputFlags {
     verbose: bool,
 }
 
+fn check_unaudited(workspace: &Path, found: &[Unaudited], today: &str) -> Result<(), Failure> {
+    if found.is_empty() {
+        return Ok(());
+    }
+    let policy = audit_policy::load_security_policy(workspace).map_err(|problem| {
+        let error = AuditError::from(problem);
+        Failure::new(error.code(), &error.to_string(), EXIT_FAILURE)
+            .with_location(DxError::from(&error).location().cloned())
+    })?;
+    let accepted: Vec<&UncoveredAcceptance> = policy
+        .uncovered
+        .iter()
+        .filter(|entry| validate_uncovered(entry, today).is_ok())
+        .collect();
+    let open = found
+        .iter()
+        .find(|item| !accepted.iter().any(|entry| item.is_accepted(entry)));
+    open.map_or(Ok(()), |item| {
+        Err(Failure::invalid_arguments(&item.error.to_string())
+            .with_location(item.error.location().cloned()))
+    })
+}
+
 fn load_audit(
     invocation: &Invocation,
     workspace: &Path,
     effective: &[String],
     query_runner: &dyn QueryRunner,
+    today: &str,
 ) -> Result<LoadedAudit, Failure> {
     let maybe_registry =
         dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
@@ -100,15 +127,16 @@ fn load_audit(
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
         }
         let tree = AuditTree::new(workspace, &excludes, query_runner);
-        if let Some(found) = audit_uncovered::first_unaudited(&tree)
-            .map_err(|error| Failure::dependency_sets(&error))?
-        {
-            return Err(Failure::invalid_arguments(&found.to_string())
-                .with_location(found.location().cloned()));
+        let found = audit_uncovered::find_unaudited(&tree)
+            .map_err(|error| Failure::dependency_sets(&error))?;
+        let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
+        if !accepting {
+            check_unaudited(workspace, &found, today)?;
         }
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),
             excludes,
+            uncovered: found.into_iter().map(|item| item.name).collect(),
             unowned: Vec::new(),
         });
     };
@@ -130,6 +158,7 @@ fn load_audit(
     Ok(LoadedAudit {
         configured_sets,
         excludes,
+        uncovered: unowned.iter().map(|lock| lock.path.clone()).collect(),
         unowned,
     })
 }
@@ -173,7 +202,8 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         .iter()
         .any(|report| report.destination == Destination::Stdout);
     let verbose = invocation.chatty() && !stdout_report;
-    let loaded = match load_audit(invocation, workspace, &effective, query_runner) {
+    let today = audit_policy::today_utc(audit_today);
+    let loaded = match load_audit(invocation, workspace, &effective, query_runner, &today) {
         Ok(loaded) => loaded,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
@@ -193,7 +223,6 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     {
         return code;
     }
-    let today = audit_policy::today_utc(audit_today);
     let inputs = AuditInputs {
         effective: &effective,
         excludes: &loaded.excludes,
@@ -204,6 +233,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         sets: &sets,
         temp_dir,
         today: &today,
+        uncovered: &loaded.uncovered,
         unowned: &loaded.unowned,
         workspace,
     };

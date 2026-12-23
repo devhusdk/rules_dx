@@ -48,7 +48,7 @@ starlark_test(
 
 oci_deploy(
     name = "app_image",
-    image_tar = "image.tar",
+    image_tar = "//deploy/private:oci_demo_tar",
     platforms = ["linux_x86_64"],
     sbom = ":app_sbom",
 )

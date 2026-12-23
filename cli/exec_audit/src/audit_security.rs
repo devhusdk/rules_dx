@@ -23,6 +23,7 @@ use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
+use dx_audit::exception::UncoveredAcceptance;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
@@ -80,14 +81,14 @@ struct Assessable {
 }
 
 struct PolicyChecks<'input> {
-    accepted_uncovered: Vec<&'input str>,
+    accepted_uncovered: Vec<&'input UncoveredAcceptance>,
     live_exceptions: Vec<&'input RiskException>,
     problems: Vec<DxError>,
 }
 
 #[derive(Clone, Copy)]
 struct TargetCtx<'input> {
-    accepted_uncovered: &'input [&'input str],
+    accepted_uncovered: &'input [&'input UncoveredAcceptance],
     live_exceptions: &'input [&'input RiskException],
     offline: bool,
     policy: &'input SecurityPolicy,
@@ -177,7 +178,7 @@ pub(crate) fn uncovered_message(label: &str, ecosystem: &str) -> String {
 fn collect_target(
     workspace: &Path,
     target: &AuditTarget<'_>,
-    accepted_uncovered: &[&str],
+    accepted_uncovered: &[&UncoveredAcceptance],
     today: &str,
     offline: bool,
 ) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
@@ -207,7 +208,7 @@ fn collect_target(
     let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
         .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
-        if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
+        if packages.is_empty() || accepted_uncovered.iter().any(|entry| entry.set == label) {
             return Ok(None);
         }
         return Err((
@@ -289,11 +290,11 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
 }
 
 fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyChecks<'input> {
-    let mut accepted_uncovered: Vec<&str> = Vec::new();
+    let mut accepted_uncovered: Vec<&UncoveredAcceptance> = Vec::new();
     let mut exception_problems: Vec<DxError> = Vec::new();
     for acceptance in &policy.uncovered {
         match exception::validate_uncovered(acceptance, today) {
-            Ok(()) => accepted_uncovered.push(acceptance.set.as_str()),
+            Ok(()) => accepted_uncovered.push(acceptance),
             Err(problem) => exception_problems.push(entry_problem(
                 "security.toml",
                 acceptance.line,
@@ -448,11 +449,15 @@ fn status_and_detail(
 
 fn unowned_diagnostics(
     unowned: &[audit_uncovered::UnownedLock],
-    accepted_uncovered: &[&str],
+    accepted_uncovered: &[&UncoveredAcceptance],
 ) -> Vec<DiagnosticEvent> {
     unowned
         .iter()
-        .filter(|lock| !accepted_uncovered.contains(&lock.path.as_str()))
+        .filter(|lock| {
+            !accepted_uncovered
+                .iter()
+                .any(|entry| entry.covers_file(&lock.path))
+        })
         .map(|lock| DiagnosticEvent {
             rule: Some(format!("{VULN_RULE_PREFIX}/unowned-lock")),
             path: Some(lock.path.clone()),

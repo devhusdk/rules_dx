@@ -72,7 +72,7 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
         let deps = consistency::load_manifest(language, manifest)?;
         if deps.iter().any(|(name, dep)| match ecosystem {
             Ecosystem::Npm => !dep.peer && !js::is_local(&dep.spec),
-            Ecosystem::Cabal => name != haskell::COMPILER_PACKAGE,
+            Ecosystem::Cabal => !haskell::ships_with_ghc(name),
             _ => !dep.peer,
         }) {
             return Ok(true);

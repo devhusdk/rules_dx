@@ -38,8 +38,8 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
 const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
-       release publish --assets DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
-       release pin --assets DIR --plan DIR --dir CHECKOUT --branch BRANCH
+       release publish --assets DIR --second DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
+       release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
        release verify --assets DIR --second DIR --manifest FILE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -476,6 +476,9 @@ fn parse_plan(text: &str) -> Result<(Vec<Asset>, BTreeMap<String, String>), Stri
         if !is_tool_name(tool) {
             return Err(bad(&format!("{tool:?} is not a tool name")));
         }
+        if !is_tool_name(&key.replace('.', "_")) {
+            return Err(bad(&format!("{key:?} is not a platform")));
+        }
         if !platforms.insert((tool, key)) {
             return Err(bad(&format!("{tool} {key:?} has two assets")));
         }
@@ -495,7 +498,11 @@ fn parse_plan(text: &str) -> Result<(Vec<Asset>, BTreeMap<String, String>), Stri
     Ok((assets, releases))
 }
 
-fn planned(plan: &Path, dir: &Path) -> Result<(Built, BTreeMap<String, String>), String> {
+fn planned(
+    plan: &Path,
+    first: &Path,
+    second: &Path,
+) -> Result<(Built, BTreeMap<String, String>), String> {
     let read = |name: &str| {
         let path = plan.join(name);
         fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))
@@ -508,12 +515,16 @@ fn planned(plan: &Path, dir: &Path) -> Result<(Built, BTreeMap<String, String>),
                 .chain(SIDECARS)
                 .map(|suffix| format!("{}{suffix}", asset.name))
         })
-        .filter(|name| dir.join(name).is_symlink())
+        .filter(|name| {
+            [first, second]
+                .iter()
+                .any(|dir| dir.join(name).is_symlink())
+        })
         .collect();
     if !links.is_empty() {
         return Err(format!("not a file but a link: {}", links.join(", ")));
     }
-    let built = built(&assets, dir)?;
+    let built = built(&assets, first)?;
     for (tool, pin) in &built.pins {
         let release = releases.get(tool).map_or("none", String::as_str);
         if release != pin.release {
@@ -535,6 +546,7 @@ fn planned(plan: &Path, dir: &Path) -> Result<(Built, BTreeMap<String, String>),
             found.difference(&listed).collect::<Vec<_>>()
         ));
     }
+    same_twice(&assets, first, second)?;
     Ok((built, digests))
 }
 
@@ -880,6 +892,7 @@ fn run(args: &[String]) -> Result<String, String> {
             let (built, digests) = planned(
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
+                Path::new(required(&options, "second")?),
             )?;
             let notes = format!(
                 "Prebuilt tool binaries with their sources and licence texts, built from {} in {}.",
@@ -898,6 +911,7 @@ fn run(args: &[String]) -> Result<String, String> {
             let (built, _digests) = planned(
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
+                Path::new(required(&options, "second")?),
             )?;
             let dir = Path::new(required(&options, "dir")?);
             write_pins(dir, built.pins)?;

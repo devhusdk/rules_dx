@@ -26,28 +26,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
                  add_arg("-Xwrapped-swift=-file-prefix-pwd-is-dot"),
              ],
              features = [SWIFT_FEATURE_FILE_PREFIX_MAP],
-@@ -971,18 +981,12 @@ def compile_action_configs(
-         ),
-         ActionConfigInfo(
-             actions = all_compile_action_names() + [SWIFT_ACTION_DUMP_AST],
--            configurators = [_dependencies_swiftmodules_configurator],
-+            configurators = [_dependencies_swiftmodule_search_paths_configurator],
-             not_features = [SWIFT_FEATURE_USE_EXPLICIT_SWIFT_MODULE_MAP],
-         ),
-         ActionConfigInfo(
-             actions = [SWIFT_ACTION_COMPILE_MODULE_INTERFACE],
--            configurators = [
--                lambda prerequisites, args: _dependencies_swiftmodules_configurator(
--                    prerequisites,
--                    args,
--                    is_frontend = True,
--                ),
--            ],
-+            configurators = [_dependencies_swiftmodule_search_paths_configurator],
-             not_features = [SWIFT_FEATURE_USE_EXPLICIT_SWIFT_MODULE_MAP],
-         ),
-         ActionConfigInfo(
-@@ -1721,6 +1725,27 @@ def _swift_layering_check_configurator(prerequisites, args):
+@@ -1721,6 +1731,27 @@ def _swift_layering_check_configurator(prerequisites, args):
          inputs = [prerequisites.deps_modules_file],
      )
  
@@ -75,31 +54,33 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
  def _global_module_cache_path_map_fn(file):
      """Returns the path of the global module cache in the root of a file.
  
-@@ -2289,55 +2314,6 @@ def _disable_autolink_framework_copts(library_path):
-         ],
-     )
+@@ -2293,8 +2324,10 @@ def _swift_module_file_map_fn(module):
+     """Returns a `-swift-module-file=<name>=<path>` flag for a Swift module.
  
--def _swift_module_file_map_fn(module):
--    """Returns a `-swift-module-file=<name>=<path>` flag for a Swift module.
--
--    This function is intended to be used as a mapping function for modules
+     This function is intended to be used as a mapping function for modules
 -    passed into `Args.add_all`. Directory `.swiftmodule` bundles are skipped
 -    here and handled via search paths instead.
--
--    Args:
--        module: The module structure (as returned by
--            `create_swift_module_context`) extracted from the transitive
--            modules of a `SwiftInfo` provider.
--
--    Returns:
++    passed into `Args.add_all`. A search path finds every module whose file or
++    directory has the module's name, so only other files need the flag. The
++    compiler stores the directory of each file the flag names in the
++    `.swiftmodule` it writes, and that directory names the configuration.
+ 
+     Args:
+         module: The module structure (as returned by
+@@ -2302,41 +2335,19 @@ def _swift_module_file_map_fn(module):
+             modules of a `SwiftInfo` provider.
+ 
+     Returns:
 -        A `-swift-module-file=<name>=<path>` flag string, or `None` if the
 -        module does not have a single-file `.swiftmodule`.
--    """
--
--    # System modules and string paths are handled by explicit module maps.
--    if module.is_system or not module.swift or type(module.swift.swiftmodule) != "File":
--        return None
--
++        A `-swift-module-file=<name>=<path>` flag string, or `None` if a
++        search path finds the module.
+     """
+ 
+     # System modules and string paths are handled by explicit module maps.
+     if module.is_system or not module.swift or type(module.swift.swiftmodule) != "File":
+         return None
+ 
 -    if not module.swift.swiftmodule.is_directory:
 -        return "-swift-module-file={}={}".format(
 -            module.name,
@@ -121,59 +102,27 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
 -        module is not a directory `.swiftmodule`.
 -    """
 -    if module.is_system or not module.swift or type(module.swift.swiftmodule) != "File":
--        return None
--
++    swiftmodule = module.swift.swiftmodule
++    if swiftmodule.is_directory or swiftmodule.basename == module.name + ".swiftmodule":
+         return None
+ 
 -    if module.swift.swiftmodule.is_directory:
 -        return _swift_module_search_path_map_fn(module)
 -    else:
 -        return None
--
++    return "-swift-module-file={}={}".format(module.name, swiftmodule.path)
+ 
  def _swift_module_search_path_map_fn(module):
      """Returns the path to the directory containing a `.swiftmodule` file.
- 
-@@ -2424,37 +2400,12 @@ def _dependencies_swiftmodules_and_swiftdocs_configurator(prerequisites, args):
-                  prerequisites.direct_swiftdocs,
-     )
- 
--def _dependencies_swiftmodules_configurator(
--        prerequisites,
--        args,
--        is_frontend = False):
--    """Adds `.swiftmodule` files from deps to the command line and action inputs."""
--    if is_frontend:
--        args.add_all(
--            prerequisites.transitive_modules,
--            map_each = _swift_module_file_map_fn,
--            uniquify = True,
--        )
--    else:
--        args.add_all(
--            prerequisites.transitive_modules,
--            before_each = "-Xfrontend",
--            map_each = _swift_module_file_map_fn,
--            uniquify = True,
--        )
--    args.add_all(
--        prerequisites.transitive_modules,
--        format_each = "-I%s",
--        map_each = _swift_module_directory_search_path_map_fn,
--        uniquify = True,
--    )
--
--    return ConfigResultInfo(
--        inputs = prerequisites.transitive_swift_dependency_inputs,
--    )
--
- def _dependencies_swiftmodule_search_paths_configurator(prerequisites, args):
--    """Adds Swift dependency search paths and action inputs."""
-+    """Adds Swift dependency search paths and action inputs.
-+
-+    A `.swiftmodule` stores the directory of each module that
-+    `-swift-module-file` names, and that directory names the configuration.
-+    """
+@@ -2445,7 +2456,7 @@ def _dependencies_swiftmodules_configurator(
      args.add_all(
          prerequisites.transitive_modules,
          format_each = "-I%s",
+-        map_each = _swift_module_directory_search_path_map_fn,
++        map_each = _swift_module_search_path_map_fn,
+         uniquify = True,
+     )
+ 
 --- a/tools/worker/BUILD
 +++ b/tools/worker/BUILD
 @@ -38,6 +38,7 @@ cc_library(

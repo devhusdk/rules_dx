@@ -191,6 +191,7 @@ test_suite(
         "//swift/tests/fixtures/cross:target_only_tool_test",
         "//swift/tests/fixtures/cross:tool_inputs_aarch64_test",
         "//swift/tests/fixtures/cross:tool_inputs_x86_64_test",
+        "//swift/tests/fixtures/renamed_module:renamed_module_test",
         "//swift/tests/fixtures/warnings:warnings_as_errors_test",
         "//swift/tests/fixtures/windows_linker_inputs:crt_test",
         "//swift/tests/fixtures/windows_linker_inputs:linker_inputs_test",

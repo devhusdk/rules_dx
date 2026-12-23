@@ -28,13 +28,29 @@ Why: The interface files, the package cache and the linked binary do not name th
  
 --- a/haskell/private/actions/link.bzl
 +++ b/haskell/private/actions/link.bzl
-@@ -233,6 +233,17 @@
+@@ -105,6 +105,15 @@
+     )
+     return linker_flags_file
+ 
++def _links_with_lld(linker_flags, ghc_flags):
++    """Returns whether the last flag that names a linker names LLD."""
++    linkers = [
++        flag
++        for flag in linker_flags + [flag.removeprefix("-optl") for flag in ghc_flags]
++        if flag.startswith(("-fuse-ld=", "--ld-path="))
++    ]
++    return bool(linkers) and linkers[-1].endswith("lld")
++
+ def link_binary(
+         hs,
+         cc,
+@@ -233,6 +242,17 @@
          args.add("-optl@{}".format(extra_ldflags_file.path))
          input_files.append(extra_ldflags_file)
  
-+    if not hs.toolchain.is_darwin and not hs.toolchain.is_windows:
++    if not hs.toolchain.is_darwin and not hs.toolchain.is_windows and _links_with_lld(cc.linker_flags, hs.toolchain.ghcopts + compiler_flags):
 +        # GHC stores the paths of the object files in this section for `ghc --make`, which Bazel does not use.
-+        # The paths name the output directory of the configuration.
++        # The paths name the output directory of the configuration. Only LLD knows OVERWRITE_SECTIONS.
 +        discard_link_info = hs.actions.declare_file(executable.basename + ".discard_link_info.lds")
 +        hs.actions.write(
 +            discard_link_info,

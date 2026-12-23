@@ -46,7 +46,8 @@ public final class JarCopiesTest {
     JarRequestCases.onlyWindowsCopies(Files.createDirectory(dir.resolve("host")));
     JarRequestCases.compilerOptionsNameCopies(Files.createDirectory(dir.resolve("options")));
     JarRequestCases.changedCompilersAreClosed(Files.createDirectory(dir.resolve("compiler")));
-    onlyInputsAreCopied(Files.createDirectory(dir.resolve("inputs")));
+    JarRequestCases.jarsWithoutDigestsAreCopied(Files.createDirectory(dir.resolve("mapped")));
+    onlyJarsAreCopied(Files.createDirectory(dir.resolve("inputs")));
     classPathsShareCopiesAcrossDirectories(Files.createDirectory(dir.resolve("classpath")));
     outputNamesTheOriginal(Files.createDirectory(dir.resolve("output")));
     endedWorkersAreSwept(Files.createDirectory(dir.resolve("ended")));
@@ -61,14 +62,14 @@ public final class JarCopiesTest {
     expect(!copy.equals(jar) && copy.endsWith("a.jar"), "a copy keeps the name", copy.toString());
     expect(Files.isWritable(copy), "a copy can be deleted on Windows", copy.toString());
     expect(
-        !copied(jars, twin.toString(), FIRST).equals(copy.toString()),
+        !Path.of(copied(jars, twin.toString(), FIRST)).equals(copy),
         "equal jars at two paths stay two jars",
         copy.toString());
     // Why: Windows deletes no read-only file.
     expect(jar.toFile().setWritable(true), "the input can be deleted", "");
     Files.delete(jar);
     expect(
-        copied(jars, jar.toString(), FIRST).equals(copy.toString()),
+        Path.of(copied(jars, jar.toString(), FIRST)).equals(copy),
         "a known content is not copied again",
         copy.toString());
     write(dir, JAR, "second");
@@ -79,7 +80,7 @@ public final class JarCopiesTest {
         changed.toString());
   }
 
-  private static void onlyInputsAreCopied(final Path dir) throws IOException {
+  private static void onlyJarsAreCopied(final Path dir) throws IOException {
     final Path jar = write(dir, "a.jar", FIRST);
     final List<String> lines =
         List.of("arg=" + jar, "source=" + write(dir, "A.java", ""), LINE + "gone.jar", "");

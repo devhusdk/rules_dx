@@ -9,6 +9,7 @@ import static dx.quality.worker.JarCopiesTest.input;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -54,6 +55,26 @@ final class JarRequestCases {
       expect(opened.equals(wanted), "an option names the copies", opened);
       expect(!opened.contains("\\") || wanted.contains(two), "a copy has slashes", opened);
     }
+  }
+
+  static void jarsWithoutDigestsAreCopied(final Path dir) throws IOException {
+    final JarCopies jars = JarCopies.in(dir);
+    final String mapped = write(dir, "bazel-out/cfg/bin/a.jar", FIRST).toString();
+    final String unmapped = dir.resolve("bazel-out/k8-opt-exec/bin/a.jar").toString();
+    final List<String> lines = List.of("classpath=" + mapped);
+    final String copy = jars.request(lines, List.of(input(unmapped, FIRST))).get(0);
+    expect(!copy.equals(lines.get(0)), "a jar at a mapped path is copied", copy);
+    for (final List<Object> inputs : List.of(List.of(), List.<Object>of(input(mapped, "")))) {
+      final String same = jars.request(lines, inputs).get(0);
+      expect(same.equals(copy), "equal content without a digest uses the same copy", same);
+    }
+    write(dir, "bazel-out/cfg/bin/a.jar", "second");
+    final String changed = jars.request(lines, List.of(input(unmapped, "2"))).get(0);
+    final Path opened = Path.of(changed.substring(changed.indexOf('=') + 1));
+    expect(
+        !changed.equals(copy) && Files.readString(opened).equals("second"),
+        "changed content without a digest gets its own copy",
+        changed);
   }
 
   static void changedCompilersAreClosed(final Path dir) throws IOException {

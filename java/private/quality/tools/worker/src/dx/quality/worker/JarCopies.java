@@ -68,8 +68,8 @@ public final class JarCopies {
   }
 
   /**
-   * The request {@code lines} with a copy for every jar that {@code inputs} has a digest of, also
-   * inside compiler options.
+   * The request {@code lines} with a copy for every jar they name, also inside compiler options.
+   * The digests come from {@code inputs}, or from the jar if it has none there.
    */
   List<String> request(final List<String> lines, final Object inputs) throws IOException {
     if (this.directory.isEmpty()) {
@@ -114,7 +114,8 @@ public final class JarCopies {
     return opened.toString();
   }
 
-  private static String sha256(final Path file) throws IOException {
+  /** The digest of the content of {@code file}. */
+  static String sha256(final Path file) throws IOException {
     try (DigestInputStream in =
         new DigestInputStream(Files.newInputStream(file), MessageDigest.getInstance("SHA-256"))) {
       in.transferTo(OutputStream.nullOutputStream());

@@ -260,6 +260,70 @@ fn elf_reads_machine_interpreter_and_needed() {
 }
 
 #[test]
+fn elf_linkage_reads_what_the_loader_uses() {
+    let names = [
+        "libm.so.6",
+        "$ORIGIN/old",
+        "$ORIGIN/lib",
+        "me.so",
+        "libc.so.6",
+    ];
+    let mut image = elf_with(
+        elf::EM_X86_64,
+        Some("/lib64/ld-linux-x86-64.so.2"),
+        &names,
+        false,
+    );
+    let strings: usize = names.iter().map(|name| name.len() + 1).sum();
+    let dynamic_at = (512 + 1 + strings).div_ceil(8) * 8;
+    for (entry, tag) in [
+        (1, elf::DT_RPATH),
+        (2, elf::DT_RUNPATH),
+        (3, elf::DT_SONAME),
+    ] {
+        put(
+            &mut image,
+            dynamic_at + entry * 16,
+            &u64::from(tag).to_le_bytes(),
+        );
+    }
+    assert_eq!(
+        elf_linkage(&image).unwrap(),
+        ElfLinkage {
+            interpreter: Some("/lib64/ld-linux-x86-64.so.2".to_owned()),
+            machine: "x86_64".to_owned(),
+            needed: vec!["libm.so.6".to_owned(), "libc.so.6".to_owned()],
+            rpath: Some("$ORIGIN/old".to_owned()),
+            runpath: Some("$ORIGIN/lib".to_owned()),
+            soname: Some("me.so".to_owned()),
+        }
+    );
+    let _error = elf_linkage(WASM_MAGIC).unwrap_err();
+}
+
+#[test]
+fn elf_strings_may_span_adjacent_segments() {
+    let mut image = elf_with(elf::EM_X86_64, None, &["libm.so.6", "libc.so.6"], false);
+    let split = 516u64;
+    let end = image.len() as u64;
+    put(&mut image, 56, &3u16.to_le_bytes());
+    put(&mut image, 64 + 32, &split.to_le_bytes());
+    put(&mut image, 176, &elf::PT_LOAD.to_le_bytes());
+    put(&mut image, 176 + 8, &split.to_le_bytes());
+    put(&mut image, 176 + 16, &split.to_le_bytes());
+    put(&mut image, 176 + 32, &(end - split).to_le_bytes());
+    assert_eq!(
+        elf_linkage(&image).unwrap().needed,
+        ["libm.so.6", "libc.so.6"]
+    );
+    put(&mut image, 176 + 16, &(split + 1).to_le_bytes());
+    assert_eq!(
+        elf_linkage(&image).unwrap_err().to_string(),
+        "ELF dynamic string table is outside the file"
+    );
+}
+
+#[test]
 fn elf_names_musl_and_static_images() {
     let musl = inspect(&elf(
         elf::EM_AARCH64,

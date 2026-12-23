@@ -1258,6 +1258,18 @@ takes one of its `platforms`. The macro also makes:
   `dx run` it. With several platforms it loads the first one.
 - `<name>_binary`: the binary built for Linux.
 
+The build fails when the image has no ELF interpreter or shared library that
+the program it starts needs, and names the missing file:
+
+```text
+//pkg:image: /app/hello cannot start in the image
+  base static: the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image
+Pick a base that has these files, or link the binary statically.
+```
+
+The build also fails when that program is built for another architecture than
+the image. Libraries the program opens by name while it runs are not checked.
+
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
@@ -1267,7 +1279,8 @@ image runs the base's own, or the `runtime` layer's.
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.
 - `base`: the base image. `static` or `cc`, the distroless images in
   [Base images](#base-images), or `python`, `java`, `node` or `dotnet`.
-  Defaults to `static`.
+  Without it, the image uses `static` when the binary can start there and
+  `cc` when the binary needs glibc.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
   `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`

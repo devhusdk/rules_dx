@@ -239,6 +239,29 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
 }
 
 #[test]
+fn consumer_one_version_from_two_sources_is_assessed_for_each() {
+    let public = registry_package("django", "3.2.0");
+    let private = public.replace("pypi.org", "pypi.corp.example");
+    for (order, packages) in [
+        ("public_first", [public.as_str(), &private]),
+        ("private_first", [private.as_str(), &public]),
+    ] {
+        let lock = lock_with(&packages.concat());
+        let (code, out, _, err) = audited(order, &lock, Some(DJANGO_ADVISORY), &[]);
+        assert_ne!(code, 0i32, "{order}: {out}{err}");
+        assert_eq!(
+            vuln_packages(&out),
+            [serde_json::json!({"name": "django", "version": "3.2.0", "fixed": ["3.2.5"]})],
+            "{order}: {out}"
+        );
+        assert!(
+            out.contains("django in pypi-frontend (unidentified private package)"),
+            "{order}: {out}"
+        );
+    }
+}
+
+#[test]
 fn consumer_unparseable_locked_version_is_incomplete() {
     let lock = lock_with(&registry_package("django", "banana"));
     let (code, out, _, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
@@ -253,6 +276,27 @@ fn consumer_unparseable_locked_version_is_incomplete() {
         "{out}"
     );
     assert!(!results_complete(&out), "{out}");
+}
+
+#[test]
+fn consumer_a_broken_lock_is_reported_whether_its_set_is_audited_or_not() {
+    let worker = format!("services/worker/{}", Ecosystem::Uv.lockfile());
+    for (name, scope, code) in [
+        ("audited", None, "audit_failed"),
+        ("other", Some("pypi-frontend"), "invalid_config"),
+    ] {
+        let harness = consumer_harness(name, &uv_module(), true);
+        harness.write_source(&worker, "version = 1\n[[package]]\nname = \"a\"\n");
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(scope);
+        let (exit, out, err) = run_with(&argv, &clean_runner(), &harness);
+        assert_ne!(exit, 0i32, "{name}: {out}{err}");
+        let (found, message) = error_event(&out);
+        assert_eq!(found, code, "{name}: {out}");
+        assert!(message.contains(&worker), "{name}: {out}");
+        assert!(message.contains("on line 2"), "{name}: {out}");
+    }
 }
 
 #[test]

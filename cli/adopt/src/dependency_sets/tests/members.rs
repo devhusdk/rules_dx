@@ -1,5 +1,6 @@
 use super::{NPM_EXT, UV_EXT};
 use crate::dependency_sets::{MODULE_BAZEL, load, locked_members};
+use dx_error::Location;
 
 struct Case {
     files: &'static [(&'static str, &'static str)],
@@ -43,7 +44,7 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         Case {
             files: &[(
                 "py/uv.lock",
-                "version = 1\n[[package]]\nname = \"root\"\nsource = { virtual = \".\" }\n[[package]]\nname = \"lib\"\nsource = { editable = \"libs/lib\" }\n[[package]]\nname = \"idna\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
+                "version = 1\n[[package]]\nname = \"root\"\nsource = { virtual = \".\" }\n[[package]]\nname = \"lib\"\nsource = { editable = \"libs/lib\" }\n[[package]]\nname = \"idna\"\nversion = \"3\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
             )],
             members: &["py/pyproject.toml", "py/libs/lib/pyproject.toml"],
             module: format!(
@@ -181,11 +182,37 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         let mut found: Vec<String> = registry
             .sets
             .iter()
-            .flat_map(|set| locked_members(root, set))
+            .flat_map(|set| locked_members(root, set).expect("members"))
             .collect();
         let mut wanted = dx_testing::cli::strings(case.members);
         found.sort_unstable();
         wanted.sort_unstable();
         assert_eq!(found, wanted, "{}", case.module);
     }
+}
+
+#[test]
+fn a_broken_uv_lock_is_an_error_and_an_absent_one_covers_nothing() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-members-");
+    let root = scratch.path();
+    drop(dx_testing::write_at(
+        root,
+        MODULE_BAZEL,
+        format!(
+            "{UV_EXT}uv.project(hub_name = \"set\", lock = \"//py:uv.lock\", pyproject = \"//py:pyproject.toml\")\n"
+        ),
+    ));
+    let registry = load(root).expect("loads").expect("hubs");
+    let members = || locked_members(root, &registry.sets[0]);
+    assert_eq!(members(), Ok(Vec::new()));
+    drop(dx_testing::write_at(
+        root,
+        "py/uv.lock",
+        "version = 1\n[[package]]\nname = \"root\"\n",
+    ));
+    let error = members().expect_err("broken");
+    assert_eq!(
+        error.location(),
+        Some(Location::new("py/uv.lock").with_line(Some(2)))
+    );
 }

@@ -260,3 +260,14 @@ fn combined_text_joins_stdout_then_stderr() {
     let captured = Captured::new(Some(0), "x".to_owned(), b"err".to_vec(), b"out".to_vec());
     assert_eq!(captured.combined_text(), "outerr");
 }
+
+#[test]
+fn a_directory_is_outside_a_repository_until_one_surrounds_it() {
+    let scratch = dx_test_scratch::tempdir("dx-capture-outside-");
+    let dir = scratch.path().join("repo/sub");
+    dx_testing::write(&dir.join("kept"), "");
+    assert!(outside_repository(&dir));
+    dx_test_git::init_main(&scratch.path().join("repo"), scratch.path());
+    assert!(!outside_repository(&dir));
+    assert!(outside_repository(scratch.path()));
+}

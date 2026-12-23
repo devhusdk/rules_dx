@@ -147,10 +147,16 @@ fn load_audit(
             .iter()
             .filter(|set| !audit_locks::is_excluded(set, &excludes))
             .collect();
-        let members: Vec<String> = audited
-            .iter()
-            .flat_map(|set| dependency_sets::locked_members(workspace, set))
-            .collect();
+        let mut members = Vec::new();
+        for set in &audited {
+            match dependency_sets::locked_members(workspace, set) {
+                Ok(found) => members.extend(found),
+                Err(error) if configured_sets.iter().all(|run| run.name != set.name) => {
+                    return Err(Failure::dependency_sets(&error));
+                }
+                Err(_) => {}
+            }
+        }
         let owned: BTreeSet<&str> = audited
             .iter()
             .flat_map(|set| set.locks.iter().chain(&set.manifests))

@@ -135,26 +135,45 @@ fn missing_position_and_severity_default_to_line_one_error() {
     );
 }
 
-#[test]
-fn later_publish_replaces_earlier_one() {
-    let (scratch, first) = temp_file("replace", "x = 1\n");
+fn check_beside_another_file(
+    answers: impl Fn(&str) -> Vec<Value> + Send + 'static,
+) -> Result<Vec<String>, String> {
+    let (scratch, first) = temp_file("answers", "x = 1\n");
     let second = scratch.path().join("second.pkl");
     fs::write(&second, "y = 2\n").unwrap();
     let (writer, reader, _handle) = fake_server(
-        |uri| {
-            let stale = json!([{"range": {"start": {}}, "message": "stale"}]);
-            let fresh = json!([{"range": {"start": {}}, "message": "fresh"}]);
+        move |uri| {
             if uri.ends_with("second.pkl") {
                 vec![note(uri, &json!([]))]
             } else {
-                vec![note(uri, &stale), note(uri, &fresh)]
+                answers(uri)
             }
         },
         false,
     );
-    let found = check(reader, writer, &[first, second], &options()).unwrap();
-    let messages: Vec<&str> = found.iter().map(|item| item.message.as_str()).collect();
-    assert_eq!(messages, ["fresh"]);
+    let found = check(reader, writer, &[first, second], &options())?;
+    Ok(found.into_iter().map(|item| item.message).collect())
+}
+
+#[test]
+fn a_second_answer_that_differs_is_an_error() {
+    let one = json!({"range": {"start": {}}, "message": "one"});
+    let two = json!({"range": {"start": {}}, "message": "two"});
+    let error = check_beside_another_file(move |uri| {
+        vec![note(uri, &json!([one])), note(uri, &json!([one, two]))]
+    })
+    .unwrap_err();
+    assert!(
+        error.contains("a b.pkl") && error.contains("1 and then 2 diagnostics"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_repeated_answer_counts_once() {
+    let answer = json!([{"range": {"start": {}}, "message": "m"}]);
+    let found = check_beside_another_file(move |uri| vec![note(uri, &answer), note(uri, &answer)]);
+    assert_eq!(found, Ok(vec!["m".to_owned()]));
 }
 
 #[test]

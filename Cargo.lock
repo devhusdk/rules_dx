@@ -1676,7 +1676,6 @@ dependencies = [
 name = "dx_audit"
 version = "0.0.0"
 dependencies = [
- "cargo-lock",
  "chrono",
  "globset",
  "jsonschema",
@@ -1695,7 +1694,6 @@ dependencies = [
  "toml",
  "tracing",
  "url",
- "yaml_serde",
  "yarn-lock-parser",
 ]
 
@@ -2102,8 +2100,10 @@ dependencies = [
 name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
+ "cargo-lock",
  "serde",
  "serde_json",
+ "toml",
  "yaml_serde",
 ]
 

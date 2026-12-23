@@ -650,7 +650,7 @@ mod tests {
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
-            "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
+            "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
         )
         .expect("lock");
         let install = root.join("store").join("requests.install");
@@ -811,7 +811,7 @@ mod tests {
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
-            "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
+            "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
         )
         .expect("lock");
         let site = root.join("store/requests.install/lib/python3.12/site-packages");
@@ -852,7 +852,11 @@ mod tests {
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert!(!refresh(root, &runner).expect("second").ran);
-        std::fs::write(root.join(python::lock_name()), "version = 2\n").expect("lock");
+        std::fs::write(
+            root.join(python::lock_name()),
+            "version = 1\nrevision = 1\n",
+        )
+        .expect("lock");
         assert!(refresh(root, &runner).expect("third").ran);
         scratch.close().expect("cleanup");
     }

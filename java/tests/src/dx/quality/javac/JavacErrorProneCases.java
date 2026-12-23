@@ -63,8 +63,7 @@ final class JavacErrorProneCases {
     return JavacCheck.check(request);
   }
 
-  private static boolean failsUnderWerror(
-      final String log, final Path source, final String check) {
+  private static boolean failsUnderWerror(final String log, final Path source, final String check) {
     final String file = "\"" + source.toString().replace('\\', '/') + "\"";
     for (final String entry : log.split(Pattern.quote("{\"file\":"), -1)) {
       if (entry.startsWith(file)

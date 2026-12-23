@@ -149,9 +149,10 @@ Bazel normally runs each command in a sandbox, a separate directory with only
 the files the command declares. The way it runs a command is called a strategy,
 and the `local` strategy uses no sandbox.
 
-On Linux and macOS, a compile with LLVM or Xcode fails if `local` is the only
-strategy Bazel can use for it. This can happen with `--spawn_strategy=local`, or
-with `no-sandbox` but not `no-remote` in the `tags` of the target:
+A compile with LLVM or Xcode fails if `local` is the only strategy Bazel can
+use for it. This includes compiles with `clang-cl` on Windows. It can happen
+with `--spawn_strategy=local`, or with `no-sandbox` but not `no-remote` in the
+`tags` of the target:
 
 ```text
 CppCompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies

@@ -1,0 +1,3 @@
+using Acme;
+
+Greeter.Greet();

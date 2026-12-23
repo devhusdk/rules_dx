@@ -62,6 +62,7 @@ real_source_target(
         "testdata/order/README.md",
         "testdata/signature/README.md",
         "testdata/source_only/README.md",
+        "testdata/split/README.md",
         "testdata/unqualified_ref/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],

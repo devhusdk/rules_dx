@@ -21,6 +21,8 @@ type BinarySpec struct {
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 	Split     func(main string, sources map[string]ParsedSource) error
+	SplitTest func(main string, source ParsedSource, test string, parsed ParsedSource) error
+	FoldNames bool
 }
 
 type ExistingBinary struct {
@@ -132,6 +134,27 @@ func (spec SingleDirSpec) checkSplit(mains []mainSource, library map[string]Pars
 	return errs
 }
 
+func (spec SingleDirSpec) checkTestSplit(args language.GenerateArgs, mains []mainSource, generated generatedBinaries, name, src string, parsed ParsedSource) []error {
+	if spec.Binaries == nil || spec.Binaries.SplitTest == nil {
+		return nil
+	}
+	tested := ExistingRule(args.File, spec.Tests.Kind, name) != nil
+	var errs []error
+	for _, main := range mains {
+		if tested && generated[main.src].Rule != nil {
+			continue
+		}
+		if err := spec.Binaries.SplitTest(main.src, main.parsed, src, parsed); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
+}
+
+func (spec SingleDirSpec) namesLibrary(name, libName string) bool {
+	return name == libName || spec.Binaries.FoldNames && strings.EqualFold(name, libName)
+}
+
 func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src string, mains []mainSource, generated generatedBinaries) (string, error) {
 	reused := make(map[string]bool)
 	for old, existing := range generated {
@@ -150,7 +173,7 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 			continue
 		}
 		at := slices.IndexFunc(rules, func(r *rule.Rule) bool { return r.Name() == name && !reused[name] })
-		if name != libName && at < 0 {
+		if !spec.namesLibrary(name, libName) && at < 0 {
 			return name, nil
 		}
 		if at >= 0 {

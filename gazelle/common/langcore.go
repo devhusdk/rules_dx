@@ -645,6 +645,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			if spec.Parsed != nil {
 				spec.Parsed[filepath.Join(args.Dir, src)] = parsed
 			}
+			for _, err := range spec.checkTestSplit(args, lib.mains, binaries, testName, src, parsed) {
+				rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
+			}
 			r, err := spec.Tests.makeRule(testName, src, content, parsed)
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)

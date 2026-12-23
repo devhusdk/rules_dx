@@ -25,7 +25,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
-		Binaries:       &common.BinarySpec{Split: checkSplit},
+		Binaries:       &common.BinarySpec{Split: checkSplit, SplitTest: checkTestSplit, FoldNames: true},
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,

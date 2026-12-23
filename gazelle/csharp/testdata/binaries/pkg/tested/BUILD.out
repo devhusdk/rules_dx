@@ -1,0 +1,20 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
+
+csharp_library(
+    name = "tested",
+    srcs = ["Greeter.cs"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_binary(
+    name = "Program",
+    srcs = ["Program.cs"],
+    deps = [":tested"],
+)
+
+csharp_test(
+    name = "greeter_test",
+    size = "small",
+    srcs = ["GreeterTest.cs"],
+    deps = [":tested"],
+)

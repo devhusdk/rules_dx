@@ -517,16 +517,21 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
 
 #[test]
 fn pkl_lsp_without_a_companion_has_no_plan() {
-    let (_dir, root, request) = pkl_lsp_request(&["java", "pkl-lsp.jar"]);
-    let err = plan(
-        request.to_str().unwrap(),
-        root.join("plan.json").to_str().unwrap(),
-    )
-    .unwrap_err();
-    assert!(
-        format!("{err:?}").contains("pkl_lsp needs the pkl-lsp-natives.jar companion"),
-        "{err:?}"
-    );
+    let companions = ["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"];
+    for absent in companions {
+        let mut present = companions.to_vec();
+        present.retain(|name| *name != absent);
+        let (_dir, root, request) = pkl_lsp_request(&present);
+        let err = plan(
+            request.to_str().unwrap(),
+            root.join("plan.json").to_str().unwrap(),
+        )
+        .unwrap_err();
+        assert!(
+            err.contains(&format!("pkl_lsp needs the {absent} companion")),
+            "{err}"
+        );
+    }
 }
 
 pub(super) fn argv_pairs(argv: &[String], flag: &str) -> Vec<String> {

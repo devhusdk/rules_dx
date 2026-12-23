@@ -1,6 +1,5 @@
 """Shared helpers for the web component languages."""
 
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cli/web_server:server.bzl", "javascript_web_server")
@@ -65,12 +64,3 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
             node_options = ["--experimental-vm-modules"],
             package_json = "//:package_json",
         )
-    build_test(
-        name = "app_build_test",
-        size = size,
-        targets = [
-            ":" + library_name,
-            ":serve",
-            ":site",
-        ],
-    )

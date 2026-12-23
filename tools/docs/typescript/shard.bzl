@@ -6,9 +6,24 @@ visibility(["//tools/docs/javascript"])
 
 TYPEDOC_JSON_SCHEMA = "2.0"
 
-def typedoc_arguments(tsconfig, package, json, entry_points, options, base_path = "."):
-    """Returns the TypeDoc command line for one project."""
+def _declared_path(file):
+    path = file.path[len(file.root.path) + 1:] if file.root.path else file.path
+    return None if "node_modules" in path.split("/") else path
+
+def typedoc_inputs_file(ctx, name, inputs):
+    """Writes the paths under the output root of the inputs TypeDoc may see, npm packages left out."""
+    file = ctx.actions.declare_file(name)
+    paths = ctx.actions.args()
+    paths.set_param_file_format("multiline")
+    paths.add_all(inputs, map_each = _declared_path, expand_directories = False)
+    ctx.actions.write(file, paths)
+    return file
+
+def typedoc_arguments(tsconfig, package, json, entry_points, options, inputs_file, root = ".", base_path = "."):
+    """Returns the launcher's command line for one project: the inputs file, the output root it is relative to, then TypeDoc's own arguments."""
     arguments = [
+        inputs_file,
+        root,
         "--tsconfig",
         tsconfig,
         "--name",

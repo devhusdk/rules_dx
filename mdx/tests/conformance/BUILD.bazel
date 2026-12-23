@@ -79,10 +79,17 @@ dx_conformance_suite(
     failing_pattern = "Hello.mdx › {case}",
     failing_test = ":fail_subject_test",
     identical = {
-        "compiles": ["MdxBuild"],
+        "compiles": [
+            "DxMdxComponentMeta",
+            "MdxBuild",
+            "MdxSsrBuild",
+        ],
         "targets": [
+            "//mdx/tests/fixtures/app:pages",
+            "//mdx/tests/fixtures/app:serve",
             "//mdx/tests/fixtures/app:site",
             "//mdx/tests/fixtures/app:site_ssr",
+            "//tools/docs/components/fixture/mdx:ui_docs",
         ],
     },
     lang = "mdx",

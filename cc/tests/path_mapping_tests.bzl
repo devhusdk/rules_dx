@@ -17,6 +17,8 @@ _PATH_MAPPING = "supports-path-mapping"
 
 _UNREAD_SETTING = str(Label(":path_mapping_unread"))
 
+_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+
 _PLATFORMS = "//command_line_option:platforms"
 
 _MIN_PARAM_FILE_SIZE = "//command_line_option:min_param_file_size"
@@ -328,11 +330,11 @@ def _xcode_compiles(name):
     selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
     return name + "_xcode_compiles"
 
-def dependency_files_test(name, runtimes, size = "small", platform = None, param_files = False, target_compatible_with = [], **kwargs):
-    """Fails when the compiles below runtimes, built for platform and with param files if param_files is set, name a configuration path or read other files or module maps in a second configuration."""
+def dependency_files_test(name, runtimes, size = "small", platform = None, param_files = False, target_compatible_with = [], compiles_compatible_with = [], **kwargs):
+    """Fails when the compiles below runtimes, built for platform and with param files if param_files is set, name a configuration path or read other files or module maps in a second configuration. Where compiles_compatible_with does not hold, the compiles are analyzed but do not run."""
     _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, param_files = param_files, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with + compiles_compatible_with, **kwargs)
     python_test(
         name = name,
         size = size,
@@ -343,16 +345,16 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, param
             "FIRST": "$(rootpath %s_first_manifest)" % name,
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
-        target_compatible_with = target_compatible_with,
+        target_compatible_with = target_compatible_with + compiles_compatible_with,
         deps = ["@dx_quality_pypi//pytest"],
         **kwargs,
     )
 
 def path_mapping_tests(name, runtimes, consumer, size = "small"):
-    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link, or an archive outside a clang-cl toolchain, is path mapped."""
+    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link, or an archive outside a clang-cl toolchain, is path mapped. clang-cl cannot compile the runtimes, so on Windows MSVC targets their compiles do not run."""
     xcode_compiles = _xcode_compiles(name)
     llvm_only, xcode_only = except_on([xcode_compiles]), only_on([xcode_compiles])
-    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only)
+    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only, compiles_compatible_with = except_on([_WINDOWS_MSVC_ABI]))
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_only)
     dependency_files_test(name = name + "_xcode_dependency_files", runtimes = [consumer], size = size, target_compatible_with = xcode_only)
     _consumer_requirements(name = name + "_toolchain", testonly = True)

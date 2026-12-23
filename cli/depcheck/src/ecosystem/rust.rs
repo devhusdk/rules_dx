@@ -11,14 +11,6 @@ use crate::{DepInfo, DepcheckError, LockVersions};
 
 use super::{normalize_lower, put};
 
-fn package_name(table: &Map<String, Value>) -> String {
-    table
-        .get("package")
-        .and_then(toml_string)
-        .unwrap_or_default()
-        .to_lowercase()
-}
-
 pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
     let data = parse_toml_file(path)?;
     let targets = data
@@ -41,99 +33,52 @@ pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
         .any(|dep| !is_local(dep)))
 }
 
-#[inline]
-pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = parse_toml_file(path)?;
-    let mut deps = BTreeMap::new();
-    for (cat, key) in [
+fn put_tables(deps: &mut BTreeMap<String, DepInfo>, data: &Value, platform: bool) {
+    for (category, key) in [
         ("prod", "dependencies"),
         ("dev", "dev-dependencies"),
         ("build", "build-dependencies"),
     ] {
-        if let Some(tbl) = data.get(key).and_then(Value::as_table) {
-            for (name, val) in tbl {
-                let (spec, optional, package) = match *val {
-                    Value::String(ref text) => (text.clone(), false, String::new()),
-                    Value::Table(ref entry) => {
-                        let spec = entry
-                            .get("version")
-                            .and_then(toml_string)
-                            .unwrap_or_else(|| "*".to_owned());
-                        let optional = entry.get("optional").is_some_and(toml_bool);
-                        (spec, optional, package_name(entry))
-                    }
-                    Value::Integer(_)
-                    | Value::Float(_)
-                    | Value::Boolean(_)
-                    | Value::Datetime(_)
-                    | Value::Array(_) => ("*".to_owned(), false, String::new()),
-                };
-                put(
-                    &mut deps,
-                    normalize_lower(name),
-                    DepInfo {
-                        category: cat.to_owned(),
-                        optional,
-                        package,
-                        peer: false,
-                        platform: false,
-                        raw: name.clone(),
-                        sha256: String::new(),
-                        spec,
-                    },
-                );
-            }
+        for (name, value) in data
+            .get(key)
+            .and_then(Value::as_table)
+            .into_iter()
+            .flatten()
+        {
+            put(
+                deps,
+                normalize_lower(name),
+                DepInfo {
+                    category: category.to_owned(),
+                    optional: value.get("optional").is_some_and(toml_bool),
+                    package: value
+                        .get("package")
+                        .and_then(toml_string)
+                        .unwrap_or_default()
+                        .to_lowercase(),
+                    peer: false,
+                    platform,
+                    raw: name.clone(),
+                    sha256: String::new(),
+                    spec: value
+                        .as_str()
+                        .map(str::to_owned)
+                        .or_else(|| value.get("version").and_then(toml_string))
+                        .unwrap_or_else(|| "*".to_owned()),
+                },
+            );
         }
     }
-    if let Some(target) = data.get("target").and_then(Value::as_table) {
-        for tval in target.values() {
-            let Some(tmap) = tval.as_table() else {
-                continue;
-            };
-            for sub in ["dependencies", "dev-dependencies", "build-dependencies"] {
-                let Some(tbl) = tmap.get(sub).and_then(Value::as_table) else {
-                    continue;
-                };
-                let cat = if sub == "dependencies" {
-                    "prod"
-                } else if sub.starts_with("dev") {
-                    "dev"
-                } else {
-                    "build"
-                };
-                for (name, val) in tbl {
-                    let (spec, package) = match *val {
-                        Value::String(ref text) => (text.clone(), String::new()),
-                        Value::Table(ref entry) => (
-                            entry
-                                .get("version")
-                                .and_then(toml_string)
-                                .unwrap_or_else(|| "*".to_owned()),
-                            package_name(entry),
-                        ),
-                        Value::Integer(_)
-                        | Value::Float(_)
-                        | Value::Boolean(_)
-                        | Value::Datetime(_)
-                        | Value::Array(_) => ("*".to_owned(), String::new()),
-                    };
-                    put(
-                        &mut deps,
-                        normalize_lower(name),
-                        DepInfo {
-                            category: cat.to_owned(),
-                            optional: false,
-                            package,
-                            peer: false,
-                            platform: true,
-                            raw: name.clone(),
-                            sha256: String::new(),
-                            spec,
-                        },
-                    );
-                }
-            }
-        }
+}
+
+#[inline]
+pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = parse_toml_file(path)?;
+    let mut deps = BTreeMap::new();
+    put_tables(&mut deps, &data, false);
+    let targets = data.get("target").and_then(Value::as_table);
+    for table in targets.into_iter().flat_map(Map::values) {
+        put_tables(&mut deps, table, true);
     }
     Ok(deps)
 }

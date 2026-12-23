@@ -23,6 +23,6 @@ Exit codes: `0` ok, `2` usage or invalid range, `3` unreadable or malformed regi
 
 Tests use both runners. `registry_test` and `cli_test` run Jest. `plain_test` runs `node:test`. Every TypeScript target also gets a typecheck test with `isolatedDeclarations`. `semver` and the test tools come from the locked `npm_node_app` hub. `cli` imports `registry` as the workspace package `@node-app/registry`, so the lock covers both `package.json` files. Refresh it with `dx update --apply dx_js_node_app`.
 
-Sources use the repo Biome settings. `format_test` checks every source and config file against the pinned Biome. `diagnostics_test` runs `tsc` and Biome on files with a syntax error, a type error, an inferred export under `isolatedDeclarations`, an import of a package that is not installed, a lint finding in `.ts` and `.js`, and bad formatting, and expects each to fail.
+Sources use the repo Biome settings. `diagnostics_test` runs `tsc` and Biome on files with a syntax error, a type error, an inferred export under `isolatedDeclarations`, an import of a package that is not installed, a lint finding in `.ts` and `.js`, and bad formatting, and expects each to fail.
 
 `bazel coverage //javascript/tests/fixtures/node_app/...` writes LCOV for both runners. The Jest tests cover `registry.ts`, `build_info.ts` and `cli.ts`, and `plain_test` covers `registry.ts` with `node:test`.

@@ -20,15 +20,6 @@ package(
     default_visibility = ["//kotlin/tests/fixtures/kotlin_app:__subpackages__"],
 )
 
-exports_files(
-    [
-        "Cli.kt",
-        "CliTest.kt",
-        "Main.kt",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 kotlin_library(
     name = "cli",
     testonly = True,

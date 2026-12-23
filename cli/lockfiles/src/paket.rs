@@ -1,5 +1,5 @@
 use alloc::collections::BTreeSet;
-use core::mem;
+use core::{iter, mem};
 
 use crate::{Error, checked};
 
@@ -97,6 +97,35 @@ pub fn entries(input: &str) -> Result<Vec<(usize, Entry<'_>)>, Error> {
         found.push((number, entry));
     }
     Ok(found)
+}
+
+#[inline]
+#[must_use]
+pub fn words(line: &str) -> Vec<(usize, usize, &str)> {
+    let body = line.trim_end_matches(['\n', '\r']);
+    let mut words: Vec<(usize, usize, &str)> = Vec::new();
+    let mut start = None;
+    for (index, ch) in body.char_indices().chain(iter::once((body.len(), ' '))) {
+        match (start, ch.is_whitespace()) {
+            (None, false) => start = Some(index),
+            (Some(from), true) => {
+                let Some(word) = body.get(from..index) else {
+                    return words;
+                };
+                if word.starts_with('#') || word.starts_with("//") {
+                    return words;
+                }
+                if let Some((lead, _)) = word.split_once('#') {
+                    words.push((from, from.saturating_add(lead.len()), lead));
+                    return words;
+                }
+                words.push((from, index, word));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    words
 }
 
 fn is_option(body: &str) -> bool {

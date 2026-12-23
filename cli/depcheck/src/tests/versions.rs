@@ -147,6 +147,15 @@ fn non_semver_grammar_settles_caret_and_exact() {
 
 #[test]
 fn non_semver_grammar_settles_tilde_and_range() {
+    for (spec, locked, want) in [
+        ("~> 1.0, >= 1.0.3", "1.0.2", false),
+        ("~> 1.0, >= 1.0.3", "1.4.0", true),
+        (">= 1.0, ~> 1.2", "1.3.0", true),
+        (">= 1.0, ~> 1.2", "2.0.0", false),
+        (">= 1.0, < 2.0", "2.0.0", false),
+    ] {
+        assert_eq!(satisfies_non_semver(spec, locked), want, "{spec} {locked}");
+    }
     assert!(satisfies_non_semver("~1.2.3", "1.2.9"));
     assert!(!satisfies_non_semver("~1.2.3", "1.3.0"));
     assert!(satisfies_non_semver(">=7", "8.0.0"));

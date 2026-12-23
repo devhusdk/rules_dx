@@ -54,7 +54,7 @@ _PLATFORMS = ["linux_x86_64"]
 
 _NEVER_BUILT = {
     "tags": ["manual"],
-    "target_compatible_with": ["@platforms//:incompatible"],
+    "target_compatible_with": ["@platforms//os:none"],
 }
 
 def _takes(macro, on = "", min_os_on = [], **kwargs):

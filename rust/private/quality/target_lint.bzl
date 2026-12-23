@@ -1,11 +1,11 @@
-"""Gives every rules_dx Rust target generated lint tests that fail on any clippy finding on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
+"""Gives every rules_dx Rust target generated lint tests that fail on any clippy finding on this host and, under --config=clippy_all_hosts on a host that lints the others, on every other host."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
 load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
-load(":lint_test.bzl", "cross_lint_test", "lint_test")
+load(":lint_test.bzl", "cross_lint_crates", "cross_lint_test", "lint_test", "platform_match")
 
 visibility(["//rust/private", "//rust/tests", "//tools/testing/conformance"])
 
@@ -99,35 +99,54 @@ def cross_lint_compile_only(kwargs):
         out[key] = select({_CROSS_LINT_ON: empty, "//conditions:default": value})
     return out
 
-def cross_lint_compatible_with(lint_host):
-    """Returns a select that makes the lint test for lint_host compatible only under --config=clippy_all_hosts on another host that lints the others; incompatible tests skip analysis of their targets."""
-    return only_on([_all_hosts_from(host) for host in _linters() if host != lint_host])
-
-def _cross_name(name, lint_host):
-    return "%s_%s_lint_test" % (name, lint_host)
-
-def rust_target_lint(name, tags = None):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_<host>_lint_test for each host, which runs it for that host under --config=clippy_all_hosts; all are manual when the target is, and incompatible under coverage, where clippy would only lint the instrumented build again."""
-    if native.repo_name() != _HOME_REPO:
-        return
+def cross_lint_targets(name, target, target_compatible_with = None):
+    """Returns the cross_lint_test targets that lint target, through a cross_lint_crates named after name when target_compatible_with can make it incompatible with a lint host."""
+    if not target_compatible_with:
+        return [target]
     common = dict(
-        size = "small",
-        targets = [":" + name],
-        host = clippy_host(),
-        visibility = ["//:__subpackages__"],
+        tags = ["manual", CLIPPY_ALL_HOSTS_TAG],
+        testonly = True,
+        visibility = ["//visibility:private"],
     )
-    manual = [tag for tag in tags or [] if tag == "manual"]
-    lint_test(
-        name = name + "_lint_test",
-        tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
-        target_compatible_with = except_on([_COVERAGE_ON]),
+    platform_match(
+        name = name + "_platform_match",
+        constraints = target_compatible_with,
         **common,
     )
-    for lint_host in CLIPPY_HOSTS:
-        cross_lint_test(
-            name = _cross_name(name, lint_host),
-            lint_host = lint_host,
-            tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
-            target_compatible_with = cross_lint_compatible_with(lint_host) + except_on([_COVERAGE_ON]),
-            **common,
-        )
+    native.config_setting(
+        name = name + "_compatible",
+        flag_values = {":" + name + "_platform_match": "true"},
+        **common,
+    )
+    cross_lint_crates(
+        name = name + "_crates",
+        crates = select({":" + name + "_compatible": [target], "//conditions:default": []}),
+        **common,
+    )
+    return [":" + name + "_crates"]
+
+def rust_target_lint(name, kwargs):
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts; kwargs are those of the target. Both are manual when the target is, and incompatible under coverage, where clippy would only lint the instrumented build again. An incompatible test skips analysis of its targets."""
+    if native.repo_name() != _HOME_REPO:
+        return
+    manual = [tag for tag in kwargs.get("tags") or [] if tag == "manual"]
+    lint_test(
+        name = name + "_lint_test",
+        size = "small",
+        host = clippy_host(),
+        tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
+        target_compatible_with = except_on([_COVERAGE_ON]),
+        targets = [":" + name],
+        visibility = ["//:__subpackages__"],
+    )
+    cross_name = name + "_cross_lint_test"
+    cross_lint_test(
+        name = cross_name,
+        size = "small",
+        host = clippy_host(),
+        platforms = CLIPPY_HOSTS.keys(),
+        tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
+        target_compatible_with = only_on([_all_hosts_from(host) for host in _linters()]) + except_on([_COVERAGE_ON]),
+        targets = cross_lint_targets(cross_name, ":" + name, kwargs.get("target_compatible_with")),
+        visibility = ["//:__subpackages__"],
+    )

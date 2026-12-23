@@ -39,6 +39,14 @@ rust_library(
 )
 
 rust_library(
+    name = "lint_one_host",
+    srcs = ["lint_one_host.rs"],
+    crate_root = "lint_one_host.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+rust_library(
     name = "lint_not_windows",
     srcs = ["greet.rs"],
     crate_root = "greet.rs",

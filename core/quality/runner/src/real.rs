@@ -858,10 +858,6 @@ pub(crate) use split::split_tool_ids;
 mod real_core;
 
 #[cfg(test)]
-#[path = "real_delegated/mod.rs"]
-mod real_delegated;
-
-#[cfg(test)]
 #[path = "real_fixtures.rs"]
 mod real_fixtures;
 

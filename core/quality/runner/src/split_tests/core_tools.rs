@@ -36,11 +36,11 @@ const GOFUMPT: Tool = Tool {
     id: "gofumpt",
 };
 
-fn staged(rel: &str) -> String {
+pub(super) fn staged(rel: &str) -> String {
     scratch_path(SCRATCH, rel)
 }
 
-fn checked(planned: &Plan, code: i32, stdout: &str, stderr: &str) -> Run {
+pub(super) fn checked(planned: &Plan, code: i32, stdout: &str, stderr: &str) -> Run {
     Run {
         stderr: stderr.as_bytes().to_vec(),
         stdout: stdout.as_bytes().to_vec(),
@@ -66,7 +66,7 @@ fn fixed(changed: &[(&str, &str)], runs: Vec<Run>) -> Capture {
     }
 }
 
-fn mapped(root: &Path, dir: &str, files: &[(&str, &[u8])]) -> serde_json::Value {
+pub(super) fn mapped(root: &Path, dir: &str, files: &[(&str, &[u8])]) -> serde_json::Value {
     fs::create_dir_all(root.join(dir)).unwrap();
     let entries: Vec<serde_json::Value> = files
         .iter()
@@ -103,14 +103,14 @@ fn paths(edits: &[FileEdits]) -> Vec<&str> {
     edits.iter().map(|edit| edit.path.as_str()).collect()
 }
 
-fn refused(made: &Request) -> String {
+pub(super) fn refused(made: &Request) -> String {
     let output = made.1.join("plan.json");
     let error = plan(made.2.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
     assert!(!output.exists());
     error
 }
 
-fn diagnosed(
+pub(super) fn diagnosed(
     made: Request,
     code: i32,
     stdout: &str,

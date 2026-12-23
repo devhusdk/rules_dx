@@ -35,15 +35,15 @@ def prebuilt_reproducible_behaviour_test(name):
         _toy_recipe(name = recipe, build = ":" + recipe + "_build", tags = ["manual"])
         prebuilt_reproducible_test(name = recipe + "_test", recipe = ":" + recipe, tags = ["manual"])
         native.filegroup(
-            name = recipe + "_files",
+            name = recipe + "_manifest",
             testonly = True,
             srcs = [":" + recipe + "_test"],
-            output_group = "rebuilt_identical_files",
+            output_group = "rebuilt_identical_manifest",
             tags = ["manual"],
         )
-        data += [":" + recipe + "_test", ":" + recipe + "_files"]
+        data += [":" + recipe + "_test", ":" + recipe + "_manifest"]
         env["DX_" + toy.upper() + "_TEST"] = "$(rlocationpath :{}_test)".format(recipe)
-        env["DX_" + toy.upper() + "_FILES"] = "$(rlocationpath :{}_files)".format(recipe)
+        env["DX_" + toy.upper() + "_MANIFEST"] = "$(rlocationpath :{}_manifest)".format(recipe)
         env["DX_" + toy.upper() + "_OUTPUT"] = "{}/{}_build.txt".format(native.package_name(), recipe)
     rust_test(
         name = name,

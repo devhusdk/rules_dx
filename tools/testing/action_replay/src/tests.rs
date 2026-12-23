@@ -1,6 +1,6 @@
 use super::{
     Outputs, config_stripped, different, keep_pair, link, link_input, program_command, run_each,
-    same_output, staged_outputs, stage_input,
+    same_output, stage_input, staged_outputs,
 };
 use dx_os_sys_core::fs::is_link;
 use dx_process_core::capture::run_checked;
@@ -35,7 +35,10 @@ fn an_output_only_one_run_wrote_is_different() {
         run(&[("same", "a"), ("changed", "a"), ("first", "a")]),
         run(&[("same", "a"), ("changed", "b"), ("second", "a")]),
     ];
-    assert_eq!(different(&runs, same_output), ["changed", "first", "second"]);
+    assert_eq!(
+        different(&runs, same_output),
+        ["changed", "first", "second"]
+    );
 }
 
 #[test]

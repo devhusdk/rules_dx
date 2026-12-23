@@ -147,8 +147,8 @@ opt_files(
 rebuilt_identical_test(
     name = "opt_identical_test",
     size = "small",
-    target = ":opt_binaries",
     target_compatible_with = ["@platforms//os:macos"],
+    targets = [":opt_binaries"],
 )
 
 opt_files(

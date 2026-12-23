@@ -7,8 +7,8 @@ mod tests {
         let dir = dx_test_scratch::tempdir("reproducible");
         Command::new(env_file(&format!("DX_{toy}_TEST")))
             .env(
-                "DX_REBUILT_IDENTICAL_FILES",
-                env_text(&format!("DX_{toy}_FILES")),
+                "DX_REBUILT_IDENTICAL_MANIFEST",
+                env_text(&format!("DX_{toy}_MANIFEST")),
             )
             .current_dir(dir.path())
             .run_output()

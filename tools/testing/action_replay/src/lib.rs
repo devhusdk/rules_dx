@@ -326,8 +326,7 @@ pub fn replay(
             _ => source,
         };
         let dest = root.join(&path);
-        stage_input(&exec_path, &source, &dest)
-            .map_err(|err| format!("stage {path}: {err}"))?;
+        stage_input(&exec_path, &source, &dest).map_err(|err| format!("stage {path}: {err}"))?;
     }
     stage_trees(action, tools, root, strip)?;
     let outputs: Vec<(String, String)> = list(&action["outputs"])
@@ -477,7 +476,8 @@ pub fn run_each<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let done = Mutex::new(Vec::with_capacity(count));
     let take = || {
-        while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count) {
+        while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count)
+        {
             let result = work(job);
             done.lock()
                 .unwrap_or_else(PoisonError::into_inner)

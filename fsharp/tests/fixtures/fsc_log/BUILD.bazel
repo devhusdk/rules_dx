@@ -40,8 +40,8 @@ fsc_logs(
 rebuilt_identical_test(
     name = "fsc_logs_identical_test",
     size = "small",
-    target = ":unused_logs",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":unused_logs"],
 )
 
 rust_test(

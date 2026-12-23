@@ -10,6 +10,6 @@ def prebuilt_reproducible_test(name, recipe, **kwargs):
         name = name,
         size = "small",
         in_exec = True,
-        target = recipe,
+        targets = [recipe],
         **kwargs,
     )

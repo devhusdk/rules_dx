@@ -5,34 +5,62 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
-visibility("private")
+visibility(["//core/env/private/proto", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
 
 ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {
-        "actions": "Depset of structs of an action's mnemonic, its JSON record and the depset of files it reads and writes.",
+        "actions": "Depset of structs of a spawn action's label, repository, mnemonic, output files, JSON record and the depset of files it reads and writes.",
+        "direct": "Depset of structs of the label, mnemonic, input depset and output files of an action Bazel runs itself, like a symlink.",
         "tool_runfiles": "Runfiles of the executables in the attributes of the visited rules whose runfiles trees an action reads.",
         "tools": "Depset of structs of the runfiles path of such an executable and the tuple of runfiles paths in its tree.",
     },
 )
 
+AspectReplayInfo = provider(
+    doc = "The actions of an aspect that a rule applies to its deps, which no other aspect sees.",
+    fields = {"replay": "ReplayInfo of an aspect from replay_aspect_requiring."},
+)
+
 _PARAM_FILES = {
     "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
+    "FSharpCompile": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
+    "FSharpFsc": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
 }
 
-_EDGES = ["actual", "binary", "data", "deps", "embed", "exports", "implementation_deps", "runtime_deps", "srcs", "upstream"]
+_EDGES = [
+    "actual",
+    "binary",
+    "build_script",
+    "data",
+    "dep",
+    "deps",
+    "dist",
+    "embed",
+    "exports",
+    "implementation_deps",
+    "library",
+    "runtime_deps",
+    "srcs",
+    "target",
+    "upstream",
+]
 
 STAGED = "_replay_files"
 
 def _param_file(action):
     """Returns how Bazel splits the arguments of action around its param file, or None."""
     spec = _PARAM_FILES.get(action.mnemonic)
-    if spec == None or spec["head"] != "options":
+    if spec == None or type(spec["head"]) == "int":
         return spec
-    values = [i for i, arg in enumerate(action.argv[1:]) if not arg.startswith("--")]
-    return dict(spec, head = values[0] if values else len(action.argv) - 1)
+    args = action.argv[1:]
+    if spec["head"] == "options":
+        heads = [i for i, arg in enumerate(args) if not arg.startswith("--")] + [len(args)]
+    else:
+        heads = [i + 1 for i, arg in enumerate(args) if arg.endswith(spec["head"])]
+    return dict(spec, head = heads[0])
 
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
@@ -72,12 +100,19 @@ def _rule_tools(ctx, trees):
                     tools[name] = tool
     return tools.values()
 
-def _replay_aspect_impl(target, ctx):
-    """Collects the spawn actions of target and its deps."""
+def _replay_info(target, ctx, info_of):
+    """Returns the ReplayInfo of target and its deps, whose own infos info_of returns."""
     records = []
+    direct = []
     read_trees = {}
     for action in target.actions:
         if action.argv == None:
+            direct.append(struct(
+                inputs = action.inputs,
+                label = str(target.label),
+                mnemonic = action.mnemonic,
+                outputs = tuple(action.outputs.to_list()),
+            ))
             continue
         action_inputs = _action_inputs(target, action)
         inputs = action_inputs.to_list()
@@ -87,7 +122,10 @@ def _replay_aspect_impl(target, ctx):
         outputs = action.outputs.to_list()
         records.append(struct(
             files = depset(inputs + outputs),
+            label = str(target.label),
             mnemonic = action.mnemonic,
+            outputs = tuple(outputs),
+            repository = target.label.repo_name,
             record = json.encode({
                 "argv": action.argv,
                 "env": action.env,
@@ -99,23 +137,40 @@ def _replay_aspect_impl(target, ctx):
                 "runfiles_trees": trees,
             }),
         ))
-    deps = []
+    deps = [target[AspectReplayInfo].replay] if AspectReplayInfo in target else []
     for attr in _EDGES:
         for dep in _targets(getattr(ctx.rule.attr, attr, None)):
-            if ReplayInfo in dep:
-                deps.append(dep[ReplayInfo])
+            info = info_of(dep)
+            if info:
+                deps.append(info)
     tools = _rule_tools(ctx, read_trees)
-    return [ReplayInfo(
+    return ReplayInfo(
         actions = depset(records, transitive = [dep.actions for dep in deps]),
+        direct = depset(direct, transitive = [dep.direct for dep in deps]),
         tool_runfiles = ctx.runfiles().merge_all([tool[DefaultInfo].default_runfiles for tool in tools] + [dep.tool_runfiles for dep in deps]),
         tools = depset([replay_tool(ctx, tool) for tool in tools], transitive = [dep.tools for dep in deps]),
-    )]
+    )
+
+def _replay_aspect_impl(target, ctx):
+    return [_replay_info(target, ctx, lambda dep: dep[ReplayInfo] if ReplayInfo in dep else None)]
+
+def _requiring_aspect_impl(target, ctx):
+    return [AspectReplayInfo(replay = _replay_info(target, ctx, lambda dep: dep[AspectReplayInfo].replay if AspectReplayInfo in dep else None))]
 
 replay_aspect = aspect(
     implementation = _replay_aspect_impl,
     doc = "Collects the spawn actions of a target and its deps.",
     attr_aspects = _EDGES,
 )
+
+def replay_aspect_requiring(required):
+    """Returns a replay_aspect that also collects the actions of the aspect required, as the AspectReplayInfo that the rule applying it passes on."""
+    return aspect(
+        implementation = _requiring_aspect_impl,
+        doc = "Collects the spawn actions of a target and its deps with those of another aspect.",
+        attr_aspects = _EDGES,
+        requires = [required],
+    )
 
 def skip_reason(record, tools):
     """Returns why the action cannot be replayed, or an empty string."""

@@ -84,11 +84,7 @@ mod tests {
         let base = short_base(replay_scratch.path(), part).unwrap();
         let actions = part_of(&manifest, "actions", part);
         let done = run_each(actions.len(), |job| {
-            compared(
-                &actions[job],
-                &manifest,
-                &base.path().join(job.to_string()),
-            )
+            compared(&actions[job], &manifest, &base.path().join(job.to_string()))
         });
         let kept = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from);
         let mut problems = Vec::new();

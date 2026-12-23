@@ -6,6 +6,7 @@ load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
+load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "replay_aspect_requiring")
 
 visibility(["//rust/tests/conformance", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call"])
 
@@ -81,6 +82,8 @@ clippy_lint_flags_test = analysistest.make(
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 
+_clippy_replay_aspect = replay_aspect_requiring(dx_clippy_aspect)
+
 def _clippy_diagnostics_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.run_shell(
@@ -90,12 +93,15 @@ def _clippy_diagnostics_impl(ctx):
         arguments = [ctx.attr.dep[DxClippyInfo].diagnostics[0].path, out.path],
         mnemonic = "ClippyDiagnostics",
     )
-    return [DefaultInfo(files = depset([out]))]
+    return [
+        DefaultInfo(files = depset([out])),
+        ctx.attr.dep[AspectReplayInfo],
+    ]
 
 clippy_diagnostics = rule(
     implementation = _clippy_diagnostics_impl,
     doc = "Exposes the dx clippy diagnostics of dep without the configuration hash in its paths.",
-    attrs = {"dep": attr.label(aspects = [dx_clippy_aspect], mandatory = True)},
+    attrs = {"dep": attr.label(aspects = [_clippy_replay_aspect], mandatory = True)},
 )
 
 def rust_clippy_test_suite(name, size = "small"):

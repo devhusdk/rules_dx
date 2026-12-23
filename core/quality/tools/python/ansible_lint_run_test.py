@@ -78,7 +78,7 @@ class TestAnsibleLintRun:
         code, findings = lint(
             {
                 "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
-                "unknown.yml": PLAYBOOK.format(method="ansible.builtin.unknown"),
+                "unknown.yml": PLAYBOOK.format(method="unknown"),
             },
             targets=["site.yml", "unknown.yml"],
         )

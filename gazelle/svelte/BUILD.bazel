@@ -19,11 +19,6 @@ go_library(
     deps = [
         "//gazelle/common",
         "@gazelle//language",
-        "@gazelle//repo",
-        "@gazelle//resolve",
-        "@gazelle//rule",
-        "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -37,6 +32,7 @@ real_source_target(
         "testdata/nested_script/README.md",
         "testdata/relative_imports/README.md",
         "testdata/source_only/README.md",
+        "testdata/partial_script/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

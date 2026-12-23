@@ -1,0 +1,8 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "renamed",
+    srcs = ["renamed.go"],
+    importpath = "example.test/kept/renamed",
+    visibility = ["//visibility:public"],
+)

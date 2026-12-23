@@ -34,7 +34,7 @@ go_library(
 language_generation_test(name = "generation_test")
 
 go_test(
-    name = "lua_go_test",
+    name = "lua_test",
     size = "small",
     srcs = [
         "lang_test.go",
@@ -43,13 +43,8 @@ go_test(
     ],
     embed = [":lua"],
     deps = [
-        "//gazelle/common",
         "//gazelle/common/fixture",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//resolve",
         "@gazelle//v2/label",
-        "@gazelle//v2/rule",
     ],
 )
 

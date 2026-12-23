@@ -13,6 +13,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -204,6 +205,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		add(r, sources, imports)
+		if !isMain && r.Attr("importpath") == nil && args.File != nil {
+			if old, err := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); err == nil && old != nil && old.Attr("importpath") != nil {
+				r.SetAttr("importpath", old.Attr("importpath"))
+			}
+		}
 	}
 	if len(testSources) > 0 {
 		t := rule.NewRule(TestKind, testName)

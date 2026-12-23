@@ -12,7 +12,7 @@ go_library(
         "checks.go",
         "staticcheck.go",
     ],
-    importpath = "rules_dx/go/private/tools/analysis/staticcheck",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/analysis/staticcheck",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
     deps = [
         "//go/private/tools/analysis/unit",
@@ -35,11 +35,6 @@ go_test(
     data = ["//core/quality/configs/staticcheck:config.conf"],
     embed = [":staticcheck"],
     env = {"CONFIG_CONF": "$(rootpath //core/quality/configs/staticcheck:config.conf)"},
-    deps = [
-        "@co_honnef_go_tools//config",
-        "@com_github_pelletier_go_toml_v2//:go-toml",
-        "@org_golang_x_tools//go/analysis",
-    ],
 )
 
 module_srcs(name = "module_srcs")

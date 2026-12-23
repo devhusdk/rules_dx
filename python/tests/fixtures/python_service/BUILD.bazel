@@ -8,23 +8,11 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     testonly = True,
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
+    visibility = ["//:__pkg__"],
 )

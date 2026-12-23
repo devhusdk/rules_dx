@@ -15,7 +15,8 @@ public final class HostMain {
     final List<String> all = List.of(args);
     System.exit(
         !all.isEmpty() && all.get(0).equals(JARS)
-            ? Worker.runJob("jvm_host jars", all.subList(1, all.size()), ToolJars::write)
+            ? Worker.runJob(
+                "jvm_host jars", all.subList(1, all.size()), (lines, jars) -> ToolJars.write(lines))
             : Worker.runJob("jvm_host", all, ToolHost::run));
   }
 }

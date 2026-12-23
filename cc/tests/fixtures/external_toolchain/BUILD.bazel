@@ -83,7 +83,7 @@ cc_external_coverage_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "fake_cc_toolchain.bzl",

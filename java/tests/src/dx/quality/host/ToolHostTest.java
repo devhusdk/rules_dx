@@ -1,5 +1,6 @@
 package dx.quality.host;
 
+import dx.quality.worker.JarCopies;
 import dx.quality.worker.Request;
 import dx.quality.worker.Worker;
 import java.io.ByteArrayInputStream;
@@ -143,6 +144,7 @@ public final class ToolHostTest {
         new ByteArrayInputStream(calls.getBytes(StandardCharsets.UTF_8)),
         answers,
         tools,
+        JarCopies.none(),
         new CompletableFuture<>());
     final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n" + "ran 0 10 0\nelse/where";
     final String answered = answers.toString(StandardCharsets.UTF_8);

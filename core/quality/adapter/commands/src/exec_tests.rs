@@ -1,4 +1,6 @@
 use super::*;
+use quality_exec_schema::spawn;
+use std::time::{Duration, UNIX_EPOCH};
 
 fn pair(key: &str, value: &str) -> (OsString, OsString) {
     (OsString::from(key), OsString::from(value))
@@ -44,6 +46,8 @@ fn hermetic_env_is_deterministic_for_an_empty_ambient() {
             pair("TMP", "/tmp/dx"),
             pair("LANG", "C.UTF-8"),
             pair("TZ", "UTC"),
+            pair("SOURCE_DATE_EPOCH", "315532800"),
+            pair("PYTHONHASHSEED", "0"),
             pair("LD_LIBRARY_PATH", "/lib"),
         ]
     );
@@ -93,6 +97,31 @@ fn hermetic_env_pins_locale_and_time() {
     assert!(env.contains(&pair("LANG", "C.UTF-8")));
     assert!(env.contains(&pair("TZ", "UTC")));
     assert!(env.contains(&pair("LC_ALL", "de_DE.UTF-8")));
+}
+
+#[test]
+fn a_python_tool_stamps_and_hashes_alike_in_every_run() {
+    let session = dx_test_scratch::tempdir("a_python_tool_stamps_and_hashes_alike");
+    let root = session.path();
+    let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let env = hermetic_env(root, &[], &ambient);
+    let source = dx_test_scratch::write_at(root, "tool.py", "");
+    let script = "import py_compile, sys; \
+                  print(hash('dx'), open(py_compile.compile(sys.argv[1]), 'rb').read()[4:16])";
+    let argv = [
+        dx_testing::env_file("DX_TEST_PYTHON").into_os_string(),
+        OsString::from("-c"),
+        OsString::from(script),
+        source.clone().into_os_string(),
+    ];
+    let runs = [1, 1_000_000_000].map(|seconds| {
+        dx_test_scratch::set_modified(&source, UNIX_EPOCH + Duration::from_secs(seconds))
+            .expect("source time");
+        let run = spawn::run(&argv, root, &env, dx_test_wait::time_left()).expect("python runs");
+        assert_eq!(run.exit, Ok(0), "{}", String::from_utf8_lossy(&run.stderr));
+        String::from_utf8(run.stdout).expect("text")
+    });
+    assert_eq!(runs[0], runs[1]);
 }
 
 #[test]

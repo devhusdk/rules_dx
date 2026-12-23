@@ -60,7 +60,8 @@ dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options .
 
 A scope is a Bazel target, a pattern, a file or a directory. A target is something Bazel can build, named by a label such as `//cli:dx`. A pattern such as `//cli/...` means every target under `cli`. With no scope, the commands run on `//...`, the whole workspace.
 
-- A file checks the targets that use it. dx reports the findings of those targets in all of their files, and `--apply` fixes them too.
+- A file checks the targets in its own package that use it, and the targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports the findings of all these targets in all of their files, and `--apply` fixes them too.
+- When none of these targets checks the file, dx warns with `files_unchecked` and names `dx check //...`.
 - A file that no target uses exits `2`.
 - Targets that do not fit the target platform are skipped.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.
@@ -253,3 +254,7 @@ common --host_action_env==SOURCE_DATE_EPOCH
 ```
 
 `SOURCE_DATE_EPOCH` is the start of 1980 in UTC, the first time a zip file can hold. In a time zone west of UTC that moment is still in 1979, and Python fails with `ZIP does not support timestamps before 1980`. If you set `TZ` to such a zone, also set `SOURCE_DATE_EPOCH` to `315619200`, one day later.
+
+The formatters and linters that dx starts itself get the default values of the three variables, whatever these lines say. `tinymist` gets no `SOURCE_DATE_EPOCH`, because it takes that time as the current date of the document.
+
+A check that is a build action of its own, such as a compiler check, `clang-tidy` or a Go analyzer, does not get these values from dx. It keeps the environment of its Bazel action.

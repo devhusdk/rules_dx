@@ -33,6 +33,14 @@ public final class CompilerLoader {
       this.key = key;
       this.loader = loader;
     }
+
+    private void close() throws IOException {
+      if (loader instanceof Closeable closeable) {
+        try (closeable) {
+          Objects.requireNonNull(closeable);
+        }
+      }
+    }
   }
 
   private CompilerLoader() {}
@@ -59,14 +67,26 @@ public final class CompilerLoader {
         CACHE.put(paths, held);
         return held.loader;
       }
-      if (held != null && held.loader instanceof Closeable closeable) {
-        try (closeable) {
-          Objects.requireNonNull(closeable);
-        }
+      if (held != null) {
+        held.close();
       }
       final ClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
       CACHE.put(paths, new Cached(wanted, opened));
       return opened;
+    } finally {
+      LOCK.unlock();
+    }
+  }
+
+  /** Closes every loader over {@code jar}, which no later request asks for. */
+  static void close(final Path jar) throws IOException {
+    LOCK.lock();
+    try {
+      for (final List<String> paths : List.copyOf(CACHE.keySet())) {
+        if (paths.contains(jar.toString())) {
+          CACHE.remove(paths).close();
+        }
+      }
     } finally {
       LOCK.unlock();
     }

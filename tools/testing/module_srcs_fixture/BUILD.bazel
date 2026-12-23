@@ -13,7 +13,7 @@ module_srcs_files_test(
 wildcard_shadow_test(name = "wildcard_shadow_test")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "module_srcs_test.bzl",

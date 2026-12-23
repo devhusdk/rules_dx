@@ -284,9 +284,9 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
     rust_test(
         name = name,
         size = size,
+        crate = Label("//tools/testing:action_replay_test_crate"),
         shard_count = shard_count,
         tags = tags + ([] if shard_count else ["cpu:%d" % _PARTS]),
-        srcs = [Label("//tools/testing:action_replay_test.rs")],
         data = [":" + name + "_actions"],
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [

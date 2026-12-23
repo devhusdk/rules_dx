@@ -55,6 +55,9 @@ What a panic trace shows depends on the build:
 | `fastbuild` (the default) without `--strip=never` | none |
 | `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
 
+On macOS, `-c opt` also drops the file and line information of linked C and C++
+objects that a debugger reads; `--strip=never` keeps it.
+
 On macOS, a binary or test built with `--strip=never` or `-c dbg` holds the path
 and time of its object file, so two builds of the same sources differ.
 

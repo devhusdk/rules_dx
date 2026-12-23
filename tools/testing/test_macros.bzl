@@ -17,7 +17,7 @@ def dx_format_test(name, tool, srcs, args, config = None, config_data = [], env 
         extra += [config] + config_data
     rust_test(
         name = name,
-        srcs = [Label("//tools/testing:format_test.rs")],
+        crate = Label("//tools/testing:format_test_crate"),
         data = extra,
         env = env,
         deps = [Label("//tools/testing:dx_testing")],

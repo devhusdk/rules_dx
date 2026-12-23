@@ -136,9 +136,8 @@ rust_binary(
 rust_test(
     name = "stage_test",
     size = "small",
-    srcs = ["stage.rs"],
+    crate = ":stage",
     crate_name = "stage",
-    crate_root = "stage.rs",
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 

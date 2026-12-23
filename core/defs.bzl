@@ -37,14 +37,6 @@ load(
     _dx_generated_policy = "dx_generated_policy",
 )
 load(
-    "//tools/docs/lua:defs.bzl",
-    _lua_doc_shard = "lua_doc_shard",
-)
-load(
-    "//tools/docs/php:defs.bzl",
-    _php_doc_shard = "php_doc_shard",
-)
-load(
     "//tools/docs/site:site.bzl",
     _docs_site = "docs_site",
 )
@@ -63,9 +55,7 @@ json_schemas = _json_schemas
 jsonnet_library = _jsonnet_library
 jupyter_library = _jupyter_library
 latex_library = _latex_library
-lua_doc_shard = _lua_doc_shard
 nix_library = _nix_library
-php_doc_shard = _php_doc_shard
 pkl_library = _pkl_library
 typst_library = _typst_library
 xml_library = _xml_library

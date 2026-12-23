@@ -27,11 +27,16 @@ mod tests {
 
         for line in &lines {
             let fields: Vec<&str> = line.split(' ').collect();
-            if fields.len() != 3usize {
-                out.push(format!("want '<lang> <test> <platform>': {line}"));
+            let &[lang, test, platform, issue] = fields.as_slice() else {
+                out.push(format!("want '<lang> <test> <platform> #<issue>': {line}"));
                 continue;
+            };
+            if issue
+                .strip_prefix('#')
+                .is_none_or(|number| number.parse::<u32>().is_err())
+            {
+                out.push(format!("want an issue such as #123: {line}"));
             }
-            let (lang, test, platform) = (fields[0], fields[1], fields[2]);
             let Some(known) = platforms.get(lang).and_then(Value::as_array) else {
                 out.push(format!("unknown language in: {line}"));
                 continue;
@@ -57,7 +62,11 @@ mod tests {
             if !pending {
                 out.push(format!("stale line, no pending manifest row: {line}"));
             }
-            if platform != "*" && lines.contains(&format!("{lang} {test} *").as_str()) {
+            if platform != "*"
+                && lines
+                    .iter()
+                    .any(|other| other.starts_with(&format!("{lang} {test} * ")))
+            {
                 out.push(format!("redundant, shadowed by '*' line: {line}"));
             }
         }
@@ -94,33 +103,36 @@ mod tests {
     #[test]
     fn valid_lines_pass() {
         assert_eq!(
-            problems("\ngo pass_test linux_x86_64\n", &manifest()).len(),
+            problems("\ngo pass_test linux_x86_64 #1\n", &manifest()).len(),
             0
         );
     }
 
     #[test]
     fn coverage_test_line_passes() {
-        assert_eq!(problems("\ngo coverage_test *\n", &manifest()).len(), 0);
+        assert_eq!(problems("\ngo coverage_test * #1\n", &manifest()).len(), 0);
     }
 
     #[test]
     fn star_line_for_empty_platform_language_passes() {
-        assert_eq!(problems("\nqt build_test *\n", &manifest()).len(), 0);
+        assert_eq!(problems("\nqt build_test * #1\n", &manifest()).len(), 0);
     }
 
     #[test]
     fn invalid_lines_fail() {
         assert!(bad(
-            "\ngo pass_test macos_arm64\ngo pass_test linux_x86_64\n"
+            "\ngo pass_test macos_arm64 #1\ngo pass_test linux_x86_64 #1\n"
         ));
         assert!(bad(
-            "\ngo pass_test linux_x86_64\ngo pass_test linux_x86_64\n"
+            "\ngo pass_test linux_x86_64 #1\ngo pass_test linux_x86_64 #1\n"
         ));
-        assert!(bad("\nzig pass_test *\n"));
-        assert!(bad("\ngo run_test *\n"));
-        assert!(bad("\ngo pass_test windows_x86_64\n"));
-        assert!(bad("\ngo fail_test linux_x86_64\n"));
-        assert!(bad("\ngo pass_test *\ngo pass_test linux_x86_64\n"));
+        assert!(bad("\ngo pass_test linux_x86_64\n"));
+        assert!(bad("\ngo pass_test linux_x86_64 #\n"));
+        assert!(bad("\ngo pass_test linux_x86_64 later\n"));
+        assert!(bad("\nzig pass_test * #1\n"));
+        assert!(bad("\ngo run_test * #1\n"));
+        assert!(bad("\ngo pass_test windows_x86_64 #1\n"));
+        assert!(bad("\ngo fail_test linux_x86_64 #1\n"));
+        assert!(bad("\ngo pass_test * #1\ngo pass_test linux_x86_64 #1\n"));
     }
 }

@@ -121,7 +121,22 @@ fn check_all(manifest: &Value, scratch: &Path, kept: Option<&Path>) -> Result<Ve
     Ok(problems)
 }
 
-fn run() -> Result<Vec<String>, String> {
+fn verdict(pending: &str, problems: Vec<String>) -> Result<Vec<String>, Vec<String>> {
+    match (pending.is_empty(), problems.is_empty()) {
+        (true, false) => Err(problems),
+        (false, true) => Err(vec![format!(
+            "both builds are identical: remove the pending line that names {pending}"
+        )]),
+        _ => Ok(problems),
+    }
+}
+
+fn run() -> Result<Vec<String>, Vec<String>> {
+    let (pending, problems) = checked().map_err(|error| vec![error])?;
+    verdict(&pending, problems)
+}
+
+fn checked() -> Result<(String, Vec<String>), String> {
     let key = env::var(MANIFEST_ENV).map_err(|err| format!("{MANIFEST_ENV}: {err}"))?;
     let path = dx_testing::rlocation(&key).map_err(|err| err.to_string())?;
     let failed = |err: &dyn std::fmt::Display| format!("{}: {err}", path.display());
@@ -129,24 +144,24 @@ fn run() -> Result<Vec<String>, String> {
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|err| failed(&err))?;
     let kept = env::var_os(OUTPUTS_ENV).map(PathBuf::from);
     let scratch = dx_test_scratch::tempdir("rebuilt");
-    check_all(&manifest, scratch.path(), kept.as_deref())
+    let problems = check_all(&manifest, scratch.path(), kept.as_deref())?;
+    Ok((text(&manifest["pending"]), problems))
 }
 
 fn main() -> ExitCode {
-    let problems = match run() {
-        Ok(problems) if problems.is_empty() => return ExitCode::SUCCESS,
-        Ok(problems) => problems,
-        Err(error) => vec![error],
+    let (code, lines) = match run() {
+        Ok(expected) => (ExitCode::SUCCESS, expected),
+        Err(problems) => (ExitCode::FAILURE, problems),
     };
-    for problem in problems {
-        drop(writeln!(io::stderr(), "rebuilt_identical_check: {problem}"));
+    for line in lines {
+        drop(writeln!(io::stderr(), "rebuilt_identical_check: {line}"));
     }
-    ExitCode::FAILURE
+    code
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{check_all, named};
+    use super::{check_all, named, verdict};
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing_action_replay::Outputs;
     use serde_json::{Value, json};
@@ -219,6 +234,20 @@ mod tests {
     fn a_manifest_without_builds_is_an_error() {
         let scratch = tempdir("rebuilt-empty");
         let _empty = problems(&scratch, &mut json!({"builds": []})).unwrap_err();
+    }
+
+    #[test]
+    fn a_pending_test_passes_only_while_it_finds_a_problem() {
+        let found = || vec!["differs".to_owned()];
+        assert_eq!(verdict("", Vec::new()), Ok(Vec::new()));
+        assert_eq!(verdict("", found()), Err(found()));
+        assert_eq!(verdict("#1", found()), Ok(found()));
+        assert_eq!(
+            verdict("#1", Vec::new()),
+            Err(vec![
+                "both builds are identical: remove the pending line that names #1".to_owned()
+            ])
+        );
     }
 
     #[test]

@@ -31,7 +31,7 @@ _TOOLCHAINS = {
     "coreutils": ["@@+dx_pins+dx_coreutils__"],
     "fortran": ["@@+fortran+dx_fortran_flang_rt//"],
     "haskell": ["@@+haskell+dx_haskell_toolchains__"],
-    "java": ["@@%s//toolchains:" % Label("@rules_java").repo_name],
+    "java": ["@@%s//toolchains:" % Label("@rules_java").repo_name, "@@//java/private/toolchain:"],
     "julia": ["@@//julia/private/runtime:"],
     "lua": ["@@//lua/private/runtime:launcher"],
     "ocaml": ["@@+ocaml+dx_ocaml_toolchains__"],
@@ -124,13 +124,13 @@ def _by_identity(actions):
     return found
 
 def _file_problems(first, second, given):
-    """Returns the problems with files that were not built twice where the test could see it. Tools, which both builds take from one exec configuration, are none."""
-    default = {f.path: True for f in first.files + second.files}
+    """Returns the problems with files that were not built twice where the test could see it. Tools that only the actions read, which both builds take from one exec configuration, are none."""
+    result = {f.path: True for f in first.results + second.results}
     problems = ["the test takes %s as given and also checks it" % f.owner for f in first.files if str(f.owner).startswith(given)]
     problems += [
         "both builds use one output of %s: %s" % (f.owner, path)
         for path, f in first.seen.items()
-        if path in second.seen and not str(f.owner).startswith(given) and (path in default or not is_exec(path))
+        if path in second.seen and not str(f.owner).startswith(given) and (path in result or not is_exec(path))
     ]
     if [_name(f) for f in first.results] != [_name(f) for f in second.results]:
         problems.append("the builds have different default outputs or runfiles")
@@ -176,7 +176,7 @@ def _unstable_problems(pairs, files, unstable):
         if f.path in default
     ]
 
-def _compared_actions(variants, tools, given, unstable):
+def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build."""
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
@@ -205,20 +205,25 @@ def _compared_actions(variants, tools, given, unstable):
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
         builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None))
+    compared = {build["mnemonic"]: True for build in builds}
+    problems += ["the test compares no %s action" % mnemonic for mnemonic in compiles if mnemonic not in compared]
+    if not compared and not compiles_nothing and not problems:
+        problems.append("the targets have no spawn action to build twice")
     links = [(f, other) for f, other in zip(first.results, second.results) if f.path in first.links and f.path != other.path and not f.is_symlink]
     for f, other in links:
         staged.append(depset([f, other]))
         builds.append(_build(first.links[f.path].label, first.links[f.path].mnemonic, [f], [other]))
     if not builds and not problems:
-        problems.append("the targets have no spawn action to build twice")
+        problems.append("the targets have no output to build twice")
     return struct(builds = builds, problems = problems, staged = staged, tools = tools)
 
 def _impl(ctx):
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics)
+    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing)
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
+        "pending": ctx.attr.pending,
         "problems": compared.problems,
         "staged": ctx.workspace_name + "/" + STAGED,
         "tools": compared.tools,
@@ -251,7 +256,10 @@ rebuilt_identical_test = rule(
             cfg = "exec",
             doc = "Executables from toolchains whose runfiles trees the replayed actions read.",
         ),
+        "compiles": attr.string_list(doc = "Mnemonics that have to be among the compared actions."),
+        "compiles_nothing": attr.string(doc = "Why the test may compare only files that Bazel writes itself."),
         "given_toolchains": attr.string_list(doc = "Names in _TOOLCHAINS of the toolchains built for the target platform, whose files the test takes as given."),
+        "pending": attr.string(doc = "The issue about the difference between the builds. The test then fails when there is none."),
         "unstable_mnemonics": attr.string_list(doc = "Mnemonics of actions whose outputs may differ because a later action removes the difference. None may write a default output or a runfile, or have one action key in both builds."),
         "_check": attr.label(
             default = "//tools/testing:rebuilt_identical_check",

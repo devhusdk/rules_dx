@@ -30,6 +30,11 @@ dx_conformance_suite(
     failing_case = "",
     failing_test = ":conformance",
     identical = {
+        "compiles": [
+            "CppCompile",
+            "Javac",
+            "Rustc",
+        ],
         "given_toolchains": [
             "cc",
             "rust",

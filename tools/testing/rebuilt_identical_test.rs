@@ -20,6 +20,7 @@ mod tests {
 
     const FAILURES: &[(&str, &[&str])] = &[
         ("ASPECT_INPUT", &[UNSEEN, "_no_action.note of "]),
+        ("COMPILES_MISSING", &["the test compares no Missing action"]),
         ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
         ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
         ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
@@ -28,8 +29,13 @@ mod tests {
             &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
         ),
         ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
+        ("LINK", &["no spawn action"]),
         ("NO_ACTION", &["no spawn action"]),
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
+        (
+            "PENDING_STABLE",
+            &["both builds are identical: remove the pending line that names #1"],
+        ),
         ("RANDOM", &["_random_random.txt (", REPLAY]),
         ("RUNFILE", &["_random_random.txt (", REPLAY]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
@@ -39,6 +45,7 @@ mod tests {
             &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
         ),
         ("TOOL_OUTPUT", &["both builds use one output of "]),
+        ("TOOL_RUNFILE", &["both builds use one output of "]),
         ("TREE", &["_tree_random/sub/file (", REPLAY]),
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
         ("UNMAPPED", &["_unmapped_random.txt (", REBUILD]),
@@ -83,9 +90,11 @@ mod tests {
     #[test]
     fn a_stable_target_passes() {
         for toy in [
+            "COMPILES",
             "EXTERNAL_GIVEN",
             "FIXED",
             "FIXED_TREE",
+            "LINK_WITH_REASON",
             "LISTED_TOOL",
             "MODE",
             "STABLE_RUNFILE",
@@ -94,5 +103,11 @@ mod tests {
         ] {
             assert_eq!(run(toy), (true, String::new()), "{toy}");
         }
+    }
+    #[test]
+    fn a_pending_target_that_differs_passes_and_shows_the_difference() {
+        let (passed, stderr) = run("PENDING");
+        assert!(passed, "{stderr}");
+        assert!(stderr.contains(REPLAY), "{stderr}");
     }
 }

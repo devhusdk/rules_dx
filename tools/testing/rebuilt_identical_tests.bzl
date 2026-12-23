@@ -137,12 +137,17 @@ _template = rule(
 )
 
 def _tool_output_impl(ctx):
-    return [DefaultInfo(files = ctx.attr.built[DefaultInfo].files)]
+    link = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.symlink(output = link, target_file = ctx.files.built[0])
+    return [DefaultInfo(files = depset([link]) if ctx.attr.linked else ctx.attr.built[DefaultInfo].files)]
 
 _tool_output = rule(
     implementation = _tool_output_impl,
-    doc = "Returns outputs built in the exec configuration, which both builds share.",
-    attrs = {"built": attr.label(cfg = "exec", mandatory = True, doc = "The target.")},
+    doc = "Returns outputs built in the exec configuration, which both builds share, or a link to one.",
+    attrs = {
+        "built": attr.label(cfg = "exec", mandatory = True, doc = "The target."),
+        "linked": attr.bool(doc = "Return a link of the target configuration."),
+    },
 )
 
 def _runner_impl(ctx):
@@ -188,7 +193,7 @@ _READERS = {
 
 def rebuilt_identical_behaviour_test(name):
     """Declares the toy targets, each with a manual rebuilt_identical_test, and the test name that runs them all."""
-    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["hidden_tool", "no_action", "runfile", "stable_runfile", "template", "tool_output"]}
+    toys = {toy: ":%s_%s" % (name, toy) for toy in _TOYS.keys() + _READERS.keys() + ["hidden_tool", "link", "no_action", "runfile", "stable_runfile", "template", "tool_output", "tool_runfile"]}
     for toy, kwargs in _TOYS.items():
         _toy(name = toys[toy][1:], testonly = True, tags = ["manual"], tool = ":rebuilt_identical_toy", **kwargs)
     for toy, kwargs in _READERS.items():
@@ -197,12 +202,18 @@ def rebuilt_identical_behaviour_test(name):
     _toy(name = toys["hidden_tool"][1:], testonly = True, contents = ["fixed"], hidden_tool = ":" + name + "_tool_provider", tags = ["manual"])
     _template(name = toys["template"][1:], testonly = True, src = toys["fixed_tree"], tags = ["manual"])
     _tool_output(name = toys["tool_output"][1:], testonly = True, built = toys["fixed"], tags = ["manual"])
-    for toy, dep in {"runfile": "random", "stable_runfile": "mode"}.items():
+    _tool_output(name = toys["link"][1:], testonly = True, built = toys["fixed"], linked = True, tags = ["manual"])
+    for toy, dep in {"runfile": "random", "stable_runfile": "mode", "tool_runfile": "tool_output"}.items():
         _runner(name = toys[toy][1:], testonly = True, built = toys["fixed"], data = [toys[dep]], tags = ["manual"])
     native.filegroup(name = toys["no_action"][1:], srcs = ["rebuilt_identical_tests.bzl"], tags = ["manual"])
     tests = {toy: {"targets": [target]} for toy, target in toys.items()} | {
         "external_given": {"given_toolchains": ["cc"], "targets": [toys["external_given"]]},
+        "compiles": {"compiles": ["RebuiltIdenticalToy"], "targets": [toys["fixed"]]},
+        "compiles_missing": {"compiles": ["Missing"], "targets": [toys["fixed"]]},
+        "link_with_reason": {"compiles_nothing": "it is a link", "targets": [toys["link"]]},
         "listed_tool": {"targets": [toys["hidden_tool"]], "tools": [":rebuilt_identical_toy"]},
+        "pending": {"pending": "#1", "targets": [toys["random"]]},
+        "pending_stable": {"pending": "#1", "targets": [toys["fixed"]]},
         "unstable_intermediate": {"targets": [toys["unmapped_input"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
         "unstable_mapped": {"targets": [toys["compile_data"]], "unstable_mnemonics": ["RebuiltIdenticalToy"]},
         "unstable_missing": {"targets": [toys["fixed"]], "unstable_mnemonics": ["Missing"]},

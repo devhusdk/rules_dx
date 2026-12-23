@@ -87,6 +87,7 @@ dx_conformance_suite(
     failing_pattern = "AssertionError: {case}",
     failing_test = ":fail_subject_test",
     identical = {
+        "compiles": ["KotlinCompile"],
         "given_toolchains": ["java"],
         "tools": [
             "@rules_kotlin//src/main/kotlin:build",

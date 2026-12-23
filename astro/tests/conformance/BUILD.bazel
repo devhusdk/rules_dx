@@ -77,6 +77,10 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "Hello.astro › {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["AstroBuild"],
+        "targets": ["//astro/tests/fixtures/app:site"],
+    },
     lang = "astro",
     not_applicable = {
         "build_test": "astro has no binary rule",

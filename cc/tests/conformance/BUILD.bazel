@@ -64,7 +64,10 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
-    identical = {"given_toolchains": ["cc"]},
+    identical = {
+        "compiles": ["CppCompile"],
+        "given_toolchains": ["cc"],
+    },
     lang = "cc",
     not_applicable = {
         "lock_test": "cc has no package manager",

@@ -106,11 +106,14 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
-    identical = {"given_toolchains": [
-        "cc",
-        "ocaml",
-        "rust",
-    ]},
+    identical = {
+        "compiles": ["CompileOCamlModule"],
+        "given_toolchains": [
+            "cc",
+            "ocaml",
+            "rust",
+        ],
+    },
     lang = "ocaml",
     lock = {
         "binary": ":lock_hello",

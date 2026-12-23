@@ -75,7 +75,10 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = ": {case}",
     failing_test = ":fail_subject_test",
-    identical = {"given_toolchains": ["lua"]},
+    identical = {
+        "compiles_nothing": "the binary is its sources and files that Bazel writes",
+        "given_toolchains": ["lua"],
+    },
     lang = "lua",
     lock = {
         "binary": ":lock_hello",

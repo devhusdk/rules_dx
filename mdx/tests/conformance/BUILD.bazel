@@ -78,6 +78,13 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "Hello.mdx › {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["MdxBuild"],
+        "targets": [
+            "//mdx/tests/fixtures/app:site",
+            "//mdx/tests/fixtures/app:site_ssr",
+        ],
+    },
     lang = "mdx",
     not_applicable = {
         "build_test": "mdx has no binary rule",

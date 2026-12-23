@@ -32,7 +32,7 @@ _QUALITY_KEYS = {
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
 }
 
-_IDENTICAL_KEYS = ["given_toolchains", "targets", "tools", "unstable_mnemonics"]
+_IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "targets", "tools", "unstable_mnemonics"]
 
 _QUALITY_CONFIG = "default"
 
@@ -239,10 +239,10 @@ def _pending():
         if not line.strip():
             continue
         fields = line.split(" ")
-        if len(fields) != 3:
-            fail("pending.bzl: want '<lang> <test> <platform>', got %r" % line)
-        lang, test, platform = fields
-        result.setdefault(lang, {}).setdefault(test, []).append(platform)
+        if len(fields) != 4 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
+            fail("pending.bzl: want '<lang> <test> <platform> #<issue>', got %r" % line)
+        lang, test, platform, issue = fields
+        result.setdefault(lang, {}).setdefault(test, {})[platform] = issue
     return result
 
 def _all_pending(lang):
@@ -276,13 +276,20 @@ def _compatible_with(lang, test, not_applicable):
     skipped = _skipped(lang, test, not_applicable)
     if "" in skipped:
         return ["@platforms//:incompatible"]
-    pending = _pending().get(lang, {}).get(test, [])
+    pending = {} if test == "identical_test" else _pending().get(lang, {}).get(test, {})
     if "*" in pending:
         return ["@platforms//:incompatible"]
     allowed = [p for p in platforms if p not in skipped and p not in pending]
     if not allowed:
         return ["@platforms//:incompatible"]
     return only_on([Label("//tools/testing/conformance:" + p) for p in allowed])
+
+def _identical_pending(lang):
+    """Returns the issue that the pending line of identical_test names on the target platform, or an empty string."""
+    pending = _pending().get(lang, {}).get("identical_test", {})
+    if "*" in pending or not pending:
+        return pending.get("*", "")
+    return select({Label("//tools/testing/conformance:" + platform): issue for platform, issue in pending.items()} | {"//conditions:default": ""})
 
 def _entries(lang, labels, not_applicable):
     entries = []
@@ -297,7 +304,7 @@ def _entries(lang, labels, not_applicable):
             elif platform in skipped:
                 status = "n/a"
                 reason = skipped[platform]
-            elif "*" in pending.get(test, []) or platform in pending.get(test, []):
+            elif "*" in pending.get(test, {}) or platform in pending.get(test, {}):
                 status = "pending"
                 reason = "pending"
             else:
@@ -536,14 +543,16 @@ def identical_error(identical, targets, runs):
     if unknown:
         return "identical has unknown key %r" % unknown[0]
     if runs and not targets:
-        return "identical_test needs identical targets, or a pending or not_applicable entry"
+        return "identical_test needs identical targets or a not_applicable entry"
+    if runs and bool(identical.get("compiles")) == bool(identical.get("compiles_nothing")):
+        return "identical needs either the mnemonics in compiles or a compiles_nothing reason"
     return ""
 
 def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
-    identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, tools, given_toolchains and
-    unstable_mnemonics.
+    identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
+    tools, given_toolchains and unstable_mnemonics.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -665,7 +674,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         rebuilt_identical_test(
             name = prefix + "identical_test",
             size = size,
+            compiles = identical.get("compiles", []),
+            compiles_nothing = identical.get("compiles_nothing", ""),
             given_toolchains = identical.get("given_toolchains", []),
+            pending = _identical_pending(lang),
             target_compatible_with = identical_compatible,
             targets = twice,
             tools = identical.get("tools", []),

@@ -87,7 +87,7 @@ Test | Passes when
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.
-- `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform. The list only shrinks. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
+- `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform> #<issue>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform, except `identical_test`: it still runs, and fails once both builds are identical, so the line has to go. Nothing stops a new line but review. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
 - The suite declares `:manifest`, compatible on every platform, with no dependency on a suite test. It records the label, the reason or `pending` of each test on each platform.
 - `//tools/testing/conformance:manifest` depends on the `:manifest` of every language in `@dx_langs//:langs.bzl`. A language without a suite fails its build.
 - The build of `docs/support-matrix.md` fails when the manifest lacks a suite test on one of a language's platforms.

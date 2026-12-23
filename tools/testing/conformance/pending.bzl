@@ -1,30 +1,23 @@
-"""Suite tests that do not pass yet: one `<lang> <test> <platform|*>` line each."""
+"""Suite tests that do not pass yet: one `<lang> <test> <platform|*> #<issue>` line each."""
 
 visibility("private")
 
 PENDING = """
-android identical_test *
-astro identical_test *
-avro identical_test *
-bicep identical_test *
-capnproto identical_test *
-cuda identical_test *
-elixir cross_test windows_x86_64
-erlang cross_test windows_x86_64
-flatbuffers identical_test *
-flutter identical_test *
-fortran cross_test *
-haskell identical_test *
-java identical_test *
-javascript identical_test *
-kubernetes identical_test *
-mdx identical_test *
-qt identical_test *
-scala identical_test *
-svelte identical_test *
-swift identical_test *
-terraform identical_test *
-thrift identical_test *
-typescript identical_test *
-vue identical_test *
+android identical_test * #19942
+avro identical_test * #19942
+capnproto identical_test * #19942
+cuda identical_test * #19942
+elixir cross_test windows_x86_64 #13111
+erlang cross_test windows_x86_64 #13111
+flatbuffers identical_test * #19942
+flutter identical_test * #19942
+fortran cross_test * #13558
+haskell identical_test * #19942
+java identical_test * #19942
+javascript identical_test * #19942
+qt identical_test * #19942
+scala identical_test * #19942
+swift identical_test * #19942
+thrift identical_test * #19942
+typescript identical_test * #19942
 """

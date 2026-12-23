@@ -7,10 +7,6 @@ on:
     types: [opened, synchronize, reopened, closed]
   merge_group:
     types: [checks_requested]
-  workflow_call:
-    secrets:
-      BUILDBUDDY_API_KEY:
-        required: false
   workflow_dispatch:
 
 permissions:

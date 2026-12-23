@@ -167,13 +167,45 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.java", "Main.java"}
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const body = " {\n  public static void main(String[] args) {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Main.java": "package demo;\nclass Main" + body}, Want: map[string]string{"demo.srcs": `["Main.java"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
+		fixture.Step{Write: map[string]string{"Tool.java": "package demo;\nclass Tool" + body}, Want: map[string]string{"demo.srcs": `["Main.java","Tool.java"]`, "Tool.main_class": `"demo.Tool"`, "Main": BinaryKind}},
+		fixture.Step{Write: map[string]string{"Main.java": "package moved;\nclass Main" + body, "Tool.java": "package moved;\nclass Tool" + body}, Want: map[string]string{"Main.main_class": `"moved.Main"`, "Tool.main_class": `"moved.Tool"`}},
+		fixture.Step{Replace: `main_class = "moved.Main"`, New: `main_class = "moved.Launcher"`, Want: map[string]string{"Main.main_class": `"moved.Launcher"`, "Main_bin": ""}},
+		fixture.Step{Write: map[string]string{"Tool.java": "package moved;\nclass Tool extends Main {}\n"}, Want: map[string]string{"Tool": BinaryKind}},
+		fixture.Step{Remove: []string{"Main.java", "Tool.java"}, Want: map[string]string{"demo": "", "Tool": "", "Main": BinaryKind}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
+	const main = "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"
+	for _, tc := range []struct{ name, build, binary string }{
+		{"renamed", "java_binary(\n    name = \"cli\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", "cli"},
+		{"own runtime", "java_binary(\n    name = \"Main\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\n        \":demo\",\n        \"//third_party:tracing\",\n    ],\n)\n", "Main"},
+		{"own flags", "java_binary(\n    name = \"Main\",\n    jvm_flags = [\"-Xmx64m\"],\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", "Main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged := fixture.Rerun(t, NewLanguage, tc.build,
+				fixture.Step{Write: map[string]string{"Main.java": main}, Want: map[string]string{"demo.srcs": `["Main.java"]`, tc.binary: BinaryKind}},
+				fixture.Step{Write: map[string]string{"Other.java": "package demo;\nclass Other {}\n"}, Remove: []string{"Main.java"}, Want: map[string]string{"demo.srcs": `["Other.java"]`, tc.binary: BinaryKind}},
+			)
+			if got := string(merged.Format()); !strings.Contains(got, tc.build) {
+				t.Errorf("the handwritten binary changed in\n%s", got)
+			}
+			if len(merged.Rules) != 2 {
+				t.Errorf("%d rules, want the library and the handwritten binary in\n%s", len(merged.Rules), merged.Format())
+			}
+		})
+	}
+}
+
+func TestGenerateMainReportsPackageError(t *testing.T) {
 	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.java": "package demo;\n\npublic class Demo {}\n",
-		"pkg/demo/Main.java": "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "java: pkg/demo: Main.java defines main;")
+		"pkg/demo/Main.java": "package a;\npackage b;\nclass Main {\n  public static void main(String[] args) {}\n}\n",
+	}, []string{"Main.java"})
+	fixture.WantRefusal(t, got, "java: pkg/demo: parse package Main.java:")
 }
 
 func TestGenerateMixedPackagesFail(t *testing.T) {

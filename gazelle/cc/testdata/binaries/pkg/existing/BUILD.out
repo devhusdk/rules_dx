@@ -1,0 +1,23 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_binary(
+    name = "server",
+    srcs = ["main.cc"],
+    copts = ["-DSERVER"],
+)
+
+cc_binary(
+    name = "worker",
+    srcs = ["worker.cc"],
+    copts = ["-DWORKER"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+    ],
+)
+
+cc_library(
+    name = "existing",
+    srcs = ["helper.cc"],
+    visibility = ["//visibility:public"],
+)

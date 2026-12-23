@@ -88,7 +88,11 @@ func TestDefinesMain(t *testing.T) {
 	for _, content := range []string{
 		"extern \"C\" int main() {}\n",
 		"extern \"C\" { int main() {} }\n",
-		"#ifdef X\nint main() {}\n#endif\n",
+		"#ifndef X\n#define X\nint main() {}\n#endif\n",
+		"#if !defined(X)\n\n#define X\nint main() {}\n#endif\n",
+		"#ifndef X\n#define X\n#ifdef Y\nint y;\n#else\nint n;\n#endif\nint main() {}\n#endif\n",
+		"#ifdef X\nint x;\n#endif\nint main() {}\n",
+		"#ifndef X\n#define X\nchar c = 'a\nint main() {}\n#endif\n",
 	} {
 		if !lex([]byte(content)).main {
 			t.Errorf("main(%q) = false, want true", content)
@@ -99,6 +103,13 @@ func TestDefinesMain(t *testing.T) {
 	}
 	for _, content := range []string{
 		"int domain() { return 0; }\n",
+		"#if 0\nint main() {}\n#endif\n",
+		"#ifdef X\nint main() {}\n#endif\n",
+		"#ifndef X\nint main() {}\n#endif\n",
+		"#ifdef X\nint x;\n#else\nint main() {}\n#endif\n",
+		"#if A\nint x;\n#elif B\nint main() {}\n#endif\n",
+		"#ifndef X\n#define X\n#if 0\nint main() {}\n#endif\n#endif\n",
+		"#if 0\nchar c = 'a\nint main() {}\n#endif\n",
 		"int f() { obj.main(1); return 0; }\n",
 		"void g() { Runner::main(2); }\n",
 		"int Runner::main() { return 0; }\n",

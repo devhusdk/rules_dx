@@ -1,0 +1,84 @@
+Upstream: held (bazelbuild/rules_android)
+Why: The actions of `android_system` support path mapping and name the system directory as a `File`, so the ABIs of an APK and the exec configuration share one cache entry of each. It goes after `create_system_jar_extract.patch`
+
+diff --git a/rules/java.bzl b/rules/java.bzl
+--- a/rules/java.bzl
++++ b/rules/java.bzl
+@@ -382,7 +382,8 @@ def _singlejar(
+         nocompress_suffixes = [],
+         output_jar_creator = "bazel",
+         java_toolchain = None,
+-        resource_set = None):
++        resource_set = None,
++        execution_requirements = None):
+     if type(inputs) == "list":
+         inputs = depset(inputs)
+     if compression and preserve_compression:
+@@ -433,6 +434,7 @@ def _singlejar(
+         mnemonic = mnemonic,
+         progress_message = progress_message,
+         resource_set = resource_set,
++        execution_requirements = execution_requirements,
+     )
+ 
+ def _run(
+diff --git a/tools/jdk/system.bzl b/tools/jdk/system.bzl
+--- a/tools/jdk/system.bzl
++++ b/tools/jdk/system.bzl
+@@ -17,12 +17,15 @@
+ load("@rules_java//java:defs.bzl", "java_common")
+ load("//rules:java.bzl", _java = "java")
+ 
++_SUPPORTS_PATH_MAPPING = {"supports-path-mapping": "1"}
++
+ def _single_jar(ctx, inputs, output):
+     _java.singlejar(
+         ctx,
+         inputs = inputs,
+         output = output,
+         java_toolchain = ctx.attr._java_toolchain,
++        execution_requirements = _SUPPORTS_PATH_MAPPING,
+     )
+ 
+ def _ijar(ctx, input, output):
+@@ -38,6 +41,7 @@ def _ijar(ctx, input, output):
+         arguments = [args],
+         progress_message = "Extracting interfaces from %{input}",
+         mnemonic = "Ijar",
++        execution_requirements = _SUPPORTS_PATH_MAPPING,
+     )
+ 
+ def _android_system(ctx):
+@@ -66,6 +70,7 @@ def _android_system(ctx):
+     args.add_joined("--exclusions", ctx.attr.exclusions, join_with = ",")
+     ctx.actions.run(
+         mnemonic = "SplitCoreJar",
++        execution_requirements = _SUPPORTS_PATH_MAPPING,
+         inputs = [merged_interface_jar] + core_jars,
+         outputs = [core_jar, auxiliary_jar],
+         arguments = [args],
+@@ -78,6 +83,7 @@ def _android_system(ctx):
+     args.add("--output", module_info)
+     ctx.actions.run(
+         mnemonic = "JarToModuleInfo",
++        execution_requirements = _SUPPORTS_PATH_MAPPING,
+         inputs = [core_jar],
+         outputs = [module_info],
+         arguments = [args],
+@@ -88,7 +94,7 @@ def _android_system(ctx):
+     java_runtime = ctx.attr._runtime[java_common.JavaRuntimeInfo]
+     args = ctx.actions.args()
+     args.add("--input", core_jar)
+-    args.add("--output", system.path)
++    args.add_all("--output", [system], expand_directories = False)
+     args.add("--java_home", java_runtime.java_home)
+     args.add("--module_info", module_info)
+     ctx.actions.run(
+@@ -103,6 +109,7 @@ def _android_system(ctx):
+         arguments = [args],
+         executable = ctx.executable.create_system,
+         mnemonic = "CreateSystem",
++        execution_requirements = _SUPPORTS_PATH_MAPPING,
+     )
+ 
+     files = [merged_interface_jar, system, auxiliary_interface_jar]

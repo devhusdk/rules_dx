@@ -488,7 +488,7 @@ fn a_consumer_on_gcc_toolchain_gets_its_patches() {
 }
 
 #[test]
-fn a_root_only_patch_never_reaches_a_consumer() {
+fn every_shipped_patch_reaches_a_consumer_of_its_module() {
     let mut module = CONSUMER.to_owned();
     for Module { name, version, .. } in MODULES {
         writeln!(
@@ -498,18 +498,23 @@ fn a_root_only_patch_never_reaches_a_consumer() {
         .unwrap();
     }
     let (_dir, plan) = plan_for(&module, MODULES);
-    let reaches = |text: &str| {
-        let given = consumer_text(text);
-        plan.edits.iter().any(|edit| edit.new == given)
-    };
     for patch in MODULES.iter().flat_map(|shipped| shipped.patches) {
-        assert!(reaches(patch.text), "{} is not planned", patch.file);
+        let given = consumer_text(patch.text);
+        assert!(
+            plan.edits.iter().any(|edit| edit.new == given),
+            "{} is not planned",
+            patch.file
+        );
     }
-    let root_only = dx_testing::env_files("DX_ROOT_ONLY_PATCHES");
-    assert!(!root_only.is_empty(), "no root-only patches were listed");
-    for path in root_only {
-        let text = fs::read_to_string(&path).expect("patch");
-        assert!(!reaches(&text), "a consumer gets {}", path.display());
+}
+
+#[test]
+fn no_shipped_patch_is_marked_for_the_root_module() {
+    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+        assert!(
+            !text.lines().any(|line| line.starts_with("Scope:")),
+            "{file} is only for rules_dx itself"
+        );
     }
 }
 

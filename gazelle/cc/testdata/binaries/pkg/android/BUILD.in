@@ -1,0 +1,17 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "logger",
+    srcs = ["logger.cc"],
+    linkopts = ["-llog"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_binary(
+    name = "old",
+    srcs = ["old.cc"],
+    linkopts = select({
+        "@platforms//os:android": ["-llog"],
+        "//conditions:default": [],
+    }),
+)

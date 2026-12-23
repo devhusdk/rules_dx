@@ -26,6 +26,10 @@ const CudaKind = "cuda_library"
 
 const TestKind = "cc_test"
 
+const BinaryKind = "cc_binary"
+
+const QtBinaryKind = "qt_cc_binary"
+
 func IsTestSource(name string) bool {
 	base := path.Base(name)
 	stem := base

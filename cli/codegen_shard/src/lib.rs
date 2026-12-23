@@ -3,8 +3,8 @@ extern crate alloc;
 pub mod writer;
 
 use alloc::collections::BTreeSet;
-use dx_path::{PathProblem, proto_validate};
-use dx_path_resolve::WorkspaceRelativePath;
+use dx_path::proto_validate;
+use dx_shard_writer::check::{exec_path_problem, is_producer_label, path_problem};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
 pub use codegen_proto::dx::codegen::v1 as proto;
@@ -58,19 +58,6 @@ fn has_blank_or_control(value: &str) -> bool {
         .any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
-fn path_problem(path: &str) -> Option<&'static str> {
-    match WorkspaceRelativePath::new(path) {
-        Err(PathProblem::Empty) => Some("must be a non-empty workspace-relative path"),
-        Err(PathProblem::Absolute) => Some("must not be absolute"),
-        Err(PathProblem::Backslash) => Some("must not contain '\\'"),
-        Err(PathProblem::Dot | PathProblem::DotDot) => {
-            Some("must not contain '.' or '..' segments")
-        }
-        Err(PathProblem::ControlCharacter) => Some("must not contain a control character"),
-        Err(PathProblem::EmptyComponent) | Ok(_) => None,
-    }
-}
-
 fn check_path(producer: &str, path: &str) -> Result<(), Error> {
     path_problem(path).map_or(Ok(()), |reason| {
         Err(Error::BadPath {
@@ -82,15 +69,7 @@ fn check_path(producer: &str, path: &str) -> Result<(), Error> {
 }
 
 fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
-    if path.is_empty() {
-        return Ok(());
-    }
-    let reason = if path.to_lowercase().ends_with(".dxcodegen.pb") {
-        Some("must not use the reserved shard suffix")
-    } else {
-        path_problem(path)
-    };
-    reason.map_or(Ok(()), |reason| {
+    exec_path_problem(path, ".dxcodegen.pb").map_or(Ok(()), |reason| {
         Err(Error::BadExecPath {
             producer: producer.to_owned(),
             path: path.to_owned(),
@@ -137,11 +116,7 @@ pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
         return Err(Error::EmptyProducer);
     }
-    if !(shard.producer.starts_with("//") || shard.producer.starts_with('@'))
-        || shard.producer == "//"
-        || shard.producer == "@"
-        || has_blank_or_control(&shard.producer)
-    {
+    if !is_producer_label(&shard.producer) {
         return Err(Error::BadProducer {
             value: shard.producer.clone(),
         });
@@ -557,15 +532,15 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_producer_with_spaces() {
+        let mut shard = sample();
+        shard.producer = "//my app:al pha".into();
+        assert_eq!(validate(&shard), Ok(()));
+    }
+
+    #[test]
     fn rejects_producers_that_are_not_labels() {
-        for producer in [
-            "//",
-            "@",
-            "//gen:al pha",
-            "//gen:alpha\n",
-            "//gen:alpha\r\n",
-            "@\u{0}x",
-        ] {
+        for producer in ["//", "@", "//gen:alpha\n", "//gen:alpha\r\n", "@\u{0}x"] {
             let mut shard = sample();
             shard.producer = producer.into();
             assert_eq!(

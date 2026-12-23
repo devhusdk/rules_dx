@@ -12,9 +12,6 @@ pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
     let mut deps = BTreeMap::new();
     for requirement in cpanfile::requirements(&text).map_err(DepcheckError::ManifestFile)? {
         let name = requirement.module;
-        if name == "perl" {
-            continue;
-        }
         let keyword = requirement.keyword.as_str();
         let category = match (keyword, requirement.phase.as_str()) {
             ("test_requires", _) | (_, "test" | "develop" | "author") => "dev",

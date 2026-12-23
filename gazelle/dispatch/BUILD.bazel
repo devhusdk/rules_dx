@@ -34,6 +34,7 @@ go_test(
         "conformance_test.go",
         "lang_test.go",
         "rerun_test.go",
+        "test_names_test.go",
         ":all_languages_test_go",
     ],
     data = [

@@ -41,7 +41,7 @@ pub fn outdated(
                     .push(error(format!("invalid version {}", requirement.version)));
                 continue;
             };
-            let escaped = escape(module);
+            let escaped = dx_gomod::proxy_escape(module);
             let latest = match fetch
                 .get(&format!("{base}/{escaped}/@v/list"))
                 .and_then(|body| newest(&body, current.contains("+incompatible"), prereleases))
@@ -112,19 +112,6 @@ fn pseudo_hash(version: &str) -> Option<&str> {
         && hash.len() == 12
         && hash.bytes().all(|second| second.is_ascii_hexdigit());
     ok.then_some(hash)
-}
-
-fn escape(module: &str) -> String {
-    let mut out = String::new();
-    for ch in module.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('!');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn newest(
@@ -322,10 +309,5 @@ mod tests {
         let found = run(&["github.com/Foo/bar".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
         assert_eq!(found.errors, Vec::<LookupError>::new());
-    }
-
-    #[test]
-    fn uppercase_letters_are_escaped() {
-        assert_eq!(escape("github.com/Azure/X"), "github.com/!azure/!x");
     }
 }

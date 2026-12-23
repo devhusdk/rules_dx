@@ -140,6 +140,7 @@ nested_bazel_test(
         ":dx_preset",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//rust:prost",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
         "@dx_crates//base64",

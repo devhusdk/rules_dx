@@ -884,20 +884,6 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	}
 }
 
-func TestTestSuffixCollision(t *testing.T) {
-	var claimants []Claimant
-	for _, src := range []string{"a.test.ts", "a.spec.ts"} {
-		name, err := TargetName(src)
-		if err != nil {
-			t.Fatal(err)
-		}
-		claimants = append(claimants, Claimant{Name: name, Source: src, Kind: libraryKind})
-	}
-	if err := common.CheckClaims(nil, nil, claimants); err == nil {
-		t.Error("a.test.ts and a.spec.ts both claim a_test, want collision error")
-	}
-}
-
 func generateAt(t *testing.T, root, rel string, regular ...string) (language.GenerateResult, *typescriptLang) {
 	t.Helper()
 	l := newLang()

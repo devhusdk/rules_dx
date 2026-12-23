@@ -1,25 +1,25 @@
 use alloc::collections::BTreeMap;
+use dx_lockfiles::julia::{self, Release};
 use std::path::Path;
 
-use crate::toml_util::{parse_toml_file, parse_toml_lock};
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+const STDLIB: &str = "stdlib";
+
 #[inline]
 pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let project = julia::project(&text).map_err(DepcheckError::ManifestFile)?;
     let mut deps = BTreeMap::new();
-    for (category, optional, key) in [
-        ("prod", false, "deps"),
-        ("prod", true, "weakdeps"),
-        ("dev", false, "extras"),
+    for (category, optional, table) in [
+        ("prod", false, project.deps),
+        ("prod", true, project.weakdeps),
+        ("dev", false, project.extras),
     ] {
-        let Some(table) = data.get(key).and_then(|found| found.as_table()) else {
-            continue;
-        };
-        for name in table.keys() {
-            if deps.contains_key(name) {
+        for name in table.into_keys() {
+            if deps.contains_key(&name) {
                 continue;
             }
             put(
@@ -31,7 +31,7 @@ pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
                     package: String::new(),
                     peer: false,
                     platform: false,
-                    raw: name.clone(),
+                    raw: name,
                     sha256: String::new(),
                     spec: "*".to_owned(),
                 },
@@ -43,24 +43,17 @@ pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
 
 #[inline]
 pub fn parse_julia_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let data = parse_toml_lock(path)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let mut locked = BTreeMap::new();
-    let Some(packages) = data
-        .get("deps")
-        .and_then(|found| found.as_table())
-        .or_else(|| data.as_table())
-    else {
-        return Ok(locked);
-    };
-    for (name, value) in packages {
-        let Some(entries) = value.as_array() else {
-            continue;
-        };
-        let version = entries
-            .iter()
-            .find_map(|entry| entry.get("version")?.as_str())
-            .unwrap_or("stdlib");
-        let _previous = locked.insert(name.clone(), version.to_owned());
+    for package in julia::packages(&text).map_err(DepcheckError::LockFile)? {
+        let version = locked
+            .entry(package.name)
+            .or_insert_with(|| STDLIB.to_owned());
+        if let Release::Version(found) = package.release
+            && version == STDLIB
+        {
+            *version = found;
+        }
     }
     Ok(locked)
 }

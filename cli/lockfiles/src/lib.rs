@@ -15,6 +15,7 @@ pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
 pub mod hub;
+pub mod julia;
 pub mod opam;
 pub mod paket;
 mod perl;

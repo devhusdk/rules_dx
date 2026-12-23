@@ -62,14 +62,18 @@ case "${DX_TASK:?}" in
   check)
     export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
     export DX_PROFILE_DIR="${evidence}/dx-profiles"
-    export SCOPE="--output=json ${patterns[*]}"
-    mkdir -p /d/dxm "${evidence}/measured"
+    mkdir -p /d/dxm-small "${evidence}/measured"
     pwsh -NoProfile -File .measure/sample.ps1 "$(cygpath -w "${evidence}/measured/system.jsonl")" 2> "${evidence}/measured/sampler.err" &
     sampler=$!
     code=0
-    tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log" || code=$?
+    read -ra build <<< "--lockfile_mode=error --//config:cross_tests ${BAZEL_CONFIG}"
+    for phase in format lint; do
+      timeout -k 30 40m dx "${phase}" --output=json "${patterns[@]}" -- "${build[@]}" --keep_going < /dev/null 2>&1 | tee "${evidence}/${phase}.log" || code=$?
+      cat /d/dxm-small/tools-*.jsonl > "${evidence}/measured/tools.jsonl" || true
+      echo "measured after ${phase}, exit ${code}"
+      python -I .measure/report.py "${evidence}/measured" || true
+    done
     kill "${sampler}" || true
-    cat /d/dxm/tools-*.jsonl > "${evidence}/measured/tools.jsonl" || true
     exit "${code}"
     ;;
   coverage)

@@ -18,9 +18,9 @@ pub(crate) use tree::shell_signal;
 
 pub const TIMEOUT: Duration = Duration::from_secs(1500);
 
-const SAMPLE_EVERY: Duration = Duration::from_secs(5);
+const SAMPLE_EVERY: Duration = Duration::from_secs(1);
 
-const MEASURED: &str = "D:/dxm";
+const MEASURED: &str = "D:/dxm-small";
 
 static FORK_GATE: RwLock<()> = RwLock::new(());
 

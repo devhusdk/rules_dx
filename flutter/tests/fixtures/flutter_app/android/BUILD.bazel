@@ -16,7 +16,7 @@ platform_transition_filegroup(
     name = "apk_bundle",
     srcs = [":__apk_apk_bundle"],
     tags = ["manual"],
-    target_platform = "//tools/platforms:android_x86_64",
+    target_platform = "//android:x86_64",
     visibility = ["//flutter/tests/conformance:__pkg__"],
 )
 

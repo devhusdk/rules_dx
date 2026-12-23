@@ -65,7 +65,7 @@ impl PresetState {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct PresetDrift {
     pub missing: Vec<String>,
     pub other: Vec<String>,

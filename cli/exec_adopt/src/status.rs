@@ -1226,19 +1226,22 @@ mod tests {
             fs::create_dir_all(&generated).expect("a directory as the generated file");
             let settings = root.join(CLAUDE.path);
             fs::write(&settings, b"{} \xff").expect("not UTF-8");
-            fs::write(root.join("AGENTS.md"), b"\xff").expect("not UTF-8");
+            for path in ["AGENTS.md", ".bazelrc"] {
+                fs::write(root.join(path), b"\xff").expect("not UTF-8");
+            }
             let (code, _out, err) = run(&words(&["init"]), scratch.path());
             assert_eq!(code, 1i32, "{err}");
             for whole in [
                 format!("; cannot read {}: ", generated.display()),
                 format!("cannot read {}: ", settings.display()),
                 format!("; {prefix}AGENTS.md: "),
+                format!("{prefix}.bazelrc: read .bazelrc: "),
             ] {
                 assert!(err.contains(&whole), "{whole}: {err}");
             }
             assert!(!err.contains("svc/cannot read"), "{err}");
             let (_code, out, _err) = run(&invocation(&["status", "--files"]), &root);
-            for path in [".dx/bazelrc", CLAUDE.path, "AGENTS.md"] {
+            for path in [".dx/bazelrc", CLAUDE.path, "AGENTS.md", ".bazelrc"] {
                 let state = state_of(&out, path);
                 assert!(state.ends_with(" unreadable"), "{path}: {state}");
             }

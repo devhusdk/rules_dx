@@ -1,0 +1,35 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":Main",
+    expected = "hello binary",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+kotlin_library(
+    name = "genbinary",
+    srcs = [
+        "Greet.kt",
+        "Main.kt",
+    ],
+)
+
+kotlin_binary(
+    name = "Main",
+    main_class = "genbinary.MainKt",
+    runtime_deps = [":genbinary"],
+)

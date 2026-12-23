@@ -8,6 +8,8 @@ import (
 
 const languageName = "kotlin"
 
+const BinaryKind = "kotlin_binary"
+
 const LibraryKind = "kotlin_library"
 
 const TestKind = "kotlin_test"
@@ -18,7 +20,9 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "kotlin_binary",
+		MainRule:       BinaryKind,
+		Binary:         true,
+		FileClass:      fileClass,
 		DefsPackage:    "kotlin:defs.bzl",
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,

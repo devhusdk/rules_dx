@@ -102,13 +102,14 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             continue
         flag = real_tool_flag(spec, tool)
         tool_target = _tool_binary(cfg, ctx, tool)
-        if kind == "file" and "fallback" in spec:
-            files = tool_target[DefaultInfo].files.to_list()
-            if len(files) != 1:
-                fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
-            binaries[tool] = files[0]
-        elif kind == "file":
-            binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+        if kind == "file":
+            if "fallback" in spec:
+                files = tool_target[DefaultInfo].files.to_list()
+                if len(files) != 1:
+                    fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
+                binaries[tool] = files[0]
+            else:
+                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable

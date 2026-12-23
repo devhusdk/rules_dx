@@ -614,3 +614,16 @@ fn unquote(token: &str) -> String {
     }
     token.to_owned()
 }
+
+#[must_use]
+#[inline]
+pub fn proxy_escape(module: &str) -> String {
+    let mut out = String::with_capacity(module.len());
+    for ch in module.chars() {
+        if ch.is_ascii_uppercase() {
+            out.push('!');
+        }
+        out.push(ch.to_ascii_lowercase());
+    }
+    out
+}

@@ -9,6 +9,7 @@ filegroup(
 # A hand-set nearest manifest must survive regeneration.
 javascript_test(
     name = "widget_test",
+    size = "small",
     srcs = ["widget_test.js"],
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
@@ -23,6 +24,7 @@ javascript_library(
 
 javascript_test(
     name = "helper_test",
+    size = "small",
     srcs = ["helper_test.js"],
     data = [":helper"],
     node_modules = "//:node_modules",

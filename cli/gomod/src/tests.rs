@@ -474,3 +474,14 @@ fn setting_the_current_version_is_a_byte_identical_no_op() {
     let text = "module m\nrequire (\n\texample.com/a v1.2.0// indirect\r\n\t\"example.com/b\" v1.0.0 // x\n)\n";
     assert_eq!(set(text, "example.com/a").unwrap(), text);
 }
+
+#[test]
+fn proxy_escape_marks_each_capital() {
+    for (module, want) in [
+        ("example.com/lib", "example.com/lib"),
+        ("github.com/Azure/SDK", "github.com/!azure/!s!d!k"),
+        ("example.com/\u{c6}", "example.com/\u{c6}"),
+    ] {
+        assert_eq!(proxy_escape(module), want);
+    }
+}

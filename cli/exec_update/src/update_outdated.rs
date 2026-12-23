@@ -5,7 +5,7 @@ use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
-use dx_adopt::loaded_deps::included_modules;
+use dx_adopt::includes::included_modules;
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;

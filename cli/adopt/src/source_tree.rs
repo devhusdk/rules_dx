@@ -3,16 +3,14 @@ use crate::families::detected_families;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use dx_atomic_fs::path_io::if_exists;
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
 use dx_path::state;
-use dx_process_core::capture;
+use dx_process_core::capture::{self, outside_repository};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread;
 
 type GeneratedFiles = BTreeMap<String, Vec<u8>>;
 
@@ -254,15 +252,6 @@ impl SourceTree {
         if !self.root.join(".git").exists() {
             return None;
         }
-        let (tracked, untracked) = thread::scope(|scope| {
-            let tracked = scope.spawn(|| self.ls_files(&["--cached"]));
-            let untracked = self.ls_files(&["--others", "--exclude-standard"]);
-            (tracked.join().ok().flatten(), untracked)
-        });
-        Some((tracked?, untracked?))
-    }
-
-    fn ls_files(&self, which: &[&str]) -> Option<Vec<u8>> {
         let mut git = capture::git_isolated(&self.root);
         if let Some(parent) = self
             .root
@@ -272,7 +261,9 @@ impl SourceTree {
         {
             let _ceiling = git.env("GIT_CEILING_DIRECTORIES", parent);
         }
-        self.run_ls_files(git, which)
+        let listed =
+            self.run_ls_files(git, &["-t", "--cached", "--others", "--exclude-standard"])?;
+        Some(split_tagged(&listed))
     }
 
     fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Option<Vec<u8>> {
@@ -286,11 +277,16 @@ impl SourceTree {
     }
 }
 
-pub(crate) fn outside_repository(root: &Path) -> bool {
-    root.canonicalize().is_ok_and(|dir| {
-        dir.ancestors()
-            .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))
-    })
+fn split_tagged(listed: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let (mut tracked, mut untracked) = (Vec::new(), Vec::new());
+    for entry in listed.split_inclusive(|byte| *byte == 0) {
+        if let Some(path) = entry.strip_prefix(b"? ") {
+            untracked.extend_from_slice(path);
+        } else {
+            tracked.extend_from_slice(entry.get(2..).unwrap_or_default());
+        }
+    }
+    (tracked, untracked)
 }
 
 fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
@@ -322,6 +318,7 @@ pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
 mod tests {
     use super::*;
     use dx_test_scratch::{tempdir, write};
+    use std::thread;
 
     #[test]
     fn a_settled_tree_lists_the_files_once_until_it_forgets() {
@@ -441,6 +438,38 @@ mod tests {
         drop(synced.unwrap_err());
         assert_eq!(report.deleted, [".dx/stray"]);
         assert_ne!(tree.generated(&configs).unwrap(), planned);
+    }
+
+    #[test]
+    fn a_repository_lists_tracked_and_untracked_files_apart() {
+        let dir = tempdir("dx-source-tree-tracked-");
+        let root = dir.path();
+        dx_test_git::init_main(root, root);
+        for rel in [".gitignore", "a.py", "gone.py", "sub/b c.py"] {
+            write(root, rel, "*.log\n").unwrap();
+        }
+        let _added = dx_test_git::git_ok(root, root, &["add", "."]);
+        fs::remove_file(root.join("gone.py")).unwrap();
+        for rel in ["new.py", "sub/n\u{e9}w.py", "noise.log"] {
+            write(root, rel, "").unwrap();
+        }
+        let listing = SourceTree::settled(root).listing();
+        assert_eq!(
+            listing.files,
+            [
+                ".gitignore",
+                "a.py",
+                "gone.py",
+                "new.py",
+                "sub/b c.py",
+                "sub/n\u{e9}w.py"
+            ]
+        );
+        let untracked = listing.untracked.as_deref().unwrap();
+        assert_eq!(
+            paths(untracked).collect::<Vec<_>>(),
+            ["new.py", "sub/n\u{e9}w.py"]
+        );
     }
 
     #[test]

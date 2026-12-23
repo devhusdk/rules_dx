@@ -143,7 +143,9 @@ fn hex_pair(pair: &[u8]) -> Option<u8> {
     u8::try_from(value).ok()
 }
 
-fn unescape(text: &str) -> Vec<u8> {
+#[must_use]
+#[inline]
+pub fn percent_decoded(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
     while let Some((&byte, tail)) = rest.split_first() {
@@ -218,7 +220,7 @@ pub(crate) fn uri_to_path_bytes(uri: &str, os: Os) -> Result<Vec<u8>, UriError> 
         let mut bytes = Vec::new();
         for segment in segments {
             bytes.push(b'/');
-            bytes.extend(unescape(segment));
+            bytes.extend(percent_decoded(segment));
         }
         if bytes.is_empty() {
             bytes.push(b'/');
@@ -236,7 +238,7 @@ pub(crate) fn uri_to_path_bytes(uri: &str, os: Os) -> Result<Vec<u8>, UriError> 
     };
     for segment in segments {
         text.push('\\');
-        let Ok(decoded) = String::from_utf8(unescape(segment)) else {
+        let Ok(decoded) = String::from_utf8(percent_decoded(segment)) else {
             return Err(not_local());
         };
         text.push_str(&decoded);
@@ -269,6 +271,23 @@ mod tests {
 
     const UNIX: [Os; 2] = [Os::Linux, Os::Macos];
     const EVERY_OS: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
+
+    #[test]
+    fn a_percent_sign_that_starts_no_escape_stays_as_written() {
+        for (text, want) in [
+            ("a%20b", &b"a b"[..]),
+            ("a%2520b", b"a%20b"),
+            ("%c3%A6", b"\xc3\xa6"),
+            ("50%", b"50%"),
+            ("50%2", b"50%2"),
+            ("%zz", b"%zz"),
+            ("%+5", b"%+5"),
+            ("%\u{e6}x", b"%\xc3\xa6x"),
+            ("a%FFb", b"a\xffb"),
+        ] {
+            assert_eq!(percent_decoded(text), want, "{text}");
+        }
+    }
 
     #[test]
     fn encoded_backslash_separates_components_only_on_windows() {

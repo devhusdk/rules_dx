@@ -64,67 +64,27 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
-	srcs, err := moduleSources(args, tree)
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	tests, err := testSources(tree)
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
-	}
-	libName, err := common.PackageTargetName(args)
-	if args.Rel != "" {
-		libName, err = DirTargetName(args.Rel)
-	}
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	srcs = withoutOwned(args.File, libName, srcs)
-	var claimants []common.Claimant
-	if len(srcs) > 0 {
-		claimants = append(claimants, common.Claimant{Name: libName, Source: args.Rel, Kind: LibraryKind})
-	}
-	testNames := make(map[string]string, len(tests))
-	for _, src := range tests {
-		name, testErr := TestTargetName(src)
-		if testErr != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, testErr)
-			return language.GenerateResult{}
-		}
-		testNames[src] = name
-		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
-	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, checkErr)
-		return language.GenerateResult{}
-	}
-	var result language.GenerateResult
-	add := func(kind, name string, files []string) {
-		r := rule.NewRule(kind, name)
-		if kind == TestKind {
-			common.SizeSmall(r)
-		}
-		r.SetAttr("srcs", files)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, files, ParseImports, rep)))
-	}
-	if len(srcs) > 0 {
-		add(LibraryKind, libName, srcs)
-	}
-	for _, src := range tests {
-		add(TestKind, testNames[src], []string{src})
-	}
-	if rep.Failed() {
-		return language.GenerateResult{}
-	}
-	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
+	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
+		Language: languageName,
+		Sources: func() ([]string, []string, error) {
+			srcs, err := moduleSources(args, tree)
+			if err != nil {
+				return nil, nil, err
+			}
+			tests, err := testSources(tree)
+			return srcs, tests, err
+		},
+		Libraries: func(libName string, srcs []string) []common.PlannedRule {
+			srcs = withoutOwned(args.File, libName, srcs)
+			if len(srcs) == 0 {
+				return nil
+			}
+			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)}
+		},
+		Test: func(src string) (common.PlannedRule, error) {
+			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
+		},
+	})
 }
 
 func withoutOwned(file *rule.File, libName string, srcs []string) []string {

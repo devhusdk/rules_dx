@@ -68,7 +68,7 @@ fn clean_file_has_no_diagnostics() {
 
 #[test]
 fn unused_local_is_reported_on_its_line() {
-    assert_eq!(findings("unused.pkl"), ["2:8: \"Unused property\""]);
+    assert_eq!(findings("unused.pkl"), ["2:8: \"Unused variable\""]);
 }
 
 #[test]

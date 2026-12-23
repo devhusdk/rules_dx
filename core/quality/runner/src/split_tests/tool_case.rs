@@ -8,11 +8,11 @@ pub(super) type Found = (&'static str, &'static str, Severity, &'static str);
 #[derive(Clone, Copy)]
 pub(super) struct ToolCase {
     pub(super) args: &'static [&'static str],
-    pub(super) clean: Out,
-    pub(super) dirty: Out,
+    pub(super) clean: Out<'static>,
+    pub(super) dirty: Out<'static>,
     pub(super) each_file: bool,
     pub(super) env: Pairs,
-    pub(super) failures: &'static [(Out, &'static str)],
+    pub(super) failures: &'static [(Out<'static>, &'static str)],
     pub(super) fix: Option<ToolFix>,
     pub(super) found: &'static [Found],
     pub(super) shard: Shard,
@@ -72,7 +72,7 @@ fn wanted(found: &[Found]) -> Vec<(String, String, i32, String)> {
 }
 
 impl ToolCase {
-    fn first(&self, planned: &Planned, out: Out) -> Vec<Out> {
+    fn first(&self, planned: &Planned, out: Out<'static>) -> Vec<Out<'static>> {
         let mut outs = vec![self.clean; planned.batches().len()];
         outs[0] = out;
         outs
@@ -83,7 +83,13 @@ impl ToolCase {
         let planned = self.shard.planned();
         let stage = &planned.plan.stages[0];
         assert_eq!(stage.checks.len(), 1, "{id}");
-        assert_eq!(stage.checks[0].files, None, "{id}");
+        assert!(
+            stage.checks[0]
+                .files
+                .as_ref()
+                .is_none_or(|files| *files == stage.files),
+            "{id}"
+        );
         assert_eq!(stage.check_budget == Some(0), self.each_file, "{id}");
         assert_eq!(arguments(planned.check()), self.args, "{id}");
         if let Some((config, _)) = self.shard.config {
@@ -130,19 +136,25 @@ impl ToolCase {
         };
         let id = self.shard.id;
         let planned = self.shard.planned();
-        let fixed = planned
-            .settled(
-                &self.first(&planned, self.dirty),
-                fix.changed,
-                &self.first(&planned, self.clean),
-            )
-            .unwrap();
+        let before = self.first(&planned, self.dirty);
+        let none: &[Found] = &[];
+        let (fixed, left) = if fix.changed.is_empty() {
+            (planned.checked(&before), self.found)
+        } else {
+            let after = self.first(&planned, self.clean);
+            (planned.settled(&before, fix.changed, &after), none)
+        };
+        let fixed = fixed.unwrap();
         assert_eq!(
             found_in(id, &fixed.initial_diagnostics),
             wanted(self.found),
             "{id}"
         );
-        assert_eq!(fixed.terminal_diagnostics, [], "{id}");
+        assert_eq!(
+            found_in(id, &fixed.terminal_diagnostics),
+            wanted(left),
+            "{id}"
+        );
         let rewritten: Vec<&str> = fixed.replacements.iter().map(|file| &*file.path).collect();
         let changed: Vec<&str> = fix.changed.iter().map(|file| file.0).collect();
         assert_eq!(rewritten, changed, "{id}");

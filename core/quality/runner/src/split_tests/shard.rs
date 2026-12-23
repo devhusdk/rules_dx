@@ -1,6 +1,7 @@
 use super::fixtures::{
     Fixture, Tool, capture, edited, parsed, plan, planned_from, scratch_path, tool_request,
 };
+use super::tool_case::arguments;
 use alloc::collections::BTreeMap;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
@@ -26,32 +27,40 @@ pub(super) struct Shard {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Out {
+pub(super) struct Out<'text> {
     code: Option<i32>,
-    report: &'static str,
-    stderr: &'static str,
-    stdout: &'static str,
+    ran: bool,
+    report: &'text str,
+    stderr: &'text str,
+    stdout: &'text str,
 }
 
-pub(super) const KILLED: Out = Out {
+pub(super) const KILLED: Out<'_> = Out {
     code: None,
+    ran: true,
     report: "",
     stderr: "",
     stdout: "",
 };
 
-pub(super) const CLEAN: Out = exit(0, "", "");
+pub(super) const CLEAN: Out<'_> = exit(0, "", "");
 
-pub(super) const fn exit(code: i32, stdout: &'static str, stderr: &'static str) -> Out {
+pub(super) const SKIPPED: Out<'_> = Out {
+    ran: false,
+    ..CLEAN
+};
+
+pub(super) const fn exit<'text>(code: i32, stdout: &'text str, stderr: &'text str) -> Out<'text> {
     Out {
         code: Some(code),
+        ran: true,
         report: "",
         stderr,
         stdout,
     }
 }
 
-pub(super) const fn wrote(code: i32, report: &'static str) -> Out {
+pub(super) const fn wrote(code: i32, report: &str) -> Out<'_> {
     Out {
         report,
         ..exit(code, "", "")
@@ -61,6 +70,18 @@ pub(super) const fn wrote(code: i32, report: &'static str) -> Out {
 pub(super) struct Planned {
     pub(super) fixture: Fixture,
     pub(super) plan: Plan,
+}
+
+pub(super) fn staged(root: &Path, files: &[(&str, &str)]) -> Value {
+    files
+        .iter()
+        .map(|&(rel, text)| {
+            let path = root.join("staged").join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            json!({"workspace": rel, "exec": path.to_str().unwrap()})
+        })
+        .collect()
 }
 
 impl Shard {
@@ -105,7 +126,10 @@ impl Shard {
     pub(super) fn refused_with(&self, edit: impl FnOnce(&Path, &mut Value)) -> String {
         let (_dir, root, request) = self.requested(edit);
         let output = root.join("plan.json");
-        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).expect_err(&format!(
+            "{} {} with {:?}",
+            self.id, self.capability, self.config
+        ));
         assert!(!output.exists(), "{} wrote a plan", self.id);
         error
     }
@@ -139,6 +163,14 @@ impl Shard {
 impl Planned {
     pub(super) fn check(&self) -> &Command {
         &self.plan.stages[0].checks[0].command
+    }
+
+    pub(super) fn steps(&self) -> Vec<Vec<String>> {
+        self.plan.stages[0]
+            .checks
+            .iter()
+            .map(|step| arguments(&step.command))
+            .collect()
     }
 
     pub(super) fn fix(&self) -> &Fix {
@@ -196,7 +228,7 @@ impl Planned {
         batches
     }
 
-    fn runs(&self, outs: &[Out]) -> Result<Vec<Run>, String> {
+    fn runs(&self, outs: &[Out<'_>]) -> Result<Vec<Run>, String> {
         let stage = &self.plan.stages[0];
         let batches = self.batches();
         assert_eq!(
@@ -208,6 +240,10 @@ impl Planned {
         let mut runs = Vec::new();
         for ((index, batch), out) in batches.into_iter().zip(outs) {
             let step = &stage.checks[index];
+            if !out.ran {
+                assert!(step.if_ok, "{}: step {index} always runs", stage.tool);
+                continue;
+            }
             let (stdout, stderr, report) = (
                 self.native(out.stdout),
                 self.native(out.stderr),
@@ -241,7 +277,7 @@ impl Planned {
         Ok(runs)
     }
 
-    pub(super) fn checked(&self, outs: &[Out]) -> Result<QualityResult, String> {
+    pub(super) fn checked(&self, outs: &[Out<'_>]) -> Result<QualityResult, String> {
         parsed(
             &self.fixture,
             &Capture {
@@ -254,9 +290,9 @@ impl Planned {
 
     pub(super) fn settled(
         &self,
-        before: &[Out],
+        before: &[Out<'_>],
         changed: Texts,
-        after: &[Out],
+        after: &[Out<'_>],
     ) -> Result<QualityResult, String> {
         let mut runs = self.runs(before)?;
         runs.extend(self.runs(after)?.into_iter().map(|run| Run {

@@ -1,3 +1,4 @@
+use super::explicit_cases::{REDOCLY, SQLFLUFF};
 use super::shard::Shard;
 use crate::real::BASE_TOOLS;
 use dx_tool_configs::TOOL_CONFIGS;
@@ -131,6 +132,83 @@ fn an_input_a_tool_would_misread_has_no_plan() {
 }
 
 #[test]
+fn a_config_that_loads_code_or_files_has_no_plan() {
+    let sqlfluff = [
+        "[sqlfluff]\ndialect = postgres\n",
+        "[sqlfluff]\ntemplater = dbt\n",
+        "[sqlfluff]\n[sqlfluff:templater:jinja]\nload_macros_from_path = m\n",
+    ];
+    let mut cases = Vec::new();
+    for capability in ["format", "lint"] {
+        for config in sqlfluff {
+            cases.push((
+                Shard {
+                    capability,
+                    config: Some(("sql/.sqlfluff", config)),
+                    ..SQLFLUFF.shard
+                },
+                "sqlfluff config",
+            ));
+        }
+        cases.push((
+            Shard {
+                capability,
+                tool_files: &[("sql/sub/.sqlfluff", "[sqlfluff]\ntemplater = python\n")],
+                files: &[("sql/sub/c.sql", "select a from t\n")],
+                ..SQLFLUFF.shard
+            },
+            "sql/sub/.sqlfluff",
+        ));
+    }
+    for capability in ["format", "lint", "typecheck"] {
+        cases.push((
+            Shard {
+                capability,
+                class: "protobuf",
+                config: Some((
+                    "buf.yaml",
+                    "version: v2\ndeps:\n  - buf.build/googleapis/googleapis\n",
+                )),
+                files: &[("a/v1/a.proto", "syntax = \"proto3\";\n")],
+                id: "buf",
+                ..LINT
+            },
+            "proto_library deps",
+        ));
+    }
+    for (config, wanted) in [
+        ("plugins:\n  - ./evil.js\n", "plugins"),
+        ("resolve:\n  http:\n    headers: []\n", "resolve"),
+        ("extends:\n  - ./other.yaml\n", "extends"),
+    ] {
+        cases.push((
+            Shard {
+                config: Some(("api/redocly.yaml", config)),
+                ..REDOCLY.shard
+            },
+            wanted,
+        ));
+    }
+    for (shard, wanted) in cases {
+        let error = shard.refused();
+        assert!(
+            error.contains(wanted),
+            "{} {}: {error}",
+            shard.id,
+            shard.capability
+        );
+    }
+}
+
+#[test]
+fn sqlfluff_has_no_plan_for_a_dialect_it_does_not_know() {
+    let error = SQLFLUFF.shard.refused_with(|_, doc| {
+        doc["tools"]["sqlfluff"]["dialect"] = json!("n1ql");
+    });
+    assert!(error.contains("`n1ql` dialect"), "{error}");
+}
+
+#[test]
 fn a_config_that_no_file_stages_has_no_plan() {
     let error = CMAKELINT.refused_with(|_, doc| {
         doc["tools"]["cmakelint"]["config"] = json!("cmake/missing");
@@ -191,7 +269,7 @@ fn a_tool_whose_base_config_is_bound_has_no_plan_without_it() {
 
 #[test]
 fn a_tool_without_a_delegated_mode_refuses_upstream_diagnostics() {
-    for shard in [BICEP, CFN_LINT, CMAKELINT] {
+    for shard in [BICEP, CFN_LINT, CMAKELINT, SQLFLUFF.shard] {
         let planned = shard.planned_with(|root, doc| {
             let upstream = root.join("up.json");
             fs::write(&upstream, "{}").unwrap();

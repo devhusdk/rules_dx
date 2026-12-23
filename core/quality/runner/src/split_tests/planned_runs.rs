@@ -25,7 +25,7 @@ const DIALYZER: Shard = Shard {
     ],
     ..TYPECHECK
 };
-const DIALYZER_WARNED: Out = exit(
+const DIALYZER_WARNED: Out<'_> = exit(
     2,
     "  Proceeding with analysis...\na.erl:3:2: Function f/0 has no local return\ndep.erl:9:1: Function x/0 has no local return\nUnknown functions:\n  foo:bar/1 (a.erl:5:5)\n",
     "",
@@ -67,7 +67,7 @@ const BICEP_FORMAT: Shard = Shard {
     id: "bicep",
     tool_files: &[],
 };
-const BICEP_FORMATTED: Out = exit(0, "param name string\noutput value string = name\n", "");
+const BICEP_FORMATTED: Out<'_> = exit(0, "param name string\noutput value string = name\n", "");
 const BICEP_NO_RESULTS: &str =
     r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#;
 
@@ -102,7 +102,7 @@ fn listed_beams(planned: &Planned) -> Vec<String> {
         .collect()
 }
 
-fn places(planned: &Planned, outs: &[Out]) -> Vec<(String, String)> {
+fn places(planned: &Planned, outs: &[Out<'_>]) -> Vec<(String, String)> {
     let result = planned.checked(outs).unwrap();
     found_in(&planned.plan.stages[0].tool, &result.initial_diagnostics)
         .into_iter()
@@ -334,13 +334,8 @@ fn container_structure_test_reports_failed_tests_on_the_build_file() {
 #[test]
 fn bicep_format_compares_the_printed_file_and_rewrites_it() {
     let planned = BICEP_FORMAT.planned();
-    let steps: Vec<Vec<String>> = planned.plan.stages[0]
-        .checks
-        .iter()
-        .map(|step| arguments(&step.command))
-        .collect();
     assert_eq!(
-        steps,
+        planned.steps(),
         [
             vec!["format", "--newline-kind", "LF", "--stdout", "${files}"],
             vec![

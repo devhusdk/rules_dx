@@ -2,6 +2,7 @@
 
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
+load("//core:resources.bzl", "dx_test_execution_info")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason", "staged_runfiles")
 
@@ -25,6 +26,8 @@ _split = transition(
 )
 
 _MAX_DEPTH = 10000
+
+_MAX_CPUS = 4
 
 _TOOLCHAINS = {
     "cc": ["@@%s//" % Label("@llvm").repo_name, "@@%s+" % Label("@llvm").repo_name, "@@%s//crosstool:" % Label("@apple_support").repo_name, "@@//cc/private/toolchain/"],
@@ -201,8 +204,10 @@ def _compared_actions(variants, tools, given, unstable):
 def _check_providers(ctx, compared, tool_runfiles):
     """Returns the providers of a test that runs the check on the manifest of compared."""
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
+    cpus = max(1, min(_MAX_CPUS, len([build for build in compared.builds if build["action"]])))
     ctx.actions.write(manifest, json.encode({
         "builds": compared.builds,
+        "cpus": cpus,
         "problems": compared.problems,
         "staged": ctx.workspace_name + "/" + STAGED,
         "tools": compared.tools,
@@ -214,7 +219,7 @@ def _check_providers(ctx, compared, tool_runfiles):
         DefaultInfo(executable = executable, runfiles = runfiles),
         OutputGroupInfo(rebuilt_identical_manifest = depset([manifest])),
         RunEnvironmentInfo({"DX_REBUILT_IDENTICAL_MANIFEST": rlocation_path(ctx, manifest)}),
-    ]
+    ] + dx_test_execution_info(cpus)
 
 _CHECK_ATTRS = {
     "_check": attr.label(

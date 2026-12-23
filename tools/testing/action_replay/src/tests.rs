@@ -5,6 +5,7 @@ use super::{
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn a_path_mapped_output_matches_its_unmapped_replay() {
@@ -111,8 +112,20 @@ fn an_output_bazel_did_not_stage_is_an_error() {
 #[test]
 fn every_job_runs_once_and_answers_in_order() {
     let squares: Vec<usize> = (0..100).map(|job| job * job).collect();
-    assert_eq!(run_each(100, |job| job * job), squares);
-    assert_eq!(run_each(0, |job| job), Vec::<usize>::new());
+    assert_eq!(run_each(4, 100, |job| job * job), squares);
+    assert_eq!(run_each(4, 0, |job| job), Vec::<usize>::new());
+}
+
+#[test]
+fn no_more_jobs_run_at_once_than_there_are_workers() {
+    let running = AtomicUsize::new(0);
+    let seen = run_each(2, 20, |_job| {
+        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let _left = running.fetch_sub(1, Ordering::SeqCst);
+        now
+    });
+    assert!(seen.iter().all(|now| *now <= 2), "{seen:?}");
 }
 
 #[cfg(unix)]

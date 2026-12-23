@@ -492,9 +492,8 @@ pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, Strin
 }
 
 #[inline]
-pub fn run_each<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub fn run_each<T: Send>(workers: usize, count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let next = AtomicUsize::new(0);
-    let workers = thread::available_parallelism().map_or(1, usize::from);
     let done = Mutex::new(Vec::with_capacity(count));
     let take = || {
         while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count)

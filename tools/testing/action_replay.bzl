@@ -269,7 +269,9 @@ _action_replay = rule(
     },
 )
 
-def action_replay_test(name, targets, mnemonics = [], relocated = False, tools = [], size = "small", **kwargs):
+_PARTS = 4
+
+def action_replay_test(name, targets, mnemonics = [], relocated = False, tools = [], size = "small", shard_count = None, tags = [], **kwargs):
     """Replays the spawn actions of targets, or only those with one of the mnemonics, once and fails when an output differs from the one Bazel wrote, or with relocated from a replay with the external repositories elsewhere."""
     _action_replay(
         name = name + "_actions",
@@ -282,6 +284,8 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
     rust_test(
         name = name,
         size = size,
+        shard_count = shard_count,
+        tags = tags + ([] if shard_count else ["cpu:%d" % _PARTS]),
         srcs = [Label("//tools/testing:action_replay_test.rs")],
         data = [":" + name + "_actions"],
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},

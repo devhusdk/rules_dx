@@ -106,7 +106,11 @@ fn check_all(manifest: &Value, scratch: &Path, kept: Option<&Path>) -> Result<Ve
         return Err("the manifest compares nothing".to_owned());
     }
     let base = short_base(scratch, 0)?;
-    let checked = run_each(builds.len(), |job| {
+    let workers = manifest["cpus"]
+        .as_u64()
+        .and_then(|cpus| usize::try_from(cpus).ok())
+        .ok_or("the manifest does not say how many CPUs the test reserves")?;
+    let checked = run_each(workers, builds.len(), |job| {
         builds.get(job).map_or_else(
             || Ok(Vec::new()),
             |build| check(build, manifest, &base.path().join(job.to_string()), kept),
@@ -156,6 +160,7 @@ mod tests {
 
     fn problems(scratch: &TempDir, manifest: &mut Value) -> Result<Vec<String>, String> {
         manifest["staged"] = json!(scratch.path());
+        manifest["cpus"] = json!(2);
         let kept = scratch.path().join("kept");
         check_all(manifest, &scratch.path().join("runs"), Some(&kept))
     }

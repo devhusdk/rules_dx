@@ -1,6 +1,7 @@
-use dx_testing::read_runfiles;
-use serde_json::Value;
+use dx_testing::resolve_runfiles;
+use quality_result::decode_validated;
 use std::collections::BTreeSet;
+use std::fs;
 
 fn words(name: &str) -> BTreeSet<String> {
     std::env::var(name)
@@ -10,26 +11,35 @@ fn words(name: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn planned_tools(plan: &str) -> Vec<String> {
-    let json: Value = serde_json::from_str(&read_runfiles(plan)).expect(plan);
-    json["stages"]
-        .as_array()
-        .expect(plan)
-        .iter()
-        .map(|stage| stage["tool"].as_str().expect(plan).to_owned())
+fn tools_with_findings(path: &str) -> Vec<String> {
+    let bytes = fs::read(resolve_runfiles(path)).expect(path);
+    let result = decode_validated(&bytes).expect(path);
+    let rewriter = match result.stages.as_slice() {
+        [stage] if !result.replacements.is_empty() => Some(stage.tool_id.clone()),
+        _ => None,
+    };
+    result
+        .initial_diagnostics
+        .into_iter()
+        .chain(result.terminal_diagnostics)
+        .map(|diagnostic| diagnostic.tool_id)
+        .chain(rewriter)
         .collect()
 }
 
 #[test]
-fn the_steady_capture_tests_run_every_tool_with_a_capture() {
-    let run: BTreeSet<String> = words("PLANS")
+fn every_tool_with_a_capture_finds_something_in_a_steady_capture_target() {
+    let found: BTreeSet<String> = words("RESULTS")
         .iter()
-        .flat_map(|plan| planned_tools(plan))
+        .flat_map(|path| tools_with_findings(path))
         .collect();
-    let missing: Vec<_> = words("CAPTURED_TOOLS").difference(&run).cloned().collect();
+    let silent: Vec<_> = words("CAPTURED_TOOLS")
+        .difference(&found)
+        .cloned()
+        .collect();
     assert_eq!(
-        missing,
+        silent,
         Vec::<String>::new(),
-        "add a dirty source for these tools to steady_sources/families.bzl"
+        "add a source with a finding for these tools to steady_sources/families.bzl"
     );
 }

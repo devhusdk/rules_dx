@@ -55,8 +55,8 @@ def _captures_impl(ctx):
         name = runfiles_path(ctx.workspace_name, tool[DefaultInfo].files_to_run.executable.short_path)
         if name in trees:
             tools[name] = tool
-    plans = [f for action in actions for f in action.files.to_list() if f.basename.endswith("-plan.json")]
-    return [DefaultInfo(files = depset(plans)), AspectReplayInfo(replay = ReplayInfo(
+    results = [f for action in replay.actions.to_list() if action.mnemonic == "DxQualityParse" for f in action.outputs]
+    return [DefaultInfo(files = depset(results)), AspectReplayInfo(replay = ReplayInfo(
         actions = depset(actions),
         direct = depset(),
         tool_runfiles = replay.tool_runfiles.merge_all([tool[DefaultInfo].default_runfiles for tool in tools.values()]),
@@ -82,7 +82,7 @@ def _checked_here(case):
     return "target_compatible_with" not in case and case["config"] != _STAMPED_TOOL_CONFIG
 
 def steady_capture_tests(name, cases):
-    """Declares a test per tool and configuration in cases that runs the tool again on the target of each case, a test that they run every tool with a capture, and a test_suite named name over them."""
+    """Declares a test per tool and configuration in cases that runs the tool again on the target of each case, a test that every tool with a capture finds something in one of the targets, and a test_suite named name over them."""
     captured = real_captured_tools()
     groups = {}
     subjects = {}
@@ -92,7 +92,7 @@ def steady_capture_tests(name, cases):
             subjects[key] = "%s_%d" % (name, len(subjects))
             _captures(name = subjects[key], testonly = True, config = case["config"], tags = ["manual"], target = case["target"])
         groups.setdefault((case["tool"], case["config"]), []).append((":" + subjects[key], case))
-    tests = ["%s_run_every_tool_test" % name]
+    tests = ["%s_find_something_test" % name]
     rust_test(
         name = tests[0],
         size = "small",
@@ -100,12 +100,12 @@ def steady_capture_tests(name, cases):
         data = [":" + subject for subject in subjects.values()],
         env = {
             "CAPTURED_TOOLS": " ".join(captured),
-            "PLANS": " ".join(["$(rootpaths :%s)" % subject for subject in subjects.values()]),
+            "RESULTS": " ".join(["$(rootpaths :%s)" % subject for subject in subjects.values()]),
         },
         target_compatible_with = compatible({}),
         deps = [
+            "//core/quality/result:quality_result",
             "//tools/testing:dx_testing",
-            "@dx_crates//serde_json",
         ],
     )
     for (tool, config), used in groups.items():

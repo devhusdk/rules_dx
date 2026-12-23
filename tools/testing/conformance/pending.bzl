@@ -40,6 +40,7 @@ qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppComp
 scala identical_test linux_arm64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
 scala identical_test linux_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
 scala identical_test windows_x86_64 #19942 Scalac:conformance_upstream.sdeps Scalac:hello_upstream.sdeps
+swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o
 swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o
 thrift identical_test linux_arm64 #19942 compiles:CppCompile compiles:Javac unseen:_thrift_java/conformance.srcjar unseen:clean.thrift

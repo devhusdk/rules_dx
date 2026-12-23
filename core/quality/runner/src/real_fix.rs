@@ -431,6 +431,13 @@ pub(super) struct FixFiles<'fix> {
     pub staged: Option<&'fix [&'fix str]>,
 }
 
+impl<'fix> FixFiles<'fix> {
+    fn staged_names(self, tool: &'fix RealTool) -> Vec<&'fix str> {
+        self.staged
+            .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec)
+    }
+}
+
 struct FixCall<'call> {
     backend: &'call RealBackend,
     route: Route,
@@ -601,11 +608,12 @@ impl RealBackend {
         &self,
         tool_id: &str,
         tool: &RealTool,
-        refs: &[&Path],
+        files: FixFiles<'_>,
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
         let config = Self::config_abs(tool_id, tool, scratch)?;
-        let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
+        let collections =
+            Self::ansible_collection_dirs(tool_id, &files.staged_names(tool), scratch)?;
         let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
         let context = commands::AnsibleLintContext {
             config: config.as_deref(),
@@ -614,7 +622,7 @@ impl RealBackend {
         };
         Ok(commands::ansible_lint_fix(
             &tool.binary,
-            refs,
+            files.batch,
             &context,
             self.unsafe_fixes,
         ))
@@ -740,9 +748,7 @@ impl RealBackend {
                 let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
-                let staged = files
-                    .staged
-                    .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec);
+                let staged = files.staged_names(tool);
                 let classpath =
                     super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
@@ -754,7 +760,7 @@ impl RealBackend {
                 commands::scalafix_fix(&tool.binary, refs, &context)
                     .map_err(|err| execution(tool_id, err.to_string()))
             }
-            Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, refs, scratch),
+            Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, files, scratch),
             Route::Sqlfluff => {
                 let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));

@@ -852,6 +852,8 @@ pub(crate) use pipeline::run_real_pipeline;
 
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;
+#[cfg(test)]
+pub(crate) use staging::BASE_TOOLS;
 
 #[cfg(test)]
 #[path = "real_core.rs"]

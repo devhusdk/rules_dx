@@ -48,6 +48,32 @@ fn an_outputs_only_fix_takes_the_stripped_notebook() {
 }
 
 #[test]
+fn an_outputs_only_fix_keeps_the_sources_an_earlier_stage_fixed() {
+    let root = temp("nbchain");
+    let mut cells = fix("nbfix", 24_000);
+    cells.cell_sources = true;
+    let mut strip = fix("nbstrip", 24_000);
+    strip.outputs_only = true;
+    let stages = [cells, strip]
+        .map(|fixer| {
+            let mut only = stage(&["n.ipynb"], Some(fixer));
+            only.checks = Vec::new();
+            only
+        })
+        .to_vec();
+    let capture = run_plan(&root, &plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], stages));
+    let spliced =
+        quality_notebook::splice_sources(DIRTY_NOTEBOOK, &DIRTY_NOTEBOOK.replace("x=1", "x = 1"))
+            .expect("splice");
+    let both = quality_notebook::strip_outputs(&spliced).expect("strip");
+    assert!(both.contains("x = 1"));
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("n.ipynb".to_owned(), both)])
+    );
+}
+
+#[test]
 fn an_outputs_only_fix_that_touches_a_source_fails() {
     let err = outputs_only_run("nbfix").expect_err("source rewrite");
     assert_eq!(

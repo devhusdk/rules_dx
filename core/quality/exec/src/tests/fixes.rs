@@ -279,6 +279,25 @@ fn a_fixer_that_writes_bytes_that_are_not_utf8_fails_the_stage() {
 }
 
 #[test]
+fn a_fixer_that_cannot_start_or_loses_the_file_fails_the_stage() {
+    let root = temp("lost_fix");
+    let absent = root.join("absent-tool").to_str().expect("utf8").to_owned();
+    for (command, wanted) in [
+        (running(vec![absent, FILES.to_owned()]), "fake: spawn: "),
+        (command("delete"), "fake: re-read fixed file: "),
+    ] {
+        let mut broken = fix("upper", 24_000);
+        broken.command = command;
+        let mut only = stage(&["a.toml"], Some(broken));
+        only.checks = Vec::new();
+        let planned = plan(&root, &[("a.toml", "low")], vec![only]);
+        let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .expect_err("the fix failed");
+        assert!(err.0.starts_with(wanted), "{}", err.0);
+    }
+}
+
+#[test]
 fn a_clean_stage_still_fixes_what_another_stage_changed() {
     for (name, first, second, before, rounds, after) in [
         (

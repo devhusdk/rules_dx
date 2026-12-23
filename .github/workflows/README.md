@@ -25,4 +25,12 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 `.github/rulesets/main.json` names the check jobs that main requires.
 
+To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
+
+```sh
+bazel run //tools/ci/producers:producers_bin -- --lost-tests before/ after/
+```
+
+It fails when a test of the first run is missing from the second, was skipped or not built there, or ran without its test cases. It ignores whether a test passed. A run that dx marked as incomplete is rejected.
+
 The host table is `tools/ci/input_validation/hosts.txt`; `input_validation_test` pins every other copy to it.
